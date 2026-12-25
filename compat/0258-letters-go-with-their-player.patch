@@ -1,0 +1,213 @@
+Let letters go with their player, and count what is in them.
+
+- The letters of a player who was deleted stayed, and whoever made a new
+  character of that name received the items. They go with the player now, as
+  the save does. When a player gets the name of somebody who was deleted, any
+  letters of theirs go too, also when the player has none to put there.
+- An item in a letter did not count for the limits of the zones, so a zone
+  made a second one of what there is only one of, for as long as the first was
+  in the mail. It counts from when it is sent until it is received or deleted,
+  as items in saves do since patch 0143. As with those, a start counts none of
+  them.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -161,6 +161,7 @@
+ void do_mail_receive(struct char_data* ch, char *arguments, int cmd);
+ void do_mail_send(struct char_data *ch, char *arguments, int cmd);
+ void rename_mail(char *from, const char *to);
++void delete_mail(const char *name);
+ void do_make(struct char_data *ch, char *arg, int cmd);
+ void do_mask(struct char_data *ch, char *arg, int cmd);
+ void do_meditation(struct char_data *ch, char *arg, int cmd);
+diff --git a/src/mail.c b/src/mail.c
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -140,16 +140,34 @@
+ 
+ 
+ 
++/* The letters of a player who is no more go away. */
++void delete_mail(const char *name)
++{
++   char fname[MAX_INPUT_LENGTH], of[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
++
++   uncount_letters(name);
++   snprintf(of,sizeof(of),"%s",name);
++   if (!make_mail_filename(of,fname))
++      return;
++   if (remove(fname) && errno != ENOENT)  {
++      snprintf(buf,sizeof(buf),"ERROR - Unable to delete %s: %s",fname,
++	       strerror(errno));
++      slog(buf);
++   }
++}
++
+ /* The letters go with their player.  Any that still wait for a deleted player
+    of the new name go away. */
+ void rename_mail(char *from, const char *to)
+ {
+    char old[MAX_INPUT_LENGTH], fname[MAX_INPUT_LENGTH], name[MAX_INPUT_LENGTH];
+ 
++   delete_mail(to);
+    snprintf(name,sizeof(name),"%s",to);
+    if (make_mail_filename(from,old) && make_mail_filename(name,fname) &&
+        !access(old,F_OK) && rename(old,fname))
+       slog("ERROR - Unable to rename the letters of a player.");
++   rename_letters(from,to);
+ }
+ 
+ 
+@@ -394,6 +412,7 @@
+ 		   "her again.  Please tell a god.\n\r",ch);
+       return;
+    }
++   uncount_letters(GET_REAL_NAME(ch));
+    if (end < length)
+       log_half_a_letter(GET_REAL_NAME(ch));
+ 
+@@ -679,6 +698,7 @@
+ 	sprintf(buf, "%s(%d) just mailed %s to %s", GET_REAL_NAME(ch),
+ 		GetMaxLevel(ch), OBJ_SHORT(item), vict_name);
+ 	stat_log(buf, 0);
++	count_letter(vict_name, item);
+ 	extract_obj(item);
+ 	do_save(ch, "", 0);
+     }
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -78,14 +78,16 @@
+ int panic_saving = 0;
+ 
+ /* How many items there are of each kind, obj_index[].number, decides whether
+-   a zone makes another one.  It is those in the world, and those in the
+-   saves of players who are not.
++   a zone makes another one.  It is those in the world, those in the saves of
++   players who are not, and those in letters.
+ 
+    An item counts from make_object to extract_obj, and obj->counted is the
+    kind.  What LoadChar reads is a copy and does not count.  When its owner
+-   enters the world it does, and the save does not until they leave.
++   enters the world it does, and the save does not until they leave.  A letter
++   does from when it is sent until it is received.
+ 
+-   This is what each save added, to take off the same again. */
++   This is what each save added, or the letters for each player, to take off
++   the same again. */
+ struct counted_save
+ {
+     char* name;
+@@ -94,6 +96,7 @@
+     struct counted_save* next;
+ };
+ static struct counted_save* counted_saves = 0;
++static struct counted_save* counted_letters = 0;
+ 
+ /* The kinds of all items from obj on, or only how many those are. */
+ static int kinds_from(struct obj_data* obj, sh_int* kinds, int n)
+@@ -120,13 +123,18 @@
+     return n;
+ }
+ 
+-static void uncount_save(const char* name)
++static struct counted_save** counted(struct counted_save** at, const char* name)
+ {
+-    struct counted_save **at = &counted_saves, *save;
+-    int i;
+-
+     while(*at && str_cmp((*at)->name, name))
+ 	at = &(*at)->next;
++    return at;
++}
++
++static void uncount(struct counted_save** all, const char* name)
++{
++    struct counted_save **at = counted(all, name), *save;
++    int i;
++
+     if(!(save = *at))
+ 	return;
+     for(i = 0 ; i < save->items ; ++i)
+@@ -138,6 +146,59 @@
+     FREE(save);
+ }
+ 
++static void uncount_save(const char* name)
++{
++    uncount(&counted_saves, name);
++}
++
++/* This item is in a letter now, behind those that wait for the same player. */
++void count_letter(const char* to, struct obj_data* obj)
++{
++    struct counted_save **at = counted(&counted_letters, to), *letters;
++    sh_int* kinds;
++    int i, more;
++
++    if(!*at)
++    {
++	CREATE(*at, struct counted_save, 1);
++	(*at)->name = strdup(to);
++    }
++    letters = *at;
++    more = (obj->item_number >= 0) + kinds_from(obj->contains, 0, 0);
++    if(!more)
++	return;
++    CREATE(kinds, sh_int, letters->items + more);
++    for(i = 0 ; i < letters->items ; ++i)
++	kinds[i] = letters->kinds[i];
++    if(obj->item_number >= 0)
++	kinds[i++] = obj->item_number;
++    kinds_from(obj->contains, kinds, i);
++    if(letters->kinds)
++	FREE(letters->kinds);
++    letters->kinds = kinds;
++    for(i = letters->items ; i < letters->items + more ; ++i)
++	obj_index[kinds[i]].number++;
++    letters->items += more;
++}
++
++/* There are no letters for this player any more. */
++void uncount_letters(const char* name)
++{
++    uncount(&counted_letters, name);
++}
++
++/* The letters of one player are those of another from now on. */
++void rename_letters(const char* from, const char* to)
++{
++    struct counted_save* letters;
++
++    uncount_letters(to);
++    if(!(letters = *counted(&counted_letters, from)))
++	return;
++    FREE(letters->name);
++    letters->name = strdup(to);
++}
++
+ /* The items in the save of somebody who is not in the world count, as the
+    file has them now. */
+ void count_save(const char* name)
+@@ -658,6 +719,7 @@
+     sprintf(buf,"Deleting %s",file);
+    
+   remove(file3);
++  delete_mail(name);
+ 
+   log_msg(buf);
+   TrackingSystem.DeleteCharConst(name);
+diff --git a/src/recept.h b/src/recept.h
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -6,6 +6,9 @@
+ #endif
+ 
+ void count_save(const char* name);
++void count_letter(const char* to, struct obj_data* obj);
++void uncount_letters(const char* name);
++void rename_letters(const char* from, const char* to);
+ void DelChar(const char* name, const byte trust);
+ const char* RenameChar(struct char_data* ch, const char* name);
+ void enters_world(struct char_data* ch);

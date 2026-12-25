@@ -177,13 +177,14 @@ fn nobody_else_writes_the_list_or_the_count() {
         "extract_obj",
     ];
     assert_eq!(writers["list"], set(&list));
-    // What is in the save of who is away counts, too: recept.c.
+    // What is in the save of who is away counts, too, and what is in a letter: recept.c.
     let count = [
         "count_from",
+        "count_letter",
         "count_save",
         "enter_object",
         "extract_obj",
-        "uncount_save",
+        "uncount",
     ];
     assert_eq!(writers["count"], set(&count));
 }

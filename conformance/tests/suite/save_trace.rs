@@ -331,6 +331,8 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             // flushed does not get its name.
             "fsync" if !ok && from.ends_with(&format!("/{name}.tmp")) => "replace_refused",
             "fsync" => continue,
+            // DelChar takes the letters away as well, if there are any: see spec/letters.spock.
+            "unlink" if from.starts_with("mail/") => continue,
             // The copy of a god's save is made like a save, and is there with its rename. LoadChar makes
             // one too, when a god logs in: the `login` line shows the result.
             "unlink" | "open" | "flush" if from.starts_with("gods.d/") => continue,
