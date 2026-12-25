@@ -4,12 +4,17 @@
 #     conformance/translate.sh rules rules/proofs
 # Both are the prebuilt ones of the release in rules/proofs/README.md, and have to be on the PATH.
 #
+# Last, Lean reads what was written, without proving anything (Reads.lean): what Rust may call `given`
+# Lean may not, and Aeneas does not know all such words. That takes seconds, and SLEAN and
+# LEAN_LIBRARIES as for prove-lean.sh. UNREAD=yes leaves it to the build of the same files.
+#
 # What stands in CRATE/proofs/left-out, as a line of Charon's names for each, is not translated.
 # Nothing that is translated can use it, or this fails.
 #
 # Where in the Rust file something comes from is left out, so that a line more in a comment is no
 # other translation. Nothing else is changed.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 crate=$(cd "$1" && pwd)
 name=$(sed -nE '0,/^name = /s/^name = "(.*)"$/\1/p' "$crate/Cargo.toml")
 Name=${name^}
@@ -36,3 +41,10 @@ for file in Types Funs FunsExternal_Template; do
     exit 1
   fi
 done
+[ "${UNREAD:-no}" = no ] || exit 0
+: "${SLEAN:?}" "${LEAN_LIBRARIES:?}"
+LEAN_PATH=$LEAN_LIBRARIES LEAN_SYSROOT=$(dirname "$SLEAN") PATH="$SLEAN:$PATH" \
+  "$SLEAN/lean" --run "$here/Reads.lean" "$out/$Name"/{Types,Funs,FunsExternal_Template}.lean >&2 || {
+  echo "translate: Lean cannot read this. If it stops at a name, give that another one in the Rust code" >&2
+  exit 1
+}

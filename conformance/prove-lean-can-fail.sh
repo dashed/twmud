@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # prove-lean-can-fail.sh [PART PARTS]: all the cases, or one part of them for each of several machines.
-# Shows that prove-lean.sh fails when it should, and for the reason that is meant. Each case is a copy
-# of rules/proofs with the claim about positions alone, and one thing wrong. It needs what
-# prove-lean.sh needs.
+# Shows that prove-lean.sh fails when it should, and for the reason that is meant, and so translate.sh.
+# Each case is a copy of rules/proofs with the claim about positions alone, and one thing wrong, or for
+# translate.sh a copy of rules/src. It needs what prove-lean.sh needs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 part=${1:-1} parts=${2:-1}
@@ -120,6 +120,22 @@ try() {
 }
 
 bad=0
+# What Rust may call `given`, Lean may not: said before anything is built.
+if [ "$part" = 1 ]; then
+  mkdir -p "$work/a-word-of-lean"
+  cp -r rules/src rules/Cargo.toml "$work/a-word-of-lean"
+  printf '\n[workspace]\n' >> "$work/a-word-of-lean/Cargo.toml"
+  swap "$work/a-word-of-lean/src/life.rs" 'gain: u64, most: i32) -> i32 {' 'given: u64, most: i32) -> i32 {
+    let gain = given;'
+  if ! conformance/translate.sh "$work/a-word-of-lean" "$work/a-word-of-lean/proofs" 2> "$work/a-word-of-lean/err" &&
+    grep -q 'Funs.lean:.*unexpected' "$work/a-word-of-lean/err"; then
+    echo "translate.sh	a-word-of-lean	ok"
+  else
+    echo "translate.sh accepts a word of Lean, or fails for another reason:" >&2
+    tail -n 30 "$work/a-word-of-lean/err" >&2
+    bad=1
+  fi
+fi
 # Two at a time: each may take 3 GB.
 printf '%s\n' "${!why[@]}" | LC_ALL=C sort | awk -v part="$part" -v parts="$parts" 'NR % parts == part % parts' > "$work/cases"
 [ -s "$work/cases" ]

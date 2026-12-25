@@ -189,7 +189,7 @@ refute() {
   [ ! -e "$crate/proofs/left-out" ] || { mkdir "$work/$name/crate/proofs"; cp "$crate/proofs/left-out" "$work/$name/crate/proofs"; }
   printf '\n[workspace]\n' >> "$work/$name/crate/Cargo.toml"
   patch -s -F0 -p1 -d "$work/$name/crate" < "$defect" >&2 || fail "$name.patch does not fit the Rust code"
-  conformance/translate.sh "$work/$name/crate" "$work/$name/lean"
+  UNREAD=yes conformance/translate.sh "$work/$name/crate" "$work/$name/lean"
   cp "$proofs/$Crate/FunsExternal.lean" "$work/$name/lean/$Crate"
   cp -r "$proofs/Claims" "$proofs/Proofs" "$proofs/Refuted" "$work/$name/lean"
   finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||

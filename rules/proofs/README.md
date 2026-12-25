@@ -22,7 +22,9 @@ wrong version counts only when Lean proves that the claim is false of it.
     conformance/translate.sh rules rules/proofs
 
 and commit what changes in `Rules/`. A function that Aeneas does not know turns up in
-`FunsExternal_Template.lean`, and has to be written in `FunsExternal.lean`.
+`FunsExternal_Template.lean`, and has to be written in `FunsExternal.lean`. It says in seconds when
+Lean cannot read what came out ([Reads.lean](../../conformance/Reads.lean)): Lean keeps some names for
+itself, such as `given`. Whether the proofs still hold, only `prove-lean.sh rules` says.
 
 ## How it is checked
 
