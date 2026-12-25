@@ -96,7 +96,8 @@
  *                           special procedure, a program of a monster for its health, one of the older
  *                           and one of the newer kind for a fight, and the programs of items. `does_5` is
  *                           a program for whom they kill, `does_6` and `does_7` are the two kinds for their
- *                           own death. With 2, the other one of the two leaves
+ *                           own death. With 2, the other one of the two leaves, but nobody takes the
+ *                           dying out of the game but themselves, as with mppurge
  *   be C loots 1            they take what they can from whom they have killed, with the server's own
  *                           get_out_of. Without it only `get C TEXT` says what they would take
  *   be C clear HOW          0 if the way is not clear to whom they charge, or 1, or 2 and the room to
@@ -644,7 +645,7 @@ static void ends(const char *name, int which, struct char_data *ch, struct char_
     long how = fate[n].does[which];
     struct char_data *goes = how == 1 ? ch : other;
     if (how != 1 && how != 2) comes(ch, how);
-    else if (goes != dead || !IS_PC(goes)) leave_the_world(goes);
+    else if (goes != dead || (!IS_PC(goes) && (goes == ch || !goes->dies))) leave_the_world(goes);
 }
 static void told_kill2(struct char_data *ch, struct char_data *v) { ends("kill2", 5, ch, v, v); }
 /* It cries too, as the server's own does. */

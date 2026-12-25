@@ -9,7 +9,7 @@ use super::{Flight, Ours};
 use crate::combat::Event;
 
 impl Ours<'_> {
-    /// Only a monster can, and a player has no program for their death.
+    /// Only a monster can, and only by its own last words. A player has no program for their death.
     fn vanishes(&mut self, death: &Settled) {
         if let Ok((_, left)) = self.world.vanish(death, Things::Go) {
             fight::stop_all(self, left.attackers);
@@ -52,7 +52,9 @@ impl Killing for Ours<'_> {
             comes => return self.comes(who, comes),
         };
         if goes == dead {
-            self.vanishes(death);
+            if who == dead {
+                self.vanishes(death);
+            }
         } else if self.world.character(goes).is_some() {
             self.leaves(goes);
         }

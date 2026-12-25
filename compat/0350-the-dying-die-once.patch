@@ -1,0 +1,77 @@
+Let whoever is dying die once, and leave a corpse.
+
+While a monster dies, the programs of its killer and its own run, and it is
+still in the room. A kill_prog with mppurge could take it out of the game
+before it had left a corpse, and all that it had was lost. And for a death_prog
+of the older language it stands up. So another monster whose program heard its
+last words could kill it a second time, in the middle of its death.
+
+Nobody else can purge it now while its death is told, nor strike or hurt it. It
+can still purge itself, as programs do that want no corpse.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1874,7 +1874,7 @@
+   if (is_gone(ch, "fight") || is_gone(victim, "fight"))
+     return(TRUE);
+ 
+-  if(GET_POS(victim) <= POSITION_DEAD)
++  if(GET_POS(victim) <= POSITION_DEAD || victim->dies)
+   {
+     sprintf(buf, "DamCheckDeny called for dead victim: %s",
+ 	    GET_NAME(victim));
+@@ -2572,9 +2572,12 @@
+     // for Scavengers to Autoloot
+     if (ch && IS_SET(ch->specials.mob_act, ACT_SCAVENGER) && !IS_PC(ch))
+       loot = true;
++    /* a monster stands up for its last words, but it dies only once */
++    victim->dies = true;
+     mprog_kill_trigger2(ch, victim);
+     mprog_death_trigger(victim, ch);
+     mprog_death_trigger2(victim, ch);
++    victim->dies = false;
+     /* what if a program took one of them out of the game */
+     if (victim->gone)
+       return(TRUE);
+@@ -2848,7 +2851,7 @@
+     return(TRUE);
+   }
+ 
+-  if (GET_POS(victim) == POSITION_DEAD)
++  if (GET_POS(victim) == POSITION_DEAD || victim->dies)
+     return(TRUE);
+ 
+   if (MOUNTED(ch)) {
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -311,7 +311,7 @@
+ 
+     for (victim = real_roomp(ch->in_room)->people; victim; victim = vnext) {
+       vnext = victim->next_in_room;
+-      if (!IS_PC(victim) && victim != ch)
++      if (!IS_PC(victim) && !victim->dies && victim != ch)
+ 	purge_char(victim);
+     }
+ 
+@@ -336,6 +336,8 @@
+   
+       /* Mob should not purge himself */
+ //      if (victim != ch)
++      /* whoever is just dying leaves a corpse, unless they want none */
++      if (victim == ch || !victim->dies)
+ 	purge_char(victim);
+     }
+   }
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1343,6 +1343,7 @@
+     bool whole;                           /* has all that its save has: SaveChar
+                                              writes no other character */
+     bool gone;                            /* left the game: see has_left */
++    bool dies;                            /* programs still hear of their death */
+     bool gone_told;                       /* and is_gone has said so */
+ 
+ //    OnlineCreation olc;                 /* online creation info */

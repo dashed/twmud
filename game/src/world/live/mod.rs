@@ -434,9 +434,9 @@ impl World {
         self.goes_out(bodies, things)
     }
 
-    /// A monster takes itself out of the game while it dies, or somebody else does so, as a program for
-    /// its death can. It leaves no corpse, and whoever has the death finds nobody to bury. That the
-    /// death is still being told is what `death` shows.
+    /// A monster takes itself out of the game while it dies, as a program for its death can. Nobody else
+    /// can. It leaves no corpse, and whoever has the death finds nobody to bury. That the death is still
+    /// being told is what `death` shows.
     ///
     /// A player cannot do this, in a shape neither: they would get away from what a death costs. A god
     /// who was in the monster is in their own body then, and has to read so: [`World::who_is`] says
