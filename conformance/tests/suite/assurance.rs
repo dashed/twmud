@@ -114,7 +114,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
         let ran = there.contains(&Kind::Trace) || there.contains(&Kind::Live);
         let [cpp, _] = row.now;
         if cpp.is_some_and(|level| level > 3) {
-            say("nothing proves C++ code");
+            say("the C++ server stops at L3");
         }
         for level in row.now.into_iter().flatten() {
             match level {
@@ -200,7 +200,7 @@ fn a_claim_too_many_is_noticed() {
         (
             client,
             "| `copies` | L5 | - | L5 | 4 |",
-            "A10: nothing proves C++ code",
+            "A10: the C++ server stops at L3",
         ),
         (
             client,

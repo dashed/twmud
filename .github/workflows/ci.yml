@@ -196,7 +196,8 @@ jobs:
       - run: spec/check-charts.sh | tee "$RUNNER_TEMP/evidence/charts.tsv"
       - *keep_logs
 
-  # What the harnesses in the Rust code say, for every input: see conformance/prove.sh.
+  # What the harnesses in the Rust code say, for every input: see conformance/prove.sh. And that rules
+  # in Rust are those of the C++ server: see conformance/equal.sh.
   proofs:
     name: Proofs (Kani)
     if: ${{ !github.event.pull_request.draft }}
@@ -215,6 +216,7 @@ jobs:
           cargo kani --version | awk '/^Kani/ { print "tool\tkani\t" $4 }' |
             tee "$RUNNER_TEMP/evidence/tools.tsv"
       - run: conformance/prove.sh | tee "$RUNNER_TEMP/evidence/proofs.tsv"
+      - run: conformance/equal.sh | tee "$RUNNER_TEMP/evidence/equal.tsv"
       - *keep_logs
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.

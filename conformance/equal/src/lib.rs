@@ -1,0 +1,10 @@
+//! That a function of the C++ server and the rule in Rust that takes its place give the same, for
+//! every input and not for samples. Kani proves it: see conformance/equal.sh, which cuts the C++
+//! function out of the patched source each time.
+//!
+//! For each there is a file NAME.c, which calls the function, and one NAME.rs, which compares.
+
+#[cfg(kani)]
+mod position;
+#[cfg(kani)]
+mod strength;

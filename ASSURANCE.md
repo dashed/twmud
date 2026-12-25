@@ -3,9 +3,10 @@
 A game that people play for years must not lose what they have. This file lists what has to hold,
 who sees to it, how well it is shown today, and how well it shall be.
 
-The [live game](README.md) still runs on the C++ server. **Nothing here proves C++ code**: what is
+The [live game](README.md) still runs on the C++ server. **No guarantee of it is proved**: what is
 said of it rests on tests, so it stops at L3. The proofs are of the [Rust server](game/README.md),
-and players have them once that one runs.
+and players have them once that one runs. Of some single functions Kani proves that both servers give
+the same: see [below](#how-l5-is-reached).
 
 ## Levels
 
@@ -130,6 +131,14 @@ proofs once more.
 come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
 beside the other. `spock test` drives both servers with the same steps.
 
+**The same as the old game, for every input.** Where a rule reckons with integers, flags and small
+tables, [`conformance/equal.sh`](conformance/equal/README.md) proves with Kani that the function of the
+patched C++ server and the rule in Rust give the same. The C++ text is cut out of the patched source
+each time, and g++ has to make the same machine code of it as in the server. Then no comparison of
+generated cases is needed. A loop is proved for so many rounds as the name of the proof says:
+`equal::strength::up_to_12_steps_are_the_same` begins at every strength, so more steps than 12 are the
+same as long as each loop only repeats its step. That is read, and no tool shows it.
+
 ### What makes it count
 
 1. CI translates and proves the code of the same commit. A proof that did not run is no evidence.
@@ -166,9 +175,9 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 ### What is trusted
 
 The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `BTreeMap` above all;
-Kani with its solver; z3; the kernel of slean; and that each theorem says what we mean, which a
-person has to read. The proofs know nothing of memory or the stack running out, the disk, the network
-or the clock.
+Kani with its solver, and that it reads C as g++ does; z3; the kernel of slean; and that each theorem
+says what we mean, which a person has to read. The proofs know nothing of memory or the stack running
+out, the disk, the network or the clock.
 
 What four functions of Rust's library do is written by hand, and compared with Rust for small cases:
 `Vec::remove` in `rules/proofs/Rules/FunsExternal.lean`, and `Vec::default`, `Option::default` and
@@ -363,8 +372,9 @@ player who goes on changing, and may promise this and no more:
   dropped leaves somebody lying there, which the compiler warns of and `World::check` finds. In C++,
   `explode` has a rule of its own.
 - **Shown:** `rules::life` and `rules::position`, for every input, by Kani, and the position by Lean
-  (`rules::position::updated_is_the_rule`). `spec/life.spock`, proved for any number of people,
-  drives both servers. Making a `Death`, or using one twice, does not compile.
+  (`rules::position::updated_is_the_rule`). `update_pos` in the C++ server gives the same position for
+  every input (`equal::position::every_position_is_the_same`). `spec/life.spock`, proved for any number
+  of people, drives both servers. Making a `Death`, or using one twice, does not compile.
 - **Missing:** the Rust server has no traps, poison or weather yet that could kill; and a proof that
   refuses a wrong rule.
 - **How:** Lean for any sequence of wounds and healing.

@@ -1,0 +1,31 @@
+[package]
+name = "equal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Proofs that a function of the C++ server and a rule in rules/ give the same for every input"
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[[bin]]
+name = "cut"
+path = "src/main.rs"
+
+[features]
+# For a rule that is in game/. Kani takes a minute more to read that crate.
+game = ["dep:game"]
+
+[dependencies]
+game = { path = "../../game", optional = true }
+rules = { path = "../../rules" }
+rules-bridge = { path = "../../rules/bridge" }
+
+# Only Kani sees what needs the rules.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

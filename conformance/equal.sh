@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# equal.sh [NAME...]: proves that a function of the C++ server and a rule in rules/ give the same for
+# every input, or shows an input for which they do not. Without a name, all of them.
+#
+#   conformance/equal/src/NAME.c    calls the C++ function
+#   conformance/equal/src/NAME.rs   calls both, with inputs of which nothing is known
+#
+# The C++ text is taken out of src/ with the patches of compat/ each time, with all types, variables
+# and functions that it needs: equal/src/main.rs. That this cut is right is seen in the machine code:
+# the same compiler has to make the same of each function in the cut and in the whole file.
+#
+# Prints a line for each proof, as evidence.tsv has them. Each `// WRONG name: SED` in NAME.c is a fault
+# that sed puts into the C++ text, and that the proof has to notice.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+here=$PWD/conformance/equal
+out=${CARGO_TARGET_DIR:-$PWD/target}/equal
+rm -rf "$out"
+mkdir -p "$out/patched/src"
+cp src/*.c src/*.h "$out/patched/src"
+cp src/Makefile "$out/patched/src"
+# In a checkout, git leaves out files that it thinks are elsewhere. This hides it.
+(cd "$out/patched" && GIT_CEILING_DIRECTORIES=$out git apply --whitespace=nowarn "$here"/../../compat/*.patch) \
+  2>&1 | { grep -v 'has type 100755, expected 100644$' >&2 || true; }
+# Some headers can be read only once, and a function may need two files of the server.
+sed -i '1i #pragma once' "$out"/patched/src/*.h
+
+cargo build -q -p equal --bin cut
+cut=${CARGO_TARGET_DIR:-$PWD/target}/debug/cut
+includes=(-I"$out/patched/src" -include "$here/anybody.h")
+
+# The machine code of each function, without what depends on its place in the file, and with the names
+# as C has them.
+code() {
+  objdump -d -r -C --no-show-raw-insn "$1" |
+    sed -E 's/\([^()]*\)([>+-])/\1/g; s/^ *[0-9a-f]+:\t/\t/; s/^[0-9a-f]+ </</; s/\t[0-9a-f]+: R_/\tR_/
+      s/\b[0-9a-f]+ </</g; s/(\.LC|\.rodata|\.text)[^ ]*/\1/' |
+    awk '/^Disassembly/ { name = "" }
+      /^<.*>:$/ { name = substr($0, 2, length($0) - 3); next }
+      NF && name != "" { print name "\t" $0 }'
+}
+
+prove() { # NAME FILE.c [ARGUMENTS OF KANI...]
+  if grep -q '^use game::' "$here/src/$1.rs"; then set -- "$@" --features game; fi
+  conformance/kani.sh equal -Z c-ffi --c-lib "$2" --harness "$1::" "${@:3}"
+}
+
+bad=0
+if [ $# = 0 ]; then
+  for file in "$here"/src/*.c; do set -- "$@" "$(basename "$file" .c)"; done
+fi
+for name; do
+  own=$here/src/$name.c
+  whole=$out/$name.whole
+  (cd "$here/src" && g++ -E -std=gnu++98 "${includes[@]}" "$name.c" -o "$whole.ii")
+  "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; exit 1; }
+
+  same=(-O1 -fno-inline -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables \
+    -fno-builtin -w -c)
+  g++ -std=gnu++98 "${same[@]}" "$whole.ii" -o "$whole.o"
+  g++ -x c++ "${same[@]}" "$out/$name.c" -o "$out/$name.o"
+  code "$whole.o" > "$whole.code"
+  code "$out/$name.o" > "$out/$name.code"
+  # Of the whole file, only the functions that are in the cut.
+  awk -F'\t' 'NR == FNR { cut[$1]; next } $1 in cut' "$out/$name.code" "$whole.code" > "$whole.same"
+  if ! [ -s "$out/$name.code" ] || ! diff "$whole.same" "$out/$name.code" > "$out/$name.diff"; then
+    echo "$name: the cut is not the function that the server has: $out/$name.diff" >&2
+    exit 1
+  fi
+
+  if ! prove "$name" "$out/$name.c" 2> "$out/$name.log"; then
+    bad=1
+    cat "$out/$name.log" >&2
+    grep -q '^Verification failed for' "$out/$name.log" || continue
+    # Kani writes each value as a comment above its bytes.
+    prove "$name" "$out/$name.c" -Z concrete-playback --concrete-playback=print 2>&1 |
+      awk '/^\/\/\/ Test generated for harness/ { harness = $NF }
+        # It also gives an input for each `cover!`.
+        /^\/\/\/ Check for/ { fails = !/`cover`/; if (fails) print "NOT EQUAL in " harness ", for:" }
+        /^ *\/\/ / && fails { print "    " $2 }' >&2 || true
+    echo "$name: these are the inputs in the order in which $name.rs asks for them" >&2
+    continue
+  fi
+
+  while IFS= read -r wrong; do
+    fault=${wrong%%:*}
+    sed -E "${wrong#*: }" "$out/$name.c" > "$out/$fault.c"
+    if cmp -s "$out/$name.c" "$out/$fault.c"; then
+      echo "$name: $fault changes nothing in the C++ text" >&2
+      bad=1
+    elif prove "$name" "$out/$fault.c" > /dev/null 2> "$out/$fault.log" ||
+      ! grep -q '^Failed Checks: assertion failed' "$out/$fault.log"; then
+      cat "$out/$fault.log" >&2
+      echo "$name: $fault is not noticed" >&2
+      bad=1
+    else
+      printf 'kani\tequal::%s::%s\trefuted\n' "$name" "$fault"
+    fi
+  done < <(sed -n 's|^// WRONG ||p' "$own")
+done
+exit "$bad"

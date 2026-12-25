@@ -10,7 +10,7 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use conformance::compile::{Build, driver, driver_with_rules_of};
-use conformance::position::{Character, POSITIONS};
+use conformance::position::Character;
 use conformance::repo;
 use rules::position::{Condition, Position};
 use rules_bridge::{REFUSED, rules_position};
@@ -85,34 +85,6 @@ fn each_part_of_the_rule_is_as_in_the_original() {
         let rule = position.updated(condition);
         assert_eq!(rule, expected, "the rule: {position:?}, {condition:?}");
     }
-}
-
-#[test]
-fn the_rule_agrees_with_every_server_in_every_case() {
-    let mut servers = SERVERS.map(|build| (build, Character::new(with(build))));
-    let mut cases = 0;
-    let mut wrong = Vec::new();
-    for hit_points in hit_points() {
-        for (position, _) in POSITIONS {
-            for (paralysed, mounted) in [(false, false), (false, true), (true, false), (true, true)]
-            {
-                let condition = condition(hit_points, paralysed, mounted);
-                let rule = position.updated(condition);
-                cases += 1;
-                for (build, character) in &mut servers {
-                    let server = character.update(Some(position), condition);
-                    if rule != server {
-                        wrong.push(format!(
-                            "{position:?}, {condition:?}: {rule:?}, not {server:?} as {build:?}"
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    assert_eq!(cases, 680);
-    let first = &wrong[..wrong.len().min(10)];
-    assert!(wrong.is_empty(), "{} wrong: {first:#?}", wrong.len());
 }
 
 /// Three monsters of the world have position 10, and structs.h stops at 9. The server lets such

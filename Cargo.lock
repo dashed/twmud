@@ -566,6 +566,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "equal"
+version = "0.1.0"
+dependencies = [
+ "game",
+ "rules",
+ "rules-bridge",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

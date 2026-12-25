@@ -396,6 +396,9 @@ position	proof	kani	rules::position::proofs::the_rule_is_that_of_the_spec	proved
 position	proof	kani	rules::position::proofs::one_wrong_number_is_noticed	refuted	any
 position	proof	lean	rules::position::updated_is_the_rule	proved	any
 position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted	any
+position	proof	kani	equal::position::every_position_is_the_same	proved	linux
+position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	linux
+position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	any
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	any
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	any
@@ -510,7 +513,6 @@ blows	live	suite	blows::death::whoever_dies_leaves_all_as_in_the_server	ok	any
 blows	live	suite	telling::consider::a_fight_looks_as_hard_as_the_server_says	ok	any
 position	trace	suite	position::both_do_what_the_spec_says	ok	any
 position	live	suite	position::each_part_of_the_rule_is_as_in_the_original	ok	any
-position	live	suite	position::the_rule_agrees_with_every_server_in_every_case	ok	any
 position	live	suite	position::a_position_that_does_not_exist_is_left_alone	ok	any
 position	live	suite	position::what_no_character_has_stops_the_server	ok	any
 position	live	suite	position::a_wrong_rule_is_noticed_by_the_server_that_asks_both	ok	any
@@ -644,6 +646,10 @@ effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::a_drain_takes_what_is_there	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::what_comes_back_takes_nothing	proved	any
+effects	proof	kani	equal::strength::up_to_12_steps_are_the_same	proved	linux
+effects	proof	kani	equal::strength::the_heaviest_weapon_is_the_same	proved	linux
+effects	proof	kani	equal::strength::one_wrong_step_here_is_noticed	refuted	linux
+effects	proof	kani	equal::strength::a_step_too_many_there_is_noticed	refuted	linux
 effects	proof	lean	rules::effects::the_flag_has_a_cause	proved	any
 effects	proof	lean	rules::effects::a_hand_gives	proved	any
 effects	proof	lean	rules::effects::what_is_taken_is_held_down	proved	any

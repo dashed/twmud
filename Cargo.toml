@@ -5,6 +5,6 @@
 # game/ is the server that is to take its place, as far as it is written, and savefile/ the file
 # that it saves a character in. machine/ is what tw and that server both need of the system.
 [workspace]
-members = ["runner", "machine", "rules", "rules/bridge", "savefile", "game", "server", "conformance"]
+members = ["runner", "machine", "rules", "rules/bridge", "savefile", "game", "server", "conformance", "conformance/equal"]
 default-members = ["runner"]
 resolver = "3"
