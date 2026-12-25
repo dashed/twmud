@@ -720,8 +720,8 @@ fn a_shape_is_not_one_of_its_kind() {
 }
 
 /// Who follows whom belongs to the body that was seen. Nobody takes a shape before all of it has ended,
-/// and nothing of it goes back with them: not whom they followed as a shape, nor what had charmed
-/// them. Who followed the shape is told that they follow nobody now.
+/// or gives it up, and nothing of it goes back with them: not whom they followed as a shape, nor what
+/// had charmed them.
 #[test]
 fn nobody_comes_out_of_a_shape_in_company() {
     let mut world = World::new(definitions().clone());
@@ -758,8 +758,12 @@ fn nobody_comes_out_of_a_shape_in_company() {
         flags.affected.has(AffectFlags::CHARM)
     };
     assert!(is_charmed(&world, shape));
-    let back = world.come_back(shape, NOW).unwrap();
-    assert_eq!(back.from.unwrap().left.followers, [pet]);
+    let refused = world.come_back(shape, NOW);
+    assert_eq!(refused.err(), Some(CannotChange::InCompany));
+    assert!(is_charmed(&world, shape));
+    world.stop_following(shape);
+    world.stop_following(pet);
+    let _ = world.come_back(shape, NOW).unwrap();
     assert!(!is_charmed(&world, own));
     assert_eq!([own, pet].map(|who| world.leader(who)), [None; 2]);
     assert_eq!(world.check(), Vec::<String>::new());

@@ -79,6 +79,7 @@ mod pulse;
 mod random;
 mod recovery;
 mod replay;
+mod returning;
 mod roundtrip;
 mod runtime;
 mod save_faults;

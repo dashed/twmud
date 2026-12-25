@@ -89,9 +89,12 @@ pub enum CannotChange {
     Away,
     /// Somebody is in the other body, or it is a player's.
     Taken,
-    /// They follow somebody, or somebody follows them. All of that ends before they take a shape, and
-    /// those who are left read it while everybody still is who they were.
+    /// They follow somebody, or somebody follows them. All of that ends before they take a shape or
+    /// give it up, and those who are left read it while everybody still is who they were:
+    /// [`following::part`](crate::following::part).
     InCompany,
+    /// Nobody is in this body who has another one to go back into.
+    AtHome,
     /// Their own body cannot wait in the [`STORE`] before this zone has woken: see
     /// [`World::sleeps_for`].
     // TODO(#20): polymorph and `shift` wake it first, as char_to_room does.
@@ -116,13 +119,32 @@ pub struct Back {
     pub from: Option<Reformed>,
 }
 
+/// Somebody is back in the body in which they were before, and has all that is theirs. But the shape
+/// that they had still stands there, so that others can see how one turns into the other.
+/// [`World::shape_ends`] has to come next.
+#[must_use = "the shape is still there"]
+#[derive(Debug)]
+pub(crate) struct Returned {
+    /// The one that they act in now.
+    pub body: CharacterId,
+    /// They are where the shape is.
+    pub entered: Option<Entered>,
+    shape: Option<CharacterId>,
+}
+
+impl Returned {
+    /// None if they were in a borrowed monster.
+    pub fn shape(&self) -> Option<CharacterId> {
+        self.shape
+    }
+}
+
 /// The shape that somebody had is gone, and all that it had is theirs.
 #[must_use = "somebody has to see to each of these"]
 #[derive(Debug)]
 pub struct Reformed {
     pub shape: Character,
-    /// Who followed the shape, rode it or fought it. Whoever fought it fights the own body now, unless
-    /// it died.
+    /// Who followed the shape, rode it or fought it.
     pub left: Left,
     /// They are where the shape was.
     pub entered: Option<Entered>,
@@ -340,7 +362,7 @@ impl World {
         now: UnixTime,
     ) -> Result<Shaped, CannotChange> {
         let name = self.name_of(own).ok_or(CannotChange::Gone)?.to_vec();
-        if self.leader(own).is_some() || self.followers(own).next().is_some() {
+        if self.is_in_company(own) {
             return Err(CannotChange::InCompany);
         }
         let store = self.find_room(STORE);
@@ -363,16 +385,54 @@ impl World {
         Ok(Shaped { entered })
     }
 
-    /// Whoever acts in this body, which is not their own, goes back into that. None, and nothing
-    /// changes, for everybody else and for the dead.
+    /// Whoever acts in this body, which is not their own, goes back into that. `do_return` in
+    /// act.wizard.c, where people read it: [`shapes::come_back`](crate::shapes::come_back).
     ///
-    /// A borrowed monster stays as it is. A shape is gone: the own body comes to where it was, has all
-    /// that it had, and fights whom it fought. `do_return` in act.wizard.c, which saves them then.
-    pub fn come_back(&mut self, body: CharacterId, now: UnixTime) -> Option<Back> {
-        if self.character(body)?.life().is_dead() {
-            return None;
+    /// A borrowed monster stays as it is. A shape is gone: the own body comes to where it was, and has
+    /// all that it had. Nobody follows the shape by then, and it nobody. That its fights go on is up to
+    /// whoever asks: the two halves of this have the time for that between them.
+    pub fn come_back(&mut self, body: CharacterId, now: UnixTime) -> Result<Back, CannotChange> {
+        let returned = self.steps_out(body, now)?;
+        Ok(self.shape_ends(returned))
+    }
+
+    /// The first half of [`World::come_back`]: what others see comes between the two.
+    pub(crate) fn steps_out(
+        &mut self,
+        body: CharacterId,
+        now: UnixTime,
+    ) -> Result<Returned, CannotChange> {
+        let is = self.character(body).ok_or(CannotChange::Gone)?;
+        if is.life().is_dead() {
+            return Err(CannotChange::Dead);
         }
-        self.step_back(body, Coming::Alive(now))
+        if is.is_shape() && self.is_in_company(body) {
+            return Err(CannotChange::InCompany);
+        }
+        let returned = self.step_back(body, Coming::Alive(now));
+        returned.ok_or(CannotChange::AtHome)
+    }
+
+    /// The second half.
+    pub(crate) fn shape_ends(&mut self, returned: Returned) -> Back {
+        let Returned {
+            body,
+            entered,
+            shape,
+        } = returned;
+        let from = shape.and_then(|shape| {
+            let (shape, left) = self.end_character(shape)?;
+            Some(Reformed {
+                shape,
+                left,
+                entered,
+            })
+        });
+        Back { body, from }
+    }
+
+    fn is_in_company(&self, who: CharacterId) -> bool {
+        self.leader(who).is_some() || self.followers(who).next().is_some()
     }
 
     /// Whoever is about to leave the game without dying does it in their own body, where the shape
@@ -406,17 +466,21 @@ impl World {
         put.map(|_| ()).map_err(|_| CannotChange::Taken)
     }
 
-    fn step_back(&mut self, body: CharacterId, coming: Coming) -> Option<Back> {
+    fn step_back(&mut self, body: CharacterId, coming: Coming) -> Option<Returned> {
         let own = self.bodies.within.first(body)?;
-        let is_shape = self.is_shape(body);
-        let from = is_shape.then(|| self.reform(body, own, coming));
+        let shape = self.is_shape(body).then_some(body);
+        let entered = shape.and_then(|shape| self.reform(shape, own, coming));
         self.bodies.within.take(own);
-        Some(Back { body: own, from })
+        Some(Returned {
+            body: own,
+            entered,
+            shape,
+        })
     }
 
-    /// The shape is gone, and whoever had it is in their own body. They follow nobody any more, so
-    /// what had charmed them has ended: it does not come along.
-    fn reform(&mut self, shape: CharacterId, own: CharacterId, coming: Coming) -> Reformed {
+    /// The own body comes to where the shape is, with all that is theirs. They follow nobody any more,
+    /// so what had charmed them has ended: it does not come along.
+    fn reform(&mut self, shape: CharacterId, own: CharacterId, coming: Coming) -> Option<Entered> {
         let entered = match (coming, self.room_of(shape)) {
             (Coming::Leaving, _) => None,
             (_, Some(room)) => self.enter(own, room).ok(),
@@ -427,17 +491,7 @@ impl World {
         };
         self.stop_following(shape);
         self.hand_on(shape, own, coming);
-        if let Coming::Alive(_) = coming {
-            self.fights_go_along(shape, own);
-        }
-        self.bodies.within.take(own);
-        let gone = self.end_character(shape);
-        let (shape, left) = gone.expect("the shape was there");
-        Reformed {
-            shape,
-            left,
-            entered,
-        }
+        entered
     }
 
     /// All that is theirs goes from one body to another: `SwitchStuff` in magicutils.c. What they wear
@@ -481,7 +535,8 @@ impl World {
         } else {
             coming
         };
-        (goes, self.step_back(self.body_of(goes), coming))
+        let returned = self.step_back(self.body_of(goes), coming);
+        (goes, returned.map(|returned| self.shape_ends(returned)))
     }
 
     /// What does not fit, for [`World::check`].

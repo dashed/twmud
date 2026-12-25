@@ -14,7 +14,7 @@ use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
     asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill, presence,
-    reading, settings, tells, wearing, who,
+    reading, settings, shapes, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -183,6 +183,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Recite => lets_out_magic,
         Handler::Remove => |play, given| wearing::remove(play, given.who, given.argument),
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
+        Handler::Return => |play, given| {
+            let now = play.game.heart.now();
+            shapes::come_back(play, given.who, now);
+        },
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
@@ -389,7 +393,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Restore
         | Handler::Restring
         | Handler::Retreat
-        | Handler::Return
         | Handler::Rewiz
         | Handler::Rload
         | Handler::Rpstat

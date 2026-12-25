@@ -59,12 +59,11 @@
  *                        most that they can have. Then both after rest_fully
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
- *   another HIT MOST THERE YEARS MANA MOVEMENT ALIGNMENT DRUNK FULL THIRST GOLD LOSES FIGHTS FOUGHT
+ *   another HIT MOST THERE YEARS MANA MOVEMENT ALIGNMENT DRUNK FULL THIRST GOLD LOSES
  *                        they have these numbers, and are so many years old. They go into a body that
  *                        can have THERE hit points, as polymorph does it. It loses so many percent of
- *                        its life, fights the other one and is fought by them, or not, and goes back
- *                        (do_return). For the new body, and then for the old one: hit points, mana,
- *                        movement, alignment, the three conditions, gold, and the two of the fight
+ *                        its life and goes back (do_return). For the new body, and then for the old
+ *                        one: hit points, mana, movement, alignment, the three conditions and gold
  *   abilities KIND RACE STR ADD DEX CON INT WIS CHA
  *                        what these count for a mortal (0), a god (1) or a monster (2) of this race
  *
@@ -588,8 +587,7 @@ static void theirs(struct char_data *who)
 {
     printf("%d %d %d %d ", GET_HIT(who), GET_MANA(who), GET_MOVE(who), GET_ALIGNMENT(who));
     printf("%d %d %d ", GET_COND(who, DRUNK), GET_COND(who, FULL), GET_COND(who, THIRST));
-    printf("%d %d %d\n", GET_GOLD(who), who->specials.fighting == other,
-           other->specials.fighting == who);
+    printf("%d\n", GET_GOLD(who));
 }
 
 static void another_body(void)
@@ -613,12 +611,8 @@ static void another_body(void)
     theirs(shape);
 
     GET_HIT(shape) -= GET_HIT(shape) * word() / 100;
-    if (word()) set_fighting(shape, other);
-    if (word()) set_fighting(other, shape);
     do_return(shape, nothing, 0);
     theirs(hero);
-    if (hero->specials.fighting) stop_fighting(hero);
-    if (other->specials.fighting) stop_fighting(other);
 }
 
 int main(int argc, char **argv)

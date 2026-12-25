@@ -113,6 +113,7 @@ const COMMANDS: &[(&str, Lines)] = &[
             (ANN, "hold wand"),
         ],
     ),
+    ("return", &[(ANN, "return")]),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
     ("title", &[(ANN, "title of the guards"), (BOB, "look ann")]),
     ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),

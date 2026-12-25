@@ -62,6 +62,9 @@
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
+ *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
+ *                        monster. The answer is the same, and before "person" a line for each who
+ *                        fights: "fights WHO WHOM"
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -159,6 +162,7 @@ static struct person {
     bool avenged; /* whoever kills them dies first, of their last wish */
     /* Somebody who plays a monster has a body of their own. */
     struct char_data behind;
+    struct char_data *own; /* of a player who has another shape */
 } person[MOST];
 
 static int things;
@@ -168,7 +172,7 @@ static int program[MOST];
 static int number_of(struct char_data *ch)
 {
     for (int i = 0; i < persons; i++)
-        if (person[i].ch == ch) return i;
+        if (person[i].ch == ch || (ch && person[i].own == ch)) return i;
     return -1;
 }
 
@@ -255,7 +259,7 @@ static bool wounds(struct char_data *victim, int points)
     return true;
 }
 
-int note_save(struct char_data *ch, int, int, enum flush_save)
+int note_save(struct char_data *ch, int, int, enum flush_save = (enum flush_save)0)
 {
     told();
     printf("saves %d\n", number_of(ch));
@@ -401,7 +405,6 @@ void note_peace(struct char_data *ch, int room)
 #endif
 #define SaveChar note_save
 #include "utility.c"
-#undef SaveChar
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -412,6 +415,7 @@ void note_peace(struct char_data *ch, int room)
 #define attack_hit_type attack_hit_type_for_items
 #define log_msg(text) note_log(text)
 #include "act.other.c"
+#undef SaveChar
 #undef log_msg
 #undef ban_list_element
 #undef special_affect_type
@@ -597,6 +601,28 @@ static void be(struct person *one)
     else exit(4);
 }
 
+/* What is theirs is with the shape. All else of their own body is as the shape has it here. */
+static void waits(struct person *one)
+{
+    static sstring_t *names[MOST];
+    struct char_data *ch = one->ch, *own = ch->orig;
+    int place = one - person;
+    if (!names[place]) {
+        char name[16];
+        sprintf(name, "behind%d", place);
+        names[place] = ss_make(name);
+    }
+    one->own = own;
+    own->player = ch->player;
+    own->player.name = own->player.short_descr = names[place];
+    own->player.time.birth = 0;
+    own->abilities = ch->abilities;
+    own->points = ch->points;
+    own->race = ch->race;
+    GET_POS(own) = GET_POS(ch);
+    if (ch->skills) memcpy(own->skills, ch->skills, MAX_SKILLS * sizeof *ch->skills);
+}
+
 static void new_person(void)
 {
     /* The same in each scene: the server keeps another copy for every use above 16,000. */
@@ -625,7 +651,7 @@ static void new_person(void)
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
     if (ch->orig) {
-        ch->orig->player = ch->player;
+        waits(one);
         ch->player.trust = 0;   /* a god has none in another shape */
     }
     else if (IS_NPC(ch) && ch->desc) {
@@ -806,6 +832,24 @@ static void types(void)
     state();
 }
 
+static void returns(void)
+{
+    struct person *one = &person[word()];
+    int kind = real_mobile(word());
+    one->ch->nr = MAX(0, kind);
+    drawn = 0;
+    /* What a shape has cast is from its player afterwards, whom the server looks for here. */
+    if (one->own) array_insert(&character_list, one->own);
+    do_return(one->ch, (char *)"", 204);
+    if (one->own && one->own->in_room != NOWHERE) one->ch = one->own;
+    told();
+    for (int i = 0; i < persons; i++) {
+        struct char_data *whom = person[i].ch->specials.fighting;
+        if (whom) printf("fights %d %d\n", i, number_of(whom));
+    }
+    state();
+}
+
 static void passes(void)
 {
     int type = word();
@@ -867,6 +911,9 @@ int main(int, char **file)
     boot_objects(file[1]);
     boot_mobiles(file[2]);
     kinds = top_of_objt;
+    /* As in the list of spec_assign.c. */
+    mob_index[real_mobile(VMOB_68)].func = liquid_proc;
+    mob_index[real_mobile(VMOB_69)].func = cocoon_proc;
     top_of_world = FAR + 1;
     assign_spell_pointers();
     assign_command_pointers();
@@ -877,6 +924,7 @@ int main(int, char **file)
         rest = request;
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
+        else if (is_next("returns")) returns();
         else if (is_next("passes")) passes();
         else if (is_next("learns")) learns();
         else if (is_next("lands")) lands();

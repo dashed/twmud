@@ -306,12 +306,12 @@ impl Server for Rust {
     }
 
     fn comes_back(&mut self, body: &str) {
-        self.world.come_back(self.known[body], NOW);
+        let _ = self.world.come_back(self.known[body], NOW);
     }
 
     fn ends(&mut self, body: &str, way: Way) {
         let body = self.known[body];
-        if self.forgets && self.world.come_back(body, NOW).is_some() {
+        if self.forgets && self.world.come_back(body, NOW).is_ok() {
             return;
         }
         if way.is_multiple_of(2) {

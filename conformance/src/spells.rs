@@ -25,6 +25,7 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
+use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
@@ -38,8 +39,8 @@ use game::world::flags::{
     AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
 use game::world::live::{
-    Causes, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item, ItemId,
-    Life, Money, Monster, OwnFlags,
+    Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
+    ItemId, Life, Money, Monster, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -345,6 +346,8 @@ pub struct Seen {
     /// What the players know who are still there: who, which skill, and how well in percent.
     pub known: Vec<[i64; 3]>,
     pub drawn: u32,
+    /// Who fights whom, if somebody has come back into their own body.
+    pub fights: Vec<(i64, i64)>,
 }
 
 /// Somebody afterwards.
@@ -416,6 +419,10 @@ pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
     (MonsterNumber(4), 125, 0),
 ];
 
+/// What a shifter melts into, and what they heal in.
+pub const POOL: MonsterNumber = MonsterNumber(29901);
+pub const COCOON: MonsterNumber = MonsterNumber(29902);
+
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
 const DRAGON: i16 = 24;
@@ -481,7 +488,11 @@ fn with_items(items: &str) -> Definitions {
                  -1 10 50 {race}\n8 8 0\n"
         )
     };
-    small_with(&KINDS.map(kind).concat(), items)
+    let skills = [POOL, COCOON].map(|number| (number, 1, 0));
+    small_with(
+        &[&KINDS.map(kind)[..], &skills.map(kind)].concat().concat(),
+        items,
+    )
 }
 
 impl Person {
@@ -761,6 +772,37 @@ impl Scene {
         Seen::read(&server.lines(&format!("types {line}")))
     }
 
+    /// This one types `return` in the C++ server.
+    pub fn server_returns(&self, server: &mut Program, who: usize) -> Seen {
+        self.enter(server);
+        let kind = match self.people[who].body {
+            Body::OfKind(kind) | Body::ShapeOf(kind) => kind,
+            Body::Monster | Body::Player => MONSTER,
+        };
+        let (seen, _) = Seen::read(&server.lines(&format!("returns {who} {kind}")));
+        seen
+    }
+
+    /// The same with `game::shapes`.
+    pub fn ours_returns(&self, who: usize) -> Seen {
+        let mut ours = Ours::new(self, 0);
+        let body = ours.ids[who];
+        shapes::come_back(&mut ours, body, NOW);
+        // A borrowed monster is still there, without the god.
+        if ours.world.character(body).is_none() {
+            ours.ids[who] = ours.owns[who];
+        }
+        let fights = |(who, id): (usize, &CharacterId)| {
+            let whom = ours.world.opponent(*id)?;
+            Some((who as i64, ours.number(whom)))
+        };
+        let fights = ours.ids.iter().enumerate().filter_map(fights).collect();
+        Seen {
+            fights,
+            ..ours.seen()
+        }
+    }
+
     /// The hour of what a skill has made of the first one is over in the C++ server.
     pub fn server_passes(&self, server: &mut Program, skill: Skill) -> Seen {
         self.enter(server);
@@ -898,6 +940,7 @@ impl Seen {
             charges: Vec::new(),
             known: Vec::new(),
             drawn: 0,
+            fights: Vec::new(),
         };
         let text = |hex: &str| {
             let two = |two: &[u8]| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16);
@@ -993,6 +1036,7 @@ impl Seen {
                 "charge" => seen.charges.push((number(0), number(1))),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "newcomers" => seen.newcomers = number(0),
+                "fights" => seen.fights.push((number(0), number(1))),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
                 _ => panic!("what is {line}?"),
             }
@@ -1006,6 +1050,8 @@ struct Ours<'a> {
     scene: &'a Scene,
     world: World,
     ids: Vec<CharacterId>,
+    /// The own body of each, which is another one for whoever is in a monster.
+    owns: Vec<CharacterId>,
     things: Vec<ItemId>,
     corpses: Vec<ItemId>,
     /// What each has read since the last event.
@@ -1052,7 +1098,7 @@ impl<'a> Ours<'a> {
             newcomer.energy = Energy::new(person.mana, person.moves);
             newcomer.traits.race = person.race;
             newcomer.traits.alignment = person.alignment;
-            let player = |world: &mut World, newcomer| {
+            let player = |world: &mut World, name: &str, newcomer| {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
                 player.rank.trust = person.is_god.into();
@@ -1063,7 +1109,7 @@ impl<'a> Ours<'a> {
                     skills[place].learned = *percent;
                 }
                 player.learned.skills = skills.into_iter().collect();
-                world.enter_player(login(&name), newcomer, player)
+                world.enter_player(login(name), newcomer, player)
             };
             let id = match person.body {
                 Body::Monster => {
@@ -1074,10 +1120,12 @@ impl<'a> Ours<'a> {
                     let monster = Monster::new(MONSTER, name.as_str().into());
                     world.enter_monster(monster, newcomer).unwrap()
                 }
-                Body::Player => player(&mut world, newcomer),
+                Body::Player => player(&mut world, &name, newcomer),
                 Body::ShapeOf(kind) => {
                     let about = newcomer.about.clone();
-                    let own = player(&mut world, newcomer);
+                    let behind = format!("behind{}", ids.len());
+                    let own = player(&mut world, &behind, newcomer);
+                    world.about_mut(own).unwrap().short_description = behind.as_str().into();
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     *world.about_mut(id).unwrap() = about;
                     in_shape(&mut world, own, id);
@@ -1185,6 +1233,7 @@ impl<'a> Ours<'a> {
         }
         Ours {
             scene,
+            owns: ids.iter().map(|id| world.who_is(*id)).collect(),
             world,
             ids,
             things,
@@ -1199,8 +1248,9 @@ impl<'a> Ours<'a> {
     }
 
     fn place(&self, who: CharacterId) -> usize {
-        let who = self.world.body_of(who);
-        self.ids.iter().position(|id| *id == who).unwrap()
+        let body = self.world.body_of(who);
+        let of = |all: &[CharacterId]| all.iter().position(|id| *id == body);
+        of(&self.ids).or_else(|| of(&self.owns)).unwrap()
     }
 
     fn number(&self, who: CharacterId) -> i64 {
@@ -1395,6 +1445,7 @@ impl<'a> Ours<'a> {
             charges: self.charges.clone(),
             known,
             drawn: std::mem::take(&mut self.random.drawn),
+            fights: Vec::new(),
         }
     }
 }
@@ -1411,7 +1462,9 @@ impl View for Ours<'_> {
 
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
-        match self.person(who).is_away {
+        let is_left = |is: &Character| is.is_shape() && self.world.who_is(who) == who;
+        // Nobody is in a shape any more once its player has gone back.
+        match self.person(who).is_away || self.world.character(who).is_some_and(is_left) {
             true => Attention::Away,
             false => Attention::Reads,
         }

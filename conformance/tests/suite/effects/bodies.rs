@@ -1,6 +1,6 @@
 //! What goes along when somebody changes their body, and comes back with them, is the same as with the
 //! server's own functions (`drive/effects.c`): how much of their life is left, their strength, whether
-//! they are good, their gold, and whom they fight.
+//! they are good, and their gold. What is read of it, and the fights, are in `suite/returning.rs`.
 
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
@@ -54,8 +54,6 @@ struct Case {
     gold: i32,
     /// How much of its life the other body loses, in percent.
     loses: i32,
-    fights: bool,
-    is_fought: bool,
 }
 
 fn case(g: &mut Source) -> Case {
@@ -76,13 +74,11 @@ fn case(g: &mut Source) -> Case {
         conditions: [g.int(-1..=24), g.int(-1..=24), g.int(-1..=24)],
         gold: g.int(0..100_000),
         loses: *g.weighted(&[(3, loses), (1, 0), (1, 99)]),
-        fights: g.bool(),
-        is_fought: g.bool(),
     }
 }
 
-/// What the server says of a body, and whether it and the other one fight each other.
-fn seen(world: &World, who: CharacterId, other: CharacterId) -> [i32; 10] {
+/// What the server says of a body.
+fn seen(world: &World, who: CharacterId) -> [i32; 8] {
     let is = world.character(who).unwrap();
     let conditions = is.conditions();
     [
@@ -94,8 +90,6 @@ fn seen(world: &World, who: CharacterId, other: CharacterId) -> [i32; 10] {
         conditions.of(Condition::Full).into(),
         conditions.of(Condition::Quenched).into(),
         world.money(who).unwrap().in_hand().cast_signed(),
-        (world.opponent(who) == Some(other)).into(),
-        (world.opponent(other) == Some(who)).into(),
     ]
 }
 
@@ -106,7 +100,6 @@ fn a_body_has_what_the_other_one_had() {
         "less than a hit point is one",
         "more than the most",
         "wounded there",
-        "a fight goes along",
     ];
     reaches(&outcomes, 4_000, case, |case| {
         let mut world = world();
@@ -132,31 +125,24 @@ fn a_body_has_what_the_other_one_had() {
             energy: Energy::new(case.mana, case.movement),
             conditions: Conditions::new(drunk, full, quenched),
             money: Money::new(case.gold, 0),
-            ..new.clone()
+            ..new
         };
         let mut own = own;
         own.traits.alignment = case.alignment;
         let who = world.enter_player(login("Zorbane"), own, Player::default());
-        let other = world.enter_player(login("Melkorin"), new, Player::default());
         let mut dice = Shows(case.shows);
         let shape = world.new_monster(MONSTER, NOW, &mut dice).unwrap();
-        for one in [who, other, shape] {
+        for one in [who, shape] {
             let _ = world.enter(one, room).unwrap();
         }
         let there = world.numbers_of(shape).unwrap().most_hit_points;
 
         let _ = world.take_shape(who, shape, NOW).unwrap();
-        let first = seen(&world, shape, other);
+        let first = seen(&world, shape);
         let lost = first[0] * case.loses / 100;
         assert!(world.hurt(shape, lost).is_none());
-        if case.fights {
-            world.start_fight(shape, other).unwrap();
-        }
-        if case.is_fought {
-            world.start_fight(other, shape).unwrap();
-        }
         let _ = world.come_back(shape, NOW).unwrap();
-        let ours = [first, seen(&world, who, other)];
+        let ours = [first, seen(&world, who)];
 
         server.ask("player 0");
         let numbers: Vec<i64> = [
@@ -172,8 +158,6 @@ fn a_body_has_what_the_other_one_had() {
             quenched.into(),
             case.gold.into(),
             case.loses.into(),
-            case.fights.into(),
-            case.is_fought.into(),
         ]
         .into();
         let numbers: Vec<String> = numbers.iter().map(i64::to_string).collect();
@@ -186,6 +170,5 @@ fn a_body_has_what_the_other_one_had() {
         cover(first[0] == 1 && case.hit_points > 1, outcomes[0]);
         cover(case.hit_points > case.most + 20, outcomes[1]);
         cover(lost > 0, outcomes[2]);
-        cover(case.fights || case.is_fought, outcomes[3]);
     });
 }
