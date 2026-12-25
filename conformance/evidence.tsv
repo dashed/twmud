@@ -724,6 +724,7 @@ combat	live	suite	combat::to_consider_somebody_breaks_no_weapon	ok	any
 combat	live	suite	combat::corpse::nothing_comes_back_twice	ok	any
 calendar	live	suite	calendar::a_midnight_inside_a_month_begins_a_day	ok	any
 calendar	live	suite	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	ok	any
+calendar	live	suite	calendar::an_hour_ends_when_the_clock_says_so_whenever_a_server_starts	ok	linux
 calendar	live	suite	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	ok	any
 calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
 calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any

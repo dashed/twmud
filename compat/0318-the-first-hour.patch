@@ -1,0 +1,149 @@
+Let the first hour end when the clock says so
+
+A server works out the date from the clock as it starts, and then counted a
+whole hour of the game, 75 seconds, from there, however much of that hour was
+over already. So its hours began up to 75 seconds late, until the next restart,
+which took the date from the clock again. Whoever started the server one second
+before midnight and restarted it a second later found themselves in the next
+day, though no hour had passed.
+
+Now the server starts in the middle of the hour: "pulse", which counts the hour,
+begins with as much of it as the clock says is over. Pulses are due from the
+start of that second on, also those that loading the world takes, so that an
+hour begins in the pulse in which a restart would find it. Only a server that
+cannot keep its pace is behind, by as many pulses as it has to make up for.
+
+What monsters and items with a sound do as the world is loaded no longer
+depends on "pulse" being 0: "booting" says so.
+
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -107,6 +107,12 @@ long bytes_read = 0;		/* total bytes read */
+ 
+ int pulse;
+ 
++/* The whole second in which this server worked out the date.  Its pulses are
++   due from then on, four in each second. */
++struct timeval started;
++
++int booting = 0;	/* the world is being loaded */
++
+ int tics = 0;        /* for extern checkpointing */
+ 
+ int slownames = SLOWNAMES;
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -90,6 +90,8 @@ extern list_head descriptor_list;
+ 
+ extern long Uptime;
+ extern int pulse;
++extern struct timeval started;
++extern int booting;
+ extern int slow_death;
+ extern long bytes_read, bytes_written;
+ extern int slownames;
+diff --git a/src/db.c b/src/db.c
+--- a/src/db.c
++++ b/src/db.c
+@@ -3,6 +3,7 @@
+ #include <string.h>
+ #include <ctype.h>
+ #include <time.h>
++#include <sys/time.h>
+ 
+ #if USE_stdlib
+ #include <stdlib.h>
+@@ -105,6 +106,7 @@ void boot_db(void)
+     int i;
+ 
+     event_init();
++    booting = 1;
+ 
+     log_msg("Boot db -- BEGIN.");
+ 
+@@ -262,6 +264,7 @@ void boot_db(void)
+     log_msg("Loading the character tracker system.");
+     TrackingSystem.Load();
+ 
++    booting = 0;
+     log_msg("Boot db -- DONE.");
+     check_allocs();
+ }
+@@ -272,12 +275,21 @@ void reset_time(void)
+ {
+     char buf[80];
+     long beginning_of_time = 650336715;
++    long passed;
+ 
+-    time_info = mud_time_passed(time(0), beginning_of_time);
++    gettimeofday(&started, 0);
++    started.tv_usec = 0;
++    passed = started.tv_sec - beginning_of_time;
++
++    time_info = mud_time_passed(started.tv_sec, beginning_of_time);
++
++    /* So far into this hour: it ends when the clock says so, and not 75 seconds
++       after a start. */
++    pulse = (passed % SECS_PER_MUD_HOUR + SECS_PER_MUD_HOUR)
++	% SECS_PER_MUD_HOUR * PULSE_PER_REAL_SEC;
+ 
+     /* a new stage at every midnight, as in another_hour */
+-    moontype = (time(0) - beginning_of_time) / SECS_PER_MUD_DAY % MOON_STAGES
+-	+ 1;
++    moontype = passed / SECS_PER_MUD_DAY % MOON_STAGES + 1;
+ 
+     switch(time_info.hours){
+     case 0 :
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -124,7 +124,8 @@ struct char_data* make_mobile(int nr, int type)
+ 	{
+ 	    mob_event_t*	event;
+ 	    int			when =
+-	      next_pulse(pulse ? PULSE_SOUND : number(0, PULSE_SOUND));
++	      next_pulse(pulse && !booting ? PULSE_SOUND
++			 : number(0, PULSE_SOUND));
+ 	    
+ 	    CREATE(event, mob_event_t, 1);
+ 	    event->mob = mob;
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -163,7 +163,7 @@ void enter_object(struct obj_data* obj)
+     {
+ 	object_event*	event;
+ 	int		when =
+-	  next_pulse(pulse ? obj->obj_flags.value[0] :
++	  next_pulse(pulse && !booting ? obj->obj_flags.value[0] :
+ 		     number(0, obj->obj_flags.value[0]));
+ 
+ 	CREATE(event, object_event, 1);
+diff --git a/src/db.stubs.c b/src/db.stubs.c
+--- a/src/db.stubs.c
++++ b/src/db.stubs.c
+@@ -26,6 +26,7 @@ list_head descriptor_list;
+ struct char_data* combat_list = 0;
+ struct char_data* combat_next_dude = 0;
+ int pulse = 0;
++int booting = 0;
+ breath_func bweapons[] =
+ {
+   0
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -296,8 +296,9 @@ void game_loop(int s)
+ 
+     opt_time.tv_usec = OPT_USEC; /* Init time values */
+     opt_time.tv_sec = 0;
+-    gettimeofday(&next_time, (struct timezone *) 0);
+-    next_time = timeadd(&next_time, &opt_time);
++    /* Loading the world took a while: the pulses that were due meanwhile follow
++       each other without a pause. */
++    next_time = timeadd(&started, &opt_time);
+ 
+     gmcp_boot();
+ 

@@ -12,6 +12,7 @@
 #include <signal.h>
 #include <stdlib.h>
 #include <sys/select.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -36,21 +37,33 @@ static void my_srandom(unsigned seed)
     REAL(srandom)(fixed ? (unsigned)strtoul(fixed, 0, 10) : seed);
 }
 
-static time_t my_time(time_t *out)
+static int my_gettimeofday(struct timeval *t, void *zone)
 {
     static time_t first;
     const char *start = getenv("PACE_TIME");
-    time_t now = REAL(time)(0);
+    int result = REAL(gettimeofday)(t, zone);
 
-    if (!first)
-        first = now;
-    if (start)
-        now += atol(start) - first;
+    if (result == 0 && start) {
+        if (!first)
+            first = t->tv_sec;
+        t->tv_sec += atol(start) - first;
+    }
+    return result;
+}
+
+/* Of the same clock: the server asks both. */
+static time_t my_time(time_t *out)
+{
+    struct timeval now;
+
+    if (my_gettimeofday(&now, 0) != 0)
+        return -1;
     if (out)
-        *out = now;
-    return now;
+        *out = now.tv_sec;
+    return now.tv_sec;
 }
 
 INTERPOSE(my_select, select);
 INTERPOSE(my_srandom, srandom);
+INTERPOSE(my_gettimeofday, gettimeofday);
 INTERPOSE(my_time, time);

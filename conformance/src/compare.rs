@@ -30,7 +30,7 @@ use crate::save::Save;
 use crate::server::World;
 
 /// The Unix time at which histories start, plus the seed: 15 June 2025.
-const START: u64 = 1_750_000_000;
+pub const START: u64 = 1_750_000_000;
 /// Ends the name of each step in which somebody logs in.
 const ANSWERS: &str = "answers";
 /// The time between the end of a server and the start of the next, in seconds.

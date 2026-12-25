@@ -277,8 +277,7 @@ fn start_at(world: &World, hour: i64) -> Server<'_> {
     let mut server = world.launch(Build::Normal, |command| {
         World::hurry(command, 10_000);
         world.watch(command, Build::Normal);
-        // Half an hour later, so that a slow start does not come into the next one.
-        command.env("PACE_TIME", (EPOCH + hour * HOUR + HOUR / 2).to_string());
+        command.env("PACE_TIME", (EPOCH + hour * HOUR).to_string());
     });
     assert!(server.wait_until_ready(), "{}", world.log());
     server
@@ -347,6 +346,53 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     server.stop();
     world.shows_commands("calendar::a_player_sees_the_new_year_and_a_restart_keeps_it");
     world.delete();
+}
+
+/// A server that starts a second before midnight, and the next one a minute later: both show the day that
+/// has begun meanwhile, and the hour ends when it would have ended without the restart.
+#[test]
+#[cfg(target_os = "linux")]
+fn an_hour_ends_when_the_clock_says_so_whenever_a_server_starts() {
+    use crate::compare::someone;
+    use crate::sweep::QUIET_ROOM;
+    use conformance::compare::{History, START, Side, record};
+    use conformance::world::Seeded;
+    use game::calendar::hour::Calendar;
+
+    const ANN: &str = "propann";
+    let after = (START as i64 - EPOCH) / HOUR;
+    let midnight = at_hour((after / DAY + 1) * DAY);
+    let time = |unix| {
+        let (unix, random) = (UnixTime(unix), &mut Seeded::new(0));
+        let calendar = Calendar::start(unix, random).unwrap();
+        calendar.shows().to_string()
+    };
+    let ask = [(ANN, "time")];
+    let seed = (midnight - 1) as u64 - START;
+    let history = History::new("midnight", seed, quiet_world)
+        .player(ANN, someone(1, QUIET_ROOM, 20, 20), false)
+        .log_in(ANN)
+        .step("the first server", &ask, 4)
+        .restart()
+        .log_in(ANN)
+        .step("the second server", &ask, 4)
+        .step("the hour ends", &[], 48)
+        .step("one o'clock", &ask, 4)
+        .stop();
+    let record = record(&history, &Side::of(Build::Normal));
+    let reads = |name: &str| {
+        let step = history.steps.iter().position(|step| step.name == name);
+        record.text_of(ANN, step.expect("a step of this name"))
+    };
+    for (step, unix) in [
+        ("the first server", midnight),
+        ("the second server", midnight),
+        ("one o'clock", midnight + HOUR),
+    ] {
+        let (is, should) = (reads(step), time(unix));
+        assert!(is.contains(&should), "{step}: {is:?}, not {should:?}");
+    }
+    record.world.delete();
 }
 
 // ---- What patches 0081 to 0083, and 0090, mended ------------------------------------------------

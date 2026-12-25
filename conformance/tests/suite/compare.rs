@@ -41,7 +41,7 @@ fn seeds(usual: std::ops::RangeInclusive<u64>) -> Vec<u64> {
 }
 
 /// Someone with these hit points, sober, and the rest from the seed.
-fn someone(seed: u64, home: i32, hit: i32, max_hit: i32) -> Save {
+pub(crate) fn someone(seed: u64, home: i32, hit: i32, max_hit: i32) -> Save {
     let mut save = character(&mut Source::new(seed, 30));
     save.home = home;
     save.points.hit = hit;
