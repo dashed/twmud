@@ -132,6 +132,7 @@
 #include "spells.h"
 #include "spelltab.h"
 #include "statistic.h"
+#include "texts.h"
 #include "track.h"
 #include "trap.h"
 #include "util_str.h"
@@ -614,6 +615,7 @@ static void scene(void)
     int sector = word();
     long flags = word();
     event_init();
+    forget_texts();
     /* The log is told to whoever is on it, and those of the last scene are gone. */
     list_init(&descriptor_list, 0);
     character_list.first = character_list.last = 0;
@@ -744,17 +746,12 @@ static void be(struct person *one)
 /* What is theirs is with the shape. All else of their own body is as the shape has it here. */
 static void waits(struct person *one)
 {
-    static sstring_t *names[MOST];
     struct char_data *ch = one->ch, *own = ch->orig;
-    int place = one - person;
-    if (!names[place]) {
-        char name[16];
-        sprintf(name, "behind%d", place);
-        names[place] = ss_make(name);
-    }
+    char name[16];
+    sprintf(name, "behind%d", (int)(one - person));
     one->own = own;
     own->player = ch->player;
-    own->player.name = own->player.short_descr = names[place];
+    own->player.name = own->player.short_descr = ss_make(name);
     own->player.time.birth = 0;
     own->abilities = ch->abilities;
     own->points = ch->points;
@@ -765,27 +762,19 @@ static void waits(struct person *one)
 
 static void new_person(void)
 {
-    /* The same in each scene: the server keeps another copy for every use above 16,000. */
-    static sstring_t *names[MOST], *names_behind[MOST], *names_of_shapes[MOST];
     struct person *one = &person[persons];
-    if (!names[persons]) {
-        char name[32];
-        sprintf(name, "person%d", persons);
-        names[persons] = ss_make(name);
-        sprintf(name, "behind%d", persons);
-        names_behind[persons] = ss_make(name);
-        sprintf(name, "beast person%d behind%d", persons, persons);
-        names_of_shapes[persons] = ss_make(name);
-    }
-    int which = persons++;
-    sstring_t *name = names[which];
+    char name[32], behind[32], shape[64];
+    sprintf(name, "person%d", persons);
+    sprintf(behind, "behind%d", persons);
+    sprintf(shape, "beast %s %s", name, behind);
+    persons++;
     struct char_data *ch;
     int room = word();
 
     CREATE(ch, struct char_data, 1);
     clear_char(ch);
     one->ch = ch;
-    ch->player.name = ch->player.short_descr = name;
+    ch->player.name = ch->player.short_descr = ss_make(name);
     ch->race = RACE_HUMAN;
     ch->abilities.str = ch->abilities.dex = ch->abilities.con = 10;
     ch->abilities.intel = ch->abilities.wis = ch->abilities.cha = 10;
@@ -801,12 +790,12 @@ static void new_person(void)
         waits(one);
         ch->player.trust = 0;   /* a god has none in another shape */
         /* As spell_polymorph has it: whoever looks for the player finds the shape, too. */
-        ch->player.name = names_of_shapes[which];
+        ch->player.name = ss_make(shape);
     }
     else if (IS_NPC(ch) && ch->desc) {
         /* Somebody has to be in it: a god, whose own body is nowhere. */
         ch->orig = &one->behind;
-        ch->orig->player.name = ch->orig->player.short_descr = names_behind[which];
+        ch->orig->player.name = ch->orig->player.short_descr = ss_make(behind);
         ch->orig->player.trust = 9;
         ch->orig->player.level[0] = 1;
     }

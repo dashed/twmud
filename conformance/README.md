@@ -69,6 +69,10 @@ PATH, `walk` needs Node too, and `bodies`, `calendar`, `login`, `movement` and `
 Of the 24 drivers in `drive/`, four do not build on macOS: `casting` uses `ucontext.h`, and `gone`,
 `programs` and `program_list` use `link.h`.
 
+A driver that lays out many scenes gives nothing back. Its lists begin empty each time, and so do the texts
+that the server shares (`drive/texts.h`): without that a scene of `telling` took 200 times as long after
+4,000 others, and two equal names were no longer the same one.
+
 In the scenes of `src/land.rs`, a room is in the zone that the scene says. One that was swept has a zone
 of its own in both servers, which sleeps unless a mortal player is there: `Room::zone`, `Land::asleep`.
 

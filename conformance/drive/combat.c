@@ -162,6 +162,7 @@
 #include "spells.h"
 #include "spelltab.h"
 #include "statistic.h"
+#include "texts.h"
 #include "track.h"
 #include "util_str.h"
 #include "utility.h"
@@ -1146,7 +1147,10 @@ static struct obj_data *something(void)
 static void start_again(void)
 {
     /* Nothing of the last time is given back. */
+    forget_texts();
     for (int i = 0; i < characters; i++) hangs_up(i);
+    /* All of them would be 40 MB. */
+    memset(line, 0, characters * sizeof *line);
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
     combat_list = charging_list = combat_next_dude = charging_next_dude = 0;
@@ -1159,7 +1163,6 @@ static void start_again(void)
     in_steps = listening = false;
     CHAOS = PKILLABLE = 0;
     for (int kind = 0; kind < KINDS; kind++) mob_index[kind].proto = 0;
-    memset(line, 0, sizeof line);
     more = 1;
     memset(fate, 0, sizeof fate);
     top_of_world = FIELD;

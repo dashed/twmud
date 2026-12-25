@@ -47,6 +47,7 @@
 #include "magicutils.h"
 #include "race.h"
 #include "spells.h"
+#include "texts.h"
 #include "util_str.h"
 #include "utility.h"
 
@@ -119,6 +120,7 @@ static void (*land_forget)(void);
 static void start_again(void)
 {
     if (land_forget) land_forget();
+    forget_texts();
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;

@@ -745,3 +745,42 @@ fn things_go_where_the_server_puts_them() {
         }
     });
 }
+
+/// Nobody robs themselves, also after a thousand scenes in which their name is used twenty times. The
+/// server compares two names by their address, and has only so many uses of one text: `drive/texts.h`.
+#[test]
+fn the_thousandth_scene_is_as_the_first() {
+    let mut server = server();
+    let is = |words: &str| Thing {
+        place: Place::Room(0),
+        can_be_taken: true,
+        ..thing(words, words)
+    };
+    let corpse = Thing {
+        kind: CONTAINER,
+        values: [50, 0, -1, 0],
+        remains: Some("ann".into()),
+        ..is("corpse")
+    };
+    let gem = Thing {
+        place: Place::Inside(0),
+        ..is("gem")
+    };
+    let mut scene = scene(vec![Character {
+        words: "ann".into(),
+        own: Some(Own::default()),
+        ..somebody("Ann")
+    }]);
+    scene.land.items = vec![corpse, gem];
+    scene.land.items.extend([(); 20].map(|()| is("ann")));
+    for before in 0..1000 {
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let events = told(&mut server, &mut ours, &does(0, "get", " all corpse"));
+        let is_read = events
+            .iter()
+            .any(|event| matches!(event, Event::Read(0, _)));
+        let is_told = events.iter().any(|event| matches!(event, Event::Log(_)));
+        assert!(is_read && !is_told, "after {before} others: {events:?}");
+    }
+}
