@@ -167,6 +167,9 @@ fn gold_of(world: &World, name: &str) -> (i32, i32) {
 }
 
 /// A keeper and the bank take the words that mean nothing anywhere else, and the gold goes where they say.
+///
+/// They trade in bags. One in 25 new lights, weapons, wands and pieces of armor has more in its name, such
+/// as "a torch of Loiterers". A container never has: `add_random_obj`.
 #[test]
 fn a_keeper_sells_and_the_bank_keeps() {
     const NOT_HERE: &str = "Sorry, but you cannot do that here!";
@@ -195,22 +198,25 @@ fn a_keeper_sells_and_the_bank_keeps() {
 
         walks(&mut ann, &TO_THE_STORE, "General Store");
         types(&mut ann, "balance", NOT_HERE);
-        let wares = types(&mut ann, "list", "A torch for ");
+        let wares = types(&mut ann, "list", "A bag for 3 ");
         assert!(wares.contains("You can buy:"), "{wares}");
         types(
             &mut ann,
             "buy crown",
             "Haven't got that on storage - try list!",
         );
-        let bought = types(&mut ann, "buy torch", "You buy ");
-        let paid = types(&mut ann, "value torch", " gold coins for that!");
-        types(&mut ann, "sell torch", "The shopkeeper now has ");
-        types(&mut ann, "sell torch", "You don't seem to have that.");
+        types(&mut ann, "buy bag", "You buy a bag");
+        types(
+            &mut ann,
+            "value bag",
+            "I'll give you 0 gold coins for that!",
+        );
+        types(&mut ann, "sell bag", "The shopkeeper now has a bag.");
+        // The one that every newcomer has is worth nothing.
+        types(&mut ann, "sell bag", "I don't buy THAT,");
         types(&mut ann, "cast 'light'", "No magic here - kid!");
         ann.leave();
-        let (hand, bank) = gold_of(server.world, "propann");
-        assert_eq!(bank, 800, "{bought}{paid}");
-        assert!((1..200).contains(&hand), "{hand}: {bought}{paid}");
+        assert_eq!(gold_of(server.world, "propann"), (197, 800));
     });
 }
 
