@@ -639,6 +639,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Free(..)
             | Step::Paralyses(_)
             | Step::Drops
+            | Step::Sits(_)
             | Step::FallsAsleep
             | Step::Peace
             | Step::Hates

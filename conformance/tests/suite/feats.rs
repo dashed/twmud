@@ -155,6 +155,9 @@ fn is_changed_by(skill: Skill) -> Option<i8> {
         Skill::Sneak => Some(34),
         Skill::Hide => Some(35),
         Skill::Thrust => Some(72),
+        Skill::ThoughtThrow => Some(75),
+        Skill::Combustion => Some(76),
+        Skill::Constrict => Some(77),
         Skill::Blast => Some(78),
         _ => None,
     }
@@ -298,7 +301,10 @@ pub(super) fn scene(
         _ => String::new(),
     };
     let scene = Scene {
-        sector: Sector::Field,
+        sector: match rarely(g, 5) {
+            true => Sector::Underwater,
+            false => Sector::Field,
+        },
         flags: match rarely(g, 5) {
             true => RoomFlags::INDOORS,
             false => RoomFlags::default(),
@@ -624,6 +630,9 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Levitate,
                 Skill::Thrust,
                 Skill::Blast,
+                Skill::Combustion,
+                Skill::Constrict,
+                Skill::ThoughtThrow,
             ],
             &["nobody is meant"],
         ),
@@ -655,6 +664,8 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Adrenalize,
                 Skill::Blast,
                 Skill::ChameleonSkin,
+                Skill::Combustion,
+                Skill::Constrict,
                 Skill::Form,
                 Skill::Gills,
                 Skill::GreatSight,
@@ -664,6 +675,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Meditate,
                 Skill::Plate,
                 Skill::SpellShield,
+                Skill::ThoughtThrow,
                 Skill::Tolerance,
                 Skill::Vanish,
                 Skill::Wings,
@@ -677,13 +689,28 @@ fn skills_do_what_they_do_in_the_server() {
         Brings::These(&[Skill::Sneak], &["is over"]),
         Brings::These(&[Skill::Berserk, Skill::Thrust], &["costs movement"]),
         Brings::These(
-            &[Skill::Hide, Skill::Sneak, Skill::Thrust, Skill::Blast],
+            &[
+                Skill::Hide,
+                Skill::Sneak,
+                Skill::Thrust,
+                Skill::Blast,
+                Skill::Combustion,
+                Skill::Constrict,
+                Skill::ThoughtThrow,
+            ],
             &["a monster that knows nothing is changed"],
         ),
         Brings::These(
-            &[Skill::Thrust, Skill::Blast],
+            &[
+                Skill::Thrust,
+                Skill::Blast,
+                Skill::Combustion,
+                Skill::Constrict,
+                Skill::ThoughtThrow,
+            ],
             &["hurts somebody", "misses", "a shield rocks them"],
         ),
+        Brings::These(&[Skill::ThoughtThrow], &["throws somebody down"]),
         Brings::These(&[Skill::Thrust], &["is struck back", "dies of it"]),
         Brings::These(
             &[Skill::Form, Skill::Limb, Skill::Plate],
@@ -789,6 +816,13 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         ("nothing drawn", seen.drawn == 0),
         ("hurts somebody", hurts),
         ("misses", hurt(&|by, _, points| by == 0 && points == 0)),
+        (
+            "throws somebody down",
+            others.clone().any(|who| {
+                let sits = Position::Sitting;
+                scene.people[who].position != sits && seen.people[who].position == sits as i64
+            }),
+        ),
         ("is struck back", hurt(&|_, who, _| who == 0)),
         ("dies of it", before.hit_points > 0 && after.room.is_none()),
         (

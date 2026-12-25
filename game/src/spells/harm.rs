@@ -619,7 +619,7 @@ pub(super) fn carry_out(
     }
 }
 
-fn is_under_water(stage: &impl Magic, who: CharacterId) -> bool {
+pub(super) fn is_under_water(stage: &impl Magic, who: CharacterId) -> bool {
     let world = stage.world();
     let room = world.room_of(who).and_then(|room| world.room(room));
     room.is_some_and(|room| room.sector.known() == Some(Sector::Underwater))

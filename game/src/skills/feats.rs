@@ -4,17 +4,14 @@
 //! An entry has all of these, so none can be forgotten, and [`use_skill`] goes through every entry in
 //! the same way. The steps are those of the spells: see [`Step`].
 
-use super::shifter;
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
+use super::{attacks, shifter};
 use crate::class::Class;
 use crate::commands::{Call, whole};
-use crate::spells::gives::{
-    Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Save, Step, Who, on,
-};
+use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
 use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
-use crate::spells::saving::Saving;
 use crate::spells::working::{Goal, Source, Working};
 use crate::telling::{Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -95,7 +92,7 @@ pub(super) const fn usual(rounds: u8) -> Trial {
 }
 
 /// What the user does to the one whom it is for.
-const fn between(text: &'static str, to: To) -> Step {
+pub(super) const fn between(text: &'static str, to: To) -> Step {
     Step::Between {
         by: Who::Actor,
         text,
@@ -106,7 +103,7 @@ const fn between(text: &'static str, to: To) -> Step {
 
 /// What users read of themselves, if they see themselves: not if they are blind, or invisible to
 /// their own eyes, or stand in the dark, as in the server.
-const fn own(text: &'static str) -> Step {
+pub(super) const fn own(text: &'static str) -> Step {
     between(text, To::Actor)
 }
 
@@ -566,50 +563,15 @@ const THRUST: Feat = Feat {
     ..FEAT
 };
 
-/// Whoever is struck may save themselves, also if it goes badly and does nothing.
-const fn of_the_mind(points: Points) -> Hurt {
-    Hurt {
-        points,
-        save: Some(Save {
-            against: Saving::Spell,
-            bonus: 0,
-        }),
-        ..HURT
-    }
-}
-
-/// `do_psi_attack`
-const BLAST: Feat = Feat {
-    draws: Some(Dice(|level| (level, 9))),
-    whom: Whom::Named,
-    begins: &[
-        own("You stare at $N intensely for a moment..."),
-        between("$n stares at you intensely for a moment...", To::Other),
-        between("$n stares intensely at $N for a moment...", To::Room),
-    ],
-    trial: Trial {
-        draw: Draw::Known,
-        well: cost(Mana::All, 0),
-        badly: cost(Mana::All, 0),
-    },
-    well: &[
-        Step::Hurts(&of_the_mind(Points::Drawn)),
-        Step::Waits(Actor, 1),
-    ],
-    badly: &[
-        Step::Hurts(&of_the_mind(Points::Nothing)),
-        Step::Waits(Actor, 1),
-    ],
-    ..FEAT
-};
-
 /// None if nothing here knows it yet.
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
         Skill::Berserk => &BERSERK,
-        Skill::Blast => &BLAST,
+        Skill::Blast => &attacks::BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
+        Skill::Combustion => &attacks::COMBUSTION,
+        Skill::Constrict => &attacks::CONSTRICT,
         Skill::Form => &shifter::FORM,
         Skill::Gills => &shifter::GILLS,
         Skill::GreatSight => &GREAT_SIGHT,
@@ -621,6 +583,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Plate => &shifter::PLATE,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
+        Skill::ThoughtThrow => &attacks::THOUGHT_THROW,
         Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
         Skill::Vanish => &VANISH,

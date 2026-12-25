@@ -4,7 +4,7 @@
 //! things away again. Nothing here says how long an
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
-use super::harm::{begin, poison};
+use super::harm::{begin, is_under_water, poison};
 use super::moods;
 use super::saving::Saving;
 use super::songs::has_instrument;
@@ -105,6 +105,8 @@ pub enum If {
     Needy(Who),
     /// They have less movement left than this.
     Tired(Who, i16),
+    /// The actor is under water.
+    UnderWater,
     /// Whom they fight is not in this room any more.
     Escaped(Who),
     HasHands(Who),
@@ -173,6 +175,8 @@ pub enum Step {
     Paralyses(Stun),
     /// They lie there stunned.
     Drops,
+    /// They sit there, unless their wounds do not even let them do that.
+    Sits(Who),
     FallsAsleep,
     /// They fight nobody any more, and nobody in the room fights them.
     Peace,
@@ -211,6 +215,8 @@ pub struct Hurt {
     /// These happen once it is drawn how much it does, and before it hurts.
     pub meanwhile: &'static [Step],
     pub save: Option<Save>,
+    /// These happen to whoever does not save themselves, before it hurts and only if it does.
+    pub unsaved: &'static [Step],
     /// These follow if neither of the two is gone. Each may have died of it: somebody may have a
     /// shield that hurts whoever strikes them.
     pub then: &'static [Step],
@@ -221,6 +227,7 @@ pub(crate) const HURT: Hurt = Hurt {
     points: Points::Nothing,
     meanwhile: &[],
     save: None,
+    unsaved: &[],
     then: &[],
 };
 
@@ -1604,14 +1611,14 @@ pub(super) fn carry_out(
 
 impl Step {
     /// The steps inside this one, each of which may happen as well.
-    pub const fn inside(&self) -> [&'static [Step]; 2] {
+    pub const fn inside(&self) -> [&'static [Step]; 3] {
         match self {
             Step::When(_, steps)
             | Step::Stop(_, steps)
             | Step::All(steps)
-            | Step::Strikes { then: steps, .. } => [steps, &[]],
-            Step::Either(_, first, second) => [first, second],
-            Step::Hurts(hurt) => [hurt.meanwhile, hurt.then],
+            | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
+            Step::Either(_, first, second) => [first, second, &[]],
+            Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
             Step::Gift(_)
             | Step::Needs(_)
             | Step::Attacks(_)
@@ -1624,6 +1631,7 @@ impl Step {
             | Step::Feels(..)
             | Step::Paralyses(_)
             | Step::Drops
+            | Step::Sits(_)
             | Step::FallsAsleep
             | Step::Peace
             | Step::Hates
@@ -1637,7 +1645,7 @@ impl Step {
             | Step::Clears(..)
             | Step::Rests
             | Step::TakesOff(_)
-            | Step::Tires(_) => [&[], &[]],
+            | Step::Tires(_) => [&[]; 3],
         }
     }
 
@@ -1663,8 +1671,11 @@ impl Step {
 pub(crate) const fn change_nothing(steps: &[Step]) -> bool {
     let mut place = 0;
     while place < steps.len() {
-        let [first, second] = steps[place].inside();
-        let says = steps[place].only_says() && change_nothing(first) && change_nothing(second);
+        let [first, second, third] = steps[place].inside();
+        let says = steps[place].only_says()
+            && change_nothing(first)
+            && change_nothing(second)
+            && change_nothing(third);
         if !says {
             return false;
         }
@@ -1681,8 +1692,8 @@ pub(crate) const fn use_the_drawn(steps: &[Step]) -> bool {
             Step::Hurts(hurt) => matches!(hurt.points, Points::Drawn),
             _ => false,
         };
-        let [first, second] = steps[place].inside();
-        if is_one || use_the_drawn(first) || use_the_drawn(second) {
+        let [first, second, third] = steps[place].inside();
+        if is_one || use_the_drawn(first) || use_the_drawn(second) || use_the_drawn(third) {
             return true;
         }
         place += 1;
@@ -1770,6 +1781,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             let one = world.character(both.who(who));
             one.is_none_or(|one| one.energy().movement() < least)
         }
+        If::UnderWater => is_under_water(stage, both.working.caster),
         If::Escaped(who) => {
             let other = world.opponent(both.who(who));
             other.is_some_and(|other| world.room_of(other) != world.room_of(both.who(who)))
@@ -1880,6 +1892,10 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Drops => {
             stage.world_mut().stun(both.target);
         }
+        Step::Sits(who) => {
+            let world = stage.world_mut();
+            world.take_position(both.who(who), Position::Sitting);
+        }
         Step::FallsAsleep => {
             stage
                 .world_mut()
@@ -1933,10 +1949,12 @@ fn hurts(stage: &mut impl Magic, both: &Both, potion: Potion, hurt: &Hurt) -> Go
     let Some((mut points, with)) = drawn else {
         return Goes::On;
     };
-    if let Some(save) = hurt.save
-        && saves(stage, who, save.against, save.bonus)
-    {
-        points /= 2;
+    if let Some(save) = hurt.save {
+        if saves(stage, who, save.against, save.bonus) {
+            points /= 2;
+        } else if points != 0 && go_through(stage, both, potion, hurt.unsaved) == Goes::NoFurther {
+            return Goes::NoFurther;
+        }
     }
     // Whoever dies in the arena is still in the world, and yet nothing follows for them.
     let fate = stage.hurt(by, who, points, with);
