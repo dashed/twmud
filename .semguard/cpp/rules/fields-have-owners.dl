@@ -1,0 +1,51 @@
+% Some fields are written by their owner only, for more hangs on them than their own value.
+%
+% They are links of a list, or counts of how many there are, or go with a second field. An owner sets all of
+% it at once; who writes one alone leaves the rest as it was, and a list with a wrong link was the crash
+% behind many patches. Call the owner of the field instead. A new owner gets its line here, in the patch's
+% own commit.
+own("people", "char_to_room"). own("people", "char_from_room"). own("people", "Visit").
+own("people", "~").
+own("next_in_room", "char_to_room"). own("next_in_room", "char_from_room"). own("next_in_room", "Visit").
+own("next_in_room", "~").
+own("in_room", "char_to_room"). own("in_room", "char_from_room"). own("in_room", "Visit").
+own("in_room", "~"). own("in_room", "obj_to_room"). own("in_room", "obj_from_room").
+own("in_room", "obj_to_char").
+own("contents", "obj_to_room"). own("contents", "obj_from_room").
+own("contains", "obj_to_obj"). own("contains", "obj_from_obj").
+own("in_obj", "obj_to_obj"). own("in_obj", "obj_from_obj"). own("in_obj", "obj_to_char").
+own("in_obj", "obj_from_char").
+own("carrying", "obj_to_char"). own("carrying", "obj_from_char").
+own("carried_by", "obj_to_char"). own("carried_by", "obj_from_char"). own("carried_by", "obj_to_obj").
+own("carried_by", "obj_to_room").
+own("equipment", "raw_equip"). own("equipment", "unequip_char").
+own("equipped_by", "raw_equip"). own("equipped_by", "unequip_char"). own("equipped_by", "obj_to_obj").
+own("equipped_by", "obj_to_room"). own("equipped_by", "obj_to_char"). own("equipped_by", "obj_from_char").
+own("master", "add_follower"). own("master", "stop_follower").
+own("followers", "add_follower"). own("followers", "stop_follower").
+own("fighting", "set_fighting"). own("fighting", "stop_fighting").
+own("next_fighting", "set_fighting"). own("next_fighting", "stop_fighting").
+own("attackers", "set_fighting"). own("attackers", "stop_fighting").
+own("charging", "start_charging"). own("charging", "stop_charging").
+own("next_charging", "start_charging"). own("next_charging", "stop_charging").
+own("mounted_on", "do_mount"). own("mounted_on", "spell_mount"). own("mounted_on", "Dismount").
+own("ridden_by", "do_mount"). own("ridden_by", "spell_mount"). own("ridden_by", "Dismount").
+own("gone", "has_left"). own("gone", "has_come").
+own("in_world", "enters_world"). own("in_world", "extract_char").
+own("counted", "enter_object"). own("counted", "count_from").
+own("learned", "learns").
+own("pwd", "nanny"). own("pwd", "do_passwd"). own("pwd", "empty_char").
+own("sstr", "begin_text"). own("sstr", "end_text"). own("sstr", "stop_writing_in").
+own("max_str", "begin_text").
+own("character", "push_character"). own("character", "pop_character"). own("character", "nanny").
+own("desc", "set_descriptor"). own("desc", "push_character"). own("desc", "pop_character").
+owned(Field) :- own(Field, _).
+% These make a new one, or empty one that nobody has, with nothing in any list yet.
+begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").
+begins("clear_object"). begins("clone_object"). begins("parse_object"). begins("new_descriptor").
+allowed(W) :- write(W, _, Field, _, _), own(Field, In), in(W, In).
+allowed(W) :- write(W, _, _, _, _), begins(In), in(W, In).
+allowed(W) :- of_new(W).
+allowed(W) :- of_event(W).
+found(Field, In, Line) :- write(W, _, Field, _, Line), owned(Field), !allowed(W), in(W, In).
+found(Field, In, Line), cpp:file(File)

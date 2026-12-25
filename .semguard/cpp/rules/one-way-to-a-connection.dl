@@ -1,0 +1,12 @@
+% Only `write_to_descriptor`, `flush_waiting` and `send_bytes` write to a connection.
+%
+% A message of GMCP goes out whole: what comes while half of it is sent waits behind it (0063). A `write`
+% elsewhere lands in the middle of it, and loses what a full connection does not take. Use
+% `write_to_descriptor` for bytes and `send_to_char` for text.
+sends("write"). sends("writev"). sends("send"). sends("sendto"). sends("sendmsg"). sends("dprintf").
+sends("fdopen").
+only("write_to_descriptor"). only("flush_waiting"). only("send_bytes").
+% To the disk, with a pointer that a test can turn.
+only("install_save").
+found(How, In, Line) :- call(C, How, Line), sends(How), in(C, In), !only(In).
+found(How, In, Line), cpp:file(File)

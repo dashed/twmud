@@ -1,0 +1,20 @@
+% Only `install_save` puts a file in the place of the last one, and few functions take a file away.
+%
+% It writes the new file beside the old one, waits for the disk and then gives it the name, so a save is the
+% old one or the new one after every fault (0240). `fopen(name, "w")` empties the old one first. Give your
+% text to `install_save`; a file that only grows is opened with "a".
+opens("fopen"). opens("freopen").
+other("open"). other("creat"). other("rename"). other("link"). other("symlink"). other("truncate").
+other("ftruncate"). other("popen"). other("system").
+takes_away("unlink"). takes_away("remove"). takes_away("rmdir").
+ends_saves("install_save"). ends_saves("remove_unfinished_save"). ends_saves("DelChar").
+ends_saves("RenameChar"). ends_saves("delete_mail"). ends_saves("corpse_has_changed").
+% The mode of `fopen` as it is written there. Without one it is worked out, and may be any.
+mode(C, Mode) :- call(C, How, _), opens(How), arg(C, 1, A), cpp:parent(T, A, _, _),
+  cpp:node(T, "string_content", _, _, _), cpp:text(T, Mode).
+harmless(C) :- mode(C, "r"). harmless(C) :- mode(C, "rb").
+harmless(C) :- mode(C, "a"). harmless(C) :- mode(C, "ab"). harmless(C) :- mode(C, "a+").
+found(How, In, Line) :- call(C, How, Line), opens(How), !harmless(C), in(C, In).
+found(How, In, Line) :- call(C, How, Line), other(How), in(C, In), In != "RenameChar".
+found(How, In, Line) :- call(C, How, Line), takes_away(How), in(C, In), !ends_saves(In).
+found(How, In, Line), In != "install_save", cpp:file(File)

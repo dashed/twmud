@@ -1,0 +1,13 @@
+
+static void planted_end(struct char_data* ch, struct obj_data* obj)
+{
+    struct char_data* read = LoadChar(0, "planted", READ_ALL);
+
+    free_obj(obj); //~ one-way-out
+    raw_kill(ch); //~ one-way-out
+    release_char(ch); //~ one-way-out
+    free_char(ch); //~ one-way-out
+    free_char(read);
+    extract_obj(obj);
+    extract_char(ch);
+}

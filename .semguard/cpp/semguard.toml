@@ -1,0 +1,8 @@
+# Rules about the C++ server as it is built: `src/` with all of `compat/`. README.md says how it is read.
+# `conformance/guard-cpp.sh` puts this folder beside the patched copy and checks it there.
+
+[project]
+languages = ["cpp"]
+
+[rules]
+packs = []

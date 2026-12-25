@@ -1,0 +1,31 @@
+% Hit points, mana, movement, gold and a position are changed by the functions that keep them in bounds.
+%
+% | What changes | Call |
+% |---|---|
+% | hit points go up | `heal`, `heal_fully` |
+% | hit points go down | `damage`, or `lean` for what somebody does to themselves |
+% | mana, movement | `pay_mana`, `mana_back`, `drain_mana`, and the same with `move` |
+% | gold goes up | `add_gold` |
+% | position | `bring_to`, `stun`, `StandUp`; `update_pos` after a change of hit points |
+%
+% A number that is written by hand wraps round, goes below 0 (0213) or above the most (0219), and a position
+% that is written by hand lifts whoever is dying, whom the next hour then saves (0161, 0175).
+own("hit", "heal"). own("hit", "lean"). own("hit", "DoDamage"). own("hit", "give_regens").
+own("mana", "pay_mana"). own("mana", "mana_back"). own("mana", "drain_mana"). own("mana", "give_regens").
+own("move", "pay_move"). own("move", "move_back"). own("move", "drain_move"). own("move", "give_regens").
+own("position", "cpp_update_pos"). own("position", "update_pos"). own("position", "bring_to").
+own("position", "set_fighting"). own("position", "stop_fighting"). own("position", "StandUp").
+own("gold", "add_gold"). own("gold", "bank_gold").
+owned(Field) :- own(Field, _).
+begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").
+begins("random_mob_points"). begins("generate_mob_by_level"). begins("init_atts").
+allowed(W) :- write(W, _, Field, _, _), own(Field, In), in(W, In).
+allowed(W) :- write(W, _, _, _, _), begins(In), in(W, In).
+allowed(W) :- of_new(W).
+% Gold may be paid by hand, after a look whether there is enough: only what makes it more can wrap round.
+allowed(W) :- write(W, _, "gold", Op, _), Op != "+=", Op != "++", !grows(W).
+% `gold = gold + ...`
+grows(W) :- cpp:parent(L, W, "left", _), cpp:shape(L, S), cpp:parent(R, W, "right", _),
+  cpp:parent(A, R, "left", _), cpp:shape(A, S), cpp:parent(O, R, "operator", _), cpp:text(O, "+").
+found(Field, In, Line) :- write(W, _, Field, _, Line), owned(Field), !allowed(W), in(W, In).
+found(Field, In, Line), cpp:file(File)

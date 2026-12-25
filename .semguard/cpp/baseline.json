@@ -1,0 +1,3323 @@
+{
+  "version": 1,
+  "violations": [
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "carried_by",
+        "In": "object_list_new_owner"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "contains",
+        "In": "ObjFromCorpse"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "desc",
+        "In": "enter_game"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "desc",
+        "In": "ident_start"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "desc",
+        "In": "nanny"
+      },
+      "count": 3
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "desc",
+        "In": "purge_char"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "desc",
+        "In": "save_char"
+      },
+      "count": 2
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "in_room",
+        "In": "death_cry"
+      },
+      "count": 2
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "in_room",
+        "In": "do_fiddle"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "in_room",
+        "In": "enter_game"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "in_room",
+        "In": "read_player"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "in_room",
+        "In": "save_char"
+      },
+      "count": 3
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "board_write_msg"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "do_edit"
+      },
+      "count": 2
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "do_fedit"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "do_string"
+      },
+      "count": 3
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "do_write"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "max_str",
+        "In": "nanny"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "mounted_on",
+        "In": "do_death_trap"
+      },
+      "count": 2
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "ridden_by",
+        "In": "do_death_trap"
+      },
+      "count": 2
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "sstr",
+        "In": "clan_restring_shop"
+      },
+      "count": 4
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "sstr",
+        "In": "do_string"
+      },
+      "count": 9
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "sstr",
+        "In": "do_write"
+      }
+    },
+    {
+      "rule": "fields-have-owners",
+      "bindings": {
+        "Field": "sstr",
+        "In": "nanny"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "AssistFriend",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "auction_update",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "do_auction",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "enter_game",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "equip_char",
+        "To": "obj_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "getobjects_v4",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "give_from_auction",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "range_hit",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "range_hit",
+        "To": "obj_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "special",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "spell_ansum",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "spell_conjure_elemental",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "spell_creation",
+        "To": "obj_to_char"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "spell_monsum",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "spell_poly_self",
+        "To": "char_to_room"
+      }
+    },
+    {
+      "rule": "leave-before-coming",
+      "bindings": {
+        "In": "throw_weapon",
+        "To": "obj_to_room"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "DevelopHatred"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "KillAffectObjOnChar"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "ObjFromCorpse"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "add_follower"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "affect_remove"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "apply_ac"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "empty_char"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "equip_char"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "obj_from_obj"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "obj_to_char"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "obj_to_room"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "perform_violence"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_acid_blast"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_acid_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_acid_breath_aff"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_acid_rain"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_acidshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ansum"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_armor"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_armor_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_astral_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_astral_walk"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_blindness"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_blur"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_burning_hands"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_call_lightning"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_calm"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_camouflage"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_chain_electrocution"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_charm"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_chill_touch"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_clone"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_coldshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_conjure_elemental"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_continual_dark"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_continual_light"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_create_food"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_create_water"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_creation"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_creep"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_cure_blind"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_cure_critic"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_cure_light"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_cure_light_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_cure_serious"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_curse"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_decay"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_despair"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_detect_invisibility"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_detect_poison"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_dinvis_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_disintegrate"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_dispel_magic"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_earthquake"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_elecshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_electric_fire"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_electrocute"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_empathic_heal"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_enchant_weapon"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_energy_drain"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_energyshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_faerie_fire"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_faerie_fog"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fear"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fire_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fire_breath_aff"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fire_wind"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fireball"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fireshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_flamestrike"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_fly_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_flying"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_friends"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_frost_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_frost_breath_aff"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_frost_cloud"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_geyser"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_goodberry"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_harden_weapon"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_harmful_touch"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_haste"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_heal"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_heal_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_heroes_feast"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ice_storm"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_identify"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_implode"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_infravision"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_inspire"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_invis_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_invisibility"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_knowledge"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_lava_storm"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_light"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_lightning_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_lightning_breath_aff"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_locate_object"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_lullabye"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_mana"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_manashield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_monsum"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_moonbeam"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_mount"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_moveshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_nature_walk"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_paralyze"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_petrify"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poison"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poison_gas"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poison_gas_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poison_gas_breath_aff"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poisonshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_poly_self"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_recall_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_refresh"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_regen"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_remove_curse"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_remove_paralysis"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_remove_poison"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_rupture"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_sanctuary"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_sense_aura"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_sense_life"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_shield"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_shocking_grasp"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_silence"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_sleep"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_slow"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_stone_fist"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_stone_skin"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_strength"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_succor"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_summon"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_sunray"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_teleport"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_terror"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_thorn"
+      },
+      "count": 3
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_track"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_true_seeing"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_true_seeing_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_turn"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_unweave"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_vampshield"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_vampyric_touch"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_vine"
+      },
+      "count": 3
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ward_acid"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ward_cold"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ward_elec"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ward_energy"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_ward_fire"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_water_breath"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_waterbreath_group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_weakness"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_web"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_wind_storm"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_windwalk"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "spell_word_of_recall"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "swap_zone"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "unequip_char"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "__assert_fail",
+        "In": "zone_can_swap"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "BestClass"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "checkpointing"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "dump_mud"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "equip_char"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "nanny"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "obj_from_char"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "obj_from_obj"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "obj_from_room"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "abort",
+        "In": "panic_save"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_auction"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_mobiles"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_objects"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_players"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_pose_messages"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_social_messages"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_the_shops"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_vote"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_world"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_zoneh"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "boot_zones"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "char_to_room"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "do_dir"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "fread_number"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "init_socket"
+      },
+      "count": 4
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "load_messages"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "main"
+      },
+      "count": 6
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "nonblock"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "run_the_game"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "exit",
+        "In": "update_time"
+      }
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "extract_dead_char",
+        "In": "do_death_trap"
+      }
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "free_char",
+        "In": "LoadChar"
+      }
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "free_char",
+        "In": "close_socket"
+      }
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "free_char",
+        "In": "keep_change"
+      }
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "free_char",
+        "In": "nanny"
+      },
+      "count": 2
+    },
+    {
+      "rule": "one-way-out",
+      "bindings": {
+        "How": "raw_kill",
+        "In": "do_kill"
+      }
+    },
+    {
+      "rule": "one-way-to-a-connection",
+      "bindings": {
+        "How": "write",
+        "In": "TimeCheck"
+      },
+      "count": 3
+    },
+    {
+      "rule": "one-way-to-a-connection",
+      "bindings": {
+        "How": "write",
+        "In": "ident_check"
+      }
+    },
+    {
+      "rule": "one-way-to-a-connection",
+      "bindings": {
+        "How": "write",
+        "In": "nanny"
+      },
+      "count": 21
+    },
+    {
+      "rule": "one-way-to-a-connection",
+      "bindings": {
+        "How": "write",
+        "In": "whod_loop"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "SetHitPoints"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "StatTeller"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "SwitchStuff"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "TrapDamage"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "arena_die"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "beware_lightning"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "do_canibalize"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "do_doorbash"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "do_explode"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "do_remort"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "do_set"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "drain_life_pulse"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "enter_game"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "raw_kill"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "save_char"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "slam_into_wall"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "spell_clone"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "spell_conjure_elemental"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "spell_empathic_heal"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "spell_poly_self"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "spell_resurrection"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "hit",
+        "In": "stay_dead_in_the_game"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "HandleSpecificFunc"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "SwitchStuff"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "decomp_check"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "do_aura"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "do_remort"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "do_set"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "enter_game"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "general_aura_event"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "mindflayer"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "obj_hero_ring"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "save_char"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_ansum"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_clone"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_conjure_elemental"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_monsum"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_poly_self"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "mana",
+        "In": "spell_resurrection"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "SwitchStuff"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "do_set"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "enter_game"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "obj_hero_ring"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "save_char"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "spell_poly_self"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "move",
+        "In": "spell_resurrection"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "FailSteal"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "RawSummon"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "SetCharFighting"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "SetVictFighting"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "TrapSleep"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "banana"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "bash"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_bind"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_brew"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_disarm"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_explode"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_flee"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_meditation"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_mount"
+      },
+      "count": 3
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_rest"
+      },
+      "count": 3
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_sit"
+      },
+      "count": 3
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_sleep"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_stand"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_wake"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "do_wizset"
+      },
+      "count": 3
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "enter_game"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "exec_social"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "guardian_block"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "mayor"
+      },
+      "count": 2
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "mprog_death_trigger"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "mprog_death_trigger2"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "mprog_kill_trigger2"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "pv_binded_by"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "sisyphus_block"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "slam_into_wall"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "spell_empathic_heal"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "spell_lullabye"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "spell_mount"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "spell_resurrection"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "spell_sleep"
+      }
+    },
+    {
+      "rule": "points-have-owners",
+      "bindings": {
+        "Field": "position",
+        "In": "stay_dead_in_the_game"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "Add"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "HandleLiteralCall"
+      },
+      "count": 5
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "ReadSingleMobprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "ReadSingleObjprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "ReadSingleRoomprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "ReadSingleZoneprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "add_exit"
+      },
+      "count": 7
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "add_number"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "add_suit"
+      },
+      "count": 4
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "begin"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "boot_players"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "char_name"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "char_vitals"
+      },
+      "count": 7
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "format_string"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "gmcp_died"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "mprog_translate"
+      },
+      "count": 6
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "room_info"
+      },
+      "count": 8
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "room_number"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "add_text",
+        "In": "sprintbit"
+      },
+      "count": 5
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "Add"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "CharTrackerNode"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "HandleEmbeddedCall"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "HandleFuncCall"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "HandleIfCall"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "HandleLiteralCall"
+      },
+      "count": 4
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "HandleSpecificBrFunc"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ReadSingleMobprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ReadSingleObjprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ReadSingleRoomprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ReadSingleZoneprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "Ringwraith"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "SetCode"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "SetHost"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "SetName"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "boot_players"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "caret_fix"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "center"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "do_edit"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "do_name"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "do_string"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "do_throw"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "do_where_person"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "dsearch"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "event_process"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "file_to_string"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "fread_action"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "fread_string"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "get_from_q"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "getabunch"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "getall"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "half_chop"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "handle_event"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "load_pose_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "load_social_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "merge_lines"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "mortal_prompt"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "mprog_translate"
+      },
+      "count": 50
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "only_argument"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "page_string"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "perform_violence"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "printhost"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "pv_is_fighting"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "reload_help_index"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "reload_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "split_last"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "sprinttype"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ss_make"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "ss_split"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "str_dup"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "copy_text",
+        "In": "string_add"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "fscanf",
+        "In": "boot_mprog"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "fscanf",
+        "In": "guardian"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "fscanf",
+        "In": "load_banned"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "fscanf",
+        "In": "read_player"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "Load"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "boot_mprog2"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "boot_oprog2"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "boot_rprog2"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "boot_zprog2"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_edit"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_fedit"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_instazone"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_make"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_rload"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_rsave"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "sscanf",
+        "In": "do_set"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "ClassNames"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "ClassTitles"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "DamageEpilog"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "HandleLiteralCall"
+      },
+      "count": 4
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "boot_players"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "delivery_elf"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_commands"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_look"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_read"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_where_person"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_who"
+      },
+      "count": 6
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_wizcomm"
+      },
+      "count": 5
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_wizhelp"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "do_wizset"
+      },
+      "count": 3
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "dsearch"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "handle_event"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "immortal_prompt"
+      },
+      "count": 4
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "load_pose_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "load_social_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "make_mail_filename"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "mobile_activity"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "mortal_prompt"
+      },
+      "count": 6
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "nanny_stats"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "perform_violence"
+      },
+      "count": 11
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "pv_is_fighting"
+      },
+      "count": 2
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "reload_messages"
+      }
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "show_equiped_text"
+      },
+      "count": 26
+    },
+    {
+      "rule": "room-for-text",
+      "bindings": {
+        "How": "write_text",
+        "In": "show_score"
+      },
+      "count": 2
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "CheckSpaceFree"
+      },
+      "count": 3
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "MakeZoneFile"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "RoomSave"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "boot_players"
+      },
+      "count": 4
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "do_fsave"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "glog"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "read_player"
+      },
+      "count": 2
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "save_storeroom"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "update_time"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "write_guilds"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "fopen",
+        "In": "write_save"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "link",
+        "In": "put_aside"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "popen",
+        "In": "do_dir"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "remove",
+        "In": "do_mail_receive"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "rename",
+        "In": "do_rsave"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "rename",
+        "In": "rename_mail"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "unlink",
+        "In": "do_stats"
+      }
+    },
+    {
+      "rule": "saves-are-whole",
+      "bindings": {
+        "How": "unlink",
+        "In": "save_storeroom"
+      }
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 
 [files]
 exclude = ["src/**", "lib/**", "compat/**", "target/**", "run/**", "sandbox/**", "runner/web/**",
-  ".semguard/planted/**"]
+  ".semguard/planted/**", ".semguard/cpp/**"]
 
 [rules]
 # None of the ready-made packs: their rules are mostly about style, which clippy and rustfmt decide here.

@@ -1,0 +1,13 @@
+% The server does not stop itself: no new `exit`, `abort` or `assert` in what runs.
+%
+% Every player is thrown out by one, and what they did since the last save is lost. Whatever a player or a
+% file can bring about gets an answer or a line in the log, and is left alone. For a fault in the code itself
+% `is_gone` shows the way: it says so in the log and refuses.
+%
+% `CREATE` stops the server when there is no memory left. That is one decision, and not one for each call.
+stops("exit"). stops("_exit"). stops("quick_exit"). stops("abort"). stops("__assert_fail").
+stops("raise"). stops("kill"). stops("terminate").
+no_memory(Line) :- call(C, "perror", Line), arg(C, 0, S), cpp:parent(T, S, _, _), cpp:text(T, Says),
+  matchesRegex(Says, "^(m|re)alloc failure$").
+found(How, In, Line) :- call(C, How, Line), stops(How), !no_memory(Line), in(C, In).
+found(How, In, Line), cpp:file(File)

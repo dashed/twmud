@@ -1,0 +1,22 @@
+% Whoever comes into a room has left the last one, and what is given is in no other place.
+%
+% The lists of a room, a bag and a pocket go through the people and items themselves, so one that is put into
+% a second list takes the rest of both with it. Take it out in the same function, before: `char_from_room`,
+% `obj_from_room`, `obj_from_char`, `obj_from_obj` or `unequip_char`. Something new is nowhere yet.
+%
+% This asks whether the function does it at all, with the same words for who or what, and not in what order.
+comes("char_to_room"). comes("obj_to_room"). comes("obj_to_char"). comes("obj_to_obj"). comes("equip_char").
+who("equip_char", 1).
+who(To, 0) :- comes(To), To != "equip_char".
+leaves("char_from_room", "char_to_room").
+leaves(From, To) :- takes(From), comes(To), To != "char_to_room".
+takes("obj_from_room"). takes("obj_from_char"). takes("obj_from_obj").
+out(F, S, From) :- call(C, From, _), leaves(From, _), arg(C, 0, A), cpp:shape(A, S), inside(C, F).
+fresh(M) :- makes(M). fresh("unequip_char").
+% `obj_to_char(unequip_char(ch, i), ch)` and `obj_to_char(make_object(...), ch)`
+free(C) :- call(C, To, _), who(To, At), arg(C, At, A), value(A, V), call(V, M, _), fresh(M).
+free(C) :- call(C, To, _), who(To, At), arg(C, At, A), cpp:shape(A, S), inside(C, F), gets(F, S, M), fresh(M).
+free(C) :- call(C, To, _), who(To, At), arg(C, At, A), cpp:shape(A, S), inside(C, F), out(F, S, From),
+  leaves(From, To).
+found(To, In, Line) :- call(C, To, Line), comes(To), !free(C), in(C, In).
+found(To, In, Line), cpp:file(File)

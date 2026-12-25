@@ -1,0 +1,72 @@
+% What the rules for the C++ server share: which function a call or a write is in, and what it writes to.
+% semguard joins these within one file only.
+
+% The name that is declared, however it is wrapped: `*f(...)`, `(&f)(...)`, `Player::f(...)`, `~Player()`.
+named(D, D) :- cpp:node(D, "identifier", _, _, _).
+named(D, D) :- cpp:node(D, "field_identifier", _, _, _).
+named(D, N) :- cpp:node(D, "destructor_name", _, _, _), cpp:parent(N, D, _, _).
+named(D, N) :- cpp:node(D, "qualified_identifier", _, _, _), cpp:parent(I, D, "name", _), named(I, N).
+named(D, N) :- cpp:parent(I, D, "declarator", _), named(I, N).
+named(D, N) :- cpp:node(D, "parenthesized_declarator", _, _, _), cpp:parent(I, D, _, _), named(I, N).
+named(D, N) :- cpp:node(D, "reference_declarator", _, _, _), cpp:parent(I, D, _, _), named(I, N).
+function(F, Name, From, To) :- cpp:node(F, "function_definition", From, To, _),
+  cpp:parent(D, F, "declarator", _), named(D, N), cpp:text(N, Name).
+
+% `f(x)`, `game.f(x)`, `Game::f(x)` and `(f)(x)` all call "f": whose it is, only the name says.
+callee(E, Name) :- cpp:node(E, "identifier", _, _, _), cpp:text(E, Name).
+callee(E, Name) :- cpp:node(E, "field_expression", _, _, _), cpp:parent(N, E, "field", _), cpp:text(N, Name).
+callee(E, Name) :- cpp:node(E, "qualified_identifier", _, _, _), cpp:parent(N, E, "name", _), cpp:text(N, Name).
+callee(E, Name) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(I, E, _, _), callee(I, Name).
+call(C, Name, Line) :- cpp:node(C, "call_expression", Line, _, _), cpp:parent(E, C, "function", _),
+  callee(E, Name).
+arg(C, At, A) :- call(C, _, _), cpp:parent(L, C, "arguments", _), cpp:parent(A, L, _, At).
+
+% `W` gives `x.Field`, or a part of it, a value with `Op`: `=`, `+=`, `++` and so on.
+place(E, E) :- cpp:node(E, "field_expression", _, _, _).
+place(E, P) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(I, E, _, _), place(I, P).
+place(E, P) :- cpp:node(E, "subscript_expression", _, _, _), cpp:parent(I, E, "argument", _), place(I, P).
+changes(W, L, Op, Line) :- cpp:node(W, "assignment_expression", Line, _, _), cpp:parent(L, W, "left", _),
+  cpp:parent(O, W, "operator", _), cpp:text(O, Op).
+changes(W, L, Op, Line) :- cpp:node(W, "update_expression", Line, _, _), cpp:parent(L, W, "argument", _),
+  cpp:parent(O, W, "operator", _), cpp:text(O, Op).
+write(W, P, Field, Op, Line) :- changes(W, L, Op, Line), place(L, P), cpp:parent(N, P, "field", _),
+  cpp:text(N, Field).
+
+% The function around a call or a write, and "no function" for what starts a global.
+site(X, Line) :- call(X, _, Line).
+site(X, Line) :- changes(X, _, _, Line).
+inside(X, F) :- site(X, Line), function(F, _, From, To), Line >= From, Line <= To.
+in(X, Name) :- inside(X, F), function(F, Name, _, _).
+in(X, "no function") :- site(X, _), !inside(X, _).
+
+% What `X` is worth without casts and parentheses, if that is a call.
+value(E, E) :- call(E, _, _).
+value(E, V) :- cpp:node(E, "cast_expression", _, _, _), cpp:parent(I, E, "value", _), value(I, V).
+value(E, V) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(I, E, _, _), value(I, V).
+
+% In function `F`, `S` is the text of a variable that gets what `Maker` answers: `mob = make_mobile(...)`.
+gets(F, S, Maker) :- cpp:node(A, "assignment_expression", _, _, _), cpp:parent(L, A, "left", _),
+  cpp:shape(L, S), cpp:parent(R, A, "right", _), value(R, V), call(V, Maker, _), inside(A, F).
+gets(F, S, Maker) :- cpp:node(D, "init_declarator", _, _, _), cpp:parent(L, D, "declarator", _), named(L, N),
+  cpp:shape(N, S), cpp:parent(R, D, "value", _), value(R, V), call(V, Maker, _), inside(V, F).
+
+% `V` is the variable in which the way to `E` begins: `mob` for `mob->points.hit`.
+root(E, E) :- cpp:node(E, "identifier", _, _, _).
+root(E, V) :- cpp:node(E, "field_expression", _, _, _), cpp:parent(I, E, "argument", _), root(I, V).
+root(E, V) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(I, E, _, _), root(I, V).
+
+% What makes a character or an item that nobody has yet.
+makes("make_mobile"). makes("clone_mobile"). makes("LoadChar").
+makes("make_object"). makes("create_object"). makes("create_money"). makes("copy_object").
+makes("object_from_data").
+% `W` writes to what the same function has made.
+of_new(W) :- write(W, P, _, _, _), root(P, V), cpp:shape(V, S), inside(W, F), gets(F, S, M), makes(M).
+
+% In function `F`, the variable `V` is declared as a `Kind`: "char_data" for `struct char_data* ch`.
+kind(F, V, Kind) :- cpp:parent(Y, D, "type", _), kind_name(Y, Kind), cpp:parent(X, D, "declarator", _),
+  named(X, N), cpp:text(N, V), cpp:node(D, _, Line, _, _), function(F, _, From, To), Line >= From, Line <= To.
+kind_name(Y, Kind) :- cpp:node(Y, "type_identifier", _, _, _), cpp:text(Y, Kind).
+kind_name(Y, Kind) :- cpp:node(Y, "struct_specifier", _, _, _), cpp:parent(N, Y, "name", _), cpp:text(N, Kind).
+% `W` writes to one of the events of a spell, which has names of its own for whom and where.
+of_event(W) :- write(W, P, _, _, _), root(P, V), cpp:text(V, Name), inside(W, F),
+  kind(F, Name, "spevent_type").

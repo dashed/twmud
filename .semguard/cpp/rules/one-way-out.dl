@@ -1,0 +1,17 @@
+% Who leaves the game, or is thrown away, goes the one way that tells everybody who still holds them.
+%
+% `extract_char` and `extract_obj` take somebody or something out of the game, and `free_the_gone` gives back
+% the memory when the pulse is over. Until then a loop that is under way may still look at them, which was
+% the most common crash of the old server. `die` is the way for the killed. Each of these steps belongs to
+% the functions named here; from anywhere else, call `extract_char`, `extract_obj` or `die`.
+only("free_char", "free_the_gone"). only("free_obj", "free_the_gone").
+only("empty_char", "free_char"). only("empty_char", "read_again").
+only("release_char", "extract_char").
+only("has_left", "extract_char"). only("has_left", "extract_obj").
+only("raw_kill", "die"). only("extract_dead_char", "raw_kill"). only("arena_die", "die").
+step(How) :- only(How, _).
+allowed(C) :- call(C, How, _), only(How, In), in(C, In).
+% One that was read for a moment, or never came into the game, has no holder.
+allowed(C) :- call(C, "free_char", _), inside(C, F), arg(C, 0, A), cpp:shape(A, S), gets(F, S, M), makes(M).
+found(How, In, Line) :- call(C, How, Line), step(How), !allowed(C), in(C, In).
+found(How, In, Line), cpp:file(File)
