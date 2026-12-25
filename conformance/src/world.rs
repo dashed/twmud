@@ -11,7 +11,7 @@ use game::calendar::UnixTime;
 use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
-use game::world::flags::AffectFlags;
+use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
 use game::world::live::{self, Condition, Item, Kind, Newcomer, STORE, World};
 use game::world::making::{self, Rolled};
@@ -619,7 +619,10 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             lines.kind = kind;
             match rolled {
                 Some(rolled) => {
-                    let (named, made) = making::monster(monster, rolled, NOW, &mut random);
+                    let (named, mut made) = making::monster(monster, rolled, NOW, &mut random);
+                    // The world takes this from whoever comes into it, and this one does not come.
+                    let flags = made.traits.flags;
+                    made.traits.flags = flags.without(MonsterFlags::POLYSELF);
                     let name = named.name.as_bytes();
                     describe_monster(lines, name, &made, ClassSet::default(), place);
                 }
