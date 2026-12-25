@@ -312,14 +312,8 @@ fn a_count_goes_with_the_whole_name() {
     // What they get last is the first thing that they carry.
     types(&mut game, player, "buy identify", &["You buy"], &[]);
     let (identify, recall) = ("a scroll of identify", "a scroll of recall");
-    // It says nothing when there are as many as they want.
-    types(
-        &mut game,
-        player,
-        "junk 2*scroll recall",
-        &[],
-        &["You don't have"],
-    );
+    let gone = ["You junk scroll recall (2)."];
+    types(&mut game, player, "junk 2*scroll recall", &gone, &[]);
     types(&mut game, player, "inventory", &[identify], &[recall]);
 
     types(&mut game, player, buy, &two_of_them, &["identify"]);

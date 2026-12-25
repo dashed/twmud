@@ -188,3 +188,60 @@ fn nobody_else_writes_the_list_or_the_count() {
     ];
     assert_eq!(writers["count"], set(&count));
 }
+
+/// Nobody read what was gone, unless somebody had asked for more than there were.
+#[test]
+fn whoever_junks_something_reads_what_is_gone() {
+    let (mut game, god) = begin();
+    let player = game.make("mirabel");
+    game.types(player, "1");
+    game.see(&format!("place mirabel {ROOM}"));
+    game.see("empties mirabel");
+    // The first one is cursed, and is the last one that they carry.
+    for n in 0..5 {
+        game.types(god, &format!("load obj {SLEEVES}"));
+        if n == 0 {
+            game.types(god, "fiddle sleeves restrictions 128");
+        }
+        let read = game.types(god, "give sleeves mirabel").text();
+        assert!(read.contains("You give"), "{read:?}");
+    }
+    let (gone, cursed) = (
+        "You junk sleeves",
+        "You can't let go of it, it must be CURSED!",
+    );
+    for (line, reads, never) in [
+        (
+            "junk sleeves",
+            &["You junk sleeves "][..],
+            &["CURSED", "(1)"][..],
+        ),
+        ("junk 2*sleeves", &["You junk sleeves (2)."], &["CURSED"]),
+        ("junk 3*sleeves", &["You junk sleeves ", cursed], &["(2)"]),
+        ("junk sleeves", &[cursed], &[gone, "You don't have"]),
+        (
+            "junk bread",
+            &["You don't have anything like that"],
+            &[gone, cursed],
+        ),
+    ] {
+        game.send(player, line);
+        let seen = game.see("pulse");
+        let [read, other] = [player, god].map(|client| seen.clients[&client].text());
+        for text in reads {
+            assert!(read.contains(text), "{line}: no {text:?} in {read:?}");
+        }
+        for text in never {
+            assert!(!read.contains(text), "{line}: {text:?} in {read:?}");
+        }
+        let is_told = other.contains("Mirabel junks sleeves.");
+        assert_eq!(is_told, read.contains(gone), "{line}: {other:?}");
+        all_fit(&mut game, line);
+    }
+    let left = game.types(player, "inventory").text();
+    assert!(
+        left.contains("sleeves") && !left.contains("[2]"),
+        "{left:?}"
+    );
+    game.end();
+}

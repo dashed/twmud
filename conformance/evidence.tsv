@@ -1291,6 +1291,7 @@ way-out	live	suite	way_out::a_text_of_any_length_gets_its_colors	ok	any
 way-out	live	suite	way_out::whoever_reads_nothing_is_given_up	ok	any
 way-out	live	suite	way_out::whoever_reads_slowly_keeps_the_link	ok	any
 items	live	suite	items::a_copy_is_an_item_like_any_other	ok	any
+items	live	suite	items::whoever_junks_something_reads_what_is_gone	ok	any
 items	live	suite	items::nobody_else_writes_the_list_or_the_count	ok	any
 items	live	suite	items::what_comes_from_no_zone_is_there_once	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any

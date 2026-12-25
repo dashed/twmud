@@ -1,0 +1,83 @@
+Tell whoever junks something what is gone
+
+"junk" told what it had destroyed only when it looked for one more and found
+none: after "junk all.bread", or when there were fewer than asked for. After
+"junk bread" and "junk 2*bread" the player read nothing, and nobody in the room
+did either.
+
+Nor did they when something cursed came up after others had been destroyed:
+"junk 3*ring" said only "You can't let go of it", and two rings were gone.
+
+Now the player and the room read what is gone in each case, in the same words,
+and then that something is cursed.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -146,6 +146,7 @@
+   char arg[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], newarg[MAX_INPUT_LENGTH];
+   struct obj_data *tmp_object;
+   int num, p, count;
++  bool cursed = FALSE;
+ 
+ /*
+  *   get object name & verify
+@@ -166,33 +167,33 @@
+     count = 0;
+     while (num != 0) {
+       tmp_object = get_obj_in_list_vis(ch, arg, ch->carrying);
+-      if (tmp_object) {
+-	if (IS_OBJ_STAT(tmp_object,ITEM_NODROP)) {
+-	   send_to_char
+-		("You can't let go of it, it must be CURSED!\n\r", ch);
+-	   return;
+-	}
+-	obj_from_char(tmp_object);
+-	extract_obj(tmp_object);
+-	if (num > 0) num--;
+-	count++;
+-      } else {
+-	if (count > 1) {
+-	  sprintf(buf, "You junk %s (%d).\n\r", escape(arg), count);
+-	  act(buf, 1, ch, 0, 0, TO_CHAR);
+-	  sprintf(buf, "$n junks %s.\n\r", escape(arg));
+-	  act(buf, 1, ch, 0, 0, TO_ROOM);
+-	} else if (count == 1) {
+-	  sprintf(buf, "You junk %s \n\r", escape(arg));
+-	  act(buf, 1, ch, 0, 0, TO_CHAR);
+-	  sprintf(buf, "$n junks %s.\n\r", escape(arg));
+-	  act(buf, 1, ch, 0, 0, TO_ROOM);
+-	} else {
+-	  send_to_char("You don't have anything like that\n\r", ch);
+-	}
+-	return;
++      if (!tmp_object)
++	break;
++      if (IS_OBJ_STAT(tmp_object,ITEM_NODROP)) {
++	cursed = TRUE;
++	break;
+       }
++      obj_from_char(tmp_object);
++      extract_obj(tmp_object);
++      if (num > 0) num--;
++      count++;
+     }
++
++    if (count > 1) {
++      sprintf(buf, "You junk %s (%d).\n\r", escape(arg), count);
++      act(buf, 1, ch, 0, 0, TO_CHAR);
++      sprintf(buf, "$n junks %s.\n\r", escape(arg));
++      act(buf, 1, ch, 0, 0, TO_ROOM);
++    } else if (count == 1) {
++      sprintf(buf, "You junk %s \n\r", escape(arg));
++      act(buf, 1, ch, 0, 0, TO_CHAR);
++      sprintf(buf, "$n junks %s.\n\r", escape(arg));
++      act(buf, 1, ch, 0, 0, TO_ROOM);
++    } else if (!cursed) {
++      send_to_char("You don't have anything like that\n\r", ch);
++    }
++    if (cursed)
++      send_to_char("You can't let go of it, it must be CURSED!\n\r", ch);
+   } else {
+     send_to_char("Junk what?", ch);
+     return;
