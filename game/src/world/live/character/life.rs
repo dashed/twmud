@@ -159,8 +159,7 @@ impl Settled {
     }
 
     /// Another player has killed them, or lightning. If this was a player, their corpse is taken to
-    /// the [`MORGUE`], whatever their level: `pkillinfo.status`. The C++ server keeps that until the
-    /// next blow kills them, so it takes them there for a death by a trap in between, too.
+    /// the [`MORGUE`], whatever their level: `pkillinfo.status`.
     pub fn for_the_morgue(self) -> Settled {
         Settled {
             for_the_morgue: true,

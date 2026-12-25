@@ -280,3 +280,8 @@ committed; with the patches applied some of them move by a few lines.
 - **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
   draws how patient it is, and an `if` that has only an `assert` behind it
   forgets what came of that. Mended, some would forgive.
+- **What comes into a zone that sleeps lies there until its next sweep**
+  (`obj_to_room`, `handler.c`). Only a player who walks in wakes a zone, and a
+  sweep takes everything in it. So it would take the corpse that a demon
+  brings to the morgue, room 3032, if its zone were swept. The files of the
+  zone do not allow that, so nobody loses anything in the shipped world.

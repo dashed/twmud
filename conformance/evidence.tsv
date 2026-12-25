@@ -1162,6 +1162,7 @@ gold	live	suite	gold::what_does_not_divide_stays_with_whoever_splits	ok	any
 gold	live	suite	gold::coins_can_be_dropped	ok	any
 gold	live	suite	gold::what_does_not_fit_is_no_debt	ok	any
 gold	live	suite	gold::both_leave_the_same_of_the_dead	ok	any
+gold	live	suite	gold::a_murder_counts_for_one_death	ok	any
 gold	live	suite	gold::nobody_is_too_rich_for_the_rent	ok	any
 gold	live	suite	gold::both_refuse_what_does_not_fit	ok	any
 gold	live	suite	gold::nobody_adds_gold_without_a_question	ok	any

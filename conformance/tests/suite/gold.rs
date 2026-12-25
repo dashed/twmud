@@ -8,7 +8,7 @@ use conformance::effects::rust::somebody;
 use conformance::places::{GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, definitions};
 use conformance::repo;
 use conformance::save::Save;
-use conformance::session::{Game, hex, login};
+use conformance::session::{Body, Game, hex, login};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
@@ -365,6 +365,60 @@ fn dies(level: i64, how: How, [hand, bank]: [i64; 2], without: usize) -> Left {
         corpse: number.map(|number| (number, coins.map_or(0, Option::unwrap))),
         is_brought: buried.taken_to.is_some(),
     }
+}
+
+/// Whoever is murdered comes to the morgue, whatever their level, and back to life while pkill is for
+/// the arena. Neither goes for the death after that. If the disk refuses the save of the dead, they
+/// stay in the game, and nothing but the death itself has taken that note away.
+#[test]
+fn a_murder_counts_for_one_death() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let [god, player] = ["zorbane", "mirabel"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        client
+    });
+    game.see("set zorbane trust 9");
+    for room in [HALLWAY, MORGUES[0]] {
+        game.see(&format!("place zorbane {room}"));
+        game.types(god, "purge");
+    }
+    // Whether she is still there, and where her corpse lies, which is gone then.
+    let dies = |game: &mut Game, murdered: bool| {
+        game.see(&format!("place mirabel {HALLWAY}"));
+        game.see("set mirabel level 126");
+        if murdered {
+            game.see("set mirabel murdered 1");
+        }
+        let seen = game.see("ends mirabel die");
+        let is_her = |body: &Body| body.name.eq_ignore_ascii_case("mirabel");
+        let lives = seen.bodies.iter().any(is_her);
+        let lies = [HALLWAY, MORGUES[0]].into_iter().find(|room| {
+            game.see(&format!("place zorbane {room}"));
+            let read = game.types(god, "look").text();
+            game.types(god, "purge");
+            // The demon that brings a corpse to the morgue names it as well.
+            read.contains("The corpse of Mirabel is lying here.")
+        });
+        if !lives {
+            game.types(player, "1");
+        }
+        (lives, lies)
+    };
+    assert_eq!(dies(&mut game, true), (false, Some(MORGUES[0])));
+    assert_eq!(dies(&mut game, false), (false, Some(HALLWAY)));
+
+    let in_the_way = game.lib().join("players.d/m/mirabel.tmp");
+    fs::create_dir(&in_the_way).unwrap();
+    assert_eq!(dies(&mut game, true), (true, Some(MORGUES[0])));
+    fs::remove_dir(&in_the_way).unwrap();
+    assert_eq!(dies(&mut game, false), (false, Some(HALLWAY)));
+
+    game.types(god, "@set pkill 2");
+    assert_eq!(dies(&mut game, true), (true, None));
+    assert_eq!(dies(&mut game, false), (false, Some(HALLWAY)));
+    game.end();
 }
 
 /// Of ten coins among three, one was gone. Whoever could not carry any more was named to all who came

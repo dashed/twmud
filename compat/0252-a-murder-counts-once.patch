@@ -1,0 +1,35 @@
+Let a murder count for the death that it is about
+
+When another player or lightning kills somebody, the server notes it, so that
+the corpse goes to the morgue whatever their level, and so that they come back
+to life while pkill is for the arena. Nothing took that note away but the next
+blow that killed them. Most of the dead leave the game with it. But those who
+come back to life stay, and so do those whose save the disk refuses (0179).
+When they next died of something that is no blow, such as a trap or the hand of
+a god, they were taken for murdered once more: they came back to life in place
+of dying or, above level 90, their corpse went to room 3032 and not to where
+they had died.
+
+Now whoever sees to that death takes the note away: make_corpse, and die when
+the dead come back to life in the arena.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -985,6 +985,8 @@
+   }
+   else
+     obj_to_room(corpse, ch->in_room);
++  /* it was about this death */
++  ch->player.pkillinfo.status = 0;
+ 
+ #ifdef MORGUE_ON
+   if(!IS_PC(ch))
+@@ -1302,6 +1304,7 @@
+ 	(rch->player.pkillinfo.status && IS_PC(rch) && PKILLABLE==2) ||
+ 	(dresult == 1))
+     {
++	rch->player.pkillinfo.status = 0;
+ 	arena_die(ch);
+ 	return;
+     }
