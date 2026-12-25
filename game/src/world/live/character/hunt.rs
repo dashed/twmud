@@ -81,6 +81,11 @@ impl World {
         }
     }
 
+    /// Whoever hunts them gives up.
+    pub(super) fn is_hunted_no_more(&mut self, whom: CharacterId) {
+        self.for_everybody(|who| who.hunts_no_more(whom));
+    }
+
     /// A turn of theirs begins, which takes some of their patience. False if they do not hunt, or if none
     /// was left: then they hunt no more.
     #[must_use = "whoever hunts no more goes nowhere"]

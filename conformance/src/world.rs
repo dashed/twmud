@@ -28,9 +28,11 @@ use crate::shops::Goods;
 pub const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The rooms of [`small`] that a test uses have the numbers from here on.
-const FIRST_ROOM: usize = 3001;
+pub(crate) const FIRST_ROOM: usize = 3001;
 /// The last of them: `RM_MORGUE_HOLDING`.
-const MORGUE: usize = 3032;
+pub(crate) const MORGUE: usize = 3032;
+/// One of the arenas in which a shape goes on after a death.
+pub(crate) const FIELD: usize = 33_300;
 
 /// The room that a test counts as this one.
 pub(crate) fn room_number(room: usize) -> RoomNumber {
@@ -68,14 +70,17 @@ pub(crate) fn small_with(monsters: &str, items: &str) -> Definitions {
 fn with_rooms(more: RangeInclusive<usize>, monsters: &str, goods: &Goods) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
+    let rooms = (1..=8)
+        .chain([1000])
+        .chain(FIRST_ROOM..=MORGUE)
+        .chain([FIELD]);
     let rooms: BTreeSet<_> = rooms.chain(more).collect();
     let rooms: String = rooms.into_iter().map(room).collect();
     let mut files = Files::default();
     for (name, text) in [
         (
             "tinyworld.zon",
-            "#1\nTown~\n999 30 6\nS\n#2\nWood~\n1999 30 6\nS\n#3\nField~\n9999 30 6\nS\n$~\n",
+            "#1\nTown~\n999 30 6\nS\n#2\nWood~\n1999 30 6\nS\n#3\nField~\n33999 30 6\nS\n$~\n",
         ),
         ("tinyworld.wld", &format!("{rooms}$~\n")),
         ("tinyworld.mob", &format!("{monsters}{unused}$~\n")),

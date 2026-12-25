@@ -23,6 +23,7 @@ use rules::position::Position;
 mod blow;
 mod consider;
 mod damage;
+mod death;
 mod means;
 mod round;
 mod shields;
@@ -32,6 +33,7 @@ mod words;
 pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
 pub use damage::{damage, shot};
+pub use death::{Dying, cries, dies};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};
 pub use whom::{attacker, hated};
@@ -82,10 +84,9 @@ pub trait Breaks: Stage {
 }
 
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
-pub trait Scene: Breaks + Flees {
+pub trait Scene: Breaks + Flees + Dying {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
-    fn most(&self, who: CharacterId) -> Most;
     /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
     /// TODO(#20): this comes with the skill.
     fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool;
@@ -96,8 +97,6 @@ pub trait Scene: Breaks + Flees {
 
     /// Whether a rider stays up, who is that much better or worse at it now: `RideCheck`.
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool;
-    /// Somebody has come somewhere, and sees what is there: `do_look`.
-    fn looks(&mut self, who: CharacterId);
     /// They go this way to whom they charge, if it is clear: `clearpath` and `do_move`.
     fn rushes(&mut self, who: CharacterId, direction: Direction);
     /// They go their own way from now on: `stop_follower`.
@@ -120,7 +119,7 @@ pub trait Scene: Breaks + Flees {
 
 /// Somebody begins to fight somebody: `set_fighting`. Neither of them hides any more, also when
 /// nothing else comes of it because they fight already.
-pub fn begin(scene: &mut impl Scene, who: CharacterId, whom: CharacterId) {
+pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
     let world = scene.world();
     if world.character(who).is_none() || world.character(whom).is_none() {
         return;
@@ -157,20 +156,27 @@ pub fn begin(scene: &mut impl Scene, who: CharacterId, whom: CharacterId) {
 /// Somebody stops fighting: `stop_fighting`. Whoever is berserk comes to their senses, and whoever
 /// sits or sleeps gets up, also when they fight nobody. When somebody leaves the game, this is for
 /// each of their [`attackers`](crate::world::live::Left::attackers).
-pub fn stop(scene: &mut impl Scene, who: CharacterId) {
-    let world = scene.world_mut();
-    let calms = world.effects_mut(who);
-    let was_berserk = calms.is_some_and(|mut effects| effects.calm_down());
-    let position = world.character(who).map(|is| is.life().position());
-    let is_up = position.is_some_and(|now| now.number() > Position::Incapacitated as i8);
-    if was_berserk && is_up {
-        scene.tell(who, "You come to your senses.\n\r");
+pub fn stop(scene: &mut impl Stage, who: CharacterId) {
+    if calms_down(scene, who) {
+        scene.tell(who, SENSES);
         scene.act(&Act::new("$n comes to $s senses.\n\r", who), To::Room);
     }
     let world = scene.world_mut();
     if world.stop_fight(who).is_none() {
         world.get_up(who);
     }
+}
+
+const SENSES: &str = "You come to your senses.\n\r";
+
+/// Whether somebody was berserk, and is told that they are no longer.
+fn calms_down(scene: &mut impl Stage, who: CharacterId) -> bool {
+    let world = scene.world_mut();
+    let calms = world.effects_mut(who);
+    let was_berserk = calms.is_some_and(|mut effects| effects.calm_down());
+    let position = world.character(who).map(|is| is.life().position());
+    let is_up = position.is_some_and(|now| now.number() > Position::Incapacitated as i8);
+    was_berserk && is_up
 }
 
 /// Whoever sits or rests gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes

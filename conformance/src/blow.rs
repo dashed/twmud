@@ -3,19 +3,24 @@
 //!
 //! The people of a test are made in a [`World`] first. The server gets the numbers that they have
 //! there, with all that is added to them. What the rest of the game would do is told as the driver
-//! tells it. Both are compared up to a death: what comes of that is another part.
+//! tells it. A step in which somebody is killed is compared up to that. What comes of a death by
+//! itself is a step of its own: [`Step::Dies`].
+
+mod death;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
 use game::class::{Class, Levels};
+use game::decay::Decaying;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
 use game::monsters::prey::Prey;
+use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::sight::View;
 use game::skills::Skill;
@@ -23,14 +28,17 @@ use game::slot::Slot;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{ItemKind, Sector};
 use game::world::flags::{
-    AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+    AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
-use game::world::live::{Causes, Charm, Feeling, Life, OwnFlags, Player, Unbound};
+use game::world::live::{
+    Causes, Charm, Conditions, Duels, Feeling, Life, Money, OwnFlags, Player, Unbound,
+};
 use game::world::live::{
     CharacterId, Death, Gone, Here, Item, ItemId, Place, RoomId, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
-use game::world::template::{self, Deeds, Immunity};
+use game::world::template::{self, Deeds, Exit, Immunity};
+use game::world::text::Text;
 use rules::position::Position;
 
 use crate::combat::{Answer, Event, Server};
@@ -39,23 +47,32 @@ use crate::places::Lowest;
 use crate::repo;
 use crate::session::login;
 use crate::waits::Waits;
-use crate::world::{NOW, body, files, room_number, small};
+use crate::world::{FIELD, FIRST_ROOM, MORGUE, NOW, body, files, room_number, small_with};
+
+pub use death::{Estate, Lying, Verdict, plays_deaths};
 
 /// The first who came is 0.
 pub type Who = usize;
 
-/// The three rooms, with their numbers in the driver.
+/// The rooms in which somebody can be, with their numbers in the driver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Where {
     /// Where everybody comes to who has no other home.
     Temple,
     Here,
     Near,
+    /// To which corpses are taken. Nothing leads there.
+    Morgue = (MORGUE - FIRST_ROOM) as isize,
+    /// An arena in which nobody goes back to their own body to die. Nothing leads there.
+    Field,
 }
+
+/// All rooms from the temple to the field.
+const ROOMS: usize = Where::Field as usize + 1;
 
 impl Where {
     fn room(self) -> RoomNumber {
-        room_number(self as usize)
+        numbered(self as usize)
     }
 }
 
@@ -166,6 +183,10 @@ pub struct Person {
     pub stays_mounted: bool,
     pub flight: Flight,
     pub habits: Habits,
+    pub estate: Estate,
+    /// A monster whose body a player has at the beginning, with all that is theirs. They are in no
+    /// company, and do nothing in their own body.
+    pub shape_of: Option<Who>,
 }
 
 /// Something that somebody has on.
@@ -177,6 +198,8 @@ pub struct Thing {
     pub values: [i32; 4],
     pub weight: i32,
     pub flags: ItemFlags,
+    /// What it costs to keep it. With less than 0 nobody can.
+    pub rent: i32,
     pub effects: Vec<template::Effect>,
     /// They have it with them, and put it on when all else is said. Then a weapon makes a monster as
     /// strong as it needs in both, and not only here.
@@ -187,6 +210,11 @@ pub struct Thing {
 pub struct Setting {
     pub flags: RoomFlags,
     pub sector: Sector,
+    /// The ways out of here.
+    pub exits: Vec<(Direction, Where, DoorFlags)>,
+    /// Whoever is murdered lives on.
+    pub is_free_for_all: bool,
+    pub is_chaos_night: bool,
     pub people: Vec<Person>,
     pub things: Vec<Thing>,
 }
@@ -204,6 +232,42 @@ pub enum Step {
     Hates(Who, Who),
     Charges(Who, Who),
     Round,
+    /// Somebody has just died, with so many hit points, and nobody gets anything for it.
+    Dies {
+        who: Who,
+        hit_points: i32,
+        /// Another player has done it.
+        is_murdered: bool,
+    },
+}
+
+impl Step {
+    /// The same by and to others.
+    #[must_use]
+    pub fn with(self, other: impl Fn(Who) -> Who) -> Step {
+        match self {
+            Step::Begins(who, whom) => Step::Begins(other(who), other(whom)),
+            Step::Stops(who) => Step::Stops(other(who)),
+            Step::Strikes(blow, who, whom) => Step::Strikes(blow, other(who), other(whom)),
+            Step::Hurts(by, who, points, with) => Step::Hurts(other(by), other(who), points, with),
+            Step::Shoots(by, who, points, with) => {
+                Step::Shoots(other(by), other(who), points, with)
+            }
+            Step::Holds(who) => Step::Holds(other(who)),
+            Step::Hates(who, whom) => Step::Hates(other(who), other(whom)),
+            Step::Charges(who, whom) => Step::Charges(other(who), other(whom)),
+            Step::Round => Step::Round,
+            Step::Dies {
+                who,
+                hit_points,
+                is_murdered,
+            } => Step::Dies {
+                who: other(who),
+                hit_points,
+                is_murdered,
+            },
+        }
+    }
 }
 
 /// How a monster picks somebody.
@@ -232,7 +296,7 @@ impl Pick {
 }
 
 /// Somebody who is still in the game.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Body {
     pub room: usize,
     pub position: i64,
@@ -254,6 +318,22 @@ pub struct Body {
     pub roams: bool,
     /// By their numbers in the driver.
     pub worn: Vec<usize>,
+    /// So many things they carry.
+    pub carries: usize,
+    pub gold: [i64; 2],
+    pub experience: i64,
+    pub conditions: Vec<i64>,
+}
+
+impl Body {
+    /// Whoever has another shape is not here in their own body, and what it has counts only when they
+    /// are back.
+    fn waiting() -> Body {
+        Body {
+            room: usize::MAX,
+            ..Body::default()
+        }
+    }
 }
 
 /// What came of a step.
@@ -276,6 +356,8 @@ pub struct Then {
     pub list: Vec<Who>,
     /// All who charge, in the same order.
     pub charging: Vec<Who>,
+    /// By room.
+    pub lies: Vec<(usize, Vec<Lying>)>,
 }
 
 /// Of the driver: a death begins.
@@ -361,6 +443,7 @@ pub struct Ours<'a> {
     waits: Waits,
     log: Vec<String>,
     random: Drawn,
+    heart: Heart<Decaying>,
     is_killed: bool,
 }
 
@@ -393,8 +476,8 @@ fn kinds(setting: &Setting) -> String {
         let (resistant, immune, susceptible) = (resistant.0, immune.0, susceptible.0);
         writeln!(
             all,
-            "-1 0 0 {}\n8 8 3 {resistant} {immune} {susceptible}",
-            is.race
+            "-1 {} {} {}\n8 8 3 {resistant} {immune} {susceptible}",
+            is.estate.gold, is.estate.experience, is.race
         )
         .unwrap();
     }
@@ -413,6 +496,7 @@ impl Person {
             damage_bonus: self.damage_bonus,
             dice: self.dice,
             sides: self.sides,
+            weight: self.estate.weight.into(),
             ..Numbers::default()
         }
     }
@@ -454,11 +538,32 @@ fn player(played: &Played, levels: Levels) -> Player {
 
 impl<'a> Ours<'a> {
     pub fn new(setting: &'a Setting) -> Ours<'a> {
-        let mut world = World::new(small(&kinds(setting)));
+        let mut world = World::new(small_with(&kinds(setting), death::kinds()));
+        if setting.is_free_for_all {
+            world.allow_duels(Duels::Everybody);
+        }
+        world.set_chaos(setting.is_chaos_night);
+        // As the driver calls them.
+        for number in 0..ROOMS {
+            let room = world.find_room(numbered(number)).unwrap();
+            let name = format!("Room {number}");
+            world.room_mut(room).unwrap().name = name.as_str().into();
+        }
+        let field = world.find_room(Where::Field.room()).unwrap();
+        world.room_mut(field).unwrap().flags = RoomFlags::ARENA;
         let here = world.find_room(Where::Here.room()).unwrap();
         let here = world.room_mut(here).unwrap();
         here.sector = setting.sector.into();
         here.flags = setting.flags;
+        for (way, to, flags) in &setting.exits {
+            here.exits[*way] = Some(Exit {
+                description: Text::default(),
+                keyword: Text::default(),
+                flags: *flags,
+                key: ItemNumber::NONE,
+                to: to.room(),
+            });
+        }
 
         // What nobody asks about.
         let pattern = world.new_monster(PATTERN, NOW, &mut Lowest).unwrap();
@@ -480,7 +585,11 @@ impl<'a> Ours<'a> {
                         Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
                     // Nobody comes dying: they are wounded here.
                     let (most, up) = (person.most_hit_points, Position::Standing.into());
-                    newcomer.life = Life::new(most, up, 0, person.levels());
+                    let estate = &person.estate;
+                    newcomer.life = Life::new(most, up, estate.experience.into(), person.levels());
+                    newcomer.money = Money::new(estate.gold, estate.in_bank);
+                    let [drunk, full, quenched] = estate.conditions;
+                    newcomer.conditions = Conditions::new(drunk, full, quenched);
                     world.enter_player(login(&name), newcomer, player(played, person.levels()))
                 }
             };
@@ -490,12 +599,12 @@ impl<'a> Ours<'a> {
         }
         let mut items = Vec::new();
         for (what, thing) in setting.things.iter().enumerate() {
-            let mut item = Item::new(ItemNumber::NONE);
-            item.short_description = format!("thing{what}").as_str().into();
+            let mut item = nothing_much(what);
             item.kind = thing.kind.into();
             item.values = thing.values;
             item.weight = thing.weight;
             item.flags = thing.flags;
+            item.rent = thing.rent;
             for (place, effect) in item.effects.iter_mut().zip(&thing.effects) {
                 *place = *effect;
             }
@@ -505,6 +614,14 @@ impl<'a> Ours<'a> {
                 false => Place::Worn(by, thing.on),
             };
             items.push(world.add_item(item, place).unwrap());
+        }
+        for (who, person) in setting.people.iter().enumerate() {
+            for rent in &person.estate.carried {
+                let mut item = nothing_much(items.len());
+                item.kind = ItemKind::Trash.into();
+                item.rent = *rent;
+                items.push(world.add_item(item, Place::Carried(ids[who])).unwrap());
+            }
         }
         for (id, person) in ids.iter().zip(&setting.people) {
             if let Some(leader) = person.follows.map(|leader| ids[leader]) {
@@ -578,6 +695,7 @@ impl<'a> Ours<'a> {
                 more: 1,
                 events: Vec::new(),
             },
+            heart: Heart::start(NOW),
             is_killed: false,
         }
     }
@@ -589,7 +707,21 @@ impl<'a> Ours<'a> {
         server.set("new");
         server.set("room 0 0");
         server.set(format_args!("room {} {}", flags.0, *sector as i64));
-        server.set("room 0 0");
+        for _ in 2..Where::Field as usize {
+            server.set("room 0 0");
+        }
+        server.set(format_args!("room {} 0", RoomFlags::ARENA.0));
+        server.set("field");
+        for (way, to, flags) in &self.setting.exits {
+            let (here, way, to) = (Where::Here as usize, *way as usize, *to as usize);
+            server.set(format_args!("exit {here} {way} {to} {}", flags.0));
+        }
+        let is = |yes: bool, number: i32| if yes { number } else { 0 };
+        server.set(format_args!(
+            "killable {}",
+            is(self.setting.is_free_for_all, 2)
+        ));
+        server.set(format_args!("chaos {}", is(self.setting.is_chaos_night, 1)));
         for (who, person) in self.setting.people.iter().enumerate() {
             server.set(format_args!("character {}", person.at as usize));
             let mut be = |what: &str, value: i64| server.set(format!("be {who} {what} {value}"));
@@ -618,9 +750,9 @@ impl<'a> Ours<'a> {
         for (what, thing) in self.setting.things.iter().enumerate() {
             let [a, b, c, d] = thing.values;
             let (kind, flags) = (thing.kind as i64, thing.flags.0);
-            let weight = thing.weight;
+            let (rent, weight) = (thing.rent, thing.weight);
             server.set(format_args!(
-                "item {kind} {a} {b} {c} {d} {flags} 0 {weight}"
+                "item {kind} {a} {b} {c} {d} {flags} {rent} {weight}"
             ));
             for effect in &thing.effects {
                 server.set(format_args!("apply {what} {} {}", effect.on, effect.by));
@@ -630,6 +762,15 @@ impl<'a> Ours<'a> {
                 true => format!("carry {what} {by}"),
                 false => format!("wear {what} {by} {}", thing.on.number()),
             });
+        }
+        let mut what = self.setting.things.len();
+        for (who, person) in self.setting.people.iter().enumerate() {
+            for rent in &person.estate.carried {
+                let kind = ItemKind::Trash as i64;
+                server.set(format_args!("item {kind} 0 0 0 0 0 {rent} 1"));
+                server.set(format_args!("carry {what} {who}"));
+                what += 1;
+            }
         }
         for (who, person) in self.setting.people.iter().enumerate() {
             if let Some(leader) = person.follows {
@@ -651,6 +792,13 @@ impl<'a> Ours<'a> {
                 server.set(format_args!("arm {what} {}", thing.on.number()));
                 let place = Place::Worn(self.ids[thing.by], thing.on);
                 self.world.put(self.items[what], place).unwrap();
+            }
+        }
+        for (who, person) in self.setting.people.iter().enumerate() {
+            if let Some(own) = person.shape_of {
+                server.set(format_args!("shape {who} {own}"));
+                let taken = self.world.take_shape(self.ids[own], self.ids[who], NOW);
+                let _ = taken.expect("they are alone, and the monster is free");
             }
         }
         let choices: Vec<String> = choices.iter().map(u32::to_string).collect();
@@ -723,8 +871,20 @@ impl<'a> Ours<'a> {
         ] {
             server.set(format_args!("be {who} {what} {value}"));
         }
-        let held_back = person.habits.held_back;
-        server.set(format_args!("be {who} held_back {held_back}"));
+        let mut be = |what: &str, value: i64| server.set(format!("be {who} {what} {value}"));
+        be("held_back", person.habits.held_back.into());
+        let [gold, bank] = self.gold(id);
+        be("gold", gold);
+        be("bank", bank);
+        be("experience", is.life().experience());
+        be("weight", numbers.weight.into());
+        for (what, value) in ["drunk", "full", "quenched"]
+            .iter()
+            .zip(self.conditions(id))
+        {
+            be(what, value);
+        }
+        death::be(&person.estate, be);
         for (which, comes) in person.habits.does.iter().enumerate() {
             server.set(format_args!("be {who} does_{which} {}", comes.number()));
         }
@@ -786,6 +946,23 @@ impl<'a> Ours<'a> {
                 fight::round(self);
                 None
             }
+            Step::Dies {
+                who,
+                hit_points,
+                is_murdered,
+            } => {
+                let has = self.world.character(ids[who]).unwrap().life().hit_points();
+                let death = self.world.hurt(ids[who], has - hit_points);
+                let death = death
+                    .expect("so many hit points are not enough")
+                    .unrewarded();
+                let death = match is_murdered {
+                    true => death.for_the_morgue(),
+                    false => death,
+                };
+                fight::dies(self, death);
+                None
+            }
         };
         assert_eq!(self.world.check(), Vec::<String>::new());
         self.waits.take(&mut self.world);
@@ -811,6 +988,7 @@ impl<'a> Ours<'a> {
                     .charges()
                     .map(|(who, _)| self.place(who))
                     .collect(),
+                lies: self.lies_there(),
             }),
         }
     }
@@ -861,15 +1039,17 @@ impl<'a> Ours<'a> {
     fn body(&self, id: CharacterId) -> Option<Body> {
         let world = &self.world;
         let is = world.character(id)?;
+        if world.body_of(id) != id {
+            return Some(Body::waiting());
+        }
         let flags = world.flags_of(id)?;
         let room = world.room(world.room_of(id)?)?.number();
         let one = |who: Option<CharacterId>| who.map(|who| self.place(who));
-        let played = &self.setting.people[self.place(id)].played;
         let worn = Slot::ALL.iter().filter_map(|slot| world.worn(id, *slot));
         let worn = worn.map(|worn| self.items.iter().position(|item| *item == worn).unwrap());
         let effects = is.causes().effects().list().iter();
         Some(Body {
-            room: usize::try_from(room.0 - Where::Temple.room().0).unwrap(),
+            room: in_the_driver(room),
             position: is.life().position().number().into(),
             hit_points: is.life().hit_points().into(),
             mana: is.energy().mana().into(),
@@ -880,14 +1060,44 @@ impl<'a> Ours<'a> {
             attacked_first: world.is_aggressor(id),
             affected: [flags.affected.0.cast_signed(), flags.more.0.cast_signed()],
             spells: effects.map(|(_, effect)| effect.of.into()).collect(),
-            waits: self.waits.of(world, id, played.is_some()),
+            waits: self.waits.of(world, id, is.is_player()),
             hates: self.others(|other| world.feels(Feeling::Hate, id, other)),
             holds: one(world.captive(id)),
             more_blows: world.more_blows(id).into(),
             roams: is.traits().flags.has(MonsterFlags::ROAM),
             worn: worn.collect(),
+            carries: world.items_in(Place::Carried(id)).count(),
+            gold: self.gold(id),
+            experience: is.life().experience(),
+            conditions: self.conditions(id).to_vec(),
         })
     }
+}
+
+/// The room that the driver calls so.
+fn numbered(room: usize) -> RoomNumber {
+    match room == Where::Field as usize {
+        true => RoomNumber(FIELD as i64),
+        false => room_number(room),
+    }
+}
+
+/// The number of a room there.
+fn in_the_driver(RoomNumber(room): RoomNumber) -> usize {
+    match usize::try_from(room).unwrap() {
+        FIELD => Where::Field as usize,
+        room => room - FIRST_ROOM,
+    }
+}
+
+/// The item with this number in the driver.
+fn nothing_much(what: usize) -> Item {
+    let mut item = Item::new(ItemNumber::NONE);
+    let name = format!("thing{what}");
+    item.name = name.as_str().into();
+    item.short_description = name.as_str().into();
+    item.weight = 1;
+    item
 }
 
 fn be_player(mut be: impl FnMut(&str, i64), played: &Played) {
@@ -917,9 +1127,10 @@ impl View for Ours<'_> {
 
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
-        match self.setting.people[self.place(who)].played {
-            Some(_) => Attention::Reads,
-            None => Attention::Away,
+        let own = self.world.who_is(who);
+        match self.setting.people[self.place(own)].played {
+            Some(_) if self.world.body_of(own) == who => Attention::Reads,
+            _ => Attention::Away,
         }
     }
 
@@ -929,7 +1140,8 @@ impl Connections for Ours<'_> {
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
         let text = std::str::from_utf8(text).unwrap().to_owned();
-        let read = Event::Told("read".to_owned(), Some(self.place(who)), text);
+        let who = self.place(self.world.who_is(who));
+        let read = Event::Told("read".to_owned(), Some(who), text);
         self.random.events.push(read);
     }
 
@@ -981,18 +1193,10 @@ impl fight::Scene for Ours<'_> {
         texts()
     }
 
-    fn most(&self, who: CharacterId) -> Most {
-        self.most[self.place(who)]
-    }
-
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool {
         let who = self.place(rider);
         self.part("ride", vec![self.number(rider), by.into()]);
         self.setting.people[who].stays_mounted
-    }
-
-    fn looks(&mut self, who: CharacterId) {
-        self.part("look", vec![self.number(who)]);
     }
 
     fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool {
@@ -1091,6 +1295,7 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
         Step::Hates(who, whom) => (format!("hate {who} {whom}"), false),
         Step::Charges(who, whom) => (format!("charge {who} {whom}"), false),
         Step::Round => ("round".to_owned(), false),
+        Step::Dies { who, .. } => (format!("die {who}"), false),
     }
 }
 
@@ -1119,6 +1324,14 @@ fn gathered(all: Vec<Event>) -> Vec<Event> {
 /// The same step in the server. `fights` says whom somebody fights before it.
 pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Who>) -> Came {
     let before = server.log().len();
+    if let Step::Dies {
+        who,
+        hit_points,
+        is_murdered,
+    } = step
+    {
+        death::has_died(server, who, hit_points.into(), is_murdered);
+    }
     let (request, answers) = request(step, fights);
     // The driver answers only what the server does by itself.
     let request = if matches!(step, Step::Holds(_) | Step::Hates(..)) {
@@ -1137,10 +1350,18 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
         // What is told is read, and whoever falls or gets up does so in the server's own way.
         Event::Act { .. } => false,
         // For the last one the driver writes it into their flags.
-        Event::Part(name, _) => !["fall", "stand", "hunt"].contains(&name.as_str()),
+        Event::Part(name, _) => {
+            let name = name.as_str();
+            !["fall", "stand", "hunt"].contains(&name) && !death::FOR_OTHERS.contains(&name)
+        }
         Event::Drew(..) => true,
     };
     let mut events = gathered(all.into_iter().filter(is_asked_of_ours).collect());
+    for event in &mut events {
+        if let Event::Part(name, about) = event {
+            death::as_ours(name, about);
+        }
+    }
     let killing = events.iter().position(is_killing);
     if let Some(killing) = killing {
         events.truncate(killing + 1);
@@ -1149,8 +1370,11 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
     let body = |body: &Option<crate::combat::Body>| {
         let body = body.as_ref()?;
         let flags = MonsterFlags(body.body.cast_unsigned());
+        let Some(room) = body.room else {
+            return Some(Body::waiting());
+        };
         Some(Body {
-            room: body.room.expect("a room"),
+            room,
             position: body.position,
             hit_points: body.hit,
             mana: body.mana,
@@ -1167,10 +1391,16 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
             more_blows: body.more_blows,
             roams: flags.has(MonsterFlags::ROAM),
             worn: body.worn.iter().filter_map(|worn| *worn).collect(),
+            carries: body.carried.len(),
+            gold: body.gold,
+            experience: body.experience,
+            conditions: body.conditions.clone(),
         })
     };
     let log = server.log().split_off(before);
     let log = log.lines().filter_map(|line| line.split_once(" :: "));
+    // What the server notes of spells goes into a folder that the driver has not.
+    let log = log.filter(|(_, line)| !line.starts_with("Error in fil_log!"));
     Came {
         events,
         then: (!is_killed).then(|| Then {
@@ -1179,6 +1409,7 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
             people: seen.characters.iter().map(body).collect(),
             list: seen.combat.iter().map(|who| who.unwrap()).collect(),
             charging: seen.charging.iter().map(|who| who.unwrap()).collect(),
+            lies: death::lies_there(&seen),
         }),
     }
 }

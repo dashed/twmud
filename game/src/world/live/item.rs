@@ -3,7 +3,7 @@
 use super::super::code::{Coded, ItemKind, Liquid};
 use super::super::flags::{ItemFlags, WearFlags};
 use super::super::known::Known;
-use super::super::number::ItemNumber;
+use super::super::number::{ItemNumber, MonsterNumber};
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
 use super::perishing::Hours;
@@ -42,10 +42,23 @@ pub struct ItemTraits {
     pub effects: [Effect; MOST_EFFECTS],
     /// In the order of the server's list.
     pub extras: Vec<Extra>,
+    /// Whose corpse it is, or a part of one that somebody can still tell. None for anything else.
+    pub remains: Option<Remains>,
     /// Its owner has it marked as nothing for a robber, if it is not 0.
     pub no_loot: i32,
     /// Drawn for each: `tick`, below 200.
     pub beat: u8,
+}
+
+/// Whose a corpse is: `char_name`, `char_vnum` and `sample_level`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remains {
+    /// The name of a player, or the words that meant a monster. Nobody can tell it of dust.
+    pub name: Option<Text>,
+    /// None for a player.
+    pub kind: Option<MonsterNumber>,
+    /// The highest that they had in any class.
+    pub level: u8,
 }
 
 impl Item {
@@ -127,6 +140,7 @@ impl Default for ItemTraits {
             encumbrance: 0,
             effects: [Effect::default(); MOST_EFFECTS],
             extras: Vec::new(),
+            remains: None,
             no_loot: 0,
             beat: 0,
         }

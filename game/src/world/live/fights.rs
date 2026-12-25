@@ -292,10 +292,16 @@ impl World {
         attackers
     }
 
-    /// The dead neither fight nor charge.
+    /// The dead neither fight nor charge. If they fought, nothing is held against them any more, and
+    /// they are not berserk.
     pub(super) fn disarm(&mut self, dead: CharacterId) {
         self.releases(dead);
-        self.fights.fights.stop(dead.birth());
+        if self.fights.fights.stop(dead.birth()).is_some() {
+            self.acquit(dead);
+            if let Some(mut effects) = self.effects_mut(dead) {
+                effects.calm_down();
+            }
+        }
         self.stop_charge(dead);
     }
 
@@ -305,10 +311,15 @@ impl World {
         self.disarm(gone);
         self.acquit(gone);
         self.fights.rhythms.forget(gone);
-        while let Some(who) = self.fights.charges.last_at(gone.birth()) {
+        self.is_let_alone(gone)
+    }
+
+    /// Nobody fights them any more, or is on the way to. Says who did fight them.
+    pub(super) fn is_let_alone(&mut self, whom: CharacterId) -> Vec<CharacterId> {
+        while let Some(who) = self.fights.charges.last_at(whom.birth()) {
             self.stop_charge(Id::new(who));
         }
-        let attackers = self.attackers_by_age(gone);
+        let attackers = self.attackers_by_age(whom);
         for who in &attackers {
             self.stop_fight(*who);
         }

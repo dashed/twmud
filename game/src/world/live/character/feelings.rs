@@ -321,7 +321,7 @@ impl World {
         });
     }
 
-    fn for_everybody(&mut self, mut change: impl FnMut(&mut Character)) {
+    pub(super) fn for_everybody(&mut self, mut change: impl FnMut(&mut Character)) {
         let all: Vec<CharacterId> = self.characters.iter().map(|(id, _)| id).collect();
         for id in all {
             if let Some(who) = self.characters.get_mut(id) {
