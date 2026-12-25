@@ -704,21 +704,35 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
 /// asks this first, but for the thing that saves a life: nobody is to die because their home does not
 /// want them. Nobody may be in a room that is gone.
 pub fn may_be_in(scene: &impl Connections, who: CharacterId, room: RoomId) -> bool {
-    matches!(what_bars(scene, who, room), Some(None))
+    what_bars(scene, who, room).is_ok()
 }
 
 /// The same for whoever goes home: this is open to somebody of any size.
 pub fn may_go_home(scene: &impl Connections, who: CharacterId, home: RoomId) -> bool {
     matches!(
         what_bars(scene, who, home),
-        Some(None | Some(Refusal::TooBig))
+        Ok(()) | Err(Barred::By(Refusal::TooBig))
     )
 }
 
-fn what_bars(scene: &impl Connections, who: CharacterId, room: RoomId) -> Option<Option<Refusal>> {
-    let ground = Ground::new(scene.world().room(room)?);
+/// Why somebody may not be in a room.
+enum Barred {
+    /// The room is gone, or they are.
+    Gone,
+    By(Refusal),
+}
+
+fn what_bars(scene: &impl Connections, who: CharacterId, room: RoomId) -> Result<(), Barred> {
+    let ground = scene.world().room(room).map(Ground::new);
+    let walker = Walker::new(scene, who);
+    let (Some(ground), Some(walker)) = (ground, walker) else {
+        return Err(Barred::Gone);
+    };
     let crowd = scene.world().people(room).count();
-    Some(ground.keeps_out(&Walker::new(scene, who)?, crowd))
+    match ground.keeps_out(&walker, crowd) {
+        Some(why) => Err(Barred::By(why)),
+        None => Ok(()),
+    }
 }
 
 /// Whether magic can take somebody to where another one is: `travel_check` in utility.c.

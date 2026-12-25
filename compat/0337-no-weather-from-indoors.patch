@@ -1,0 +1,18 @@
+Leave the weather as it is for whoever is indoors
+
+Whoever cast control weather indoors read "You need to be outside.", and the
+weather changed all the same: the line that ends the spell there was missing.
+
+The mana is gone, as with a word that is neither better nor worse.
+
+diff --git a/src/spells.c b/src/spells.c
+--- a/src/spells.c
++++ b/src/spells.c
+@@ -1304,6 +1304,7 @@
+         }
+         if (!OUTSIDE(ch)) {
+             send_to_char("You need to be outside.\n\r",ch);
++            return;
+         }
+ 
+         if(!str_cmp("better",buffer)) {

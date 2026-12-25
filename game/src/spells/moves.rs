@@ -136,7 +136,11 @@ fn is_open(stage: &impl Magic, id: RoomId, who: CharacterId) -> bool {
 }
 
 /// Numbers are drawn until one is that of a room to which magic leads and in which they may be:
-/// `anywhere`. None if there is none: the server would draw for ever.
+/// `anywhere`. None if there is none: the server would draw for ever. If there is one, each number that
+/// is drawn can be its number, so this ends with probability one.
+///
+/// Whether they may be in a room is asked without a draw ([`may_be_in`]), so both servers draw equally
+/// often.
 ///
 /// The highest number that is drawn is that of the last room there is. The server keeps the highest
 /// that there ever was, but only a god can take the last room away.

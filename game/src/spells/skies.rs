@@ -6,10 +6,10 @@ use crate::commands::first_that_counts;
 use crate::telling::{Audience, Telling};
 use crate::world::live::CharacterId;
 
-/// It gets better or worse by a step, and whoever is outdoors reads so, wherever they are.
+/// It gets better or worse by a step, and whoever is outdoors reads so, wherever they are. Only whoever is
+/// outdoors can do that.
 ///
-/// Where it is cloudy and gets worse, it takes two steps at once. Whoever is indoors reads that they
-/// should not be, and it changes all the same.
+/// Where it is cloudy and gets worse, it takes two steps at once.
 pub(super) fn change(stage: &mut impl Magic, caster: CharacterId, words: &[u8]) {
     let (word, _) = first_that_counts(words);
     let is_better = match &word[..] {
@@ -18,7 +18,7 @@ pub(super) fn change(stage: &mut impl Magic, caster: CharacterId, words: &[u8]) 
         _ => return reads(stage, caster, "Do you want it to get better or worse?\n\r"),
     };
     if !is_around(stage, caster, Around::Outdoors) {
-        reads(stage, caster, "You need to be outside.\n\r");
+        return reads(stage, caster, "You need to be outside.\n\r");
     }
     let rain = |stage: &mut _| {
         let (rains, snows) = ("It starts to rain.\n\r", "It starts to snow. \n\r");
