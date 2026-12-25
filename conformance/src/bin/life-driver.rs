@@ -23,6 +23,7 @@ struct Driver {
     paid: Vec<String>,
     /// Those for whose one death somebody got it twice.
     again: Vec<String>,
+    vanished: Vec<String>,
 }
 
 /// POSITION_STUNNED.
@@ -38,6 +39,7 @@ impl Driver {
             things: Vec::new(),
             paid: Vec::new(),
             again: Vec::new(),
+            vanished: Vec::new(),
         }
     }
 
@@ -77,6 +79,7 @@ impl Driver {
             "leave" => Step::Leave(who),
             "see_to" => Step::Bury(who),
             "wake" => Step::Wake(who),
+            "vanish" => Step::Vanish(who),
             _ => panic!("no such step: {action}"),
         };
         let Outcome::Done { paid } = self.side.step(step) else {
@@ -84,6 +87,9 @@ impl Driver {
         };
         if action == "give" {
             self.things.push(name(0));
+        }
+        if action == "vanish" {
+            self.vanished.push(one.clone());
         }
         if action == "wake" {
             self.paid.retain(|n| *n != one);
@@ -126,7 +132,8 @@ impl Driver {
             corpses.any(|(who, _)| self.people[*who] == *name)
         };
         let gone = people().filter(|(_, body)| body.is_none());
-        let left = gone.map(|(name, _)| name).filter(|name| !buried(name));
+        let gone = gone.map(|(name, _)| name);
+        let left = gone.filter(|name| !buried(name) && !self.vanished.contains(name));
         let mut again = self.again.clone();
         for (n, (who, _)) in seen.corpses.iter().enumerate() {
             if seen.corpses[..n].iter().any(|(other, _)| other == who) {
@@ -150,6 +157,7 @@ impl Driver {
             "dying": those(&|body| body.position == 0),
             "corpses": self.people.iter().filter(|name| buried(name)).collect::<Vec<_>>(),
             "left": left.collect::<Vec<_>>(),
+            "vanished": self.vanished,
             "made": self.things,
             "with": with.collect::<Vec<_>>(),
             "inside": inside.collect::<Vec<_>>(),

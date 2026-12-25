@@ -7,17 +7,19 @@
 // experience, and each of those can hurt, heal or take away the one who dies.
 //
 // Writers of each field:
-//   came, there       come, and whatever ends a life here: see_to and leave
+//   came, there       come, and whatever ends a life here: see_to, leave and vanish
 //   well, up, dying   all changes of hit points: hurt, heal, end and wake
 //   made, with        give, and see_to for what somebody had
 //   inside, corpses   see_to
 //   left              leave
+//   vanished          vanish
 //   paid              hurt, for whoever killed; and wake, for the next time
 //   again             whatever happens a second time for one death
 //
 // Left out: the hit points themselves, whose sums and bounds are proved for every number in
 // rules/src/life.rs; which position it is (position.spock); how much the killer gets; that a corpse
-// rots; and players who come back, who are somebody else here.
+// rots; that only a monster vanishes, and never a player; and players who come back, who are somebody
+// else here.
 
 // A proof leaves open how many there are.
 type Body;
@@ -66,6 +68,8 @@ struct Lives {
     // Those who left a corpse, and those who went alive.
     corpses: Set<Body>,
     left: Set<Body>,
+    // Those whom a program for their own death took out of the game, without a corpse.
+    vanished: Set<Body>,
     made: Set<Thing>,
     with: Set<(Thing, Body)>,
     // What is in whose corpse.
@@ -86,6 +90,7 @@ impl Lives {
             dying: {},
             corpses: {},
             left: {},
+            vanished: {},
             made: {},
             with: {},
             inside: {},
@@ -219,6 +224,20 @@ impl Lives {
         }
     }
 
+    // The last thing that a monster does before somebody sees to its death. What it had goes before.
+    action vanish(self, b: Body) -> Lives {
+        require b in self.dying;
+        require all t: Thing {
+            !((t, b) in self.with)
+        };
+        Lives {
+            ..self,
+            there: self.there - {b},
+            dying: self.dying - {b},
+            vanished: self.vanished | {b},
+        }
+    }
+
     action see_to(self, b: Body) -> Lives {
         require b in self.dying;
         self.buried(b)
@@ -247,7 +266,7 @@ impl Lives {
 
     // The same, and a death takes its time.
     action next_later(self) -> Lives {
-        any { self.next(), any b: Body { self.see_to(b), self.wake(b) }, }
+        any { self.next(), any b: Body { self.see_to(b), self.wake(b), self.vanish(b) }, }
     }
 
     // ---- What must hold ----
@@ -256,12 +275,13 @@ impl Lives {
         self.again == {}
     }
 
-    // Everybody who came is there, or has a corpse, or went alive: one of the three.
+    // Everybody who came is there, or has a corpse, or went alive, or vanished: one of the four.
     fn everybody_is_somewhere(self) -> Bool {
-        self.came == self.there | self.corpses | self.left
+        self.came == self.there | self.corpses | self.left | self.vanished
         && self.there & self.corpses == {}
         && self.there & self.left == {}
         && self.corpses & self.left == {}
+        && self.vanished & (self.there | self.corpses | self.left) == {}
     }
 
     // Whoever is up has hit points, and whoever has them is up.
@@ -276,7 +296,7 @@ impl Lives {
 
     // Only the dead are paid for.
     fn paid_for_the_dead(self) -> Bool {
-        self.paid <= self.dying | self.corpses
+        self.paid <= self.dying | self.corpses | self.vanished
     }
 
     // What the game had once is with somebody or in a corpse, and both can be found.
@@ -309,10 +329,14 @@ impl Lives {
         }
     }
 
-    // A corpse comes of a death, and a death goes on to a corpse or to another life.
+    // A corpse comes of a death, and a death goes on to a corpse or to another life, if whoever dies
+    // does not vanish. Nobody goes as if they were alive.
     fn a_death_has_an_end(self, after: Lives) -> Bool {
         all b: Body {
-            (b in self.dying && !(b in after.dying) ==> b in after.corpses || b in after.up)
+            (
+                b in self.dying && !(b in after.dying)
+                ==> b in after.corpses || b in after.up || b in after.vanished
+            )
             && (b in after.left && !(b in self.left) ==> !(b in self.dying))
         }
     }

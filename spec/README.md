@@ -35,7 +35,7 @@
 | `flags.spock` | Who gives a character a flag, such as to fly: race, items, effects, or a skill. It is there while one of them gives it and nothing took it away, whoever goes in between. Proved for any number of items and effects |
 | `effects.spock` | How long effects last: each counts once from its beginning to its end, over saves, deaths and logins, and whatever ends one a second time does nothing. Proved for any number of effects |
 | `session.spock` | Which connection controls which body: a body has one controller, a connection has one body, and what an old connection still sends, or its end, changes nothing for whoever came after it. Proved for any number of connections and characters |
-| `life.spock` | Who lives, who has died, and what a death leaves: one corpse or another life, paid for once, with all that they had in it, whatever happens to them on the way. Proved for any number of people and things |
+| `life.spock` | Who lives, who has died, and what a death leaves: one corpse or another life, or nothing of a monster that vanishes, paid for once, with all that they had in it, whatever happens to them on the way. Proved for any number of people and things |
 | `fights.spock` | Who fights whom, who charges whom, and who has a turn in a round: nobody strikes who is dead, gone or elsewhere, nobody has two turns in a round, and each round ends, whoever begins, stops, dies or leaves on the way. Proved for any number of people |
 | `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |

@@ -74,6 +74,8 @@ pub enum Step {
     /// Somebody sees to a death: with a corpse, or they wake.
     Bury(Who),
     Wake(Who),
+    /// Before that, they take themselves out of the game.
+    Vanish(Who),
 }
 
 /// Somebody new, with all their hit points.
@@ -287,7 +289,7 @@ impl Cpp {
             }
             Step::End(who) => format!("die {}", who + 1),
             Step::Leave(who) => format!("leave {}", who + 1),
-            Step::Bury(_) | Step::Wake(_) => return Outcome::Refused,
+            Step::Bury(_) | Step::Wake(_) | Step::Vanish(_) => return Outcome::Refused,
         };
         self.now = self.server.does(request);
         let gains = self.now.parts("experience");
@@ -501,13 +503,10 @@ impl Rust {
                 (alive, 0)
             }
             Step::Leave(who) => {
-                let one = self.people[who];
-                let has = |place| self.world.items_in(place).next().is_some();
-                let wears = Slot::ALL.iter().any(|slot| has(Place::Worn(one, *slot)));
-                if has(Place::Carried(one)) || wears {
+                if self.has_something(who) {
                     return (false, 0);
                 }
-                let gone = self.world.extract_character(one, WITH_ALL);
+                let gone = self.world.extract_character(self.people[who], WITH_ALL);
                 (gone.is_ok(), 0)
             }
             Step::Bury(who) => {
@@ -517,6 +516,20 @@ impl Rust {
             Step::Wake(who) => {
                 let death = self.deaths.remove(&who);
                 (death.map(|death| self.world.revive(death)).is_some(), 0)
+            }
+            Step::Vanish(who) => {
+                if self.has_something(who) {
+                    return (false, 0);
+                }
+                let Some(death) = self.deaths.remove(&who) else {
+                    return (false, 0);
+                };
+                let vanished = self.world.vanish(&death, WITH_ALL);
+                assert!(vanished.is_ok(), "a monster can do this");
+                let corpse = Item::new(ItemNumber::NONE);
+                let buried = self.world.bury(death, corpse, &mut Lowest);
+                assert!(buried.is_none(), "nobody is there to bury");
+                (true, 0)
             }
         }
     }
@@ -587,6 +600,10 @@ impl Rust {
         }
         let _ = self.world.enter(who, self.room).unwrap();
         self.people.push(who);
+    }
+
+    fn has_something(&self, who: Who) -> bool {
+        !self.world.belongings(self.people[who]).is_empty()
     }
 
     fn is_alive(&self, who: Who) -> bool {

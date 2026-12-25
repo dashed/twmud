@@ -3,8 +3,11 @@
 use conformance::world::NOW;
 use std::collections::BTreeMap;
 
+use conformance::life::with_record;
 use conformance::session::login;
+use conformance::shapes::somebody_in;
 use ephyra::Source;
+use game::class::{Class, Levels};
 use game::moment::Holds;
 use game::random::Random;
 use game::world::live::money::{Outside, Purse};
@@ -269,6 +272,76 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
         }
         fits(&world);
     }
+}
+
+/// A program for the death of a monster can take it out of the game before anybody buries it, with all
+/// that it has, and then there is no corpse. A player does not get away from a death like this, and
+/// whoever is in a shape neither.
+#[test]
+fn only_a_monster_vanishes_while_it_dies() {
+    let mut loaded = template::load(&files(&lib())).unwrap();
+    for zone in &mut loaded.definitions.zones {
+        // It does not sleep, so that a player can be there.
+        zone.can_swap = false;
+    }
+    let mut world = World::new(loaded.definitions);
+    let town = world.find_room(RoomNumber(1)).unwrap();
+    let levels = Levels::one(Class::Warrior, 30);
+    let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
+    let shape = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
+    let _ = somebody_in(&mut world, shape, levels);
+    let player = with_record(&mut world, WOLF, 0, levels, Player::default());
+    for body in [wolf, shape, player] {
+        let _ = world.enter(body, town).unwrap();
+        let bag = add(&mut world, Item::new(ItemNumber::NONE));
+        world.put(bag, Place::Carried(body)).unwrap();
+        let death = world.kill(body).expect("they live").unrewarded();
+        let vanished = world.vanish(&death, Things::Go).err();
+        assert_eq!(vanished, (body != wolf).then_some(CannotLeave::Dead));
+        assert_eq!(world.character(body).is_none(), body == wolf);
+
+        let again = world.vanish(&death, Things::Go).err();
+        assert_eq!(again == Some(CannotLeave::Gone), body == wolf);
+        let corpse = Item::new(ItemNumber::NONE);
+        let buried = world.bury(death, corpse, &mut Lowest);
+        assert_eq!(buried.is_none(), body == wolf);
+        assert_eq!(world.item(bag).is_none(), body == wolf);
+        fits(&world);
+    }
+}
+
+/// Whoever had to do with it is named, a god who was in it is back, and what it had can stay.
+#[test]
+fn a_monster_that_vanishes_lets_go_of_everybody() {
+    let mut world = world();
+    let town = world.find_room(RoomNumber(1)).unwrap();
+    let kinds = [WOLF, GUARD, GUARD, GUARD];
+    let people = kinds.map(|kind| world.new_monster(kind, NOW, &mut Lowest).unwrap());
+    let [wolf, follower, rider, attacker] = people;
+    for one in people {
+        let _ = world.enter(one, town).unwrap();
+    }
+    world.follow(follower, wolf).unwrap();
+    world.ride(rider, wolf).unwrap();
+    world.start_fight(attacker, wolf).unwrap();
+    let bag = add(&mut world, Item::new(ItemNumber::NONE));
+    world.put(bag, Place::Carried(wolf)).unwrap();
+    let mut god = Player::default();
+    god.rank.trust = 1;
+    let god = with_record(&mut world, WOLF, 0, Levels::one(Class::Warrior, 30), god);
+    world.borrow(god, wolf).unwrap();
+
+    let death = world.kill(wolf).expect("it lives").unrewarded();
+    assert_eq!(world.who_is(wolf), god);
+    let floor = Place::Room(town);
+    let (_, left) = world.vanish(&death, Things::To(floor)).unwrap();
+    assert_eq!(left.followers, [follower]);
+    assert_eq!(left.rider, Some(rider));
+    assert_eq!(left.attackers, [attacker]);
+    assert_eq!(world.body_of(god), god);
+    assert!(world.character(god).is_some());
+    assert_eq!(world.place(bag), Some(floor));
+    fits(&world);
 }
 
 /// An item of an old save, whose number no file has any more, is in the world with its number.
