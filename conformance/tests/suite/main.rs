@@ -44,6 +44,7 @@ mod fights;
 mod find;
 mod following;
 mod game;
+mod gateways;
 mod gmcp;
 mod gods;
 mod goes_round;

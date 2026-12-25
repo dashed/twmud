@@ -659,6 +659,8 @@ impl<P> monsters::Scene for Play<'_, P> {
         let here = self.game.world.still_there(who)?;
         match procedures::of(&self.game.world, who) {
             None => return Ok(Procedure::Missing),
+            // A pool waits for whoever looks into it.
+            Some(Compiled::AstralPool) => {}
             // In peace a keeper has nothing to do but for whoever types a command. In a fight they call the
             // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
             // until `procedures` can do it.

@@ -1650,6 +1650,90 @@ fn programs(seed: u64) -> History {
         .stop()
 }
 
+/// A thing of each kind that leads to another room, one behind the other: a mirror and a portal that leads
+/// nowhere, a pool of stones, and a portal that leads to all pools of the astral plane.
+const MIRROR: i32 = 3110;
+const STONES: i32 = 30_036;
+const PORTAL: i32 = 30_006;
+const POOLS: i32 = 1820;
+
+fn gateways(label: &str) -> World {
+    let things = [
+        (30_041, MIRROR),
+        (382, MIRROR),
+        (30_042, STONES),
+        (383, PORTAL),
+    ];
+    let things = things.map(|(kind, room)| format!("O 0 {kind} 1 {room}"));
+    let pools = (7600..7615).map(|kind| format!("M 0 {kind} 1 {POOLS}"));
+    let resets: Vec<String> = things.into_iter().chain(pools).collect();
+    let resets: Vec<&str> = resets.iter().map(String::as_str).collect();
+    let world = world_with(label, &resets);
+    edit(&world, "tinyworld.obj", 382, |portal| {
+        assert!(portal.contains("0 0 3005 0"), "{portal}");
+        portal.replace("0 0 3005 0", "0 0 99 0")
+    });
+    // So that no pool wanders off.
+    edit(&world, "tinyworld.wld", POOLS, |room| {
+        with_ways(room, "012345", &[])
+    });
+    world
+}
+
+/// Two go the whole way, the one behind the other, look into each pool, and leave by two of them.
+fn ways_to_other_rooms(seed: u64) -> History {
+    const THROUGH: [&str; 3] = ["mirror", "pool", "portal"];
+    let mut ann = in_room(MIRROR, ANN);
+    // So that it is in the logs of what everybody has: see `KNOWN`.
+    ann.objects = vec![key()];
+    let mut story = History::new("gateways", seed, gateways)
+        .player(ANN, ann, false)
+        .player(BOB, in_room(MIRROR, BOB), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "not these",
+            &[
+                (ANN, "look at portal"),
+                (ANN, "enter portal"),
+                (ANN, "enter"),
+                (ANN, "enter the void"),
+                (ANN, "look mirrors"),
+                (ANN, "get mirror"),
+            ],
+            8,
+        );
+    for thing in THROUGH {
+        let [look, examine, enter] =
+            ["look at", "examine", "enter"].map(|does| format!("{does} {thing}"));
+        let typed = [
+            (ANN, look.as_str()),
+            (BOB, &examine),
+            (ANN, &enter),
+            (BOB, "look"),
+            (BOB, &enter),
+        ];
+        story = story.step(thing, &typed, 6);
+    }
+    let looks: Vec<String> = (1..=16)
+        .map(|pool| format!("look at {pool}.pool"))
+        .collect();
+    let looks: Vec<(&str, &str)> = looks.iter().map(|look| (ANN, look.as_str())).collect();
+    story
+        .step("the pools", &looks, 18)
+        .step(
+            "one has a name",
+            &[
+                (BOB, "look at hades"),
+                (BOB, "enter pool"),
+                (ANN, "enter troy"),
+            ],
+            5,
+        )
+        .step("where they are", &[(ANN, "look"), (BOB, "look")], 3)
+        .stop()
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -1892,7 +1976,9 @@ fn programs_do_the_same() {
 #[test]
 fn procedures_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
-    let Told { seen, log, .. } = tell_all(trade, &not_yet);
+    let Told { mut seen, log, .. } = tell_all(trade, &not_yet);
+    let gateways = tell_all(ways_to_other_rooms, &not_yet);
+    seen.called.extend(gateways.seen.called);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(

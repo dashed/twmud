@@ -1,12 +1,13 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
 //! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, a board
-//! has messages, and nobody gets all that is donated at once.
+//! has messages, nobody gets all that is donated at once, and a portal leads to another room.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
 
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
+use game::gateways::{self, Gateway};
 use game::movement::come_into;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
@@ -59,6 +60,8 @@ procedures! {
     Chests,
     /// Here somebody makes one weapon of two.
     Forger,
+    /// The item or the monster leads to another room.
+    Gateway,
     /// The room is the bank of the guilds.
     GuildBank,
     /// The monster has a shop.
@@ -67,32 +70,43 @@ procedures! {
     Renamer,
 }
 
-impl Procedure {
-    /// What this one has.
-    fn of<P>(play: &Play<'_, P>, owner: Owner) -> Option<Procedure> {
-        let world = &play.game.world;
-        match owner {
-            Owner::Room(room) => {
-                let number = world.room(room)?.number();
-                let all = [
-                    (Procedure::Altar, &ALTARS[..]),
-                    (Procedure::Bank, &BANKS),
-                    (Procedure::Chests, &[carrying::DONATIONS]),
-                    (Procedure::Forger, &[FORGER]),
-                    (Procedure::GuildBank, &[VAULT]),
-                    (Procedure::Renamer, &RENAMERS),
-                ];
-                let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
-                all.into_iter()
-                    .find(is_here)
-                    .map(|(procedure, _)| procedure)
-            }
-            Owner::Character(who) => {
-                let keeps = has_one(play, who) && shops::kept_by(world, who).is_some();
-                keeps.then_some(Procedure::Keeper)
-            }
-            Owner::Item(item) => {
-                BoardNumber::of(world.item(item)?.number()).map(|_| Procedure::Board)
+/// A procedure of one that is there, with what it is about.
+enum Found {
+    /// The number of the room or of the item says all.
+    Of(Procedure),
+    Gateway(Gateway),
+    Keeper(CharacterId),
+}
+
+/// What this one has.
+fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
+    let world = &play.game.world;
+    match owner {
+        Owner::Room(room) => {
+            let number = world.room(room)?.number();
+            let all = [
+                (Procedure::Altar, &ALTARS[..]),
+                (Procedure::Bank, &BANKS),
+                (Procedure::Chests, &[carrying::DONATIONS]),
+                (Procedure::Forger, &[FORGER]),
+                (Procedure::GuildBank, &[VAULT]),
+                (Procedure::Renamer, &RENAMERS),
+            ];
+            let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
+            let (procedure, _) = all.into_iter().find(is_here)?;
+            Some(Found::Of(procedure))
+        }
+        // Without this flag a monster has no procedure, whatever its kind has.
+        Owner::Character(who) if !play.has_flag(who, MonsterFlags::SPEC) => None,
+        Owner::Character(who) => match shops::kept_by(world, who) {
+            Some(_) => Some(Found::Keeper(who)),
+            None => Gateway::of_monster(world, who).map(Found::Gateway),
+        },
+        Owner::Item(item) => {
+            let item = world.item(item)?;
+            match BoardNumber::of(item.number()) {
+                Some(_) => Some(Found::Of(Procedure::Board)),
+                None => Gateway::of_item(item).map(Found::Gateway),
             }
         }
     }
@@ -107,31 +121,34 @@ pub fn takes<P>(
     command: CommandNumber,
     argument: &[u8],
 ) -> bool {
-    let Some(procedure) = Procedure::of(play, owner) else {
-        return false;
-    };
-    let takes = match (procedure, owner) {
-        (Procedure::Altar, _) => clans::altar(play, who, command, argument),
-        (Procedure::Bank, _) => bank::command(play, who, command, argument),
-        (Procedure::Forger, _) => clans::forge::command(play, who, command, argument),
-        (Procedure::GuildBank, _) => guilds::bank::command(play, who, command, argument),
-        (Procedure::Renamer, _) => clans::renames(play, who, command, argument),
-        (Procedure::Keeper, Owner::Character(keeper)) => {
-            shops::command(play, keeper, who, command, argument)
+    let (procedure, takes) = match found(play, owner) {
+        None => return false,
+        Some(Found::Keeper(keeper)) => (
+            Procedure::Keeper,
+            shops::command(play, keeper, who, command, argument),
+        ),
+        Some(Found::Gateway(gateway)) => (
+            Procedure::Gateway,
+            gateways::hears(play, gateway, who, command, argument),
+        ),
+        Some(Found::Of(procedure)) => {
+            let takes = match procedure {
+                Procedure::Altar => clans::altar(play, who, command, argument),
+                Procedure::Bank => bank::command(play, who, command, argument),
+                Procedure::Board => boards::hears(play, who, command, argument),
+                Procedure::Chests => carrying::is_too_much(play, who, command, argument),
+                Procedure::Forger => clans::forge::command(play, who, command, argument),
+                Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
+                Procedure::Renamer => clans::renames(play, who, command, argument),
+                Procedure::Gateway | Procedure::Keeper => false,
+            };
+            (procedure, takes)
         }
-        (Procedure::Board, _) => boards::hears(play, who, command, argument),
-        (Procedure::Chests, _) => carrying::is_too_much(play, who, command, argument),
-        (Procedure::Keeper, Owner::Room(_) | Owner::Item(_)) => false,
     };
     if takes {
         play.game.called.insert(Called::Procedure(procedure));
     }
     takes
-}
-
-/// Without this flag a monster has no procedure, whatever its kind has.
-fn has_one<P>(play: &Play<'_, P>, who: CharacterId) -> bool {
-    play.has_flag(who, MonsterFlags::SPEC)
 }
 
 impl<P> shops::Scene for Play<'_, P> {
