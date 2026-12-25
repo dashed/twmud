@@ -11,10 +11,13 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::random::Cpp;
+use conformance::{repo, world};
 use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::random::Random;
 use game::random::generators::{Generators, Library, MitchellMoore};
+use game::world::making::varied_item;
+use game::world::template;
 
 use crate::{cover, reaches};
 
@@ -191,4 +194,34 @@ fn every_draw_is_the_same_in_rust() {
         assert_eq!(cpp.library(1), [rust.library.draw()]);
         assert_eq!(cpp.second(1), [rust.second.draw()]);
     });
+}
+
+/// From how many numbers the second generator was asked for one, at most.
+struct Widest(Generators, i64);
+
+impl Random for Widest {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
+        self.0.number(from, to)
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        self.1 = self.1.max(i64::from(to) - i64::from(from) + 1);
+        self.0.number_range(from, to)
+    }
+}
+
+/// The second generator draws 24 bits, so it has no more than 2^24 numbers to choose from. Only
+/// for items does a file say how many it is asked for, and no shipped one comes near: the most
+/// are the thousand that each item is drawn from. A drunken step takes one of 4, and `percent`
+/// one of 100.
+#[test]
+fn no_shipped_item_asks_for_more_than_a_thousand_numbers() {
+    let shipped = template::load(&world::files(&repo().join("lib"))).unwrap();
+    let mut random = Widest(Generators::at(UnixTime(TIME.into())), 0);
+    let items = &shipped.definitions.items;
+    assert!(items.len() > 2_000, "{} items", items.len());
+    for item in items.iter() {
+        varied_item(item, &mut random);
+    }
+    assert_eq!(random.1, 1_000);
 }

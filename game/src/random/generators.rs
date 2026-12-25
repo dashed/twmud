@@ -78,13 +78,11 @@ impl Random for Generators {
     }
 
     fn number_range(&mut self, from: i32, to: i32) -> i32 {
-        let Some((size, mask)) = masked(from, to) else {
+        let Some(choice) = masked(from, to) else {
             return from;
         };
         loop {
-            let number = self.second.draw() & mask;
-            if number < size {
-                let number = from.wrapping_add(number as i32);
+            if let Some(number) = chosen(from, choice, self.second.draw()) {
                 self.keeps((from, to), Given::Number(number));
                 return number;
             }
@@ -104,11 +102,18 @@ fn within(from: i32, span: u32, drawn: u32) -> i32 {
 }
 
 /// How many numbers `number_range` chooses from, and the bits of a draw that it looks at, or
-/// nothing if it has no choice. The C++ server never comes back from more than 2^30 numbers, which
-/// nothing in it asks for.
+/// nothing if it has no choice. Of more than 2^24 numbers only the lowest 2^24 can come, as a draw
+/// has no more bits, and the C++ server never comes back from more than 2^30. Nothing asks for that:
+/// a thousand numbers are the most, with the shipped items.
 fn masked(from: i32, to: i32) -> Option<(u32, u32)> {
     let size = to.wrapping_sub(from).wrapping_add(1);
     (size > 1).then(|| (size as u32, (size as u32).next_power_of_two() - 1))
+}
+
+/// The number that a draw of 24 bits stands for, or nothing if `number_range` has to draw again.
+fn chosen(from: i32, (size, mask): (u32, u32), drawn: u32) -> Option<i32> {
+    let number = drawn & mask;
+    (number < size).then(|| from.wrapping_add(number as i32))
 }
 
 /// `random()` of the GNU C library, seeded with `srandom()`: each number is the sum of the one 3
@@ -258,28 +263,68 @@ mod proofs {
         kani::cover!(wanted == to && from < to, "the highest");
     }
 
-    /// `number_range` looks at enough bits for every number, and at so few that at least every
-    /// second draw will do.
+    /// What the second generator remembers is of 30 bits, from the start on and after each draw, and
+    /// what it draws of 24.
     #[kani::proof]
-    fn the_second_generator_finds_a_number() {
-        let (from, to): (i32, i32) = (kani::any(), kani::any());
-        let more = i64::from(to) - i64::from(from);
-        // The C++ server cannot work out less with its numbers of 32 bits.
-        kani::assume(more >= i32::MIN.into());
+    #[kani::unwind(56)]
+    fn the_second_generator_draws_24_bits() {
+        let keeps = |second: &MitchellMoore| {
+            second.at < MitchellMoore::KEPT
+                && second.last.iter().all(|last| *last <= MitchellMoore::BITS)
+        };
+        assert!(keeps(&MitchellMoore::at(UnixTime(kani::any()))));
+        let mut second = MitchellMoore {
+            last: kani::any(),
+            at: kani::any(),
+        };
+        kani::assume(keeps(&second));
+        let drawn = second.draw();
+        assert!(drawn < 1 << 24);
+        assert!(keeps(&second));
+        kani::cover!(drawn == (1 << 24) - 1, "the highest draw");
+        kani::cover!(drawn == 0, "the lowest draw");
+    }
+
+    /// Whatever the second generator draws, `number_range` stays between the two, or draws again,
+    /// which at least every second draw spares it. Each of up to 2^24 numbers can come; of more,
+    /// the lowest 2^24 and no other.
+    fn finds_each(rule: impl Fn(i32, (u32, u32), u32) -> Option<i32>) {
+        let (from, to, wanted): (i32, i32, i32) = (kani::any(), kani::any(), kani::any());
+        kani::assume(from <= wanted && wanted <= to);
+        // The C++ server cannot work out more with its numbers of 32 bits.
+        kani::assume(to.checked_sub(from).is_some_and(|more| more < i32::MAX));
+        let drawn: u32 = kani::any();
+        kani::assume(drawn < 1 << 24);
+        let above = (wanted - from) as u32;
+        kani::cover!(from == to, "no choice");
+        kani::cover!(above >= 1 << 24, "one that never comes");
         match masked(from, to) {
-            None => {
-                assert!(more <= 0 || more >= i64::from(i32::MAX));
-            }
+            None => assert!(from == to),
             Some((size, mask)) => {
-                assert!(i64::from(size) == more + 1);
-                assert!(size - 1 <= mask && mask / 2 < size);
-                assert!(mask & (mask + 1) == 0);
+                assert!(mask & (mask + 1) == 0 && mask / 2 < size);
+                kani::cover!(size == 1 << 24 && above == size - 1, "the highest of 2^24");
+                let number = rule(from, (size, mask), drawn);
+                kani::cover!(number.is_none(), "it draws again");
+                assert!(number.is_none_or(|number| from <= number && number <= to));
+                if above < 1 << 24 {
+                    assert!(rule(from, (size, mask), above) == Some(wanted));
+                } else {
+                    assert!(number != Some(wanted));
+                }
             }
         }
-        kani::cover!(from < to && masked(from, to).is_none(), "too many numbers");
-        kani::cover!(
-            masked(from, to).is_some_and(|(size, _)| size == 1 << 30),
-            "as many as the C++ server can choose from"
-        );
+    }
+
+    #[kani::proof]
+    #[kani::solver(cadical)]
+    fn the_second_generator_finds_each_number() {
+        finds_each(chosen);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    #[kani::solver(cadical)]
+    fn a_number_that_never_comes_is_noticed() {
+        finds_each(|from, (size, mask), drawn| chosen(from, (size - 1, mask), drawn));
     }
 }
