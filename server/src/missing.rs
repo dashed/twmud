@@ -8,6 +8,8 @@ use game::commands::{Command, Handler};
 use game::skills::Skill;
 use game::spells::working::doing;
 
+use crate::handlers;
+
 macro_rules! parts {
     ($($part:ident $what:literal,)*) => {
         /// A part of the game that is not a command.
@@ -110,7 +112,9 @@ pub fn all() -> impl Iterator<Item = Missing> {
     handlers.sort();
     handlers.dedup();
     let handlers = handlers.into_iter();
-    let commands = handlers.filter(|handler| crate::handlers::doing(*handler).is_none());
+    let commands = handlers.filter(|handler| {
+        handlers::doing(*handler).is_none() && !handlers::LEFT_OUT.contains(handler)
+    });
     let commands = commands.map(Missing::Commands);
     let spells = spells().next().map(|_| Missing::Spells);
     let parts = Part::ALL.iter().copied().map(Missing::Part);

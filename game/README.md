@@ -200,6 +200,12 @@ A check that cannot fail shows nothing. So every rule has a broken model, every 
 a defect that was put in on purpose, a generated test counts the outcomes that it reached, and
 `conformance/evidence.tsv` lists what must have run.
 
+## What stays out
+
+- `ident` and `slownames`, two commands of gods. When somebody connected, the C++ server asked their
+  machine for the name of its user, by the ident protocol of 1993, and `slownames` turned that off.
+  No machine answers any more. The server in Rust does not ask, and says so to whoever types them.
+
 ## Faults
 
 1. The fault is first shown on the C++ server.
@@ -207,7 +213,8 @@ a defect that was put in on purpose, a generated test counts the outcomes that i
    Rust code then does the same, the two stay comparable, and today's players have it too.
 3. Where C++ gives nothing to compare with, such as what is read behind the end of a table, the
    fix is in Rust alone. Its row in FIXES.md is under "Only in the Rust server", with the test
-   that shows both. No other difference between the servers is allowed.
+   that shows both. Besides [what stays out](#what-stays-out), no other difference between the servers
+   is allowed.
 4. What is odd but no fault stays, and is listed in
    [compat/README.md](../compat/README.md#known-and-left-alone). A change of the game's balance
    is up to its owner.

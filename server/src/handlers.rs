@@ -29,6 +29,11 @@ use crate::play::{Doer, Play};
 
 /// What whoever types a command reads that nothing does yet.
 pub const MISSING: &str = "This is not ported yet.\n\r";
+/// These two never come: the ident protocol asked the machine of a player for a name, and none answers it
+/// any more. `slownames` turned that off.
+pub const LEFT_OUT: [Handler; 2] = [Handler::Ident, Handler::Slownames];
+/// What a god reads who types one of them.
+pub const NO_IDENT: &str = "This server asks no machine for the names of its users.\n\r";
 /// `follow`, but only the one who does it reads of it.
 const SHADOW: CommandNumber = CommandNumber(447);
 /// `invisible`, which is for gods. `vis` has the same function.

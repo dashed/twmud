@@ -236,6 +236,9 @@ impl Scene for Acting<'_> {
                 self.play.game.called.insert(Called::Command(handler));
                 does(&mut self.play, given);
             }
+            None if handlers::LEFT_OUT.contains(&handler) => {
+                self.play.tell(self.play.by.who, handlers::NO_IDENT);
+            }
             None => {
                 self.play.game.missing.asks(Missing::Commands(handler));
                 self.play.tell(self.play.by.who, handlers::MISSING);
