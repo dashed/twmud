@@ -1,0 +1,9 @@
+% A test stands where something runs it: in `runner` or in `conformance/tests`.
+%
+% All other crates have `test = false` in their Cargo.toml, so `cargo test` passes over a `#[test]` in them and
+% says nothing. 27 stood in `game` until 2026-12-25, and a mistake that only those notice would have gone to the
+% players. What a crate says of itself goes into a proof, a `const` assertion or an example in the documentation,
+% and what it does goes into the suite.
+runs_tests("runner/"). runs_tests("conformance/tests/").
+is_run(T) :- defined_at(T, File, _), runs_tests(Place), startsWith(File, Place).
+rust:attribute(T, "test"), !is_run(T), defined_at(T, File, Line)

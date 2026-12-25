@@ -26,7 +26,7 @@ impl Default for Planted {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn asks() {
+    fn asks() { //~ tests-that-run
         assert_eq!(super::Planted::new().only_a_test_asks_this(), 7);
     }
 }

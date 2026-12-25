@@ -120,13 +120,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::world::live::World::take_shape"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::world::live::money::Gold::close"
       },
       "count": 2
@@ -143,20 +136,6 @@
       "bindings": {
         "How": "std::assert",
         "S": "game::pulse::Heart::begin"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "std::assert",
-        "S": "game::skills::feats::_"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "std::assert",
-        "S": "game::skills::table::_"
       }
     },
     {

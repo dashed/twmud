@@ -78,6 +78,7 @@ test = false
 [[bin]]
 name = "counts-driver"
 path = "src/bin/counts-driver.rs"
+test = false
 
 [[bin]]
 name = "bodies-driver"
