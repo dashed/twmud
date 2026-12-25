@@ -147,8 +147,8 @@ pub struct Lost {
     has_paid: bool,
 }
 
-/// All that they had is in their corpse, and they are about to leave the game: [`World::let_go`] is
-/// next.
+/// All that they had is in their corpse or lies on the floor, and they are about to leave the game:
+/// [`World::let_go`] is next.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever died leaves the game"]
 pub struct LaidOut {
@@ -649,6 +649,25 @@ impl World {
         })
     }
 
+    /// All that somebody had lies where they are, and they are about to leave the game as they are:
+    /// `StuffToRoom`. None if they are gone, or have died and leave a corpse.
+    pub fn lay_down(&mut self, who: CharacterId) -> Option<LaidOut> {
+        if self.character(who)?.life.is_dead() {
+            return None;
+        }
+        if let Some(floor) = self.room_of(who).map(Place::Room) {
+            for item in self.belongings(who) {
+                let put = self.put(item, floor);
+                debug_assert!(put.is_ok(), "the room is there");
+            }
+        }
+        Some(LaidOut {
+            who,
+            corpse: None,
+            taken_to: None,
+        })
+    }
+
     /// Whoever died is out of the game, with whatever they got since. None if they are gone already.
     pub fn let_go(&mut self, laid: LaidOut) -> Option<(Character, Left)> {
         // Should something have killed them once more by now, that death finds nobody.
@@ -664,6 +683,12 @@ impl World {
     pub fn starts_again(&mut self, laid: LaidOut) -> Attackers {
         let who = laid.who;
         self.rises(who);
+        if self
+            .character(who)
+            .is_some_and(|is| is.life.hit_points() < 1)
+        {
+            self.has_hit_points(who, Living::nearest(1, 1));
+        }
         self.is_as_born(who);
         self.is_hunted_no_more(who);
         let attackers = self.is_let_alone(who);

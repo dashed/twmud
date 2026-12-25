@@ -760,6 +760,34 @@ fn trade(seed: u64) -> History {
         .stop()
 }
 
+/// The room west of one that kills whoever comes in. A monster and somebody else hear it.
+const BESIDE_THE_TRAP: i32 = 373;
+
+/// Whoever dies is at the menu, and comes back as they were, but for what they carried.
+fn deaths(seed: u64) -> History {
+    let mut ann = in_room(BESIDE_THE_TRAP, ANN);
+    ann.objects = vec![item(1, -1), key()];
+    ann.points.gold = 1000;
+    History::new("deaths", seed, city)
+        .player(ANN, ann, false)
+        .player(BOB, in_room(BESIDE_THE_TRAP, BOB), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "ann walks into a trap",
+            &[(ANN, "inventory"), (ANN, "east")],
+            4,
+        )
+        .step(
+            "ann is back",
+            &[(ANN, "1"), (ANN, "inventory"), (ANN, "score")],
+            6,
+        )
+        .step("bob goes there, too", &[(BOB, "east")], 3)
+        .step("time passes", &[], 320)
+        .stop()
+}
+
 const WALKER: i32 = 546;
 
 /// The programs of [`programs`]: of two monsters in both languages, of an item and of a room.
@@ -1135,6 +1163,12 @@ fn commands_do_the_same() {
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
          an entry in COMMANDS, in conformance/tests/suite/stories.rs. If it has one, it was refused there."
     );
+}
+
+#[test]
+fn deaths_are_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    tell_all(deaths, &not_yet);
 }
 
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].

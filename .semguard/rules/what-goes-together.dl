@@ -11,7 +11,7 @@ takes_out(From, File, Line) :- ref(From, "game::player::leave::leave", call, Fil
 needs(From, "game::following::part", File, Line) :- takes_out(From, File, Line).
 needs(From, "game::fight::stop_all", File, Line) :- takes_out(From, File, Line).
 % A player leaves the game (A2): their save is in its file, since nothing else is left of them then.
-needs(From, "game::presence::keep", File, Line) :- ref(From, "game::presence::leaves", call, File, Line).
+needs(From, "game::presence::is_kept", File, Line) :- ref(From, "game::presence::leaves", call, File, Line).
 does(From, Other) :- ref(From, Other, call, _, _).
 forgets(From, File, Line) :- needs(From, Other, File, Line), !does(From, Other).
 forgets(From, File, Line), runs(From, _), !within(From, "game::world::live"), !within(From, "game::player::leave")

@@ -7,7 +7,9 @@
 use rules::life::Living;
 use rules::position::Position;
 
+use super::damage::name_of;
 use super::{Most, SENSES, begin, calms_down, stop, stop_all};
+use crate::calendar::UnixTime;
 use crate::decay::How;
 use crate::effects::race;
 use crate::following;
@@ -29,6 +31,9 @@ use crate::zones::Sweeps;
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
 pub trait Dying: Stage + Sweeps {
+    /// What the menu has to know of a player whose file was written.
+    type Saved;
+
     /// Both at once, for what the world makes by chance.
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random);
 
@@ -57,12 +62,13 @@ pub trait Dying: Stage + Sweeps {
     fn saves(&mut self, who: CharacterId);
     /// The client of a player hears that they died, and in which room: `gmcp_died`.
     fn hears_of_it(&mut self, who: CharacterId);
-    /// The same of a player whose things are in their corpse now. False if nobody could write it: the
+    /// The same of a player whose things are in their corpse now. None if nobody could write it: the
     /// last one still has all of that, so they must not leave the game.
     #[must_use = "whoever is not saved has to stay"]
-    fn saves_the_dead(&mut self, who: CharacterId) -> bool;
-    /// They are out of the game, and whoever played them is at the menu.
-    fn has_left(&mut self, who: CharacterId, was: Character);
+    fn saves_the_dead(&mut self, who: CharacterId) -> Option<Self::Saved>;
+    /// They are out of the game, and whoever played them is at the menu. For a monster nothing was
+    /// saved.
+    fn has_left(&mut self, who: CharacterId, saved: Option<Self::Saved>);
 
     // Items.
 
@@ -154,19 +160,26 @@ fn drop_what_is_not_to_keep(world: &mut World, who: CharacterId) {
 /// Whoever died in a shape is in their own body: `back_to_go`. Whoever follows the shape or fights it
 /// does so no longer.
 fn comes_home(scene: &mut impl Dying, death: Settled) -> AtHome {
+    shape_parts(scene, death.who());
+    let (death, back) = scene.world_mut().comes_home(death);
+    is_back(scene, back);
+    death
+}
+
+fn shape_parts(scene: &mut impl Dying, who: CharacterId) {
     let world = scene.world();
-    let body = world.body_of(world.who_is(death.who()));
+    let body = world.body_of(world.who_is(who));
     if world.character(body).is_some_and(|is| is.is_shape()) {
         following::part(scene, body);
     }
-    let (death, back) = scene.world_mut().comes_home(death);
-    if let Some(back) = back {
-        scene.is_back(&back);
-        if let Some(from) = back.from {
-            stop_all(scene, from.left.attackers);
-        }
+}
+
+fn is_back(scene: &mut impl Dying, back: Option<Back>) {
+    let Some(back) = back else { return };
+    scene.is_back(&back);
+    if let Some(from) = back.from {
+        stop_all(scene, from.left.attackers);
     }
-    death
 }
 
 /// `arena_die`
@@ -253,6 +266,37 @@ fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     corpse
 }
 
+/// A room kills somebody with whoever they ride and whoever rides them: `do_death_trap`. It takes all
+/// that they have, which lies there now, and nothing else. They do not die as others do, but are out
+/// of the game as they are, and come back with as many hit points as they had.
+pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId, now: UnixTime) {
+    let world = scene.world();
+    let Some(room) = world.room_of(who).and_then(|room| world.room(room)) else {
+        return;
+    };
+    let mut text = name_of(world, who);
+    text.extend(format!(" hit a death trap: {}", room.number().0).as_bytes());
+    scene.log(&text);
+    // Both are parted before either goes, so neither comes back to the other.
+    let world = scene.world_mut();
+    let mount = world.parts_with_the_mount(who);
+    let rider = world.rider(who);
+    if let Some(rider) = rider {
+        world.parts_with_the_mount(rider);
+    }
+    for other in [mount, rider].into_iter().flatten() {
+        dies_in_a_trap(scene, other, now);
+    }
+
+    cries(scene, who);
+    shape_parts(scene, who);
+    let (who, back) = scene.world_mut().come_back_to_leave(who, now);
+    is_back(scene, back);
+    if let Some(laid) = scene.world_mut().lay_down(who) {
+        leaves(scene, laid);
+    }
+}
+
 fn a_demon_brings(scene: &mut impl Dying, corpse: ItemId, room: RoomId) {
     let Some(is) = scene.world().item(corpse) else {
         return;
@@ -269,12 +313,14 @@ fn a_demon_brings(scene: &mut impl Dying, corpse: ItemId, room: RoomId) {
 /// corpse, and in their last file too.
 fn leaves(scene: &mut impl Dying, laid: LaidOut) {
     let who = laid.who();
+    let mut saved = None;
     if is_player(scene.world(), who) {
         scene.hears_of_it(who);
         if let Some(mut effects) = scene.world_mut().effects_mut(who) {
             effects.end_all();
         }
-        if !scene.saves_the_dead(who) {
+        saved = scene.saves_the_dead(who);
+        if saved.is_none() {
             return stays(scene, laid);
         }
     }
@@ -283,9 +329,9 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
         // They are out of the room by now.
         scene.tell(who, SENSES);
     }
-    if let Some((was, left)) = scene.world_mut().let_go(laid) {
+    if let Some((_, left)) = scene.world_mut().let_go(laid) {
         stop_all(scene, left.attackers);
-        scene.has_left(who, was);
+        scene.has_left(who, saved);
     }
 }
 

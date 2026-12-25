@@ -183,6 +183,8 @@ enum Coming {
     Alive(UnixTime),
     /// The shape has died, and they die where it did.
     Dying,
+    /// They leave the game where the shape was, as they are.
+    Going(UnixTime),
     /// They leave the game, and their own body goes from where it waits.
     Leaving,
 }
@@ -373,6 +375,17 @@ impl World {
         self.step_back(body, Coming::Alive(now))
     }
 
+    /// Whoever is about to leave the game without dying does it in their own body, where the shape
+    /// was. Nobody fights them there: whoever fought the shape is in [`Back`]. A borrowed monster goes
+    /// itself, and the god is back before. Who goes, and what they came back from. `back_to_go`.
+    pub fn come_back_to_leave(
+        &mut self,
+        body: CharacterId,
+        now: UnixTime,
+    ) -> (CharacterId, Option<Back>) {
+        self.come_back_as(body, Coming::Going(now))
+    }
+
     fn goes_into(&mut self, own: CharacterId, monster: CharacterId) -> Result<(), CannotChange> {
         let (Some(is), Some(other)) = (self.character(own), self.character(monster)) else {
             return Err(CannotChange::Gone);
@@ -434,7 +447,7 @@ impl World {
         handed.expect("the other body is there, and nobody carries somebody");
         // By now it has nothing on, but all effects.
         let hit_points = match coming {
-            Coming::Alive(now) => Some(self.hit_points_in(from, to, now)),
+            Coming::Alive(now) | Coming::Going(now) => Some(self.hit_points_in(from, to, now)),
             Coming::Dying => Some(1),
             // Nobody asks any more.
             Coming::Leaving => None,
@@ -457,11 +470,16 @@ impl World {
         body: CharacterId,
         dies: bool,
     ) -> (CharacterId, Option<Back>) {
+        self.come_back_as(body, if dies { Coming::Dying } else { Coming::Leaving })
+    }
+
+    /// If it was the shape that was named. A body that waits has not died where the shape is.
+    fn come_back_as(&mut self, body: CharacterId, coming: Coming) -> (CharacterId, Option<Back>) {
         let goes = self.whose(body);
-        // A body that waits has not died where the shape is.
-        let coming = match dies && goes != body {
-            true => Coming::Dying,
-            false => Coming::Leaving,
+        let coming = if goes == body {
+            Coming::Leaving
+        } else {
+            coming
         };
         (goes, self.step_back(self.body_of(goes), coming))
     }

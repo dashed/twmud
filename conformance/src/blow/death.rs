@@ -9,7 +9,7 @@ use game::fight::{Dying, Most};
 use game::random::Random;
 use game::sight::is_immortal;
 use game::world::live::money::Purse;
-use game::world::live::{Back, Character, CharacterId, Condition, ItemId, Place, RoomId, World};
+use game::world::live::{Back, CharacterId, Condition, ItemId, Place, RoomId, World};
 use game::world::number::ItemNumber;
 use game::world::text::Text;
 
@@ -191,6 +191,8 @@ impl Ours<'_> {
 }
 
 impl Dying for Ours<'_> {
+    type Saved = ();
+
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.world, &mut self.random)
     }
@@ -242,12 +244,11 @@ impl Dying for Ours<'_> {
         self.part("died", vec![self.number(who)]);
     }
 
-    fn saves_the_dead(&mut self, who: CharacterId) -> bool {
+    fn saves_the_dead(&mut self, who: CharacterId) -> Option<()> {
         let is = self.world.character(who).unwrap();
         let (life, energy) = (is.life(), is.energy());
         let mut about = vec![
             self.number(who),
-            life.position().number().into(),
             life.hit_points().into(),
             energy.mana().into(),
             energy.movement().into(),
@@ -257,10 +258,10 @@ impl Dying for Ours<'_> {
         about.extend(self.conditions(who));
         about.push((!is.causes().effects().list().is_empty()).into());
         self.part("dead_saved", about);
-        !self.estate(who).is_unsaved
+        (!self.estate(who).is_unsaved).then_some(())
     }
 
-    fn has_left(&mut self, who: CharacterId, _: Character) {
+    fn has_left(&mut self, who: CharacterId, _: Option<()>) {
         self.part("left", vec![self.number(who)]);
     }
 

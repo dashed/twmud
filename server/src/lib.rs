@@ -21,6 +21,7 @@
 #![deny(clippy::print_stderr, clippy::print_stdout)]
 
 pub mod acting;
+mod dying;
 pub mod files;
 pub mod game;
 pub mod handlers;

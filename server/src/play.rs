@@ -518,8 +518,9 @@ impl<P> movement::Scene for Play<'_, P> {
         looking::look(self, who, b"");
     }
 
-    fn die(&mut self, _: CharacterId) {
-        self.is_missing(Part::Death);
+    fn die(&mut self, who: CharacterId) {
+        let now = self.game.heart.now();
+        fight::dies_in_a_trap(self, who, now);
     }
 
     fn run_entry(&mut self, who: CharacterId) {
@@ -572,8 +573,8 @@ impl<P> recovery::Scene for Play<'_, P> {
 }
 
 impl<P> lightning::Scene for Play<'_, P> {
-    fn dies(&mut self, _: Settled) {
-        self.is_missing(Part::Death);
+    fn dies(&mut self, death: Settled) {
+        fight::dies(self, death);
     }
 }
 
@@ -757,7 +758,9 @@ impl<P> presence::Scene for Play<'_, P> {
         self.is_missing(Part::Messages);
     }
 
-    fn dies(&mut self, _: CharacterId) {
-        self.is_missing(Part::Death);
+    fn dies(&mut self, who: CharacterId) {
+        if let Some(death) = self.game.world.kill(who) {
+            fight::dies(self, death.unrewarded());
+        }
     }
 }

@@ -32,8 +32,8 @@ parts! {
     Casino "the bank of the casino earns",
     Charges "monks take what is left of the power of a spell",
     CharmHolds "a throw to break a charm",
+    CopiesOfCorpses "the corpse of a player outlives a crash",
     CrashSaves "everybody is saved in a crash",
-    Death "somebody dies",
     Disasters "a disaster strikes",
     DrainedLife "poison drains life",
     Fights "a round of fighting",
@@ -48,6 +48,7 @@ parts! {
     Pirates "the pirates land and leave",
     Plants "plants grow",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",
+    RentOfCorpses "what a corpse in the morgue costs",
     Riding "whether a rider stays on their mount",
     SpecialProcedures "special procedures, but for those of boards and banks",
     Traps "traps",
@@ -55,6 +56,7 @@ parts! {
     Webs "a throw to get out of a web",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",
+    ZonePrograms "programs of zones for whoever dies there",
 }
 
 /// Something that is not ported yet.

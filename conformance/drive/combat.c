@@ -752,10 +752,11 @@ static int SaveChar(struct char_data *ch, AfterADeath, int)
 {
     int n = character(ch);
     if (!IS_PC(ch)) return 1;
+    /* No file has the position. */
     event("dead_saved");
-    printf(",%d,%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d", n, GET_POS(ch), GET_HIT(ch), GET_MANA(ch),
-           GET_MOVE(ch), GET_GOLD(ch), GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0),
-           GET_COND(ch, 1), GET_COND(ch, 2), ch->affected != 0);
+    printf(",%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d", n, GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch),
+           GET_GOLD(ch), GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0), GET_COND(ch, 1),
+           GET_COND(ch, 2), ch->affected != 0);
     done();
     return n >= 0 && fate[n].unsaved ? -1 : 1;
 }
@@ -966,6 +967,15 @@ static void noted_of(const char *what, const char *name);
 void stops_fighting(struct char_data *ch);
 #define stop_fighting stops_fighting
 #include "fight.c"
+#undef ban_list_element
+#define ban_list_element ban_list_element_for_traps
+#undef special_affect_type
+#define special_affect_type special_affect_type_for_traps
+#undef specialaffects
+#define specialaffects specialaffects_for_traps
+#undef attack_hit_type
+#define attack_hit_type attack_hit_type_for_traps
+#include "Trap.c"
 #undef stop_fighting
 #undef do_flee
 #undef ban_list_element
@@ -1612,7 +1622,7 @@ static bool plays(const char *kind)
     } else if (!strcmp(kind, "resist") || !strcmp(kind, "ward")) {
         ch = somebody(); n = given(); type = given();
     }
-    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
+    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "trap") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
              || !strcmp(kind, "stun") || !strcmp(kind, "unseat")
@@ -1640,6 +1650,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "charge")) start_charging(ch, other, 0);
     else if (!strcmp(kind, "halt")) stop_charging(ch);
     else if (!strcmp(kind, "die")) die(ch);
+    else if (!strcmp(kind, "trap")) do_death_trap(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "gain")) gain_exp(ch, n);
     else if (!strcmp(kind, "heals")) gain_exp_heal(ch, n);

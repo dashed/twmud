@@ -175,22 +175,19 @@ fn is_god(game: &impl Scene, who: CharacterId) -> bool {
 }
 
 /// They are saved as they are, to be found in this room the next time. Whether that is in their file now.
-fn keep(game: &mut impl Scene, who: CharacterId, room: i32) -> Option<ToSee> {
+fn keep(game: &mut impl Scene, who: CharacterId, room: i32) -> Option<Account> {
     let now = game.now();
     let world = game.world_mut();
     world.is_asked_for(who, 0);
     let Saved { save, .. } = player::save(world, who, room, now.0).ok()?;
-    let see = ToSee {
-        name: Name::saved(save.save().character.names.name.as_bytes().to_vec()),
-        standing: player::standing(save.save()),
-    };
-    game.keeps(save).then_some(see)
+    let account = player::account(save.save());
+    game.keeps(save).then_some(account)
 }
 
-/// What the lists of the gods have of somebody who was saved.
-struct ToSee {
-    name: Name,
-    standing: Standing,
+/// The same for whoever leaves the game right after it, as the dead do. What the menu has of them
+/// then, or None if they have to stay.
+pub fn is_kept(game: &mut impl Scene, who: CharacterId) -> Option<Account> {
+    keep(game, who, IN_THE_GAME)
 }
 
 /// Somebody types `save`, or the server saves them by itself and says nothing: `do_save`.
@@ -246,14 +243,14 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
     game.act(&act, To::Actor);
     let act = Act::new("$n has left the game.", who).hidden();
     game.act(&act, To::Room);
-    let Some(ToSee { name, standing }) = keep(game, who, IN_THE_GAME) else {
+    if is_kept(game, who).is_none() {
         return game.tell(who, "!!! SAVE FAILED !!!\n\r");
-    };
-    game.is_now(&name, standing);
+    }
     leaves(game, who);
 }
 
-/// Out of the world, once their save is in their file: `extract_char`.
+/// Out of the world, once their save is in their file: `UpdateCharFull` and `extract_char`. What `find`
+/// says of the dead stays as it was.
 fn leaves(game: &mut impl Scene, who: CharacterId) {
     following::part(game, who);
     game.stops_writing(who);
@@ -265,7 +262,10 @@ fn leaves(game: &mut impl Scene, who: CharacterId) {
             saved, attackers, ..
         } = gone;
         fight::stop_all(game, attackers);
-        game.has_left(player::account(saved.save.save()));
+        let save = saved.save.save();
+        let account = player::account(save);
+        game.is_now(&account.name, player::standing(save));
+        game.has_left(account);
     }
 }
 

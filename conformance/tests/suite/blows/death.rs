@@ -1,7 +1,9 @@
 //! What comes of a death, from the program of the zone to the way out, in the server and in
 //! `game::fight`.
 
-use conformance::blow::{Came, Estate, Lying, Ours, Person, Setting, Step, Verdict, Where, theirs};
+use conformance::blow::{
+    Body, Came, Estate, Lying, Ours, Person, Setting, Step, Verdict, Where, theirs,
+};
 use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::race;
@@ -129,10 +131,14 @@ fn deaths(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
     let mut steps = beginning(g, &setting);
     steps.retain(|step| !matches!(step, Step::Holds(_)));
     for _ in 0..g.int(1..=2) {
-        steps.push(Step::Dies {
-            who: g.index(many),
-            hit_points: g.int(-40..=-11),
-            is_murdered: once(g, 3),
+        let who = g.index(many);
+        steps.push(match once(g, 6) {
+            true => Step::IsTrapped(who),
+            false => Step::Dies {
+                who,
+                hit_points: g.int(-40..=-11),
+                is_murdered: once(g, 3),
+            },
         });
     }
     let shaped = somebody_has_a_shape(g, &mut setting, &mut steps);
@@ -187,6 +193,8 @@ const RESTORED: &str = "somebody stays in a night of chaos, with all their stren
 const AGAIN: &str = "somebody dies twice";
 const SHAPE: &str = "somebody dies in another shape";
 const GOES_ON: &str = "a shape goes on after a death";
+const TRAPPED: &str = "a room kills somebody";
+const WITH_THE_MOUNT: &str = "a room kills somebody who came on a mount";
 
 fn lie(came: &Came) -> impl Iterator<Item = &Lying> {
     came.then.lies.iter().flat_map(|(_, all)| all)
@@ -223,7 +231,19 @@ fn note(setting: &Setting, who: usize, came: &Came) {
 fn whoever_dies_leaves_all_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([
-        DUST, CARCASS, REMAINS, GOLD, FULL, LEFT_OUT, TAKEN, RESTORED, AGAIN, SHAPE, GOES_ON,
+        DUST,
+        CARCASS,
+        REMAINS,
+        GOLD,
+        FULL,
+        LEFT_OUT,
+        TAKEN,
+        RESTORED,
+        AGAIN,
+        SHAPE,
+        GOES_ON,
+        TRAPPED,
+        WITH_THE_MOUNT,
     ]);
     let mut server = server();
     // Of all deaths, those of somebody who is gone.
@@ -233,8 +253,9 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         ours.enter(&mut server, &choices);
         let mut has_died = vec![false; setting.people.len()];
         let mut is_gone = has_died.clone();
+        let mut mounts: Vec<_> = setting.people.iter().map(|one| one.rides).collect();
         for step in steps {
-            if let Step::Dies { who, .. } = step {
+            if let Step::Dies { who, .. } | Step::IsTrapped(who) = step {
                 all += 1;
                 if is_gone[who] {
                     of_the_gone += 1;
@@ -246,10 +267,18 @@ fn whoever_dies_leaves_all_as_in_the_server() {
             let theirs = theirs(&mut server, step, |_| None);
             let came = ours.does(step);
             assert_eq!(came, theirs, "{step:?}\nin {setting:#?}");
-            if let Step::Dies { who, .. } = step {
-                note(&setting, who, &came);
+            match step {
+                Step::Dies { who, .. } => note(&setting, who, &came),
+                Step::IsTrapped(who) => {
+                    cover(true, TRAPPED);
+                    cover(mounts[who].is_some(), WITH_THE_MOUNT);
+                }
+                _ => {}
             }
-            is_gone = came.then.people.iter().map(Option::is_none).collect();
+            let people = &came.then.people;
+            is_gone = people.iter().map(Option::is_none).collect();
+            let mount = |one: &Option<Body>| one.as_ref().and_then(|one| one.mount);
+            mounts = people.iter().map(mount).collect();
         }
     });
     println!("{all} deaths, {of_the_gone} of the gone");
