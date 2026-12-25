@@ -456,6 +456,8 @@ pub struct Ours<'a> {
     log: Vec<String>,
     random: Drawn,
     heart: Heart<Decaying>,
+    /// The last zone that had to wake before somebody came.
+    woken: Option<ZoneNumber>,
 }
 
 /// Behind all that are of the setting.
@@ -710,6 +712,7 @@ impl<'a> Ours<'a> {
                 events: Vec::new(),
             },
             heart: Heart::start(NOW),
+            woken: None,
         }
     }
 
@@ -1148,6 +1151,7 @@ impl View for Ours<'_> {
 impl Sweeps for Ours<'_> {
     fn wake(&mut self, zone: ZoneNumber) {
         assert!(self.world.is_open(zone), "nothing sweeps a zone here");
+        self.woken = Some(zone);
     }
 }
 

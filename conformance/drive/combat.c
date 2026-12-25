@@ -806,10 +806,14 @@ static void told_ring(const char *, ...)
 
 /* ---- What somebody learns is the server's own: gain_exp ---- */
 
-static void told_autosave(struct char_data *ch, const char *, int) { about("autosave", ch); }
+/* What is in their file then, as far as a kill changes it. */
+static void told_autosave(struct char_data *ch, const char *, int)
+{
+    about_number("autosave", ch, GET_ALIGNMENT(ch));
+}
 static int told_save_of_experience(struct char_data *ch, int, int, enum flush_save)
 {
-    about("autosave", ch);
+    told_autosave(ch, "", 0);
     return 0;
 }
 

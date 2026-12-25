@@ -7,6 +7,7 @@ use game::channels::Blocked;
 use game::decay::{self, How};
 use game::fight::{Dying, Most};
 use game::random::Random;
+use game::sight::is_immortal;
 use game::world::live::money::Purse;
 use game::world::live::{Back, Character, CharacterId, Condition, ItemId, Place, RoomId, World};
 use game::world::number::ItemNumber;
@@ -218,7 +219,12 @@ impl Dying for Ours<'_> {
         self.estate(who).rent
     }
 
+    // Whoever looks around here has just been taken somewhere.
     fn looks(&mut self, who: CharacterId) {
+        let is = self.world.character(who).unwrap();
+        let is_mortal = is.is_player() && !is_immortal(is, &self.world.rank(who));
+        let has_woken = self.woken.take().is_some();
+        assert_eq!(has_woken, is_mortal, "a zone wakes for mortal players");
         self.part("look", vec![self.number(who)]);
     }
 

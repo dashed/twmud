@@ -194,6 +194,7 @@ const BETTER: &str = "somebody is better or worse for it";
 const OUTLAW: &str = "somebody is an outlaw now";
 const ABSOLVED: &str = "somebody has paid for what they did";
 const TAKEN: &str = "somebody has a thing of the dead";
+const TWO: &str = "a player takes two things";
 const COUNTS: &str = "a killing in another shape counts";
 const COUNTED: &str = "somebody is killed in another shape, and it is counted";
 
@@ -210,6 +211,11 @@ fn sees(setting: &Setting, before: &[Option<Body>], came: &Came, (killer, dead):
         .iter()
         .any(|event| matches!(event, Event::Part(name, _) if name == "left" || name == "make"));
     cover(died && now[dead].is_none() && !is_buried, VANISHED);
+    let takes = |event: &Event| match event {
+        Event::Told(_, _, read) => read.matches("You take ").count(),
+        _ => 0,
+    };
+    cover(came.events.iter().map(takes).sum::<usize>() == 2, TWO);
     // Nothing is known of how they were if the blow is the first that anybody does.
     let was = |who: usize| before.get(who).and_then(Option::as_ref);
     let was_dead = was(dead);
@@ -243,6 +249,7 @@ fn whoever_kills_gets_what_they_get_in_the_server() {
         OUTLAW,
         ABSOLVED,
         TAKEN,
+        TWO,
         COUNTS,
         COUNTED,
     ];
