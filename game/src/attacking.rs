@@ -13,7 +13,6 @@ use crate::find::{People, Wanted, person};
 use crate::peace::Peace;
 use crate::pulse::ROUND;
 use crate::random::Random;
-use crate::sight::trust;
 use crate::skills::{Cost, Draw, Drawn, Mana, Played, Skill, Trial, ask};
 use crate::spells::saving::Saving;
 use crate::spells::working::saves;
@@ -98,7 +97,7 @@ fn may_strike(scene: &impl Stage, who: CharacterId, whom: CharacterId) -> Result
     let is_charmed = world
         .flags_of(who)
         .is_some_and(|flags| flags.affected.has(AffectFlags::CHARM));
-    if hides_from > trust(is, &scene.world().rank(who)) {
+    if hides_from > world.rank(who).trust {
         Err(Why::Unseen)
     } else if (is.is_player() && them.is_player() || world.is_free_for_all())
         && world.may_attack(who, whom).is_err()
@@ -116,7 +115,7 @@ fn may_strike(scene: &impl Stage, who: CharacterId, whom: CharacterId) -> Result
 /// Everybody strikes with this word, but for a god who has the power: whoever they name dies at once,
 /// and nobody gets anything for it. A player loses nothing by it but what they carry: `do_kill`.
 pub fn kill(scene: &mut (impl Strikes + Peace + fight::Dying), who: CharacterId, argument: &[u8]) {
-    let own = own_trust(scene, who);
+    let own = scene.world().rank(who).trust;
     if own < TRUST_OF_A_LESSER_GOD {
         return hit(scene, who, argument);
     }
@@ -148,11 +147,6 @@ pub fn kill(scene: &mut (impl Strikes + Peace + fight::Dying), who: CharacterId,
 /// `TRUST_LRGOD` and `TRUST_LORD`
 const TRUST_OF_A_LESSER_GOD: i32 = 5;
 const TRUST_OF_A_LORD: i32 = 8;
-
-fn own_trust(scene: &impl Stage, who: CharacterId) -> i32 {
-    let is = scene.world().character(who);
-    is.map_or(0, |is| trust(is, &scene.world().rank(who)))
-}
 
 // ---- Helping ----
 
