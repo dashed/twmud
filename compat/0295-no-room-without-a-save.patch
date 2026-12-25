@@ -1,0 +1,118 @@
+Whoever is not saved gets no room, and pays nothing
+
+Whoever checks in with a receptionist pays before they are saved. When the
+save failed, nobody told them: they stood there still, had paid, and paid again
+with the next try. They also counted as checked in from then on, so no rent was
+due for the time after their next login. `rent` took nothing and said nothing
+either. The room read both times that they were helped into their chamber.
+
+What they pay has to be in the save, so it is taken before. If the save fails
+they have it back, are not checked in, and read what has happened. This is
+how `quit` has it, also when only the folder of the save could not be flushed:
+they stay until a save is sure. The room reads of the chamber when they go.
+
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -1185,9 +1185,35 @@
+     return TRUE;
+ }
+ 
++/* ch has a room, and is saved in it.  Otherwise they stay and read so. */
++static int has_a_room(struct char_data* ch, struct char_data* recep)
++{
++    int drops = ch->drop_count;
++
++    ch->drop_count = 0;
++
++    // Remove all spell events before saving char and renting
++    spevent_remove_all_char(ch); 
++    if(SaveChar(ch, ch->in_room, FALSE))
++    {
++	ch->drop_count = drops;
++	send_to_char("!!! SAVE FAILED !!! You get no room, and pay nothing.\n\r",
++		     ch);
++	return FALSE;
++    }
++
++    act("$n stores your stuff in the safe, and helps you into your chamber.",
++	FALSE, recep, 0, ch, TO_VICT);
++    act("$n helps $N into $S private chamber.",
++	FALSE, recep,0,ch,TO_NOTVICT);
++    TrackingSystem.UpdateCharFull(ch);
++    return TRUE;
++}
++
+ SPECIAL(receptionist)
+ {
+     struct obj_cost cost;
++    int rent, flags;
+     struct char_data *recep = (struct char_data *) me;
+     sh_int action_table[65] =
+     {
+@@ -1249,20 +1275,9 @@
+ 	    }
+ 	    if(!OfferChar(ch, &cost, ch->in_room, TRUE))
+ 	    {
+-		act("$n stores your stuff in the safe, and helps you into your chamber.",
+-		    FALSE, recep, 0, ch, TO_VICT);
+-		act("$n helps $N into $S private chamber.",
+-		    FALSE, recep,0,ch,TO_NOTVICT);
+-	       
+-	        ch->drop_count = 0;
+-		
+-		// Remove all spell events before saving char and renting
+-		spevent_remove_all_char(ch); 
+-		if(SaveChar(ch, ch->in_room, FALSE))
++		if(!has_a_room(ch, recep))
+ 		    return TRUE;
+-		
+-	        TrackingSystem.UpdateCharFull(ch);
+-	       
++
+ 		drop_unrented(ch);
+ 		    
+ 		send_to_char("\n\n\rThrough this portal lies the real world.\n\r"
+@@ -1289,28 +1304,23 @@
+ 			FALSE, recep, 0, ch, TO_VICT);
+ 		    return TRUE;
+ 		}
+-		GET_GOLD(ch) -= cost.total_cost;
+-		ch->rent_cost = 0;
+-		
+ 		act("$n tells you 'You will be put into long-term rent now.'",
+ 		    FALSE, recep, 0, ch, TO_VICT);
+-		act("$n stores your stuff in the safe, and helps you into your chamber.",
+-		    FALSE, recep, 0, ch, TO_VICT);
+-		act("$n helps $N into $S private chamber.",
+-		    FALSE, recep,0,ch,TO_NOTVICT);
+-		
+-		if(!IS_SET(ch->delete_flag, HOUSED))
+-		    SET_BIT(ch->delete_flag, HOUSED);
+-		
+-	        ch->drop_count = 0;
+-	       
+-		// Remove all spell events before saving char and renting
+-		spevent_remove_all_char(ch); 
+-		if(SaveChar(ch, ch->in_room, FALSE))
++
++		/* the save has them as they are when they have paid */
++		rent = ch->rent_cost;
++		flags = ch->delete_flag;
++		GET_GOLD(ch) -= cost.total_cost;
++		ch->rent_cost = 0;
++		SET_BIT(ch->delete_flag, HOUSED);
++		if(!has_a_room(ch, recep))
++		{
++		    add_gold(ch, cost.total_cost);
++		    ch->rent_cost = rent;
++		    ch->delete_flag = flags;
+ 		    return TRUE;
+-	       
+-	        TrackingSystem.UpdateCharFull(ch);
+-		
++		}
++
+ 		drop_unrented(ch);
+ 		
+ 		extract_char(ch);

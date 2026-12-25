@@ -49,6 +49,7 @@ mod gone;
 mod guilds;
 mod handing;
 mod hunting;
+mod inns;
 #[cfg(target_os = "linux")]
 mod install;
 mod inventory;
