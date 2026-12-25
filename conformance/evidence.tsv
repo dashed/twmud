@@ -1090,6 +1090,7 @@ bodies	live	suite	shapes::both_are_in_the_bodies_that_the_spec_says	ok	any
 bodies	live	suite	shapes::nobody_comes_out_of_a_shape_in_company	ok	any
 bodies	live	suite	shapes::no_body_waits_in_a_zone_that_sleeps	ok	any
 bodies	live	suite	shapes::nobody_gets_into_the_shape_of_a_player	ok	any
+bodies	live	suite	shapes::what_a_healer_gains_in_a_shape_is_saved	ok	any
 bodies	live	suite	shapes::what_a_shape_learns_its_player_knows	ok	any
 bodies	live	suite	shapes::whoever_dies_in_a_shape_dies_as_in_their_own_body	ok	any
 bodies	live	suite	shapes::whoever_is_ended_in_the_store_leaves_the_game	ok	any

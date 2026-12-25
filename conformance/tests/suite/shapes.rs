@@ -102,6 +102,8 @@ const HORSE: u32 = 3667;
 const MORGUE: u32 = 3032;
 /// A long sword.
 const SWORD: u32 = 3022;
+/// It can speak and has hands.
+const ORC: u32 = 4004;
 /// Nobody but polymorph makes this kind of wolf.
 const WOLF: u32 = 60;
 
@@ -318,6 +320,33 @@ fn what_a_shape_learns_its_player_knows() {
     }
     play.does(OTHER, "return");
     assert_eq!(knows(&mut play), learned, "back again");
+    play.end();
+}
+
+/// What a healer gains is in their save at once, in another shape as in their own body. In a shape it
+/// was not written before something else saved them, and a crash took it.
+#[test]
+fn what_a_healer_gains_in_a_shape_is_saved() {
+    let mut play = Play::new(0);
+    let experience = |play: &Play| {
+        let save = Save::decode(&fs::read(play.save()).unwrap());
+        save.expect("a whole save").points.exp
+    };
+    play.see(&format!("set {OTHER} healing 20"));
+    for shape in [None, Some(ORC)] {
+        if let Some(orc) = shape {
+            play.see(&format!("shape {OTHER} {orc}"));
+        }
+        play.see(&format!("set {OTHER} mana 100"));
+        play.does(OTHER, "save");
+        for _ in 0..3 {
+            play.see(&format!("set {GOD} hit 1"));
+            let before = experience(&play);
+            let read = play.does(OTHER, &format!("cast 'cure light' {GOD}"));
+            assert!(read.contains("experience"), "{shape:?}: {read:?}");
+            assert!(experience(&play) > before, "{shape:?}: {read:?}");
+        }
+    }
     play.end();
 }
 
