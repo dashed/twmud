@@ -9,6 +9,7 @@ use super::reckoning::{self, Fighter, Stab, Takes, when};
 use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::effects::race::UNDEAD;
+use crate::fight::aims::weapon_kind;
 use crate::following::has_place_for_more;
 use crate::skills::{Contender, Skill, reaction, upper_hand};
 use crate::spells::saving::{Saving, throw};
@@ -268,12 +269,10 @@ impl Side<'_> {
     }
 
     fn stab(&self, other: &Side) -> Stab {
-        let weapon = self.world.worn(self.id, Slot::Wielded);
-        let weapon = weapon.and_then(|weapon| self.world.item(weapon));
         Stab {
             stands: self.stands(),
             fights: self.world.opponent(self.id).is_some(),
-            weapon: weapon.map(|weapon| weapon.values[3]),
+            weapon: weapon_kind(self.world, self.id),
             they_are_huge: other.is.traits().flags.has(MonsterFlags::HUGE),
             they_are_immune: other.takes(Immunities::PIERCE).is_immune,
         }

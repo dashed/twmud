@@ -402,6 +402,8 @@ committed; with the patches applied some of them move by a few lines.
   begins at 0, so they give the third and the fourth. Only `do_flee` asks, for
   the experience that running away costs: somebody of two classes loses as much
   as if they had one, unless whom they flee from has three.
+- **A `taunt` is told as a rescue** (`do_taunt`, `skills.c:346`), whether it goes
+  well or badly: only what keeps somebody from it has words of its own.
 - **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
   draws how patient it is, and an `if` that has only an `assert` behind it
   forgets what came of that. Mended, some would forgive.

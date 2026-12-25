@@ -251,10 +251,17 @@ const SNEAK: &[&str] = &[
     "You stop sneaking about.",
 ];
 
+const TAKES_THEIR_PLACE: &[&str] = &[
+    "To the rescue...",
+    "but fail utterly.",
+    "But nobody is fighting",
+];
+
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
-/// psionicist, Bob a thief, Cid a shifter and Dee a mage. Nobody is let into the game with more than 90
-/// percent of a skill, so each use fails once in ten, and either text will do. That each of them also works is
-/// asked of `skills_do_what_they_do_in_the_server`, in `feats.rs`. Each entry is a step.
+/// psionicist, Bob a thief, Cid a shifter, Dee a mage, and Eve a warrior who is a paladin and a monk as well.
+/// Nobody is let into the game with more than 90 percent of a skill, so each use fails once in ten, and
+/// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
+/// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
     &[
         (
@@ -392,6 +399,41 @@ const SKILLS: &[Uses] = &[
         (CID, "affects", &[]),
     ],
     &[(ANN, "score", &[]), (CID, "limb", LIMB)],
+    // Eve helps Bob, who has begun a fight. That goes on to the end of the story. Whoever is rescued has to
+    // begin it again, and can come from behind then.
+    &[
+        (
+            BOB,
+            "divert dummy",
+            &["You have to be fighting someone to divert them!"],
+        ),
+        (EVE, "hrescue", &["But there is no battle here!?!?"]),
+    ],
+    &[
+        (BOB, "backstab dummy", &["turns to face you!"]),
+        (EVE, "rescue propbob", TAKES_THEIR_PLACE),
+    ],
+    &[(BOB, "hit dummy", &[])],
+    &[(EVE, "look", &[])],
+    &[(
+        BOB,
+        "circle dummy",
+        &[
+            "You circle around behind",
+            "paying far too much attention to you",
+        ],
+    )],
+    &[
+        (EVE, "taunt propbob", TAKES_THEIR_PLACE),
+        (
+            BOB,
+            "divert dummy",
+            &[
+                "You can't make someone fight themselves!",
+                "You have to be fighting someone to divert them!",
+            ],
+        ),
+    ],
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
@@ -1477,7 +1519,7 @@ fn attacks(seed: u64) -> History {
     use_all(story, ATTACKS).step("time passes", &[], 150).stop()
 }
 
-/// Four who use all skills that the server in Rust can do, and stay for four hours of the game.
+/// Five who use all skills that the server in Rust can do, and stay for four hours of the game.
 fn skills(seed: u64) -> History {
     let someone = |name, class, known: &[Skill]| expert(GUARDS, name, class, known);
     let ann = [
@@ -1490,7 +1532,14 @@ fn skills(seed: u64) -> History {
         Skill::Tolerance,
         Skill::Vanish,
     ];
-    let bob = [Skill::Hide, Skill::Sneak];
+    let bob = [
+        Skill::Backstab,
+        Skill::Circle,
+        Skill::Divert,
+        Skill::Hide,
+        Skill::Sneak,
+    ];
+    let eve = [Skill::HeroicRescue, Skill::Rescue, Skill::Taunt];
     let cid = [
         Skill::ChameleonSkin,
         Skill::Form,
@@ -1502,19 +1551,33 @@ fn skills(seed: u64) -> History {
     // The log of what whoever is read has is only written if somebody has something.
     let mut psionicist = someone(ANN, Class::Psionicist, &ann);
     psionicist.objects = vec![key()];
+    let mut thief = someone(BOB, Class::Thief, &bob);
+    // Nobody diverts a fight below level 73.
+    (thief.level, thief.max_level) = ([80; 16], [80; 16]);
+    thief.objects = vec![Object {
+        type_flag: ItemKind::Weapon.number() as u8,
+        value: [0, 1, 6, 8],
+        name: b"dagger".to_vec(),
+        ..item(7, Slot::Wielded as i16)
+    }];
+    // No single class has all of what she does.
+    let mut fighter = someone(EVE, Class::Warrior, &eve);
+    fighter.class |= 1 << Class::Paladin as i32 | 1 << Class::Monk as i32;
     let story = History::new("skills", seed, city)
         .player(ANN, psionicist, false)
-        .player(BOB, someone(BOB, Class::Thief, &bob), false)
+        .player(BOB, thief, false)
         .player(CID, someone(CID, Class::Shifter, &cid), false)
         .player(
             DEE,
             someone(DEE, Class::Mage, &[Skill::PolymorphSelf]),
             false,
         )
+        .player(EVE, fighter, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
-        .log_in(DEE);
+        .log_in(DEE)
+        .log_in(EVE);
     use_all(story, SKILLS)
         .step("time passes", &[], 1_300)
         .stop()

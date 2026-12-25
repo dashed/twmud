@@ -5,6 +5,7 @@
 use super::saving::Saving;
 use super::working::{
     Around, Goal, Magic, People, Source, Working, is_around, is_god, level_of, reads, saves, show,
+    turns_on,
 };
 use crate::fight::{Blow, name_of};
 use crate::movement::{come_into, may_be_in, may_go_home, may_travel, together};
@@ -105,7 +106,7 @@ fn teleport(stage: &mut impl Magic, caster: CharacterId, target: CharacterId) {
         if saves(stage, target, Saving::Spell, 0) || is_god(stage, target) {
             reads(stage, caster, "Your spell has no effect.\n\r");
             if !is_player_there(stage.world(), target) {
-                stage.attacks(target, caster);
+                turns_on(stage, target, caster);
             }
             return;
         }

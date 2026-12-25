@@ -454,7 +454,7 @@ pub struct Seen {
     /// What the players know who are still there: who, which skill, and how well in percent.
     pub known: Vec<[i64; 3]>,
     pub drawn: u32,
-    /// Who fights whom, if somebody has come back into their own body.
+    /// Who fights whom, new monsters aside.
     pub fights: Vec<(i64, i64)>,
 }
 
@@ -760,6 +760,8 @@ impl Person {
                 sides: numbers.sides,
                 bonus: numbers.damage_bonus,
             },
+            // What it does by itself is in its kind.
+            nature: MonsterFlags::default(),
             ..self
         }
     }
@@ -1075,15 +1077,7 @@ impl Scene {
         if ours.world.character(body).is_none() {
             ours.ids[who] = ours.owns[who];
         }
-        let fights = |(who, id): (usize, &CharacterId)| {
-            let whom = ours.world.opponent(*id)?;
-            Some((who as i64, ours.number(whom)))
-        };
-        let fights = ours.ids.iter().enumerate().filter_map(fights).collect();
-        Seen {
-            fights,
-            ..ours.seen()
-        }
+        ours.seen()
     }
 
     /// The first one was hurt so much by this in the C++ server, and what they have may break.
@@ -1959,6 +1953,11 @@ impl<'a> Ours<'a> {
                 Some([number.0, way.number().into(), flags.into()])
             })
         });
+        let fights = |(who, id): (usize, &CharacterId)| {
+            let whom = self.world.opponent(*id)?;
+            Some((who as i64, self.number(whom)))
+        };
+        let fights = self.ids.iter().enumerate().filter_map(fights).collect();
         Seen {
             doors: doors.collect(),
             sky: SKIES.iter().position(|sky| *sky == self.sky).unwrap() as i64,
@@ -1971,7 +1970,7 @@ impl<'a> Ours<'a> {
             charges: self.charges.clone(),
             known,
             drawn: std::mem::take(&mut self.random.drawn),
-            fights: Vec::new(),
+            fights,
         }
     }
 }
@@ -2257,14 +2256,12 @@ impl Magic for Ours<'_> {
     }
 
     fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
-        if self.world.opponent(who).is_none() {
-            // Whether it comes to it is for the fight: nobody fights themselves, or while they die.
-            let _ = self.world.start_fight(who, whom);
-            self.happens(Some(Event::Attacked {
-                who: self.number(who),
-                whom: self.number(whom),
-            }));
-        }
+        // Whether it comes to it is for the fight: nobody fights two, themselves, or while they die.
+        let _ = self.world.start_fight(who, whom);
+        self.happens(Some(Event::Attacked {
+            who: self.number(who),
+            whom: self.number(whom),
+        }));
     }
 
     fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {

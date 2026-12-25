@@ -74,6 +74,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::attributes(play, given.who, now);
         },
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
+        Handler::Backstab => uses_a_skill,
         Handler::Ban => |play, given| admission::ban(play, given.who, given.argument),
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
@@ -106,6 +107,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
         Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
+        Handler::Divert => uses_a_skill,
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
@@ -150,6 +152,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
+        Handler::HeroicRescue => uses_a_skill,
         Handler::Hi => |play, given| {
             let text = "You have to type hit - no less, to hit!\n\r";
             play.tell(given.who, text);
@@ -279,6 +282,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             speech::report(play, given.who, given.argument, now);
         },
+        Handler::Rescue => uses_a_skill,
         Handler::Restring => |play, given| {
             play.tell(given.who, "You may only restring in a clan shop\n\r");
             if play.game.world.rank(given.who).trust > 0 {
@@ -318,6 +322,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Taste => |play, given| drinking::taste(play, given.who, given.argument),
+        Handler::Taunt => uses_a_skill,
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
@@ -374,7 +379,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Auction
         | Handler::Aura
         | Handler::Awe
-        | Handler::Backstab
         | Handler::Bash
         | Handler::Bet
         | Handler::Bind
@@ -392,7 +396,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Debug
         | Handler::Disarm
         | Handler::Dispel
-        | Handler::Divert
         | Handler::Doorbash
         | Handler::DrainMana
         | Handler::Dup
@@ -413,7 +416,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Give
         | Handler::Gouge
         | Handler::GroupAttack
-        | Handler::HeroicRescue
         | Handler::Herolist
         | Handler::Highfive
         | Handler::HolyWarcry
@@ -455,7 +457,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Reimburse
         | Handler::Remort
         | Handler::Reroll
-        | Handler::Rescue
         | Handler::Rest
         | Handler::Restore
         | Handler::Retreat
@@ -488,7 +489,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Swapzone
         | Handler::System
         | Handler::Tan
-        | Handler::Taunt
         | Handler::Throw
         | Handler::Track
         | Handler::Trip

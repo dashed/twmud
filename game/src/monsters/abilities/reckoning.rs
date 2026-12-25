@@ -3,15 +3,13 @@
 //!
 //! Each is [proved](proofs) to be what the lines of the server give, whatever the numbers are.
 
+use crate::fight::aims;
+
 #[cfg(kani)]
 mod proofs;
 
 /// From here on somebody is good enough for what a paladin does.
 const GOOD: i32 = 350;
-
-/// The kinds of blows of the weapons that a monster takes for something to put into a back, when it
-/// is one of the things that it can do.
-const STABS: std::ops::RangeInclusive<i32> = 5..=9;
 
 /// One of the two in a fight.
 #[derive(Clone, Copy, Debug)]
@@ -130,7 +128,7 @@ pub(super) fn topple(one: &Fighter, other: &Fighter) -> i32 {
 
 /// `logic_backstab`
 pub(super) fn stab(one: &Fighter, other: &Fighter, is: Stab) -> i32 {
-    let has_weapon = is.weapon.is_some_and(|kind| STABS.contains(&kind));
+    let has_weapon = is.weapon.is_some_and(|kind| aims::STABS.contains(&kind));
     let can = is.stands && !is.fights && has_weapon && has_room(one, 0, other, 2);
     when(can && !is.they_are_huge && !is.they_are_immune, 3)
 }

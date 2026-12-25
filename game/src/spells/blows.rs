@@ -3,7 +3,7 @@
 use super::harm::{Near, as_felt, begin, how_near, throw_down};
 use super::saving::Saving;
 use super::working::{
-    Fate, Magic, Source, Working, is_god, is_undead, level_of, reads, saves, show,
+    Fate, Magic, Source, Working, is_god, is_undead, level_of, reads, saves, show, turns_on,
 };
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Form, Lasts};
@@ -23,7 +23,7 @@ const MOVEMENT: i8 = 14;
 /// further the two are apart in how good they are.
 pub(super) fn turn(stage: &mut impl Magic, working: &Working, target: CharacterId) {
     let caster = working.caster;
-    stage.attacks(target, caster);
+    turns_on(stage, target, caster);
     let world = stage.world();
     let traits = |who| world.character(who).map(|who| who.traits());
     let (Some(own), Some(theirs)) = (traits(caster), traits(target)) else {
@@ -123,7 +123,7 @@ pub(super) fn web(stage: &mut impl Magic, working: &Working, target: CharacterId
         spell,
         ..
     } = working;
-    stage.attacks(target, caster);
+    turns_on(stage, target, caster);
     if saves(stage, target, Saving::Paralysis, 2) {
         reads(stage, target, "You avoid some sticky webbing!\n\r");
         let text = "$n avoids getting encased in a sticky webbing!\n\r";

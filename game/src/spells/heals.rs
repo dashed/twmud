@@ -8,7 +8,7 @@ use rules::position::Position;
 use super::saving::Saving;
 use super::working::{
     Fate, Magic, People, Source, Working, also, classes_of, has_gone, is_god, is_undead, is_under,
-    level_of, reads, saves, show, show_actor,
+    level_of, reads, saves, show, show_actor, turns_on,
 };
 use crate::class::Class;
 use crate::fight::Means;
@@ -287,7 +287,7 @@ pub(super) fn feast(stage: &mut impl Magic, working: Working) {
 /// `spell_vampyric_touch`: half of what it takes from somebody goes to the caster.
 pub(super) fn drain(stage: &mut impl Magic, working: Working, target: CharacterId) {
     let Working { caster, level, .. } = working;
-    stage.attacks(target, caster);
+    turns_on(stage, target, caster);
     let own_level = level_of(stage.world(), caster);
     let (blows, saving) = match working.source {
         Source::Wand => (1, Saving::Rod),

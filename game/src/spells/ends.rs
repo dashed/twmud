@@ -3,7 +3,9 @@
 
 use super::saving::Saving;
 use super::songs::has_instrument;
-use super::working::{Magic, People, Working, is_god, level_of, reads, saves, show, show_actor};
+use super::working::{
+    Magic, People, Working, is_god, level_of, reads, saves, show, show_actor, turns_on,
+};
 use crate::effects::cuts::{Dispelling, Dispels};
 use crate::pulse::ROUND;
 use crate::sight::is_player;
@@ -32,7 +34,7 @@ pub(super) fn dispel(stage: &mut impl Magic, working: &Working, target: Characte
         fade(stage, target, one);
     }
     if provokes && !is_player {
-        stage.attacks(target, working.caster);
+        turns_on(stage, target, working.caster);
     }
 }
 

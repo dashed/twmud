@@ -5,6 +5,7 @@
 //! to do is all that it does in it. Only a hunt is no turn of its own: whoever is on one goes a room
 //! farther every 10 pulses.
 
+use crate::fight::aims::weapon_kind;
 use crate::fight::{Blow, Flees};
 use crate::hunt;
 use crate::pulse::Tick;
@@ -14,7 +15,7 @@ use crate::sight::{View, can_see};
 use crate::sounds;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::{DoorFlags, MonsterFlags, PlayerFlags, RoomFlags};
-use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, Kind, Place, Slot, World};
+use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, Kind, Place, World};
 use crate::world::number::Direction;
 use rules::position::Position;
 
@@ -336,19 +337,14 @@ fn attacks(scene: &mut impl Scene, who: CharacterId, prey: Prey) -> Result<bool,
         }
         let _: Result<Here, Gone> = scene.strikes(whom, who, Blow::Plain);
     } else {
-        let blow = match stabs(world, who) {
+        let weapon = weapon_kind(world, who);
+        let blow = match weapon.is_some_and(|kind| STABS.contains(&kind)) {
             true => Blow::Backstab,
             false => Blow::Plain,
         };
         scene.strikes(who, whom, blow)?;
     }
     Ok(true)
-}
-
-fn stabs(world: &World, who: CharacterId) -> bool {
-    let weapon = world.worn(who, Slot::Wielded);
-    let weapon = weapon.and_then(|weapon| world.item(weapon));
-    weapon.is_some_and(|weapon| STABS.contains(&weapon.values[3]))
 }
 
 /// It strikes whomever its master fights, if that one is there: `mobile_guardian`.

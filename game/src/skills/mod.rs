@@ -6,6 +6,7 @@ mod chance;
 mod command;
 mod contest;
 pub mod feats;
+mod fighters;
 pub(crate) mod shifter;
 mod table;
 mod user;

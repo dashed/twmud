@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{attacks, shifter};
+use super::{attacks, fighters, shifter};
 use crate::class::Class;
 use crate::commands::{Call, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
@@ -70,6 +70,8 @@ pub enum Whom {
     /// Whoever is named behind the command. If they name nobody, the table of the skills says
     /// whether it is for whom they fight, for themselves or for nobody.
     Named,
+    /// The same by what the table says of another skill.
+    NamedAsFor(Skill),
 }
 
 /// Nothing here knows what this command does. TODO(#20): when all are here, this goes.
@@ -567,22 +569,28 @@ const THRUST: Feat = Feat {
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
+        Skill::Backstab => &fighters::BACKSTAB,
         Skill::Berserk => &BERSERK,
         Skill::Blast => &attacks::BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
+        Skill::Circle => &fighters::CIRCLE,
         Skill::Combustion => &attacks::COMBUSTION,
         Skill::Constrict => &attacks::CONSTRICT,
+        Skill::Divert => &fighters::DIVERT,
         Skill::Form => &shifter::FORM,
         Skill::Gills => &shifter::GILLS,
         Skill::GreatSight => &GREAT_SIGHT,
+        Skill::HeroicRescue => &fighters::HEROIC_RESCUE,
         Skill::Hide => &HIDE,
         Skill::IllusionaryShroud => &ILLUSION,
         Skill::Levitate => &LEVITATE,
         Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
         Skill::Plate => &shifter::PLATE,
+        Skill::Rescue => &fighters::RESCUE,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
+        Skill::Taunt => &fighters::TAUNT,
         Skill::ThoughtThrow => &attacks::THOUGHT_THROW,
         Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
@@ -621,7 +629,12 @@ const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
         }
     }
     let uses_the_drawn = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
-    (matches!(feat.whom, Whom::Oneself) || skill.is_for_a_person())
+    let is_for_a_person = match feat.whom {
+        Whom::Oneself => true,
+        Whom::Named => skill.is_for_a_person(),
+        Whom::NamedAsFor(other) => other.is_for_a_person(),
+    };
+    is_for_a_person
         && change_nothing(feat.before)
         && !use_the_drawn(feat.before)
         && !use_the_drawn(feat.begins)
@@ -724,10 +737,16 @@ fn goes<'a, S: Played>(
     }
     let target = match feat.whom {
         Whom::Oneself => me,
-        Whom::Named => match able.target(stage) {
-            Some(target) => target,
-            None => return Ok(()),
-        },
+        Whom::Named | Whom::NamedAsFor(_) => {
+            let by = match feat.whom {
+                Whom::NamedAsFor(other) => other,
+                _ => skill,
+            };
+            match able.target(stage, by) {
+                Some(target) => target,
+                None => return Ok(()),
+            }
+        }
     };
     let working = Working {
         on: Some(Goal::Somebody(target)),

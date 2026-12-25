@@ -74,6 +74,7 @@
  *                          handled THING WHO HOW, before its program does anything: 0 for put
  *                          on and 1 for taken off
  *                          door ROOM WAY FLAGS, of the first room, its neighbor and the far one
+ *                          fights WHO WHOM, of all who fight, new monsters aside
  *                          sky SKY
  *                          charge SPELL WHOM
  *                          knows WHO SKILL PERCENT, of every player who is still there
@@ -81,8 +82,7 @@
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
  *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
- *                        monster. The answer is the same, and before "person" a line for each who
- *                        fights: "fights WHO WHOM"
+ *                        monster. The answer is the same
  *   suffers WHO TYPE DAMAGE PKILLABLE
  *                        they were hurt so much by this, and what they have may break. The answer is
  *                        the same
@@ -907,6 +907,11 @@ static void state(void)
                    af->bare_hands);
         putchar('\n');
     }
+    for (int i = 0; i < persons; i++) {
+        struct char_data *whom = person[i].ch->specials.fighting;
+        /* Whom the dead fought is not asked. */
+        if (whom && !person[i].ch->gone) printf("fights %d %d\n", i, number_of(whom));
+    }
     struct obj_data *obj;
     AITER_F(each, obj, struct obj_data *, &object_list) {
         struct char_data *owner = obj->carried_by ? obj->carried_by : obj->equipped_by;
@@ -1017,10 +1022,6 @@ static void returns(void)
     do_return(one->ch, (char *)"", 204);
     if (one->own && one->own->in_room != NOWHERE) one->ch = one->own;
     told();
-    for (int i = 0; i < persons; i++) {
-        struct char_data *whom = person[i].ch->specials.fighting;
-        if (whom) printf("fights %d %d\n", i, number_of(whom));
-    }
     state();
 }
 

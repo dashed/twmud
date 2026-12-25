@@ -623,7 +623,8 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Show(_, text)
             | Step::Feels(_, text)
             | Step::Around { text, .. }
-            | Step::Between { text, .. } => {
+            | Step::Between { text, .. }
+            | Step::TellsTheEnemy(text) => {
                 texts.push(text);
             }
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
@@ -653,7 +654,13 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Clears(..)
             | Step::Rests
             | Step::TakesOff(_)
-            | Step::Tires(_) => (),
+            | Step::Tires(_)
+            | Step::Drains(_)
+            | Step::Faces(_)
+            | Step::Relieves
+            | Step::RelievesAll(_)
+            | Step::Diverts
+            | Step::Stabs { .. } => (),
         }
         for steps in step.inside() {
             read_in(steps, texts);

@@ -153,6 +153,8 @@ pub enum Draw {
     Known,
     /// Once less, but it always goes well for those with a single class.
     KnownOrPure,
+    /// It never does here: whatever comes of it draws for itself.
+    Nothing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -235,12 +237,14 @@ impl<'a> Able<'a> {
         self.argument
     }
 
-    /// The one in this room whom they mean by what they typed. If there is none, they read why.
-    pub fn target<S: Scene>(&self, scene: &mut S) -> Option<CharacterId> {
+    /// The one in this room whom they mean by what they typed, if the table says of this skill whom it is
+    /// for. It is their own, but for a skill that asks as another one does. If there is none, they read
+    /// why.
+    pub fn target<S: Scene>(&self, scene: &mut S, by: Skill) -> Option<CharacterId> {
         let me = scene.myself();
         let (name, _) = first_that_counts(self.argument);
         let name = Some(name.as_slice()).filter(|name| !name.is_empty());
-        let why = match target::find(self.skill.terms().targets, name, scene) {
+        let why = match target::find(by.terms().targets, name, scene) {
             Ok(Target::Character(who)) => {
                 let world = scene.world();
                 if world.room_of(who) == world.room_of(me) {
@@ -278,10 +282,11 @@ impl<'a> Able<'a> {
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
         let known = i32::from(scene.known(self.skill).0);
         let is_pure = scene.user().classes.is_pure();
-        let number = scene.random().number(1, 101);
+        let mut number = || scene.random().number(1, 101);
         let goes_well = match draw {
-            Draw::Known => number <= known,
-            Draw::KnownOrPure => number < known || is_pure,
+            Draw::Known => number() <= known,
+            Draw::KnownOrPure => number() < known || is_pure,
+            Draw::Nothing => true,
         };
         match goes_well {
             true => Drawn::Well,

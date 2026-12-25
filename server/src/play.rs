@@ -685,9 +685,7 @@ impl<P> Magic for Play<'_, P> {
     }
 
     fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
-        if self.game.world.opponent(who).is_none() {
-            fight::begin(self, who, whom);
-        }
+        fight::begin(self, who, whom);
     }
 
     fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {

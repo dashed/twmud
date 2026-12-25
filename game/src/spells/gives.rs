@@ -11,11 +11,14 @@ use super::songs::has_instrument;
 use super::things::purify;
 use super::working::{
     Around, Magic, Needs, Source, Working, classes_of, is_god, is_undead, is_under, level_of,
-    reads, saves, show, show_actor,
+    reads, saves, show, show_actor, turns_on,
 };
 use crate::class::Class;
 use crate::effects::change::{Change, Flags};
 use crate::effects::lasting::{Effect, Form, Joining, Lasts};
+use crate::fight::aims::{
+    attacker, can_stab, diverts, faces, is_infuriated, people_around, relieves, relieves_all, stabs,
+};
 use crate::fight::{Blow, Fate, Means, sure};
 use crate::following::{by_magic, charm as charms};
 use crate::pulse::ROUND;
@@ -112,6 +115,24 @@ pub enum If {
     HasHands(Who),
     /// They are of this level or a higher one, in this class.
     LevelIn(Who, Class, u8),
+    /// They have less mana left than this.
+    Drained(Who, i16),
+    /// This one of the two fights the other one.
+    Faces(Who),
+    /// So many or more fight them, wherever those are.
+    Crowded(Who, usize),
+    /// Somebody fights whoever it is for, in the room of the actor.
+    Attacked,
+    /// Somebody fights in the room of the actor.
+    Battle,
+    /// They wear or hold something there.
+    Wears(Who, Slot),
+    /// They hold a weapon with which one can stab.
+    Stabs(Who),
+    /// The actor is not good enough at it for whom they fight.
+    LosesToTheEnemy(Contest),
+    /// Whoever it is for has noticed who struck them from behind, and can turn on them.
+    Infuriated,
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -204,6 +225,23 @@ pub enum Step {
     Tires(i32),
     /// What the actor wears or holds there goes into their inventory.
     TakesOff(&'static [Slot]),
+    /// It takes so much of the actor's mana.
+    Drains(i32),
+    /// This one fights the other one from now on, and nobody else.
+    Faces(Who),
+    /// The actor takes the place of whoever it is for: [`relieves`].
+    Relieves,
+    /// The actor takes the place of each of their group: [`relieves_all`]. These come before that, and
+    /// are about the one who was attacked.
+    RelievesAll(&'static [Step]),
+    /// Whom the actor fights reads this, of themselves and of whoever it is for.
+    TellsTheEnemy(&'static str),
+    /// Whom the actor fights fights whoever it is for from now on: [`diverts`].
+    Diverts,
+    /// The actor stabs whoever it is for from behind: [`stabs`].
+    Stabs {
+        circles: bool,
+    },
 }
 
 /// One of the two hurts the other, in this order: it is drawn how much it does, some things happen,
@@ -1616,6 +1654,7 @@ impl Step {
             Step::When(_, steps)
             | Step::Stop(_, steps)
             | Step::All(steps)
+            | Step::RelievesAll(steps)
             | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
             Step::Either(_, first, second) => [first, second, &[]],
             Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
@@ -1645,7 +1684,13 @@ impl Step {
             | Step::Clears(..)
             | Step::Rests
             | Step::TakesOff(_)
-            | Step::Tires(_) => [&[]; 3],
+            | Step::Tires(_)
+            | Step::Drains(_)
+            | Step::Faces(_)
+            | Step::Relieves
+            | Step::TellsTheEnemy(_)
+            | Step::Diverts
+            | Step::Stabs { .. } => [&[]; 3],
         }
     }
 
@@ -1663,6 +1708,7 @@ impl Step {
                 | Step::Feels(..)
                 | Step::Around { .. }
                 | Step::Between { .. }
+                | Step::TellsTheEnemy(_)
         )
     }
 }
@@ -1745,14 +1791,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             let theirs = level_of(world, both.target);
             (theirs..=both.working.level).all(|_| saves(stage, both.target, saving, 0))
         }
-        If::Loses(contest) => {
-            let Working { caster, spell, .. } = both.working;
-            let (Some(one), other) = (world.contender(caster), world.contender(both.target)) else {
-                return true;
-            };
-            let chance = contest.chance(world.chance_of(caster, spell), &one, other.as_ref());
-            !chance.comes(stage.random())
-        }
+        If::Loses(contest) => loses(stage, both, both.target, contest),
         If::Outdoes(class) => {
             let caster = both.working.caster;
             let levels = world.character(caster).map(|is| is.life().levels());
@@ -1793,7 +1832,36 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::LevelIn(who, class, least) => {
             classes_of(world, both.who(who)).levels.of(class) >= least
         }
+        If::Drained(who, least) => {
+            let one = world.character(both.who(who));
+            one.is_none_or(|one| one.energy().mana() < least)
+        }
+        If::Faces(who) => world.opponent(both.who(who)) == Some(both.other(who)),
+        If::Crowded(who, least) => world.attackers(both.who(who)).count() >= least,
+        If::Attacked => attacker(world, both.working.caster, both.target).is_some(),
+        If::Battle => {
+            let mut all = people_around(world, both.working.caster);
+            all.any(|one| world.opponent(one).is_some())
+        }
+        If::Wears(who, slot) => world.worn(both.who(who), slot).is_some(),
+        If::Stabs(who) => can_stab(world, both.who(who)),
+        If::LosesToTheEnemy(contest) => {
+            let enemy = world.opponent(both.working.caster);
+            enemy.is_none_or(|enemy| loses(stage, both, enemy, contest))
+        }
+        If::Infuriated => is_infuriated(stage, both.target),
     }
+}
+
+/// Whether the actor is not good enough for this one.
+fn loses(stage: &mut impl Magic, both: &Both, whom: CharacterId, contest: Contest) -> bool {
+    let world = stage.world();
+    let Working { caster, spell, .. } = both.working;
+    let (Some(one), other) = (world.contender(caster), world.contender(whom)) else {
+        return true;
+    };
+    let chance = contest.chance(world.chance_of(caster, spell), &one, other.as_ref());
+    !chance.comes(stage.random())
 }
 
 /// Whether a spell goes on, or something has ended it.
@@ -1852,7 +1920,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             }
         }
         Step::Gift(gift) => give(stage, both, potion, &gift),
-        Step::Attacks(who) => stage.attacks(both.who(who), both.other(who)),
+        Step::Attacks(who) => turns_on(stage, both.who(who), both.other(who)),
         Step::Free(who, spell) => {
             if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
                 effects.end_all_of(spell.number() as i16);
@@ -1919,6 +1987,23 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
         Step::TakesOff(slots) => stage.world_mut().take_off(caster, slots),
+        Step::Drains(mana) => stage.world_mut().pay_mana(caster, mana),
+        Step::Faces(who) => faces(stage, both.who(who), both.other(who)),
+        Step::Relieves => relieves(stage, caster, both.target),
+        Step::RelievesAll(steps) => relieves_all(stage, caster, |stage, friend| {
+            let friend = Both {
+                target: friend,
+                ..*both
+            };
+            let _: Goes = go_through(stage, &friend, potion, steps);
+        }),
+        Step::TellsTheEnemy(text) => {
+            if let Some(enemy) = stage.world().opponent(caster) {
+                stage.act(&Act::new(text, enemy).towards(both.target), To::Actor);
+            }
+        }
+        Step::Diverts => diverts(stage, caster, both.target),
+        Step::Stabs { circles } => stabs(stage, caster, both.target, circles),
     }
     Goes::On
 }

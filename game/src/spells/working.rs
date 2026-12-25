@@ -108,7 +108,8 @@ pub trait Magic: player::saving::Saving + Arrives + Breaks + Flees + Strikes {
 
     // The fight.
 
-    /// Whoever does not fight yet turns on somebody: `set_fighting`.
+    /// Somebody begins to fight somebody: `set_fighting`. Whoever fights already goes on with that, and it
+    /// is noted for those who run the server. A spell asks first: [`turns_on`].
     fn attacks(&mut self, who: CharacterId, whom: CharacterId);
     /// The same, if they are no worse than asleep and fewer than six attack that one:
     /// `SetVictFighting`.
@@ -546,6 +547,13 @@ pub(super) fn show(stage: &mut impl Magic, text: &'static str, actor: CharacterI
 /// For the one who does it.
 pub(super) fn show_actor(stage: &mut impl Magic, text: &'static str, actor: CharacterId) {
     stage.act(&Act::new(text, actor), To::Actor);
+}
+
+/// Whoever does not fight yet turns on somebody.
+pub(crate) fn turns_on(stage: &mut impl Magic, who: CharacterId, whom: CharacterId) {
+    if stage.world().opponent(who).is_none() {
+        stage.attacks(who, whom);
+    }
 }
 
 /// Whether somebody saves themselves from this: `ImpSaveSpell`.

@@ -66,7 +66,7 @@ fn only_asks(scene: &mut Ours, call: Call) {
     let for_somebody = [Targets::CHAR_ROOM, Targets::FIGHT_VICT, Targets::SELF_ONLY];
     let who = match for_somebody.map(|flag| skill.terms().targets.has(flag)) {
         [false, false, false] => None,
-        _ => match able.target(scene) {
+        _ => match able.target(scene, skill) {
             Some(who) => Some(scene.number(who)),
             None => return,
         },
