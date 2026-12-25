@@ -540,20 +540,23 @@ const DEAD: After = After {
 };
 
 /// The kinds of monsters that are here, by their levels and their race. The devils attack whomever they meet.
-pub const KINDS: [(MonsterNumber, u8, i16); 6] = [
+pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
     (MonsterNumber(1), 1, 0),
     (MonsterNumber(2), 20, DRAGON),
     (MonsterNumber(3), 60, PLANAR),
     (MonsterNumber(4), 125, 0),
-    (MonsterNumber(FELLOWS[0]), 30, 0),
-    (MonsterNumber(FELLOWS[1]), 40, 0),
 ];
 
 /// What a shifter melts into, and what they heal in.
 pub const POOL: MonsterNumber = MonsterNumber(29901);
 pub const COCOON: MonsterNumber = MonsterNumber(29902);
-/// Two kinds of guards, whom others call: one of Sanctuary, and one of the sultan.
-pub const FELLOWS: [i32; 2] = [3069, 3661];
+/// The kinds of guards whom others call are here besides: two of Sanctuary, and two of the sultan.
+pub const FELLOWS: [MonsterNumber; 4] = [
+    MonsterNumber(3060),
+    MonsterNumber(3069),
+    MonsterNumber(3661),
+    MonsterNumber(3682),
+];
 
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
@@ -647,7 +650,7 @@ fn entries(file: &str) -> Vec<(i32, &str)> {
         .collect()
 }
 
-/// [`KINDS`], these monsters, [`POOL`] and [`COCOON`], and these items.
+/// [`KINDS`], [`FELLOWS`], these monsters, [`POOL`] and [`COCOON`], and these items.
 fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         let ways = ways_of(race).0;
@@ -657,12 +660,13 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
         );
         (number, entry)
     };
+    let fellows = FELLOWS.map(|fellow| (fellow, 30, 0));
     let skills = [POOL, COCOON].map(|number| (number, 1, 0));
     let monsters = monsters
         .iter()
         .map(|(number, entry)| (*number, (*entry).to_owned()));
     // A file of the server has them in this order.
-    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(skills))
+    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(fellows).chain(skills))
         .map(kind)
         .chain(monsters)
         .collect();
@@ -852,10 +856,10 @@ impl Scene {
             if person.is_shape() {
                 line += " shape";
             }
-            if let Body::OfKind(MonsterNumber(kind)) = person.body
+            if let Body::OfKind(kind) = person.body
                 && FELLOWS.contains(&kind)
             {
-                write!(line, " kind {kind}").unwrap();
+                write!(line, " kind {}", kind.0).unwrap();
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body
                 && let Some((_, _, race)) = KINDS.iter().find(|(is, _, _)| *is == kind)
