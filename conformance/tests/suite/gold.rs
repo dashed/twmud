@@ -923,7 +923,7 @@ const MAKES_GOLD: [(&str, &str, &str); 11] = [
         "a player comes with that of their save",
     ),
     (
-        "shops.rs",
+        "newcomers.rs",
         "let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));",
         "a keeper who opens has the gold of their shop, and not that of their record",
     ),
