@@ -92,50 +92,6 @@
     {
       "rule": "fields-have-owners",
       "bindings": {
-        "Field": "max_str",
-        "In": "board_write_msg"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "max_str",
-        "In": "do_edit"
-      },
-      "count": 2
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "max_str",
-        "In": "do_fedit"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "max_str",
-        "In": "do_string"
-      },
-      "count": 3
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "max_str",
-        "In": "do_write"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "max_str",
-        "In": "nanny"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
         "Field": "mounted_on",
         "In": "do_death_trap"
       },
@@ -148,36 +104,6 @@
         "In": "do_death_trap"
       },
       "count": 2
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "sstr",
-        "In": "clan_restring_shop"
-      },
-      "count": 4
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "sstr",
-        "In": "do_string"
-      },
-      "count": 9
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "sstr",
-        "In": "do_write"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "sstr",
-        "In": "nanny"
-      }
     },
     {
       "rule": "leave-before-coming",
@@ -2639,13 +2565,6 @@
       "rule": "room-for-text",
       "bindings": {
         "How": "copy_text",
-        "In": "do_string"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
         "In": "do_throw"
       }
     },
@@ -3219,13 +3138,6 @@
         "In": "boot_players"
       },
       "count": 4
-    },
-    {
-      "rule": "saves-are-whole",
-      "bindings": {
-        "How": "fopen",
-        "In": "do_fsave"
-      }
     },
     {
       "rule": "saves-are-whole",
