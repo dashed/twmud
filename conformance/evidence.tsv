@@ -1324,6 +1324,7 @@ ends	live	suite	ends::a_program_is_shown_as_it_is_written	ok	any
 ends	live	suite	ends::everybody_asks_for_their_pkill_score	ok	any
 ends	live	suite	ends::a_god_sees_each_effect_of_a_damaged_save	ok	any
 ends	live	suite	ends::a_word_of_any_length_stays_where_it_belongs	ok	any
+ends	live	suite	ends::a_hunter_who_does_not_exist_ends_no_server	ok	any
 ends	live	suite	ends::a_god_reads_every_mark_behind_a_name	ok	any
 ends	live	suite	ends::no_file_writes_a_text_without_asking_for_room	ok	any
 ends	live	suite	telling::bounded::a_text_ends_where_its_array_ends	ok	any
