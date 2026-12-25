@@ -5,11 +5,14 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use conformance::places::Lowest;
-use conformance::spells::{At, Body, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
-use conformance::spells::{Hands, Shield};
+use conformance::spells::{
+    At, BareHands, Body, Event, Grown, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
+};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
+use game::effects::change::Change;
+use game::effects::lasting::Hands;
 use game::skills::feats::{Feat, Whom, feat};
 use game::skills::{Known, NOBODY, Refusal, Skill, Targets};
 use game::telling::Line;
@@ -61,6 +64,10 @@ fn user(g: &mut Source, skill: Skill) -> Person {
         let level = user.classes.levels.of(class).max(least(&class));
         user.classes.levels.0[class as usize] = level;
     }
+    // From 50 on they grow two.
+    if skill == Skill::Limb && g.bool() {
+        user.classes.levels.0[Class::Shifter as usize] = g.int(48..=51);
+    }
     let price = i16::try_from(terms.mana).unwrap();
     user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
     user.moves = *g.weighted(&[(6, 100), (1, 10), (1, 9), (1, 0)]);
@@ -94,16 +101,53 @@ fn user(g: &mut Source, skill: Skill) -> Person {
         user.more = user.more.with(MoreAffectFlags::TOLERANCE);
     }
     if rarely(g, 5) {
-        let (kind, _) = *g.pick(&KINDS);
+        let (kind, ..) = *g.pick(&KINDS);
         user = user.of_kind(kind);
         if rarely(g, 3) {
             user.knows.clear();
         }
     } else if rarely(g, 5) {
-        let (kind, _) = *g.pick(&KINDS);
+        let (kind, ..) = *g.pick(&KINDS);
         user = user.in_shape_of(kind);
     }
     user
+}
+
+/// What this skill makes of the body of a shifter, for as long as there is mana for it. The newest
+/// is the last one.
+fn grown(g: &mut Source, skill: Skill) -> Vec<Grown> {
+    let some = |on, by, AffectFlags(flags), mana, hands| Grown {
+        skill,
+        change: Change {
+            on,
+            by,
+            flags: flags.cast_signed(),
+        },
+        mana,
+        hands,
+    };
+    let none = AffectFlags::default();
+    let hands = [Hands::Hammers, Hands::Blades, Hands::Lances, Hands::Claws];
+    let hands = Some(*g.pick(&hands));
+    match skill {
+        Skill::ChameleonSkin => vec![some(0, 0, AffectFlags::HIDE, 5, None)],
+        Skill::Plate => vec![some(17, -50, none, 5, None)],
+        Skill::Limb => vec![some(0, 0, none, 5, None)],
+        Skill::Form => vec![some(41, 3, none, 3, hands), some(40, 3, none, 2, hands)],
+        _ => Vec::new(),
+    }
+}
+
+/// What the first one carries, and has on in some of all places.
+fn things(g: &mut Source) -> Vec<Thing> {
+    let mut places = vec![At::Carried(0); g.int(0..3usize)];
+    for slot in Slot::ALL {
+        if rarely(g, 3) {
+            places.push(At::Worn(0, slot));
+        }
+    }
+    let new = |at| Thing::new(at, ItemNumber(*g.pick(&[3022, 3042, 3050, 3052])));
+    places.into_iter().map(new).collect()
 }
 
 /// What an item can do for a skill: `APPLY_*` in structs.h.
@@ -121,7 +165,7 @@ fn is_changed_by(skill: Skill) -> Option<i8> {
 fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
     // A monster has the hands of its kind.
     if matches!(person.body, Body::Player | Body::StandIn) {
-        person.hands = Hands {
+        person.hands = BareHands {
             dice: g.int(0..4),
             sides: g.int(0..7),
             bonus: *g.weighted(&[(3, 0), (1, 5), (1, -9)]),
@@ -160,7 +204,12 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     }
     let held = people.iter_mut().enumerate();
     let things = held.filter_map(|(who, person)| armed(g, who, person));
-    let things: Vec<Thing> = things.collect();
+    let mut things: Vec<Thing> = things.collect();
+    // Or the user has on, and carries, more than a weapon.
+    if !skill.terms().targets.has(Targets::VIOLENT) && g.bool() {
+        things.retain(|held| !matches!(held.at, At::Worn(0, _)));
+        things.append(&mut self::things(g));
+    }
     // A monster that knows nothing at all does not know it better by an item.
     if let Some(on) = is_changed_by(skill)
         && rarely(g, 3)
@@ -176,6 +225,8 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         (Skill::Fly, change(0, 0, AffectFlags::FLYING.0)),
         (Skill::Invisibility, change(0, 0, AffectFlags::INVISIBLE.0)),
         (Skill::GreatSight, change(0, 0, AffectFlags::GREAT_SIGHT.0)),
+        (Skill::Wings, change(0, 0, AffectFlags::FLYING.0)),
+        (Skill::Gills, change(0, 0, AffectFlags::WATERBREATH.0)),
     ];
     for person in &mut people {
         let own = given.iter().filter(|(of, _)| *of == skill);
@@ -187,9 +238,13 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         for (of, change) in some {
             person.under.push((of, g.int(1..9), change));
         }
+        if rarely(g, 4) {
+            person.grown = grown(g, skill);
+        }
         // The server forgets that a skill gave somebody a flag when an effect ends that gave it as
         // well. `game` does not (compat/README.md).
-        for (_, _, change) in &person.under {
+        let under = person.under.iter().map(|(_, _, change)| change);
+        for change in under.chain(person.grown.iter().map(|grown| &grown.change)) {
             let flags = AffectFlags(change.flags.cast_unsigned());
             person.affected = person.affected.without(flags);
         }
@@ -212,6 +267,27 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     let name = match feat.whom {
         Whom::Named if !rarely(g, 5) => named,
         Whom::Oneself if rarely(g, 8) => named,
+        // What can be made of hands, in all ways to write it, and what cannot.
+        _ if feat.choice.is_some() => g
+            .weighted(&[
+                (2, ""),
+                (4, "hammers"),
+                (4, "blades"),
+                (4, "lances"),
+                (4, "claws"),
+                (1, "ha"),
+                (1, "h"),
+                (1, "B"),
+                (1, "LANces"),
+                (1, " cl"),
+                (1, "help"),
+                (1, "helpful"),
+                (1, "clawsx"),
+                (1, "claws now"),
+                (1, "the claws"),
+                (1, "axe"),
+            ])
+            .to_string(),
         _ => String::new(),
     };
     let scene = Scene {
@@ -299,7 +375,7 @@ fn whoever_has_learned_something_rages() {
         one.under.clear();
         one.affected = AffectFlags::default().with(AffectFlags::BERSERK);
         one.knows = vec![(Skill::Berserk, g.int(1..=100))];
-        let (kind, _) = *g.pick(&KINDS);
+        let (kind, ..) = *g.pick(&KINDS);
         let which = g.int(0..WHO.len());
         let mut one = match which {
             0 => one,
@@ -422,15 +498,79 @@ fn as_many_are_safe_as_in_the_server() {
     );
 }
 
+/// What a shifter has made of their body costs mana each hour, and ends when there is none: with
+/// nothing else, but for extra arms, which let go of all that they held. Hands are weapons by two
+/// effects, and stay so for as long as there is mana for one.
+#[test]
+fn what_a_shifter_has_made_needs_mana() {
+    const SKILLS: [Skill; 4] = [Skill::ChameleonSkin, Skill::Plate, Skill::Limb, Skill::Form];
+    let outcomes = [
+        "goes on",
+        "is over",
+        "one half is over",
+        "falls into the inventory",
+    ];
+    let scenes = |g: &mut Source| {
+        let skill = *g.pick(&SKILLS);
+        let mut shifter = person(g, &[]);
+        shifter.hit_points = 100;
+        shifter.affected = AffectFlags::default();
+        shifter.mana = *g.pick(&[0, 1, 2, 3, 4, 5, 6, 7, 100]);
+        shifter.grown = grown(g, skill);
+        if shifter.grown.len() > 1 && g.bool() {
+            shifter.grown.remove(g.int(0..2));
+        }
+        let scene = Scene {
+            sector: Sector::Field,
+            is_indoors: false,
+            sky: 0,
+            sun: 1,
+            is_dark: false,
+            people: vec![shifter],
+            things: things(g),
+            kinds: Kinds::Some,
+        };
+        (scene, skill)
+    };
+    let mut server = rig();
+    reaches(&outcomes, 1_000, scenes, |(scene, skill)| {
+        let theirs = scene.server_passes(&mut server, skill);
+        assert_eq!(scene.ours_passes(skill), theirs);
+        let (had, has) = (scene.people[0].grown.len(), &theirs.people[0].effects);
+        let of_it = has
+            .iter()
+            .filter(|effect| effect[0] == i64::from(skill.number()));
+        let left = of_it.count();
+        cover(left == had, "goes on");
+        cover(left == 0, "is over");
+        cover(0 < left && left < had, "one half is over");
+        let mut places = scene.things.iter().zip(&theirs.things);
+        let falls = places.any(|(was, is)| matches!(was.at, At::Worn(..)) && is.at == [-1, 0]);
+        assert!(!falls || skill == Skill::Limb && left == 0);
+        cover(falls, "falls into the inventory");
+    });
+}
+
 /// All that somebody can read of a feat.
 fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
     let mut texts = Vec::new();
     read_in(feat.before, &mut texts);
-    if let Some((_, steps)) = feat.off {
-        read_in(steps, &mut texts);
+    if let Some(off) = feat.off {
+        read_in(off.steps, &mut texts);
     }
+    read_in(feat.begins, &mut texts);
     read_in(feat.well, &mut texts);
     read_in(feat.badly, &mut texts);
+    if let Some((_, other)) = feat.instead {
+        texts.append(&mut texts_of(other));
+    }
+    if let Some(choice) = feat.choice {
+        texts.push(choice.names);
+        texts.extend(choice.unknown);
+        for (_, kind) in choice.kinds {
+            texts.append(&mut texts_of(kind));
+        }
+    }
     texts
 }
 
@@ -462,6 +602,8 @@ fn skills_do_what_they_do_in_the_server() {
             "is struck back",
             "dies of it",
             "a shield rocks them",
+            "takes something off",
+            "hands are something else",
         ]
         .map(|outcome| (outcome, 0)),
     );
@@ -492,6 +634,8 @@ fn both_do_the_same(
     let mut server = rig();
     let mut texts: BTreeMap<&str, u32> = texts_of(feat).into_iter().map(|text| (text, 0)).collect();
     let mut done = 0;
+    // Each of the things that can be chosen has texts of its own.
+    let cases = cases * feat.choice.map_or(1, |choice| choice.kinds.len() as u64);
     let scenes = move |g: &mut Source| scene(g, skill, feat, command);
     reaches(&["refused"], cases, scenes, |(scene, line, seed)| {
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
@@ -594,6 +738,15 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "a shield rocks them",
             hurt(&|by, who, _| by == 0 && scene.people[who as usize].shield == Shield::Rocks),
+        ),
+        (
+            "takes something off",
+            (scene.things.iter().zip(&seen.things))
+                .any(|(was, is)| matches!(was.at, At::Worn(..)) && is.at == [-1, 0]),
+        ),
+        (
+            "hands are something else",
+            before.grown.is_empty() && after.effects.iter().any(|effect| effect[10] != 0),
         ),
     ]
     .into_iter()

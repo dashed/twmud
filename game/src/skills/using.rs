@@ -166,6 +166,8 @@ pub struct Cost {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Mana {
+    /// They need not have more than all of it for that.
+    Twice,
     All,
     Half,
     Nothing,
@@ -175,6 +177,7 @@ impl Mana {
     fn of(self, terms: &Terms) -> i32 {
         let all = i32::from(terms.mana);
         match self {
+            Mana::Twice => all * 2,
             Mana::All => all,
             Mana::Half => all / 2,
             Mana::Nothing => 0,

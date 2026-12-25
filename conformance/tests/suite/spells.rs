@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison,
-    start,
+    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, UNDEAD,
+    against_poison, start,
 };
 use conformance::spells::{BARE, Shield};
 use ephyra::Source;
@@ -96,7 +96,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         classes: classes(g),
         constitution: *g.pick(&[3, 10, 18]),
         abilities: [(); 5].map(|()| *g.weighted(&[(3, 10), (1, 3), (1, 15), (1, 18)])),
-        is_undead: rarely(g, 4),
+        race: if rarely(g, 4) { UNDEAD } else { 0 },
         alignment: match g.weighted(&[(3, 0), (1, 1), (1, 2)]) {
             0 => *g.pick(&[-1000, -351, -350, -51, 0, 60, 349, 350, 351, 1000]),
             1 => g.int(-1000..1001),
@@ -123,6 +123,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
+        grown: Vec::new(),
         under: under
             .into_iter()
             .map(|(spell, change)| (spell, g.int(0..9), change))
@@ -540,6 +541,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Sets(..)
             | Step::Clears(..)
             | Step::Rests
+            | Step::TakesOff(_)
             | Step::Tires(_) => (),
         }
         for steps in step.inside() {
@@ -937,7 +939,7 @@ fn the_undead_are_turned_and_the_wind_blows_as_in_the_server() {
     ];
     agree(8_000, &spells, &outcomes, |g, scene| {
         for person in &mut scene.people {
-            person.is_undead = !rarely(g, 3);
+            person.race = if rarely(g, 3) { 0 } else { UNDEAD };
         }
     });
 }
@@ -959,7 +961,7 @@ fn what_others_have_put_up_ends_as_in_the_server() {
         for person in &mut scene.people {
             person.body = Body::Player;
             if rarely(g, 2) {
-                let (kind, _) = *g.pick(&KINDS);
+                let (kind, ..) = *g.pick(&KINDS);
                 *person = person.clone().of_kind(kind);
             }
             for _ in 0..g.int(0..6) {
@@ -1060,7 +1062,7 @@ fn somebody() -> Person {
         classes: Classes::default(),
         constitution: 10,
         abilities: [10; 5],
-        is_undead: false,
+        race: 0,
         alignment: 0,
         knows: Vec::new(),
         immunity: against_poison(0),
@@ -1080,6 +1082,7 @@ fn somebody() -> Person {
         rides: None,
         fights: None,
         under: Vec::new(),
+        grown: Vec::new(),
     }
 }
 

@@ -19,6 +19,7 @@ use crate::fight::{Blow, Fate, Means, sure};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
+use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -84,6 +85,9 @@ pub enum If {
     Tired(Who, i16),
     /// Whom they fight is not in this room any more.
     Escaped(Who),
+    HasHands(Who),
+    /// They are of this level or a higher one, in this class.
+    LevelIn(Who, Class, u8),
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -166,6 +170,8 @@ pub enum Step {
     Rests,
     /// It takes so much of the actor's movement.
     Tires(i32),
+    /// What the actor wears or holds there goes into their inventory.
+    TakesOff(&'static [Slot]),
 }
 
 /// One of the two hurts the other, in this order: it is drawn how much it does, some things happen,
@@ -233,6 +239,8 @@ pub struct Gift {
     pub mana: i32,
     /// It stands beside what they are under of the same already, and is not made one with it.
     pub is_another: bool,
+    /// What it makes of whoever gets it, for as long as there is mana for it.
+    pub form: Form,
 }
 
 /// By how much.
@@ -283,6 +291,7 @@ pub(crate) const GIFT: Gift = Gift {
     hours: |_| 0,
     mana: 0,
     is_another: false,
+    form: Form::Unchanged,
 };
 
 pub(crate) const fn tell(who: Who, text: &'static str) -> Step {
@@ -1536,6 +1545,10 @@ impl<'a> Both<'a> {
     pub(crate) fn go_on(&self, stage: &mut impl Magic, steps: &[Step]) -> bool {
         go_through(stage, self, Potion::Same, steps) == Goes::On
     }
+
+    pub(crate) fn is_so(&self, stage: &mut impl Magic, what: If) -> bool {
+        is_so(stage, self, what)
+    }
 }
 
 impl Dice {
@@ -1587,6 +1600,7 @@ impl Step {
             | Step::Sets(..)
             | Step::Clears(..)
             | Step::Rests
+            | Step::TakesOff(_)
             | Step::Tires(_) => [&[], &[]],
         }
     }
@@ -1703,6 +1717,13 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             let other = world.opponent(both.who(who));
             other.is_some_and(|other| world.room_of(other) != world.room_of(both.who(who)))
         }
+        If::HasHands(who) => {
+            let one = world.character(both.who(who));
+            one.is_some_and(|one| one.has_hands())
+        }
+        If::LevelIn(who, class, least) => {
+            classes_of(world, both.who(who)).levels.of(class) >= least
+        }
     }
 }
 
@@ -1812,6 +1833,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             stage.world_mut().take_position(caster, Position::Resting);
         }
         Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
+        Step::TakesOff(slots) => stage.world_mut().take_off(caster, slots),
     }
     Goes::On
 }
@@ -1892,7 +1914,7 @@ fn give(stage: &mut impl Magic, both: &Both, potion: Potion, gift: &Gift) {
     begin(
         stage,
         to,
-        lasting(of, change, hours, gift.mana, both.working),
+        lasting(of, change, hours, (gift.mana, gift.form), both.working),
         joining,
     );
 }
@@ -1901,7 +1923,13 @@ fn give(stage: &mut impl Magic, both: &Both, potion: Potion, gift: &Gift) {
 /// mana when somebody cast it, and otherwise by hours, whoever used the item.
 ///
 /// Where the hours come to 0, as in a weak potion, the mana of whoever drank it keeps it up.
-fn lasting(of: Skill, change: Change, hours: i32, mana: i32, working: Working) -> Effect {
+fn lasting(
+    of: Skill,
+    change: Change,
+    hours: i32,
+    (mana, form): (i32, Form),
+    working: Working,
+) -> Effect {
     let by_hours = hours != 0 && mana != 0 && working.source != Source::Spell;
     let (hours, mana) = match (hours, mana) {
         (hours, _) if by_hours => (hours, 0),
@@ -1914,10 +1942,7 @@ fn lasting(of: Skill, change: Change, hours: i32, mana: i32, working: Working) -
         change,
         lasts: match mana {
             0 => Lasts::Hours,
-            cost => Lasts::Mana {
-                cost,
-                form: Form::Unchanged,
-            },
+            cost => Lasts::Mana { cost, form },
         },
         bonus: 0,
         caster: (!by_hours).then_some(working.caster),
@@ -1945,7 +1970,7 @@ pub(super) fn put_ward(stage: &mut impl Magic, working: Working, target: Charact
         by: ward.against.0.into(),
         flags: 0,
     };
-    let effect = lasting(spell, change, 3, mana, working);
+    let effect = lasting(spell, change, 3, (mana, Form::Unchanged), working);
     begin(stage, target, effect, Some(Joining::default()));
     reads(stage, target, ward.own);
     show(stage, ward.others, target, true);

@@ -570,6 +570,7 @@ spells	live	suite	spells::what_others_have_put_up_ends_as_in_the_server	ok	any
 spells	live	suite	spells::no_spell_misses_what_it_is_for	ok	any
 spells	live	suite	spells::a_gust_lifts_nobody	ok	any
 spells	live	suite	feats::skills_do_what_they_do_in_the_server	ok	any
+spells	live	suite	feats::what_a_shifter_has_made_needs_mana	ok	any
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any

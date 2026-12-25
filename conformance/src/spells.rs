@@ -14,8 +14,9 @@ use game::class::{Class, Classes};
 use game::commands::Actor;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
-use game::effects::lasting::{Effect, Lasts};
+use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
+use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
@@ -29,6 +30,7 @@ use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{
     AffectFlags, Immunities, ItemFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
+use game::world::live::due::Now;
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Duels, Energy, Gone, Here, Item, ItemId, Life,
     Money, OwnFlags,
@@ -40,6 +42,7 @@ use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFE
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
+use crate::land::strike;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind};
 use crate::repo;
 use crate::session::login;
@@ -95,14 +98,14 @@ pub enum Shield {
 
 /// How hard somebody strikes: the dice of their bare hands, and what is added with any weapon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Hands {
+pub struct BareHands {
     pub dice: i8,
     pub sides: i8,
     pub bonus: i16,
 }
 
 /// Those of the bare hands of a player.
-pub const BARE: Hands = Hands {
+pub const BARE: BareHands = BareHands {
     dice: 1,
     sides: 2,
     bonus: 0,
@@ -120,7 +123,8 @@ pub struct Person {
     pub constitution: i8,
     /// Strength, intelligence, wisdom, dexterity and charisma.
     pub abilities: [i8; 5],
-    pub is_undead: bool,
+    /// `RACE_*` in race.h.
+    pub race: i16,
     pub alignment: i32,
     /// How well they know a spell or a skill, in percent. A monster that knows none has no list of
     /// them in the C++ server, like nearly all monsters there.
@@ -136,7 +140,7 @@ pub struct Person {
     pub flees: bool,
     /// What befalls whoever hurts them first.
     pub shield: Shield,
-    pub hands: Hands,
+    pub hands: BareHands,
     /// Flags of their own.
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
@@ -154,6 +158,19 @@ pub struct Person {
     pub fights: Option<usize>,
     /// Effects that they are under already, the oldest first.
     pub under: Vec<(Skill, u8, Change)>,
+    /// And then what they have made of their own body, for as long as they have the mana.
+    pub grown: Vec<Grown>,
+}
+
+/// What a shifter has made of their body, by this skill.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grown {
+    pub skill: Skill,
+    pub change: Change,
+    /// What it costs each hour.
+    pub mana: i8,
+    /// What their hands are, if the skill is for that.
+    pub hands: Option<Hands>,
 }
 
 /// Where something is. Persons and things are numbers in [`Scene::people`] and [`Scene::things`].
@@ -301,8 +318,9 @@ pub struct After {
     pub moves: i64,
     pub hit_points: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
-    /// caster, how much it helps a saving throw against it, and whether it goes by rounds.
-    pub effects: Vec<[i64; 9]>,
+    /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
+    /// has to be done at its end, and how bare hands strike by it.
+    pub effects: Vec<[i64; 11]>,
 }
 
 /// Something afterwards.
@@ -310,6 +328,8 @@ pub struct After {
 pub struct ThingAfter {
     /// Where, as `drive/spells.c` says it, and whose, or in which room or thing.
     pub at: [i64; 2],
+    /// How many other things their owner comes to first in the inventory.
+    pub behind: i64,
     pub number: i64,
     pub kind: i64,
     pub flags: ItemFlags,
@@ -336,13 +356,18 @@ const DEAD: After = After {
     effects: Vec::new(),
 };
 
-/// The kinds of monsters that are here, by their levels.
-pub const KINDS: [(MonsterNumber, u8); 4] = [
-    (MonsterNumber(1), 1),
-    (MonsterNumber(2), 20),
-    (MonsterNumber(3), 60),
-    (MonsterNumber(4), 125),
+/// The kinds of monsters that are here, by their levels and their race.
+pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
+    (MonsterNumber(1), 1, 0),
+    (MonsterNumber(2), 20, DRAGON),
+    (MonsterNumber(3), 60, PLANAR),
+    (MonsterNumber(4), 125, 0),
 ];
+
+// Of race.h. A dragon has no hands. A devil has, and is not built like people.
+const PLANAR: i16 = 18;
+const DRAGON: i16 = 24;
+pub const UNDEAD: i16 = 25;
 
 /// The file that both servers have the kinds of items from.
 fn items_file() -> PathBuf {
@@ -398,17 +423,14 @@ impl Kinds {
 }
 
 fn with_items(items: &str) -> Definitions {
-    let kind = |(MonsterNumber(number), level): (MonsterNumber, u8)| {
+    let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         format!(
             "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
-                 10 50\n8 8 0\n"
+                 -1 10 50 {race}\n8 8 0\n"
         )
     };
     small_with(&KINDS.map(kind).concat(), items)
 }
-
-/// `RACE_UNDEAD` in race.h.
-const UNDEAD: i16 = 25;
 
 impl Person {
     /// The same, but as a monster of this kind.
@@ -434,7 +456,7 @@ impl Person {
                 numbers.dexterity,
                 numbers.charisma,
             ],
-            is_undead: traits.race == UNDEAD,
+            race: traits.race,
             alignment: traits.alignment,
             immunity: flags.immunity,
             saving_throws: numbers.saving_throws,
@@ -442,7 +464,7 @@ impl Person {
             conditions,
             affected: flags.affected.with(self.affected),
             more: flags.more.with(self.more),
-            hands: Hands {
+            hands: BareHands {
                 dice: numbers.dice,
                 sides: numbers.sides,
                 bonus: numbers.damage_bonus,
@@ -477,10 +499,6 @@ impl Person {
 
     pub fn is_shape(&self) -> bool {
         matches!(self.body, Body::ShapeOf(_))
-    }
-
-    fn race(&self) -> i16 {
-        if self.is_undead { UNDEAD } else { 0 }
     }
 
     pub fn level(&self) -> u8 {
@@ -571,7 +589,7 @@ impl Scene {
                 ("wisdom", person.abilities[2].into()),
                 ("dexterity", person.abilities[3].into()),
                 ("charisma", person.abilities[4].into()),
-                ("race", person.race().into()),
+                ("race", person.race.into()),
                 ("alignment", person.alignment.into()),
                 ("resists", resistant.0.into()),
                 ("immune", immune.0.into()),
@@ -611,6 +629,14 @@ impl Scene {
             for (spell, hours, Change { on, by, flags }) in &person.under {
                 let spell = spell.number();
                 all.push(format!("under {who} {spell} {hours} {by} {on} {flags}"));
+            }
+            for grown in &person.grown {
+                let Change { on, by, flags } = grown.change;
+                let (skill, mana) = (grown.skill.number(), grown.mana);
+                let hands = grown.hands.map_or(0, strike);
+                all.push(format!(
+                    "grown {who} {skill} {by} {on} {flags} {mana} {hands}"
+                ));
             }
             for (what, whom) in [("fights", person.fights), ("rides", person.rides)] {
                 if let Some(whom) = whom {
@@ -668,6 +694,28 @@ impl Scene {
         self.enter(server);
         server.tell(&format!("seed {seed}"));
         Seen::read(&server.lines(&format!("types {line}")))
+    }
+
+    /// The hour of what a skill has made of the first one is over in the C++ server.
+    pub fn server_passes(&self, server: &mut Program, skill: Skill) -> Seen {
+        self.enter(server);
+        let (seen, _) = Seen::read(&server.lines(&format!("passes {}", skill.number())));
+        seen
+    }
+
+    /// The same with `game::world`.
+    pub fn ours_passes(&self, skill: Skill) -> Seen {
+        let mut ours = Ours::new(self, 0);
+        let me = ours.ids[0];
+        let effects = ours.world.character(me).unwrap().causes().effects();
+        let mut of_it = (effects.list().iter())
+            .filter(|(_, effect)| usize::try_from(effect.of) == Ok(skill.number().into()));
+        let id = of_it.next().expect("they are under it").0;
+        let now = ours.world.effect_is_due(me, id, |_, _| unreachable!());
+        if let Some(Now::Ended(ended)) = now {
+            texts::tell(&mut ours, me, &ended);
+        }
+        ours.seen()
     }
 
     /// The same with `game::commands` and `game::skills`.
@@ -833,12 +881,13 @@ impl Seen {
                 "peace" => seen.events.push(Event::Peace { who: number(0) }),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
-                    number: number(2),
-                    kind: number(3),
-                    flags: ItemFlags(words[4].parse().unwrap()),
-                    values: (5..9).map(number).collect(),
-                    beat: number(9),
-                    effects: (10..words.len())
+                    behind: number(2),
+                    number: number(3),
+                    kind: number(4),
+                    flags: ItemFlags(words[5].parse().unwrap()),
+                    values: (6..10).map(number).collect(),
+                    beat: number(10),
+                    effects: (11..words.len())
                         .step_by(2)
                         .map(|on| [number(on), number(on + 1)])
                         .collect(),
@@ -856,7 +905,7 @@ impl Seen {
                     moves: number(8),
                     hit_points: number(9),
                     effects: numbers(&words[10..].join(" "))
-                        .chunks(9)
+                        .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
                 }),
@@ -920,7 +969,7 @@ impl<'a> Ours<'a> {
             newcomer.life = Life::new(whole, position, 0, person.classes.levels);
             newcomer.conditions = person.conditions;
             newcomer.energy = Energy::new(person.mana, person.moves);
-            newcomer.traits.race = person.race();
+            newcomer.traits.race = person.race;
             newcomer.traits.alignment = person.alignment;
             let player = |world: &mut World, newcomer| {
                 let mut player = Player::default();
@@ -977,6 +1026,20 @@ impl<'a> Ours<'a> {
                     lasts: Lasts::Hours,
                     bonus: 0,
                     caster: None,
+                };
+                world.effects_mut(id).unwrap().begin(effect);
+            }
+            for grown in &person.grown {
+                let effect = Effect {
+                    of: grown.skill.number().try_into().unwrap(),
+                    left: 0,
+                    change: grown.change,
+                    lasts: Lasts::Mana {
+                        cost: grown.mana.into(),
+                        form: grown.hands.map_or(Form::Body, Form::Hands),
+                    },
+                    bonus: 0,
+                    caster: Some(id),
                 };
                 world.effects_mut(id).unwrap().begin(effect);
             }
@@ -1096,9 +1159,13 @@ impl<'a> Ours<'a> {
                 .iter()
                 .filter(|(_, effect)| effect.of != NO_SKILL)
                 .map(|(_, effect)| {
-                    let (mana, caster) = match effect.lasts {
-                        Lasts::Mana { cost, .. } => (cost, effect.caster),
-                        _ => (0, effect.caster),
+                    let (mana, form) = match effect.lasts {
+                        Lasts::Mana { cost, form } => (cost, form),
+                        _ => (0, Form::Unchanged),
+                    };
+                    let hands = match form {
+                        Form::Hands(hands) => strike(hands),
+                        Form::Unchanged | Form::Body => 0,
                     };
                     let Change { on, by, flags } = effect.change;
                     [
@@ -1108,9 +1175,11 @@ impl<'a> Ours<'a> {
                         on.into(),
                         flags,
                         mana.into(),
-                        caster.map_or(-1, |caster| self.number(caster)),
+                        effect.caster.map_or(-1, |caster| self.number(caster)),
                         effect.bonus.into(),
                         matches!(effect.lasts, Lasts::Rounds).into(),
+                        effect.lasts.is_a_form().into(),
+                        hands,
                     ]
                 });
             let flags = self.world.flags_of(*id).unwrap();
@@ -1140,6 +1209,13 @@ impl<'a> Ours<'a> {
                     place.map_or(LOST, |place| [-3, place as i64])
                 }
                 None => LOST,
+            },
+            behind: match self.world.place(id) {
+                Some(place @ ItemPlace::Carried(_)) => {
+                    let place = self.world.items_in(place).position(|other| other == id);
+                    place.unwrap() as i64
+                }
+                _ => 0,
             },
             number: item.number().0.into(),
             kind: item.kind.number().into(),

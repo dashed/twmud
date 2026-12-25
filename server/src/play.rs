@@ -6,7 +6,7 @@ use std::rc::Rc;
 use game::calendar::UnixTime;
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
-use game::effects::texts::NoText;
+use game::effects::texts;
 use game::effects::{EffectId, lasting::Due};
 use game::fight::{Blow, Flees, Strikes};
 use game::looking::{self, Eyes};
@@ -213,17 +213,7 @@ impl Play<'_> {
                 self.game.heart.in_pulses(due.pulses(), (who, id).into());
             }
             Some(Now::Ended(ended)) => {
-                match ended.text {
-                    None => {}
-                    Some(Ok(text)) => self.tell(who, [text, "\n\r"].concat().as_bytes()),
-                    Some(Err(NoText(of))) => {
-                        self.game
-                            .log(format!("No text for the end of effect {of}").as_bytes());
-                    }
-                }
-                if let Some(leader) = ended.followed {
-                    following::is_free(self, who, leader);
-                }
+                texts::tell(self, who, &ended);
                 if ended.effect.due() == Due::InARound {
                     self.is_missing(Part::Fights);
                 }

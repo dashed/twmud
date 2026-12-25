@@ -421,6 +421,17 @@ impl World {
         Ok(before)
     }
 
+    /// What somebody has on there goes into their inventory, the last of it to the front:
+    /// `unequip_char` and `obj_to_char` in handler.c.
+    pub fn take_off(&mut self, who: CharacterId, slots: &[Slot]) {
+        for slot in slots {
+            if let Some(item) = self.worn(who, *slot) {
+                let taken = self.put(item, Place::Carried(who));
+                taken.expect("they are there, and it is not inside of itself");
+            }
+        }
+    }
+
     /// Whether the place is there, and takes one more thing.
     pub(super) fn has_room_for_one(&self, place: Place) -> Result<(), CannotPut> {
         let is_there = match place {
