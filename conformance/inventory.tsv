@@ -861,5 +861,5 @@ client	web request refused	-	nanny	-	-	-	-	interpreter.c: '/'	characterized	pass
 operator	SIGTERM, SIGINT, SIGHUP	-	hupsig	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGUSR2	-	shutdown_request	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGALRM	-	logsig	-	-	-	-	signals.c	unobserved	-	only logged
-operator	15 minutes of CPU time without a pulse	-	checkpointing	-	-	-	-	signals.c	unobserved	-	aborts, and so saves as in a crash
+operator	15 minutes of CPU time without a pulse	-	checkpointing	-	-	-	-	signals.c	characterized	signals::a_crash_in_the_middle_of_the_log_saves_everybody	aborts, and so saves as in a crash
 operator	options	-	main	-	-	-	-	main.c: switch (*(argv[pos] + 1))	unobserved	-	l w x d a s p, b (compat/0005-bind-address.patch), n (compat/0060-no-passwords.patch)

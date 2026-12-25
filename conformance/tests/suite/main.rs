@@ -84,6 +84,7 @@ mod scratch;
 mod session;
 mod shapes;
 mod shops;
+mod signals;
 mod skills;
 mod speech;
 mod spells;
