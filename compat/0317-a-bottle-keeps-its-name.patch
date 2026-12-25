@@ -1,0 +1,41 @@
+Let a bottle keep its name.
+
+A container for drinks has the drink as the first of its words: a "beer
+bottle" is a "bottle" when it is empty, and a "water bottle" when it is filled
+at a fountain. For that the server took the first word away, whatever it was.
+Whoever had emptied and filled the "beer bottle scorpion fiery" had a "water
+scorpion fiery", and "bottle" meant nothing any more. An empty "mug coffee"
+was a "coffee", and an empty "horn drinking" was found as "drinking" alone.
+
+The first word goes only if it is that of a drink. So "mug" and "horn" stay,
+and "barrel" does if it is a "barrel beer". That one can still be found as
+"beer" when it is empty, as nothing in its words says which of them is the
+drink.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -55,15 +55,21 @@
+ 
+ 
+ 
++/* The first word goes if it is that of a drink, and not the only one. */
+ void name_from_drinkcon(struct obj_data *obj)
+ {
+-  int i;
++  int i, drink;
+   sstring_t* new_name;
+   
+   for(i = 0 ; OBJ_NAME(obj)[i] != ' ' && OBJ_NAME(obj)[i] ; ++i)
+       ;
++
++  for(drink = LIQ_WATER ; drink <= LIQ_COKE ; ++drink)
++      if((int) strlen(drinknames[drink]) == i &&
++	 !strncasecmp(drinknames[drink], OBJ_NAME(obj), i))
++	  break;
+   
+-  if(OBJ_NAME(obj)[i] == ' ')
++  if(drink <= LIQ_COKE && OBJ_NAME(obj)[i] == ' ')
+   {
+     new_name = ss_make(OBJ_NAME(obj) + i + 1);
+     ss_free(obj->name);

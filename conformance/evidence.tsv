@@ -901,6 +901,7 @@ letters	trace	suite	letters::letters_conform_to_their_model	ok	any
 letters	live	suite	letters::letters_go_when_what_they_brought_is_saved	ok	any
 letters	live	suite	letters::a_kill_on_the_way_loses_nothing	ok	any
 letters	live	suite	handing::what_is_handed_on_is_in_one_save	ok	any
+items	live	suite	drinking::a_bottle_is_still_a_bottle	ok	any
 letters	live	suite	letters::a_thing_is_in_the_letter_or_with_its_sender	ok	linux
 letters	live	suite	letters::a_borrowed_monster_receives_nothing	ok	any
 letters	live	suite	letters::letters_go_with_their_player	ok	any
