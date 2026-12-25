@@ -6,12 +6,15 @@
 // once in each pulse. spec/timers_driven.slow drives both.
 //
 // Writers of each field:
-//   tick, now     begin
-//   busy          begin and go: from when a pulse is counted until its last timer has gone off
+//   now           begin
+//   tick          count
+//   begun         begin and count: the players have their turn, and what they do belongs to the pulse
+//                 before, though the clock is that of the new one
+//   busy          count and go: from when a pulse is counted until its last timer has gone off
 //   waits         ask_pulses, ask_seconds, cancel, leaves and go
 //   by_clock, due, order, asked   ask_pulses and ask_seconds
 //   unwanted      leaves: who has left the game never comes back, and somebody new is another one
-//   told          go and begin
+//   told          go, begin and count
 //
 // What the game does for a timer are the steps between two of `go`. So it may ask for
 // more, take others back, and end a life that others are for, its own among them.
@@ -44,9 +47,10 @@ const STAYS: Bool; // false: one that has gone off is still in the list
 const LOOKS_AT_THE_TIME: Bool; // true: one whose time has not come waits on
 
 struct State {
-    // The pulses since the server started, and the clock when this one began.
+    // The pulses that were counted since the server started, and the clock when the last one began.
     tick: Int,
     now: Int,
+    begun: Bool,
     busy: Bool,
     waits: Set<Timer>,
     // Those that wait for a time of the clock, and not for a pulse; and for which.
@@ -62,7 +66,7 @@ struct State {
     #fired: Set<Timer>,
     #count: Int,
     #taken_back: Set<Timer>,
-    // Those that were asked for in this pulse.
+    // Those that were asked for since a pulse was begun or counted.
     #new: Set<Timer>,
 }
 
@@ -71,6 +75,7 @@ impl State {
         State {
             tick: 0,
             now: 0,
+            begun: false,
             busy: false,
             waits: {},
             by_clock: {},
@@ -145,13 +150,26 @@ impl State {
 
     // ---- The pulse ----
 
+    // It begins, and the clock is read.
     action begin(self, clock: Int) -> State {
-        require !self.busy && self.tick < LAST;
+        require !self.begun && !self.busy && self.tick < LAST;
         require self.tick + 1 < LAST || clock == END;
         Self {
             ..self,
-            tick: self.tick + 1,
             now: clock,
+            begun: true,
+            told: None,
+            #new: {},
+        }
+    }
+
+    // It is counted, after the players and before the timers.
+    action count(self) -> State {
+        require self.begun;
+        Self {
+            ..self,
+            tick: self.tick + 1,
+            begun: false,
             busy: true,
             told: None,
             #new: {},
@@ -203,6 +221,7 @@ impl State {
             any clock in CLOCKS {
                 self.begin(clock)
             },
+            self.count(),
             self.go(),
         }
     }
@@ -252,7 +271,8 @@ impl State {
     // When a pulse is over, all that were due have gone off, or are forgotten. None waits for
     // another hour.
     fn none_is_late(self) -> Bool {
-        !self.busy
+        !self.begun
+        && !self.busy
         ==> (
             all t: Timer {
                 t in self.waits ==> !self.is_ripe(t)
@@ -300,7 +320,7 @@ impl State {
     }
 
     // What an effect that counts down asks for again comes in another pulse. Otherwise a pulse
-    // would never end.
+    // would never end. What a player asks for before the pulse is counted may come in it.
     fn none_goes_off_in_the_pulse_that_asked(self, next: State) -> Bool {
         all t: Timer {
             self.goes_off_in(next, t) ==> !(t in self.#new)
@@ -373,7 +393,12 @@ impl State {
             t in self.waits
             ==> (t in self.by_clock || self.due[t] >= self.tick)
             && (t in self.#new ==> !self.is_ripe(t))
+            && (!self.busy && !(t in self.by_clock) ==> self.due[t] > self.tick)
         }
+    }
+
+    fn a_pulse_is_counted_before_it_is_busy(self) -> Bool {
+        !(self.begun && self.busy)
     }
 }
 
@@ -443,6 +468,7 @@ model rust_for_ever {
         State::no_two_have_the_same_number,
         State::what_waits_has_not_gone_off,
         State::what_waits_is_ahead,
+        State::a_pulse_is_counted_before_it_is_busy,
         State::none_is_late,
     ];
     assumptions = [an_hour_has_pulses];
@@ -472,6 +498,7 @@ model rust_goes_on {
     properties = [State::each_goes_off];
     fairness = [
         weakly_fair(fn(s: State) { s.begin(END) }),
+        weakly_fair(fn(s: State) { s.count() }),
         weakly_fair(fn(s: State) { s.go() }),
     ];
 }
@@ -548,6 +575,7 @@ model limit_the_clock_stands {
     const CLOCKS = {0};
     fairness = [
         weakly_fair(fn(s: State) { s.begin(0) }),
+        weakly_fair(fn(s: State) { s.count() }),
         weakly_fair(fn(s: State) { s.go() }),
     ];
     expect = property(State::each_goes_off);
@@ -555,6 +583,9 @@ model limit_the_clock_stands {
 
 model limit_a_handler_does_not_return {
     ..rust_goes_on;
-    fairness = [weakly_fair(fn(s: State) { s.begin(END) })];
+    fairness = [
+        weakly_fair(fn(s: State) { s.begin(END) }),
+        weakly_fair(fn(s: State) { s.count() }),
+    ];
     expect = property(State::each_goes_off);
 }

@@ -26,6 +26,7 @@ struct Driver {
     heart: Box<dyn Heart>,
     tick: i64,
     now: i64,
+    begun: bool,
     busy: bool,
     /// How many were asked for, and for each when it is due and which one it was.
     asked: u32,
@@ -64,6 +65,7 @@ impl Driver {
             heart,
             tick: 0,
             now: 0,
+            begun: false,
             busy: false,
             asked: 0,
             due: [0; TIMERS],
@@ -119,17 +121,30 @@ impl Driver {
                 }
             }
             "begin" => {
-                if self.busy {
+                if self.begun || self.busy {
+                    return false;
+                }
+                self.now = number(0);
+                self.told = None;
+                self.begun = true;
+                let first = self.heart.beat(START + self.now);
+                assert!(matches!(&first, Some(Asked::Part(_))), "{first:?} first");
+            }
+            "count" => {
+                if !self.begun {
                     return false;
                 }
                 self.tick += 1;
-                self.now = number(0);
                 self.told = None;
+                self.begun = false;
                 self.busy = true;
-                let mut part = self.heart.beat(START + self.now);
-                while !matches!(&part, Some(Asked::Part(part)) if part.starts_with(BEFORE)) {
-                    assert!(part.is_some(), "a pulse without {BEFORE}");
-                    part = self.heart.go();
+                loop {
+                    let part = self.heart.go();
+                    match &part {
+                        Some(Asked::Part(part)) if part.starts_with(BEFORE) => break,
+                        Some(Asked::Part(_)) => {}
+                        _ => panic!("{part:?} before {BEFORE}"),
+                    }
                 }
             }
             "go" => {
@@ -157,6 +172,7 @@ impl Driver {
         json!({
             "tick": self.tick,
             "now": self.now,
+            "begun": self.begun,
             "busy": self.busy,
             "waits": names(&self.waits()),
             "by_clock": names(&self.by_clock),
