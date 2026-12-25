@@ -5,6 +5,8 @@
 //! A new spell needs no test of its own: it is in one of the families as soon as `game` does something
 //! for it. A line here is for one that needs something rare to show all that it does.
 
+use std::collections::BTreeMap;
+
 use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, UNDEAD, against_poison};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
@@ -507,7 +509,9 @@ fn cases(family: &'static Family, of: Vec<Skill>) -> impl Fn(&mut Source) -> Cas
 }
 
 /// Every spell of a family does the same on both sides, and in the end all that the family leads to
-/// has been seen, and somebody has read each text of each spell.
+/// has been seen, and somebody has read each text of each spell. What a spell does can change from one
+/// level to the next, which chance seldom meets, so the case of each in which most came about is there
+/// at every level as well.
 fn compare(name: &str) {
     let (_, family) = { FAMILIES.iter() }
         .find(|(other, _)| *other == name)
@@ -515,12 +519,15 @@ fn compare(name: &str) {
     let all: Vec<Skill> = { Skill::ALL.iter().copied() }
         .filter(|spell| family.has(*spell))
         .collect();
-    let own = { all.iter().copied() }.filter(|spell| own_family(*spell) == Some(name));
-    let texts = own.flat_map(|spell| {
+    let own: Vec<Skill> = { all.iter().copied() }
+        .filter(|spell| own_family(*spell) == Some(name))
+        .collect();
+    let texts = own.iter().copied().flat_map(|spell| {
         let texts = all_that_is_read(spell).into_iter();
         texts.map(move |text| (spell, text))
     });
     let mut server = rig();
+    let mut fullest: BTreeMap<Skill, (usize, Scene, Cast)> = BTreeMap::new();
     let compare = |seldom: &mut Seldom, (mut scene, cast, wound): Case| {
         let (mut theirs, mut said) = scene.server(&mut server, &cast);
         if let Some(wound) = wound
@@ -544,9 +551,20 @@ fn compare(name: &str) {
         seldom.notes(cast.spell, &said, came);
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
+        let before = fullest.get(&cast.spell).map_or(0, |(came, ..)| *came);
+        if own.contains(&cast.spell) && theirs.events.len() > before {
+            fullest.insert(cast.spell, (theirs.events.len(), scene, cast));
+        }
     };
     let seldom = Seldom::new(texts, family.leads_to);
     seldom.compare(name, &all, |of| cases(family, of), compare);
+    for (spell, (_, scene, mut cast)) in fullest {
+        for level in 1..=125 {
+            cast.level = level;
+            let (theirs, _) = scene.server(&mut server, &cast);
+            assert_eq!(scene.ours(&cast), theirs, "{spell:?} at level {level}");
+        }
+    }
 }
 
 /// Bolts, touches and storms.
