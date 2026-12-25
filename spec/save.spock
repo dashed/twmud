@@ -1,5 +1,9 @@
 // How one character is saved, and what survives when the server dies half way.
 //
+// Driven in neither server: each file operation is a step here, so recordings of the C++ server and of `tw`
+// are held against it: `save_trace::saves_conform_wherever_the_server_dies`. How Rust saves is in
+// spec/install.spock.
+//
 // Source: SaveChar in src/recept.c and recover_saves in runner/src/runtime.rs. Line numbers are for
 // the original source, commit 8ed2c2a, unless they name a Rust file.
 //

@@ -1,5 +1,8 @@
 // Where the browser's map says that it can walk to, and the walk.
 //
+// Driven in neither server: this is about the page in the browser, which
+// `walk::the_page_walks_as_the_spec_says` drives.
+//
 // Source: `Atlas` in runner/web/map.js and `Walker` in runner/web/walk.js.
 //
 // The player picks a room, and the map walks there by exits that it has seen. Some rooms only

@@ -11,6 +11,8 @@
 // What is not here: money, what is dropped because it is too heavy, and what a player picks up and has
 // not saved yet. How a file is replaced is in spec/install.spock.
 //
+// Not driven in Rust: letters are not ported yet, see #22.
+//
 // Writers of each field:
 //   known, gone      making and deleting a player
 //   made             a thing that is new

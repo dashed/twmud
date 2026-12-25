@@ -1,5 +1,8 @@
 // What the browser's map concludes about a death.
 //
+// Driven in neither server: this is about the page in the browser. The server's part of it is in
+// `gmcp::a_death_is_told_with_its_room`.
+//
 // Source: gmcp_died in compat/0077-gmcp-death.patch, and what runner/web/app.js does with
 // Char.Died and Room.Info.
 //

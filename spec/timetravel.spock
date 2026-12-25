@@ -1,5 +1,8 @@
 // Time travel: rewinding the live game, and undoing it, without ever mixing two moments.
 //
+// Driven in neither server: this is about `tw`, whose logs are held against it:
+// `timeline::rewinds_conform_to_the_spec`.
+//
 // Source: runner/native/timetravel.c (inside the server) and runner/src/timeline.rs (in `tw`).
 //
 // The design, in five rules:

@@ -163,7 +163,7 @@ fn drive(first: usize, seeds: usize) -> Value {
         "test",
         FILE,
         "--test",
-        "character_drive",
+        "character_cpp",
         "--json",
         "--seed-start",
         &first.to_string(),

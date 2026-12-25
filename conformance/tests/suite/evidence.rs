@@ -600,6 +600,163 @@ fn logs_of_another_commit_are_refused() {
     fs::remove_dir_all(logs).unwrap();
 }
 
+/// What a spec has in its head if it does not drive a server, and which servers those are.
+const UNDRIVEN: [(&str, &[&str]); 3] = [
+    ("\n// Not driven in C++: ", &["cpp"]),
+    ("\n// Not driven in Rust: ", &["rust"]),
+    ("\n// Driven in neither server: ", &["cpp", "rust"]),
+];
+
+/// The specs, by name, that drive only one of the two servers, or none, and do not say why; that say so
+/// for no reason, as they do drive it; or that say it without the name of what checks it instead, one of
+/// `checks`, or the number of the issue in which it is done.
+///
+/// A `test` block drives the server that its name ends with: `_cpp`, `_rust` or `_both`. One that has to
+/// fail is about the test. A spec that uses another one drives that one too.
+fn undriven(specs: &BTreeMap<String, String>, checks: &BTreeSet<String>) -> Vec<String> {
+    let blocks = |text: &str| {
+        let blocks = text.split("\ntest ").skip(1).map(|block| {
+            let (name, body) = block.split_once(" {\n").unwrap();
+            let body = &body[..body.find("\n}").unwrap()];
+            (name.to_owned(), !body.contains("expect = "))
+        });
+        blocks
+            .filter(|(_, holds)| *holds)
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()
+    };
+    let mut problems = Vec::new();
+    for (spec, text) in specs.iter().filter(|(spec, _)| spec.ends_with(".spock")) {
+        let itself = spec.trim_start_matches("spec/").trim_end_matches(".spock");
+        let with = |text: &str| {
+            let mut uses = text.lines().filter_map(|line| line.strip_prefix("use "));
+            uses.any(|used| used.split([' ', ';']).next() == Some(itself))
+        };
+        let users = specs.iter().filter(|(_, text)| with(text));
+        let tests: Vec<String> = users
+            .map(|(_, text)| text)
+            .chain([text])
+            .flat_map(|text| blocks(text))
+            .collect();
+        let drives = |server: &str| {
+            let mut ends = tests.iter().filter_map(|test| test.rsplit_once('_'));
+            ends.any(|(_, end)| end == server || end == "both")
+        };
+        let head = text.lines().take_while(|line| line.starts_with("//"));
+        let head = head.fold(String::new(), |head, line| head + "\n" + line) + "\n";
+        let mut excused = Vec::new();
+        for (start, servers) in UNDRIVEN {
+            let Some((_, why)) = head.split_once(start) else {
+                continue;
+            };
+            let why = why.split("\n//\n").next().unwrap().replace("\n//", "");
+            let named = why.split('`').skip(1).step_by(2);
+            let has_issue = why
+                .split('#')
+                .skip(1)
+                .any(|n| n.starts_with(|c: char| c.is_ascii_digit()));
+            if !has_issue
+                && !named
+                    .into_iter()
+                    .any(|name| checks.contains(name) || specs.contains_key(name))
+            {
+                problems.push(format!(
+                    "{spec}: name the check or the issue in `{}`",
+                    start.trim()
+                ));
+            }
+            excused.extend(servers);
+        }
+        for server in ["cpp", "rust"] {
+            match (drives(server), excused.contains(&server)) {
+                (true, true) => problems.push(format!("{spec}: it does drive {server}")),
+                (false, false) => problems.push(format!("{spec}: nothing drives {server}")),
+                _ => {}
+            }
+        }
+    }
+    problems
+}
+
+/// What a spec says of the game is held against both servers, so that it comes from the old one and
+/// binds the new one. Where that cannot be, the spec says why, and what is there instead.
+#[test]
+fn a_spec_drives_both_servers_or_says_why_not() {
+    let mut specs = BTreeMap::new();
+    for entry in fs::read_dir(repo().join("spec")).unwrap() {
+        let path = entry.unwrap().path();
+        if path
+            .extension()
+            .is_some_and(|e| e == "spock" || e == "slow")
+        {
+            let name = path.file_name().unwrap().to_str().unwrap();
+            specs.insert(format!("spec/{name}"), fs::read_to_string(&path).unwrap());
+        }
+    }
+    let checks: BTreeSet<String> = list()
+        .into_iter()
+        .map(|need| match &need.id.source[..] {
+            "suite" => need.id.name,
+            source => format!("{source}::{}", need.id.name),
+        })
+        .collect();
+    assert_eq!(undriven(&specs, &checks), Vec::<String>::new());
+
+    // The same check, of what it has to notice.
+    let of = |text: &str| {
+        let user = "use used as it {\n}\n\ntest used_cpp {\n    seeds = 1;\n}\n";
+        let used = "// It is used.\n\ntest used_rust {\n    seeds = 1;\n}\n";
+        let specs = [
+            ("spec/a.spock", text),
+            ("spec/used.spock", used),
+            ("spec/user.slow", user),
+        ];
+        let specs = specs.map(|(name, text)| (name.to_owned(), text.to_owned()));
+        undriven(&specs.into(), &["b::c".to_owned()].into())
+    };
+    let both = "\ntest a_cpp {\n    seeds = 1;\n}\n\ntest a_rust {\n    ..a_cpp;\n}\n";
+    let cpp = "\ntest a_cpp {\n    seeds = 1;\n}\n\ntest wrong_rust {\n    expect = diverges;\n}\n";
+    for (head, tests, problems) in [
+        ("", both, vec![]),
+        ("", "\ntest a_both {\n    seeds = 1;\n}\n", vec![]),
+        ("", cpp, vec!["nothing drives rust"]),
+        ("", "", vec!["nothing drives cpp", "nothing drives rust"]),
+        ("// Not driven in Rust: see #1.\n", cpp, vec![]),
+        ("// Not driven in Rust: that is\n// `b::c`.\n", cpp, vec![]),
+        (
+            "// Not driven in Rust: `spec/used.spock` does it.\n",
+            cpp,
+            vec![],
+        ),
+        ("// Driven in neither server: `b::c` does it.\n", "", vec![]),
+        (
+            "// Not driven in C++: see #1.\n",
+            cpp,
+            vec!["it does drive cpp", "nothing drives rust"],
+        ),
+        (
+            "// Not driven in Rust: see #1.\n",
+            both,
+            vec!["it does drive rust"],
+        ),
+        (
+            "// Not driven in Rust: later. See `b::d`.\n",
+            cpp,
+            vec!["name the check or the issue in `// Not driven in Rust:`"],
+        ),
+    ] {
+        let wanted: Vec<_> = problems
+            .iter()
+            .map(|p| format!("spec/a.spock: {p}"))
+            .collect();
+        assert_eq!(
+            of(&format!("// A spec.\n//\n{head}{tests}")),
+            wanted,
+            "{head}{tests}"
+        );
+    }
+}
+
 /// A rule that only the broken models check is a rule that nobody knows to hold. Reports of spock
 /// do not say which rules a model checked, so this reads the specs. Models named `limit_*` and
 /// `witness_*` break what the design does not promise.

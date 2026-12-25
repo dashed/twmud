@@ -1,5 +1,7 @@
 // The copies of one character: the save, the body in the world, and what each connection has read.
 //
+// Not driven in Rust: auctions are not ported yet, see #22.
+//
 // Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076, and
 // 0257. Each step says where it is in the original.
 //
@@ -821,7 +823,7 @@ model driven {
 // only when a save shows them, and two are the server's own, so `coverage` is partial. A run takes some
 // seconds, so they are few, and one that fails is not made shorter, which would start a server for each
 // try. The test program spreads them over some processes, and asks that each action was taken.
-test character_drive {
+test character_cpp {
     model = driven;
     mode = drive;
     runtime = exec;

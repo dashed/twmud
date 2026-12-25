@@ -1,5 +1,7 @@
 // `tw serve`: keeping one server alive in a runtime directory, and stopping it without losing play.
 //
+// Driven in neither server: this is about `tw`, which `supervisor::tw_serve_does_what_the_spec_says` drives.
+//
 // Source: runner/src/serve.rs and the directory lock in runner/src/runtime.rs, as they were on
 // 2026-12-22. Steps marked "limit" belong to the memory limit.
 // Server facts are from the original C++ source, commit 8ed2c2a.

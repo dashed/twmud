@@ -1,5 +1,7 @@
 // Who has left the game, and when their memory is given back.
 //
+// Not driven in Rust: nothing there points to who has left, only handles do: `spec/handles.spock`.
+//
 // Source: extract_char and extract_obj, which take a character or an item out of the game, and
 // has_left and free_the_gone in src/handler.c of the C++ server with patch 0144. What a program
 // says or does can make anybody leave, and so can a blow, and the code that brought it about still

@@ -7,6 +7,9 @@
 // it may be missing, and a name may be again what it was at any moment since the last fsync(2) of
 // its folder.
 //
+// Driven in neither server: each file operation is a step here, so recordings of both are held against it,
+// as in `install::server::the_server_saves_by_the_same_steps`.
+//
 // Source: `rules::install`, with the files in machine/src/install.rs, and in C++ `install_save` in
 // src/recept.c, with the patches in compat/. Both keep both promises, by the same steps. But the C++
 // server does not flush the saves of experience, and those keep only the first promise. Each file

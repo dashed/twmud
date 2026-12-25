@@ -1,5 +1,7 @@
 // Who comes into a zone that was cleared, and when everything is back there.
 //
+// Not driven in C++: nobody can come in between there, and `spec/zones_driven.slow` drives the rest.
+//
 // Source: `World::enter` in game/src/world/live/places.rs, asleep.rs beside it, and `Zones` in
 // game/src/zones.rs; char_to_room in db.relate.c, swap_zone and reset_zone in db.world.c, of the
 // patched source. The test at the end drives the Rust ones through these steps.

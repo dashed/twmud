@@ -2,6 +2,9 @@
 // the server finds in it, no more and no less, and they have read all that the pulse gave them
 // before they do anything else. Only then are two runs with the same input the same.
 //
+// Driven in neither server: this is about `compare`, which runs them. What it records is held against it:
+// `compare::the_lockstep_is_the_one_in_the_model`.
+//
 // Source, as of 2026-12-23: conformance/src/lockstep.rs (Held::pulse, Connection::hear),
 // conformance/interpose/lockstep.c (stop, take_connection, wait_for, my_select), and game_loop in
 // the server's main.c: one look at all connections, at most one new one accepted in a pulse

@@ -1,5 +1,8 @@
 // Which command a word selects, for any table of commands and any words.
 //
+// Driven in neither server: `commands::every_word_selects_what_it_does_in_the_server` asks both for
+// every word.
+//
 // Source: insert_command and find_command in src/parse.c of the original source, commit 8ed2c2a;
 // `Command::find` in game/src/commands/table.rs in Rust. The game's own table is in
 // conformance/inventory.tsv, and conformance/tests/suite/commands.rs asks both sides for every word

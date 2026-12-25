@@ -149,6 +149,22 @@ everystate conform -trace RUN.jsonl -config Recording.cfg Group.tla   # in spec/
 A login recording calls its connections `you` and `other`, and its characters `ann` and `bob`.
 In one of a midnight, the step of the date is the only one that may be missing: nobody sees it.
 
+## Each spec drives both servers
+
+A spec says how the old game works, and binds the new one. So its `test` blocks drive the C++ server
+(`NAME_cpp`), whose source it was written from, and the one in Rust (`NAME_rust`): if either does
+something else, a test fails. Where that cannot be, the spec says why in its head, in one of these ways,
+with the name of what checks it instead, or the issue that brings the other half:
+
+```
+// Not driven in C++: ...
+// Not driven in Rust: ...
+// Driven in neither server: ...
+```
+
+`evidence::a_spec_drives_both_servers_or_says_why_not` in `conformance/` refuses a spec that does neither,
+and such a line once it is no longer true.
+
 ## Drive the real `tw` from the model
 
 `supervisor.spock` has two `test` blocks for `spock test`, which picks each step and compares what

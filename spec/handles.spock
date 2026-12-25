@@ -1,5 +1,7 @@
 // The handles by which the game holds rooms, characters and items, while these come and go.
 //
+// Not driven in C++: that server has pointers, and `spec/gone.spock` is about those.
+//
 // Source: `Handles` in rules/src/handles.rs, which has a type for each kind of thing in `Arena` and
 // `Id` in game/src/world/live/arena.rs. A timer, a follower, a fight or a program keeps the handle of
 // a character or an item, and asks for it later. By then that may be gone, and something else may have
@@ -236,7 +238,7 @@ model any_numbers {
 // things in all, and answers with what the arena then has. Every third step or so is one that the
 // arena must refuse.
 
-test arena {
+test arena_rust {
     model = five_numbers;
     mode = drive;
     runtime = exec;
@@ -249,7 +251,7 @@ test arena {
 
 // Whoever takes what came last for what was meant.
 test arena_without_numbers {
-    ..arena;
+    ..arena_rust;
     args = ["--the-newest"];
     expect = diverges;
 }

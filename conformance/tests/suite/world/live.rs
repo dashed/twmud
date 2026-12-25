@@ -516,7 +516,7 @@ fn the_arena_does_what_the_spec_says() {
     let results = spock_test("spec/handles.spock", |spock| {
         spock.args(["--entry-bin", driver]);
     });
-    let expected = [("arena", "ok"), ("arena_without_numbers", "diverges")];
+    let expected = [("arena_rust", "ok"), ("arena_without_numbers", "diverges")];
     assert_eq!(
         results,
         expected.map(|(name, result)| (name.into(), result.into()))
