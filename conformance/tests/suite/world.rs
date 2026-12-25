@@ -31,6 +31,8 @@ mod history;
 pub(crate) mod live;
 mod small;
 
+const SHOPS: &str = "tinyworld.shp";
+
 /// The driver with the objects of this server.
 fn driver(build: Build) -> &'static Path {
     static DRIVERS: Mutex<BTreeMap<Build, &'static Path>> = Mutex::new(BTreeMap::new());
@@ -1023,6 +1025,26 @@ fn same_world(lib: &Lib) -> String {
     assert_same(&cpp, &world::describe(&definitions, &[1]));
     delete(dir);
     cpp
+}
+
+/// What a keeper says is a format for `sprintf` in the C++ server. A file where one of them asks for
+/// something that nobody gives it is refused here, and the error names its line.
+#[test]
+fn a_keeper_says_only_what_they_know() {
+    /// The messages of the first shop are in this line and the six behind it.
+    const FIRST: usize = 14;
+    let shops = fs::read(repo().join("lib").join(SHOPS)).unwrap();
+    for line in FIRST..FIRST + 7 {
+        let mut lib = live::lib();
+        let mut lines: Vec<_> = shops.split(|byte| *byte == b'\n').collect();
+        assert!(lines[line - 1].starts_with(b"%s "), "{line}");
+        lines[line - 1] = b"%s has %s~";
+        lib.0.retain(|(name, _)| name != SHOPS);
+        lib.0.push((SHOPS.to_owned(), lines.join(&b'\n')));
+        let error = template::load(&files(&lib)).expect_err("two names");
+        assert_eq!(error.problem, Problem::NoSuchPlace, "{error}");
+        assert_eq!((&error.place.file[..], error.place.line), (SHOPS, line));
+    }
 }
 
 /// The file and the line of an error are there, and a file that is not there is named.

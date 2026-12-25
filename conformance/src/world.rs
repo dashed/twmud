@@ -560,13 +560,17 @@ fn describe_shop(lines: &mut Lines, shop: &Shop, world: &Definitions) {
         lines.put("type", kind.number());
     }
     let messages = &shop.messages;
-    lines.text("no_such_item1", &messages.shop_has_no_such_item);
-    lines.text("no_such_item2", &messages.player_has_no_such_item);
-    lines.text("do_not_buy", &messages.does_not_buy_this);
-    lines.text("missing_cash1", &messages.shop_has_no_money);
-    lines.text("missing_cash2", &messages.player_has_no_money);
-    lines.text("message_buy", &messages.sold_to_player);
-    lines.text("message_sell", &messages.bought_from_player);
+    for (what, message) in [
+        ("no_such_item1", &messages.shop_has_no_such_item),
+        ("no_such_item2", &messages.player_has_no_such_item),
+        ("do_not_buy", &messages.does_not_buy_this),
+        ("missing_cash1", &messages.shop_has_no_money),
+        ("missing_cash2", &messages.player_has_no_money),
+        ("message_buy", &messages.sold_to_player),
+        ("message_sell", &messages.bought_from_player),
+    ] {
+        lines.text(what, &message.written().into());
+    }
     lines.put("temper1", shop.about_poverty);
     lines.put("temper2", shop.about_attack);
     let keeper = world.keeper(shop);

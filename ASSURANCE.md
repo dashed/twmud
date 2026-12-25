@@ -374,7 +374,9 @@ player who goes on changing, and may promise this and no more:
   Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
   is read sign by sign to its end and not past it.
   The texts with codes that come from files, for socials and fights, are `WithCodes`, which only the
-  readers of these files make.
+  readers of these files make. What a keeper says to a customer is a format in the file of shops:
+  here a `Message`, which has a place for the name and one for the price and no other, or the file is
+  refused with its line.
 - **Missing:** the commands that tell what somebody typed. Of those with text only the socials are in
   Rust.
 - **How:** Lean: what a reader gets of any typed words is those words.

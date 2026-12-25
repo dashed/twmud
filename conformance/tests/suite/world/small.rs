@@ -314,7 +314,8 @@ fn shops(g: &mut Source, rooms: &[i64], monsters: &[i64], items: &[i64]) -> Vec<
             w.line(kind);
         }
         for _ in 0..7 {
-            let word = w.word();
+            // The server hands it to `sprintf`.
+            let word = w.word().replace('%', "%%");
             w.line(format!("%s {word}~"));
         }
         let (keeper, room) = (w.one_of(monsters), w.one_of(rooms));

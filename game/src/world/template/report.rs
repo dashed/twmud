@@ -98,6 +98,9 @@ pub enum Problem {
     OutsideOfAnyZone,
     /// The record goes on where the next one begins.
     RunsIntoTheNext,
+    /// A `%` in what a keeper says is no place for the name of the customer, or for a price behind
+    /// that where there is one.
+    NoSuchPlace,
 }
 
 impl fmt::Display for Problem {
@@ -113,6 +116,7 @@ impl fmt::Display for Problem {
             Problem::Impossible(what, number) => write!(f, "{what} cannot be {number}"),
             Problem::OutsideOfAnyZone => write!(f, "it is behind the last zone"),
             Problem::RunsIntoTheNext => write!(f, "it goes on where the next one begins"),
+            Problem::NoSuchPlace => write!(f, "a % that is no place for a name or a price"),
         }
     }
 }

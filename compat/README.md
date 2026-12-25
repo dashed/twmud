@@ -40,7 +40,7 @@ committed; with the patches applied some of them move by a few lines.
 - **The messages of the shops are formats** (`shop.c`), as `lib/tinyworld.shp`
   has them. Five of each shop are given a name for `%s`, and the two for buying
   and selling a name and an amount, for `%s` and `%d`. All shipped ones are
-  right. The port of the shops has to refuse any other.
+  right. The Rust server refuses a file with any other.
 - **Two threats that a keeper answers** (`shop_keeper`, `shop.c`): only `kil`
   and `hi`. Whoever types `kill` or `hit` in full uses another command, and
   attacks the keeper (only read, not tried). Mended, nobody could rob a shop
