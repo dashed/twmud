@@ -193,14 +193,16 @@ impl ToDelete {
 /// goes on with what they have.
 ///
 /// Their letters go before. If they stayed, the next player of this name would get them. If they cannot
-/// be deleted, the save stays as well.
+/// be deleted, the save stays as well. When something else of theirs cannot be, the save may be gone.
 pub fn delete<L: Letters>(
     world: &mut World,
     name: &FileName,
     files: &mut L,
 ) -> Result<(), L::Error> {
     mail::delete_all(world, files, name)?;
-    files.delete_save(ToDelete(name.clone()))?;
-    world.save_is_gone(name.as_str().as_bytes());
-    Ok(())
+    let deleted = files.delete_save(ToDelete(name.clone()));
+    if deleted.is_ok() || matches!(files.save_of(name), Ok(None)) {
+        world.save_is_gone(name.as_str().as_bytes());
+    }
+    deleted
 }

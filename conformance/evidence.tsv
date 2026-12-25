@@ -79,6 +79,7 @@ saves	trace	suite	install::a_save_is_whole_wherever_the_server_dies	ok	linux
 saves	trace	suite	install::a_wrong_order_is_noticed_where_it_happens	ok	linux
 saves	live	suite	install::both_servers_go_on_from_each_other	ok	linux
 saves	live	suite	install::whoever_fails_has_the_save_back	ok	linux
+saves	live	suite	install::whoever_is_deleted_counts_as_long_as_their_save_is_there	ok	linux
 saves	live	suite	install::a_flush_that_failed_is_not_trusted	ok	linux
 saves	live	suite	install::nobody_else_reads_the_first_save_of_a_character	ok	linux
 saves	live	suite	keeping::a_death_that_cannot_be_saved_doubles_nothing	ok	any

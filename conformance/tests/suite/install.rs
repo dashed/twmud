@@ -22,7 +22,7 @@ use conformance::world::files;
 use conformance::{fileops, repo, scratch};
 use ephyra::Source;
 use game::player::NotInstalled;
-use game::player::away::{InFile, Saves, ToDelete};
+use game::player::away::{self, InFile, Saves, ToDelete};
 use game::save::{FileName, Why};
 use game::world::number::ItemNumber;
 use game::world::{live, template};
@@ -857,4 +857,40 @@ fn whoever_fails_has_the_save_back() {
         assert_eq!(done.unwrap_err().why, Why::Name, "{name:?}");
         assert_eq!(paper.asked, []);
     }
+}
+
+/// What a save that was cut short has left goes first, so that no start makes a save of it again. Whatever cannot
+/// be deleted, the world counts what is in the save as long as that is there.
+#[test]
+fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
+    let lib = scratch("deleted");
+    let folders =
+        ["players.d", "gods.d", "eqlist.d", "mail"].map(|folder| lib.join(folder).join("p"));
+    for folder in &folders {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let place = Place::of_player(&lib, NAME);
+    let disk = ::server::files::Files::of(&lib);
+    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let mut world = live::World::new(loaded.definitions);
+    let mut save = plain_character(NAME);
+    save.objects = vec![item(1, -1)];
+    let kind = ItemNumber(item(1, -1).vnum.into());
+    let name = FileName::of(NAME.as_bytes()).unwrap();
+    let [_, gods, lists, _] = folders.map(|folder| folder.join(NAME));
+    for (in_the_way, stays) in [(&place.new, true), (&gods, true), (&lists, false)] {
+        let save = game::save::read(&save.encode()).unwrap().exact().unwrap();
+        let installed = to_write(save).install(&mut world, &mut disk.of_players());
+        assert_eq!(installed.unwrap().of(), &name);
+        // This is no file.
+        fs::create_dir(in_the_way).unwrap();
+        assert!(away::delete(&mut world, &name, &mut disk.of_players()).is_err());
+        assert_eq!(place.name.exists(), stays, "{in_the_way:?}");
+        let counts = world.item_count(kind).unwrap().in_files;
+        assert_eq!(counts, u32::from(stays), "{in_the_way:?}");
+        fs::remove_dir(in_the_way).unwrap();
+        away::delete(&mut world, &name, &mut disk.of_players()).unwrap();
+        assert_eq!(world.item_count(kind).unwrap().in_files, 0);
+    }
+    fs::remove_dir_all(lib).unwrap();
 }

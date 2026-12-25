@@ -235,11 +235,13 @@ impl Saves for OfPlayers<'_> {
 
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
-        for folder in [PLAYERS, GODS, LISTS] {
+        // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
+        there(fs::remove_file(self.0.place(name).new))?;
+        for folder in [GODS, PLAYERS, LISTS] {
             let folder = self.0.lib.join(folder).join(name.letter());
             there(fs::remove_file(folder.join(name.as_str())))?;
         }
-        there(fs::remove_file(self.0.place(name).new)).map(drop)
+        Ok(())
     }
 }
 

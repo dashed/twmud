@@ -114,7 +114,7 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
 
 fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
     let save = game.letters().save_of(who);
-    save.is_ok_and(|save| save.is_some_and(|bytes| save::read(&bytes).is_ok()))
+    save.is_ok_and(|save| save.is_some_and(|bytes| save::is_of_a_player(&bytes)))
 }
 
 /// Why the elf does not take something.

@@ -1,6 +1,6 @@
 //! A save as it was read.
 
-use super::{Damage, Note, Save};
+use super::{Damage, Note, Save, Section};
 
 /// A save as it was read, and what of the file is not in it.
 #[derive(Debug, PartialEq)]
@@ -31,4 +31,12 @@ impl Reading {
 pub fn read(file: &[u8]) -> Result<Reading, Damage> {
     let (save, notes) = savefile::read(file)?;
     Ok(Reading { save, notes })
+}
+
+/// Whether the file says who the player is, also when nobody can read what they have: `LoadChar` for
+/// `READ_PLAYER`.
+pub fn is_of_a_player(file: &[u8]) -> bool {
+    // The part of the character is read first.
+    let is_behind = |damage: Damage| matches!(damage.at.section, Section::Items | Section::Aliases);
+    read(file).map_or_else(is_behind, |_| true)
 }

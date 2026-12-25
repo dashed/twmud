@@ -16,6 +16,8 @@ use crate::sweep::quiet_world;
 
 const SENDER: &str = "propsender";
 const FRIEND: &str = "propfriend";
+/// Nobody can read what they have.
+const DAMAGED: &str = "propdamaged";
 const PRICE: i32 = 500;
 const TUNE: &str = "The box plays a sad tune.";
 
@@ -289,7 +291,7 @@ fn cannot_be_stored(build: Build) {
 }
 
 /// For somebody who is in the game but carries too much, the item waits, and they are told. Then
-/// it is put on the floor.
+/// it is put on the floor. It waits for somebody, too, of whose save only the items are damaged.
 #[test]
 fn mail_waits_for_who_carries_too_much() {
     on_both(waits);
@@ -304,7 +306,13 @@ fn waits(build: Build) {
             ..item(32061, "boulder")
         }];
     });
+    person(&world, DAMAGED, |save| save.objects = things());
     let mut server = start(&world, build);
+    let mut save = fs::read(world.save_path(DAMAGED)).unwrap();
+    // The header says there where the items begin.
+    let items = i32::from_le_bytes(save[12..16].try_into().unwrap());
+    save.truncate(items as usize + 50);
+    fs::write(world.save_path(DAMAGED), save).unwrap();
     let mut sender = enter(&server, SENDER);
     let mut friend = enter(&server, FRIEND);
     let mut problems = Vec::new();
@@ -327,6 +335,11 @@ fn waits(build: Build) {
     let (left, _) = owns(&world, &mut friend, FRIEND);
     if left.len() != 1 || server.ended().is_some() {
         problems.push(format!("the friend has {left:?}"));
+    }
+    let post = format!("post letter {DAMAGED}");
+    let said = shown(&mut sender, &post);
+    if !said.contains("She smiles and melts into the earth.") {
+        problems.push(format!("{post}: {said}"));
     }
     problems.extend(new_reports(&world));
     drop(server);
