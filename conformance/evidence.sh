@@ -9,6 +9,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 logs=${1:-$(mktemp -d)}
 mkdir -p "$logs"
+rm -f "$logs/properties.jsonl" # each test adds to it
 echo "Logs: $logs" >&2
 
 git describe --always --dirty --abbrev=40 '--exclude=*' > "$logs/commit"

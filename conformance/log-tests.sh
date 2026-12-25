@@ -9,9 +9,14 @@
 # one that did not run. So they are kept apart. Cargo runs one program after the other, and each
 # begins with "running 3 tests", so their order says which name belongs to which. The examples in
 # documentation can begin more than once for one name: doc-tests.sh says these names itself.
+#
+# Each property with generated inputs adds a line to properties.jsonl beside LOG: how many cases ran, and what
+# came up in them (src/properties.rs).
 set -euo pipefail
 log=${1:?which log}
 shift
+PROPERTIES_LOG=$(realpath "$(dirname "$log")")/properties.jsonl
+export PROPERTIES_LOG
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use ephyra::{Config, Source};
+use ephyra::Source;
 
 use super::scene::{Hints, plain, scene};
 use super::{GUARD, ROOM, anna};
@@ -557,19 +557,18 @@ fn does_something(
     most: u64,
 ) -> bool {
     let mut has_done_something = false;
-    let inputs = |g: &mut Source| {
-        let scene = scene(g, owner, number, hints, &both().tables);
-        (g.int(0..u64::MAX), [first, &scene].concat())
+    let (first, hints) = (first.to_vec(), hints.clone());
+    let inputs = move |g: &mut Source| {
+        let scene = scene(g, owner, number, &hints, &both().tables);
+        (g.int(0..u64::MAX), [&first[..], &scene].concat())
     };
     for _ in 0..most {
-        let config = Config::default().tests(cases(2));
-        let report = ephyra::check(&config, inputs, |(seed, history)| {
+        reaches(&[], cases(2), inputs.clone(), |(seed, history)| {
             let reached = both().same_or_nothing(seed, &history);
             has_done_something |= reached.did_something();
             // Nothing is compared from there on.
             assert!(!reached.full);
         });
-        report.assert_passed();
         if has_done_something {
             break;
         }

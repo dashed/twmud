@@ -209,9 +209,11 @@ fn receive_in_parts(items: &[Item], lens: &[usize]) {
 }
 
 /// RFC 854: commands are not text, a doubled IAC is one 0xFF, and NUL is padding.
-#[ephyra::test(gen = streams(), tests = 30_000)]
-fn only_text_reaches_the_terminal(items: Vec<Item>) {
-    assert_eq!(receive([&wire(&items)[..]]).data, text(&items));
+#[test]
+fn only_text_reaches_the_terminal() {
+    reaches(&[], 30_000, streams(), |items: Vec<Item>| {
+        assert_eq!(receive([&wire(&items)[..]]).data, text(&items));
+    });
 }
 
 /// RFC 861 gives option 255 (Extended-Options-List) its own subnegotiation, so the byte
@@ -277,31 +279,45 @@ fn echo_follows_the_last_command() {
 
 /// Any bytes at all, well formed or not, are read without a panic or a stray command byte
 /// being invented: the output is never longer than the input.
-#[ephyra::test(gen = gens::vec(gens::int(0u8..=255)).len(0..=200), tests = 30_000)]
-fn arbitrary_bytes_are_safe(bytes: Vec<u8>) {
-    assert!(receive([&bytes[..]]).data.len() <= bytes.len());
+#[test]
+fn arbitrary_bytes_are_safe() {
+    reaches(
+        &[],
+        30_000,
+        gens::vec(gens::int(0u8..=255)).len(0..=200),
+        |bytes: Vec<u8>| {
+            assert!(receive([&bytes[..]]).data.len() <= bytes.len());
+        },
+    );
 }
 
 /// Typed input survives the trip: undoing CR LF and IAC doubling gives back what was typed.
-#[ephyra::test(gen = gens::vec(gens::int(0u8..=255)).len(0..=80), tests = 30_000)]
-fn typed_input_round_trips(typed: Vec<u8>) {
-    // A typed CR is sent as it is, and the server treats it as a line end like LF
-    // (ISNEWL in src/comm.c), so it is left out here.
-    let typed: Vec<u8> = typed.into_iter().filter(|&b| b != b'\r').collect();
-    let sent = encode_input(&typed);
-    let mut back = Vec::new();
-    let mut bytes = sent.iter().copied().peekable();
-    while let Some(b) = bytes.next() {
-        match b {
-            IAC => assert_eq!(bytes.next(), Some(IAC), "a lone IAC in {sent:?}"),
-            b'\r' => {
-                assert_eq!(bytes.next(), Some(b'\n'), "CR without LF in {sent:?}");
-                back.push(b'\n');
-                continue;
+#[test]
+fn typed_input_round_trips() {
+    reaches(
+        &[],
+        30_000,
+        gens::vec(gens::int(0u8..=255)).len(0..=80),
+        |typed: Vec<u8>| {
+            // A typed CR is sent as it is, and the server treats it as a line end like LF
+            // (ISNEWL in src/comm.c), so it is left out here.
+            let typed: Vec<u8> = typed.into_iter().filter(|&b| b != b'\r').collect();
+            let sent = encode_input(&typed);
+            let mut back = Vec::new();
+            let mut bytes = sent.iter().copied().peekable();
+            while let Some(b) = bytes.next() {
+                match b {
+                    IAC => assert_eq!(bytes.next(), Some(IAC), "a lone IAC in {sent:?}"),
+                    b'\r' => {
+                        assert_eq!(bytes.next(), Some(b'\n'), "CR without LF in {sent:?}");
+                        back.push(b'\n');
+                        continue;
+                    }
+                    _ => {}
+                }
+                back.push(b);
             }
-            _ => {}
-        }
-        back.push(b);
-    }
-    assert_eq!(back, typed);
+            assert_eq!(back, typed);
+        },
+    );
 }

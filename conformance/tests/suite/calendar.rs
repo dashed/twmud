@@ -762,12 +762,8 @@ fn the_time_played_is_the_same_in_rust() {
             same(-(hours * 3600 + second));
         }
     }
-    ephyra::check(
-        &ephyra::Config::default().tests(5_000),
-        gens::int(i32::MIN..=i32::MAX),
-        |seconds| same(seconds.into()),
-    )
-    .assert_passed();
+    let any = gens::int(i32::MIN..=i32::MAX);
+    reaches(&[], 5_000, any, |seconds| same(seconds.into()));
 }
 
 /// One random number, whatever is asked for.

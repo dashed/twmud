@@ -259,6 +259,7 @@ head (`evidence::a_spec_drives_both_servers_or_says_why_not`).
 | `programs` | A constant in the newer language, `#define PRICE 500`, has here the value that the server works out, for the shipped ones and for generated ones with every operator; and a value that `game::program` refuses is one of which the server complains. What is too deep inside itself for the server is said here when it is read | the server's own objects (`drive/programs.c`) |
 | `assurance` | [ASSURANCE.md](../ASSURANCE.md) claims no level that `evidence.tsv` has nothing for, and no goal is called done before it is reached. |
 | `evidence` | The program `evidence` names whatever `evidence.tsv` or `inventory.tsv` asks for and the logs do not show: a test that is gone, ignored or failed, a model that breaks another rule, a log that is malformed, breaks off or is about another commit. Each rule that a broken model of a spec breaks is one that another model of that spec keeps. The tests that need a Mac are still in the source | every line of the list, taken away or changed in turn; logs cut at every byte |
+| `chance` | How often an outcome has to come up in generated inputs is a matter of chance that fails one run in 10,000 at most, and one that never comes up is missed. A property that ran a replay, or fewer cases than it asks for, passes, and its line in the logs is refused; so is a place in the source without a line | the sum of the binomial distribution; the same property with `EPHYRA_REPLAY`, `EPHYRA_TESTS` and a budget of no time |
 | `trust` | A good report of `spock test` is refused when spock did not end as the report says or was killed, when a test, a walk or a step is missing, when it says that it did more walks than the driver was led on, when the driver ended badly, and when a planted mistake is noticed at another step or in another field than it should be | programs that stand in for spock and for a driver, each with one of these wrong |
 | `scratch` | A test that fails leaves its directory in the temporary directory to look at. The next run of the tests deletes those whose process has ended and in which nothing changed for four hours, and nothing else. | a process that has ended, this one, and other names |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
@@ -541,6 +542,13 @@ names those that nothing asks for. When you delete or rename something that is l
 comes to break another rule, change its line in the same commit: the job names it. The tests inside
 `tw` (in `runner/src/`) are not listed: they change with the code beside them. Neither are the long
 runs, which are ignored by default.
+
+**A test with generated inputs** passes with one case as with all, and a variable such as `EPHYRA_TESTS` or
+`EPHYRA_REPLAY` is enough for that. So `reaches`, which runs each such property, adds a line to
+`properties.jsonl` in the logs: its place in the source, how many cases it asks for and how many ran, the seeds,
+how often each outcome came up, the seconds, and whether it was a replay (`src/properties.rs`). The job
+Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
+too few cases.
 
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
 each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from

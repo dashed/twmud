@@ -182,10 +182,12 @@ fn generator_and_shrinker_hold() {
     .assert_passed();
 }
 
-#[ephyra::test(gen = edits(), tests = 30_000)]
-fn a_matching_patch_gives_exactly_the_new_file(edit: Edit) {
-    let old = files(&join(&edit.before()));
-    assert_eq!(apply(&edit.diff(), &old), Ok(files(&join(&edit.after()))));
+#[test]
+fn a_matching_patch_gives_exactly_the_new_file() {
+    reaches(&[], 30_000, edits(), |edit: Edit| {
+        let old = files(&join(&edit.before()));
+        assert_eq!(apply(&edit.diff(), &old), Ok(files(&join(&edit.after()))));
+    });
 }
 
 /// The same, with diffs written by git instead of by this file.
@@ -277,11 +279,15 @@ fn apply_over_an_edited_line(edit: &Edit, which: usize) {
 }
 
 /// Two files, the second of which does not match: the whole patch is refused.
-#[ephyra::test(gen = edits(), tests = 10_000)]
-fn a_patch_of_several_files_is_all_or_nothing(edit: Edit) {
-    let mut patch = edit.diff();
-    patch.extend(b"--- a/src/other.c\n+++ b/src/other.c\n@@ -1,1 +1,1 @@\n-something else\n+new\n");
-    assert!(apply(&patch, &files(&join(&edit.before()))).is_err());
+#[test]
+fn a_patch_of_several_files_is_all_or_nothing() {
+    reaches(&[], 10_000, edits(), |edit: Edit| {
+        let mut patch = edit.diff();
+        patch.extend(
+            b"--- a/src/other.c\n+++ b/src/other.c\n@@ -1,1 +1,1 @@\n-something else\n+new\n",
+        );
+        assert!(apply(&patch, &files(&join(&edit.before()))).is_err());
+    });
 }
 
 /// Damage the diff itself: some bytes, or a number in a hunk header. It must not panic, and

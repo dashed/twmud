@@ -20,24 +20,28 @@ fn generator_and_shrinker_hold() {
 }
 
 /// Both readers accept what the encoder writes, and the full decoder gets every value back.
-#[ephyra::test(gen = saves(), tests = 5_000)]
-fn generated_saves_are_exact(save: Save) {
-    let bytes = save.encode();
-    assert_eq!(tw_check(&bytes), Ok(()));
-    assert_eq!(Save::decode(&bytes).as_ref(), Ok(&save));
+#[test]
+fn generated_saves_are_exact() {
+    reaches(&[], 5_000, saves(), |save: Save| {
+        let bytes = save.encode();
+        assert_eq!(tw_check(&bytes), Ok(()));
+        assert_eq!(Save::decode(&bytes).as_ref(), Ok(&save));
+    });
 }
 
 /// A file cut short anywhere is reported: `maxx` and `krin` in the original data are such.
-#[ephyra::test(gen = cut_saves(), tests = 5_000)]
-fn every_truncation_is_reported(input: (Save, u64)) {
-    let (save, at) = input;
-    let bytes = save.encode();
-    let cut = (at % bytes.len() as u64) as usize;
-    assert!(
-        tw_check(&bytes[..cut]).is_err(),
-        "accepted when cut to {cut} of {} bytes",
-        bytes.len()
-    );
+#[test]
+fn every_truncation_is_reported() {
+    reaches(&[], 5_000, cut_saves(), |input: (Save, u64)| {
+        let (save, at) = input;
+        let bytes = save.encode();
+        let cut = (at % bytes.len() as u64) as usize;
+        assert!(
+            tw_check(&bytes[..cut]).is_err(),
+            "accepted when cut to {cut} of {} bytes",
+            bytes.len()
+        );
+    });
 }
 
 /// Cut short after its player section, a file is mended by `tw` to the same character with

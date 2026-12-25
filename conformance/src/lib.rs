@@ -34,6 +34,7 @@ pub mod players;
 pub mod position;
 pub mod program_list;
 pub mod programs;
+pub mod properties;
 pub mod pulse;
 pub mod random;
 pub mod recovery;

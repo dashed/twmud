@@ -1,5 +1,11 @@
 //! What chance alone explains of how often an outcome came up.
 
+use std::collections::BTreeSet;
+use std::fs;
+use std::process::Command;
+
+use conformance::properties::{self, Property};
+use conformance::{repo, scratch};
 use ephyra::gens;
 
 use crate::{cover, reaches};
@@ -71,4 +77,68 @@ fn an_outcome_that_never_comes_up_is_missed() {
         cover(true, "always");
         cover(number > 99, "never");
     });
+}
+
+/// What a property leaves behind when somebody wants to know: this one, with these variables.
+fn left_by(name: &str, environment: &[(&str, &str)]) -> Vec<Property> {
+    let folder = scratch("properties");
+    let log = folder.join(properties::LOG);
+    let mut test = Command::new(std::env::current_exe().unwrap());
+    test.args(["--exact", name]).env("PROPERTIES_LOG", &log);
+    let output = test.envs(environment.iter().copied()).output().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("running 1 test"), "{said}");
+    let left = properties::read(&fs::read_to_string(&log).unwrap()).unwrap();
+    fs::remove_dir_all(folder).unwrap();
+    left
+}
+
+/// Fewer cases than the source asks for, or one of another run, pass like all of them. What the property
+/// leaves says so, and that is refused; so is one that leaves nothing, or that nobody asks for.
+#[test]
+fn a_property_says_what_it_did() {
+    const NAME: &str = "chance::a_rare_outcome_is_waited_for";
+    let places = properties::places(repo(), "conformance/tests/suite").unwrap();
+    let judge = |ran: &[Property], places: &BTreeSet<String>| properties::judge(places, ran).0;
+
+    let ran = left_by(NAME, &[]);
+    let [property] = &ran[..] else {
+        panic!("not one line: {ran:?}")
+    };
+    assert_eq!((property.test.as_str(), property.asked), (NAME, 25));
+    assert!(property.ran >= 25 && !property.replay && !property.seeds.is_empty());
+    assert!(property.outcomes["rare"] >= 1 && property.took.as_nanos() > 0);
+    assert!(places.contains(&property.at), "{}", property.at);
+    let only = BTreeSet::from([property.at.clone()]);
+    assert_eq!(judge(&ran, &only), [""; 0]);
+
+    // All the others are missed, and no place is known by another name than Rust has for it.
+    let missed = judge(&ran, &places);
+    assert_eq!(missed.len(), places.len() - 1);
+    assert!(
+        missed
+            .iter()
+            .all(|problem| problem.contains("no line says"))
+    );
+    let elsewhere = BTreeSet::new();
+    assert!(judge(&ran, &elsewhere)[0].contains("the source has none there"));
+
+    let point = format!("{}:3", property.seeds[0]);
+    let again = left_by(NAME, &[("EPHYRA_REPLAY", &point)]);
+    assert!(judge(&again, &only)[0].contains("done again"), "{again:?}");
+    const MANY: &str = "telnet::arbitrary_bytes_are_safe";
+    let few = left_by(MANY, &[("EPHYRA_TESTS", "50")]);
+    let wrong = properties::judge(&BTreeSet::from([few[0].at.clone()]), &few).0;
+    let why = format!("{MANY}: 50 cases, and it asks for 30000");
+    assert!(wrong[0].ends_with(&why), "{wrong:?}");
+    let stopped = left_by(MANY, &[("EPHYRA_BUDGET_MS", "0")]);
+    assert!(stopped[0].ran < 30_000, "{stopped:?}");
+
+    for (text, why) in [
+        (property.to_string(), "breaks off"),
+        ("{\"at\": \"here\"}\n".into(), "no property"),
+        (format!("{property}\n[]\n"), "no property"),
+    ] {
+        assert!(properties::read(&text).unwrap_err().contains(why));
+    }
 }

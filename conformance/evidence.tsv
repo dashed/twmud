@@ -1625,6 +1625,7 @@ evidence	live	suite	trust::a_good_report_is_not_enough	ok	any
 evidence	live	suite	trust::a_driver_that_ends_badly_is_noticed	ok	any
 evidence	live	suite	trust::a_walk_goes_wrong_where_it_should	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
+evidence	live	suite	chance::a_property_says_what_it_did	ok	any
 evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
 evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux

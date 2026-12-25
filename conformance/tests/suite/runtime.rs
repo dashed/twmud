@@ -13,7 +13,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
-use crate::side_by_side;
+use crate::{reaches, side_by_side};
 use conformance::playable::{character, named};
 use conformance::save::Save;
 use conformance::{fileops, scratch};
@@ -229,40 +229,44 @@ fn kill_everywhere(
 const WORKERS: usize = 4;
 
 /// The first `tw serve` copies the game data. Killed anywhere, the next one completes it.
-#[ephyra::test(gen = trees(), tests = 4)]
-fn a_killed_first_copy_is_redone(tree: Tree) {
-    let source = scratch("source");
-    write(&source, &tree);
-    let whole = with_folders(wanted(&tree));
-    kill_everywhere(&source, None, "serve", |dir, n| {
-        start(&source, dir, "serve");
-        assert_eq!(read(&dir.join("lib")), whole, "after a kill at {n}");
-        assert!(!dir.join("lib.partial").exists());
+#[test]
+fn a_killed_first_copy_is_redone() {
+    reaches(&[], 4, trees(), |tree: Tree| {
+        let source = scratch("source");
+        write(&source, &tree);
+        let whole = with_folders(wanted(&tree));
+        kill_everywhere(&source, None, "serve", |dir, n| {
+            start(&source, dir, "serve");
+            assert_eq!(read(&dir.join("lib")), whole, "after a kill at {n}");
+            assert!(!dir.join("lib.partial").exists());
+        });
+        fs::remove_dir_all(source).unwrap();
     });
-    fs::remove_dir_all(source).unwrap();
 }
 
 /// `tw sandbox` replaces the copy each time. Killed anywhere, the next start ends with whole
 /// game data, whether it replaces the copy again or keeps what it finds.
-#[ephyra::test(gen = trees(), tests = 4)]
-fn a_killed_reset_never_leaves_part_of_the_data(tree: Tree) {
-    let source = scratch("source");
-    write(&source, &tree);
-    let whole = with_folders(wanted(&tree));
-    // What the last run left: a character that the source does not have.
-    let mut before = Tree::from([("tw-sandbox".to_owned(), Some(Vec::new()))]);
-    let mut played = whole.clone();
-    played.insert("players.d/n/newbie".into(), Some(b"new".to_vec()));
-    before.extend(played.iter().map(|(p, c)| (format!("lib/{p}"), c.clone())));
-    for next in ["reset", "sandbox"] {
-        kill_everywhere(&source, Some(&before), "reset", |dir, n| {
-            start(&source, dir, next);
-            let lib = read(&dir.join("lib"));
-            let kept = next == "sandbox" && lib == played;
-            assert!(lib == whole || kept, "{next} after a kill at {n}: {lib:?}");
-        });
-    }
-    fs::remove_dir_all(source).unwrap();
+#[test]
+fn a_killed_reset_never_leaves_part_of_the_data() {
+    reaches(&[], 4, trees(), |tree: Tree| {
+        let source = scratch("source");
+        write(&source, &tree);
+        let whole = with_folders(wanted(&tree));
+        // What the last run left: a character that the source does not have.
+        let mut before = Tree::from([("tw-sandbox".to_owned(), Some(Vec::new()))]);
+        let mut played = whole.clone();
+        played.insert("players.d/n/newbie".into(), Some(b"new".to_vec()));
+        before.extend(played.iter().map(|(p, c)| (format!("lib/{p}"), c.clone())));
+        for next in ["reset", "sandbox"] {
+            kill_everywhere(&source, Some(&before), "reset", |dir, n| {
+                start(&source, dir, next);
+                let lib = read(&dir.join("lib"));
+                let kept = next == "sandbox" && lib == played;
+                assert!(lib == whole || kept, "{next} after a kill at {n}: {lib:?}");
+            });
+        }
+        fs::remove_dir_all(source).unwrap();
+    });
 }
 
 /// What one of a character's files can be. All readable ones differ.

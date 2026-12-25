@@ -4,9 +4,12 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Debug;
+use std::panic::Location;
 use std::path::Path;
 use std::process::Command;
+use std::time::Instant;
 
+use conformance::properties::Property;
 use conformance::server::World;
 use conformance::{repo, spock};
 use ephyra::{Config, Gen, GenExt};
@@ -156,19 +159,23 @@ pub fn cover(condition: bool, outcome: impl Into<String>) {
 /// more: for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few
 /// may do so by chance is for [`chance::fewest`] to say. In a few hundred cases chance alone leaves
 /// out an outcome now and then, so there are as many cases again, until [`chance::ENOUGH`] have run.
+///
+/// It leaves a line that says what it did, when somebody asks for that: see [`conformance::properties`].
+#[track_caller]
 pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     outcomes: &[&str],
     cases: u64,
     inputs: G,
     mut property: impl FnMut(G::Value),
 ) {
+    let mut did = Property::new(Location::caller(), cases);
+    let began = Instant::now();
     // EPHYRA_TESTS asks for another number, and to be told how often each outcome came up.
     let asked = std::env::var("EPHYRA_TESTS").ok();
     let asked = asked.map(|n| n.parse().expect("EPHYRA_TESTS is a number"));
     let cases = asked.unwrap_or(cases);
     let inputs = inputs.boxed();
     let mut came_up = vec![0; outcomes.len()];
-    let mut all = 0;
     loop {
         let report = ephyra::check(&Config::default().tests(cases), inputs.clone(), |input| {
             OUTCOMES.take();
@@ -190,25 +197,30 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
         if asked.is_some() {
             println!("{report}");
         }
-        // EPHYRA_REPLAY repeats one case, which has one outcome.
-        if report.replay.is_some() {
-            return;
-        }
-        all += cases;
         for (times, outcome) in came_up.iter_mut().zip(outcomes) {
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
             // For who measures it, with `--nocapture`.
             eprintln!("{outcome}: {share}");
             *times += (share * cases as f64).round() as u64;
+            did.outcomes.insert((*outcome).to_owned(), *times);
         }
+        did.ran += report.tests;
+        did.seeds.push(report.seed);
+        // EPHYRA_REPLAY repeats one case, which has one outcome.
+        did.replay = report.replay.is_some();
+        did.took = began.elapsed();
         let mut each = came_up.iter().zip(outcomes);
-        let Some((times, outcome)) = each.find(|(times, _)| **times < chance::fewest(all)) else {
-            return;
-        };
-        assert!(
-            all < chance::ENOUGH,
-            "{outcome}: {times} of {all} cases\n{report}"
-        );
+        let rare = each.find(|(times, _)| **times < chance::fewest(did.ran) && !did.replay);
+        // Ephyra can be told to stop before its cases are over. Then it would do so again.
+        let is_over = did.ran >= chance::ENOUGH || report.tests < cases;
+        match rare {
+            Some(_) if !is_over => {}
+            None => return did.note(),
+            Some((times, outcome)) => {
+                did.note();
+                panic!("{outcome}: {times} of {} cases\n{report}", did.ran);
+            }
+        }
     }
 }
 

@@ -1,0 +1,7 @@
+% Only `reaches` of the suite asks Ephyra whether a property holds.
+%
+% It leaves a line of how many cases ran and what came up in them, which the job Evidence compares with what the
+% source asks for. A property that asks Ephyra itself passes with one case as with all, and nobody knows.
+asks(From, File, Line) :- ref(From, "ephyra::check", call, File, Line).
+asks(From, File, Line) :- rust:attribute(From, "ephyra::test"), defined_at(From, File, Line).
+asks(From, File, Line), !within(From, "test:suite::reaches")

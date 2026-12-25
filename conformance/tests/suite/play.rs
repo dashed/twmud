@@ -439,6 +439,7 @@ fn play_finds_no_bug() {
         let only_one = config.replay.is_some();
         let start = config.replay.map_or(0, |point| point.iteration);
         let mut iteration = start;
+        // semguard: -properties-leave-a-line -- a long run, which says itself what it did and is no evidence
         let report = check(&config, sessions(400), |session: Session| {
             let point = ReplayPoint { seed, iteration };
             iteration += 1;
@@ -476,6 +477,7 @@ fn play_finds_no_bug() {
             config.shrink.timeout_ms = Some(60_000);
             // ephyra goes on to other sessions after one that passes: those do not matter here.
             let (mut first, mut gone) = (true, false);
+            // semguard: -properties-leave-a-line -- a long run, which says itself what it did and is no evidence
             let report = check(&config, sessions(400), |session: Session| {
                 let tries = if std::mem::take(&mut first) { 3 } else { 1 };
                 let fails = !gone && (0..tries).any(|_| play(&session, false).contains_key(name));

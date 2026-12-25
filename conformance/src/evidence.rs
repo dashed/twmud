@@ -13,7 +13,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::inventory::{Row, SWEEP};
-use crate::spock;
+use crate::{properties, spock};
 
 pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
 /// The outcome of a test that passed and of a model whose rules hold.
@@ -443,7 +443,8 @@ pub fn folder(folder: &Path, commit: &str) -> Result<Ran, String> {
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
-        if name != COMMIT {
+        // What the properties say is another matter: see `properties`.
+        if name != COMMIT && name != properties::LOG {
             ran.extend(log(&name, &read(&path)?)?);
         }
     }

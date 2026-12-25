@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use conformance::evidence::{On, folder, from_inventory, judge, may_be_slow, needs, too_slow};
-use conformance::{inventory, repo};
+use conformance::{inventory, properties, repo};
 
 fn main() -> ExitCode {
     let folders: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -42,11 +42,13 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     }
     let system = On::here();
     let (mut problems, report) = judge(&needs, &ran, system);
-    println!("### Evidence for {commit} on {system}\n\n{report}");
+    let (wrong, shown) = generated(folders)?;
+    println!("### Evidence for {commit} on {system}\n\n{report}\n{shown}");
     let slow = too_slow(&may_be_slow, &ran);
-    for test in &slow {
-        println!("- **{test}**");
+    for problem in wrong.iter().chain(&slow) {
+        println!("- **{problem}**");
     }
+    problems.extend(wrong);
     problems.extend(slow);
     Ok(problems)
 }
@@ -57,6 +59,19 @@ fn list<T>(name: &str, read: impl Fn(&str) -> Result<T, String>) -> Result<T, St
     let text = std::fs::read_to_string(&path).map_err(|why| why.to_string());
     let list = text.and_then(|text| read(&text));
     list.map_err(|why| format!("{}: {why}", path.display()))
+}
+
+/// What the tests with generated inputs did, against what the source asks for.
+fn generated(folders: &[PathBuf]) -> Result<(Vec<String>, String), String> {
+    let mut ran = Vec::new();
+    let logs = folders.iter().map(|folder| folder.join(properties::LOG));
+    for log in logs.filter(|log| log.exists()) {
+        let read = std::fs::read_to_string(&log).map_err(|why| why.to_string());
+        let read = read.and_then(|text| properties::read(&text));
+        ran.extend(read.map_err(|why| format!("{}: {why}", log.display()))?);
+    }
+    let places = properties::places(repo(), "conformance/tests/suite")?;
+    Ok(properties::judge(&places, &ran))
 }
 
 /// The commit of this checkout, and `-dirty` when a file that git knows was changed since.
