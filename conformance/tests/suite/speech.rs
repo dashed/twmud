@@ -299,6 +299,41 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
     Deed::Types(who, command, argument)
 }
 
+/// What takes several things at once to come about: a monster watches and is told to stop, somebody
+/// speaks to a player who is away, or Ann writes on paper.
+fn something_seldom(g: &mut Source, people: &mut [Character]) -> Vec<Deed> {
+    let is_shape = people.get(RAT).is_some_and(|rat| rat.shape_of.is_some());
+    let meet = |people: &mut [Character], who: usize| {
+        for one in [0, who] {
+            people[one].room = Some(0);
+            people[one].position = STANDING;
+            people[one].affected = 0;
+        }
+    };
+    match g.int(0..=19) {
+        0 | 1 if people.len() > RAT && !is_shape => {
+            meet(people, RAT);
+            let how = *g.pick(&["", "off", "OFF"]);
+            let guard = |how: &str| Deed::Types(RAT, "guard", how.to_owned());
+            vec![guard("on"), guard(how)]
+        }
+        2 => {
+            // Ben may be a rat now.
+            let by = if is_shape { RAT } else { 1 };
+            meet(people, by);
+            people[0].flags |= PLR_AFK;
+            let command = *g.pick(&["whisper", "ask"]);
+            let words = format!("ann {}", g.pick(&WORDS));
+            vec![Deed::Types(by, command, words)]
+        }
+        3 => {
+            meet(people, 1);
+            vec![Deed::Types(0, "write", "on paper with pen".to_owned())]
+        }
+        _ => Vec::new(),
+    }
+}
+
 const OUTCOMES: [&str; 31] = [
     "somebody says something",
     "somebody whispers",
@@ -352,13 +387,14 @@ fn types(who: usize, command: &str, argument: &str) -> Say {
 fn everybody_hears_the_same_as_in_the_server() {
     let mut server = Server::new(program());
     let scenes = |g: &mut Source| {
-        let scene = some_scene(g);
+        let mut scene = some_scene(g);
+        let first = something_seldom(g, &mut scene.land.characters);
         let tired: Vec<_> = (0..scene.land.characters.len())
             .map(|_| if g.bool_with(0.3) { g.int(80..=100) } else { 0 })
             .collect();
         let steps = 0..g.int(1..=12);
         let deeds = steps.map(|_| some_deed(g, &scene.land.characters));
-        let deeds: Vec<_> = deeds.collect();
+        let deeds: Vec<_> = first.into_iter().chain(deeds).collect();
         (scene, tired, deeds)
     };
     reaches(&OUTCOMES, 1500, scenes, |(scene, tired, deeds)| {

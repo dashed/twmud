@@ -568,7 +568,8 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
     walker.moves = 1000;
     let kind = *g.pick(&[
         0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10,
-        11, 11, 11, 12, 13, 13, 13, 14, 14, 14, 14, 15, 16, 17, 18, 18, 18,
+        11, 11, 11, 12, 13, 13, 13, 14, 14, 14, 14, 14, 14, 14, 14, 14, 15, 16, 17, 17, 18, 18, 18,
+        19, 19,
     ]);
     let mounted = kind <= 3 && land.characters.len() > 1 && g.bool_with(0.8);
     if mounted {
@@ -680,7 +681,10 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
         14 => {
             walker.webbed = true;
             walker.fate.saves = g.bool_with(0.3);
-            match g.int(0..=3) {
+            walker.position = Position::Standing as i64;
+            // Who rides somebody is asked in their place.
+            land.mount.retain(|(_, mount)| *mount != who);
+            match *g.weighted(&[(2, 0), (2, 1), (1, 2), (4, 3)]) {
                 0 => god(walker),
                 1 => {
                     walker.body = 0;
@@ -689,7 +693,8 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
                         (master.body, master.trust) = (0, 0);
                     }
                 }
-                _ => {}
+                2 => (walker.body, walker.trust) = (0, 0),
+                _ => walker.body = ACT_ISNPC,
             }
         }
         15 => charm(land, who),
@@ -717,6 +722,11 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
             }
             land.rooms[to].zone = 1;
             land.swept = vec![1];
+        }
+        // Two fight them, or more.
+        19 => {
+            land.mount.retain(|(_, mount)| *mount != who);
+            walker.attackers = g.int(2..=3);
         }
         // A herd follows, and some of them hide, or have another name than their kind.
         _ => {

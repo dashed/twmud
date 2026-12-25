@@ -92,6 +92,15 @@ fn some_character(g: &mut Source, n: usize) -> Character {
     }
 }
 
+/// Whoever has this on seems to be of the guild.
+fn of_a_guild() -> Thing {
+    Thing {
+        place: Place::Worn(0, NECK),
+        effects: vec![(APPLY_GUILD, GUILD.into())],
+        ..Thing::default()
+    }
+}
+
 fn some_scene(g: &mut Source) -> Scene {
     let mut characters: Vec<_> = (0..PEOPLE.len()).map(|n| some_character(g, n)).collect();
     // Ben or the god has taken the shape of a rat.
@@ -124,11 +133,7 @@ fn some_scene(g: &mut Source) -> Scene {
         });
     }
     if g.bool_with(0.3) {
-        items.push(Thing {
-            place: Place::Worn(0, NECK),
-            effects: vec![(APPLY_GUILD, GUILD.into())],
-            ..Thing::default()
-        });
+        items.push(of_a_guild());
     }
     Scene {
         land: Land {
@@ -240,6 +245,34 @@ fn some_deed(g: &mut Source) -> Deed {
     Deed::Types(*g.pick(&[0, 0, 1, GOD, RAT, RAT]), command, argument)
 }
 
+/// What takes several things at once to come about, and what Ann does for it: she is made to go on at the
+/// board in the other room, or reads one that is for a guild of which she only seems to be.
+fn something_seldom(g: &mut Source, scene: &mut Scene) -> Vec<Deed> {
+    let items = &mut scene.land.items;
+    let boards = items.iter().filter(|item| item.board.is_some()).count();
+    let ann = &mut scene.land.characters[0];
+    match g.int(0..=17) {
+        0 | 1 if boards == 2 => {
+            ann.room = Some(0);
+            for (room, board) in items[..2].iter_mut().enumerate() {
+                board.place = Place::Room(room);
+                board.values = [0; 4];
+            }
+            let begins = Deed::Types(0, WRITE, b" hello".to_vec());
+            vec![begins, Deed::WritesIn(1)]
+        }
+        2 => {
+            (ann.room, ann.seems_of_guild) = (Some(0), 0);
+            items.truncate(1);
+            items[0].place = Place::Room(0);
+            items[0].values = [0, 0, 0, GUILD];
+            items.push(of_a_guild());
+            vec![Deed::Types(0, LOOK, b" board".to_vec())]
+        }
+        _ => Vec::new(),
+    }
+}
+
 const OUTCOMES: [&str; 22] = [
     "a list",
     "a message is read",
@@ -337,9 +370,11 @@ fn set_disk(folder: &Path, is_full: bool) {
 fn everybody_reads_the_same_of_a_board() {
     let mut server = Server::new(program());
     let scenes = |g: &mut Source| {
-        let scene = some_scene(g);
+        let mut scene = some_scene(g);
         let files = KINDS.map(|kind| (kind, some_file(g)));
-        let deeds: Vec<_> = (0..g.int(4..=16)).map(|_| some_deed(g)).collect();
+        let first = something_seldom(g, &mut scene);
+        let deeds = (0..g.int(4..=16)).map(|_| some_deed(g));
+        let deeds: Vec<_> = first.into_iter().chain(deeds).collect();
         (scene, files, deeds)
     };
     reaches(&OUTCOMES, 1500, scenes, |(scene, files, deeds)| {

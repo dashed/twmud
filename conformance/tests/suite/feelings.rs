@@ -282,6 +282,13 @@ fn some_story(g: &mut Source) -> Story {
     let mut connections: Vec<_> = (0..all).map(Some).collect();
     connections.retain(|_| g.bool_with(0.7));
     let mut happens = Vec::new();
+    // Somebody is hated or feared, and leaves and comes back.
+    if g.bool_with(0.08)
+        && let Some(player) = (1..all).find(|who| !characters[*who].is_monster())
+    {
+        happens.push(Happens::Feels(0, *g.pick(&Feeling::ALL), player));
+        happens.extend([Happens::Leaves(player), Happens::Returns(player)]);
+    }
     for _ in 0..g.int(1..=25) {
         let (who, whom) = (g.int(0..=all - 1), g.int(0..=all - 1));
         // Mostly the first one, so that there is more to forget.

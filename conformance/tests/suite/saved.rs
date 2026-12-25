@@ -180,8 +180,11 @@ fn a_note_says_where_the_value_is() {
         let Some(field) = picked.get((at >> 32) as usize % picked.len().max(1)) else {
             return;
         };
-        let place = field.start + (at >> 8 & 0xffff) as usize % field.len;
-        file[place] = if at % 4 == 2 { 0 } else { byte };
+        // In half of the texts it is the first byte that is 0, and then the alias is none.
+        let is_no_text = at % 8 == 1;
+        let within = if is_no_text { 0 } else { at >> 8 & 0xffff };
+        let place = field.start + within as usize % field.len;
+        file[place] = if at % 4 == 2 || is_no_text { 0 } else { byte };
         let (_, notes) = game::save::read(&file).unwrap().accept_losses();
         cover(notes.is_empty(), "not noted");
         for note in notes {

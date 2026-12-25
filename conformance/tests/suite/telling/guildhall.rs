@@ -234,6 +234,11 @@ fn some_case(g: &mut Source) -> Case {
         characters[monster].body = ACT_ISNPC;
         characters[monster].own = None;
     }
+    // Now and then the first thing is that a master would take in somebody who is too young.
+    let is_young = g.bool_with(0.06);
+    if is_young {
+        characters[3].level = 10;
+    }
     let mut roles = vec![(ANN, MASTER), (BEN, ASSISTANT)];
     if g.bool_with(0.2) {
         roles.push((4, MASTER));
@@ -271,11 +276,13 @@ fn some_case(g: &mut Source) -> Case {
             false => Step::Visits(some_visit(g, who)),
         }
     });
+    let master = if is_shape && own == ANN { SHAPE } else { ANN };
+    let first = is_young.then(|| Step::Types(master, " initiate dee".to_owned()));
     Case {
-        steps: steps.collect(),
+        steps: first.into_iter().chain(steps).collect(),
         files: some_files(g),
         roles,
-        disk_is_full: g.bool_with(0.05),
+        disk_is_full: g.bool_with(0.15),
         can_save: g.bool_with(0.9),
         scene,
     }
