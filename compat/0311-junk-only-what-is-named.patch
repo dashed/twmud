@@ -1,0 +1,62 @@
+Let mpjunk take only what it names
+
+"mpjunk key" is what a program has its monster do to be rid of a key. The two
+branches of do_mpjunk were the wrong way round, so the word for one thing went to
+the one for many: that takes all that the monster carries if the word has three
+letters, and otherwise looks for things that are named like the word from its
+fifth letter on. Then it took each thing of that name that the monster wore.
+"mpjunk all" and "mpjunk all.key" took one thing at most, which had to be
+called "all" or "key".
+
+One word means one thing now, that the monster wears or else carries. "all" is
+all that it wears and carries, and "all.key" is each key among it.
+
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -169,7 +169,7 @@
+ ACMD(do_mpjunk)
+ {
+   char argum[MAX_INPUT_LENGTH];
+-  int pos;
++  int pos, how;
+   struct obj_data *obj;
+   struct obj_data *obj_next;
+   
+@@ -184,7 +184,8 @@
+     return;
+   }
+   
+-  if (find_all_dots(argum) != FIND_INDIV) {
++  how = find_all_dots(argum);
++  if (how == FIND_INDIV) {
+     if ((obj=get_object_in_equip_vis(ch,argum,ch->equipment,&pos))!= NULL) {
+       unequip_char(ch, pos);
+       extract_obj(obj);
+@@ -193,17 +194,19 @@
+     if ((obj = get_obj_in_list_vis(ch,argum, ch->carrying)) != NULL )
+       extract_obj(obj);
+     return;
+-  } else {
++  } else {	/* "all" is what they have on and carry, "all.key" the keys among it */
++    for (pos = 0; pos < MAX_WEAR; pos++) {
++      obj = ch->equipment[pos];
++      if (obj && (how == FIND_ALL || isname(argum, ss_data(obj->name)))) {
++	unequip_char(ch, pos);
++	extract_obj(obj);
++      }
++    }
+     for (obj = ch->carrying; obj != NULL; obj = obj_next) {
+       obj_next = obj->next_content;
+-      if (argum[3] == '\0' || isname(argum+4, ss_data(obj->name))) {
++      if (how == FIND_ALL || isname(argum, ss_data(obj->name)))
+ 	extract_obj(obj);
+-      }
+     }
+-    while ((obj=get_object_in_equip_vis(ch,argum,ch->equipment,&pos)) != NULL) {
+-      unequip_char(ch, pos);
+-      extract_obj(obj);
+-    }   
+   }
+ 
+   return;
