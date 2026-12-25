@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 
-use game::calendar::UnixTime;
+use game::calendar::{EPOCH, UnixTime};
 use game::class::{Class, Levels};
 use game::effects::change::Flags;
 use game::pulse::timers::Due;
@@ -148,7 +148,7 @@ impl EmptyZones {
     pub fn new(world: &mut World) -> EmptyZones {
         let mut zones = EmptyZones {
             zones: Zones::new(world),
-            heart: Heart::start(UnixTime(1)),
+            heart: Heart::start(EPOCH),
             random: Seeded::new(0),
         };
         let going = zones.zones.start();
@@ -218,12 +218,12 @@ impl Game {
     /// After `load` in the driver.
     pub fn new(definitions: Definitions, seed: u64) -> Game {
         let world = World::new(definitions);
-        let now = UnixTime(1);
+        let now = EPOCH;
         Game {
             mistake: Mistake::None,
             zones: Zones::new(&world),
             world,
-            heart: Heart::start(now),
+            heart: Heart::start(EPOCH),
             random: Seeded::new(seed),
             now,
             players: BTreeMap::new(),
@@ -305,8 +305,9 @@ impl Game {
             Step::Zones => self.noted = self.zones(),
             Step::State => {
                 self.noted = self.state();
+                let drawn = self.random.drawn;
                 let next = self.random.number_range(0, 1023);
-                self.noted.push(format!("next {next}"));
+                self.noted.push(format!("next {next} drawn {drawn}"));
             }
         }
         std::mem::take(&mut self.noted)

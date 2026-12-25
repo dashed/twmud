@@ -46,7 +46,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L5 | L5 | done |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
-| B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 part | L5 part | L5 | 6 |
+| B4 | The date follows from the time alone, so that a restart at any pulse keeps it, as long as the server keeps its pace | `calendar` | `calendar` | L3 | L5 | L5 | done |
 | B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 part | L5 part | L5 | 6 |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
@@ -176,7 +176,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1` |
 | B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed` | `timers::Timer - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
-| B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
+| B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
 | B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said |
@@ -561,12 +561,14 @@ player who goes on changing, and may promise this and no more:
   `Telling`, or the build warns, which CI refuses.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
-  hours since the calendar began, in each year of 16 bits; and no date is before the calendar.
-  **Not so:** that a restart keeps the date. A server that starts in the last second of an hour begins the
-  next one 75 seconds later, as it reads the clock only at the start and then counts 300 pulses. So
-  in 11,100 of 22,500 cases, one for each second of the hour at the start and each pulse of it at the
-  restart, the date moves by an hour, in both servers. `spec/calendar.spock` has whole hours and cannot
-  see it.
+  hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
+  server starts, its first hour ends when the date changes. That the date is then the one that a restart
+  finds, after any number of pulses and any row of restarts, is proved of the model,
+  `spec/calendar.spock`, which drives both servers, the C++ one with its own main loop. The whole C++ server is started a second before midnight and once more a minute later.
+  Assumed: nobody sets the clock, and the server keeps its pace. One that is held up is behind by the
+  pulses that it has missed, does them without a pause, and is right again after that. A restart before
+  then skips those pulses, and so an hour for each 75 seconds or part of them. Only read: that the server
+  in Rust starts its heart and its calendar with the same second, and does each pulse when it is due.
 - **B5** Proved (Kani), for bounds whose difference fits 32 bits: whatever is drawn, `number` stays within
   them, and for each number between them there is a draw of 31 bits that gives it; and `number_range` looks
   at enough bits. **Not so:** that each number can come from `number_range`. Its generator draws 24
@@ -713,8 +715,10 @@ player who goes on changing, and may promise this and no more:
   driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
   the choice (nothing better is left in a set of up to eleven, as many as the server allows) and, for
   whatever numbers, that harm, saving throws, room, armor, dexterity and level make as much of a skill as
-  the lines of `englogic.c`, which are copied beside the proof by hand. What the levels alone make of a
-  stun has a power of e in the server, and all 511 differences are tried.
+  the lines of `englogic.c`, which are copied beside the proof by hand. Two things are not proved. What
+  the levels alone make of a stun has a power of e in the server: all 511 differences are tried. And the
+  proof assumes that nobody has more than a thousand million hit points, or lacks as many, where the sum
+  of the server goes round its end.
   Ways around it: a skill takes its own price, which no monster does here yet, and a procedure that is no
   table has to ask by itself.
 

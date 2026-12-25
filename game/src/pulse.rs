@@ -10,10 +10,14 @@
 //! 3. The world: what is due at this pulse of the hour, and the [timers](timers) in the middle of
 //!    it.
 //!
-//! There are three kinds of time here, and each has a type. A [`Tick`] is a pulse since the server
-//! started, and never comes twice. A [`PulseOfTheHour`], from 0 to 299, does: it is what the C++
+//! There are three kinds of time here, and each has a type. A [`Tick`] is a pulse of this run of the
+//! server, and never comes twice. A [`PulseOfTheHour`], from 0 to 299, does: it is what the C++
 //! server counts, and says what is due. [`UnixTime`] is the clock of the machine, which somebody
 //! can set back.
+//!
+//! A server that starts takes the date from the clock ([`Date::at`](crate::calendar::Date::at)),
+//! and begins as far in the hour as the clock is. From there on the pulses alone count, four for
+//! each second. So as long as none is late, each hour begins when a restart would find it.
 
 use std::num::NonZeroU32;
 
@@ -23,13 +27,15 @@ pub mod timers;
 
 use timers::{Due, Timer, Timers};
 
-/// A pulse, counted since the server started.
+/// A pulse, counted from the start of the hour in which the server started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(pub u64);
 
 /// How many pulses a round of a fight has: `PULSE_VIOLENCE`. What somebody does often costs them one or
 /// two.
 pub const ROUND: u32 = 12;
+
+const PULSES_IN_A_SECOND: u64 = 4;
 
 /// How many pulses an hour of the game has: 75 seconds of 4 pulses.
 pub const PULSES_IN_AN_HOUR: u16 = 300;
@@ -51,6 +57,11 @@ impl PulseOfTheHour {
 }
 
 impl Tick {
+    /// That of a server which starts at this time, before its first pulse.
+    fn at(start: UnixTime) -> Tick {
+        Tick(u64::from(start.into_the_hour()) * PULSES_IN_A_SECOND)
+    }
+
     pub fn of_the_hour(self) -> PulseOfTheHour {
         PulseOfTheHour((self.0 % u64::from(PULSES_IN_AN_HOUR)) as u16)
     }
@@ -175,6 +186,7 @@ pub struct Heart<T> {
     now: UnixTime,
     /// How many steps of this pulse are done.
     done: usize,
+    has_begun: bool,
     timers: Timers<T>,
 }
 
@@ -182,9 +194,10 @@ impl<T> Heart<T> {
     /// That of a server that starts at this time. It waits for its first pulse.
     pub fn start(now: UnixTime) -> Heart<T> {
         Heart {
-            tick: Tick(0),
+            tick: Tick::at(now),
             now,
             done: PULSE.len(),
+            has_begun: false,
             timers: Timers::new(),
         }
     }
@@ -199,6 +212,12 @@ impl<T> Heart<T> {
         assert!(self.is_over(), "a pulse begins before the last one is over");
         self.now = now;
         self.done = 0;
+        self.has_begun = true;
+    }
+
+    /// Whether the first pulse has begun. Before that the server brings what belongs into the world.
+    pub fn has_begun(&self) -> bool {
+        self.has_begun
     }
 
     /// Whether all is done in this pulse. The next one may begin.
@@ -283,6 +302,34 @@ impl<T> Heart<T> {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    use crate::calendar::{EPOCH, GameHours};
+
+    /// Of the hour in which a server starts, those pulses are over that the clock has gone since the date
+    /// changed, so the next hour begins when it changes again: at every time since the calendar began. That
+    /// a restart at any pulse then finds the date that was is proved in spec/calendar.spock.
+    fn ends_with_the_date(rule: impl Fn(UnixTime) -> Tick) {
+        let now = UnixTime(kani::any());
+        kani::assume(now >= EPOCH);
+        kani::cover!(now == EPOCH, "as an hour begins");
+        kani::cover!(now.0 == EPOCH.0 + 74, "in its last second");
+        kani::cover!(now.0 == i64::MAX, "the last time that there is");
+        let Tick(over) = rule(now);
+        assert!(over < u64::from(PULSES_IN_AN_HOUR) && over % PULSES_IN_A_SECOND == 0);
+        let since = (over / PULSES_IN_A_SECOND) as i64;
+        assert!(GameHours::between(EPOCH, now).0 * 75 + since == now.0 - EPOCH.0);
+    }
+
+    #[kani::proof]
+    fn the_first_hour_ends_with_the_date() {
+        ends_with_the_date(Tick::at);
+    }
+
+    /// The C++ server before patch 0318: a whole hour from each start.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_whole_hour_from_the_start_is_noticed() {
+        ends_with_the_date(|_| Tick(0));
+    }
 
     /// There is only one way to do this right.
     #[kani::proof]

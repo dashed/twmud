@@ -59,8 +59,8 @@ long random(void) __THROW
 time_t time(time_t *out) __THROW
 {
     if (out)
-        *out = 1750000000;
-    return 1750000000;
+        *out = 1749999990;
+    return 1749999990;
 }
 
 /* init_mm (xrand.c) starts the other generator from the clock. */

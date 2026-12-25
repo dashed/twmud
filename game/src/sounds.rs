@@ -112,17 +112,18 @@ impl Sounding {
     }
 }
 
-/// After how many pulses something new makes its first sound, if it makes one every so many. In the
-/// first pulse of an hour, which is that in which a server starts, not all begin together.
+/// After how many pulses something new makes its first sound, if it makes one every so many. As a server
+/// starts, and in the first pulse of an hour, not all begin together.
 pub(crate) fn first<T>(
     pulses: Option<i32>,
     heart: &Heart<T>,
     random: &mut impl Random,
 ) -> Option<i32> {
     let pulses = pulses?;
-    Some(match heart.tick().of_the_hour().number() {
-        0 => random.number(0, pulses),
-        _ => pulses,
+    let is_later = heart.has_begun() && heart.tick().of_the_hour().number() != 0;
+    Some(match is_later {
+        true => pulses,
+        false => random.number(0, pulses),
     })
 }
 

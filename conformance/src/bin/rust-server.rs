@@ -18,9 +18,10 @@ fn main() -> Result<(), String> {
     }
     let pace = env::var("PACE_US").ok();
     let pace = pace.map(|pace| pace.parse().expect("PACE_US is a number"));
-    let mut clock = Clock::new(pace.map_or(machine::PULSE, Duration::from_micros));
     machine::hears_signals()?;
-    let (port, now) = (Port::listen(&options)?, machine::now());
+    let port = Port::listen(&options)?;
+    let mut clock = Clock::start(pace.map_or(machine::PULSE, Duration::from_micros));
+    let now = clock.started();
     let mut server = Server::start(port, &options, now, Generators::at(now))?;
     while !machine::is_to_end() {
         server.pulse(clock.next_pulse());

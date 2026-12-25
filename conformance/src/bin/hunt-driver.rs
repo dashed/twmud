@@ -13,6 +13,7 @@ use conformance::land::{Character, Exit, Land, Room, Vitals};
 use conformance::monsters::{Happens, Ours, Server};
 use conformance::movement::flag::ACT_ISNPC;
 use conformance::telling::Scene;
+use conformance::world::NOW;
 use game::world::live::Feeling;
 use game::world::number::Direction;
 use serde_json::{Value, json};
@@ -68,7 +69,7 @@ fn land() -> Scene {
             drunk: -1,
             full: -1,
             quenched: -1,
-            birth: 1_750_000_000,
+            birth: NOW.0,
             constitution: 11,
             race: 1,
             meditation: 0,

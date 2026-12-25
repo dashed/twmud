@@ -31,6 +31,15 @@ pub struct UnixTime(pub i64);
 pub const EPOCH: UnixTime = UnixTime(650_336_715);
 
 const SECONDS_IN_AN_HOUR: u8 = 75;
+
+impl UnixTime {
+    /// How many real seconds of the game's hour are over, from 0 to 74.
+    pub fn into_the_hour(self) -> u8 {
+        let (_, left) = split(self.0.wrapping_sub(EPOCH.0), SECONDS_IN_AN_HOUR);
+        left.rem_euclid(SECONDS_IN_AN_HOUR as i8) as u8
+    }
+}
+
 const HOURS_IN_A_DAY: u8 = 24;
 const DAYS_IN_A_MONTH: u8 = 30;
 const MONTHS_IN_A_YEAR: u8 = 12;

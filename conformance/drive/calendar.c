@@ -253,16 +253,22 @@ static void print_sky(void)
     printf("\t%d %d\t", moontype, weather_info.sunlight);
 }
 
-/* The date and the sky of a server that starts now. The running one stays as it is. */
+/* The date and the sky of a server that starts now, and in which pulse of the hour it does. The running
+ * one stays as it is. */
 static void print_a_start(void)
 {
     struct time_info_data running = time_info;
     struct weather_data weather = weather_info;
+    struct timeval second = started;
     unsigned char moon = moontype;
+    int into = pulse;
 
     reset_time();
     print_date(&time_info);
     print_sky();
+    printf("%d\t", pulse);
+    started = second;
+    pulse = into;
     time_info = running;
     weather_info = weather;
     moontype = moon;

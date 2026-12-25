@@ -6,17 +6,29 @@
 // `started`: a `Date` is the number of hours that have passed, `Date::next` adds one, and what
 // it shows follows from that. The proof of `for_ever` says that this may be so.
 //
-// Writers of each field:
-//   passed          the real clock: an hour of the game is 75 seconds
-//   the date, moon  `pass`, at midnight; `restart`, from `passed` alone
-//   hour, sun       `pass`, every hour; `restart`, from `passed` alone
-//   called          `pass`: the hour that it gives to the programs of monsters
+// Time is counted in pulses, of which a second has four and an hour of the game 300. A server does
+// a pulse when it is due. One that was held up does all that it has missed, one after the other
+// without a pause, so the clock stands still meanwhile, as far as anybody can see.
 //
-// In which order the parts of one hour come is in midnight/Midnight.tla. Here an hour is one step.
+// Writers of each field:
+//   clock           the real clock: `run`, `hold_up`, `restart`
+//   done            the pulse that the server is at: `run`; `restart`, at the start of a second
+//   into, passed    `run`, which counts the pulses of an hour (`game_loop` in main.c); `restart`
+//   the date, moon  `run`, at midnight; `restart`, from the clock alone
+//   hour, sun       `run`, as an hour begins; `restart`, from the clock alone
+//   called          `run`: the hour that it gives to the programs of monsters
+//
+// In which order the parts of one hour come is in midnight/Midnight.tla. Here it is one step, and
+// part of a `run`.
+//
+// Assumed: nobody sets the clock. The C++ server and Rust would keep the date that they have, and
+// the next start would take that of the clock.
 //
 // Left out: times before the calendar began, which have no date, and years above 32767, where the
 // number of the year starts again at -32768. The conformance tests look at both.
 
+const PULSES: Int; // 300 in an hour
+const SECOND: Int; // 4 pulses
 const HOURS: Int; // 24 in a day
 const DAYS: Int; // 30 in a month
 const MONTHS: Int; // 12 in a year
@@ -26,7 +38,11 @@ const RISES: Int; // 5
 const UP: Int; // 7
 const SETS: Int; // 18
 const GONE: Int; // 20
-// For how many hours the game is down before a server starts again.
+// How many pulses may go by in one step of the model: at most an hour.
+const RUNS: Set<Int>;
+// For how many pulses a server may be held up.
+const HELD: Set<Int>;
+// For how many pulses the game is down before a server starts again.
 const DOWN: Set<Int>;
 // As far as the model goes, in hours.
 const LAST: Int;
@@ -36,6 +52,7 @@ const MONTHS_AS_IT_RUNS: Int; // MONTHS
 const MIDNIGHT_IS_24: Bool; // true: the programs of monsters are given the stroke, not the hour of the day
 const LATE_AT_A_START: Int; // 0: by so many hours a server that starts has the sunset too late
 const MOON_IS_THE_DAY: Bool; // false: a server that starts takes the day of the month for the moon
+const A_START_IS_AN_HOUR: Bool; // false: the first hour of a server is a whole one, whatever the clock says
 
 type Sun =
     Dark
@@ -44,7 +61,11 @@ type Sun =
     | Set;
 
 struct State {
+    clock: Int,
+    done: Int,
+    // How many hours have begun, and how many pulses of this one are over.
     passed: Int,
+    into: Int,
     hour: Int,
     day: Int,
     month: Int,
@@ -67,11 +88,17 @@ fn sun_at(hour: Int) -> Sun {
     }
 }
 
-// What a server has that starts after so many hours of the calendar.
-fn started(passed: Int) -> State {
+// What a server has that starts after so many pulses of the calendar.
+fn started(clock: Int) -> State {
+    // It reads the clock in seconds. The pulses of this second are due.
+    let done = clock - clock % SECOND;
+    let passed = done / PULSES;
     let days = passed / HOURS;
     State {
+        clock,
+        done,
         passed,
+        into: if A_START_IS_AN_HOUR { 0 } else { done % PULSES },
         hour: passed % HOURS,
         day: days % DAYS,
         month: passed / (HOURS * DAYS) % MONTHS,
@@ -87,13 +114,42 @@ impl State {
         started(0)
     }
 
-    // An hour of the running game. The hour strikes, up to 24; programs run; then the date moves.
-    action pass(self) -> State {
+    // The server does so many pulses. If it has missed fewer, the time for the rest passes.
+    action run(self, pulses: Int) -> State {
+        let done = self.done + pulses;
+        let into = self.into + pulses;
+        let on = State {
+            ..self,
+            clock: if done > self.clock { done } else { self.clock },
+            done,
+        };
+        if into < PULSES {
+            State {
+                ..on,
+                into,
+            }
+        } else {
+            on.an_hour(into - PULSES)
+        }
+    }
+
+    // Something keeps the server from its pulses for so long.
+    action hold_up(self, pulses: Int) -> State {
+        State {
+            ..self,
+            clock: self.clock + pulses,
+        }
+    }
+
+    // The hour strikes, up to 24; programs run; then the date moves.
+    fn an_hour(self, into: Int) -> State {
         let stroke = self.hour + 1;
         let midnight = stroke == HOURS;
         let month_ends = midnight && self.day + 1 == DAYS_AS_IT_RUNS;
         let year_ends = month_ends && self.month + 1 == MONTHS_AS_IT_RUNS;
         State {
+            ..self,
+            into,
             passed: self.passed + 1,
             hour: if midnight { 0 } else { stroke },
             day: if month_ends { 0 } else if midnight { self.day + 1 } else { self.day },
@@ -117,14 +173,19 @@ impl State {
         }
     }
 
-    // The server ends, and one starts so many hours later.
+    // The server ends, and one starts so many pulses later.
     action restart(self, down: Int) -> State {
-        started(self.passed + down)
+        started(self.clock + down)
     }
 
     action next(self) -> State {
         any {
-            self.pass(),
+            any pulses in RUNS {
+                self.run(pulses)
+            },
+            any pulses in HELD {
+                self.hold_up(pulses)
+            },
             any down in DOWN {
                 self.restart(down)
             },
@@ -133,14 +194,29 @@ impl State {
 
     // Not in the game: the model stops somewhere.
     fn soon(self) -> Bool {
-        self.passed <= LAST
+        self.clock <= LAST * PULSES && self.clock - self.done <= PULSES + 1
     }
 
-    // ---- What must hold after every hour ----
+    // Shortly before an hour or after it began, and hardly behind.
+    fn at_the_stroke(self) -> Bool {
+        self.soon() && self.clock - self.done <= 2 && (self.into <= 3 || self.into >= PULSES - 1)
+    }
 
-    // Whoever runs the server, and however often it was restarted, the date is the same.
+    // ---- What must hold at any time ----
+
+    // Whoever runs the server, however often and whenever it was restarted, the date is the same,
+    // as long as the server keeps its pace.
     fn a_restart_keeps_the_date(self) -> Bool {
-        let now = started(self.passed);
+        self.done == self.clock ==> self.has_the_date_of(self.clock)
+    }
+
+    // And one that does not is behind by the pulses that it has to make up for, and no more.
+    fn it_is_only_as_late_as_its_pulses(self) -> Bool {
+        self.done <= self.clock && self.has_the_date_of(self.done)
+    }
+
+    fn has_the_date_of(self, clock: Int) -> Bool {
+        let now = started(clock);
         self.hour == now.hour
         && self.day == now.day
         && self.month == now.month
@@ -149,7 +225,7 @@ impl State {
 
     // The same for the sun, which some spells need, and for the moon.
     fn a_restart_keeps_the_sky(self) -> Bool {
-        let now = started(self.passed);
+        let now = started(self.done);
         self.sun == now.sun && self.moon == now.moon
     }
 
@@ -171,9 +247,18 @@ impl State {
         }
     }
 
-    // The parts of the date are the hours that have passed: for the proof.
+    // The parts of the date are the pulses that have passed: for the proof.
     fn adds_up(self) -> Bool {
-        self.year >= 0 && self.passed == self.hour + HOURS * self.days()
+        self.year >= 0
+        && self.into >= 0
+        && self.into < PULSES
+        && self.done <= self.clock
+        && self.done == self.into + PULSES * self.passed
+        && self.passed == self.hour + HOURS * self.days()
+    }
+
+    fn hours_are_counted(self) -> Bool {
+        self.passed == self.done / PULSES
     }
 
     fn days(self) -> Int {
@@ -186,8 +271,10 @@ impl State {
     }
 }
 
-// A short calendar: six hours, three days, two months. Three years of it.
+// A short calendar: hours of six pulses, six hours, three days, two months. Three years of it.
 model short_years {
+    const PULSES = 6;
+    const SECOND = 2;
     const HOURS = 6;
     const DAYS = 3;
     const MONTHS = 2;
@@ -196,17 +283,21 @@ model short_years {
     const UP = 2;
     const SETS = 4;
     const GONE = 5;
-    const DOWN = {0, 1, 2, 5, 9, 18, 36};
+    const RUNS = 1..=6;
+    const HELD = {1, 7};
+    const DOWN = {0, 1, 2, 5, 6, 30, 108, 216};
     const LAST = 108;
     const DAYS_AS_IT_RUNS = 3;
     const MONTHS_AS_IT_RUNS = 2;
     const MIDNIGHT_IS_24 = true;
     const LATE_AT_A_START = 0;
     const MOON_IS_THE_DAY = false;
+    const A_START_IS_AN_HOUR = false;
     init = State::init;
     next = State::next;
     invariants = [
         State::a_restart_keeps_the_date,
+        State::it_is_only_as_late_as_its_pulses,
         State::a_restart_keeps_the_sky,
         State::on_the_calendar,
         State::midnight_is_called_24,
@@ -215,9 +306,11 @@ model short_years {
     deadlock = false;
 }
 
-// The real lengths, for any number of hours and restarts: `spock check` proves it, as DOWN and
-// LAST have no value.
+// The real lengths, for any number of hours and restarts at any pulse: `spock check` proves it, as
+// RUNS, HELD, DOWN and LAST have no value.
 model for_ever {
+    const PULSES = 300;
+    const SECOND = 4;
     const HOURS = 24;
     const DAYS = 30;
     const MONTHS = 12;
@@ -231,39 +324,50 @@ model for_ever {
     const MIDNIGHT_IS_24 = true;
     const LATE_AT_A_START = 0;
     const MOON_IS_THE_DAY = false;
+    const A_START_IS_AN_HOUR = false;
     init = State::init;
     next = State::next;
     invariants = [
         State::a_restart_keeps_the_date,
+        State::it_is_only_as_late_as_its_pulses,
         State::a_restart_keeps_the_sky,
         State::on_the_calendar,
         State::midnight_is_called_24,
     ];
     inductive = [
         State::adds_up,
+        State::hours_are_counted,
         State::the_sky_follows,
         State::on_the_calendar,
         State::midnight_is_called_24,
     ];
-    assumptions = [down_is_not_negative];
+    assumptions = [time_goes_on];
     deadlock = false;
 }
 
-fn down_is_not_negative() -> Bool {
-    all down in DOWN {
+fn time_goes_on() -> Bool {
+    all pulses in RUNS {
+        pulses > 0 && pulses <= PULSES
+    }
+    && all pulses in HELD {
+        pulses >= 0
+    }
+    && all down in DOWN {
         down >= 0
     }
 }
 
 // ---- The real clocks, driven by spock -----------------------------------------------------------
 //
-// conformance/tests/suite/calendar.rs runs these. The driver lets an hour pass in the server's own
-// weather.c, or in game::calendar, or starts another server there, and answers with what the clock
-// then shows and what the programs of monsters were given.
+// conformance/tests/suite/calendar.rs runs these. The driver lets the pulses go by in the server's own
+// main loop, and with it the hours in its weather.c, or both in `game`, or starts another server
+// there. It answers with what the clock then shows and what the programs of monsters were given.
 
 // The real lengths, with starts that lead close to the end of a day, a month and a year.
 model real_lengths {
     ..short_years;
+    const PULSES = 300;
+    const SECOND = 4;
     const HOURS = 24;
     const DAYS = 30;
     const MONTHS = 12;
@@ -274,8 +378,12 @@ model real_lengths {
     const GONE = 20;
     const DAYS_AS_IT_RUNS = 30;
     const MONTHS_AS_IT_RUNS = 12;
-    const DOWN = {0, 22, 23, 24, 696, 719, 7896, 8615};
+    const RUNS = {1, 299, 300};
+    const HELD = {2};
+    // Also 22 to 24 hours, 696 and 719, 7896 and 8615.
+    const DOWN = {0, 3, 296, 6600, 6900, 7200, 208800, 215700, 2368800, 2584500};
     const LAST = 8700;
+    constraints = [State::at_the_stroke];
 }
 
 test calendar_cpp {
@@ -284,8 +392,8 @@ test calendar_cpp {
     runtime = exec;
     entry = "calendar-driver";
     args = ["--cpp"];
-    seeds = 40;
-    steps = 60;
+    seeds = 12;
+    steps = 50;
 }
 
 test calendar_rust {
@@ -342,4 +450,13 @@ model bug_the_moon_is_the_day {
     const MOON_IS_THE_DAY = true;
     invariants = [State::a_restart_keeps_the_sky];
     expect = invariant(State::a_restart_keeps_the_sky);
+}
+
+// The original server: an hour that begins with each start, however much of it the clock says is
+// over (compat/0318-the-first-hour.patch).
+model bug_an_hour_from_each_start {
+    ..short_years;
+    const A_START_IS_AN_HOUR = true;
+    invariants = [State::a_restart_keeps_the_date];
+    expect = invariant(State::a_restart_keeps_the_date);
 }

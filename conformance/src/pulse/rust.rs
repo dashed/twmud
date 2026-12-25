@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use game::calendar::UnixTime;
+use game::calendar::{EPOCH, UnixTime};
 use game::client::{Client, Standing};
 use game::pulse::timers::{Due, Timer};
-use game::pulse::{Event, Heart as Real, Phase};
+use game::pulse::{Event, Heart as Real, PULSES_IN_AN_HOUR, Phase};
 
 use super::{Asked, Fired, Heart};
 
@@ -53,7 +53,7 @@ struct Player {
 impl Rust {
     pub fn new(mistake: Mistake) -> Rust {
         Rust {
-            heart: Real::start(UnixTime(0)),
+            heart: Real::start(EPOCH),
             parts: false,
             mistake,
             known: BTreeMap::new(),
@@ -188,8 +188,8 @@ impl Rust {
 impl Heart for Rust {
     fn start(&mut self, pulse: i64, unix: i64, parts: bool) {
         *self = Rust::new(self.mistake);
-        self.heart = Real::start(UnixTime(unix));
-        for _ in 0..pulse {
+        // The driver takes any pulse with any time. An hour later the clock may be set as one likes.
+        for _ in 0..i64::from(PULSES_IN_AN_HOUR) + pulse {
             self.heart.begin(UnixTime(unix));
             while self.heart.advance(|_| true).is_some() {}
         }

@@ -51,31 +51,46 @@ pub fn is_to_end() -> bool {
 
 pub struct Clock {
     pulse: Duration,
-    /// When the next pulse is to begin. Pulses that are late follow each other without a pause.
-    next: Instant,
+    started: UnixTime,
+    /// When the last pulse was to begin. Pulses that are late follow each other without a pause.
+    due: Instant,
 }
 
 impl Clock {
-    /// [`PULSE`] for players. A test can have shorter ones.
-    pub fn new(pulse: Duration) -> Clock {
+    /// The server starts, and its pulses are due from the beginning of this second on, also those that it
+    /// needs to read the world. They are [`PULSE`] long for players. A test can have shorter ones.
+    pub fn start(pulse: Duration) -> Clock {
+        let since = since_1970();
+        let late = pulse * since.subsec_millis() / PULSE.as_millis() as u32;
+        let now = Instant::now();
         Clock {
             pulse,
-            next: Instant::now(),
+            started: seconds(since),
+            due: now.checked_sub(late).unwrap_or(now),
         }
+    }
+
+    /// The second in which the server started.
+    pub fn started(&self) -> UnixTime {
+        self.started
     }
 
     /// Waits until the next pulse begins, and says when that is.
     pub fn next_pulse(&mut self) -> UnixTime {
-        self.next += self.pulse;
-        thread::sleep(self.next.saturating_duration_since(Instant::now()));
-        now()
+        self.due += self.pulse;
+        thread::sleep(self.due.saturating_duration_since(Instant::now()));
+        seconds(since_1970())
     }
 }
 
 /// What the clock of the machine shows.
-pub fn now() -> UnixTime {
+fn since_1970() -> Duration {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    UnixTime(since.map_or(0, |since| since.as_secs().cast_signed()))
+    since.unwrap_or_default()
+}
+
+fn seconds(since: Duration) -> UnixTime {
+    UnixTime(since.as_secs().cast_signed())
 }
 
 impl Host for Port {

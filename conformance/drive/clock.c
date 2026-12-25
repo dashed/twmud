@@ -16,8 +16,8 @@
 __attribute__((weak)) time_t time(time_t *out) __THROW
 {
     if (out)
-        *out = 1750000000;
-    return 1750000000;
+        *out = 1749999990;
+    return 1749999990;
 }
 
 #ifdef __GLIBC__

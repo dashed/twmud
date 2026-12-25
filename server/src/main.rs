@@ -34,9 +34,10 @@ fn main() -> ExitCode {
 
 fn run(options: &Options) -> Result<(), String> {
     machine::hears_signals()?;
-    let (port, now) = (Port::listen(options)?, machine::now());
+    let port = Port::listen(options)?;
+    let mut clock = Clock::start(machine::PULSE);
+    let now = clock.started();
     let mut server = Server::start(port, options, now, Generators::at(now))?;
-    let mut clock = Clock::new(machine::PULSE);
     while !machine::is_to_end() {
         server.pulse(clock.next_pulse());
     }

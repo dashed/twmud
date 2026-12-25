@@ -64,7 +64,8 @@
 #define __THROW
 #endif
 
-static time_t the_time = 1, next_time = 1;
+/* When an hour of the game begins, in 1990. */
+static time_t the_time = 650336715, next_time = 650336715;
 
 static void note(const char *format, ...);
 static struct char_data *noted_make_mobile(int kind, int type);
@@ -472,14 +473,17 @@ static void load(void)
 {
     boot_db();
     pulse = 0;
+    booting = 0; /* boot_db says so after the corpses, and here it ends before them */
     /* It has drawn the weather. */
     seeded(seeded_with);
 }
 
 static void start(void)
 {
+    booting = 1;
     for (int i = 0; i < firsts; i++)
         reset_zone(first[i].zone, first[i].init);
+    booting = 0;
     firsts = 0;
 }
 
@@ -644,8 +648,8 @@ static bool obey(char *request)
     else if (!strcmp(request, "state")) {
         room_iterate((room_iterate_func)print_room, 0);
         print_timers();
-        /* Nothing else shows at once that this generator was asked too often. */
-        printf("next %d\n", number_range(0, 1023));
+        /* Nothing else shows at once that a generator was asked too often. */
+        printf("next %d drawn %ld\n", number_range(0, 1023), drawn);
     }
     else return false;
     return true;

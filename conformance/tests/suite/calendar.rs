@@ -956,10 +956,12 @@ fn hours_given(answer: &Answer) -> Vec<i64> {
 /// is after every one. One that gives the programs hour 0 is noticed.
 #[test]
 fn both_clocks_follow_the_model() {
+    let pulse = driver("pulse", Build::Normal);
     let results = spock_test("spec/calendar.spock", |spock| {
         let driver = env!("CARGO_BIN_EXE_calendar-driver");
         spock.args(["--entry-bin", &format!("calendar-driver={driver}")]);
         spock.env("CALENDAR", program());
+        spock.env("PULSE", &pulse);
     });
     let results: Vec<_> = results
         .iter()

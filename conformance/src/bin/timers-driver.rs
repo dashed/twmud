@@ -16,7 +16,7 @@ use conformance::pulse::{Asked, Cpp, Heart};
 use serde_json::{Value, json};
 
 /// The time at which the clock of the model shows 0.
-const START: i64 = 1_750_000_000;
+const START: i64 = 1_749_999_990;
 const TIMERS: usize = 8;
 
 /// The part of a pulse that comes just before the timers.

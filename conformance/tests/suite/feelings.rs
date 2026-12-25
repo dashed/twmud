@@ -9,6 +9,7 @@ use conformance::land::{Character, Land, Room, Vitals};
 use conformance::monsters::{Happens, Ours, Server};
 use conformance::movement::flag::ACT_ISNPC;
 use conformance::telling::Scene;
+use conformance::world::NOW;
 use ephyra::Source;
 use game::world::flags::MonsterFlags;
 use game::world::live::Feeling::{self, Fear, Hate};
@@ -41,7 +42,7 @@ pub fn of_race(race: i16) -> Option<Vitals> {
         drunk: -1,
         full: -1,
         quenched: -1,
-        birth: 1_750_000_000,
+        birth: NOW.0,
         constitution: 11,
         race,
         meditation: 0,

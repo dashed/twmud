@@ -318,7 +318,10 @@ fn a_pulse(
         match &asked {
             Asked::Part(part) if part.starts_with("Hour") => {
                 let answer = game.hour(&[]);
-                assert_eq!(answer.state.unix, unix);
+                assert_eq!(
+                    calendar::hour_of(answer.state.unix),
+                    calendar::hour_of(unix)
+                );
                 hour = Some(answer);
             }
             Asked::Part(part) => {
@@ -352,9 +355,10 @@ fn whole_hours_from_one_seed_are_the_same_in_rust() {
         let (mut heart, mut game) = (Cpp::new(program()), calendar::Cpp::new(&calendars));
         let mut right = Rust::new(Mistake::None);
         let mut calendar = calendar::rust::Rust::new(calendar::rust::Mistake::None);
-        heart.start(0, start, true);
-        right.start(0, start, true);
-        assert_eq!(calendar.serve(start), game.serve(start));
+        let started = game.serve(start);
+        assert_eq!(calendar.serve(start), started);
+        heart.start(started.pulse_at_a_start, start, true);
+        right.start(started.pulse_at_a_start, start, true);
         for timer in 1..=3 {
             heart.queue(timer, 40);
             right.queue(timer, 40);

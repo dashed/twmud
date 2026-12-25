@@ -90,7 +90,7 @@ static size_t bytes_held(void) { return mallinfo2().uordblks; }
 int RawMove(struct char_data *ch, int dir);
 int affect_event(struct affected_type *aff, int now);
 
-enum { MOST_EVENTS = 8192, NOW = 1750000000 };
+enum { MOST_EVENTS = 8192, NOW = 1749999990 };
 
 time_t time(time_t *out) __THROW
 {

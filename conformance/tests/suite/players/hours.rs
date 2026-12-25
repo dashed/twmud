@@ -3,7 +3,7 @@
 
 use conformance::playable::character;
 use conformance::recovery::an_hour;
-use game::calendar::UnixTime;
+use game::calendar::{EPOCH, UnixTime};
 use game::decay::{self, How};
 use game::pulse::Heart;
 use game::random::{Chances, Random};
@@ -142,7 +142,7 @@ fn hours_go_on_from_save_to_save() {
     let street = street.unwrap().0;
     let room = both.world.room_mut(street).unwrap();
     (room.sector, room.flags) = (Sector::City.into(), RoomFlags::default());
-    let mut heart = Heart::start(UnixTime(0));
+    let mut heart = Heart::start(EPOCH);
     reaches(&OUTCOMES, 300, some_days, |days| {
         both.days_go_by(&days, street, &mut heart)
     });

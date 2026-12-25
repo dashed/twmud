@@ -28,8 +28,8 @@ use game::world::text::Text;
 
 use crate::shops::Goods;
 
-/// The time in tests that need one, and in `drive/world.c`.
-pub const NOW: UnixTime = UnixTime(1_750_000_000);
+/// The time in tests that need one, and in `drive/world.c`. An hour of the game begins.
+pub const NOW: UnixTime = UnixTime(1_749_999_990);
 
 /// The rooms of [`small`] that a test uses have the numbers from here on.
 pub(crate) const FIRST_ROOM: usize = 3001;

@@ -1,7 +1,7 @@
 //! The Rust server through the steps of `spec/waking.spock`: a zone that sleeps, and three who want to
 //! go there. What a step does there is done here by `game`, and how things are is read from its world.
 
-use game::calendar::UnixTime;
+use game::calendar::EPOCH;
 use game::pulse::Heart;
 use game::world::live::{CannotEnter, CharacterId, RoomId, Things, Timer, World};
 use game::world::number::{RoomNumber, ZoneNumber};
@@ -59,7 +59,7 @@ impl Waking {
             let _ = world.enter(who, outside).unwrap();
         }
         let mut zones = Zones::new(&world);
-        let heart = Heart::start(UnixTime(1));
+        let heart = Heart::start(EPOCH);
         let mut random = Seeded::new(1);
         let start = zones.start();
         while let Some(event) = zones.advance(&start, &mut world, &heart, &mut random) {

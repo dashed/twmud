@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
+use conformance::calendar::EPOCH;
 use conformance::drive::Program;
 use conformance::waking::Waking;
 use conformance::world::Seeded;
@@ -236,7 +237,7 @@ fn every_shipped_zone_comes_back() {
 
     // Whole hours, in which all that makes a sound has its turns, too.
     for hour in 0..12 {
-        both.does(Step::Time(1 + hour * 75));
+        both.does(Step::Time(EPOCH + hour * 75));
         for who in 0..4 {
             let room = open[chance.number(0, open.len() as i32 - 1) as usize];
             let god = who == 0;
@@ -465,7 +466,7 @@ fn steps(g: &mut Source, zones: usize) -> Vec<Step> {
             0 => Step::Reset(zone),
             2..6 => Step::Beat(*g.pick(&[1, 15, 299, 300, 900, 900])),
             6 => Step::Fire(zone),
-            7 => Step::Time(g.int(0..100_000)),
+            7 => Step::Time(EPOCH + g.int(0..100_000)),
             8..11 => Step::Player {
                 who,
                 room: place,

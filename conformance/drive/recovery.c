@@ -93,7 +93,7 @@ static struct obj_data *noted_die(struct char_data *ch)
 #include "weather.c"
 #undef die
 
-enum { HERE = 1800, NOW = 1750000000 };
+enum { HERE = 1800, NOW = 1749999990 };
 
 /* ---- What the server asks the C library ---- */
 

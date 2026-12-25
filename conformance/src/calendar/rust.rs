@@ -4,6 +4,7 @@
 use game::calendar::hour::{Calendar, Event, Pirates};
 use game::calendar::weather::Sky;
 use game::calendar::{Shown, Sunlight, UnixTime};
+use game::pulse::Heart;
 use game::random::Random;
 use game::random::generators::Generators;
 use game::telling::{Audience, Line};
@@ -186,11 +187,13 @@ impl Rust {
         // A server that starts now has the calendar of this one, but for the weather.
         let mut chance = World::default();
         let started = Calendar::start(UnixTime(unix), &mut chance).expect("a time after the first");
+        let heart = Heart::<()>::start(UnixTime(unix));
         State {
             unix,
             date: when(calendar.shows()),
             sky: sky(calendar.shows()),
             at_a_start: (when(started.shows()), sky(started.shows())),
+            pulse_at_a_start: heart.tick().of_the_hour().number().into(),
             weather: [
                 calendar.weather.pressure().into(),
                 calendar.weather.change().into(),

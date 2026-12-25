@@ -50,6 +50,8 @@ pub struct State {
     pub sky: [i64; 2],
     /// Both as a server has them that starts now.
     pub at_a_start: (When, [i64; 2]),
+    /// How many pulses of its first hour are over then.
+    pub pulse_at_a_start: i64,
     /// Pressure, change and sky.
     pub weather: [i64; 3],
     /// The disaster ordered, how many there were, the pirates ordered, whether they are here, and
@@ -156,6 +158,7 @@ impl Cpp {
             sky,
             date_at_a_start,
             sky_at_a_start,
+            pulse_at_a_start,
             weather,
             town,
             casino,
@@ -173,6 +176,7 @@ impl Cpp {
             date: numbers(date),
             sky: numbers(sky),
             at_a_start: (numbers(date_at_a_start), numbers(sky_at_a_start)),
+            pulse_at_a_start: numbers::<1>(pulse_at_a_start)[0],
             weather: numbers(weather),
             town: numbers(town),
             casino: numbers::<1>(casino)[0],
