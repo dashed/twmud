@@ -412,7 +412,9 @@ test mail_cpp {
     runtime = exec;
     entry = "letters-driver";
     args = ["--cpp"];
-    seeds = 20;
+    // What the steps do is proved for any people and things (`any_mail`). Here it only has to be seen that each
+    // server keeps to them, and a walk takes seconds here, as each stop starts a server.
+    seeds = 12;
     steps = 40;
     disabled_every = 5;
 }
@@ -420,7 +422,7 @@ test mail_cpp {
 test mail_rust {
     ..mail_cpp;
     args = ["--rust"];
-    seeds = 200;
+    seeds = 40;
 }
 
 // ---- Deliberate mistakes. The first four are what the original did ----

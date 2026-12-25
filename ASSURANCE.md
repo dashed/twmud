@@ -752,7 +752,7 @@ player who goes on changing, and may promise this and no more:
   [compat/README.md](compat/README.md).
   In Rust the order is no choice: `World::give` makes a `Given`, and all that can be done with that is
   `save_both`; letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
-  receiver's save, and which goes with a deleted player. The same model drives it, on 200 walks, and
+  receiver's save, and which goes with a deleted player. The same model drives it, on 40 walks, and
   generated commands give the same texts, files, saves and coins as `mail.c`. Ways around it:
   `World::put` moves a thing between two players without a `Given`, and a `Given` can be dropped, with a
   warning of the compiler.

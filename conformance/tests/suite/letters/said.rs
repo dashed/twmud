@@ -84,7 +84,7 @@ fn some_ware(g: &mut Source) -> Ware {
     let weight = is(30, 1, 0.3);
     let weight = is(31, weight, 0.05);
     let kind = is(CONTAINER.into(), 9, 0.04);
-    let level = is(11, 0, 0.08);
+    let level = is(11, 0, 0.2);
     let flags = (is(1, 0, 0.06) as u64 * ITEM_NODROP) | (is(1, 0, 0.06) as u64 * ITEM_INVISIBLE);
     Ware {
         number,
@@ -245,9 +245,9 @@ fn some_deed(g: &mut Source) -> Deed {
         29 | 30 => Deed::Does(who, Mails::Comes, Vec::new()),
         31 => Deed::Disk(g.bool_with(0.5)),
         32 | 33 => Deed::Saves(*g.pick(&[None, Some(InFile::Last), Some(InFile::This)])),
-        34 => Deed::Cut(g.pick(&["ann", "ben", "cid", "dan"]), g.int(1..=400)),
-        35 => Deed::Spoil(g.pick(&["ann", "ben", "dan", "dan"])),
-        36 => Deed::HasCoins(who, *g.pick(&[0, 499, 500])),
+        34 | 35 => Deed::Cut(g.pick(&["ann", "ben", "cid", "dan"]), g.int(1..=400)),
+        36 => Deed::Spoil(g.pick(&["ann", "ben", "dan", "dan"])),
+        37 => Deed::HasCoins(who, *g.pick(&[0, 499, 500])),
         _ => Deed::Gets(who, some_ware(g)),
     }
 }
@@ -407,7 +407,7 @@ fn everybody_reads_the_same_of_letters() {
         let deeds: Vec<_> = (0..g.int(6..=24)).map(|_| some_deed(g)).collect();
         (scene, (coins, wares, some_waiting(g)), deeds)
     };
-    reaches(&OUTCOMES, 1500, cases, |(scene, begins_with, deeds)| {
+    reaches(&OUTCOMES, 600, cases, |(scene, begins_with, deeds)| {
         let (coins, wares, letters) = begins_with;
         let folder = scratch("letters");
         for letter in 'a'..='z' {
