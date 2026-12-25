@@ -409,7 +409,7 @@ impl Logins {
         let save = reading.exact().expect("nothing to mend");
         let theirs = arrival(NAME.as_bytes());
         let entered = player::enter(&mut self.ours.world, theirs, save, &mut Lowest);
-        self.ours.came = Some(entered.expect("their own save"));
+        self.ours.came = Some(entered);
         self.looks()
     }
 

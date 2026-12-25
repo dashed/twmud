@@ -173,7 +173,7 @@ impl Both {
             let before = Save::decode(&bytes).unwrap();
             let file = game::save::read(&bytes).unwrap().accept_losses().0;
             let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-            let Entered { who, room, .. } = entered.unwrap();
+            let Entered { who, room, .. } = entered;
             let there = self.server.login(NAME).unwrap();
             self.is_same(there, (who, room), &format!("login {day}"));
             for (n, how, left) in days.rot.iter().filter(|_| day == 0) {

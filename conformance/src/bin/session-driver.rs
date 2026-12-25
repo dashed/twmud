@@ -16,7 +16,7 @@ use std::io::{BufRead, Write};
 
 use conformance::session::{Game, PASSWORD, state, unhex};
 use game::calendar::UnixTime;
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::session::{
     Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
     Newcomers, News, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site,
@@ -191,6 +191,12 @@ fn hash_of(typed: &[u8]) -> Hash {
     Hash::of(&letters).unwrap()
 }
 
+impl Chances for Saves {
+    fn random(&mut self) -> &mut impl Random {
+        self
+    }
+}
+
 impl Outside for Saves {
     fn load(&mut self, name: &Name) -> Load {
         if self.0.contains_key(&key(name)) {
@@ -236,7 +242,7 @@ impl Outside for Saves {
         account(body, Room::NOWHERE).reader
     }
 
-    fn enter(&mut self, _: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+    fn enter(&mut self, _: &mut Sessions, _: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         Ok(Vec::new())
     }
 
@@ -244,9 +250,9 @@ impl Outside for Saves {
         false
     }
 
-    fn lost_link(&mut self, _: &Seat, _: bool) {}
+    fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
 
-    fn back(&mut self, _: &Seat, _: &[u8]) -> Back {
+    fn back(&mut self, _: &mut Sessions, _: &Seat, _: &[u8]) -> Back {
         Back::default()
     }
 
@@ -266,9 +272,7 @@ impl Outside for Saves {
 }
 
 /// Nobody here makes a character.
-struct NoRandom;
-
-impl Random for NoRandom {
+impl Random for Saves {
     fn number(&mut self, from: i32, to: i32) -> i32 {
         panic!("a random number from {from} to {to}")
     }
@@ -355,13 +359,9 @@ impl Server for Rust {
         lines.sort_by_key(|(conn, _)| std::cmp::Reverse(*conn));
         for (conn, line) in lines {
             let id = self.meant(conn, Mistake::LineByName);
-            let heard = self.sessions.line(
-                id,
-                line.as_bytes(),
-                Site::Open,
-                &mut self.saves,
-                &mut NoRandom,
-            );
+            let heard = self
+                .sessions
+                .line(id, line.as_bytes(), Site::Open, &mut self.saves);
             if let Heard::Command(name, line) = heard {
                 let line = std::str::from_utf8(line).unwrap();
                 if let Some(title) = line.strip_prefix("title ") {

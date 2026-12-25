@@ -263,7 +263,7 @@ impl Side for Rust {
         }
         let theirs = arrival(NAME.as_bytes());
         let entered = player::enter(&mut self.world, theirs, save, &mut Lowest);
-        self.who = Some(entered.unwrap().who);
+        self.who = Some(entered.who);
         true
     }
 

@@ -42,9 +42,9 @@ pub use arena::{Arena, Full, Id};
 pub use bodies::{Back, CannotChange, Moved, Reformed, STORE, Shaped, ToSave};
 pub(crate) use character::MORGUE;
 pub use character::{
-    About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
-    Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
-    Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
+    About, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions, Death, Dislikes,
+    EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login, Monster,
+    Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
 pub use duels::{CannotAttack, Duels};

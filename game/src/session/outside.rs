@@ -1,11 +1,13 @@
 //! What the connections need of the rest of the server: the saves, the world, and what only the
 //! program around the game has.
 
+use super::Sessions;
 use super::addresses::Standing;
 use super::making::{Classes, Race, Scores};
 use super::password::{Hash, Password, Salt};
 use super::player::{Arrival, Seat};
 use crate::calendar::UnixTime;
+use crate::random::Chances;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
 /// one save and one body for each.
@@ -36,7 +38,7 @@ impl Name {
     }
 
     /// As whoever has this file is called if another name is in it.
-    pub(super) fn of_the_file(&self) -> Name {
+    pub(crate) fn of_the_file(&self) -> Name {
         Name(self.small().collect()).capital()
     }
 
@@ -211,7 +213,11 @@ pub struct Unreadable;
 
 /// Each question is answered at once, so nothing can happen between a question and its answer, and
 /// no answer can come too late.
-pub trait Outside {
+///
+/// What comes into the world, leaves it or stays there without a player is told to the others. The
+/// [`Sessions`] say who they are, so they come along; the connection it is about is not among them
+/// then.
+pub trait Outside: Chances {
     // The saves (#14).
 
     fn load(&mut self, name: &Name) -> Load;
@@ -243,14 +249,14 @@ pub trait Outside {
     /// The character is in the world now, as its save has it, and this is what the player reads
     /// first: what the room cost, the welcome, the room. Whoever has never played starts somewhere
     /// else, where beginners do, and that is for the world to know.
-    fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable>;
+    fn enter(&mut self, sessions: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable>;
     /// Whether a god lets the player of this body play no more.
     fn is_denied(&mut self, body: &Name) -> bool;
     /// Nobody controls this body now. The world saves it and tells the others: that it has lost
     /// its link, or that somebody takes it over.
-    fn lost_link(&mut self, seat: &Seat, taken_over: bool);
+    fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool);
     /// Somebody from this host controls it again.
-    fn back(&mut self, seat: &Seat, host: &[u8]) -> Back;
+    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back;
     /// What `find` says of the player of this body, as it is now.
     fn standing(&mut self, body: &Name) -> Standing;
     /// These play. The one whose body came last into the world comes first, and the body of

@@ -132,7 +132,7 @@ impl Answer {
 }
 
 /// One line, and all that it can reach.
-pub(super) struct Step<'a, O, R> {
+pub(super) struct Step<'a, O> {
     pub host: &'a [u8],
     pub gmcp: bool,
     pub site: Site,
@@ -140,10 +140,9 @@ pub(super) struct Step<'a, O, R> {
     pub sessions: &'a mut Sessions,
     pub answer: &'a mut Answer,
     pub outside: &'a mut O,
-    pub random: &'a mut R,
 }
 
-impl<O: Outside, R: Random> Step<'_, O, R> {
+impl<O: Outside> Step<'_, O> {
     /// The next stage, or nothing if the connection ends.
     pub(super) fn line(&mut self, stage: Stage, line: &[u8]) -> Option<Stage> {
         if let Stage::Describing(player, editor, pager) = stage {
@@ -369,7 +368,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             Found::Seat(seat) => {
                 self.answer.echo.extend(ECHO_ON);
                 self.answer.say("Reconnecting.\n\r");
-                let back = self.outside.back(&seat, self.host);
+                let back = self.outside.back(self.sessions, &seat, self.host);
                 self.answer.say(back.told);
                 self.last_host(back.host);
                 return Some(Stage::Playing(seat, Busy::default()));
@@ -450,7 +449,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
     fn roll(&mut self, who: Named, more_strength: i32) -> Stage {
         let rolled = Rolled {
             who,
-            scores: making::roll(self.random),
+            scores: making::roll(self.outside.random()),
             more_strength,
         };
         self.ask_race(rolled)
@@ -490,7 +489,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             *score += change;
         }
         rolled.more_strength = match rolled.scores[STRENGTH] {
-            18 => self.random.number(0, 100),
+            18 => self.outside.random().number(0, 100),
             strength if strength > 18 => 100,
             _ => 0,
         };
@@ -513,9 +512,9 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         } else {
             (his_weight, his_height)
         };
-        let weight = weight.draw(self.random);
-        let height = height.draw(self.random);
-        let age = age.draw(self.random);
+        let weight = weight.draw(self.outside.random());
+        let height = height.draw(self.outside.random());
+        let age = age.draw(self.outside.random());
         let born = UnixTime(self.outside.now().0 - i64::from(age) * SECONDS_IN_A_YEAR);
         self.ask_class(Sized {
             raced,
@@ -534,9 +533,9 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
         while careers.is_empty() {
             // With these scores they can be nothing. They get others, without what the race
             // changes, and are not told.
-            *scores = making::roll(self.random);
+            *scores = making::roll(self.outside.random());
             while !race.allows(scores) {
-                *scores = making::roll(self.random);
+                *scores = making::roll(self.outside.random());
             }
             careers = race.careers(scores);
         }
@@ -609,7 +608,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             scores: rolled.scores,
             more_strength: rolled.more_strength,
             alignment,
-            gold: self.random.number(15000, 25000),
+            gold: self.outside.random().number(15000, 25000),
             weight: sized.weight,
             height: sized.height,
             born: sized.born,
@@ -751,7 +750,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             rested,
             host: self.host,
         };
-        let Ok(text) = self.outside.enter(entry) else {
+        let Ok(text) = self.outside.enter(self.sessions, entry) else {
             return self.answer.turn_away(texts::UNREADABLE);
         };
         self.answer.say(text);

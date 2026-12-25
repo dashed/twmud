@@ -8,7 +8,8 @@ use conformance::save::{Field, Role, Save, saves};
 use conformance::saved::{Server, plain, to_write};
 use conformance::server::World;
 use ephyra::{BoxGen, Config, GenExt, gens};
-use game::save::{At, Change, FileName, LONGEST, Note, Problem, Section};
+use game::save::{At, Change, LONGEST, Note, Problem, Section};
+use game::session::Name;
 
 use crate::{cover, reaches};
 
@@ -392,7 +393,7 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
         }
     };
     let (save, notes) = reading.accept_losses();
-    let (save, other) = save.out_of(&FileName::of(NAME.as_bytes()).unwrap());
+    let (save, other) = save.out_of(&Name::saved(NAME.into()));
     assert!(!refused, "{notes:?} {other:?}");
     let mended = login(&to_write(save).to_bytes().unwrap());
     assert_eq!(there, mended, "{notes:?}");

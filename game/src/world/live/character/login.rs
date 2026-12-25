@@ -33,12 +33,11 @@ use crate::world::text::Text;
 /// This is the way, which [`player::enter`](crate::player::enter) goes with a save:
 ///
 /// ```
-/// use game::session::{Arrival, Name, Password};
-/// use game::world::live::{AnotherName, CharacterId, Login, Newcomer, Player, World};
-/// fn comes(world: &mut World, theirs: Arrival, body: Newcomer) -> Result<CharacterId, AnotherName> {
-///     let (name, password) = (Name::saved(b"Ann".to_vec()), Password::Missing);
-///     let login = Login::new(theirs, name, password)?;
-///     Ok(world.enter_player(login, body, Player::default()))
+/// use game::session::{Arrival, Password};
+/// use game::world::live::{CharacterId, Login, Newcomer, Player, World};
+/// fn comes(world: &mut World, theirs: Arrival, body: Newcomer) -> CharacterId {
+///     let login = Login::new(theirs, Password::Missing);
+///     world.enter_player(login, body, Player::default())
 /// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
@@ -47,17 +46,13 @@ pub struct Login {
     password: Password,
 }
 
-/// The save has the name of another character. The server would write the next one over theirs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AnotherName;
-
 impl Login {
-    /// `name` and `password` as the save has them. The arrival is spent, whatever comes of it.
-    pub fn new(arrival: Arrival, name: Name, password: Password) -> Result<Login, AnotherName> {
-        if arrival.spent() != name {
-            return Err(AnotherName);
+    /// The arrival says who comes, and nothing in their save does. It is spent.
+    pub fn new(arrival: Arrival, password: Password) -> Login {
+        Login {
+            name: arrival.spent(),
+            password,
         }
-        Ok(Login { name, password })
     }
 
     /// For the copy of a character, which only the files around this one can take apart.

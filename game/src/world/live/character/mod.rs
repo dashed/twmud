@@ -60,7 +60,7 @@ pub use feelings::{Dislikes, Feeling, Feelings};
 pub use hunt::{Hunt, Trace};
 pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Life, Settled};
-pub use login::{AnotherName, Login};
+pub use login::Login;
 pub use player::Player;
 pub use reward::Reward;
 

@@ -56,8 +56,7 @@ pub fn alone(name: &[u8]) -> (Sessions, Arrival) {
 /// Somebody who has no save.
 pub fn login(name: impl AsRef<[u8]>) -> Login {
     let name = name.as_ref();
-    let login = Login::new(arrival(name), Name::saved(name.to_vec()), Password::Missing);
-    login.expect("the same name")
+    Login::new(arrival(name), Password::Missing)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

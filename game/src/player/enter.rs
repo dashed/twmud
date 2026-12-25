@@ -22,9 +22,7 @@ use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{
-    About, AnotherName, COINS, Causes, CharacterId, Conditions, Energy, Life, OwnFlags,
-};
+use crate::world::live::{About, COINS, Causes, CharacterId, Conditions, Energy, Life, OwnFlags};
 use crate::world::live::{Feelings, Login, Money, Newcomer, Place, Traits, World};
 use crate::world::text::Text;
 
@@ -68,6 +66,8 @@ pub enum Adjustment {
     GodGold,
     /// The class that lost a level at the last death does not exist.
     Death,
+    /// This name was in it, and not theirs: see [`Writable::out_of`].
+    Name(LongText),
     /// An item cannot be worn where it was, and is carried.
     TakenOff(Slot),
     /// A weapon that shoots was marked as one to wield or hold.
@@ -103,20 +103,21 @@ pub fn enter(
     arrival: Arrival,
     save: Writable,
     random: &mut impl Random,
-) -> Result<Entered, AnotherName> {
+) -> Entered {
+    let (save, another) = save.out_of(arrival.body());
+    let mut adjustments: Vec<_> = another.into_iter().map(Adjustment::Name).collect();
     let save = save.save();
     let name = Name::saved(save.character.names.name.as_bytes().to_vec());
     let password = Password::saved(save.character.password.0.as_bytes());
-    let login = Login::new(arrival, name, password)?;
-    let mut adjustments = Vec::new();
+    let login = Login::new(arrival.spelled(name), password);
     let (newcomer, player) = character(save, &mut adjustments);
     let who = world.enter_player(login, newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);
-    Ok(Entered {
+    Entered {
         who,
         room: save.character.room,
         adjustments,
-    })
+    }
 }
 
 /// The character by themselves: `read_player` and `reset_char` in db.player.c.

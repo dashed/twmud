@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
-use game::random::Random;
+use game::random::{Chances, Random};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
     Name, Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt,
@@ -100,6 +100,18 @@ struct Facts {
 struct World<'a> {
     game: &'a mut Game,
     facts: &'a mut Facts,
+    /// Of the line that is being answered.
+    random: Option<Stream>,
+}
+
+impl<'a> World<'a> {
+    fn new(game: &'a mut Game, facts: &'a mut Facts) -> World<'a> {
+        World {
+            game,
+            facts,
+            random: None,
+        }
+    }
 }
 
 fn reader(flags: u64) -> Reader {
@@ -131,6 +143,12 @@ impl World<'_> {
 
 fn plain(name: &Name) -> String {
     String::from_utf8(name.as_bytes().to_vec()).unwrap()
+}
+
+impl Chances for World<'_> {
+    fn random(&mut self) -> &mut impl Random {
+        self.random.as_mut().expect("only an answer needs chance")
+    }
 }
 
 impl Outside for World<'_> {
@@ -219,7 +237,7 @@ impl Outside for World<'_> {
         reader(self.facts.bodies[body].flags)
     }
 
-    fn enter(&mut self, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+    fn enter(&mut self, _: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let name = entry.arrival.body();
         let save = &self.facts.saves[name];
         let mut account = save.account.clone();
@@ -257,13 +275,13 @@ impl Outside for World<'_> {
         self.facts.bodies[body].flags & DENIED != 0
     }
 
-    fn lost_link(&mut self, seat: &Seat, taken_over: bool) {
+    fn lost_link(&mut self, _: &mut Sessions, seat: &Seat, taken_over: bool) {
         let body = seat.body();
         self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
     }
 
-    fn back(&mut self, seat: &Seat, host: &[u8]) -> Back {
+    fn back(&mut self, _: &mut Sessions, seat: &Seat, host: &[u8]) -> Back {
         let body = self.facts.bodies.get_mut(seat.body()).unwrap();
         // A god may have pages waiting.
         let told = if body.account.trust > 0 { WORLD } else { b"" };
@@ -559,10 +577,7 @@ impl Both {
     fn sessions_are_new(&mut self, door: Door) {
         let news = Both::news(&mut self.game);
         self.facts.listed = listed(&self.their_addresses());
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         let addresses = Addresses::read(&self.addresses, |name| {
             Outside::saved_standing(&mut world, name)
         });
@@ -800,10 +815,7 @@ impl Both {
         self.facts.bodies.insert(new.clone(), body);
         // Saved at once, so what was in the file is not to be looked at.
         self.facts.saves.remove(&new);
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         world.save(&new);
         true
     }
@@ -859,10 +871,7 @@ impl Both {
         self.noise = true;
         let body = self.facts.bodies.get_mut(name).unwrap();
         (body.account.trust, body.account.level) = (9, 60);
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         world.save(name);
     }
 
@@ -876,10 +885,7 @@ impl Both {
                 assert!(god.text().contains(text), "{line}: {:?}", god.text());
             }
         };
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         match words[..] {
             ["auth", "all", what] => {
                 let sent = self.sessions.authorize_all(match what {
@@ -1144,10 +1150,7 @@ impl Both {
         if self.sessions.at(id) == Some(At::Playing) {
             self.noise = true;
         }
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         self.sessions.lost(id, &mut world);
         self.wires.entry(number).or_default().waits.end();
     }
@@ -1159,7 +1162,7 @@ impl Both {
         let Some(line) = client.typed.pop_front() else {
             return;
         };
-        let mut random = Stream::new(self.seed, number, client.answered);
+        let random = Stream::new(self.seed, number, client.answered);
         if !matches!(at, None | Some(At::Playing | At::Describing)) {
             client.answered += 1;
         }
@@ -1169,10 +1172,10 @@ impl Both {
             Site::Open
         };
         let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
+            random: Some(random),
+            ..World::new(&mut self.game, &mut self.facts)
         };
-        let heard = self.sessions.line(id, &line, site, &mut world, &mut random);
+        let heard = self.sessions.line(id, &line, site, &mut world);
         self.wires.entry(number).or_default().typed = true;
         match heard {
             Heard::Written {
@@ -1241,10 +1244,7 @@ impl Both {
                 );
             }
         }
-        let mut world = World {
-            game: &mut self.game,
-            facts: &mut self.facts,
-        };
+        let mut world = World::new(&mut self.game, &mut self.facts);
         for (number, theirs) in &seen.clients {
             let id = self.clients[number].id;
             let at = self.sessions.at(id);

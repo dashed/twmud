@@ -56,7 +56,6 @@ pub use pager::Pager;
 pub use password::{Hash, Password, Salt};
 pub use player::{Arrival, NewName, Seat};
 
-use crate::random::Random;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
 use player::{Adrift, Player};
 use texts::{MENU, MORE};
@@ -402,7 +401,6 @@ impl Sessions {
         line: &'a [u8],
         site: Site,
         outside: &mut impl Outside,
-        random: &mut impl Random,
     ) -> Heard<'a> {
         // It is not among the others while it is answered, and only an answer brings it back.
         let Some(session) = self.all.remove(&id) else {
@@ -423,7 +421,6 @@ impl Sessions {
                     sessions: self,
                     answer: &mut answer,
                     outside,
-                    random,
                 };
                 (step.line(stage, line), None)
             }
@@ -470,7 +467,7 @@ impl Sessions {
             return;
         };
         if let Stage::Playing(seat, _) = session.stage {
-            outside.lost_link(&seat, taken_over);
+            outside.lost_link(self, &seat, taken_over);
             self.adrift.add(seat);
         }
     }

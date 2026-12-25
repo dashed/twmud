@@ -165,6 +165,11 @@ impl Arrival {
         &self.0
     }
 
+    /// Their name with the capital letters that their save has. Another name changes nothing.
+    pub(crate) fn spelled(self, name: Name) -> Arrival {
+        if self.0 == name { Arrival(name) } else { self }
+    }
+
     pub(crate) fn spent(self) -> Name {
         self.0
     }
@@ -241,5 +246,20 @@ impl Adrift {
     /// The body has left the world. Whether it was here.
     pub(super) fn gone(&mut self, body: &Name) -> bool {
         self.0.remove(body).is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever has the right to come in cannot come in as somebody else by the name in a save.
+    #[test]
+    fn an_arrival_stays_whose_it_is() {
+        let name = |name: &str| Name::saved(name.into());
+        for (saved, spelled) in [("ANN", "ANN"), ("bob", "ann")] {
+            let arrival = Arrival(name("ann")).spelled(name(saved));
+            assert_eq!(arrival.body().as_bytes(), spelled.as_bytes());
+        }
     }
 }

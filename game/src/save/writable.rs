@@ -2,7 +2,8 @@
 
 use std::mem;
 
-use super::{FileName, Items, LongText, Note, Reading, Save, TooLong};
+use super::{Items, LongText, Note, Reading, Save, TooLong};
+use crate::session::Name;
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
@@ -63,21 +64,19 @@ impl Writable {
         mem::take(&mut self.0.items)
     }
 
-    /// The save of whoever this file is named after, which it was read from. If there was another
-    /// name in it, that comes back too, for a log: a player got a new name and was not saved after
-    /// that, somebody copied the file, or the name is damaged.
+    /// The save of `whose` file it was read from. If there was another name in it, that comes back
+    /// too, for a log: a player got a new name and was not saved after that, somebody copied the
+    /// file, or the name is damaged.
     ///
     /// The name inside is never asked whose the save is. The next one would take the place of
     /// somebody else's.
-    pub fn out_of(mut self, file: &FileName) -> (Writable, Option<LongText>) {
+    pub fn out_of(mut self, whose: &Name) -> (Writable, Option<LongText>) {
         let names = &mut self.0.character.names;
         let inside = names.name.as_bytes();
-        if inside.eq_ignore_ascii_case(file.as_str().as_bytes()) {
+        if inside.eq_ignore_ascii_case(whose.as_bytes()) {
             return (self, None);
         }
-        let mut name = file.as_str().to_owned();
-        name[..1].make_ascii_uppercase();
-        let name = LongText::cut(name.as_bytes()).0;
+        let name = LongText::cut(whose.of_the_file().as_bytes()).0;
         names.short_description = name.clone();
         let other = mem::replace(&mut names.name, name);
         (self, Some(other))

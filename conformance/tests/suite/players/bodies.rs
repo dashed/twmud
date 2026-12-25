@@ -131,7 +131,7 @@ fn all_kinds() -> (World, Vec<MonsterNumber>) {
 fn arrives(world: &mut World, save: &Save) -> CharacterId {
     let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
     let entered = enter(world, arrival(NAME.as_bytes()), file, &mut Lowest);
-    entered.unwrap().who
+    entered.who
 }
 
 /// Both bodies give the same save.

@@ -23,7 +23,7 @@ use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{AnotherName, CharacterId, Guild, World};
+use game::world::live::{CharacterId, Guild, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -69,8 +69,7 @@ impl Both {
 
     /// What the first login changed. Nothing if the file is refused.
     fn compare(&mut self, first: &[u8]) -> Option<Vec<Adjustment>> {
-        let (file, _) = game::save::read(first).ok()?.accept_losses();
-        let (mut file, _) = file.out_of(&FileName::of(NAME.as_bytes()).unwrap());
+        let (mut file, _) = game::save::read(first).ok()?.accept_losses();
         // Whoever has less than nothing comes into the Rust server as if they had nothing.
         let mut paid = plain(file.save());
         let piles = paid.objects.iter_mut().filter(|o| o.type_flag == MONEY);
@@ -93,7 +92,7 @@ impl Both {
                 who,
                 room,
                 adjustments: now,
-            } = entered.expect("a save with their name");
+            } = entered;
             assert!(cycle > 0 || now.contains(&Adjustment::Debt) == owes);
             adjustments.get_or_insert(now);
             let there = self.server.login(NAME).unwrap();
@@ -210,7 +209,7 @@ const INSIDE: [(&[u8], &[u8]); 9] = [
 
 /// Whose a save is, the name of its file says, and not the one inside: so it is in the C++ server
 /// since patch 0178. The next save has the name of the file inside, and that of whoever has the
-/// other name stays as it is.
+/// other name stays as it is. Whoever brings them in is told of the name.
 #[test]
 fn whoever_comes_in_is_called_after_the_file() {
     let mut both = Both::start();
@@ -223,40 +222,16 @@ fn whoever_comes_in_is_called_after_the_file() {
     for (inside, called) in INSIDE {
         let mut save = plain_character(NAME);
         save.name = inside.to_vec();
-        both.compare(&save.encode()).unwrap();
+        let adjustments = both.compare(&save.encode()).unwrap();
+        let is_told = |it: &Adjustment| matches!(it, Adjustment::Name(_));
+        let is_another = called == b"Propsaved";
+        let when = inside.escape_ascii();
+        assert_eq!(adjustments.iter().any(is_told), is_another, "{when}");
         let next = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap()).unwrap();
         assert_eq!(next.name, called, "{}", inside.escape_ascii());
         for (path, save) in &others {
             assert!(fs::read(path).unwrap() == *save, "{}", path.display());
         }
-    }
-    both.stop();
-}
-
-/// Without [`Writable::out_of`](game::save::Writable::out_of) a save of somebody else lets nobody in, and nothing of it is in the
-/// world.
-#[test]
-fn nobody_comes_in_with_a_save_of_somebody_else() {
-    let mut both = Both::start();
-    for (inside, called) in INSIDE {
-        let mut save = plain_character(NAME);
-        save.name = inside.to_vec();
-        save.objects = vec![item(1, -1)];
-        let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
-        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), save, &mut Lowest);
-        let is_theirs = called != b"Propsaved";
-        let inside = inside.escape_ascii();
-        match entered {
-            Ok(Entered { who, .. }) => {
-                assert!(is_theirs, "{inside}");
-                assert_eq!(both.world.name_of(who), Some(called), "{inside}");
-                let gone = leave(&mut both.world, who, LEFT.0, LEFT.1.into());
-                assert!(gone.is_ok(), "{inside}");
-            }
-            Err(AnotherName) => assert!(!is_theirs, "{inside}"),
-        }
-        let there = (both.world.characters().count(), both.world.items().count());
-        assert_eq!(there, (0, 0), "{inside}");
     }
     both.stop();
 }
@@ -569,7 +544,7 @@ fn two_logins_change_only_what_they_should() {
                 who,
                 room,
                 adjustments,
-            } = entered.unwrap();
+            } = entered;
             assert_eq!(room, save.in_room, "of {seed}");
             assert_eq!(adjustments, [], "of {seed}");
             let left = leave(&mut both.world, who, save.in_room, at.into()).unwrap();
@@ -652,8 +627,8 @@ fn a_save_gives_back_a_flag() {
     }];
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-    let who = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-    let Entered { who, room, .. } = who.unwrap();
+    let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+    let Entered { who, room, .. } = entered;
     let is = (who, room);
     let has = |both: &Both| both.world.flags_of(who).unwrap().affected.0 & FLAGS;
     let there = both.server.login(NAME).unwrap();
@@ -690,7 +665,7 @@ fn a_pile_that_owes_is_told() {
         let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
         let Entered {
             who, adjustments, ..
-        } = entered.unwrap();
+        } = entered;
         assert_eq!(adjustments.contains(&Adjustment::Debt), coins < 0);
         let pile = both.world.belongings(who)[0];
         assert_eq!(both.world.gold_in(Purse::Pile(pile)), Some(there));
@@ -706,7 +681,7 @@ fn nothing_that_names_a_monster_names_a_player() {
     let file = game::save::read(&plain_character(NAME).encode()).unwrap();
     let file = file.exact().unwrap();
     let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-    let who = entered.unwrap().who;
+    let who = entered.who;
     assert!(!both.world.name_monster(who, Text::from(&b"another"[..])));
     let name = both.world.name_of(who).unwrap();
     assert!(name.eq_ignore_ascii_case(NAME.as_bytes()));
@@ -740,7 +715,7 @@ fn a_new_name_is_the_same_in_both_servers() {
         };
         let (save, _) = game::save::read(&files[&old]).unwrap().accept_losses();
         let (mut sessions, arrival) = alone(NAME.as_bytes());
-        let entered = enter(&mut both.world, arrival, save, &mut Lowest).unwrap();
+        let entered = enter(&mut both.world, arrival, save, &mut Lowest);
         let (who, room) = (entered.who, entered.room);
         both.server.login(NAME).unwrap();
         for (new, expected) in [(TAKEN, "refused"), (FREE, "done")] {
@@ -795,7 +770,7 @@ fn what_is_in_a_save_still_counts() {
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     both.server.login(NAME).unwrap();
     let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
-    let who = entered.unwrap().who;
+    let who = entered.who;
     // Nobody had counted the save, and what comes into the world counts.
     let more = |n: i32| (before.0 + n, before.1 + n);
     assert_eq!(both.count(kind), more(3));
@@ -821,8 +796,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
         game::save::read(&save).unwrap().accept_losses().0
     };
     let theirs = arrival(NAME.as_bytes());
-    let who = enter(&mut world, theirs, read(NAME), &mut Lowest);
-    let who = who.unwrap().who;
+    let who = enter(&mut world, theirs, read(NAME), &mut Lowest).who;
     let count = |world: &World| {
         let count = world.item_count(kind).unwrap();
         (count.in_game, count.in_saves)
@@ -894,7 +868,7 @@ fn the_first_save_tells_what_the_second_login_hides() {
         change(&mut save);
         let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
         let entered = enter(&mut both.world, arrival(NAME.as_bytes()), save, &mut Lowest);
-        let who = entered.unwrap().who;
+        let who = entered.who;
         let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
         plain(left.saved.save.save())
     };
