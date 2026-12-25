@@ -109,7 +109,6 @@ saves	live	suite	saves::both_readers_agree_on_damaged_files	ok	any
 saves	live	suite	saves::every_truncation_is_reported	ok	any
 saves	live	suite	saves::generated_saves_are_exact	ok	any
 saves	live	suite	saves::generator_and_shrinker_hold	ok	any
-saves	live	suite	saves::the_parser_before_said_the_same	ok	any
 saves	live	play	check_saves_finds_the_two_damaged_historical_saves	ok	any
 saves	proof	kani	savefile::proofs::nothing_is_read_beyond_the_end	proved	linux
 saves	proof	kani	savefile::proofs::a_sum_that_goes_round_is_no_place	refuted	linux
