@@ -63,7 +63,7 @@ impl Killing for Ours<'_> {
         assert!(self.world.item(item).is_some() && self.world.character(by).is_some());
     }
 
-    // Whether they can is for the command that takes something, which is not in Rust yet.
+    // What they get is compared where things are: `telling::carrying`.
     fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId) {
         let what: &[u8] = match what {
             Loot::Everything => b"all ",

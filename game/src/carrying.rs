@@ -6,7 +6,7 @@
 //! Here is what stops somebody, and what everybody reads.
 
 use crate::commands::{CommandNumber, first_that_counts, number, without_space};
-use crate::find::{self, Asked, Each, Things, Wanted, is_named};
+use crate::find::{self, Asked, Each, Things, Wanted, first_letters, is_named};
 use crate::following;
 use crate::gold;
 use crate::looking::{self, Eyes};
@@ -39,6 +39,13 @@ pub trait Handling: Stage {
 pub trait Scene: Making + Saving + Eyes + Handling {
     /// If this is a trap it may go off. Whether it has, whatever that did: `CheckForAnyTrap`.
     fn springs(&mut self, who: CharacterId, item: ItemId) -> bool;
+}
+
+/// What somebody takes out of a corpse without asking for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loot {
+    Everything,
+    Gold,
 }
 
 /// Somebody types `get` and this behind it: `do_get`.
@@ -89,24 +96,54 @@ fn get_out_of(game: &mut impl Scene, who: CharacterId, what: &[u8], from: &[u8])
         return game.tell(who, &[&name[..], b" is not a container.\n\r"].concat());
     }
     let asked = Asked::read(what);
+    if has_some_of(game, who, asked, holder) {
+        return;
+    }
+    let text = match asked.name() {
+        None => [b"You do not see anything in ", &name[..], b".\n\r"].concat(),
+        Some(wanted) => [&name[..], b" does not contain the ", wanted, b".\n\r"].concat(),
+    };
+    game.tell(who, &text);
+}
+
+/// They take this out of the corpse of somebody whom they have killed, and never out of another one of the
+/// same name: `get_out_of`. If there is nothing of it they read nothing.
+pub fn loots(game: &mut impl Scene, who: CharacterId, what: Loot, corpse: ItemId) {
+    let world = game.world();
+    let Some(is) = world.item(corpse) else {
+        return;
+    };
+    let is_there = world
+        .room_of(who)
+        .is_some_and(|room| world.place(corpse) == Some(Place::Room(room)));
+    if !is_there || !can_see_item(game, who, corpse) {
+        let name = first_letters(is.name.as_bytes());
+        let text = [b"You do not see or have the ", name, b".\n\r"].concat();
+        return game.tell(who, &text);
+    }
+    let what: &[u8] = match what {
+        Loot::Everything => b"all",
+        Loot::Gold => b"all.gold-coins",
+    };
+    has_some_of(game, who, Asked::read(what), corpse);
+}
+
+/// They take what they mean out of this. Whether there is any of it, also if they cannot have it.
+fn has_some_of(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, holder: ItemId) -> bool {
+    let robbed = game.world().item(holder);
+    let robbed = robbed.map_or_else(Vec::new, |is| is.short_description.as_bytes().to_vec());
     let mut each = Each::of(game.world(), who, asked, Place::Inside(holder));
     let has_last = match asked.name() {
         None => all(game, who, &mut each, Some(holder)),
         Some(_) => some(game, who, &mut each, Some(holder)),
     };
-    let text = match (has_last, asked.name()) {
-        (Some(true), _) => {
-            if let Some([own, _]) = robber_and_robbed(game.world(), who, holder) {
-                let text = [b"PLAYER LOOT:  ", own, b" just looted from ", &name].concat();
-                game.log(&text);
-            }
-            return;
-        }
-        (Some(false), _) => return,
-        (None, None) => [b"You do not see anything in ", &name[..], b".\n\r"].concat(),
-        (None, Some(wanted)) => [&name[..], b" does not contain the ", wanted, b".\n\r"].concat(),
-    };
-    game.tell(who, &text);
+    if has_last == Some(true)
+        && let Some([own, _]) = robber_and_robbed(game.world(), who, holder)
+    {
+        let text = [b"PLAYER LOOT:  ", own, b" just looted from ", &robbed].concat();
+        game.log(&text);
+    }
+    has_last.is_some()
 }
 
 /// They try to get everything that they see there. Whether they have got the last of it, and None if that is

@@ -1,6 +1,6 @@
 //! The commands that move things: `game::carrying` must say and save what the server's own `do_get`,
-//! `do_drop`, `do_put`, `do_junk` and `do_donate` do, and leave the same things and the same gold in the same
-//! order everywhere.
+//! `do_drop`, `do_put`, `do_junk`, `do_donate` and `get_out_of` do, and leave the same things and the same
+//! gold in the same order everywhere.
 //!
 //! This is the one comparison for all of these commands. That each thing is in one place, never two and
 //! never none, is proved (A3), and is no claim of this file.
@@ -8,6 +8,7 @@
 use conformance::land::Own;
 use conformance::places::GROUP;
 use conformance::world::NOW;
+use game::carrying::Loot;
 
 use super::looking::does;
 use super::socials::server;
@@ -27,6 +28,9 @@ const HANDS: i32 = 2_000_000;
 const PLAYERS: [usize; 2] = [0, 1];
 pub(super) const SHAPE: usize = 2;
 const BAGS: usize = 3;
+
+/// A killer takes this out of the corpse in the scene, which is the first of its things: `get_out_of`.
+const LOOTS: &str = "what a killer takes";
 
 #[derive(Clone, Debug)]
 struct Case {
@@ -277,6 +281,39 @@ pub(super) fn some_scene(
     (scene, plays)
 }
 
+/// What hardly ever comes about by itself, since much has to fit: the things for it, and the line that they type
+/// before anything else has moved.
+fn begins(g: &mut Source, scene: &mut Scene) -> Option<(usize, &'static str, &'static str)> {
+    let who = PLAYERS[0];
+    let has = |words: &str, flags: i64| Thing {
+        place: Place::Carried(who),
+        flags,
+        cost: 100,
+        ..thing(words, &format!("the {words}"))
+    };
+    match g.int(0..16) {
+        // One that can go comes before the one that is cursed, from whichever end they are taken.
+        0 => {
+            let lamps = [0, ITEM_NODROP, 0].map(|flags| has("lamp", flags));
+            scene.land.items.extend(lamps);
+            Some((who, "junk", " all.lamp"))
+        }
+        // Somebody is with the chests.
+        1 => {
+            scene.land.items.push(has("gift", 0));
+            scene.land.items.push(Thing {
+                place: Place::Room(1),
+                kind: CONTAINER,
+                values: [1000, 0, 0, 0],
+                ..thing("chest donate misc", "the chest for misc")
+            });
+            scene.land.characters[SHAPE].room = Some(1);
+            Some((who, "donate", " gift"))
+        }
+        _ => None,
+    }
+}
+
 fn some_case(g: &mut Source) -> Case {
     let (mut scene, plays) = some_scene(g, some_player);
     // The second one is where the chests are.
@@ -315,13 +352,17 @@ fn some_case(g: &mut Source) -> Case {
             });
         }
     }
-    let lines = (0..12).map(|_| {
+    let first = begins(g, &mut scene);
+    let others = (0..12 - usize::from(first.is_some())).map(|_| {
         let who = match g.bool_with(0.06) {
             true => SHAPE,
             false => plays[usize::from(g.bool_with(0.35))],
         };
         if is_grave && g.bool_with(0.3) {
             return (who, "get", *g.pick(&ROBS));
+        }
+        if is_grave && g.bool_with(0.15) {
+            return (who, LOOTS, *g.pick(&["all", "gold"]));
         }
         match g.int(0..12) {
             0..5 => (who, "get", *g.pick(&GETS)),
@@ -332,12 +373,12 @@ fn some_case(g: &mut Source) -> Case {
         }
     });
     Case {
-        lines: lines.collect(),
+        lines: first.into_iter().chain(others).collect(),
         scene,
     }
 }
 
-const SEEN: [&str; 57] = [
+const SEEN: [&str; 61] = [
     "a corpse is robbed",
     "a corpse is robbed of a part",
     "a cursed gift",
@@ -355,6 +396,7 @@ const SEEN: [&str; 57] = [
     "cursed, and all others go",
     "donated",
     "dropped",
+    "gold of the dead",
     "junk",
     "junk of a kind",
     "junk, but the next one is cursed",
@@ -387,7 +429,10 @@ const SEEN: [&str; 57] = [
     "somebody sees it come",
     "something unseen is dropped",
     "stays where it is",
+    "taken from the dead",
     "the bag is closed",
+    "the dead are elsewhere",
+    "the dead have nothing like it",
     "there is no chest",
     "too heavy",
     "too many coins",
@@ -410,8 +455,24 @@ fn things_go_where_the_server_puts_them() {
         let people = &case.scene.land.characters;
         let mut had_gold = purses(&mut server, people);
         for (who, command, argument) in &case.lines {
-            let say = does(*who, command, argument);
-            let events = told(&mut server, &mut ours, &say);
+            let is = |name: &str| *command == name;
+            let is_loot = is(LOOTS);
+            // A corpse can be junk by now.
+            if is_loot && !had.iter().flatten().any(|all| all.contains(&0)) {
+                continue;
+            }
+            let say = (*who, *command, *argument);
+            let events = if is_loot {
+                let what = match *argument {
+                    "all" => Loot::Everything,
+                    _ => Loot::Gold,
+                };
+                let [theirs, our] = [server.loots(*who, what, 0), ours.loots(*who, what, 0)];
+                assert_eq!(our, theirs, "{say:?}");
+                our
+            } else {
+                told(&mut server, &mut ours, &does(*who, command, argument))
+            };
             let has = server.stores();
             assert_eq!(ours.stores(), has, "{say:?}, after {events:?}");
             let holds = purses(&mut server, people);
@@ -425,7 +486,6 @@ fn things_go_where_the_server_puts_them() {
             });
             let read: String = reads.collect();
             let says = |text: &str| read.contains(text);
-            let is = |name: &str| *command == name;
             let is_get = is("get");
             let taken: Vec<_> = has[1][*who]
                 .iter()
@@ -443,6 +503,24 @@ fn things_go_where_the_server_puts_them() {
                 argument.starts_with(" all.") && taken.len() > 1,
                 "all of a kind",
             );
+            cover(
+                is_loot && *argument == "all" && !taken.is_empty(),
+                "taken from the dead",
+            );
+            let is_richer = had_gold[*who][0] < holds[*who][0];
+            cover(
+                is_loot && *argument == "gold" && is_richer,
+                "gold of the dead",
+            );
+            // Somebody blind does not find the dead at their feet either.
+            let is_beside = people[*who]
+                .room
+                .is_some_and(|room| had[0][room].contains(&0));
+            cover(
+                is_loot && says("You do not see or have the") && !is_beside,
+                "the dead are elsewhere",
+            );
+            cover(is_loot && read.is_empty(), "the dead have nothing like it");
             cover(says("OK.") && is_get, "all that is there");
             cover(says("There was "), "coins");
             cover(
@@ -471,7 +549,10 @@ fn things_go_where_the_server_puts_them() {
             cover(says("Sorry, you can't do that!"), "less than no coins");
             cover(says("(yet)"), "more than a hand is for");
             cover(says("is not a container"), "no container");
-            cover(says("You do not see or have the"), "no such container");
+            cover(
+                is_get && says("You do not see or have the"),
+                "no such container",
+            );
             cover(says("You don't see "), "no such thing here");
             cover(says("does not contain the"), "no such thing in the bag");
             let is_missing = says("You do not have that item.");

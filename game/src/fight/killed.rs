@@ -5,6 +5,7 @@
 use super::death::{Dying, cries, dies, is_arena, is_player};
 use super::pieces::tear_off;
 use super::stop;
+use crate::carrying::Loot;
 use crate::channels::{Channel, Listening, Voice, who_hears};
 use crate::learning::by_a_kill;
 use crate::random::Random;
@@ -25,13 +26,6 @@ pub enum Moment {
     DiesByScript,
 }
 
-/// What somebody takes out of a corpse.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Loot {
-    Everything,
-    Gold,
-}
-
 /// What a killing asks of the rest of the game, besides what the death does.
 pub trait Killing: Dying + Listening {
     /// A monster may have a program for this. Either of the two may have left the game after it.
@@ -41,8 +35,7 @@ pub trait Killing: Dying + Listening {
     fn runs(&mut self, moment: Moment, death: &Settled, killer: CharacterId);
     /// The programs of an item that somebody no longer has on: `oprog_remove_trigger`.
     fn is_taken_off(&mut self, item: ItemId, by: CharacterId);
-    /// They take this out of what is left of somebody, if they see it, and read why not if it lies
-    /// elsewhere: `get_out_of`.
+    /// They take this out of what is left of somebody: [`carrying::loots`](crate::carrying::loots).
     fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId);
     /// A line for the file of who killed whom: `PKILL_LOG`.
     fn notes_a_killing(&mut self, text: &[u8]);

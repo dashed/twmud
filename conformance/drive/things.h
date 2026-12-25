@@ -17,6 +17,8 @@
  *   meals                  for each item its words, its four values and what it weighs, or null when it is
  *                          gone, and for each character how drunk, full and quenched they are, and what
  *                          they are under: the spell, the hours, what it changes, by how much and its flags
+ *   loots C WHAT I         the character takes this out of the item, which is what is left of whom they have
+ *                          killed (get_out_of), and what happens is told
  *   stores                 what lies in each room, what each character carries, what they wear from the
  *                          first slot to the last, and what is in each item, each from the first to the
  *                          last. An item that is new is -1 minus the first of its values: the coins of
@@ -151,6 +153,12 @@ static bool things_obey(char *kind, void (*tell)(void))
         int command = number();
         char *argument = text();
         served = Fountain(0, ch, command, argument, SPEC_CMD) != 0;
+        tell();
+        return true;
+    } else if (!strcmp(kind, "loots")) {
+        struct char_data *ch = who[number()];
+        char *wanted = text();
+        get_out_of(ch, wanted, what[number()]);
         tell();
         return true;
     } else if (!strcmp(kind, "handle")) handle();

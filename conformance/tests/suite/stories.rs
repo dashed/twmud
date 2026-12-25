@@ -1494,9 +1494,12 @@ fn deaths(seed: u64) -> History {
 }
 
 /// The city, where the guards have a way out in all directions. In the cafe, which has none, are another one
-/// of the monster that lasts, and a weak one.
+/// of the monster that lasts, and a weak one, who has some bread.
 fn city_of_fights(label: &str) -> World {
-    let world = city_with(label, &["M 0 545 2 3106", "M 0 12010 1 3106"]);
+    let world = city_with(
+        label,
+        &["M 0 545 2 3106", "M 0 12010 1 3106", "G 1 3010 999"],
+    );
     edit(&world, "tinyworld.mob", HUNTER, |monster| {
         let monster = monster.replace("dummy~", "weakling~");
         let strong = "50 20 -30 30000 1d1+0";
@@ -1579,7 +1582,11 @@ fn fights(seed: u64) -> History {
             &[&[(BOB, "hit dummy")][..], &tries, &[(BOB, "score")]].concat(),
             60,
         )
-        .step("ann strikes", &[(ANN, "hit weakling")], 200)
+        .step(
+            "ann strikes",
+            &[(ANN, "autoloot"), (ANN, "hit weakling")],
+            200,
+        )
         .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
         .step(
             "ann helps",
@@ -2408,6 +2415,8 @@ fn fights_are_the_same() {
         "You couldn't escape!",
         "You flee head over heels.",
         "is dead!",
+        // By itself, as they have typed `autoloot`.
+        " from the corpse of ",
         "You have your hands full right now",
     ] {
         let is_read = read.values().any(|all| all.contains(text));

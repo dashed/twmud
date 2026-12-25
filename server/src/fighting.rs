@@ -1,7 +1,7 @@
 //! The fight, as [`Play`] sees to it: what a blow, a round and a killing ask of the rest of the game.
 //! What a death asks is in [`dying`](crate::dying).
 
-use game::carrying::Handling;
+use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
 use game::program::Handled;
 use game::scraps::{self, Harm};
@@ -42,8 +42,8 @@ impl<P> Killing for Play<'_, P> {
         self.handled(by, item, Handled::Removed);
     }
 
-    fn takes_out_of(&mut self, _: CharacterId, _: Loot, _: ItemId) {
-        self.is_missing(Part::Looting);
+    fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId) {
+        carrying::loots(self, who, what, remains);
     }
 
     fn notes_a_killing(&mut self, _: &[u8]) {

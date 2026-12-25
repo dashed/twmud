@@ -44,7 +44,6 @@ parts! {
     LentThings "whoever begs at a fountain in a night of chaos gets things for a while",
     ListOfKillings "the file of who has killed whom",
     Lists "the lists of heroes and gods, and what each player owns for `eqlist.d`",
-    Looting "killers who take by themselves what is in a corpse",
     Messages "gods read what others have left for them",
     Pirates "the pirates land and leave",
     PoisonedBlows "a blow that poisons",
