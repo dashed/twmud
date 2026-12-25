@@ -1,9 +1,6 @@
 //! Skills that somebody uses: the line that they type, whether they may, the draw, what it costs
 //! and all that comes of it, with the server's own functions beside `game::skills::feats`.
 
-use std::collections::BTreeMap;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-
 use conformance::places::Lowest;
 use conformance::spells::{
     At, BareHands, Body, Event, Grown, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
@@ -23,6 +20,7 @@ use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::position::Position;
 
+use crate::seldom::Seldom;
 use crate::spells::{change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
@@ -581,85 +579,53 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
 /// skill is read, and each of these outcomes comes up. Some do for one or two skills only.
 #[test]
 fn skills_do_what_they_do_in_the_server() {
-    const CASES: u64 = 800;
-    let mut outcomes = BTreeMap::from(
-        [
-            "refused",
-            "for somebody else",
-            "nobody is meant",
-            "gives something",
-            "a flag by hand",
-            "is over",
-            "costs mana",
-            "costs movement",
-            "waits",
-            "a god",
-            "nothing drawn",
-            "a monster does it",
-            "a monster cannot do it",
-            "a shape does what the own body could not",
-            "a monster that knows nothing is changed",
-            "hurts somebody",
-            "misses",
-            "is struck back",
-            "dies of it",
-            "a shield rocks them",
-            "takes something off",
-            "hands are something else",
-        ]
-        .map(|outcome| (outcome, 0)),
-    );
+    let outcomes = [
+        "refused",
+        "for somebody else",
+        "nobody is meant",
+        "gives something",
+        "a flag by hand",
+        "is over",
+        "costs mana",
+        "costs movement",
+        "waits",
+        "a god",
+        "nothing drawn",
+        "a monster does it",
+        "a monster cannot do it",
+        "a shape does what the own body could not",
+        "a monster that knows nothing is changed",
+        "hurts somebody",
+        "misses",
+        "is struck back",
+        "dies of it",
+        "a shield rocks them",
+        "takes something off",
+        "hands are something else",
+    ];
     let feats = feats();
-    let mut differ = Vec::new();
-    for (skill, feat, command) in &feats {
-        // What is wrong with one skill does not hide the next one.
-        let same = catch_unwind(AssertUnwindSafe(|| {
-            both_do_the_same(*skill, feat, command, CASES, &mut outcomes);
-        }));
-        if same.is_err() {
-            differ.push(*command);
+    let texts = { feats.iter() }.flat_map(|(skill, feat, _)| {
+        let texts = texts_of(feat).into_iter();
+        texts.map(move |text| (*skill, text))
+    });
+    let all: Vec<Skill> = feats.iter().map(|(skill, ..)| *skill).collect();
+    let cases = |of: Vec<Skill>| {
+        let of = feats.iter().filter(|(skill, ..)| of.contains(skill));
+        let of: Vec<_> = of.copied().collect();
+        move |g: &mut Source| {
+            let (skill, feat, command) = *g.pick(&of);
+            (skill, scene(g, skill, feat, command))
         }
-    }
-    assert!(differ.is_empty(), "these are not the server's: {differ:?}");
-    println!("{outcomes:#?}");
-    let rare: Vec<_> = outcomes.iter().filter(|(_, times)| **times < 10).collect();
-    assert!(rare.is_empty(), "{rare:?}");
-}
-
-fn both_do_the_same(
-    skill: Skill,
-    feat: &'static Feat,
-    command: &'static str,
-    cases: u64,
-    outcomes: &mut BTreeMap<&'static str, u64>,
-) {
+    };
     let mut server = rig();
-    let mut texts: BTreeMap<&str, u32> = texts_of(feat).into_iter().map(|text| (text, 0)).collect();
-    let mut done = 0;
-    // Each of the things that can be chosen has texts of its own.
-    let cases = cases * feat.choice.map_or(1, |choice| choice.kinds.len() as u64);
-    let scenes = move |g: &mut Source| scene(g, skill, feat, command);
-    reaches(&["refused"], cases, scenes, |(scene, line, seed)| {
+    let seldom = Seldom::new(texts, &outcomes);
+    seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
+        let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
-        let came = what_came(&scene, skill, &theirs, &said);
-        cover(came.contains(&"refused"), "refused");
-        for outcome in came {
-            *outcomes.get_mut(outcome).unwrap() += 1;
-        }
-        for text in &said {
-            if let Some(times) = texts.get_mut(text.as_str()) {
-                *times += 1;
-            }
-        }
-        done += 1;
+        seldom.notes(skill, &said, what_came(&scene, skill, &theirs, &said));
         scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
-    let rare: Vec<_> = texts.iter().filter(|(_, times)| **times < 3).collect();
-    assert!(
-        done < cases || rare.is_empty(),
-        "hardly anybody read {rare:#?}"
-    );
 }
 
 fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&'static str> {

@@ -1,6 +1,5 @@
 //! What each spell does: `game::spells::working` and the C++ server, through `drive/spells.c`.
 
-use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -897,12 +896,7 @@ const HEALED: [&str; 3] = [
 ];
 
 /// What has come of it.
-fn noted(
-    seen: &Seen,
-    said: &[String],
-    cast: &Cast,
-    texts: &mut BTreeMap<(Skill, &'static str), u32>,
-) -> Vec<&'static str> {
+fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
     let mut outcomes = Vec::new();
     if seen.people.iter().any(|person| person.room.is_none()) {
         outcomes.push("dies");
@@ -947,11 +941,6 @@ fn noted(
     }
     if seen.people.iter().any(|person| person.waits > 0) {
         outcomes.push("waits");
-    }
-    for text in said {
-        for ((spell, known), times) in &mut *texts {
-            *times += u32::from(*spell == cast.spell && text == known);
-        }
     }
     let mut left = false;
     for event in &seen.events {

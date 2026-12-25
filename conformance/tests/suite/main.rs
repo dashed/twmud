@@ -83,6 +83,7 @@ mod save_trace;
 mod saved;
 mod saves;
 mod scratch;
+mod seldom;
 mod session;
 mod shapes;
 mod shops;

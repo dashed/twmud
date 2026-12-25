@@ -5,10 +5,6 @@
 //! A new spell needs no test of its own: it is in one of the families as soon as `game` does something
 //! for it. A line here is for one that needs something rare to show all that it does.
 
-use std::cell::Cell;
-use std::collections::BTreeMap;
-use std::fmt;
-
 use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, UNDEAD, against_poison};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
@@ -22,7 +18,7 @@ use game::world::template::Immunity;
 use rules::experience::for_next;
 
 use super::{all_that_is_read, change, first_hurt, noted, rarely, rig, scene, sings, takes_things};
-use crate::reaches;
+use crate::seldom::Seldom;
 
 /// Spells whose scenes have in them what it takes to see all that they do. One spell can be in
 /// several.
@@ -315,77 +311,22 @@ fn cases(family: &'static Family, of: Vec<Skill>) -> impl Fn(&mut Source) -> Cas
     }
 }
 
-/// How often each text of each spell was read, and each outcome of the family came up.
-struct Seldom {
-    texts: BTreeMap<(Skill, &'static str), u32>,
-    outcomes: BTreeMap<&'static str, u32>,
-}
-
-impl Seldom {
-    fn of(name: &str, family: &Family, spells: &[Skill]) -> Seldom {
-        let own = spells.iter().copied();
-        let own = own.filter(|spell| own_family(*spell) == Some(name));
-        let texts = |spell| {
-            let texts = all_that_is_read(spell).into_iter();
-            texts.map(move |text| ((spell, text), 0))
-        };
-        Seldom {
-            texts: own.flat_map(texts).collect(),
-            outcomes: family
-                .leads_to
-                .iter()
-                .map(|outcome| (*outcome, 0))
-                .collect(),
-        }
-    }
-
-    /// Whether this spell still has something to show.
-    fn is_wanted(&self, spell: Skill) -> bool {
-        let mut texts = self.texts.iter();
-        self.outcomes.values().any(|times| *times == 0)
-            || texts.any(|((of, _), times)| *of == spell && *times == 0)
-    }
-
-    fn never(&self) -> Vec<String> {
-        let texts = self.texts.iter().filter(|(_, times)| **times == 0);
-        let texts = texts.map(|((spell, text), _)| format!("{spell:?}: {text}"));
-        let outcomes = self.outcomes.iter().filter(|(_, times)| **times == 0);
-        let outcomes = outcomes.map(|(outcome, _)| (*outcome).to_owned());
-        texts.chain(outcomes).collect()
-    }
-}
-
-impl fmt::Display for Seldom {
-    /// How often each came up, the rarest first.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let texts = { self.texts.iter() }
-            .map(|((spell, text), times)| (times, format!("{spell:?}: {text}")));
-        let outcomes =
-            { self.outcomes.iter() }.map(|(outcome, times)| (times, (*outcome).to_owned()));
-        let mut all: Vec<_> = texts.chain(outcomes).collect();
-        all.sort();
-        all.iter()
-            .try_for_each(|(times, what)| writeln!(f, "{times} times: {}", what.trim_end()))
-    }
-}
-
 /// Every spell of a family does the same on both sides, and in the end all that the family leads to
-/// has been seen, and somebody has read each text of each spell. Among many spells some of that comes
-/// up seldom, so those that have something left are cast again.
+/// has been seen, and somebody has read each text of each spell.
 fn compare(name: &str) {
-    const OF_EACH: u64 = 100;
-    const LEAST: u64 = 1_500;
-    const MORE: u64 = 300;
     let (_, family) = { FAMILIES.iter() }
         .find(|(other, _)| *other == name)
         .unwrap();
     let all: Vec<Skill> = { Skill::ALL.iter().copied() }
         .filter(|spell| family.has(*spell))
         .collect();
+    let own = { all.iter().copied() }.filter(|spell| own_family(*spell) == Some(name));
+    let texts = own.flat_map(|spell| {
+        let texts = all_that_is_read(spell).into_iter();
+        texts.map(move |text| (spell, text))
+    });
     let mut server = rig();
-    let mut seldom = Seldom::of(name, family, &all);
-    let done = Cell::new(0);
-    let mut compare = |seldom: &mut Seldom, (mut scene, cast, wound): Case| {
+    let compare = |seldom: &mut Seldom, (mut scene, cast, wound): Case| {
         let (mut theirs, mut said) = scene.server(&mut server, &cast);
         if let Some(wound) = wound
             && let Some((who, points)) = first_hurt(&theirs)
@@ -396,36 +337,12 @@ fn compare(name: &str) {
             scene.people[who].hit_points = points - wound;
             (theirs, said) = scene.server(&mut server, &cast);
         }
-        for outcome in noted(&theirs, &said, &cast, &mut seldom.texts) {
-            if let Some(times) = seldom.outcomes.get_mut(outcome) {
-                *times += 1;
-            }
-        }
-        done.set(done.get() + 1);
+        seldom.notes(cast.spell, &said, noted(&theirs, &said, &cast));
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
     };
-    let each = u64::try_from(all.len()).unwrap() * OF_EACH;
-    let least = each.max(LEAST);
-    // All of them, and then those that have something left to show.
-    let mut next = (least, all.clone());
-    for _ in 0..=20 {
-        let (cases_now, of) = next;
-        reaches(&[], cases_now, cases(family, of), |case| {
-            compare(&mut seldom, case);
-        });
-        let again = all.iter().copied();
-        let again: Vec<_> = again.filter(|spell| seldom.is_wanted(*spell)).collect();
-        // Whoever asked for fewer cases, or for one again, gets no others.
-        if again.is_empty() || done.get() < least {
-            break;
-        }
-        next = (MORE, again);
-    }
-    // For who measures it, with `--nocapture`.
-    eprintln!("{name}: {} cases\n{seldom}", done.get());
-    let never = seldom.never();
-    assert!(done.get() < least || never.is_empty(), "never: {never:#?}");
+    let seldom = Seldom::new(texts, family.leads_to);
+    seldom.compare(name, &all, |of| cases(family, of), compare);
 }
 
 /// Bolts, touches and storms.
