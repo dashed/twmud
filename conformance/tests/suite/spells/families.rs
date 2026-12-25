@@ -12,7 +12,7 @@ use game::effects::change::Change;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
-use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags, RoomFlags};
+use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, RoomFlags};
 use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::experience::for_next;
@@ -34,7 +34,7 @@ struct Family {
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 11] = [
+static FAMILIES: [(&str, Family); 12] = [
     (
         "harm",
         Family {
@@ -284,6 +284,25 @@ static FAMILIES: [(&str, Family); 11] = [
         },
     ),
     (
+        "moods",
+        Family {
+            has: |spell, _| {
+                use Skill::*;
+                matches!(spell, Fear | Terror | Calm | Friends | Charm)
+            },
+            likely: of_any_mood,
+            leads_to: &[
+                "flees",
+                "a fight",
+                "peace of mind",
+                "hates",
+                "strikes back",
+                "charmed",
+                "no instrument",
+            ],
+        },
+    ),
+    (
         "surroundings",
         Family {
             has: |_, doing| matches!(doing, Doing::Unlocks | Doing::ChangesTheSky),
@@ -445,6 +464,12 @@ fn moves() {
     compare("moves");
 }
 
+/// Who is frightened, calmed or charmed, and who attacks for it.
+#[test]
+fn moods() {
+    compare("moods");
+}
+
 /// The lock of a door, on both sides of it, or of something at hand, and the weather.
 #[test]
 fn surroundings() {
@@ -562,6 +587,39 @@ fn a_friend_leaves(g: &mut Source, people: &mut [Person], friend: usize) {
         ..one.clone()
     };
     one.hit_points = if one.flees { 100_000 } else { 5 };
+}
+
+/// Somebody sings, with something that they can play, to monsters that are wild or not, and weaker or
+/// stronger.
+fn of_any_mood(g: &mut Source, scene: &mut Scene) {
+    a_song(g, scene);
+    if let [singer, other, ..] = &mut scene.people[..]
+        && rarely(g, 6)
+        && other.follows.is_none()
+    {
+        // Nobody follows who follows them.
+        singer.follows = Some(1);
+        if g.bool() {
+            singer.affected = singer.affected.with(AffectFlags::CHARM);
+        }
+        (other.hit_points, other.flees) = (100_000, false);
+    }
+    for one in &mut scene.people {
+        if one.body == Body::Player {
+            continue;
+        }
+        if rarely(g, 6) {
+            one.race = UNDEAD;
+        }
+        for (flag, not) in [(MonsterFlags::AGGRESSIVE, 1), (MonsterFlags::META_AGG, 5)] {
+            if rarely(g, not + 1) {
+                one.nature = one.nature.with(flag);
+            }
+        }
+        if rarely(g, 2) {
+            one.classes.levels = Levels::one(Class::Warrior, g.int(1..40));
+        }
+    }
 }
 
 /// Under spells of others, of which no dispel ends some, or with a shield of their own kind.

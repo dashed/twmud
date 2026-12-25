@@ -181,6 +181,13 @@ impl World {
         }
     }
 
+    /// A monster no longer attacks whomever it meets, by itself or with others of its kind.
+    pub fn calms_down(&mut self, who: CharacterId) {
+        if let Some(who) = self.characters.get_mut(who) {
+            who.traits.flags = who.traits.flags.without(MonsterFlags::AGGRESSIVE);
+        }
+    }
+
     fn is_member(&self, who: CharacterId) -> bool {
         self.has(who, AffectFlags::GROUP)
     }

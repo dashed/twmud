@@ -20,7 +20,7 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
-use game::fight::{Blow, Breaks, Means, Power, Strikes};
+use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
 use game::learning;
 use game::movement::Arrives;
 use game::program::Handled;
@@ -391,6 +391,10 @@ pub enum Event {
     Trapped {
         who: i64,
     },
+    /// They run away.
+    Flees {
+        who: i64,
+    },
 }
 
 /// What came of it.
@@ -435,6 +439,10 @@ pub struct After {
     pub conditions: [i64; 3],
     /// Whom they ride, or -1.
     pub mount: i64,
+    /// The same for whom they follow.
+    pub leader: i64,
+    /// Of what a monster is like, what a spell can change: [`TAMED`].
+    pub nature: MonsterFlags,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -462,6 +470,9 @@ pub struct ThingAfter {
 /// Nowhere, or left by somebody who is dead.
 pub const LOST: [i64; 2] = [-4, -1];
 
+const TAMED: MonsterFlags =
+    MonsterFlags(MonsterFlags::AGGRESSIVE.0 | MonsterFlags::META_AGG.0 | MonsterFlags::SENTINEL.0);
+
 const DEAD: After = After {
     room: None,
     position: 0,
@@ -477,6 +488,8 @@ const DEAD: After = After {
     alignment: 0,
     conditions: [0; 3],
     mount: -1,
+    leader: -1,
+    nature: MonsterFlags(0),
     effects: Vec::new(),
 };
 
@@ -790,9 +803,6 @@ impl Scene {
                     write!(line, " knows {} {percent}", spell.number()).unwrap();
                 }
             }
-            if let Some(leader) = person.follows {
-                write!(line, " follows {leader}").unwrap();
-            }
             all.push(line);
         }
         for (who, person) in self.people.iter().enumerate() {
@@ -808,7 +818,11 @@ impl Scene {
                     "grown {who} {skill} {by} {on} {flags} {mana} {hands}"
                 ));
             }
-            for (what, whom) in [("fights", person.fights), ("rides", person.rides)] {
+            for (what, whom) in [
+                ("follows", person.follows),
+                ("fights", person.fights),
+                ("rides", person.rides),
+            ] {
                 if let Some(whom) = whom {
                     all.push(format!("{what} {who} {whom}"));
                 }
@@ -1121,6 +1135,7 @@ impl Seen {
                 }),
                 "looks" => seen.events.push(Event::Looks { who: number(0) }),
                 "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
+                "flees" => seen.events.push(Event::Flees { who: number(0) }),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
                     behind: number(2),
@@ -1151,7 +1166,9 @@ impl Seen {
                     alignment: number(11),
                     conditions: [12, 13, 14].map(number),
                     mount: number(15),
-                    effects: numbers(&words[16..].join(" "))
+                    leader: number(16),
+                    nature: MonsterFlags(words[17].parse().unwrap()),
+                    effects: numbers(&words[18..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1228,6 +1245,7 @@ impl<'a> Ours<'a> {
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();
         let pattern = pattern.with(Money::default());
         let mut ids: Vec<CharacterId> = Vec::new();
+        let mut all_bonds = Vec::new();
         for person in &scene.people {
             let (flags, bonds) = Unbound::split(Flags {
                 affected: person.affected,
@@ -1338,11 +1356,14 @@ impl<'a> Ours<'a> {
                 };
                 world.effects_mut(id).unwrap().begin(effect);
             }
-            if let Some(leader) = person.follows {
-                world.follow(id, ids[leader]).unwrap();
-            }
-            bind(&mut world, id, bonds);
             ids.push(id);
+            all_bonds.push(bonds);
+        }
+        for ((id, person), bonds) in ids.iter().zip(&scene.people).zip(all_bonds) {
+            if let Some(leader) = person.follows {
+                world.follow(*id, ids[leader]).unwrap();
+            }
+            bind(&mut world, *id, bonds);
         }
         for (place, (who, person)) in ids.iter().zip(&scene.people).enumerate() {
             if person.is_monster() && !person.is_away {
@@ -1544,6 +1565,8 @@ impl<'a> Ours<'a> {
                 conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
                     .map(|which| character.conditions().of(which).into()),
                 mount: (self.world.mount(*id)).map_or(-1, |mount| self.number(mount)),
+                leader: (self.world.leader(*id)).map_or(-1, |leader| self.number(leader)),
+                nature: MonsterFlags(character.traits().flags.0 & TAMED.0),
                 effects: effects.collect(),
             }
         };
@@ -1748,6 +1771,16 @@ impl Strikes for Ours<'_> {
         }));
         self.runs(who);
         self.world.still_there(by)
+    }
+}
+
+impl Flees for Ours<'_> {
+    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.happens(Some(Event::Flees {
+            who: self.number(who),
+        }));
+        self.runs(who);
+        self.world.still_there(who)
     }
 }
 

@@ -27,6 +27,7 @@
  *   grown WHO TYPE BY ON FLAGS MANA HANDS
  *                        they have made this of their body, and it costs so much each hour. HANDS
  *                        is how they strike with them by it, a TYPE_*, or 0
+ *   follows WHO WHOM     they follow somebody already
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
@@ -58,7 +59,8 @@
  *                          saves WHO, whose file would be written now
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          flees WHO
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
@@ -327,6 +329,13 @@ void note_trap(struct char_data *ch)
     printf("trapped %d\n", number_of(ch));
 }
 
+void note_flight(struct char_data *ch)
+{
+    told();
+    printf("flees %d\n", number_of(ch));
+    runs(ch);
+}
+
 void note_program(struct char_data *mob, struct char_data *ch, int spell)
 {
     told();
@@ -398,7 +407,9 @@ void note_peace(struct char_data *ch, int room)
 #define log_msg(text) note_log(text)
 #define do_look(ch, argument, cmd) note_look(ch)
 #define do_death_trap(ch) note_trap(ch)
+#define do_flee(ch, argument, cmd) note_flight(ch)
 #include "magic.c"
+#undef do_flee
 #undef do_death_trap
 #undef do_look
 #undef log_msg
@@ -682,15 +693,6 @@ static void be(struct person *one)
     else if (is_next("position")) GET_POS(ch) = word();
     else if (is_next("conditions"))
         for (int kind = 0; kind < 3; kind++) ch->specials.conditions[kind] = word();
-    else if (is_next("follows")) {
-        /* As add_follower does, and nobody reads it. */
-        struct follow_type *one;
-        CREATE(one, struct follow_type, 1);
-        ch->master = person[word()].ch;
-        one->follower = ch;
-        one->next = ch->master->followers;
-        ch->master->followers = one;
-    }
     else exit(4);
 }
 
@@ -836,14 +838,16 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d",
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
                ch->specials.conditions[0], ch->specials.conditions[1],
-               ch->specials.conditions[2], number_of(ch->specials.mounted_on));
+               ch->specials.conditions[2], number_of(ch->specials.mounted_on),
+               number_of(ch->master),
+               (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL)));
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
@@ -1061,7 +1065,15 @@ int main(int, char **file)
                 int which = word();
                 program[which] = word();
             }
-            else if (is_next("fights")) {
+            else if (is_next("follows")) {
+                /* As add_follower does, and nobody reads it. */
+                struct follow_type *one;
+                CREATE(one, struct follow_type, 1);
+                struct char_data *ch = one->follower = person[word()].ch;
+                ch->master = person[word()].ch;
+                one->next = ch->master->followers;
+                ch->master->followers = one;
+            } else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
                 fights(ch, person[word()].ch);
             } else if (is_next("rides")) {

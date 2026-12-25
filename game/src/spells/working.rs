@@ -21,8 +21,9 @@ use crate::calendar::UnixTime;
 use crate::calendar::weather::Sky;
 use crate::class::Classes;
 use crate::doors;
+use crate::effects::race;
 pub use crate::fight::Fate;
-use crate::fight::{Breaks, Means, Strikes};
+use crate::fight::{Breaks, Flees, Means, Strikes};
 use crate::learning;
 use crate::movement::Arrives;
 use crate::sight::is_immortal;
@@ -91,7 +92,7 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: learning::Scene + Arrives + Breaks + Strikes {
+pub trait Magic: learning::Scene + Arrives + Breaks + Flees + Strikes {
     // The weather and the calendar.
 
     fn now(&self) -> UnixTime;
@@ -452,6 +453,12 @@ pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
 pub(crate) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
     let character = stage.world().character(who);
     character.is_some_and(|character| is_immortal(character, &stage.world().rank(who)))
+}
+
+/// `IsUndead`: also a player in the shape of one.
+pub(super) fn is_undead(world: &World, who: CharacterId) -> bool {
+    let one = world.character(who);
+    one.is_some_and(|one| one.traits().race == race::UNDEAD)
 }
 
 /// Whether somebody is under this spell: `affected_by_spell`.

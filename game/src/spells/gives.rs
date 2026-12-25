@@ -5,24 +5,26 @@
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
 use super::harm::{begin, poison};
+use super::moods;
 use super::saving::Saving;
 use super::songs::has_instrument;
 use super::things::purify;
 use super::working::{
-    Around, Magic, Needs, Source, Working, classes_of, is_god, is_under, level_of, reads, saves,
-    show, show_actor,
+    Around, Magic, Needs, Source, Working, classes_of, is_god, is_undead, is_under, level_of,
+    reads, saves, show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::change::{Change, Flags};
 use crate::effects::lasting::{Effect, Form, Joining, Lasts};
 use crate::fight::{Blow, Fate, Means, sure};
+use crate::following::{by_magic, charm as charms};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
-use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use crate::world::live::{CharacterId, Condition, Unbound};
+use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
+use crate::world::live::{CannotFollow, CharacterId, Condition, Gone, Here, Unbound};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -46,6 +48,8 @@ pub enum If {
     Not(&'static If),
     /// The second one is not asked if the first one is not so.
     Both(&'static If, &'static If),
+    /// The second one is not asked if the first one is so.
+    Either(&'static If, &'static If),
     /// The caster has cast it on themselves.
     Own,
     Is(Who, Class),
@@ -59,6 +63,18 @@ pub enum If {
     /// They sleep, or cannot even do that.
     Sleeps(Who),
     God(Who),
+    /// By their race.
+    Undead(Who),
+    /// They are a player, also in another shape.
+    Plays(Who),
+    /// A monster is like that.
+    Has(Who, MonsterFlags),
+    /// Whoever it is for is of a higher level than the spell.
+    Above,
+    /// The same, than the caster.
+    Outranked,
+    /// Whoever it is for leads the caster, or somebody who does.
+    LeadsTheActor,
     /// The spell is of this level or a higher one.
     Level(u8),
     /// The caster is of this level or a higher one, in any class.
@@ -67,12 +83,17 @@ pub enum If {
     Drunk,
     /// Whoever it is for saves themselves, with what helps them.
     Saved(Saving, i32),
+    /// They save themselves each time: once, and once more for each level that the spell is above
+    /// theirs.
+    HoldsOut(Saving),
     /// The actor is not good enough at it for whoever it is for.
     Loses(Contest),
     /// The actor gets the better of them by what this class has taught.
     Outdoes(Class),
     /// One chance in so many has not come.
     Unlucky(i32),
+    /// It is drawn from 1 to 100, and is less than this.
+    Percent(i32),
     /// The better somebody is, the likelier: always for a level of 125.
     ByLevel(Who),
     /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
@@ -159,6 +180,12 @@ pub enum Step {
     StrikesBack,
     /// Poison runs through whoever it is for: see [`poison`].
     Poison,
+    /// Whoever it is for runs away.
+    Flees,
+    /// A monster no longer attacks whom it meets.
+    Calms,
+    /// They follow the caster and do what that one says.
+    Charms,
     /// No thing that they wear or carry is cursed any more.
     Purify,
     /// They have these flags from now on, and no effect that could end gives them: see [`sets`].
@@ -315,7 +342,7 @@ const fn felt(of: Who, text: &'static str) -> Step {
 }
 
 /// What the caster reads about whoever it is for.
-const fn finds(text: &'static str) -> Step {
+pub(super) const fn finds(text: &'static str) -> Step {
     Step::Between {
         by: Who::Actor,
         text,
@@ -1476,6 +1503,11 @@ pub fn of(spell: Skill) -> Option<&'static Gives> {
         Skill::Slow => &SLOW,
         Skill::Haste => &HASTE,
         Skill::Despair => &DESPAIR,
+        Skill::Fear => &moods::FEAR,
+        Skill::Terror => &moods::TERROR,
+        Skill::Calm => &moods::CALM,
+        Skill::Friends => &moods::FRIENDS,
+        Skill::Charm => &moods::CHARM,
         _ => return None,
     })
 }
@@ -1595,6 +1627,9 @@ impl Step {
             | Step::Hates
             | Step::StrikesBack
             | Step::Poison
+            | Step::Flees
+            | Step::Calms
+            | Step::Charms
             | Step::Purify
             | Step::Sets(..)
             | Step::Clears(..)
@@ -1659,6 +1694,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
     match what {
         If::Not(what) => !is_so(stage, both, *what),
         If::Both(first, second) => is_so(stage, both, *first) && is_so(stage, both, *second),
+        If::Either(first, second) => is_so(stage, both, *first) || is_so(stage, both, *second),
         If::Own => both.target == both.working.caster,
         If::Is(who, class) => classes_of(stage.world(), both.who(who)).set.has(class),
         If::UnderIt(who) => is_under(world, both.who(who), both.working.spell),
@@ -1675,7 +1711,26 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             one.is_none_or(|one| !one.life().position().is_above(Position::Sleeping))
         }
         If::God(who) => is_god(stage, both.who(who)),
+        If::Undead(who) => is_undead(world, both.who(who)),
+        If::Plays(who) => {
+            let one = world.character(both.who(who));
+            one.is_some_and(|one| one.is_player())
+        }
+        If::Has(who, flag) => {
+            let one = world.character(both.who(who));
+            one.is_some_and(|one| one.traits().flags.has(flag))
+        }
+        If::Above => level_of(world, both.target) > both.working.level,
+        If::Outranked => level_of(world, both.target) > level_of(world, both.working.caster),
+        If::LeadsTheActor => {
+            let follows = world.may_follow(both.target, both.working.caster);
+            follows == Err(CannotFollow::Circle)
+        }
         If::Saved(saving, bonus) => saves(stage, both.target, saving, bonus),
+        If::HoldsOut(saving) => {
+            let theirs = level_of(world, both.target);
+            (theirs..=both.working.level).all(|_| saves(stage, both.target, saving, 0))
+        }
         If::Loses(contest) => {
             let Working { caster, spell, .. } = both.working;
             let (Some(one), other) = (world.contender(caster), world.contender(both.target)) else {
@@ -1699,6 +1754,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             stage.random().number(1, 125) <= level.into()
         }
         If::Unlucky(one_in) => stage.random().number(1, one_in) != 1,
+        If::Percent(below) => stage.random().percent() < below,
         If::NoInstrument => !has_instrument(stage, both.working.caster),
         If::Rides(who) => world.mount(both.who(who)).is_some(),
         If::Needy(who) => world.character(both.who(who)).is_some_and(|one| {
@@ -1804,6 +1860,18 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             stage.act(&act, to);
         }
         Step::Poison => poison(stage, level, caster, both.target),
+        Step::Flees => {
+            // Nothing comes after it that would be for them.
+            let _: Result<Here, Gone> = stage.flees(both.target);
+        }
+        Step::Calms => stage.world_mut().calms_down(both.target),
+        Step::Charms => {
+            let charm = by_magic(stage.world(), both.target, caster, Skill::Charm, 0);
+            if let Some(charm) = charm {
+                // Nobody comes here who leads the caster.
+                let _: Result<(), CannotFollow> = charms(stage, both.target, caster, charm);
+            }
+        }
         Step::Purify => purify(stage, caster, both.target),
         Step::Paralyses(how) => stage.world_mut().paralyse(caster, both.target, how),
         Step::Drops => {

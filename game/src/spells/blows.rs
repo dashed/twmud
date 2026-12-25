@@ -2,10 +2,11 @@
 
 use super::harm::{Near, as_felt, begin, how_near, throw_down};
 use super::saving::Saving;
-use super::working::{Fate, Magic, Source, Working, is_god, level_of, reads, saves, show};
+use super::working::{
+    Fate, Magic, Source, Working, is_god, is_undead, level_of, reads, saves, show,
+};
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Form, Lasts};
-use crate::effects::race;
 use crate::fight::Means;
 use crate::pulse::ROUND;
 use crate::random::Random;
@@ -28,7 +29,7 @@ pub(super) fn turn(stage: &mut impl Magic, working: &Working, target: CharacterI
     let (Some(own), Some(theirs)) = (traits(caster), traits(target)) else {
         return;
     };
-    if theirs.race != race::UNDEAD {
+    if !is_undead(world, target) {
         return;
     }
     let (own, theirs) = (own.alignment, theirs.alignment);

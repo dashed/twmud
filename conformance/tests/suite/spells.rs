@@ -610,6 +610,9 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Hates
             | Step::StrikesBack
             | Step::Poison
+            | Step::Flees
+            | Step::Calms
+            | Step::Charms
             | Step::Purify
             | Step::Sets(..)
             | Step::Clears(..)
@@ -988,6 +991,7 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Hurt { .. } => Some("hurt"),
             Event::Saved { .. } => Some("saved"),
             Event::Logged(_) => Some("logged"),
+            Event::Flees { .. } => Some("flees"),
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
@@ -1097,6 +1101,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             ("or another", "  Or a(an)"),
             ("blessed", "You have been truly blessed"),
             ("holy power", "An awesome feeling"),
+            ("peace of mind", "You feel much more calm"),
+            ("charmed", "charmed to pieces"),
         ] {
             if text.contains(part) && !outcomes.contains(&outcome) {
                 outcomes.push(outcome);

@@ -16,6 +16,7 @@ mod identify;
 mod items;
 mod locate;
 pub mod makes;
+mod moods;
 pub mod moves;
 pub mod saving;
 mod skies;

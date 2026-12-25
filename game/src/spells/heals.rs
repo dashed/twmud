@@ -7,11 +7,10 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Fate, Magic, People, Source, Working, also, classes_of, has_gone, is_god, is_under, level_of,
-    reads, saves, show, show_actor,
+    Fate, Magic, People, Source, Working, also, classes_of, has_gone, is_god, is_undead, is_under,
+    level_of, reads, saves, show, show_actor,
 };
 use crate::class::Class;
-use crate::effects::race;
 use crate::fight::Means;
 use crate::learning;
 use crate::pulse::ROUND;
@@ -124,12 +123,11 @@ fn hit_points(stage: &impl Magic, who: CharacterId) -> i32 {
 /// Nobody hurts themselves by healing, nor another player, whatever they are.
 fn is_hurt_by_it(world: &World, caster: CharacterId, target: CharacterId) -> bool {
     let is_played = world.player_in(target).is_some();
-    let is_undead = world.character(target).is_some_and(|one| {
-        let traits = one.traits();
-        let is_a_player = one.is_player() || traits.flags.has(MonsterFlags::POLYSELF);
-        traits.race == race::UNDEAD && !is_a_player
+    let is_a_player = world.character(target).is_some_and(|one| {
+        let is_a_shape = one.traits().flags.has(MonsterFlags::POLYSELF);
+        one.is_player() || is_a_shape
     });
-    caster != target && is_undead && !is_played
+    caster != target && is_undead(world, target) && !is_a_player && !is_played
 }
 
 /// `spell_cure_light`, `spell_cure_serious`, `spell_cure_critic` and `spell_heal`.

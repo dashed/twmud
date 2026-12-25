@@ -598,6 +598,7 @@ spells	live	suite	spells::families::undead_and_wind	ok	any
 spells	live	suite	spells::families::healing	ok	any
 spells	live	suite	spells::families::endings	ok	any
 spells	live	suite	spells::families::moves	ok	any
+spells	live	suite	spells::families::moods	ok	any
 spells	live	suite	spells::families::surroundings	ok	any
 spells	live	suite	spells::everything_is_identified_as_in_the_server	ok	any
 spells	live	suite	spells::nothing_is_made_for_who_may_not	ok	any
