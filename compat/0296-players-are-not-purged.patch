@@ -1,0 +1,22 @@
+Let no program purge a player in another shape
+
+mppurge takes a monster out of the game, or with no name behind it all that
+are in the room. Without a name it spared players, whatever their shape. With
+one it only asked whether the one of that name is a monster, and a player in
+the shape of one is. So the shape ended, and the player was back in their own
+body. If they were just dying in it, they lived, and paid nothing for it.
+
+Both ask the same now.
+
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -326,7 +326,7 @@
+ 	mob_log(ch, "mpurge: bad argument");
+       }
+     } else {
+-      if (!IS_NPC(victim)) {
++      if (IS_PC(victim)) {	/* in another shape, too */
+ 	mob_log(ch, "mpurge: purging a PC");
+ 	return;
+       }

@@ -79,7 +79,7 @@ const DEEPER: &str = ">speech_prog(deeper) {\n [\n  FORCEDsay deeper\n ]\n}\n";
 const FORCED: (&str, usize) = ("mpforce reply mpforce echo ", 9);
 
 /// Each says something that only its program says, and then takes somebody out of the game.
-const ACTORS: [Actor; 17] = [
+const ACTORS: [Actor; 18] = [
     Actor {
         number: 530,
         name: "greeter",
@@ -174,6 +174,15 @@ const ACTORS: [Actor; 17] = [
         number: 546,
         name: "usher",
         new: ">speech_prog(hush) {\n [\n  mppurge pal\n  say Out.\n ]\n}\n",
+        ..PLAIN
+    },
+    // Takes orcs out of the game, but no player who only looks like one.
+    Actor {
+        number: 551,
+        name: "sweeper",
+        fights: DEADLY,
+        new: ">speech_prog(hush) {\n [\n  mppurge orc\n  say Swept.\n ]\n}\n>kill_prog(100) {\n [\n  mppurge \
+              orc\n  say Swept.\n ]\n}\n",
         ..PLAIN
     },
     // Each hears what the other one says, and both force each other to say it again.
@@ -704,6 +713,36 @@ const SCENES: &[Scene] = &[
         },
         heard: &[("is dead!", 1)],
         leaves: false,
+    },
+    // Without patch 0296 the shape ends, and the player is back in their own body.
+    Scene {
+        name: "a program names a player in a shape",
+        room: QUIET_ROOM,
+        actors: &["sweeper"],
+        play: |god, anna, _, name, _| {
+            become_an_orc(anna);
+            shown(anna, "say hush");
+            let returns = shown(anna, "return");
+            assert!(
+                returns.contains("return to your original form"),
+                "{returns}"
+            );
+            plays_on(god, anna, name);
+        },
+        heard: &[("says 'Swept.'", 1)],
+        leaves: false,
+    },
+    // And here they live, as nobody dies in a body that they have come back to.
+    Scene {
+        name: "a program names a player who dies in a shape",
+        room: QUIET_ROOM,
+        actors: &["sweeper"],
+        play: |_, anna, _, _, _| {
+            become_an_orc(anna);
+            anna.send("hit sweeper");
+        },
+        heard: &[("says 'Swept.'", 1), ("is dead!", 1), ("reforms as", 0)],
+        leaves: true,
     },
     Scene {
         name: "a connection is lost, and there again",
