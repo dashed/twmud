@@ -502,12 +502,14 @@ blows	proof	kani	rules::blows::proofs::wards_only_help	proved	linux
 blows	proof	kani	rules::blows::proofs::a_better_weapon_is_better	proved	linux
 blows	proof	kani	rules::blows::proofs::nobody_is_too_slow_to_strike	proved	linux
 blows	proof	kani	rules::blows::proofs::the_other_hand_ends_unless_its_last_blow_misses	proved	linux
+blows	proof	kani	equal::attacks::everybody_has_as_many_blows	proved	linux
+blows	proof	kani	equal::attacks::one_wrong_level_here_is_noticed	refuted	linux
+blows	proof	kani	equal::attacks::one_wrong_pace_there_is_noticed	refuted	linux
 blows	live	suite	blows::everything_does_the_harm_that_it_does_in_the_server	ok	any
 blows	live	suite	blows::as_much_damage_is_left_as_in_the_server	ok	any
 blows	live	suite	blows::a_shield_hurts_as_much_as_in_the_server	ok	any
 blows	live	suite	blows::a_blow_hits_as_often_as_in_the_server	ok	any
 blows	live	suite	blows::blows_land_as_in_the_server	ok	any
-blows	live	suite	blows::everybody_has_as_many_blows_as_in_the_server	ok	any
 blows	live	suite	blows::a_skin_lets_through_as_much_as_in_the_server	ok	any
 blows	live	suite	blows::tables::strength_and_backstabs_count_as_in_the_server	ok	any
 blows	live	suite	blows::tables::everybody_dodges_as_often_as_in_the_server	ok	any

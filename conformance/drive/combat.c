@@ -141,7 +141,6 @@
  *   resist C N TYPE         PreProcDam: the same, by what they are immune to
  *   skin C OTHER N TYPE     WeaponCheck: the same, by what gets through the skin of the other
  *   ward C N IMMUNITY       DamApplyProt: the same, for a shield of fire and the like
- *   attacks C               get_attack_count
  *
  * From `blow` on they answer with a line of JSON: everything that happened, and all that is so. */
 
@@ -1612,7 +1611,7 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "resist") || !strcmp(kind, "ward")) {
         ch = somebody(); n = given(); type = given();
-    } else if (!strcmp(kind, "attacks")) ch = somebody();
+    }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
@@ -1687,7 +1686,6 @@ static bool plays(const char *kind)
         else if (!strcmp(kind, "resist")) n = PreProcDam(ch, type, n);
         else if (!strcmp(kind, "skin")) n = WeaponCheck(ch, other, type, n);
         else if (!strcmp(kind, "ward")) n = DamApplyProt(ch, n, type);
-        else if (!strcmp(kind, "attacks")) n = get_attack_count(ch);
         else answers = false;
     }
     printf("],\"answer\":%ld,", answers ? n : 0);

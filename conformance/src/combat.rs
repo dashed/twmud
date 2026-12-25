@@ -17,14 +17,11 @@ use crate::repo;
 pub mod number {
     pub const ACT_SCAVENGER: i64 = 1 << 2;
     pub const ACT_ISNPC: i64 = 1 << 3;
-    pub const ACT_POLYSELF: i64 = 1 << 14;
     pub const AFF_GROUP: i64 = 1 << 8;
     pub const AFF_PARALYSIS: i64 = 1 << 14;
     pub const AFF_BLIND: i64 = 1 << 0;
     pub const AFF_DODGE: i64 = 1 << 18;
     pub const AFF_SANCTUARY: i64 = 1 << 7;
-    pub const AFF2_HASTE: i64 = 1 << 0;
-    pub const AFF2_SLOW: i64 = 1 << 1;
     pub const AFF2_TOLERANCE: i64 = 1 << 3;
     pub const PLR_AUTOLOOT: i64 = 1 << 21;
     pub const PLR_AUTOGOLD: i64 = 1 << 23;

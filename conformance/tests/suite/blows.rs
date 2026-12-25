@@ -12,16 +12,14 @@ use std::sync::OnceLock;
 
 use conformance::blow::plays_deaths;
 use conformance::combat::number::{
-    ACT_ISNPC, ACT_POLYSELF, AFF_BLIND, AFF_SANCTUARY, AFF2_HASTE, AFF2_SLOW, AFF2_TOLERANCE,
-    ITEM_WEAPON, TYPE_HIT, WIELD,
+    ACT_ISNPC, AFF_BLIND, AFF_SANCTUARY, AFF2_TOLERANCE, ITEM_WEAPON, TYPE_HIT, WIELD,
 };
 use conformance::combat::{Answer, Event, Server};
 use conformance::compile::{Build, driver};
 use ephyra::Source;
 use rules::blows::{
-    Harm, Landing, Pace, Sight, Skin, Striker, Struck, Wards, With, arrives, blows_of_a_monster,
-    blows_of_a_player, chance_to_hit, is_desperate, is_exhausted, of_the_desperate,
-    of_the_exhausted, resisted,
+    Harm, Landing, Sight, Skin, Striker, Struck, Wards, With, arrives, chance_to_hit, is_desperate,
+    is_exhausted, of_the_desperate, of_the_exhausted, resisted,
 };
 use rules::flags::{Immunities, Immunity};
 
@@ -508,53 +506,6 @@ fn blows_land_as_in_the_server() {
                 (true, true) => panic!("both at once: {damage}, {number}"),
             };
             assert_eq!(read, landing, "{damage}, {number}");
-        }
-    }
-}
-
-/// Monsters, players, and players in the shape of a monster, who are hasty or slow or both.
-#[test]
-fn everybody_has_as_many_blows_as_in_the_server() {
-    // SKILL_MELEE1 to 11
-    const MELEE: [i64; 11] = [193, 194, 195, 198, 215, 216, 217, 218, 219, 220, 221];
-    let mut server = server();
-    let mut ask = |body: i64, own: i64, bonus: i64, pace: i64, skills: i64| {
-        two_people(&mut server, ON_LAND);
-        server.set(format_args!("be 0 body {body}"));
-        server.set(format_args!("be 0 attacks {own}"));
-        server.set(format_args!("be 0 bonus {bonus}"));
-        server.set(format_args!("be 0 affected2 {pace}"));
-        for (place, skill) in MELEE.into_iter().enumerate() {
-            // As good as sure, or not learned at all.
-            let learned = if (place as i64) < skills { 200 } else { 0 };
-            server.set(format_args!("be 0 skill_{skill} {learned}"));
-        }
-        server.does("attacks 0").answer
-    };
-    for bonus in -2..=12 {
-        for own in -1..=12 {
-            for (pace, hasty, slow) in [
-                (0, false, false),
-                (AFF2_HASTE, true, false),
-                (AFF2_SLOW, false, true),
-                (AFF2_HASTE | AFF2_SLOW, true, true),
-            ] {
-                let there = ask(ACT_ISNPC, own, bonus, pace, 0);
-                let here = blows_of_a_monster(own as i16, bonus as i16);
-                assert_eq!(i64::from(here), there, "a monster: {own} {bonus}");
-                let pace_here = Pace {
-                    bonus: bonus as i32,
-                    hasty,
-                    slow,
-                };
-                let here = blows_of_a_player(own as i32, pace_here);
-                let there = ask(ACT_ISNPC | ACT_POLYSELF, own, bonus, pace, 0);
-                assert_eq!(i64::from(here), there, "a shape: {own} {pace_here:?}");
-                if own >= 1 {
-                    let there = ask(0, 0, bonus, pace, own - 1);
-                    assert_eq!(i64::from(here), there, "a player: {own} {pace_here:?}");
-                }
-            }
         }
     }
 }

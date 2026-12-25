@@ -3,10 +3,11 @@
 //! Whoever began to fight last has the first turn. Anybody can begin, stop, die or leave while it goes
 //! on, and the [`World`](crate::world::live::World) says whose turn is next, so nobody has two.
 
-use rules::blows::{OffHand, Pace, TwoHands, blows_of_a_monster, blows_of_a_player};
+use rules::blows::{OffHand, TwoHands};
 use rules::flags::MoreAffectFlags;
 use rules::position::Position;
 
+use super::attacks::{Attacks, Fighter, Limbs};
 use super::blow::{Blow, strike};
 use super::{Means, Scene, damage, gets_up, stop, whom};
 use crate::class::Class;
@@ -204,42 +205,28 @@ fn count(scene: &mut impl Scene, who: CharacterId) -> i32 {
         return 0;
     };
     let own = is.traits().attacks;
-    if !is.is_player() {
-        return blows_of_a_monster(own, bonus);
-    }
-    let in_own_body = is.player().is_some();
-    let effects = is.causes().effects();
-    let has_limbs = effects.any_of(Skill::Limb.number() as i16);
-    let shifter = is.life().levels().of(Class::Shifter);
-    let learned = |skill| i32::from(world.skill_of(who, skill).unwrap_or(0));
-    let limb = learned(Skill::Limb);
-    let melee = MELEE.map(learned);
+    let learned = |skill| world.skill_of(who, skill).unwrap_or(0);
+    let fighter = if !is.is_player() {
+        Fighter::Monster(own)
+    } else if is.player().is_some() {
+        Fighter::Player(MELEE.map(learned))
+    } else {
+        Fighter::Shape(own)
+    };
+    let has_limbs = is.causes().effects().any_of(Skill::Limb.number() as i16);
+    let limbs = has_limbs.then(|| Limbs {
+        learned: learned(Skill::Limb),
+        level: is.life().levels().of(Class::Shifter),
+    });
     let flags = world.flags_of(who).unwrap_or_default().more;
-
-    let mut bonus = i32::from(bonus);
-    if has_limbs {
-        for (level, part) in [(0, 1), (50, 2), (100, 3)] {
-            if shifter >= level && scene.random().number(1, 101) < limb / part {
-                bonus += 1;
-            }
-        }
-    }
-    let mut own = if in_own_body { 1 } else { i32::from(own) };
-    if in_own_body {
-        for learned in melee {
-            if scene.random().number(1, 101) < learned {
-                own += 1;
-            }
-        }
-    }
-    blows_of_a_player(
-        own,
-        Pace {
-            bonus,
-            hasty: flags.has(MoreAffectFlags::HASTE),
-            slow: flags.has(MoreAffectFlags::SLOW),
-        },
-    )
+    let attacks = Attacks {
+        fighter,
+        bonus,
+        is_hasty: flags.has(MoreAffectFlags::HASTE),
+        is_slow: flags.has(MoreAffectFlags::SLOW),
+        limbs,
+    };
+    attacks.drawn(scene.random())
 }
 
 /// What the other hand does in a turn with so many blows. It needs a skill, no shield, and nothing

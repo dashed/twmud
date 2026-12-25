@@ -21,6 +21,7 @@ use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
 
+pub mod attacks;
 mod blow;
 mod consider;
 mod damage;
