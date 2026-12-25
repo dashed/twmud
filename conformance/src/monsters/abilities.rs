@@ -101,14 +101,6 @@ pub struct Able {
     pub knows: Vec<(i64, i64)>,
 }
 
-/// Whoever a monster fights.
-#[derive(Clone, Copy, Debug)]
-pub struct Enemy {
-    pub rides: bool,
-    /// So many fight them, with the monster.
-    pub attackers: usize,
-}
-
 impl Server {
     pub fn is_able(&mut self, what: Happens) {
         self.0.tell(&what.request());
@@ -204,15 +196,6 @@ impl Ours<'_> {
             movement: [is.energy().movement(), most.movement].map(i64::from),
             knows: Skill::ALL.iter().filter_map(known).collect(),
         }
-    }
-
-    pub fn its_enemy(&self, who: usize) -> Option<Enemy> {
-        let world = &self.inner.land.world;
-        let enemy = world.opponent(self.inner.land.characters[who])?;
-        Some(Enemy {
-            rides: world.mount(enemy).is_some(),
-            attackers: world.attackers(enemy).count(),
-        })
     }
 
     /// The same for the spells and skills of these numbers.

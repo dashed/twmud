@@ -626,6 +626,9 @@ fn a_shape_teaches_no_player_to_disarm() {
     assert_eq!(able.knows, [(Skill::Disarm.number().into(), 30)]);
 }
 
+/// How much something is worth for whatever numbers is proved in `game::monsters::abilities::reckoning`. This
+/// shows that the right numbers are looked up, and what no proof says: what is done then, what it costs, what
+/// is read of it and which random numbers are drawn.
 #[test]
 fn a_monster_does_what_it_does_in_the_server() {
     let mut server = Server::new(program());
@@ -640,14 +643,11 @@ fn a_monster_does_what_it_does_in_the_server() {
             "it stands up",
             "a player in this shape does something",
             "it leads as many as it can",
-            "its enemy rides",
-            "there is just room enough to trip somebody",
-            "there is no room to trip anybody",
         ]
         .map(Into::into),
     );
     let outcomes: Vec<&str> = outcomes.iter().map(String::as_str).collect();
-    reaches(&outcomes, 4_000, some_occasion, |case| {
+    reaches(&outcomes, 400, some_occasion, |case| {
         let turns = Turns {
             procedures: vec![None; case.scene.land.characters.len()],
             seed: case.seed,
@@ -673,16 +673,6 @@ fn a_monster_does_what_it_does_in_the_server() {
                 let what = Skill::from_number(*what as i32);
                 what.is_some_and(|what| judged.contains(&what))
             });
-            if let Some(enemy) = ours.its_enemy(who) {
-                let trip = i64::from(Skill::Trip.number());
-                let trips = theirs.iter().any(|(what, is)| *what == trip && *is > 0);
-                cover(enemy.rides, "its enemy rides");
-                cover(
-                    enemy.attackers == 5 && trips,
-                    "there is just room enough to trip somebody",
-                );
-                cover(enemy.attackers > 5, "there is no room to trip anybody");
-            }
             let all: Vec<_> = theirs.iter().map(|(what, _)| *what).collect();
             assert_eq!(ours.worth(who, &all), theirs, "how much each is worth");
             for (what, worth) in &theirs {

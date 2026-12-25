@@ -538,7 +538,7 @@ test abilities_cpp {
     runtime = exec;
     entry = "abilities-driver";
     args = ["--cpp"];
-    seeds = 100;
+    seeds = 40;
     steps = 30;
     disabled_every = 5;
 }

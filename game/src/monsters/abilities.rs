@@ -26,6 +26,7 @@ use choice::Merit;
 
 mod choice;
 mod judging;
+mod reckoning;
 pub mod table;
 
 pub use judging::worth;

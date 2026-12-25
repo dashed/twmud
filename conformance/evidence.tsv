@@ -1064,6 +1064,14 @@ abilities	model	spec/abilities.spock	bug_always_of_use	property(Monster::every_n
 abilities	proof	kani	game::monsters::abilities::choice::proofs::nothing_better_is_left	proved	any
 abilities	proof	kani	game::monsters::abilities::choice::proofs::each_of_the_best_has_a_chance	proved	any
 abilities	proof	kani	game::monsters::abilities::choice::proofs::only_what_is_of_use_has_merit	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::harm_and_saving_throws_are_those_of_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_trip_is_worth_what_it_is_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_kick_is_worth_what_it_is_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_weapon_is_worth_what_it_is_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_back_is_worth_what_it_is_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_paladin_judges_as_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::who_needs_something_needs_it_in_the_server	proved	any
+abilities	proof	kani	game::monsters::abilities::reckoning::proofs::levels_and_feet_count_as_in_the_server	proved	any
 duels	live	suite	duels::who_may_attack_whom_is_as_in_the_server	ok	any
 duels	live	suite	telling::settings::what_is_set_is_the_same	ok	any
 duels	proof	kani	game::pkill::proofs::only_gods_decide_for_others	proved	any

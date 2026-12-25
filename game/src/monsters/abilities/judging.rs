@@ -1,11 +1,11 @@
 //! Of how much use something is that a monster can do, as it finds things now: englogic.c. Nothing is
-//! drawn here, and nothing changes.
-
-use std::cmp::Ordering;
+//! drawn here, and nothing changes. This looks up what counts, and [`reckoning`](super::reckoning) says what
+//! comes of the numbers.
 
 use rules::position::Position;
 
 use super::Scene;
+use super::reckoning::{self, Fighter, Stab, Takes, when};
 use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::following::has_place_for_more;
@@ -17,13 +17,6 @@ use crate::world::live::{Character, CharacterId, Kind, Slot, World};
 
 /// `RACE_UNDEAD`
 const UNDEAD: i16 = 25;
-
-/// From here on somebody is good enough for what a paladin does.
-const GOOD: i32 = 350;
-
-/// The kinds of blows of the weapons that a monster takes for something to put into a back, when it
-/// is one of the things that it can do. One that attacks by itself has [others](super::super).
-const STABS: std::ops::RangeInclusive<i32> = 5..=9;
 
 /// Against nothing in particular.
 const NOTHING: Immunities = Immunities(0);
@@ -43,16 +36,14 @@ pub fn worth(scene: &impl Scene, who: CharacterId, enemy: Option<CharacterId>, w
 /// Whether there is a weapon in the hand of the enemy, and room to strike it away.
 pub fn could_disarm(world: &World, who: CharacterId, enemy: CharacterId) -> bool {
     let sides = Side::of(world, who).zip(Side::of(world, enemy));
-    sides.is_some_and(|(one, other)| one.could_disarm(&other))
+    sides.is_some_and(|(one, other)| reckoning::can_disarm(&one.fighter(), &other.fighter()))
 }
 
 /// None if it is not for the monster itself.
 fn for_itself(scene: &impl Scene, one: &Side, what: Skill) -> Option<i32> {
     use Skill::*;
-    let missing = scene
-        .most(one.id)
-        .hit_points
-        .saturating_sub(one.is.life().hit_points());
+    let (has, most) = (one.is.life().hit_points(), scene.most(one.id).hit_points);
+    let has_lost = |more_than| reckoning::has_lost(has, most, more_than);
     let stays = one.is.traits().flags.has(MonsterFlags::SENTINEL);
     let lacks = |flag| !one.flags.affected.has(flag);
     let shield = |flag| when(!one.flags.more.has(flag) && !one.is_under(what), 3);
@@ -60,13 +51,13 @@ fn for_itself(scene: &impl Scene, one: &Side, what: Skill) -> Option<i32> {
     let is_seen = lacks(AffectFlags::INVISIBLE) && !one.is_under(Invisibility);
     let walks_loudly = one.stands() && lacks(AffectFlags::SNEAK);
     Some(match what {
-        CureLight => when(missing > 12, 1),
-        CureSerious => when(missing > 25, 2),
-        CureCritic => when(missing > 50, 2),
-        Heal => when(missing > 100, 3),
+        CureLight => when(has_lost(12), 1),
+        CureSerious => when(has_lost(25), 2),
+        CureCritic => when(has_lost(50), 2),
+        Heal => when(has_lost(100), 3),
         LayHands => {
-            let heals = i32::from(one.is.life().levels().of(Class::Paladin)) * 3;
-            when(one.is_good() && missing >= heals, 3)
+            let level = one.is.life().levels().of(Class::Paladin);
+            reckoning::lay_hands(one.alignment(), level, most.saturating_sub(has))
         }
         RemovePoison => ends(Poison),
         RemoveCurse => ends(Curse),
@@ -94,7 +85,7 @@ fn for_itself(scene: &impl Scene, one: &Side, what: Skill) -> Option<i32> {
         Hide => when(one.stands() && stays && lacks(AffectFlags::HIDE), 3),
         Berserk => {
             let energy = one.is.energy();
-            let is_able = energy.mana() >= 17 && energy.movement() >= 17;
+            let is_able = reckoning::can_rage(energy.mana(), energy.movement());
             let fights = one.world.opponent(one.id).is_some();
             when(fights && is_able && lacks(AffectFlags::BERSERK), 3)
         }
@@ -112,6 +103,7 @@ fn against(scene: &impl Scene, one: &Side, other: &Side, what: Skill) -> i32 {
     let spell = |kind| other.falls_for(Saving::Spell, kind);
     let grip = || other.falls_for(Saving::Paralysis, Immunities::HOLD);
     let afresh = |worth| when(!other.is_under(what), worth);
+    let (us, them) = (one.fighter(), other.fighter());
     let is_free = !other.flags.affected.has(AffectFlags::PARALYSIS);
     match what {
         AcidRain => harm(Immunities::ACID),
@@ -148,37 +140,39 @@ fn against(scene: &impl Scene, one: &Side, other: &Side, what: Skill) -> i32 {
         }
         Paralyze => when(is_free, grip()),
         Web => {
-            let is_quick = other.is.energy().movement() > scene.most(other.id).movement / 4;
+            let movement = other.is.energy().movement();
+            let is_quick = reckoning::is_quick(movement, scene.most(other.id).movement);
             when(is_quick, grip())
         }
         Fear => {
-            let is_stronger = one.level() > other.level();
-            let is_alive = other.is.traits().race != UNDEAD;
-            when(is_stronger && is_alive, spell(Immunities::HOLD))
+            let is_undead = other.is.traits().race == UNDEAD;
+            let fears = reckoning::fears(us.level, them.level, is_undead);
+            when(fears, spell(Immunities::HOLD))
         }
-        DispelMagic => when(one.level() >= other.level() && other.is_warded(), 4),
+        DispelMagic => reckoning::dispel(us.level, them.level, other.is_warded()),
 
         Blast => 3,
-        Backstab => when(one.can_stab(other), 3),
-        Kick => when(one.has_room(2, other, 2), one.kicks(other)),
-        Trip => when(one.has_room(3, other, 5), one.topples(other)),
+        Backstab => reckoning::stab(&us, &them, one.stab(other)),
+        Kick => reckoning::kick(&us, &them, other.contender.armor),
+        Trip => reckoning::topple(&us, &them),
         Bash => {
             let has_shield = one.world.worn(one.id, Slot::Shield).is_some();
-            when(has_shield && one.has_room(3, other, 5), one.topples(other))
+            when(has_shield, reckoning::topple(&us, &them))
         }
-        Disarm => when(one.could_disarm(other), one.disarms(other)),
+        Disarm => reckoning::disarm(&us, &them),
         Stun => {
-            let is_fresh = one.is.energy().movement() >= 30;
-            when(is_fresh && is_free, one.stuns(other))
+            let movement = one.is.energy().movement();
+            let takes = other.takes(Immunities::HOLD);
+            when(is_free, reckoning::stun(&us, &them, takes, movement))
         }
         Thrust => one.outwits(Class::Ranger, other),
-        WarCry => when(one.is_good(), one.frightens(other)),
+        WarCry => {
+            let level = one.is.life().levels().of(Class::Paladin);
+            let outwits = one.outwits(Class::Paladin, other);
+            reckoning::frighten(one.alignment(), level, them.level, outwits)
+        }
         _ => 0,
     }
-}
-
-fn when(is_so: bool, worth: i32) -> i32 {
-    if is_so { worth } else { 0 }
 }
 
 /// The monster, or its enemy.
@@ -206,25 +200,36 @@ impl Side<'_> {
         })
     }
 
-    fn level(&self) -> i32 {
-        self.contender.level.into()
-    }
-
     /// Nobody does who fights.
     fn stands(&self) -> bool {
         self.is.life().position().number() >= Position::Standing as i8
     }
 
-    fn is_good(&self) -> bool {
-        self.is.traits().alignment >= GOOD
+    fn alignment(&self) -> i32 {
+        self.is.traits().alignment
     }
 
     fn is_under(&self, spell: Skill) -> bool {
         is_under(self.world, self.id, spell)
     }
 
-    fn is_armed(&self) -> bool {
-        self.world.worn(self.id, Slot::Wielded).is_some()
+    fn fighter(&self) -> Fighter {
+        Fighter {
+            level: self.contender.level,
+            reaction: reaction(&self.contender.abilities),
+            attackers: self.attackers,
+            rides: self.world.mount(self.id).is_some(),
+            is_armed: self.world.worn(self.id, Slot::Wielded).is_some(),
+        }
+    }
+
+    fn takes(&self, kind: Immunities) -> Takes {
+        let immunity = self.flags.immunity;
+        Takes {
+            is_immune: immunity.immune.has(kind),
+            resists: immunity.resistant.has(kind),
+            is_susceptible: immunity.susceptible.has(kind),
+        }
     }
 
     /// Whether there is something on them that [`Skill::DispelMagic`] is for.
@@ -247,128 +252,38 @@ impl Side<'_> {
             || WARDS.into_iter().any(|ward| self.is_under(ward))
     }
 
-    /// How much this kind of harm hurts them: `logic_damage`.
+    /// How much this kind of harm hurts them.
     fn suffers(&self, kind: Immunities) -> i32 {
-        let immunity = self.flags.immunity;
-        if immunity.immune.has(kind) {
-            1
-        } else if immunity.resistant.has(kind) {
-            2
-        } else if immunity.susceptible.has(kind) {
-            4
-        } else {
-            3
-        }
+        reckoning::harm(self.takes(kind))
     }
 
-    /// How seldom they save themselves from this: `logic_saves`. The class counts for a player in their
-    /// own body.
+    /// How seldom they save themselves from this. The class counts for a player in their own body.
     fn falls_for(&self, saving: Saving, kind: Immunities) -> i32 {
-        let immunity = self.flags.immunity;
-        if immunity.immune.has(kind) {
-            return 1;
-        }
-        if immunity.susceptible.has(kind) {
-            return 3;
-        }
         let mut throws = i32::from(self.saving_throws[saving as usize]);
         if self.is.kind() == Kind::Player {
             let classes = self.world.classes_of(self.id).unwrap_or_default();
             let class = classes.best_for_magic();
             throws += throw(class, classes.levels.of(class), saving);
         }
-        match throws.max(1) {
-            20.. => 3,
-            throws => throws / 5 - i32::from(immunity.resistant.has(kind)),
-        }
+        reckoning::falls_for(self.takes(kind), throws)
     }
 
-    /// Whether there is room for it: so many fight the one at most, and so many the other, who rides
-    /// nobody.
-    fn has_room(&self, around: usize, other: &Side, around_them: usize) -> bool {
-        self.attackers <= around
-            && other.attackers <= around_them
-            && self.world.mount(other.id).is_none()
-    }
-
-    fn can_stab(&self, other: &Side) -> bool {
+    fn stab(&self, other: &Side) -> Stab {
         let weapon = self.world.worn(self.id, Slot::Wielded);
         let weapon = weapon.and_then(|weapon| self.world.item(weapon));
-        self.stands()
-            && self.world.opponent(self.id).is_none()
-            && self.has_room(0, other, 2)
-            && !other.is.traits().flags.has(MonsterFlags::HUGE)
-            && !other.flags.immunity.immune.has(Immunities::PIERCE)
-            && weapon.is_some_and(|weapon| STABS.contains(&weapon.values[3]))
-    }
-
-    /// `logic_kick`
-    fn kicks(&self, other: &Side) -> i32 {
-        let dodges = (10 - i32::from(other.contender.armor) / 10) * 2 + 50;
-        (100 - dodges).min(75) / 25 + 1
-    }
-
-    /// How much quicker the other one is, in percent.
-    fn is_eluded_by(&self, other: &Side) -> i32 {
-        let quick = |side: &Side| i32::from(reaction(&side.contender.abilities));
-        50 - quick(self) * 10 + quick(other) * 10
-    }
-
-    /// `logic_bash` and `logic_trip`
-    fn topples(&self, other: &Side) -> i32 {
-        let stronger = when(other.level() > 12, (other.level() - 10) * 5);
-        (100 - self.is_eluded_by(other) - stronger).min(75) / 25
-    }
-
-    fn could_disarm(&self, other: &Side) -> bool {
-        self.attackers <= 3 && other.is_armed()
-    }
-
-    /// `logic_disarm`. With bare hands it seems easier.
-    fn disarms(&self, other: &Side) -> i32 {
-        let stronger = when(other.level() > 20, (other.level() - 18) * 5);
-        let bare_hands = when(!self.is_armed(), 50);
-        (100 - self.is_eluded_by(other) - stronger + bare_hands).min(75) / 25
-    }
-
-    /// How likely it is to stun them, by the levels alone: `logic_new_skill_saves`.
-    fn stuns(&self, other: &Side) -> i32 {
-        let immunity = other.flags.immunity;
-        if immunity.immune.has(Immunities::HOLD) {
-            1
-        } else if immunity.susceptible.has(Immunities::HOLD) {
-            3
-        } else {
-            match self.level() - other.level() {
-                ..-6 => 0,
-                -6..7 => 1,
-                7..14 => 2,
-                14.. => 3,
-            }
+        Stab {
+            stands: self.stands(),
+            fights: self.world.opponent(self.id).is_some(),
+            weapon: weapon.map(|weapon| weapon.values[3]),
+            they_are_huge: other.is.traits().flags.has(MonsterFlags::HUGE),
+            they_are_immune: other.takes(Immunities::PIERCE).is_immune,
         }
     }
 
-    /// How likely one of this class is to get the better of them: `logic_skill_saves`.
+    /// How likely one of this class is to get the better of them.
     fn outwits(&self, class: Class, other: &Side) -> i32 {
         let level = self.is.life().levels().of(class);
-        let by_feet = match other.contender.abilities.dexterity().cmp(&10) {
-            Ordering::Greater => -5,
-            Ordering::Equal => 0,
-            Ordering::Less => 5,
-        };
-        (upper_hand(level, &self.contender, &other.contender) + by_feet - 1) / 25
-    }
-
-    /// `logic_holy_warcry`
-    fn frightens(&self, other: &Side) -> i32 {
-        let more = i32::from(self.is.life().levels().of(Class::Paladin)) - other.level();
-        let by_level = match more {
-            20.. => return 3,
-            11..20 => 1,
-            -5..11 => 0,
-            -10..-5 => -1,
-            ..-10 => return 0,
-        };
-        (by_level + self.outwits(Class::Paladin, other)).clamp(0, 3)
+        let hand = upper_hand(level, &self.contender, &other.contender);
+        reckoning::outwit(hand, other.contender.abilities.dexterity())
     }
 }

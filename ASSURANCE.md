@@ -644,9 +644,11 @@ player who goes on changing, and may promise this and no more:
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
   those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
-  driven by it; generated monsters that judge, pick and pay the same in both. Of the code only the
-  choice is proved, by Kani: nothing better is left in a set of up to eleven, as many as the server
-  allows.
+  driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
+  the choice (nothing better is left in a set of up to eleven, as many as the server allows) and, for
+  whatever numbers, that harm, saving throws, room, armor, dexterity and level make as much of a skill as
+  the lines of `englogic.c`, which are copied beside the proof by hand. What the levels alone make of a
+  stun has a power of e in the server, and all 511 differences are tried.
   Ways around it: a skill takes its own price, which no monster does here yet, and a procedure that is no
   table has to ask by itself.
 
