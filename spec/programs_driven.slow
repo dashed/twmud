@@ -100,7 +100,9 @@ test programs_rust {
     runtime = exec;
     entry = "programs-driver";
     args = ["--rust"];
-    seeds = 100;
+    // What the rules give is proved for any number of people and programs (`programs_of_anybody`). Here
+    // it only has to be seen that the servers keep them, and a walk costs a new world for each step.
+    seeds = 40;
     steps = 24;
     // With `coverage`, which is the usual one, everybody has left before much has begun.
     strategy = random;
@@ -136,10 +138,12 @@ test programs_rust_watching {
     ..programs_rust;
     model = driven_watching;
     args = ["--rust", "watching"];
+    seeds = 20; // nearly every walk has the step that it is for
 }
 
 test programs_cpp_watching {
     ..programs_cpp;
     model = driven_there_watching;
     args = ["--cpp", "watching"];
+    seeds = 20;
 }

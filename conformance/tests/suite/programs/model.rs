@@ -49,7 +49,7 @@ fn both_do_what_the_spec_says() {
 fn a_refusal_counts_only_for_its_step() {
     const UNASKED: &str = "programs_rust_unasked";
     // As many walks as the spec has. Spock ends with the first that goes wrong, which is an early one.
-    let unasked = programs().only(UNASKED, 100, 1);
+    let unasked = programs().only(UNASKED, 40, 1);
     let there = refuses(UNASKED, "unasked::Game::start");
     unasked.run(&[there]).unwrap();
     for (expected, why) in [
