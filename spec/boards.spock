@@ -211,7 +211,11 @@ impl Board {
     action writes_elsewhere(self, p: Person, t: Text) -> Board {
         require (p, t) in self.writes;
         if FAULT == IsLeftBehind {
-            Self { ..self, writes: self.writes - {(p, t)}, stopped: false }
+            Self {
+                ..self,
+                writes: self.writes - {(p, t)},
+                stopped: false,
+            }
         } else {
             self.ended(p, t)
         }
