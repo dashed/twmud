@@ -1,10 +1,10 @@
-//! A look into another room.
+//! A look into another room, and what is done there from here.
 
 use super::{Eyes, rooms, sees_a_room};
 use crate::calendar::UnixTime;
 use crate::random::{Chances, Random};
 use crate::sight::View;
-use crate::telling::{Attention, Connections, Noticed, Pages};
+use crate::telling::{Act, Attention, Connections, Noticed, Pages, Telling, To};
 use crate::world::live::{CharacterId, Light, RoomId, World};
 use crate::world::number::ZoneNumber;
 use crate::zones::{Sweeps, wake_for};
@@ -17,6 +17,13 @@ pub fn look_from_afar(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     if sees_a_room(&mut afar, who, room) {
         rooms::show(&mut afar, who, room, false);
     }
+}
+
+/// Those in another room read of this as if whoever does it stood there. `Visit` in the C++ server.
+pub fn act_from_afar(game: &mut impl Eyes, room: RoomId, act: &Act) {
+    let who = act.actor;
+    wake_for(game, who, room);
+    Afar { game, who, room }.act(act, To::Room);
 }
 
 /// The game for the time of such a look. It gives nobody the world to change it, as it is no

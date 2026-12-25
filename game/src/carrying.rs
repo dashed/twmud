@@ -1,22 +1,24 @@
-//! What somebody picks up and lets go: `get`, `drop` and `put` of act.obj1.c of the C++ server.
+//! What somebody picks up and lets go: `get`, `drop`, `put` and `donate` of act.obj1.c of the C++ server,
+//! and `junk` of act.other.c.
 //!
 //! Which things are meant is asked in [`Each`], where each of them is belongs to the
 //! [`World`](crate::world::live::World), and gold in a pile is moved by its `gather` and `new_pile` alone.
 //! Here is what stops somebody, and what everybody reads.
 
-use crate::commands::{first_that_counts, number, without_space};
+use crate::commands::{CommandNumber, first_that_counts, number, without_space};
 use crate::find::{self, Asked, Each, Things, Wanted, is_named};
 use crate::following;
 use crate::gold;
-use crate::looking::Eyes;
+use crate::looking::{self, Eyes};
 use crate::presence::Saves;
 use crate::program::{Handled, is_number};
 use crate::sight::{can_see_item, is_immortal};
-use crate::telling::{Act, Making, Other, Stage, Telling, To};
+use crate::telling::{Act, Making, Other, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags, WearFlags};
 use crate::world::live::money::{Coins, Purse};
-use crate::world::live::{CharacterId, ItemId, Place, World};
+use crate::world::live::{CharacterId, ItemId, Place, RoomId, World};
+use crate::world::number::RoomNumber;
 
 /// `TRUST_SAINT`: from here on somebody takes what stays where it is, and any amount of gold.
 const TRUST_SAINT: i32 = 3;
@@ -24,6 +26,10 @@ const TRUST_SAINT: i32 = 3;
 const TRUST_IMP: i32 = 9;
 /// The bit of the second value of a container that says that it is closed: `CONT_CLOSED`.
 const CLOSED: i32 = 1 << 2;
+/// Where the chests are for what somebody donates: `DONATION_ROOM`.
+pub const DONATIONS: RoomNumber = RoomNumber(2625);
+/// The commands with which somebody gets something: `get` and `take`.
+const GETS: [CommandNumber; 2] = [CommandNumber::of("get"), CommandNumber::of("take")];
 
 /// What else happens when somebody handles a thing.
 pub trait Scene: Making + Saves + Eyes {
@@ -413,6 +419,111 @@ fn puts(game: &mut impl Scene, who: CharacterId, item: ItemId, into: &[u8]) -> R
         game.act(&act("$n puts $p in $P").hidden(), To::Room);
     }
     Ok(())
+}
+
+/// Somebody types `junk` and this behind it: `do_junk`.
+pub fn junk(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let what = without_space(argument);
+    // Here it is a name like any other.
+    let asked = match Asked::read(what) {
+        Asked::Everything => Asked::One(Wanted::read(what)),
+        asked => asked,
+    };
+    let Some(name) = asked.name().filter(|_| !what.is_empty()) else {
+        return game.tell(who, "Junk what?");
+    };
+    let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
+    let (mut count, mut is_stuck) = (0, false);
+    while let Some(item) = each.next(game) {
+        // To a god, too.
+        is_stuck = sticks(game.world(), item);
+        if is_stuck {
+            break;
+        }
+        game.world_mut().remove_item(item);
+        count += 1;
+    }
+    if count > 0 {
+        let ends = match count {
+            1 => " \n\r".to_owned(),
+            _ => format!(" ({count}).\n\r"),
+        };
+        let theirs = Phrase::from("You junk ").words(name).words(ends.as_bytes());
+        // Whoever is unseen, also by themselves, does not read it.
+        game.act(&Act::new(theirs, who).hidden(), To::Actor);
+        let others = Phrase::from("$n junks ").words(name).then(".\n\r");
+        game.act(&Act::new(others, who).hidden(), To::Room);
+    } else if !is_stuck {
+        game.tell(who, "You don't have anything like that\n\r");
+    }
+    if is_stuck {
+        game.tell(who, "You can't let go of it, it must be CURSED!\n\r");
+    }
+}
+
+/// Somebody types `donate` and this behind it: `do_donate`. It comes to a chest where others get it, and
+/// is worth nothing from then on.
+pub fn donate(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let what = without_space(argument);
+    if what.is_empty() {
+        return game.tell(who, "What do you wish to donate?\n\r");
+    }
+    let Some(item) = find::item(game, who, Wanted::read(what), Things::Carried) else {
+        return game.tell(who, "You can't donate what you don't have.\n\r");
+    };
+    if !can_let_go(game, who, item) {
+        return game.tell(who, "You can't donate it, it must be CURSED!\n\r");
+    }
+    let is = game.world().item(item);
+    if is.is_none_or(|is| is.cost < 1) {
+        return game.tell(who, "Try donating something with a bit of value.\n\r");
+    }
+    let Some((room, chest)) = chest_for(game.world(), item) else {
+        return game.tell(who, "There is no chest for that now.\n\r");
+    };
+    let act = |text| Act::new(text, who).with(item).hidden();
+    let text = "$p materializes thanks to $n's generosity.";
+    looking::act_from_afar(game, room, &act(text));
+    game.act(&act("$n donates $p."), To::Room);
+    game.act(&act("You generously donate $p."), To::Actor);
+    let world = game.world_mut();
+    let has_come = world.put(item, Place::Inside(chest)).is_ok();
+    if let Some(is) = world.item_mut(item).filter(|_| has_come) {
+        is.cost = -1;
+    }
+    game.saves(who);
+}
+
+/// Whoever is in [`DONATIONS`] takes one thing after the other. Whether this command wants all of them, and
+/// is answered: `Donation` in spec_rooms.c.
+pub fn is_too_much(
+    game: &mut impl Stage,
+    who: CharacterId,
+    command: CommandNumber,
+    argument: &[u8],
+) -> bool {
+    let (first, _) = first_that_counts(argument);
+    let is_it = GETS.contains(&command) && first.starts_with(b"all");
+    if is_it {
+        game.tell(who, "Now now, that would be greedy!\n\r");
+    }
+    is_it
+}
+
+/// Where this one belongs of the chests in [`DONATIONS`], and that room. None if that chest is not there.
+fn chest_for(world: &World, item: ItemId) -> Option<(RoomId, ItemId)> {
+    let room = world.find_room(DONATIONS)?;
+    let words: &[u8] = match world.item(item)?.kind.known() {
+        Some(ItemKind::Weapon | ItemKind::Missile | ItemKind::FireWeapon) => b"chest donate weapon",
+        Some(ItemKind::Armor) => b"chest donate armor",
+        _ => b"chest donate misc",
+    };
+    let is_it = |chest: &ItemId| {
+        let is = world.item(*chest);
+        is.is_some_and(|is| is.name.as_bytes() == words)
+    };
+    let chest = world.items_in(Place::Room(room)).find(is_it)?;
+    Some((room, chest))
 }
 
 /// Whether it does not stick to them. Nothing sticks to a god.

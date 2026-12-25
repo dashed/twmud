@@ -28,7 +28,7 @@ mod people;
 mod rooms;
 mod whereabouts;
 
-pub use afar::look_from_afar;
+pub use afar::{act_from_afar, look_from_afar};
 pub use far::{far_look, scan};
 pub use rooms::exits;
 pub use whereabouts::whereabouts;

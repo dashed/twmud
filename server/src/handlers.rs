@@ -77,6 +77,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
@@ -110,6 +111,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
+        Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
@@ -257,7 +259,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Disarm
         | Handler::Dispel
         | Handler::Divert
-        | Handler::Donate
         | Handler::Doorbash
         | Handler::DrainMana
         | Handler::Drink
@@ -311,7 +312,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Invis
         | Handler::Invisibility
         | Handler::Judge
-        | Handler::Junk
         | Handler::Kick
         | Handler::Kil
         | Handler::Kill

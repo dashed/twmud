@@ -42,7 +42,7 @@ pub trait View {
     }
 
     /// The room in which somebody sees and is seen. It is the one in which they are, but for whoever
-    /// looks into another one.
+    /// looks into another one, or does something there from here.
     fn stands(&self, who: CharacterId) -> Option<RoomId> {
         self.world().room_of(who)
     }

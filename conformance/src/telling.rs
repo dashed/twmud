@@ -638,6 +638,8 @@ impl<'a> Ours<'a> {
             Handler::Get => carrying::get(self, who, argument),
             Handler::Drop => carrying::drop_things(self, who, argument),
             Handler::Put => carrying::put(self, who, argument),
+            Handler::Junk => carrying::junk(self, who, argument),
+            Handler::Donate => carrying::donate(self, who, argument),
             Handler::Look => looking::look(self, who, argument),
             Handler::Examine => looking::examine(self, who, argument),
             Handler::Exits => looking::exits(self, who),

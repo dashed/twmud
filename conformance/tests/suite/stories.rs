@@ -179,6 +179,7 @@ const ROAD: i32 = 3111;
 const PARK: i32 = 3112;
 const BANK: i32 = 2638;
 const GROCER: i32 = 3010;
+const DONATIONS: i32 = 2625;
 
 /// The board where players write to each other. One hangs in the bank of this city.
 const BOARD: i32 = 3096;
@@ -189,12 +190,19 @@ const HUNTER: i32 = 12_010;
 /// Any word ends a long text that somebody reads page by page. This one does no harm if they read none.
 const ENOUGH: &str = "look";
 
-/// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer.
+/// The chests for weapons, armor and everything else that somebody donates.
+const CHESTS: [i32; 3] = [553, 554, 555];
+
+/// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer, and
+/// from there down to the chests.
 /// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
 /// themselves is not in the server in Rust yet.
 fn city(label: &str) -> World {
     let board = format!("O 0 {BOARD} 1 {BANK}");
-    let world = world_with(label, &["M 0 545 1 3110", "M 0 3002 1 3010", &board]);
+    let [weapons, armor, rest] = CHESTS.map(|chest| format!("O 0 {chest} 1 {DONATIONS}"));
+    let monsters = ["M 0 545 1 3110", "M 0 3002 1 3010"];
+    let things = [&*board, &weapons, &armor, &rest];
+    let world = world_with(label, &[&monsters[..], &things].concat());
     fs::remove_file(world.lib().join(format!("{BOARD}.messages"))).unwrap();
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     edit(&world, "tinyworld.mob", HUNTER, toughen);
@@ -208,7 +216,8 @@ fn city(label: &str) -> World {
     let park = [('3', ROAD), ('4', BANK), ('5', GROCER)];
     leads(PARK, "012345", &park);
     leads(BANK, "012345", &[('5', PARK)]);
-    leads(GROCER, "012345", &[('4', PARK)]);
+    leads(GROCER, "012345", &[('4', PARK), ('5', DONATIONS)]);
+    leads(DONATIONS, "012345", &[('4', GROCER)]);
     world
 }
 
@@ -396,6 +405,16 @@ fn commands(seed: u64) -> History {
                 (ANN, "put thing bag"),
                 (ANN, "put thing bag"),
                 (ANN, "get thing bag"),
+            ],
+            6,
+        )
+        .step(
+            "ann has enough of them",
+            &[
+                (ANN, "donate bag"),
+                (ANN, "donate bag"),
+                (ANN, "junk thing"),
+                (ANN, "junk thing"),
             ],
             6,
         )
@@ -683,8 +702,18 @@ fn trade(seed: u64) -> History {
                 (ANN, "sell torch"),
                 (ANN, "sell key"),
                 (ANN, "cast 'light'"),
+                (ANN, "down"),
             ],
-            10,
+            12,
+        )
+        .step(
+            "the chests",
+            &[
+                (ANN, "get all misc"),
+                (ANN, "donate thing"),
+                (ANN, "get thing misc"),
+            ],
+            5,
         )
         .step("time passes", &[], 320)
         .stop()

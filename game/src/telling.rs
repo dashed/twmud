@@ -381,7 +381,7 @@ pub trait Telling: Connections + Sized {
         let (Some(actor), false) = (self.world().character(act.actor), act.text.is_empty()) else {
             return;
         };
-        let room = self.world().room_of(act.actor);
+        let room = self.stands(act.actor);
         match to {
             To::Actor => show(self, act, act.actor, act.felt),
             To::Other => {

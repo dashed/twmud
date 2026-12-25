@@ -1,5 +1,6 @@
 //! The commands that move things: `game::carrying` must say and save what the server's own `do_get`,
-//! `do_drop` and `do_put` do, and leave the same things and the same gold in the same order everywhere.
+//! `do_drop`, `do_put`, `do_junk` and `do_donate` do, and leave the same things and the same gold in the same
+//! order everywhere.
 //!
 //! This is the one comparison for all of these commands. That each thing is in one place, never two and
 //! never none, is proved (A3), and is no claim of this file.
@@ -140,6 +141,34 @@ const ROBS: [&str; 8] = [
     " coins corpse",
 ];
 
+const JUNKS: [&str; 12] = [
+    " sword",
+    " lamp",
+    " all.lamp",
+    " all.sword",
+    " 2*lamp",
+    " 9*sword",
+    " all.coins",
+    " bag",
+    " all",
+    " crown",
+    " lamp ",
+    "",
+];
+
+const DONATIONS: [&str; 10] = [
+    " sword",
+    " lamp",
+    " the lamp",
+    "  lamp",
+    " 2.lamp",
+    " ring",
+    " bag",
+    " all.lamp",
+    " crown",
+    "",
+];
+
 fn some_player(g: &mut Source, name: &str) -> Character {
     Character {
         words: name.to_lowercase().as_str().into(),
@@ -236,7 +265,9 @@ fn some_case(g: &mut Source) -> Case {
     if !is_shape {
         scene.watching = vec![SHAPE];
     }
+    // The second one is where the chests are.
     scene.land.rooms.push(Room::default());
+    scene.land.rooms_before = 2623;
     let count = *g.pick(&[5, 9, 14, 30]);
     scene.land.items.clear();
     scene.land.ask_monsters();
@@ -259,6 +290,17 @@ fn some_case(g: &mut Source) -> Case {
             }
         }
     }
+    for of in ["weapon", "armor", "misc", "misc"] {
+        if g.bool_with(0.6) {
+            let words = format!("chest donate {of}");
+            scene.land.items.push(Thing {
+                place: Place::Room(1),
+                kind: CONTAINER,
+                values: [1000, 0, 0, 0],
+                ..thing(&words, &format!("the chest for {of}"))
+            });
+        }
+    }
     let lines = (0..12).map(|_| {
         let who = match g.bool_with(0.06) {
             true => SHAPE,
@@ -267,10 +309,12 @@ fn some_case(g: &mut Source) -> Case {
         if is_grave && g.bool_with(0.3) {
             return (who, "get", *g.pick(&ROBS));
         }
-        match g.int(0..9) {
+        match g.int(0..12) {
             0..5 => (who, "get", *g.pick(&GETS)),
             5..7 => (who, "drop", *g.pick(&DROPS)),
-            _ => (who, "put", *g.pick(&PUTS)),
+            7..9 => (who, "put", *g.pick(&PUTS)),
+            9 => (who, "junk", *g.pick(&JUNKS)),
+            _ => (who, "donate", *g.pick(&DONATIONS)),
         }
     });
     Case {
@@ -279,9 +323,10 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 44] = [
+const SEEN: [&str; 57] = [
     "a corpse is robbed",
     "a corpse is robbed of a part",
+    "a cursed gift",
     "a god cannot put away what is cursed",
     "a god takes what stays where it is",
     "all of a kind",
@@ -292,13 +337,19 @@ const SEEN: [&str; 44] = [
     "coins are shared",
     "coins are told to the log",
     "cursed",
+    "cursed junk",
     "cursed, and all others go",
+    "donated",
     "dropped",
+    "junk",
+    "junk of a kind",
+    "junk, but the next one is cursed",
     "less than no coins",
     "more than a hand is for",
     "no bag to put it in",
     "no container",
     "no such container",
+    "no such junk",
     "no such thing here",
     "no such thing in the bag",
     "no such thing in the hands",
@@ -306,9 +357,12 @@ const SEEN: [&str; 44] = [
     "not so many coins",
     "not told into what",
     "not told what",
+    "not told what junk",
+    "not told what to donate",
     "nothing in the bag",
     "nothing in the hands",
     "nothing there",
+    "nothing to donate",
     "nothing to put away",
     "out of a bag",
     "out of a bag that is too heavy to lift",
@@ -316,14 +370,17 @@ const SEEN: [&str; 44] = [
     "put into a closed bag",
     "put into a lamp",
     "put into itself",
+    "somebody sees it come",
     "something unseen is dropped",
     "stays where it is",
     "the bag is closed",
+    "there is no chest",
     "too heavy",
     "too many coins",
     "too many things",
     "too much for a bag",
     "too puny",
+    "worth nothing",
 ];
 
 #[test]
@@ -448,6 +505,28 @@ fn things_go_where_the_server_puts_them() {
             cover(says("It seems to be closed"), "put into a closed bag");
             cover(says("into itself"), "put into itself");
             cover(says("It won't fit"), "too much for a bag");
+            // Out of the world:
+            let junk = says("You junk ");
+            cover(junk && !says(")."), "junk");
+            cover(junk && says(")."), "junk of a kind");
+            cover(junk && stuck, "junk, but the next one is cursed");
+            cover(is("junk") && !junk && stuck, "cursed junk");
+            cover(says("anything like that"), "no such junk");
+            cover(says("Junk what?"), "not told what junk");
+            // And to the chests:
+            cover(says("You generously donate"), "donated");
+            cover(says("There is no chest"), "there is no chest");
+            let is_there = |event: &Event| match event {
+                Event::Read(_, text) => {
+                    String::from_utf8_lossy(text.as_bytes()).contains("materializes")
+                }
+                _ => false,
+            };
+            cover(events.iter().any(is_there), "somebody sees it come");
+            cover(says("can't donate it"), "a cursed gift");
+            cover(says("What do you wish"), "not told what to donate");
+            cover(says("what you don't have"), "nothing to donate");
+            cover(says("a bit of value"), "worth nothing");
             (had, had_gold) = (has, holds);
         }
     });

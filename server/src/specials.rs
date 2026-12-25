@@ -1,6 +1,6 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
-//! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, and a
-//! board has messages.
+//! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, a board
+//! has messages, and nobody gets all that is donated at once.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
@@ -12,7 +12,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::CharacterId;
 use game::world::number::RoomNumber;
-use game::{bank, newcomers, presence, shops, socials};
+use game::{bank, carrying, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -41,6 +41,8 @@ procedures! {
     Bank,
     /// The item is a board.
     Board,
+    /// The room has the chests for what somebody donates.
+    Chests,
     /// The monster has a shop.
     Keeper,
 }
@@ -50,10 +52,10 @@ impl Procedure {
     fn of<P>(play: &Play<'_, P>, owner: Owner) -> Option<Procedure> {
         let world = &play.game.world;
         match owner {
-            Owner::Room(room) => {
-                let is_a_bank = BANKS.contains(&world.room(room)?.number());
-                is_a_bank.then_some(Procedure::Bank)
-            }
+            Owner::Room(room) => match world.room(room)?.number() {
+                carrying::DONATIONS => Some(Procedure::Chests),
+                number => BANKS.contains(&number).then_some(Procedure::Bank),
+            },
             Owner::Monster(who) => {
                 let keeps = has_one(play, who) && shops::kept_by(world, who).is_some();
                 keeps.then_some(Procedure::Keeper)
@@ -83,6 +85,7 @@ pub fn takes<P>(
             shops::command(play, keeper, who, command, argument)
         }
         (Procedure::Board, _) => boards::hears(play, who, command, argument),
+        (Procedure::Chests, _) => carrying::is_too_much(play, who, command, argument),
         (Procedure::Keeper, Owner::Room(_) | Owner::Item(_)) => false,
     };
     if takes {
