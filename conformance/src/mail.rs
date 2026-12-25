@@ -4,13 +4,14 @@
 use std::mem;
 use std::path::Path;
 
+use game::last_corpse::Apart;
 use game::mail::{self, Done, Letters, Mailing};
 use game::player::away::{Saves, ToDelete};
 use game::player::saving::{IN_THE_GAME, Saving, save_both};
 use game::player::{self, Saved, ToWrite};
 use game::save::{FileName, InFile, Installed};
 use game::session::Name;
-use game::world::live::{CannotPut, CharacterId, Item, ItemId, Left, Place, World};
+use game::world::live::{CannotPut, CharacterId, Item, ItemId, Left, Place, Stale, World};
 
 use crate::commands::hex;
 use crate::disk::{Fault, Files, New};
@@ -62,12 +63,16 @@ impl Saves for Files {
         Ok(self.all.get(&save_of(who.as_str())).cloned())
     }
 
-    fn new_save(&mut self, who: &FileName) -> New<'_> {
+    fn new_save(&mut self, who: &FileName, _: Apart) -> New<'_> {
         self.new_file(save_of(who.as_str()))
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         Files::delete(self, &save_of(gone.of().as_str()))
+    }
+
+    fn remove_corpse(&mut self, _: Stale) {
+        self.all.remove(crate::corpse::COPY);
     }
 }
 
@@ -92,7 +97,7 @@ impl Letters for Files {
         Ok(self.all.get(&letters_of(to.as_str())).cloned())
     }
 
-    fn disk(&mut self, to: &FileName) -> New<'_> {
+    fn disk(&mut self, to: &FileName, _: Apart) -> New<'_> {
         self.new_file(letters_of(to.as_str()))
     }
 

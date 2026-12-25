@@ -236,7 +236,9 @@ committed; with the patches applied some of them move by a few lines.
   its copy of the last corpse (`corpsedata.dat`), it is there a second time. If
   the server crashes, it saves everybody as they are then, and the next start
   takes that save because it is newer: they stay without what the corpse had.
-  Only if the disk refuses the crash save too is the death undone.
+  Only if the disk refuses the crash save too is the death undone. Whoever kills
+  the server between the copy of the corpse and the save has it there twice as
+  well: two files cannot change at the same time.
 - **A save because of experience is not flushed to the disk** (`gain_exp` and
   `gain_exp_heal`, `utility.c`). Patch 0240 flushes every other one. The server
   does everything in one loop, so all players wait for a flush. In a file of
@@ -255,7 +257,17 @@ committed; with the patches applied some of them move by a few lines.
   out of is not flushed. After another name there would be both, each with all
   that they had. The same holds for the copy of the last corpse, which goes when
   something is taken out of it (`corpse_has_changed`, `db.player.c`): it could be
-  back with all that was in it. Known from reading the code only.
+  back with all that was in it. Known from reading the code only, and the same in
+  the Rust server.
+- **Of a damaged copy of the last corpse comes what is before the damage**
+  (`getcorpse`, `db.player.c`): that corpse belongs to nobody, and can be kept with
+  what is in it. A new copy takes the place of the last one only when it is whole
+  (0280), so only the disk or somebody by hand can damage it. The Rust server takes
+  nothing of such a file, and leaves it where it is.
+- **After a full disk, a corpse can be kept** (`putcorpse`, `db.player.c`): it costs
+  something only while its copy is written, and still does if that fails in the
+  middle, which takes more than 8 KB of things in it. Known from reading the code
+  only. The Rust server does not do so.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.
@@ -272,6 +284,9 @@ committed; with the patches applied some of them move by a few lines.
   A list of murders that nobody has confirmed is not among them, although
   `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
   the Makefile), and does not parse.
+- **The Rust server does not write `eqlist.d`.** Nothing reads it, and the C++ server
+  writes there only if somebody has made the folder: neither it nor `tw` does. Whoever
+  is deleted goes from there, too, in both.
 - **What goes from one player to another can be there twice, but never
   nowhere** (patch 0257). `post` writes the letter and then saves the sender
   without the item, `receive` saves the receiver with it and then deletes the

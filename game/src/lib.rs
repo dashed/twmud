@@ -34,6 +34,7 @@ pub mod guilds;
 pub mod hunt;
 pub mod idle;
 pub mod inn;
+pub mod last_corpse;
 pub mod learning;
 pub mod leaving;
 pub mod lightning;

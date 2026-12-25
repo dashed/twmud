@@ -10,11 +10,13 @@ use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::guilds;
+use game::last_corpse::{Apart, Corpses};
 use game::mail::{Done, Letters};
 use game::notes::Note;
 use game::player::away::{Saves, ToDelete};
 use game::save::{FileName, Installed};
 use game::session::Name;
+use game::world::live::Stale;
 use game::world::template::{self, Notice};
 use machine::install::Place;
 use rules::install::{Step, install};
@@ -27,6 +29,7 @@ const LETTERS: &str = "mail";
 const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
+const CORPSE: &str = "corpsedata.dat";
 
 pub struct Files {
     lib: PathBuf,
@@ -121,9 +124,10 @@ impl Files {
         place.install(&save).map(drop)
     }
 
-    /// The saves of players, and the letters for them.
-    pub fn of_players(&self) -> impl Letters {
-        OfPlayers(self)
+    /// The saves of players, the letters for them, and the copy of the last corpse. What goes wrong with
+    /// that is in the log, at this time.
+    pub fn of_players(&self, now: UnixTime) -> impl Letters + Corpses {
+        OfPlayers { files: self, now }
     }
 
     /// Whether anybody has a save.
@@ -251,7 +255,10 @@ impl Shelf for OnTheShelf<'_> {
     }
 }
 
-struct OfPlayers<'a>(&'a Files);
+struct OfPlayers<'a> {
+    files: &'a Files,
+    now: UnixTime,
+}
 
 impl Saves for OfPlayers<'_> {
     type Error = io::Error;
@@ -261,29 +268,46 @@ impl Saves for OfPlayers<'_> {
         Self: 'a;
 
     fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
-        there(fs::read(self.0.place(who).name))
+        there(fs::read(self.files.place(who).name))
     }
 
-    fn new_save(&mut self, who: &FileName) -> Place {
-        self.0.place(who)
+    fn new_save(&mut self, who: &FileName, _: Apart) -> Place {
+        self.files.place(who)
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
         // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
-        there(fs::remove_file(self.0.place(name).new))?;
+        there(fs::remove_file(self.files.place(name).new))?;
         for folder in [GODS, PLAYERS, LISTS] {
-            let folder = self.0.lib.join(folder).join(name.letter());
+            let folder = self.files.lib.join(folder).join(name.letter());
             there(fs::remove_file(folder.join(name.as_str())))?;
         }
         Ok(())
+    }
+
+    fn remove_corpse(&mut self, _: Stale) {
+        if let Err(why) = there(fs::remove_file(self.files.place_of(CORPSE).name)) {
+            let line = format!("{CORPSE} cannot be removed, and has what somebody took: {why}");
+            log(self.now, line.as_bytes());
+        }
+    }
+}
+
+impl Corpses for OfPlayers<'_> {
+    fn corpse(&mut self) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.files.place_of(CORPSE).name))
+    }
+
+    fn new_corpse(&mut self) -> Place {
+        self.files.place_of(CORPSE)
     }
 }
 
 impl OfPlayers<'_> {
     /// `make_mail_filename`
     fn name(&self, to: &FileName, behind: &str) -> PathBuf {
-        let folder = self.0.lib.join(LETTERS).join(to.letter());
+        let folder = self.files.lib.join(LETTERS).join(to.letter());
         folder.join(format!("{}.mail{behind}", to.as_str()))
     }
 }
@@ -293,7 +317,7 @@ impl Letters for OfPlayers<'_> {
         there(fs::read(self.name(to, "")))
     }
 
-    fn disk(&mut self, to: &FileName) -> Place {
+    fn disk(&mut self, to: &FileName, _: Apart) -> Place {
         Place {
             name: self.name(to, ""),
             new: self.name(to, ".tmp"),

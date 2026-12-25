@@ -188,6 +188,7 @@ impl<H: Host> Server<H> {
         }
         let going = server.game.zones.start();
         server.play().go_on(going);
+        server.game.brings_back_the_corpse();
         server.game.log(b"Entering game loop.");
         Ok(server)
     }
@@ -237,6 +238,7 @@ impl<H: Host> Server<H> {
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
+            self.game.settles_the_corpse();
         }
     }
 

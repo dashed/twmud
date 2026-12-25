@@ -21,6 +21,7 @@
 use std::fmt;
 
 use crate::find::unseen::real_names;
+use crate::last_corpse::Apart;
 use crate::player::away::Saves;
 use crate::player::item::{from_save, kind};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
@@ -38,8 +39,9 @@ pub use sending::sends;
 pub trait Letters: Saves {
     /// The bytes of the file with the letters for somebody, or none if there is no file.
     fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
-    /// To put a new file in the place of the old one.
-    fn disk(&mut self, to: &FileName) -> Self::Disk<'_>;
+    /// To put a new file in the place of the old one, which cannot have what is in the copy of the
+    /// [last corpse](crate::last_corpse).
+    fn disk(&mut self, to: &FileName, apart: Apart) -> Self::Disk<'_>;
     /// Takes a file away. If there is none, that is done.
     fn delete(&mut self, letters: Done) -> Result<(), Self::Error>;
 }
@@ -49,8 +51,8 @@ impl<L: Letters> Letters for &mut L {
         (**self).read(to)
     }
 
-    fn disk(&mut self, to: &FileName) -> L::Disk<'_> {
-        (**self).disk(to)
+    fn disk(&mut self, to: &FileName, apart: Apart) -> L::Disk<'_> {
+        (**self).disk(to, apart)
     }
 
     fn delete(&mut self, letters: Done) -> Result<(), L::Error> {

@@ -8,6 +8,7 @@ use crate::carrying::may_use;
 use crate::commands::first_that_counts;
 use crate::find::unseen::{self, real_names};
 use crate::find::{self, Things, Wanted};
+use crate::last_corpse::settle_for_a_letter;
 use crate::player::away::Saves;
 use crate::player::item::to_save;
 use crate::player::saving::{Owner, save_both, write_both};
@@ -340,7 +341,8 @@ fn writes(
         game.log(line.as_bytes());
         return false;
     };
-    let written = install(&mut game.letters().disk(to), &file);
+    let apart = settle_for_a_letter(game);
+    let written = install(&mut game.letters().disk(to, apart), &file);
     if let Err(Failed { step, why }) = written {
         let line = format!("ERROR - a letter for {name} cannot be written: {step:?}: {why}");
         game.log(line.as_bytes());

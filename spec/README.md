@@ -29,6 +29,7 @@
 | `boards.spock` | What somebody writes on a board. It is a message when it ends, and not before, with all that they typed and nothing else, whichever way it ends; only one writes at a time, and the pen always comes back; a stop takes a text that has not ended and nothing that was saved. Six mistakes are what the C++ server did until the patches 0255, 0256 and 0292. Proved for any number of people, texts and lines |
 | `letters.spock` | Where the things are that go from one player to another, by hand or in a letter: in a save or in a letter, whichever of two files cannot be written, and whenever the server is killed. Twice is possible after a kill, and nowhere never is. The letters go with their player. Four mistakes are what the C++ server did until the patches 0257 and 0258. Proved for any number of people and things |
 | `treasury.spock` | Where the gold and the experience are that go between a player and a guild: in the save or in `guilds.dat`, whichever of the two cannot be written, and whenever the server is killed. It says when they can be there twice: when the server ends between the two files, or while the second one cannot be written, which the log says and which each hour of the game ends for the guilds. Three mistakes are what the C++ server did until patch 0351. Proved for any number of people and any sums |
+| `last_corpse.spock` | The copy of the last corpse of a player, for a server that is killed: all that was in the corpse comes back with the next start, or nothing if anything of it is somewhere else, whenever the server is killed and whoever is saved meanwhile. The copy goes for no other reason. Two of its mistakes are what the C++ server did until patch 0141. Proved for any number of people, things and corpses |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `snoop.spock` | Who listens to whom with `snoop`: each to one at most, each heard by one at most, nobody in a circle, nobody to somebody who is gone, and no text goes to whoever may not read it, also when somebody has less trust meanwhile. Four of its mistakes are what the C++ server did until patch 0265. Proved for any number of connections; that who could listen is not refused for nothing is checked for three |
 | `grudges.spock` | Whom a monster remembers to hate or to fear: only those who gave it a reason and have not been forgiven, and every one of them, also a player who quit and came back and whatever happened while it was paralysed. Nobody who is gone is held on to. Two of its mistakes are what the C++ server did until patch 0173. Proved for any number of people |
@@ -105,8 +106,8 @@ flush of that file can have failed before, and then a second one says that it we
 bytes are lost (`bug_failed_flush_trusted`).
 
 What `save.spock` leaves out: a loss of power, which is in `install.spock`; a kill inside `DelChar`; and
-two characters at once. `eqlist.d`, mail, boards and corpses are not a character's file, and no model has
-them.
+two characters at once. Letters, boards and the copy of the last corpse are not a character's file, and
+have models of their own. `eqlist.d` has none, as nothing reads it.
 
 ## Check everything
 

@@ -8,8 +8,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::{fs, io};
 
+use game::last_corpse::Apart;
 use game::mail::{Done, Letters};
-use game::player::away::{self, Saves};
+use game::player::away;
 use game::player::{self, ToWrite};
 use game::save::{FileName, Installed, Writable};
 use game::world::live::{CharacterId, ItemId, Place as Where, Things as WithThings, World};
@@ -174,7 +175,7 @@ fn theirs() -> FileName {
 
 impl Folder {
     fn place(&mut self) -> Place {
-        self.new_save(&theirs())
+        self.save(&theirs())
     }
 }
 
@@ -184,7 +185,7 @@ impl Letters for Folder {
         Ok(None)
     }
 
-    fn disk(&mut self, to: &FileName) -> Place {
+    fn disk(&mut self, to: &FileName, _: Apart) -> Place {
         unreachable!("a letter for {to:?}")
     }
 

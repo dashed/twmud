@@ -1,0 +1,234 @@
+//! The copy of the last corpse of a player, in case the server is killed: `savecorpse`, `loadcorpse` and
+//! `corpse_has_changed` in db.player.c.
+//!
+//! Whoever dies is saved without what they had. That lies in their corpse, and a corpse is in the memory of
+//! the server only. So a [file](Corpses) has a copy of it, and with the next start it lies again
+//! [where its owner died](comes_back). There is one copy, of the last player who died.
+//!
+//! # Nothing comes back that somebody has
+//!
+//! The copy has all that was in the corpse. So it goes as soon as anything of that is somewhere else, and
+//! before a file is written that could have it: a save, or a letter. `spec/last_corpse.spock` proves for any
+//! number of corpses and things that no save has then what is in the copy, if nobody but the dead ever had it
+//! in an older save. In the code it rests on this:
+//!
+//! - The world notes by itself that something has left the corpse, where each thing changes its place
+//!   (`world::live::copied`). Nobody else has to think of it.
+//! - Whoever opens a new save or a new file of letters needs an [`Apart`] for it, and only [`settle`] makes
+//!   one, which takes a stale copy away first:
+//!
+//! ```compile_fail,E0061
+//! use game::{player::away::Saves, save::FileName};
+//! fn before_the_copy_is_gone<S: Saves>(files: &mut S, who: &FileName) {
+//!     files.new_save(who);
+//! }
+//! ```
+//! ```compile_fail,E0603
+//! let apart = game::last_corpse::Apart(());
+//! ```
+//!
+//! What it does not cover:
+//!
+//! - A kill between the copy and the first save of whoever died that works. Two files cannot change at the
+//!   same time.
+//! - A loss of power right after the copy went, as its folder is not flushed, and a disk that does not remove
+//!   it. The log says so then, and nobody tries again.
+//! - What somebody gave to the dead or dropped for them, and is still in their own older save.
+//! - A damaged copy that can still be read. What is not in the corpse by its numbers lies beside it, and may
+//!   be taken from there while the copy stays.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use rules::install::{Failed, Step, install};
+
+use crate::mail::Mailing;
+use crate::newcomers::known_item;
+use crate::player::away::Saves;
+use crate::player::{item, pack};
+use crate::pulse::Heart;
+use crate::random::Random;
+use crate::save::{Corpse, Damage, Holder, Items, LongText, NotAdded, Note, TooLong};
+use crate::save::{read_corpse, write_corpse};
+use crate::world::live::{CannotPut, ItemId, MORGUE, Place, Remains, Rent, RoomId, World};
+use crate::world::number::RoomNumber;
+
+/// Where the copy is.
+pub trait Corpses: Saves {
+    /// The bytes of the copy, or none if there is none.
+    fn corpse(&mut self) -> Result<Option<Vec<u8>>, Self::Error>;
+    /// To put a new one in its place.
+    fn new_corpse(&mut self) -> Self::Disk<'_>;
+}
+
+/// No file that is written now can have anything of what is in the copy.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "a file is to be written"]
+pub struct Apart(());
+
+/// If anything has left the corpse of which there is a copy, the copy goes.
+pub fn settle(world: &mut World, files: &mut impl Saves) -> Apart {
+    if let Some(stale) = world.stale_copy() {
+        files.remove_corpse(stale);
+    }
+    Apart(())
+}
+
+/// The same before a letter is written.
+pub(crate) fn settle_for_a_letter(game: &mut impl Mailing) -> Apart {
+    if let Some(stale) = game.world_mut().stale_copy() {
+        game.letters().remove_corpse(stale);
+    }
+    Apart(())
+}
+
+/// What an inn asks for a corpse in the copy. In the game nobody can rent with one, and what costs less
+/// than nothing is in no file.
+const RENT_IN_THE_COPY: i32 = 1;
+/// For whoever died in no room.
+const NOWHERE: i32 = -1;
+
+/// The copy is still that of the last corpse, if there was one.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotKept<E> {
+    /// The corpse is gone already.
+    Gone,
+    TooMany(NotAdded),
+    TooLong,
+    Disk(Failed<E>),
+}
+
+impl<E> From<NotAdded> for NotKept<E> {
+    fn from(why: NotAdded) -> NotKept<E> {
+        NotKept::TooMany(why)
+    }
+}
+
+impl<E> From<TooLong> for NotKept<E> {
+    fn from(TooLong: TooLong) -> NotKept<E> {
+        NotKept::TooLong
+    }
+}
+
+/// The file has a copy of this corpse from now on, whose owner died in this room.
+///
+/// It is an error, too, if only a loss of power can bring back the copy before: then the new one counts.
+pub fn keep<F: Corpses>(
+    world: &mut World,
+    files: &mut F,
+    corpse: ItemId,
+    died_in: Option<RoomId>,
+) -> Result<(), NotKept<F::Error>> {
+    let Apart(()) = settle(world, files);
+    let bytes = write_corpse(&copy_of(world, corpse, died_in)?)?;
+    let done = install(&mut files.new_corpse(), &bytes);
+    let is_there = match &done {
+        Ok(_) => true,
+        Err(Failed { step, .. }) => match step {
+            Step::Create | Step::Write | Step::Flush => false,
+            // It may have changed its name all the same.
+            Step::Swap => matches!(files.corpse(), Ok(Some(is)) if is == bytes),
+            Step::FlushFolder => true,
+        },
+    };
+    if is_there {
+        world.is_copied(corpse);
+    }
+    done.map(drop).map_err(NotKept::Disk)
+}
+
+fn copy_of<E>(
+    world: &World,
+    corpse: ItemId,
+    died_in: Option<RoomId>,
+) -> Result<Corpse, NotKept<E>> {
+    let (mut saved, _) = item::to_save(world, corpse).ok_or(NotKept::Gone)?;
+    saved.rent = RENT_IN_THE_COPY;
+    let whose = world.item(corpse).and_then(|is| is.remains.as_ref());
+    let name = whose.and_then(|of| of.name.as_ref());
+    let name = name.map(|name| LongText::cut(name.as_bytes()).0);
+    let room = died_in.and_then(|room| world.room(room));
+    let mut items = Items::default();
+    let index = items.add(Holder::Carried, saved)?;
+    let inside = world.items_in(Place::Inside(corpse));
+    let inside = inside.map(|item| (Holder::In(index), item)).collect();
+    // Of a text that is too long for a save the rest is lost, as in every other.
+    pack(world, inside, &mut items, &mut 0)?;
+    Ok(Corpse {
+        room: room.map_or(NOWHERE, |room| room.number().0 as i32),
+        name: name.unwrap_or_default(),
+        items,
+    })
+}
+
+/// A corpse that lies there again.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Back {
+    pub corpse: ItemId,
+    /// What of the copy could not be read.
+    pub notes: Vec<Note>,
+}
+
+/// Why no corpse comes back.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NotBack<E> {
+    Disk(E),
+    Damaged(Damage),
+    /// The copy has nothing.
+    Empty,
+    /// Neither the room where they died is there, nor the morgue.
+    NoPlace(CannotPut),
+}
+
+impl<E: fmt::Display> fmt::Display for NotBack<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotBack::Disk(why) => write!(f, "{why}"),
+            NotBack::Damaged(damage) => write!(f, "{damage}"),
+            NotBack::Empty => f.write_str("there is nothing in it"),
+            NotBack::NoPlace(why) => write!(f, "there is no place for it: {why:?}"),
+        }
+    }
+}
+
+/// After a start, the corpse of the copy lies where its owner died, or in the morgue if that room is not
+/// there any more, with all that was in it. Nobody can rent with it, and it does not rot any more. None if
+/// there is no copy.
+///
+/// The copy stays, for the next crash. Of one that is damaged nothing comes.
+pub fn comes_back<F: Corpses, T>(
+    world: &mut World,
+    files: &mut F,
+    heart: &Heart<T>,
+    random: &mut impl Random,
+) -> Result<Option<Back>, NotBack<F::Error>> {
+    let Some(bytes) = files.corpse().map_err(NotBack::Disk)? else {
+        return Ok(None);
+    };
+    let (copy, notes) = read_corpse(&bytes).map_err(NotBack::Damaged)?;
+    let room = world.find_room(RoomNumber(copy.room.into()));
+    let room = room.or_else(|| world.find_room(MORGUE));
+    let floor = Place::Room(room.ok_or(NotBack::NoPlace(CannotPut::Gone))?);
+    let mut came = BTreeMap::new();
+    for (index, holder, saved) in copy.items.iter() {
+        let mut item = item::from_save(saved, item::kind(saved, world.item_kinds()), random);
+        if came.is_empty() {
+            item.rent = Rent::NONE;
+            item.remains = Some(Remains {
+                name: Some(copy.name.as_bytes().into()),
+                kind: None,
+                level: 0,
+            });
+        }
+        let holder = match holder {
+            Holder::In(other) => came.get(&other).copied(),
+            Holder::Carried | Holder::Worn(_) => None,
+        };
+        let place = holder.map_or(floor, Place::Inside);
+        let item = known_item(item, place, world, heart, random).map_err(NotBack::NoPlace)?;
+        came.insert(index, item);
+    }
+    let corpse = *came.values().next().ok_or(NotBack::Empty)?;
+    world.is_copied(corpse);
+    Ok(Some(Back { corpse, notes }))
+}

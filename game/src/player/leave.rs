@@ -93,11 +93,7 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
     }
 }
 
-/// All that they wear, in the order of the places, and then what they carry, each followed by what
-/// is in it. An item that costs nothing to keep, not even 0, is not kept, and neither is what is in
-/// it.
-///
-/// This goes no deeper itself: a damaged save can have 30,000 bags, each in the one before.
+/// All that they wear, in the order of the places, and then what they carry, as [`pack`] does it.
 fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, NotAdded> {
     let mut items = Items::default();
     let worn = Slot::ALL.into_iter().filter_map(|slot| {
@@ -105,10 +101,23 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         Some((Holder::Worn(slot), item))
     });
     let carried = world.items_in(Place::Carried(who));
+    let all = worn.chain(carried.map(|item| (Holder::Carried, item)));
+    pack(world, all.collect(), &mut items, lost)?;
+    Ok(items)
+}
+
+/// These go behind the items that are there, each followed by what is in it: `putobject` in db.player.c. An
+/// item that costs nothing to keep, not even 0, is not kept, and neither is what is in it. `lost` grows by
+/// the bytes of texts that a save has no room for.
+///
+/// This goes no deeper itself: a damaged save can have 30,000 bags, each in the one before.
+pub(crate) fn pack(
+    world: &World,
+    mut left: Vec<(Holder, ItemId)>,
+    items: &mut Items,
+    lost: &mut usize,
+) -> Result<(), NotAdded> {
     // The next one is the last.
-    let mut left: Vec<(Holder, ItemId)> = worn
-        .chain(carried.map(|item| (Holder::Carried, item)))
-        .collect();
     left.reverse();
     while let Some((holder, id)) = left.pop() {
         if !world.item(id).is_some_and(|item| item.is_kept()) {
@@ -127,7 +136,7 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         );
         left[at..].reverse();
     }
-    Ok(items)
+    Ok(())
 }
 
 /// The numbers as they are. Those that are wider in the game lose what a save has no room for.

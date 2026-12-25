@@ -18,13 +18,14 @@ use conformance::playable::{character, item, name, named, plain_character};
 use conformance::save::Save;
 use conformance::saved::to_write;
 use conformance::server::World;
-use conformance::world::shipped_items;
+use conformance::world::{NOW, shipped_items};
 use conformance::{fileops, scratch};
 use ephyra::Source;
+use game::last_corpse::Apart;
 use game::player::NotInstalled;
 use game::player::away::{self, Saves, ToDelete};
 use game::save::{FileName, InFile, Why};
-use game::world::live;
+use game::world::live::{self, Stale};
 use game::world::number::ItemNumber;
 use machine::install::Place;
 use rules::install::{Disk, Failed, Step};
@@ -777,13 +778,17 @@ impl Saves for Paper {
         Ok(self.file.clone())
     }
 
-    fn new_save(&mut self, who: &FileName) -> &mut Paper {
+    fn new_save(&mut self, who: &FileName, _: Apart) -> &mut Paper {
         self.whose = who.as_str().to_owned();
         self
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         panic!("nobody deletes {:?}", gone.of());
+    }
+
+    fn remove_corpse(&mut self, gone: Stale) {
+        panic!("nobody has made a copy of a corpse: {gone:?}");
     }
 }
 
@@ -879,16 +884,16 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
     let [_, gods, lists, _] = folders.map(|folder| folder.join(NAME));
     for (in_the_way, stays) in [(&place.new, true), (&gods, true), (&lists, false)] {
         let save = game::save::read(&save.encode()).unwrap().exact().unwrap();
-        let installed = to_write(save).install(&mut world, &mut disk.of_players());
+        let installed = to_write(save).install(&mut world, &mut disk.of_players(NOW));
         assert_eq!(installed.unwrap().of(), &name);
         // This is no file.
         fs::create_dir(in_the_way).unwrap();
-        assert!(away::delete(&mut world, &name, &mut disk.of_players()).is_err());
+        assert!(away::delete(&mut world, &name, &mut disk.of_players(NOW)).is_err());
         assert_eq!(place.name.exists(), stays, "{in_the_way:?}");
         let counts = world.item_count(kind).unwrap().in_files;
         assert_eq!(counts, u32::from(stays), "{in_the_way:?}");
         fs::remove_dir(in_the_way).unwrap();
-        away::delete(&mut world, &name, &mut disk.of_players()).unwrap();
+        away::delete(&mut world, &name, &mut disk.of_players(NOW)).unwrap();
         assert_eq!(world.item_count(kind).unwrap().in_files, 0);
     }
     fs::remove_dir_all(lib).unwrap();

@@ -22,6 +22,7 @@ use std::sync::Arc;
 use game::random::generators::Given;
 
 use crate::compile::{self, Build};
+use crate::corpse::COPY;
 use crate::lockstep::{
     Calls, Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, Seen, places,
 };
@@ -495,6 +496,10 @@ impl Recorder<'_> {
             };
             self.see(&player.name, SAVE, save);
         }
+        // It goes as soon as somebody takes something out of the corpse, and nobody reads of that.
+        let copy = world.lib().join(COPY);
+        let copy = if copy.exists() { "a copy" } else { "none" };
+        self.see(SERVER, COPY, Ok(Value::Said(copy.to_owned())));
     }
 }
 

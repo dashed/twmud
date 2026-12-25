@@ -18,6 +18,7 @@ mod away;
 mod begun;
 mod bodies;
 mod character;
+mod copied;
 pub mod due;
 mod duels;
 mod fights;
@@ -59,6 +60,7 @@ pub use character::{
     Traits, Unbound,
 };
 pub use character::{life, player};
+pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};

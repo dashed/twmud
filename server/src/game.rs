@@ -26,11 +26,12 @@ use game::session::{
     Seat, Sent, Sessions, Standing, Unreadable,
 };
 use game::world::flags::PlayerFlags;
-use game::world::live::{CharacterId, Timer, World};
+use game::world::live::{CharacterId, ItemId, RoomId, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template::Notice;
+use game::world::text::Text;
 use game::zones::Zones;
-use game::{find, guilds, newcomers, presence};
+use game::{find, guilds, last_corpse, newcomers, presence};
 
 use crate::crash::LastLines;
 use crate::files::{self, Files};
@@ -143,8 +144,8 @@ impl Game {
     /// has a copy, whatever body they act in.
     pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
         let is_god = save.save().character.trust > 0;
-        self.is_missing(Part::Lists);
-        let installed = match save.install(&mut self.world, &mut self.files.of_players()) {
+        let mut files = self.files.of_players(self.heart.now());
+        let installed = match save.install(&mut self.world, &mut files) {
             Ok(installed) => installed,
             Err(NotInstalled { why, file, .. }) => {
                 self.log(format!("SaveChar: {why:?}, and the file has: {file:?}").as_bytes());
@@ -155,6 +156,42 @@ impl Game {
             self.log(format!("The copy of a god's save: {why}").as_bytes());
         }
         Ok(installed)
+    }
+
+    /// Whoever died in this room has left this corpse: `savecorpse`.
+    pub fn keeps_the_corpse(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
+        let short = self.world.item(corpse).map(|is| &is.short_description);
+        let short = short.map(Text::as_bytes).unwrap_or_default();
+        self.log(&[b"Saving player corpse: ", short].concat());
+        let mut files = self.files.of_players(self.heart.now());
+        let kept = last_corpse::keep(&mut self.world, &mut files, corpse, died_in);
+        if let Err(why) = kept {
+            self.log(format!("Error in saving corpse to file! {why:?}").as_bytes());
+        }
+    }
+
+    /// The last one lies again where it lay before the start: `loadcorpse`.
+    pub fn brings_back_the_corpse(&mut self) {
+        self.log(b"Loading saved corpse.");
+        let mut files = self.files.of_players(self.heart.now());
+        let came =
+            last_corpse::comes_back(&mut self.world, &mut files, &self.heart, &mut self.random);
+        match came {
+            Ok(None) => self.log(b"No corpse file present... corpses not loaded."),
+            Ok(Some(back)) => {
+                for note in back.notes {
+                    self.log(format!("The saved corpse: {note}").as_bytes());
+                }
+            }
+            Err(why) => self.log(format!("Error in loading corpse from file! {why}").as_bytes()),
+        }
+    }
+
+    /// Its copy goes if something of it is somewhere else: `corpse_has_changed`. What is written before this
+    /// has seen to that already.
+    pub fn settles_the_corpse(&mut self) {
+        let mut files = self.files.of_players(self.heart.now());
+        let _ = last_corpse::settle(&mut self.world, &mut files);
     }
 
     /// This waits for the client from now on, if its connection is still there.
@@ -219,7 +256,8 @@ impl Outside for Game {
         let Some(name) = FileName::of(account.name.as_bytes()) else {
             return;
         };
-        let gone = away::delete(&mut self.world, &name, &mut self.files.of_players());
+        let mut files = self.files.of_players(self.heart.now());
+        let gone = away::delete(&mut self.world, &name, &mut files);
         if let Err(why) = gone.map_err(|why| why.to_string()) {
             let whose = shown(&account.name);
             self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());

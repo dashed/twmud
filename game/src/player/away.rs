@@ -10,10 +10,11 @@ use std::fmt;
 use rules::install::{Disk, Failed, Step};
 
 use super::item;
+use crate::last_corpse::{Apart, settle};
 use crate::mail::{self, Letters};
 use crate::save::{FileName, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
-use crate::world::live::World;
+use crate::world::live::{Stale, World};
 
 /// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
 pub trait Saves {
@@ -24,10 +25,13 @@ pub trait Saves {
 
     /// The bytes of the last save, or none if there is no file.
     fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
-    /// To put a new one in its place.
-    fn new_save(&mut self, who: &FileName) -> Self::Disk<'_>;
+    /// To put a new one in its place, which cannot have what is in the copy of the last corpse.
+    fn new_save(&mut self, who: &FileName, apart: Apart) -> Self::Disk<'_>;
     /// Takes it away, and what else there is of this player. If there is none, that is done.
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), Self::Error>;
+    /// Takes the copy of the [last corpse](crate::last_corpse) away. If that cannot be done, the log says so,
+    /// and the game goes on.
+    fn remove_corpse(&mut self, gone: Stale);
 }
 
 impl<S: Saves> Saves for &mut S {
@@ -41,12 +45,16 @@ impl<S: Saves> Saves for &mut S {
         (**self).save_of(who)
     }
 
-    fn new_save(&mut self, who: &FileName) -> S::Disk<'_> {
-        (**self).new_save(who)
+    fn new_save(&mut self, who: &FileName, apart: Apart) -> S::Disk<'_> {
+        (**self).new_save(who, apart)
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), S::Error> {
         (**self).delete_save(gone)
+    }
+
+    fn remove_corpse(&mut self, gone: Stale) {
+        (**self).remove_corpse(gone);
     }
 }
 
@@ -89,7 +97,8 @@ impl ToWrite {
         world: &mut World,
         files: &mut S,
     ) -> Result<Installed, NotInstalled<S::Error>> {
-        let (file, done) = match self.0.install(|name| files.new_save(name)) {
+        let apart = settle(world, files);
+        let (file, done) = match self.0.install(|name| files.new_save(name, apart)) {
             Ok(installed) => (InFile::This, Ok(installed)),
             Err(why) => (self.after(&why, files), Err(why)),
         };

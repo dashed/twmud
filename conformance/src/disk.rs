@@ -5,8 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::{fs, io};
 
+use game::last_corpse::Apart;
 use game::player::away::{Saves, ToDelete};
 use game::save::FileName;
+use game::world::live::Stale;
 use machine::install::Place;
 use rules::install::Disk;
 
@@ -112,22 +114,33 @@ impl Disk for New<'_> {
 /// The saves of players in this folder `lib`.
 pub struct Folder(pub PathBuf);
 
+impl Folder {
+    pub fn save(&self, who: &FileName) -> Place {
+        Place::of_player(&self.0, who.as_str())
+    }
+}
+
 impl Saves for Folder {
     type Error = io::Error;
     type Disk<'a> = Place;
 
     fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
-        match fs::read(self.new_save(who).name) {
+        match fs::read(self.save(who).name) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             file => file.map(Some),
         }
     }
 
-    fn new_save(&mut self, who: &FileName) -> Place {
-        Place::of_player(&self.0, who.as_str())
+    fn new_save(&mut self, who: &FileName, _: Apart) -> Place {
+        self.save(who)
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
-        fs::remove_file(self.new_save(gone.of()).name)
+        fs::remove_file(self.save(gone.of()).name)
+    }
+
+    /// Nobody who has these files makes a copy of a corpse.
+    fn remove_corpse(&mut self, gone: Stale) {
+        unreachable!("{gone:?}");
     }
 }

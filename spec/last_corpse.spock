@@ -1,0 +1,396 @@
+// The copy of the last corpse of a player. Whoever dies is saved without what they had, and that is in
+// their corpse, which is in the memory of the server only. So a file has a copy of the last corpse, and the
+// corpse lies there again after the next start, with all that was in it. Nothing comes back that somebody
+// has already, whenever the server is killed.
+//
+// The world notes that something has left the corpse, or that it is gone (`notes`). The copy goes soon after
+// that, and always before a save or a letter is written (`settled`). A kill in between does no harm: whoever
+// took the thing is not saved with it yet, so it is in the corpse again and nowhere else.
+//
+// What is not here: a kill between the copy and the save of whoever died, as two files cannot change at the
+// same time, and a loss of power right after the copy went, as its folder is not flushed. What goes from hand
+// to hand or is dropped can be in an older save of somebody else: see spec/letters.spock. How a file is
+// replaced is in spec/install.spock.
+//
+// Driven in neither server: `combat::corpse::nothing_comes_back_twice` takes both through generated deaths,
+// thefts and starts, and compares the file byte by byte.
+//
+// Writers of each field:
+//   made             a thing that is new
+//   has              everybody, and a start
+//   lies, there      a death, who takes something, the end of a corpse, and a start
+//   saved            a save, and a death
+//   file, copy       a death, and whoever settles
+//   stale            who takes something, the end of a corpse, whoever settles, and a start
+
+type Person;
+
+type Thing;
+
+type Corpse;
+
+type Fault =
+    | NoFault
+    // Something is taken out of the corpse and nobody notes it, as out of a bag in it.
+    | NotNoted
+    // Somebody is saved before the copy goes.
+    | SavedFirst
+    // The copy goes when anything is taken out of the corpse of any player.
+    | AnyCorpse
+    // The next copy could not be written, and is taken for the one of the new corpse.
+    | TakenForTheNew;
+
+const FAULT: Fault;
+
+struct Game {
+    made: Set<Thing>,
+    has: Set<(Person, Thing)>,
+    saved: Set<(Person, Thing)>,
+    // The corpses in the world, and what is in each, however deep.
+    there: Set<Corpse>,
+    lies: Set<(Corpse, Thing)>,
+    // Of which corpse the file is, if there is one, and what it has.
+    file: Set<Corpse>,
+    copy: Set<Thing>,
+    // Which corpse the world takes it for.
+    believed: Set<Corpse>,
+    // Something has left that corpse, and the file is still there.
+    stale: Bool,
+}
+
+fn of(things: Set<(Person, Thing)>, p: Person) -> Set<(Person, Thing)> {
+    {(q, t) for q: Person, t: Thing if q == p && (q, t) in things}
+}
+
+impl Game {
+    action init() -> Game {
+        Game {
+            made: {},
+            has: {},
+            saved: {},
+            there: {},
+            lies: {},
+            file: {},
+            copy: {},
+            believed: {},
+            stale: false,
+        }
+    }
+
+    action gets(self, p: Person, t: Thing) -> Game {
+        require !(t in self.made);
+        Self {
+            ..self,
+            made: self.made | {t},
+            has: self.has | {(p, t)},
+        }
+    }
+
+    fn has_a_copy(self) -> Bool {
+        exists c: Corpse {
+            c in self.file
+        }
+    }
+
+    fn settled(self) -> Game {
+        if self.stale {
+            Self {
+                ..self,
+                file: {},
+                copy: {},
+                believed: {},
+                stale: false,
+            }
+        } else {
+            self
+        }
+    }
+
+    // Soon after something was taken.
+    action settles(self) -> Game {
+        require self.stale;
+        self.settled()
+    }
+
+    action is_saved(self, p: Person) -> Game {
+        let first = if FAULT == SavedFirst { self } else { self.settled() };
+        Self {
+            ..first,
+            saved: (self.saved - of(self.saved, p)) | of(self.has, p),
+        }
+    }
+
+    // All that they have is in this corpse, of which there is a copy if the disk takes it, and they are
+    // saved without anything.
+    action dies(self, p: Person, c: Corpse, is_written: Bool) -> Game {
+        require !(c in self.there) && !(c in self.file);
+        let had = {t for t: Thing if (p, t) in self.has};
+        let before = self.settled();
+        let dead = Self {
+            ..before,
+            has: self.has - of(self.has, p),
+            saved: self.saved - of(self.saved, p),
+            there: self.there | {c},
+            lies: self.lies | {(d, t) for d: Corpse, t: Thing if d == c && t in had},
+        };
+        if is_written {
+            Self {
+                ..dead,
+                file: {c},
+                copy: had,
+                believed: {c},
+            }
+        } else if FAULT == TakenForTheNew {
+            Self {
+                ..dead,
+                believed: {c},
+            }
+        } else {
+            dead
+        }
+    }
+
+    fn notes(self, c: Corpse) -> Bool {
+        match FAULT {
+            NotNoted => self.stale,
+            AnyCorpse => self.stale || self.has_a_copy(),
+            _ => self.stale || c in self.believed,
+        }
+    }
+
+    // Out of the corpse, or out of something in it. Whoever finds what fell out of a corpse that dissolved
+    // has it in the same way.
+    action takes(self, p: Person, c: Corpse, t: Thing) -> Game {
+        require (c, t) in self.lies;
+        Self {
+            ..self,
+            has: self.has | {(p, t)},
+            lies: self.lies - {(c, t)},
+            stale: self.notes(c),
+        }
+    }
+
+    // With all that is in it.
+    action ends(self, c: Corpse) -> Game {
+        require c in self.there;
+        Self {
+            ..self,
+            there: self.there - {c},
+            lies: {(d, t) for d: Corpse, t: Thing if (d, t) in self.lies && d != c},
+            stale: self.notes(c),
+        }
+    }
+
+    // It was killed, whenever that was. Everybody comes back as they were saved.
+    action starts_again(self) -> Game {
+        Self {
+            ..self,
+            has: self.saved,
+            there: self.file,
+            lies: {(c, t) for c: Corpse, t: Thing if c in self.file && t in self.copy},
+            believed: self.file,
+            stale: false,
+        }
+    }
+
+    action next(self) -> Game {
+        any {
+            any p: Person,
+            t: Thing {
+                self.gets(p, t)
+            },
+            any p: Person { self.is_saved(p), },
+            any p: Person,
+            c: Corpse,
+            is_written: Bool {
+                self.dies(p, c, is_written)
+            },
+            any p: Person,
+            c: Corpse,
+            t: Thing {
+                self.takes(p, c, t)
+            },
+            any c: Corpse { self.ends(c), },
+            self.settles(),
+            self.starts_again(),
+        }
+    }
+
+    // ---- What must be so ----
+
+    // Whoever kills the server now finds nothing of the copy in a save, too.
+    fn no_save_has_it_too(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            t in self.copy ==> !((p, t) in self.saved)
+        }
+    }
+
+    // In the game a thing is once, on somebody or in a corpse.
+    fn is_once(self) -> Bool {
+        (
+            all p: Person,
+            q: Person,
+            t: Thing {
+                (p, t) in self.has && (q, t) in self.has ==> p == q
+            }
+        )
+        && (
+            all c: Corpse,
+            d: Corpse,
+            t: Thing {
+                (c, t) in self.lies && (d, t) in self.lies ==> c == d
+            }
+        )
+        && (
+            all p: Person,
+            c: Corpse,
+            t: Thing {
+                !((p, t) in self.has && (c, t) in self.lies)
+            }
+        )
+    }
+
+    // The copy has all that is in the last corpse, unless something was taken out of that one.
+    fn the_whole_corpse_comes_back(self) -> Bool {
+        all c: Corpse {
+            c in self.file
+            && !self.stale
+            ==> c in self.there
+            && (
+                all t: Thing {
+                    t in self.copy ==> (c, t) in self.lies
+                }
+            )
+        }
+    }
+
+    // And it does not go for any other reason.
+    fn only_a_changed_corpse_loses_its_copy(self) -> Bool {
+        all c: Corpse {
+            c in self.file
+            && self.stale
+            ==> !(c in self.there)
+            || (
+                exists t: Thing {
+                    t in self.copy && !((c, t) in self.lies)
+                }
+            )
+        }
+    }
+
+    // ---- What that rests on ----
+
+    fn nothing_is_older_than_itself(self) -> Bool {
+        all t: Thing {
+            (
+                all p: Person {
+                    (p, t) in self.has || (p, t) in self.saved ==> t in self.made
+                }
+            )
+            && (
+                all c: Corpse {
+                    (c, t) in self.lies ==> t in self.made && c in self.there
+                }
+            )
+            && (t in self.copy ==> t in self.made)
+        }
+    }
+
+    // What somebody was saved with they have still, but for what is in their corpse.
+    fn whoever_is_saved_has_it(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            (p, t) in self.saved ==> (p, t) in self.has
+        }
+    }
+
+    fn there_is_one_copy(self) -> Bool {
+        (
+            all c: Corpse,
+            d: Corpse {
+                c in self.file && d in self.file ==> c == d
+            }
+        )
+        && (
+            all c: Corpse {
+                (c in self.believed) == (c in self.file)
+            }
+        )
+        && (
+            all t: Thing {
+                t in self.copy ==> self.has_a_copy()
+            }
+        )
+        && (self.stale ==> self.has_a_copy())
+    }
+
+    fn the_copy_has_all_of_it(self) -> Bool {
+        all c: Corpse,
+        t: Thing {
+            c in self.file && (c, t) in self.lies ==> t in self.copy
+        }
+    }
+}
+
+// Any number of people, things and corpses.
+model any_corpse {
+    const FAULT = NoFault;
+    init = Game::init;
+    next = Game::next;
+    inductive = [
+        Game::no_save_has_it_too,
+        Game::is_once,
+        Game::the_whole_corpse_comes_back,
+        Game::only_a_changed_corpse_loses_its_copy,
+        Game::nothing_is_older_than_itself,
+        Game::whoever_is_saved_has_it,
+        Game::there_is_one_copy,
+        Game::the_copy_has_all_of_it,
+    ];
+    invariants = [
+        Game::no_save_has_it_too,
+        Game::is_once,
+        Game::the_whole_corpse_comes_back,
+        Game::only_a_changed_corpse_loses_its_copy,
+    ];
+    deadlock = false;
+}
+
+model last_corpse {
+    ..any_corpse;
+    inductive = [];
+    type Person = {ann, ben};
+    type Thing = {ring, sword};
+    type Corpse = {first, second};
+}
+
+// ---- Deliberate mistakes. Both of the original are what it did ----
+
+model original_not_noted {
+    ..last_corpse;
+    const FAULT = NotNoted;
+    invariants = [Game::is_once];
+    expect = invariant(Game::is_once);
+}
+
+model original_any_corpse {
+    ..last_corpse;
+    const FAULT = AnyCorpse;
+    invariants = [Game::only_a_changed_corpse_loses_its_copy];
+    expect = invariant(Game::only_a_changed_corpse_loses_its_copy);
+}
+
+model bug_saved_first {
+    ..last_corpse;
+    const FAULT = SavedFirst;
+    invariants = [Game::is_once];
+    expect = invariant(Game::is_once);
+}
+
+model bug_taken_for_the_new {
+    ..last_corpse;
+    const FAULT = TakenForTheNew;
+    invariants = [Game::is_once];
+    expect = invariant(Game::is_once);
+}

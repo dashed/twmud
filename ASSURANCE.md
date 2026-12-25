@@ -62,6 +62,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | `game::session`, `game::boards` | `boards` | L3 | L4 part | L4 | 6 |
 | B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | `game::mail`, `player::saving` | `letters` | L3 | L4 part | L4 | 6 |
 | B19 | What a monster does with its spells and skills is of use when it does it, the best of its set, and paid for once, and each of its turns ends | `monsters::abilities` | `abilities` | L3 | L3 | L5 | 6 |
+| B20 | After a crash, the corpse of the player who died last lies there with all that was in it, or not at all if anything of it is somewhere else | `game::last_corpse`, `World` | `corpses` | L3 | L4 part | L4 | done |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -788,6 +789,17 @@ player who goes on changing, and may promise this and no more:
   of the server goes round its end.
   Ways around it: a skill takes its own price, as for a player, and a procedure that is no
   table has to ask by itself.
+- **B20** The dead are saved without what they had, and that is in a file as well, once. In the C++ server
+  `corpse_has_changed` removes the copy (0141), and a new one that cannot be written leaves the last
+  (0280). In Rust the world notes by itself that something has left the corpse, in `AllItems`, where each
+  thing changes its place; and whoever opens a file for a save or a letter needs an `Apart`, which only
+  `last_corpse::settle` makes, after a stale copy is gone. Shown: `spec/last_corpse.spock`, proved for any
+  number of people, things and corpses, with a kill after any step; and both servers with the same file,
+  byte by byte, through generated deaths, thefts and starts. Assumed: the disk removes a file when it is
+  told to (if it says that it did not, the log says so); no power is lost right after that, as the folder is
+  not flushed; nobody kills the server between the copy and the first save of whoever died that works, which
+  can be long after a full disk; nobody else has any of it in an older save, as what they gave to the dead;
+  and nobody has changed the copy. In each of these a thing can be there a second time.
 
 ## Order
 
