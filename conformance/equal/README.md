@@ -62,7 +62,10 @@ of the server as it is: it is C++, and includes much. `src/main.rs` takes the te
 preprocessor and keeps, word for word, the function with the functions, types and variables that it
 needs. It leaves out the functions of a class that nobody calls, and writes `struct` for `class`. A
 class with `operator int() const`, as a skill is, gets a C function for it, `skill_percent_as_int`, which
-is called wherever a function reads a member that is of this class. `static_cast<T>(a)` is `(T)(a)`.
+is called wherever a function reads a member that is of this class. A function that stands in a class
+becomes one of C as well: `a.inguild()` is `GuildInfo_inguild(&a)`. If two classes have one of the same
+name, the call stays as it is, and C does not read it: then teach `main.rs` to tell them apart.
+`static_cast<T>(a)` is `(T)(a)`, and `throw()` goes.
 
 - g++ has to make the same machine code of each function in the cut and in the whole file. So the
   fields are at the same places, and nothing that counts is missing.

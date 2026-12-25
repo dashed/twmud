@@ -117,6 +117,13 @@ fn meaning<'a>(tokens: &[Token<'a>], body: bool) -> Option<(What, Vec<&'a str>)>
     if is(0, "template") || is(0, "namespace") || is(0, "using") {
         return None;
     }
+    // `void *operator new[](size_t)`
+    let before = tokens
+        .iter()
+        .take_while(|token| !["(", "{"].contains(&token.text));
+    if before.into_iter().any(|token| token.text == "operator") {
+        return None;
+    }
     let mut names = Vec::new();
     let mut depth = 0;
     // Of a type: its name, and those of the values of an enum.
@@ -378,6 +385,89 @@ fn with_numbers(function: &str, fields: &BTreeMap<&str, &str>) -> String {
     out + &function[from..]
 }
 
+/// How C calls a function of a class.
+fn as_call(class: &str, method: &str) -> String {
+    format!("{class}_{method}")
+}
+
+/// A function in which `a.b(c)` is `B_b(&a, c)` where METHODS says that `b` is of the class `B`, and
+/// `a->b(c)` is `B_b(a, c)`. Which of them it calls comes to USED.
+fn with_calls<'a>(
+    function: &str,
+    methods: &BTreeMap<&'a str, &'a str>,
+    used: &mut BTreeSet<(&'a str, &'a str)>,
+) -> String {
+    let (tokens, _) = tokens(function);
+    let text = |at: usize| tokens.get(at).map_or("", |token| token.text);
+    // What goes, and what comes in its place. In `a.b().c()` that of `c` comes first at `a`.
+    let mut changed: Vec<(Range<usize>, String)> = Vec::new();
+    for at in (2..tokens.len()).rev() {
+        let (access, taken) = match text(at - 1) {
+            "." => (at - 1, "&"),
+            ">" if text(at - 2) == "-" => (at - 2, ""),
+            _ => continue,
+        };
+        let Some((method, class)) = methods.get_key_value(text(at)) else {
+            continue;
+        };
+        if text(at + 1) != "(" {
+            continue;
+        }
+        used.insert((class, method));
+        let begins = tokens[begins_at(&tokens, access)].at;
+        changed.push((
+            begins..begins,
+            format!("{}({taken}", as_call(class, method)),
+        ));
+        let arguments = if text(at + 2) == ")" { "" } else { ", " };
+        changed.push((
+            tokens[access].at..tokens[at + 1].at + 1,
+            arguments.to_owned(),
+        ));
+    }
+    changed.sort_by_key(|(old, _)| old.start);
+    let (mut out, mut from) = (String::new(), 0);
+    for (old, new) in changed {
+        out += &function[from..old.start];
+        out += &new;
+        from = old.end;
+    }
+    out + &function[from..]
+}
+
+/// What stands before the body of a method, `long Value()`, as C has it: with whose it is.
+fn before_the_body(class: &str, name: &str, before: &[Token<'_>]) -> Option<String> {
+    let opens = before.iter().rposition(|token| token.text == name)? + 1;
+    let closes = before.iter().rposition(|token| token.text == ")")?;
+    let begins = before[..opens]
+        .iter()
+        .rposition(|token| [";", "}", "{", ":"].contains(&token.text))?;
+    let comma = if closes == opens + 1 { "" } else { ", " };
+    Some(format!(
+        "OF_A_CLASS {} {}(struct {class} *self{comma}{})",
+        words(&before[begins + 1..opens - 1]).join(" "),
+        as_call(class, name),
+        words(&before[opens + 1..closes]).join(" "),
+    ))
+}
+
+/// A function without `throw()`, which in C++ says that nothing is thrown.
+fn without_throw(function: &str) -> String {
+    let (tokens, _) = tokens(function);
+    let words = words(&tokens);
+    match words
+        .windows(3)
+        .position(|three| three == ["throw", "(", ")"])
+    {
+        Some(at) => format!(
+            "{}{}",
+            &function[..tokens[at].at],
+            &function[tokens[at + 2].at + 1..]
+        ),
+        None => function.to_owned(),
+    }
+}
+
 /// A function in which `static_cast<T>(a)`, as in every `assert`, is `(T)(a)`.
 fn with_casts(function: &str) -> String {
     let (tokens, _) = tokens(function);
@@ -398,16 +488,21 @@ fn with_casts(function: &str) -> String {
     out + &function[from..]
 }
 
-/// The function [`as_int`] of this class: the body of its operator, where a member is one of `self`.
-fn as_function(class: &str, body: &[Token<'_>], members: &BTreeSet<&str>) -> String {
-    let mut out = format!("int {}(const struct {class} *self)\n", as_int(class));
+/// The body of a function of this class as that of one in C: a member is one of `self`.
+fn of_self(piece: &Piece<'_>, body: &[Token<'_>]) -> String {
+    let members: BTreeSet<&str> = members(piece).into_iter().map(|(_, name)| name).collect();
+    let begin = piece.tokens[0].at;
+    let mut out = String::new();
     for (at, token) in body.iter().enumerate() {
         let is_of_another = at > 0 && [".", ">"].contains(&body[at - 1].text);
         if members.contains(token.text) && !is_of_another {
             out += "self->";
         }
-        out += token.text;
-        out += " ";
+        // With what is between this one and the next.
+        let ends = body
+            .get(at + 1)
+            .map_or(token.at + token.text.len(), |next| next.at);
+        out += &piece.text[token.at - begin..ends - begin];
     }
     out
 }
@@ -450,7 +545,7 @@ impl Use {
 }
 
 /// The functions that are written out inside of a type: the name of each, and the tokens of its body.
-/// What comes about without a call, a constructor or an operator, has no name here.
+/// A constructor has the name of its class, and an operator has none here.
 fn methods<'a>(piece: &Piece<'a>) -> Vec<(Option<&'a str>, Range<usize>)> {
     let mut methods = Vec::new();
     if piece.what != What::Type {
@@ -475,15 +570,31 @@ fn methods<'a>(piece: &Piece<'a>) -> Vec<(Option<&'a str>, Range<usize>)> {
                 }
             }
             "(" if inside == 0 && name.is_none() && at > 0 => {
-                let of_itself = piece.names.contains(&text(at - 1));
                 let named = piece.tokens[at - 1].kind == Kind::Word && text(at - 2) != "operator";
-                name = (named && !of_itself).then(|| text(at - 1));
+                name = named.then(|| text(at - 1));
             }
             ";" if inside == 0 => name = None,
             _ => {}
         }
     }
     methods
+}
+
+/// All that may be called where these tokens are, and each class of which something may come about there,
+/// which calls its constructor. In `X *a` and `extern struct X a` nothing does.
+fn may_call<'a>(tokens: &[Token<'a>]) -> Vec<&'a str> {
+    let text = |at: Option<usize>| {
+        at.and_then(|at| tokens.get(at))
+            .map_or("", |token| token.text)
+    };
+    let is_elsewhere = |at: usize| {
+        let before = at.checked_sub(1 + usize::from(TYPES.contains(&text(at.checked_sub(1)))));
+        text(before) == "extern"
+    };
+    (0..tokens.len())
+        .filter(|at| !["*", "&"].contains(&text(Some(at + 1))) && !is_elsewhere(*at))
+        .map(|at| tokens[at].text)
+        .collect()
 }
 
 /// What this piece uses. Of a type, only what the functions in it do that somebody calls.
@@ -595,6 +706,9 @@ fn in_c(piece: &Piece<'_>) -> String {
         }
         return out + &of(&piece.tokens[from..]);
     }
+    if piece.what == What::Announced {
+        return piece.text.replacen("class", "struct", 1);
+    }
     let class = |token: &Token<'_>| ["struct", "class"].contains(&token.text);
     let opens = piece.tokens.iter().position(|token| token.text == "{");
     let (What::Type, Some(opens), Some(class)) =
@@ -634,7 +748,8 @@ fn in_c(piece: &Piece<'_>) -> String {
         }
         if ends {
             // A lone `;` is what stands behind a function.
-            if !is_function && at > from {
+            // What all of a class share is no part of any of them.
+            if !is_function && at > from && piece.tokens[from].text != "static" {
                 out += "\n    ";
                 out += &of(&piece.tokens[from..=at]);
             }
@@ -668,12 +783,20 @@ fn cut(text: &str, own: &str) -> Result<String, String> {
         let needed = close(&pieces, &named, &from_own, &called);
         let mut now = BTreeSet::new();
         for piece in needed.pieces.iter().map(|at| &pieces[*at]) {
-            if piece.what == What::Function {
-                now.extend(words(&piece.tokens));
+            let comes_about = piece.names.iter().any(|name| called.contains(name));
+            match piece.what {
+                What::Function | What::Variable | What::Constant => {
+                    now.extend(may_call(&piece.tokens));
+                }
+                // And with it whatever it has.
+                What::Type if comes_about => {
+                    now.extend(members(piece).into_iter().map(|(class, _)| class));
+                }
+                _ => {}
             }
             for (name, body) in methods(piece) {
                 if name.is_none_or(|name| called.contains(name)) {
-                    now.extend(words(&piece.tokens[body]));
+                    now.extend(may_call(&piece.tokens[body]));
                 }
             }
         }
@@ -743,6 +866,10 @@ fn cut(text: &str, own: &str) -> Result<String, String> {
         }
     }
     let mut out = String::from("#include <stdbool.h>\n");
+    // What NULL is to g++.
+    out += "#ifndef __cplusplus\n#define __null 0\n#endif\n";
+    // What stands inside of a class is `inline` without saying so.
+    out += "#ifdef __cplusplus\n#define OF_A_CLASS inline\n#else\n#define OF_A_CLASS\n#endif\n";
     for name in types {
         out += &format!("typedef struct {name} {name};\n");
     }
@@ -758,17 +885,66 @@ fn cut(text: &str, own: &str) -> Result<String, String> {
         .filter(|(class, _)| numbers.contains_key(class))
         .map(|(class, field)| (field, class))
         .collect();
+    // Of each function that a class has, and that may be called, which class it is of, and its body.
+    let mut bodies = BTreeMap::new();
+    let mut of_two = BTreeSet::new();
+    for piece in types() {
+        for (name, body) in methods(piece) {
+            let is_called = |name: &&str| called.contains(name) && !piece.names.contains(name);
+            let Some(name) = name.filter(is_called) else {
+                continue;
+            };
+            if bodies.insert(name, (piece, body)).is_some() {
+                of_two.insert(name);
+            }
+        }
+    }
+    // Which one is meant needs the types of all that is called. So far no pair does.
+    bodies.retain(|name, _| !of_two.contains(name));
+    let classes: BTreeMap<&str, &str> = bodies
+        .iter()
+        .map(|(name, (piece, _))| (*name, piece.names[0]))
+        .collect();
+    let mut used = BTreeSet::new();
+    let functions: BTreeMap<usize, String> = wanted
+        .iter()
+        .filter(|at| pieces[**at].what == What::Function)
+        .map(|at| {
+            let text = with_numbers(&with_casts(&in_c(&pieces[*at])), &fields);
+            (*at, with_calls(&text, &classes, &mut used))
+        })
+        .collect();
+    // They call each other, too.
+    let mut in_classes: BTreeMap<(&str, &str), String> = BTreeMap::new();
+    while let Some(one) = used.iter().find(|one| !in_classes.contains_key(one)) {
+        let one = *one;
+        let (piece, body) = &bodies[one.1];
+        let before = before_the_body(one.0, one.1, &piece.tokens[..body.start])
+            .ok_or_else(|| format!("{}::{}: cannot be read", one.0, one.1))?;
+        let body = of_self(piece, &piece.tokens[body.clone()]);
+        let text = with_numbers(&format!("{before}\n{body}"), &fields);
+        in_classes.insert(one, with_calls(&text, &classes, &mut used));
+    }
     for at in &wanted {
         let piece = &pieces[*at];
-        let mut text = in_c(piece);
-        if piece.what == What::Function {
-            text = with_numbers(&with_casts(&text), &fields);
-        }
+        let text = functions.get(at).cloned();
+        let text = text.unwrap_or_else(|| in_c(piece));
+        let text = match piece.what {
+            What::Function | What::Declared => without_throw(&text),
+            _ => text,
+        };
         out += &format!("\n// {}\n{text}\n", piece.file);
         let class = piece.names.first().filter(|_| piece.what == What::Type);
-        if let Some((class, body)) = class.and_then(|name| numbers.get_key_value(name)) {
-            let members = members(piece).into_iter().map(|(_, name)| name).collect();
-            out += &format!("\n{}\n", as_function(class, body, &members));
+        let Some(class) = class else {
+            continue;
+        };
+        if let Some(body) = numbers.get(class) {
+            let body = of_self(piece, body);
+            let name = as_int(class);
+            out += &format!("\nint {name}(const struct {class} *self)\n{body}\n");
+        }
+        for (_, text) in in_classes.iter().filter(|((of, _), _)| of == class) {
+            out += &format!("\n{text}\n");
         }
     }
     Ok(out)

@@ -1,4 +1,5 @@
-//! What Kani proves for every value: `conformance/prove.sh`.
+//! What Kani proves for every value: `conformance/prove.sh`. That the C++ server has the same rule, and
+//! for whom, is a proof of its own: `equal::duels`.
 
 use super::{CannotAttack, Duellist, Duels, Guild, between};
 
@@ -13,30 +14,6 @@ fn anybody() -> Duellist {
         has_agreed: kani::any(),
         is_killer: kani::any(),
     }
-}
-
-/// The condition as the server has it.
-#[kani::proof]
-fn it_is_the_rule_of_the_server() {
-    let (duels, one, other) = (any_duels(), anybody(), anybody());
-    let apart = one.level.abs_diff(other.level);
-    let no = duels != Duels::Everybody
-        && (other.guild.is_none()
-            || one.guild.is_none()
-            || one.guild == other.guild
-            || apart > 10
-            || !one.has_agreed
-            || !other.has_agreed)
-        || duels == Duels::Everybody && apart > 100
-        || one.level < 5
-        || other.level < 5
-        || one.is_killer
-        || duels == Duels::Off;
-    let answer = between(duels, one, other);
-    assert_eq!(answer.is_err(), no);
-    kani::cover!(no, "a refusal");
-    kani::cover!(!no && duels == Duels::Guilds, "two guilds");
-    kani::cover!(!no && duels == Duels::Everybody, "everybody");
 }
 
 /// Whoever reads why can believe it, and whoever changes that alone never reads it again.

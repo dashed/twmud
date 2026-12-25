@@ -96,13 +96,56 @@ pub enum CannotAttack {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NoGuild;
 
-/// What the rules ask of each of the two.
+/// What the rules ask of a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Duellist {
-    level: u8,
-    guild: Option<Guild>,
-    has_agreed: bool,
-    is_killer: bool,
+pub struct Duellist {
+    pub level: u8,
+    pub guild: Option<Guild>,
+    pub has_agreed: bool,
+    pub is_killer: bool,
+}
+
+/// Who attacks, for the rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Attacker {
+    /// In their own body.
+    God,
+    /// One that follows no player.
+    Monster,
+    /// A player, or a monster that follows this one.
+    Of(Duellist),
+}
+
+/// All that the rules ask of an attack. That the C++ server decides the same for each of them,
+/// conformance/equal.sh proves (`equal::duels`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Attack {
+    pub duels: Duels,
+    pub by: Attacker,
+    /// `None` is a monster.
+    pub on: Option<Duellist>,
+    /// The team that programs have given to each of the two, if any. Only numbers above 0 are one.
+    pub teams: [Option<i64>; 2],
+    pub is_in_arena: bool,
+}
+
+impl Attack {
+    pub fn is_allowed(&self) -> Result<(), CannotAttack> {
+        let (attacker, Some(victim)) = (self.by, self.on) else {
+            return Ok(());
+        };
+        if attacker == Attacker::God {
+            return Ok(());
+        }
+        let [team, others] = self.teams.map(|team| team.filter(|team| *team > 0));
+        if self.duels == Duels::Everybody && team.is_some() && team == others {
+            return Err(CannotAttack::SameTeam);
+        }
+        match attacker {
+            Attacker::Of(player) if !self.is_in_arena => between(self.duels, player, victim),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Whether the first may attack the second outside of an arena.
@@ -213,30 +256,32 @@ impl World {
     /// A player is asked about as themselves, whatever shape they have. So a god who has taken a shape
     /// keeps to the rules while they have it.
     pub fn may_attack(&self, who: CharacterId, whom: CharacterId) -> Result<(), CannotAttack> {
-        let body = self.character(who).ok_or(CannotAttack::Gone)?;
-        let victim = self.character(self.whose(whom)).ok_or(CannotAttack::Gone)?;
-        if body.player().is_some_and(Player::is_god) || !victim.is_player() {
-            return Ok(());
-        }
         let (one, other) = (self.whose(who), self.whose(whom));
-        let team = |who| self.team_of(who).filter(|team| *team > 0);
-        if self.decrees.duels == Duels::Everybody && team(one).is_some() && team(one) == team(other)
-        {
-            return Err(CannotAttack::SameTeam);
-        }
-        let asked = match body.is_player() {
-            true => one,
-            false => match self.owner(one) {
-                Some(owner) => owner,
-                None => return Ok(()),
-            },
+        let body = self.character(who).ok_or(CannotAttack::Gone)?;
+        let victim = self.character(other).ok_or(CannotAttack::Gone)?;
+        let duellist = |who| self.duellist(who).ok_or(CannotAttack::Gone);
+        let player = match body.is_player() {
+            true => Some(one),
+            false => self.owner(one),
+        };
+        let by = match player {
+            _ if body.player().is_some_and(Player::is_god) => Attacker::God,
+            Some(player) => Attacker::Of(duellist(player)?),
+            None => Attacker::Monster,
+        };
+        let on = match victim.is_player() {
+            true => Some(duellist(other)?),
+            false => None,
         };
         let room = self.room_of(who).and_then(|room| self.room(room));
-        if room.is_some_and(|room| room.flags.has(RoomFlags::ARENA)) {
-            return Ok(());
-        }
-        let duellist = |who| self.duellist(who).ok_or(CannotAttack::Gone);
-        between(self.decrees.duels, duellist(asked)?, duellist(other)?)
+        let attack = Attack {
+            duels: self.decrees.duels,
+            by,
+            on,
+            teams: [self.team_of(one), self.team_of(other)],
+            is_in_arena: room.is_some_and(|room| room.flags.has(RoomFlags::ARENA)),
+        };
+        attack.is_allowed()
     }
 
     /// A player has killed another one whom they may not attack. They may attack nobody any more until
@@ -288,7 +333,7 @@ impl World {
     /// it is: which numbers count is up to the rule that asks.
     // TODO(#21): the variable "ctf_team". Until the world has such variables, those of one team may
     // attack each other.
-    pub(crate) fn team_of(&self, _body: CharacterId) -> Option<i32> {
+    pub(crate) fn team_of(&self, _body: CharacterId) -> Option<i64> {
         None
     }
 

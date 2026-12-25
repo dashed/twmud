@@ -35,7 +35,7 @@ includes=(-iquote "$out/patched/src" -include "$here/anybody.h")
 # function is for itself, as the one of a class stands elsewhere in the file.
 code() {
   objdump -d -r -C --no-show-raw-insn "$1" |
-    sed -E 's/(\w+)::operator int\(\) const/\1_as_int/g; s/\([^()]*\)([>+-])/\1/g; s/^ *[0-9a-f]+:\t/\t/; s/^[0-9a-f]+ </</; s/\t[0-9a-f]+: R_/\tR_/
+    sed -E 's/(\w+)::operator int\(\) const/\1_as_int/g; s/(\w+)::(\w+)/\1_\2/g; s/\([^()]*\)([>+-])/\1/g; s/^ *[0-9a-f]+:\t/\t/; s/^[0-9a-f]+ </</; s/\t[0-9a-f]+: R_/\tR_/
       s/\b[0-9a-f]+ </</g; s/(\.LC|\.rodata|\.text)[^ ]*/\1/' |
     awk '/^Disassembly/ { name = "" }
       /^<.*>:$/ { name = substr($0, 2, length($0) - 3); next }

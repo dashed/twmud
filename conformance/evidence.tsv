@@ -1147,7 +1147,9 @@ duels	live	suite	duels::nobody_is_in_a_guild_whose_number_cannot_be	ok	any
 duels	live	doc-tests of game	world::live::duels #1	ok	any
 duels	refused	doc-tests of game	world::live::duels - compile fail #1	ok	any
 duels	refused	doc-tests of game	world::live::guilds - compile fail #1	ok	any
-duels	proof	kani	game::world::live::duels::proofs::it_is_the_rule_of_the_server	proved	linux
+duels	proof	kani	equal::duels::everybody_may_attack_the_same_ones	proved	linux
+duels	proof	kani	equal::duels::one_wrong_level_here_is_noticed	refuted	linux
+duels	proof	kani	equal::duels::ten_and_one_apart_there_is_noticed	refuted	linux
 duels	proof	kani	game::world::live::duels::proofs::a_refusal_says_what_is_so	proved	linux
 duels	proof	kani	game::world::live::duels::proofs::an_attack_can_be_answered	proved	linux
 zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
