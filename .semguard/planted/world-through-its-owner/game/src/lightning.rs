@@ -12,6 +12,9 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
 fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
     stage.world_mut().hunts_on(who); //~ world-through-its-owner
 }
+fn planted_item(stage: &mut impl Stage, item: Item, room: RoomId) {
+    let _ = stage.world_mut().add_item(item, Place::Room(room)); //~ world-through-its-owner
+}
 fn planted_path(who: CharacterId) -> Option<Trace> {
     let ask = crate::world::live::World::looks_for_the_trail; //~ world-through-its-owner
     ask(planted_world(), who)
@@ -20,5 +23,8 @@ fn planted_path(who: CharacterId) -> Option<Trace> {
 fn planted_allowed(door: &mut Door, world: &mut crate::world::live::World, who: CharacterId) {
     door.opens();
     world.get_up(who);
+}
+fn planted_newcomer(number: ItemNumber, place: Place, world: &mut World, heart: &Heart<Timer>, random: &mut impl Random) {
+    let _ = crate::newcomers::item(number, place, world, heart, random);
 }
 fn planted_another(door: &mut Door) { door.enter(); door.follow(); }
