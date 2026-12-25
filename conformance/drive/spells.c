@@ -49,7 +49,7 @@
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED ROAMS (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
@@ -489,7 +489,8 @@ static void scene(void)
 static void be(struct person *one)
 {
     struct char_data *ch = one->ch;
-    if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
+    if (is_next("kind")) ch->nr = real_mobile(word());
+    else if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
     else if (is_next("trust")) ch->player.trust = word();
     else if (is_next("shape")) {
         /* The own body of a player who has this one is nowhere. */
@@ -546,6 +547,7 @@ static void be(struct person *one)
     else if (is_next("bonus")) ch->points.damroll = word();
     else if (is_next("avenged")) one->avenged = word();
     else if (is_next("away")) { if (word()) ch->desc = 0; }
+    else if (is_next("kills")) { if (word()) ch->specials.flags |= PLR_PKILLER; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
     else if (is_next("more")) AFF2_FLAGS(ch) = word();
@@ -688,14 +690,15 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d",
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
                ch->specials.conditions[0], ch->specials.conditions[1],
-               ch->specials.conditions[2]);
+               ch->specials.conditions[2],
+               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,

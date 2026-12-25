@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use game::calendar::UnixTime;
+use game::channels::Listening;
 use game::class::{Class, Classes};
 use game::commands::Actor;
 use game::effects::Effects;
@@ -155,6 +156,8 @@ pub struct Person {
     pub sex: Sex,
     /// They read colors.
     pub sees_colors: bool,
+    /// They are known to kill players.
+    pub kills: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
     /// What befalls whoever hurts them first.
@@ -353,6 +356,8 @@ pub struct After {
     pub alignment: i64,
     /// Drunk, full and quenched.
     pub conditions: [i64; 3],
+    /// A monster that goes anywhere, as one does that has been sent to hunt somebody.
+    pub roams: bool,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -392,16 +397,22 @@ const DEAD: After = After {
     experience: 0,
     alignment: 0,
     conditions: [0; 3],
+    roams: false,
     effects: Vec::new(),
 };
 
 /// The kinds of monsters that are here, by their levels and their race. The devils attack whomever they meet.
-pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
+pub const KINDS: [(MonsterNumber, u8, i16); 6] = [
     (MonsterNumber(1), 1, 0),
     (MonsterNumber(2), 20, DRAGON),
     (MonsterNumber(3), 60, PLANAR),
     (MonsterNumber(4), 125, 0),
+    (MonsterNumber(FELLOWS[0]), 30, 0),
+    (MonsterNumber(FELLOWS[1]), 40, 0),
 ];
+
+/// Two kinds of guards, whom others call: one of Sanctuary, and one of the sultan.
+pub const FELLOWS: [i32; 2] = [3069, 3661];
 
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
@@ -619,6 +630,11 @@ impl Scene {
             if person.is_shape() {
                 line += " shape";
             }
+            if let Body::OfKind(MonsterNumber(kind)) = person.body
+                && FELLOWS.contains(&kind)
+            {
+                write!(line, " kind {kind}").unwrap();
+            }
             for class in Class::ALL {
                 let level = person.classes.levels.of(class);
                 if person.classes.set.has(class) {
@@ -657,6 +673,7 @@ impl Scene {
                 ("experience", person.experience),
                 ("sex", person.sex as i64),
                 ("colors", person.sees_colors.into()),
+                ("kills", person.kills.into()),
                 ("flees", person.flees.into()),
                 ("shield", person.shield as i64),
                 ("dice", person.hands.dice.into()),
@@ -1033,7 +1050,8 @@ impl Seen {
                     experience: number(10),
                     alignment: number(11),
                     conditions: [12, 13, 14].map(number),
-                    effects: numbers(&words[15..].join(" "))
+                    roams: number(15) != 0,
+                    effects: numbers(&words[16..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1157,6 +1175,7 @@ impl<'a> Ours<'a> {
                     world.teach(id, *spell, Known(*percent));
                 }
             }
+            assert!(world.choose(id, PlayerFlags::PKILLER, person.kills));
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
@@ -1364,6 +1383,8 @@ impl<'a> Ours<'a> {
                 alignment: character.traits().alignment.into(),
                 conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
                     .map(|which| character.conditions().of(which).into()),
+                roams: character.kind() != Kind::Player
+                    && character.traits().flags.has(MonsterFlags::ROAM),
                 effects: effects.collect(),
             }
         };
@@ -1530,6 +1551,16 @@ impl learning::Scene for Ours<'_> {
 impl Peace for Ours<'_> {
     fn has_peace(&self) -> bool {
         true
+    }
+}
+
+impl Listening for Ours<'_> {
+    fn has_quests(&self) -> bool {
+        false
+    }
+
+    fn set_quests(&mut self, _: bool) {
+        unreachable!("no god is asked");
     }
 }
 

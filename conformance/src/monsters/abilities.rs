@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 
 use game::calendar::UnixTime;
+use game::channels::Listening;
 use game::class::Class;
 use game::fight::{Breaks, Means, Most};
 use game::learning;
@@ -278,6 +279,16 @@ impl Magic for Ours<'_> {
 
     fn lacks(&mut self, _: CharacterId, _: Skill) {
         unreachable!("nothing goes off");
+    }
+}
+
+impl Listening for Ours<'_> {
+    fn has_quests(&self) -> bool {
+        unreachable!("nobody calls for help");
+    }
+
+    fn set_quests(&mut self, _: bool) {
+        unreachable!("no god is asked");
     }
 }
 
