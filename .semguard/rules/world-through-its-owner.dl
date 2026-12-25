@@ -1,0 +1,25 @@
+% What `World` does is half of a deed. The part that does the other half is the only one to ask for it.
+%
+% `World` keeps itself whole and tells nobody, so whoever asks it directly leaves the rest out, and no type
+% notices. Call the part instead (`movement::come_into` and not `World::enter`). If a new part has to ask the
+% world itself, it does the other half as well, and gets its line here.
+%
+% Coming into a room (B7): a zone that sleeps wakes first, or a mortal stays where they were, and what waits
+% for them there hears of it. A zone that is reset is awake, and `Play::is_reset` tells of it.
+owner("enter", "game::movement"). owner("enter", "game::zones::reset").
+% Who follows whom, and is in which group (B11): all sides read of it, and a group without its leader ends.
+owner("follow", "game::following"). owner("stop_following", "game::following").
+owner("take_in", "game::following"). owner("put_out", "game::following").
+owner("charm", "game::following"). owner("charm", "game::zones::reset").
+% Fights (B15): who may attack whom is asked, sleep ends, and who is berserk comes to their senses.
+owner("start_fight", "game::fight"). owner("stop_fight", "game::fight"). owner("accuse", "game::fight").
+% Hunts (B12): how far and how long somebody hunts, and the one who is hunted reads of it.
+owner("begins_to_hunt", "game::hunt"). owner("hunts_on", "game::hunt").
+owner("looks_for_the_trail", "game::hunt").
+% Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
+owner("new_monster", "game::newcomers").
+% Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
+owner("enter_player", "game::player").
+owned(Op) :- owner(Op, _).
+may(From, Op) :- owner(Op, M), within(From, M).
+asks_world(From, Op, File, Line), owned(Op), runs(From, _), !within(From, "game::world::live"), !may(From, Op)

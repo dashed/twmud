@@ -83,6 +83,8 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10). The 48 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
 | `proved-is-used` | What ships uses each module of `rules`: what is proved is what runs |
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
+| `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15). Three places in the fights still go around it |
+| `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11), and a player leaves the game only where their save is written (A2). Two places still forget the fights |
 
 This is no proof: it sees names as they are written. An index out of range, a number that overflows and a
 loop that does not end stop a server as well, and these rules do not see them.
@@ -517,8 +519,9 @@ player who goes on changing, and may promise this and no more:
   clippy sees to. Shown: `spec/waking.spock`, proved for any number of players and steps, and the Rust
   server driven by it.
   Ways around it: `room_mut` can put a room into another zone, and a god who becomes a mortal in a
-  zone that sleeps would be there, which nothing does yet; `World::new_monster` and
-  `making::varied_item` make somebody or something without asking for a limit, beside `newcomers`;
+  zone that sleeps would be there, which nothing does yet; `making::varied_item` makes something
+  without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which
+  `world-through-its-owner` sees to);
   and whoever gets a `Waiting` from the heart and drops it takes the zone its timer. Missing for L5:
   that a zone has one timer or grows, for all zones and any history, on the code. What is proved of
   `rules::timers` (B1) is about timers that somebody has asked for: each goes off once and none late.
@@ -571,15 +574,15 @@ player who goes on changing, and may promise this and no more:
   generated histories in which everybody reads the same in both. Six kinds of monsters are charmed by
   their file and follow nobody: they obey nobody, and the model has them.
   Ways around it: an effect that charms or puts somebody into a group can still be begun with
-  `EffectsMut::begin`, or come with a save; and `World::follow` tells nobody that their group has ended,
-  which `following::begin` does, so a caller of the first lets them find out by themselves.
+  `EffectsMut::begin`, or come with a save. `World::follow` tells nobody that their group has ended, which
+  `following::begin` does: that only `game::following` asks the first, the rule `world-through-its-owner` says.
 - **B12** The trail and the turns that are left are private to `Hunt`, and an example of the way
   around it does not compile. A turn takes one of them, or ends the hunt. Shown: `spec/hunt.spock`,
   proved for a row of any number of rooms, and both servers driven by it; and generated stories,
   compared after each step. That each hunt ends is checked for four rooms and six turns.
-  Ways around it: whoever calls `World::looks_for_the_trail` without `World::hunts_on` follows a trail
-  and pays nothing, as `look` does for whoever sees the room again; and `World::begins_to_hunt` gives a
-  new hunt in the place of the old one.
+  Ways around it, all of them within `game::hunt` (`world-through-its-owner`): whoever calls
+  `World::looks_for_the_trail` without `World::hunts_on` follows a trail and pays nothing, as `look` does
+  for whoever sees the room again; and `World::begins_to_hunt` gives a new hunt in the place of the old one.
 - **B13** One function walks through all monsters and gives each its turn. What somebody else can answer
   in a turn, such as a blow, a program or a step into another room, says whether the monster is still
   there, and the turn ends with `Gone`. Shown: `spec/monsters.spock`, proved for any number of monsters,

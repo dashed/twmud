@@ -1,0 +1,24 @@
+fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom: CharacterId, room: RoomId) {
+    let _ = world.enter(who, room); //~ world-through-its-owner
+    let _ = world.follow(who, whom); //~ world-through-its-owner
+    let _ = world.stop_following(who); //~ world-through-its-owner
+    let _ = world.take_in(whom, who); //~ world-through-its-owner
+    world.put_out(who); //~ world-through-its-owner
+    let _ = world.charm(who, whom, Charm::ForGood); //~ world-through-its-owner
+    let _ = world.start_fight(who, whom); //~ world-through-its-owner
+    world.stop_fight(who); //~ world-through-its-owner
+    world.accuse(who, whom); //~ world-through-its-owner
+}
+fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
+    stage.world_mut().hunts_on(who); //~ world-through-its-owner
+}
+fn planted_path(who: CharacterId) -> Option<Trace> {
+    let ask = crate::world::live::World::looks_for_the_trail; //~ world-through-its-owner
+    ask(planted_world(), who)
+}
+// Somebody else's `enter` and `follow`, and what everybody may ask the world.
+fn planted_allowed(door: &mut Door, world: &mut crate::world::live::World, who: CharacterId) {
+    door.opens();
+    world.get_up(who);
+}
+fn planted_another(door: &mut Door) { door.enter(); door.follow(); }

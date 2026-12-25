@@ -21,3 +21,13 @@ machine("std::fs"). machine("std::net"). machine("std::process"). machine("std::
 machine("std::os"). machine("std::time::SystemTime"). machine("std::time::Instant").
 machine("std::io::stdin"). machine("std::io::stdout"). machine("std::io::stderr").
 of_machine(To, M) :- ref(_, To, _, _, _), machine(M), startsWith(To, M).
+
+% Who calls which method of `World`. A call of a method is found by its name alone, and others have an `enter`
+% too, so it counts only where a world that can be changed is in reach.
+has_world(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "mut ([a-z_]+::)*World\b").
+has_world(F) :- rust:method_call(F, "world_mut", _, _).
+has_world(F) :- rust:method_call(F, "parts", _, _).
+has_world(F) :- symbol(F, function, _), within(F, "server").
+of_world(Op, Name) :- symbol(Op, function, Name), startsWith(Op, "game::world::live::World::").
+asks_world(F, Name, File, Line) :- of_world(Op, Name), ref(F, Op, method, File, Line), has_world(F).
+asks_world(F, Name, File, Line) :- of_world(Op, Name), ref(F, Op, Kind, File, Line), Kind != "method".

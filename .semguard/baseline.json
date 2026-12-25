@@ -267,6 +267,39 @@
         "How": "std::unreachable",
         "S": "game::world::template::writing::guides"
       }
+    },
+    {
+      "rule": "what-goes-together",
+      "bindings": {
+        "From": "game::presence::leaves"
+      }
+    },
+    {
+      "rule": "what-goes-together",
+      "bindings": {
+        "From": "server::play::Play::is_swept"
+      }
+    },
+    {
+      "rule": "world-through-its-owner",
+      "bindings": {
+        "From": "game::fight::damage::saves_their_life",
+        "Op": "enter"
+      }
+    },
+    {
+      "rule": "world-through-its-owner",
+      "bindings": {
+        "From": "game::fight::death::lives_again",
+        "Op": "enter"
+      }
+    },
+    {
+      "rule": "world-through-its-owner",
+      "bindings": {
+        "From": "game::fight::death::stays",
+        "Op": "enter"
+      }
     }
   ]
 }
