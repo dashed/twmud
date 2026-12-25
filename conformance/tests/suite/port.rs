@@ -363,6 +363,65 @@ fn the_game_goes_on_without_a_log() {
     });
 }
 
+/// Somebody new, who is a god as they come into the game.
+fn a_god(server: &Server, name: &str) -> Client {
+    /// `GCMD_REDIT`
+    const COMMANDS: i32 = 1 << 1;
+    let mut god = server.connect();
+    god.create(name, PASSWORD);
+    let mut save = save_of(server.world, name);
+    (save.trust, save.god_info[1]) = (9, COMMANDS);
+    fs::write(server.world.save_path(name), save.encode()).unwrap();
+    god.enter_game();
+    god
+}
+
+/// Gods write one text for everybody at a time. Nobody changes meanwhile which one it is, it waits until it
+/// is in its file, and whoever has written nothing has nothing for a file.
+#[test]
+fn gods_write_the_news() {
+    const SAVED_NOT: &str = "It could not be saved, and the log says why.";
+    on_both("news", |server| {
+        let mut ann = a_god(server, "propann");
+        let mut ben = a_god(server, "propben");
+        let file = |name: &str| server.world.lib().join(name);
+        let today = fs::read(file("motd")).unwrap();
+        types(&mut ann, "fsave", "There is no file to be saved.");
+
+        types(&mut ann, "fedit news", "Writing news.");
+        let refused = types(&mut ben, "fedit motd", "writing a message.");
+        assert!(refused.contains("Someone is currently"), "{refused}");
+        ann.send("It rains.");
+        ann.send("@");
+        types(&mut ann, "fedit", "fedit report: show what's ready");
+        types(&mut ann, "fedit report", "Filename: news");
+
+        // Nothing takes the place of a folder.
+        fs::remove_file(file("news")).unwrap();
+        fs::create_dir(file("news")).unwrap();
+        types(&mut ben, "fsave", SAVED_NOT);
+        fs::remove_dir(file("news")).unwrap();
+        types(&mut ben, "fsave", "NEWS saved.");
+        types(&mut ben, "news", "It rains.");
+        assert_eq!(fs::read(file("news")).unwrap(), b"It rains.\n\r");
+        assert_eq!(fs::read(file("motd")).unwrap(), today);
+
+        types(&mut ann, "fedit imotd", "Writing imotd.");
+        ann.hang_up();
+        ben.expect("Propann has lost ");
+        types(&mut ben, "fsave", "There is no file to be saved.");
+        types(&mut ben, "fedit imotd", "Writing imotd.");
+        ben.send("Mend the clock.@");
+        types(&mut ben, "fsave", "IMOTD saved.");
+        ben.leave();
+        let mut ben = server.connect();
+        types(&mut ben, "propben", "Password: ");
+        types(&mut ben, PASSWORD, "Mend the clock.");
+        types(&mut ben, "", "Pick one: ");
+        ben.leave_menu();
+    });
+}
+
 /// No more files than these can be open: enough to load the world and for some connections.
 const FEW_FILES: libc::rlim_t = 12;
 

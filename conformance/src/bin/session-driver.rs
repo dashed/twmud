@@ -20,9 +20,10 @@ use game::calendar::UnixTime;
 use game::random::{Chances, Random};
 use game::session::{
     Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
-    Newcomers, News, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site,
-    Standing, Unreadable,
+    Newcomers, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Standing,
+    Unreadable,
 };
+use game::world::template::Notice;
 use serde_json::{Value, json};
 
 /// Those of the model `control`.
@@ -253,6 +254,14 @@ impl Outside for Saves {
 
     fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
 
+    fn written(&mut self, _: Notice, _: Vec<u8>) {
+        panic!("no god writes for everybody here");
+    }
+
+    fn today(&mut self, _: bool) -> Vec<u8> {
+        Vec::new()
+    }
+
     fn posted(&mut self, _: Ended) -> Option<Vec<u8>> {
         panic!("nobody writes on a board here")
     }
@@ -312,13 +321,8 @@ impl Rust {
             nobody_yet: false,
             passwords: true,
         };
-        let news = News {
-            today: Vec::new(),
-            for_gods: Vec::new(),
-            story: Vec::new(),
-        };
         Rust {
-            sessions: Sessions::new(door, news, Addresses::default()),
+            sessions: Sessions::new(door, Vec::new(), Addresses::default()),
             saves: Saves::default(),
             ids: Vec::new(),
             had: BTreeMap::new(),

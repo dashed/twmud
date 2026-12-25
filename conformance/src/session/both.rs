@@ -14,11 +14,12 @@ use game::random::{Chances, Random};
 use game::save::{self, Writable};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
-    Name, Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt,
-    Seat, Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
+    Name, Newcomer, Newcomers, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt, Seat,
+    Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
 };
 use game::world::flags::PlayerFlags;
 use game::world::live;
+use game::world::template::Notice;
 
 use super::{Client, Game, Seen, hex, unhex};
 use crate::world;
@@ -123,6 +124,13 @@ impl<'a> World<'a> {
             random: None,
         }
     }
+}
+
+/// The message of the day, that of the gods, and the story that the menu offers.
+fn texts(game: &mut Game) -> [Vec<u8>; 3] {
+    let texts = game.ask("texts").into_iter();
+    let texts = texts.map(|line| unhex(line.split_once(' ').unwrap().1));
+    texts.collect::<Vec<_>>().try_into().unwrap()
 }
 
 fn reader(flags: u64) -> Reader {
@@ -283,6 +291,15 @@ impl Outside for World<'_> {
         let body = seat.body();
         self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
+    }
+
+    fn written(&mut self, _: Notice, _: Vec<u8>) {
+        panic!("no god writes for everybody here");
+    }
+
+    fn today(&mut self, for_gods: bool) -> Vec<u8> {
+        let [today, of_the_gods, _] = texts(self.game);
+        if for_gods { of_the_gods } else { today }
     }
 
     fn posted(&mut self, _: Ended) -> Option<Vec<u8>> {
@@ -476,11 +493,11 @@ fn fits(expected: &[u8], got: &[u8]) -> bool {
 
 impl Both {
     pub fn new(mut game: Game) -> Both {
-        let news = Both::news(&mut game);
+        let [.., story] = texts(&mut game);
         let mut both = Both {
             game,
             seed: 0,
-            sessions: Sessions::new(Both::open(), news, Addresses::default()),
+            sessions: Sessions::new(Both::open(), story, Addresses::default()),
             facts: Facts::default(),
             addresses: Vec::new(),
             clients: BTreeMap::new(),
@@ -504,16 +521,6 @@ impl Both {
             newcomers: Newcomers::Welcome,
             nobody_yet: false,
             passwords: true,
-        }
-    }
-
-    fn news(game: &mut Game) -> News {
-        let texts = game.ask("texts").into_iter();
-        let mut texts = texts.map(|line| unhex(line.split_once(' ').unwrap().1));
-        News {
-            today: texts.next().unwrap(),
-            for_gods: texts.next().unwrap(),
-            story: texts.next().unwrap(),
         }
     }
 
@@ -580,13 +587,13 @@ impl Both {
 
     /// The server has just read the list of who comes from the same address.
     fn sessions_are_new(&mut self, door: Door) {
-        let news = Both::news(&mut self.game);
+        let [.., story] = texts(&mut self.game);
         self.facts.listed = listed(&self.their_addresses());
         let mut world = World::new(&mut self.game, &mut self.facts);
         let addresses = Addresses::read(&self.addresses, |name| {
             Outside::saved_standing(&mut world, name)
         });
-        self.sessions = Sessions::new(door, news, addresses);
+        self.sessions = Sessions::new(door, story, addresses);
     }
 
     fn their_addresses(&self) -> Vec<u8> {

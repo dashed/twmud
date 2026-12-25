@@ -1,6 +1,7 @@
 //! The game as its parts see it: everything that one of them asks for about anybody is answered
 //! here, from the world and from the connections. This is the one type that has all of these traits.
 
+use std::io;
 use std::rc::Rc;
 
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
@@ -13,6 +14,7 @@ use game::fight::{Blow, Flees, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::movement::come_into;
+use game::notices::{Publishing, Ready};
 use game::peace::Peace;
 use game::player::{self, ToWrite};
 use game::random::{Chances, Random};
@@ -23,11 +25,12 @@ use game::world::flags::MonsterFlags;
 use game::world::live::due::Now;
 use game::world::live::{CharacterId, Gone, Here, Place, RoomId, Settled, Things, World};
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
-use game::world::template::Trigger;
+use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
     following, hunt, lightning, monsters, movement, newcomers, presence, recovery, sounds, speech,
 };
+use rules::install::Disk;
 
 use crate::acting::Acting;
 use crate::game::{Game, Timer};
@@ -407,6 +410,37 @@ impl Boarding for Play<'_> {
 
     fn clock(&mut self) -> Vec<u8> {
         machine::ctime(self.game.heart.now().0)
+    }
+}
+
+impl Publishing for Play<'_> {
+    type Error = io::Error;
+
+    fn ready(&mut self) -> &mut Option<Ready> {
+        &mut self.game.notice
+    }
+
+    fn is_written(&self) -> bool {
+        self.sessions.writes_a_notice()
+    }
+
+    fn begins(&mut self, who: CharacterId, notice: Notice) {
+        let Some(name) = self.player_in(who).cloned() else {
+            return;
+        };
+        if let Some(sent) = self.sessions.write_notice(&name, notice, self.game) {
+            self.game.sends(sent);
+        }
+    }
+
+    fn disk(&mut self, notice: Notice) -> impl Disk<Error = io::Error> {
+        self.game.files.notice(notice)
+    }
+
+    fn shows(&mut self, notice: Notice, file: &[u8]) {
+        Rc::make_mut(&mut self.game.texts)
+            .writings
+            .publish(notice, file);
     }
 }
 

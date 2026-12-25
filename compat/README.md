@@ -237,8 +237,6 @@ committed; with the patches applied some of them move by a few lines.
 - **What else the server writes is not flushed, and most of it goes over the
   old file in place**, so that also a kill in the middle can harm it. This is
   known from reading the code only:
-  - the texts that a god edits with `fedit` and writes with `fsave`
-    (`act.wizard.c`): the news and the messages of the day;
   - the rooms and zones that a god writes with `rsave` (`utility.c`), which
     keeps the last file as `.bak`, and with `instazone` (`act.wizard.c`);
   - what lies in the storeroom (`spec_rooms.c`), all of it anew with each thing

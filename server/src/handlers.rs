@@ -10,7 +10,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
-use game::{asking, fight, looking, movement, oneself, pkill, presence, reading, tells};
+use game::{asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells};
 
 use crate::missing::Part;
 use crate::play::Play;
@@ -70,6 +70,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
+        Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Follow => |play, given| {
             let manner = match given.number {
                 SHADOW => Manner::Shadowing,
@@ -77,6 +78,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             };
             following::follow(play, given.who, given.argument, manner);
         },
+        Handler::Fsave => |play, given| notices::saves(play, given.who),
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Help => |play, given| {
@@ -245,7 +247,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Events
         | Handler::Explode
         | Handler::Expset
-        | Handler::Fedit
         | Handler::Feint
         | Handler::Fiddle
         | Handler::Find
@@ -257,7 +258,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Forge
         | Handler::Form
         | Handler::Freeze
-        | Handler::Fsave
         | Handler::Fury
         | Handler::Gain
         | Handler::Gateway

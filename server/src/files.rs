@@ -10,7 +10,7 @@ use game::calendar::UnixTime;
 use game::player::{ToWrite, away::ToDelete};
 use game::save::FileName;
 use game::session::Name;
-use game::world::template;
+use game::world::template::{self, Notice};
 use machine::install::Place;
 
 const PLAYERS: &str = "players.d";
@@ -104,6 +104,16 @@ impl Files {
             from: None,
         };
         place.install(list).map(drop)
+    }
+
+    /// The file of one of the texts that gods write.
+    pub fn notice(&self, notice: Notice) -> Place {
+        let name = notice.file();
+        Place {
+            new: self.lib.join(format!("{name}.tmp")),
+            name: self.lib.join(name),
+            from: None,
+        }
     }
 
     /// Those of the boards. What goes wrong with one is in the log, at this time.

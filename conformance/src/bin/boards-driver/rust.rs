@@ -20,13 +20,14 @@ use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::session::{
     Account, Addresses, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
-    Newcomers, News, Outside, Pager, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions,
-    Site, Standing, Then, Unreadable,
+    Newcomers, Outside, Pager, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions, Site,
+    Standing, Then, Unreadable,
 };
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Pages, Stage};
 use game::world::live::{CharacterId, Item, Place, Player, RoomId, Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
+use game::world::template::Notice;
 
 use super::{FILE, GOD, OTHER_FILE, Server, Way};
 
@@ -156,7 +157,7 @@ fn nobody() -> Sessions {
         nobody_yet: false,
         passwords: true,
     };
-    Sessions::new(door, News::default(), Addresses::default())
+    Sessions::new(door, Vec::new(), Addresses::default())
 }
 
 impl Server for Rust {
@@ -391,6 +392,14 @@ impl Outside for Rest {
     }
 
     fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
+
+    fn written(&mut self, _: Notice, _: Vec<u8>) {
+        panic!("no god writes for everybody here");
+    }
+
+    fn today(&mut self, _: bool) -> Vec<u8> {
+        Vec::new()
+    }
 
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
         let saved = self.boards.add(ended, &mut self.files);

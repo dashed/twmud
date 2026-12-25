@@ -1,10 +1,10 @@
 //! The texts that the server reads as it starts and only shows.
 
 use game::reading::Help;
-use game::session::News;
 use game::world::template::{Deeds, Files, LoadError, Writings};
 use game::world::text::Text;
 
+#[derive(Clone)]
 pub struct Texts {
     pub writings: Writings,
     pub help: Help,
@@ -28,12 +28,11 @@ impl Texts {
         greeting.map_or(b"", Text::as_bytes)
     }
 
-    pub fn news(&self) -> News {
-        let bytes = |text: &Text| text.as_bytes().to_vec();
-        News {
-            today: bytes(&self.writings.today),
-            for_gods: bytes(&self.writings.today_for_gods),
-            story: bytes(&self.writings.background),
+    /// What somebody reads as they come in.
+    pub fn today(&self, for_gods: bool) -> &Text {
+        match for_gods {
+            true => &self.writings.today_for_gods,
+            false => &self.writings.today,
         }
     }
 }

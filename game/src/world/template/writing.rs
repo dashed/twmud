@@ -7,11 +7,11 @@ use super::reader::{Findings, Reader};
 use super::report::{LoadError, Note, Oddity, Problem, Record};
 use super::table::starts;
 
-const NEWS: &str = "news";
+const NEWS: &str = Notice::News.file();
 const POLICY: &str = "policy";
 const CREDITS: &str = "credits";
-const TODAY: &str = "motd";
-const TODAY_FOR_GODS: &str = "imotd";
+const TODAY: &str = Notice::Today.file();
+const TODAY_FOR_GODS: &str = Notice::TodayForGods.file();
 const INFO: &str = "info";
 const STORY: &str = "twstory";
 const BACKGROUND: &str = "story";
@@ -42,6 +42,27 @@ pub(super) fn is_wanted(name: &str) -> bool {
 /// There can be any number of them, from 1 on, up to the first that is missing.
 fn greeting(number: usize) -> String {
     format!("greeting/{number}")
+}
+
+/// Those that gods change while the server runs: [`notices`](crate::notices).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    News,
+    /// The message of the day.
+    Today,
+    TodayForGods,
+}
+
+impl Notice {
+    pub const ALL: [Notice; 3] = [Notice::News, Notice::Today, Notice::TodayForGods];
+
+    pub const fn file(self) -> &'static str {
+        match self {
+            Notice::News => "news",
+            Notice::Today => "motd",
+            Notice::TodayForGods => "imotd",
+        }
+    }
 }
 
 /// Texts that are shown as they stand in their files, with a `\r` behind each line.
@@ -114,6 +135,20 @@ impl Writings {
             guides,
             notes: findings.notes,
         })
+    }
+
+    /// This is in the file of this one now.
+    pub fn publish(&mut self, notice: Notice, file: &[u8]) {
+        let mut text = Vec::new();
+        for line in file.split_inclusive(|byte| *byte == b'\n') {
+            add_line(&mut text, line);
+        }
+        let is = match notice {
+            Notice::News => &mut self.news,
+            Notice::Today => &mut self.today,
+            Notice::TodayForGods => &mut self.today_for_gods,
+        };
+        *is = text.into();
     }
 }
 

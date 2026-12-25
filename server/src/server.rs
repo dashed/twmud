@@ -93,7 +93,7 @@ impl<H: Host> Server<H> {
         };
         let addresses = files.addresses().map_err(|why| failed(&why))?;
         let bans = files.bans().map_err(|why| failed(&why))?;
-        let news = texts.news();
+        let story = texts.writings.background.as_bytes().to_vec();
         let mut game = Game {
             zones: Zones::new(&world),
             world,
@@ -104,6 +104,7 @@ impl<H: Host> Server<H> {
             texts: Rc::new(texts),
             bans,
             boards: Boards::default(),
+            notice: None,
             clients: BTreeMap::new(),
             arrives: None,
             idle: BTreeMap::new(),
@@ -117,7 +118,7 @@ impl<H: Host> Server<H> {
         let addresses = Addresses::read(&addresses, |name| game.saved_standing(name));
         let mut server = Server {
             host,
-            sessions: Sessions::new(door, news, addresses),
+            sessions: Sessions::new(door, story, addresses),
             game,
             connections: BTreeMap::new(),
             greeted: 0,

@@ -9,6 +9,7 @@ use super::player::{Arrival, Seat};
 use crate::boards::Ended;
 use crate::calendar::UnixTime;
 use crate::random::Chances;
+use crate::world::template::Notice;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
 /// one save and one body for each.
@@ -260,6 +261,10 @@ pub trait Outside: Chances {
     /// What somebody has written on a board has ended, in whatever way, and is a message from now on:
     /// [`Boards::add`](crate::boards::Boards::add). They may have to be told something.
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>>;
+    /// The same of a text for everybody, which may be empty: [`Ready::of`](crate::notices::Ready::of).
+    fn written(&mut self, notice: Notice, text: Vec<u8>);
+    /// The message of the day, or that of the gods.
+    fn today(&mut self, for_gods: bool) -> Vec<u8>;
     /// Somebody from this host controls it again.
     fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back;
     /// What `find` says of the player of this body, as it is now.

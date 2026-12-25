@@ -11,6 +11,7 @@ use game::client::Client;
 use game::decay::Decaying;
 use game::effects::EffectId;
 use game::lightning::Lightning;
+use game::notices::Ready;
 use game::player::{self, away};
 use game::pulse::Heart;
 use game::random::generators::Generators;
@@ -25,7 +26,7 @@ use game::sounds::Sounding;
 use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, Kind, World};
 use game::world::number::RoomNumber;
-use game::world::template::Trigger;
+use game::world::template::{Notice, Trigger};
 use game::zones::{Waiting, Zones};
 use game::{find, newcomers, presence};
 
@@ -92,6 +93,7 @@ pub struct Game {
     pub texts: Rc<Texts>,
     pub bans: Bans,
     pub boards: Boards,
+    pub notice: Option<Ready>,
     /// What waits for each connection and comes from it.
     pub clients: BTreeMap<game::session::Id, Client>,
     /// Somebody who comes in or comes back, and what they have read since. No connection controls
@@ -311,6 +313,14 @@ impl Outside for Game {
             game: self,
         };
         presence::loses_the_link(&mut play, who, why);
+    }
+
+    fn written(&mut self, notice: Notice, text: Vec<u8>) {
+        self.notice = Ready::of(notice, text);
+    }
+
+    fn today(&mut self, for_gods: bool) -> Vec<u8> {
+        self.texts.today(for_gods).as_bytes().to_vec()
     }
 
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {

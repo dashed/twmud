@@ -30,6 +30,7 @@ pub mod moment;
 pub mod monsters;
 pub mod movement;
 pub mod newcomers;
+pub mod notices;
 pub mod oneself;
 pub mod peace;
 pub mod pkill;

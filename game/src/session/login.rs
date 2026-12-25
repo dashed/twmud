@@ -384,9 +384,7 @@ impl<O: Outside> Step<'_, O> {
     }
 
     fn news(&mut self, is_god: bool, colors: bool) {
-        let news = &self.sessions.news;
-        let text = if is_god { &news.for_gods } else { &news.today };
-        let text = colored(text, colors);
+        let text = colored(&self.outside.today(is_god), colors);
         self.answer.say(text);
     }
 
@@ -670,7 +668,7 @@ impl<O: Outside> Step<'_, O> {
                 Some(Stage::Describing(player, editor, None))
             }
             b'3' => {
-                let story = &self.sessions.news.story;
+                let story = &self.sessions.story;
                 self.answer.say(story);
                 Some(Stage::Menu(player))
             }

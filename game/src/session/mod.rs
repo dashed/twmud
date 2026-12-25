@@ -57,6 +57,7 @@ pub use password::{Hash, Password, Salt};
 pub use player::{Arrival, NewName, Seat};
 
 use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
+use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
 use player::{Adrift, Player};
 use texts::{MENU, MORE};
@@ -127,6 +128,8 @@ enum On {
     Paper,
     /// A board. It is a message there when it ends, and nothing before.
     Board(Draft),
+    /// The news or a message of the day.
+    Notice(Notice),
 }
 
 impl Busy {
@@ -142,6 +145,10 @@ impl Writing {
         match self.on {
             On::Paper => None,
             On::Board(draft) => outside.posted(draft.ends(self.editor.into_text())),
+            On::Notice(notice) => {
+                outside.written(notice, self.editor.into_text());
+                None
+            }
         }
     }
 }
@@ -208,16 +215,6 @@ pub enum Newcomers {
 pub enum Site {
     Open,
     NoNewcomers,
-}
-
-/// The texts that the server reads as it starts.
-#[derive(Clone, Debug, Default)]
-pub struct News {
-    /// The message of the day.
-    pub today: Vec<u8>,
-    /// That of the gods.
-    pub for_gods: Vec<u8>,
-    pub story: Vec<u8>,
 }
 
 /// What is sent to a connection. [`Waiting`] keeps it until the pulse ends.
@@ -396,7 +393,8 @@ pub enum NotRenamed<E> {
 /// ```
 pub struct Sessions {
     door: Door,
-    news: News,
+    /// That the menu offers.
+    story: Vec<u8>,
     next: u64,
     all: BTreeMap<Id, Session>,
     /// The bodies whose link is lost.
@@ -405,10 +403,10 @@ pub struct Sessions {
 }
 
 impl Sessions {
-    pub fn new(door: Door, news: News, addresses: Addresses) -> Sessions {
+    pub fn new(door: Door, story: Vec<u8>, addresses: Addresses) -> Sessions {
         Sessions {
             door,
-            news,
+            story,
             next: 0,
             all: BTreeMap::new(),
             adrift: Adrift::default(),
@@ -681,6 +679,24 @@ impl Sessions {
         Ok(self.begin(body, Writing { editor, on }, outside))
     }
 
+    /// Whoever controls this body writes one of the texts for everybody from now on. No other god may
+    /// write one.
+    pub fn write_notice(
+        &mut self,
+        body: &Name,
+        notice: Notice,
+        outside: &mut impl Outside,
+    ) -> Option<Sent> {
+        let editor = Editor::new(Vec::new(), LONGEST_TEXT);
+        let on = On::Notice(notice);
+        self.begin(body, Writing { editor, on }, outside)
+    }
+
+    /// Whether anybody has such a text that has not ended.
+    pub fn writes_a_notice(&self) -> bool {
+        self.writes(|on| matches!(on, On::Notice(_)))
+    }
+
     /// If they are writing something else, because somebody has made them do this, that ends.
     fn begin(&mut self, body: &Name, writing: Writing, outside: &mut impl Outside) -> Option<Sent> {
         let to = self.controller(body)?;
@@ -690,11 +706,12 @@ impl Sessions {
 
     /// Whether anybody has a text for this board that has not ended.
     pub fn writes_on(&self, board: BoardNumber) -> bool {
+        self.writes(|on| matches!(on, On::Board(is) if is.board() == board))
+    }
+
+    fn writes(&self, is_it: impl Fn(&On) -> bool) -> bool {
         self.all.values().any(|session| match &session.stage {
-            Stage::Playing(_, busy) => match &busy.writing {
-                Some(Writing { on, .. }) => matches!(on, On::Board(is) if is.board() == board),
-                None => false,
-            },
+            Stage::Playing(_, busy) => busy.writing.as_ref().is_some_and(|text| is_it(&text.on)),
             _ => false,
         })
     }
@@ -896,7 +913,7 @@ fn playing(
             let text = writing.editor.text().to_vec();
             Some(During::Writing { body, text, ends })
         }
-        On::Board(_) => None,
+        On::Board(_) | On::Notice(_) => None,
     };
     match written {
         Written::On(reading) => {
@@ -1017,7 +1034,7 @@ mod tests {
             nobody_yet: false,
             passwords: true,
         };
-        let mut sessions = Sessions::new(door, News::default(), Addresses::default());
+        let mut sessions = Sessions::new(door, Vec::new(), Addresses::default());
         let [ann, ben] = [&b"Ann"[..], b"Ben"].map(|name| Name::saved(name.to_vec()));
         for name in [&ann, &ben] {
             let _arrival = sessions.load(name.clone()).unwrap();

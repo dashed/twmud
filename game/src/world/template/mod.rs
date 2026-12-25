@@ -32,7 +32,7 @@ pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Tar
 pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
 pub use shop::{Hours, Message, Messages, Shop};
 pub use table::{Numbered, Table};
-pub use writing::{Guide, Topic, Writings};
+pub use writing::{Guide, Notice, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
 pub(crate) use reader::number;
