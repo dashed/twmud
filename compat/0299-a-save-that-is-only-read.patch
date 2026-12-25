@@ -1,0 +1,169 @@
+Draw no numbers for a save that is only read
+
+Saves have a charisma since version 19. The server drew one for every save
+that it read, before it read the one in the file, which took its place. And for
+each thing in a save that was only looked at, as for `chpwd` or a corpse that
+somebody raises, it drew when its programs run, which such a thing never does.
+
+Nobody could notice: only whatever drew next had other numbers. But the Rust
+server draws nothing when it reads a save, so after the first login the two could
+not be compared any further.
+
+The charisma is drawn only for a save that has none. Whoever only looks at a save
+says so, and its things get no turn. Those of a login and of `load player`, of a
+letter, a corpse and a storeroom draw one as before.
+
+diff --git a/src/AFXmagic.c b/src/AFXmagic.c
+--- a/src/AFXmagic.c
++++ b/src/AFXmagic.c
+@@ -1914,7 +1914,7 @@
+ 
+       /* find them in the file */
+       if(!tmp_ch &&
+-	 !(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL)))
++	 !(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL|READ_TO_LOOK)))
+       {
+ 	char buf[256];
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -920,7 +920,7 @@
+    /*
+     *   Look up character
+     */
+-   if(!(player = LoadChar(0, name, READ_ALL)))
++   if(!(player = LoadChar(0, name, READ_ALL|READ_TO_LOOK)))
+    {
+        send_to_char("No such player\n\r", ch);
+        return;
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -57,6 +57,7 @@
+ #define READ_OBJECTS	2
+ #define READ_ALIASES	4
+ #define READ_DO_COUNT	128
++#define READ_TO_LOOK	256	/* whoever is read does not come into the game */
+ #define	READ_ALL       	(READ_PLAYER | READ_OBJECTS | READ_ALIASES)
+ 
+ #define READ_FIRST	(READ_PLAYER)
+@@ -108,6 +109,7 @@
+ #define VIRTUAL 2
+ #define NORAND  4
+ #define RAND	8
++#define NO_TURN	16	/* it is only looked at, and needs no tick */
+ 
+ class Function;
+ 
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -235,7 +235,8 @@
+     if(obj_index[rl].proto) {
+ 	if(IS_SET(type, NORAND)) {
+ 	    obj = read_object(rl);
+-	    obj->obj_flags.tick = number(0, MOB_MAX_DIVISOR-1);
++	    if(!IS_SET(type, NO_TURN))
++		obj->obj_flags.tick = number(0, MOB_MAX_DIVISOR-1);
+ 	}
+ 	else if(IS_SET(type, RAND) || (rnum > -2))
+ 	    obj = clone_object((struct obj_data*) obj_index[rl].proto,
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -52,6 +52,21 @@
+ char *ClassTitles(struct char_data *ch, char* buf);
+ struct obj_data* object_from_data(struct char_data* ch, struct obj_data* tmpl);
+ 
++/* what make_object is told about the things that object_from_data makes */
++static int type_of_things = VIRTUAL|NORAND;
++
++/* the things of a save that is only looked at get no turn, as long as this is
++   there */
++struct things_to_look_at
++{
++  things_to_look_at(int flags)
++  {
++    if(flags & READ_TO_LOOK)
++      type_of_things |= NO_TURN;
++  }
++  ~things_to_look_at() { type_of_things &= ~NO_TURN; }
++};
++
+ int map_add_object(object_map* map, struct obj_data* obj);
+ void map_add_ident(object_map* map, int index, struct obj_data* obj);
+ struct obj_data* map_map_ident(object_map* map, int index);
+@@ -540,7 +555,9 @@
+   int ret;
+   sbyte data;
+   
+-  abil->cha = dice(3, 6);
++  /* a save up to version 18 has none */
++  if (file_version <= 18)
++    abil->cha = dice(3, 6);
+   
+   ret = (getbyte(&abil->str, fp) ||
+ 	 getbyte(&data, fp) ||
+@@ -1546,6 +1563,7 @@
+     return 15;
+ 
+   ch->file_version = file_version;
++  things_to_look_at only_these(flags);
+     
+   /* A login reads the file twice, and the effects that the first read
+      applied are still on ch for the second.  reset_char sets armor,
+@@ -2496,7 +2514,7 @@
+   if((number < -1) && (file_version > 0))
+     number += 65536;
+   
+-  if((number < 0) || !(obj = make_object(number, VIRTUAL|NORAND)))
++  if((number < 0) || !(obj = make_object(number, type_of_things)))
+   {
+     obj = create_object();
+     obj->item_number = -1;
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2105,7 +2105,7 @@
+       }
+       /* find them in the file.  The character of a connection at the menu
+ 	 or in a login is only a part of it, without the items. */
+-      else if(!(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL)))
++      else if(!(tmp_ch = LoadChar(0, ss_data(obj->char_name), READ_ALL|READ_TO_LOOK)))
+       {
+ 	char buf[256];
+ 
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -208,7 +208,7 @@
+     int i;
+ 
+     uncount_save(name);
+-    if(!(ch = LoadChar(0, name, READ_PLAYER | READ_OBJECTS)))
++    if(!(ch = LoadChar(0, name, READ_PLAYER | READ_OBJECTS | READ_TO_LOOK)))
+ 	return;
+     CREATE(save, struct counted_save, 1);
+     save->name = strdup(name);
+@@ -674,7 +674,7 @@
+ 
+     if(!at_menu(ch->desc))
+ 	return ch;
+-    if(!(saved = LoadChar(0, GET_IDENT(ch), READ_ALL)))
++    if(!(saved = LoadChar(0, GET_IDENT(ch), READ_ALL|READ_TO_LOOK)))
+     {
+ 	snprintf(buf, sizeof(buf), "Cannot change the save of %.16s.",
+ 		 GET_IDENT(ch));
+diff --git a/src/trackchar.c b/src/trackchar.c
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -681,7 +681,7 @@
+    char_data *vict;
+    obj_cost cost;
+    
+-   if(!(vict = LoadChar(NULL, ch->name, READ_PLAYER | READ_OBJECTS))) {
++   if(!(vict = LoadChar(NULL, ch->name, READ_PLAYER | READ_OBJECTS | READ_TO_LOOK))) {
+       DeleteChar(ch->name);
+       return 0;
+    }

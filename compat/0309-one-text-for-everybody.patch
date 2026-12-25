@@ -23,7 +23,7 @@ one, and the text waits for the next `fsave`.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -1399,45 +1399,35 @@
+@@ -1400,45 +1400,35 @@
      }
  }
  
@@ -91,7 +91,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
          send_to_char("fedit news:   edit news.\n\r", ch);
  	send_to_char("fedit motd:   edit motd.\n\r", ch);
          send_to_char("fedit imotd:  edit imotd.\n\r", ch);
-@@ -1450,49 +1440,55 @@
+@@ -1451,49 +1441,55 @@
          return;
      }
  
