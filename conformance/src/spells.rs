@@ -281,6 +281,18 @@ impl Thing {
         }
         thing
     }
+
+    /// The driver only puts what is worn in its place, but in the game its wearer has all that it gives.
+    /// So it gives nothing here but what is not for the wearer: what helps the thing itself
+    /// (`APPLY_SAVING_SPELL` and `APPLY_SAVE_ALL`), and the pages of a book (`APPLY_BOOK_SPELL`).
+    fn check(&self) {
+        let is_for_itself = |effect: &Property| [0, 24, 25, 51].contains(&effect.on);
+        let is_worn = matches!(self.at, At::Worn(..));
+        assert!(
+            !is_worn || self.effects.iter().all(is_for_itself),
+            "worn things are made by Thing::new for their place: {self:?}"
+        );
+    }
 }
 
 /// Which kinds of items the game knows.
@@ -828,6 +840,7 @@ impl Person {
 impl Scene {
     /// Sets all this up in the C++ server.
     pub fn enter(&self, server: &mut Program) {
+        self.things.iter().for_each(Thing::check);
         let mut all = vec![format!(
             "scene {} {} {} {} {} {}",
             self.sector as i32,
