@@ -123,7 +123,8 @@ pub struct Light {
     pub always_dark: bool,
     /// Neither sun nor moon reaches it now: `dark` of the server's room.
     pub night: bool,
-    /// Somebody gives light: [`World::is_lit`].
+    /// Somebody gives light: [`World::is_lit`]. In a room that is not dark this says nothing, because
+    /// nobody has asked.
     pub lit: bool,
 }
 
@@ -565,10 +566,12 @@ impl World {
     /// What there is to see by, when `night` says whether neither sun nor moon reaches the room.
     pub fn light(&self, room: RoomId, night: bool) -> Light {
         let flags = self.room(room).map(|room| room.flags);
+        let always_dark = flags.is_some_and(|flags| flags.has(RoomFlags::DARK));
         Light {
-            always_dark: flags.is_some_and(|flags| flags.has(RoomFlags::DARK)),
+            always_dark,
             night,
-            lit: self.is_lit(room),
+            // It costs a look at all that everybody there wears.
+            lit: (always_dark || night) && self.is_lit(room),
         }
     }
 }

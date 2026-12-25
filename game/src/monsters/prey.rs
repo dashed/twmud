@@ -70,8 +70,8 @@ impl Prey {
             let flags = world.flags_of(whom);
             flags.is_some_and(|flags| flags.affected.has(AffectFlags::SNEAK))
         };
-        can_see(scene, who, whom)
-            && who != whom
+        // What costs most comes last.
+        who != whom
             && world.leader(who) != Some(whom)
             && !world.are_grouped(who, whom)
             && !world.has_chosen(whom, PlayerFlags::NOHASSLE)
@@ -81,6 +81,7 @@ impl Prey {
                 Prey::Players => world.may_attack(who, whom).is_ok(),
                 Prey::OtherRaces => !is_like(world, who, whom),
             }
+            && can_see(scene, who, whom)
     }
 }
 
