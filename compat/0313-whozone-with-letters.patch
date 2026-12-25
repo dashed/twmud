@@ -1,0 +1,18 @@
+Show whom `whozone` has counted.
+
+With letters of a god behind it, as in `whozone -i`, it put everybody into the
+list for mortals, which nobody saw then, and showed only how many there are. It
+shows them as `who -zi` does now.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3144,7 +3144,7 @@
+ 
+ 	listed++;
+ 
+-	if (cmd == 234)  /* ok ready to display them */
++	if (cmd == 234 && !godwho)  /* ok ready to display them */
+ 	{
+ 	    char* name, namebuf[256];
+ 	    if (IS_NPC(person))
