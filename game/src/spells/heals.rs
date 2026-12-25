@@ -256,9 +256,8 @@ pub(super) fn feast(stage: &mut impl Magic, working: Working) {
     let caster = working.caster;
     let mut there = People::around(stage, caster);
     while let Some(who) = there.next(stage) {
-        let asleep = Coded::from(Position::Sleeping).number();
         let own = stage.world().character(caster);
-        let is_awake = own.is_some_and(|own| own.life().position().number() > asleep);
+        let is_awake = own.is_some_and(|own| own.life().position().is_above(Position::Sleeping));
         if !stage.world().are_grouped(who, caster) || !is_awake {
             continue;
         }

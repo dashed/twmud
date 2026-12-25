@@ -21,7 +21,6 @@ use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
-use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use crate::world::live::{CharacterId, Condition, Unbound};
 use rules::position::Position;
@@ -1672,9 +1671,8 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::Drunk => both.working.source == Source::Potion,
         If::Fights(who) => world.opponent(both.who(who)).is_some(),
         If::Sleeps(who) => {
-            let asleep = Coded::from(Position::Sleeping).number();
             let one = world.character(both.who(who));
-            one.is_none_or(|one| one.life().position().number() <= asleep)
+            one.is_none_or(|one| !one.life().position().is_above(Position::Sleeping))
         }
         If::God(who) => is_god(stage, both.who(who)),
         If::Saved(saving, bonus) => saves(stage, both.target, saving, bonus),

@@ -214,6 +214,30 @@ impl Code for Position {
     }
 }
 
+/// The order of the positions counts, and a number that is none of them has its place in it, too:
+///
+/// ```
+/// use game::world::code::Coded;
+/// use rules::position::Position;
+///
+/// let of_a_monster = Coded::from_number(10);
+/// assert!(of_a_monster.is_above(Position::Mounted));
+/// assert!(!of_a_monster.is_below(Position::Mounted));
+/// ```
+impl Coded<Position> {
+    /// Better than this one. Whoever is above [`Position::Sleeping`] does not sleep.
+    #[must_use]
+    pub fn is_above(self, position: Position) -> bool {
+        self.number > position.number()
+    }
+
+    /// Worse than this one. Whoever is below [`Position::Stunned`] lies there with wounds.
+    #[must_use]
+    pub fn is_below(self, position: Position) -> bool {
+        self.number < position.number()
+    }
+}
+
 impl Named for Position {
     fn name(self) -> &'static str {
         match self {

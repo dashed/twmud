@@ -41,7 +41,7 @@ impl Hearing {
             is_brujah: rank.brujah,
             zone: room.map(|room| room.zone),
             has_ears: room.is_some() && !is_deaf(world, who),
-            is_awake: life.position().number() >= Position::Resting as i8,
+            is_awake: life.position().is_above(Position::Sleeping),
         })
     }
 

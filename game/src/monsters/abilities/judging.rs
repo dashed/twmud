@@ -202,7 +202,7 @@ impl Side<'_> {
 
     /// Nobody does who fights.
     fn stands(&self) -> bool {
-        self.is.life().position().number() >= Position::Standing as i8
+        self.is.life().position().is_above(Position::Fighting)
     }
 
     fn alignment(&self) -> i32 {

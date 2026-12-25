@@ -194,21 +194,18 @@ fn noise(who: CharacterId, world: &World) -> Option<(Vec<u8>, Vec<u8>)> {
             sounds.next_door.as_bytes().to_vec(),
         ))
     };
-    let now = who.life().position().number();
-    let usual = who.traits().default_position.number();
-    let asleep = Position::Sleeping as i8;
-    if usual <= asleep {
+    let (now, usual) = (who.life().position(), who.traits().default_position);
+    if !usual.is_above(Position::Sleeping) {
         return if now == usual { own() } else { None };
     }
-    match now.cmp(&asleep) {
-        std::cmp::Ordering::Greater => own(),
-        std::cmp::Ordering::Equal => {
-            let snores = b" snores loudly.\n\r";
-            let near = [who.about().short_description.as_bytes(), snores].concat();
-            Some((near, b"You hear a loud snore nearby.\n\r".to_vec()))
-        }
-        std::cmp::Ordering::Less => None,
+    if now.is_above(Position::Sleeping) {
+        return own();
     }
+    (now == Position::Sleeping.into()).then(|| {
+        let snores = b" snores loudly.\n\r";
+        let near = [who.about().short_description.as_bytes(), snores].concat();
+        (near, b"You hear a loud snore nearby.\n\r".to_vec())
+    })
 }
 
 /// `MakeNoise`: it is heard in the room, and in each room that an exit leads to, once for each of
@@ -218,7 +215,7 @@ fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
         let position = world.character(who).map(|who| who.life().position());
         let flags = world.flags_of(who).unwrap_or_default();
         !flags.affected.has(AffectFlags::SILENCE)
-            && position.is_some_and(|now| now.number() > Position::Sleeping as i8)
+            && position.is_some_and(|now| now.is_above(Position::Sleeping))
     };
     let mut all = Vec::new();
     for by in world.people(room) {
