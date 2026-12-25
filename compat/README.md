@@ -261,8 +261,7 @@ committed; with the patches applied some of them move by a few lines.
     or taken, if it had the folder for it (see above).
   Harm to the others is no harm to players. The logs and the reports of bugs,
   ideas and typos only grow at their end. And nothing in the game reads
-  `eqlist.d`, what each player owns (`save_char`, `recept.c`), or `guilds.dat`,
-  since guilds are switched off (see above).
+  `eqlist.d`, what each player owns (`save_char`, `recept.c`).
   A list of murders that nobody has confirmed is not among them, although
   `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
   the Makefile), and does not parse.

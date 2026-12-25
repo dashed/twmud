@@ -364,6 +364,13 @@ impl World {
         left >= 0
     }
 
+    /// What they gave away is theirs again.
+    pub(in crate::world::live) fn has_back(&mut self, who: CharacterId, experience: u32) {
+        if let Some(is) = self.characters.get_mut(who) {
+            is.life.experience += i64::from(experience);
+        }
+    }
+
     /// Nothing is left of their experience. No level goes with it.
     pub(crate) fn has_no_experience(&mut self, who: CharacterId) {
         if let Some(is) = self.characters.get_mut(who) {

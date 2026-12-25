@@ -586,7 +586,7 @@ pub struct Ours<'a> {
     pub hears: Option<usize>,
     /// What the guilds have written, and whether they can: see [`guilds`](crate::guilds).
     pub(crate) files: Vec<(File, Vec<u8>)>,
-    pub disk_is_full: bool,
+    pub cannot_write: Vec<guilds::File>,
     pub notebook: Notebook,
     pub random: Generators,
 }
@@ -617,7 +617,7 @@ impl<'a> Ours<'a> {
             writings: None,
             hears: None,
             files: Vec::new(),
-            disk_is_full: false,
+            cannot_write: Vec::new(),
             notebook: Notebook::default(),
             random: seeded(0),
         }

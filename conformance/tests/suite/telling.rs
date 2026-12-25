@@ -16,6 +16,7 @@ use conformance::places::Place;
 use conformance::spock::{agrees, differs};
 use conformance::telling::{Act, Event, How, Other, Ours, PLR_COLOR, Part, Say, Scene, Server};
 use ephyra::Source;
+use game::save::InFile;
 use game::sight;
 use game::telling::{To, colored};
 use game::world::text::Text;
@@ -250,6 +251,44 @@ fn a_program_notices_what_comes_after_a_gift_in_vain() {
         let next = server.say(&does(0, "drop", " sword"));
         let sees = |event: &Event| matches!(event, Event::Saw(3, _));
         assert!(next.iter().any(sees), "after {gift:?}: {next:?}");
+    }
+}
+
+/// A monster has no file, and what a god saves who is in one is their own body. So nothing that they get
+/// is in two files, even if whoever gave it cannot be saved.
+#[test]
+fn nothing_is_in_two_files_that_a_monster_got() {
+    let mut server = Server::new(program());
+    let named = |name: &str| Character {
+        words: name.into(),
+        ..somebody(name)
+    };
+    let monster = |name| Character {
+        body: ACT_ISNPC,
+        ..named(name)
+    };
+    let borrowed = Character {
+        shape_of: Some(1),
+        ..monster("horse")
+    };
+    let mut scene = Scene {
+        connections: vec![Some(0), None],
+        ..scene(vec![named("ann"), named("zoe"), monster("guard"), borrowed])
+    };
+    scene.land.items[0].place = Place::Carried(0);
+    for (to, name) in [(1, "zoe"), (2, "guard"), (3, "horse")] {
+        server.lay_out(&scene);
+        server.has_a_disk(false);
+        let gift = server.say(&does(0, "give", &format!(" sword {name}")));
+        assert!(!gift.is_empty(), "{name}");
+        let is_kept = |event: &Event| matches!(event, Event::Log(_) | Event::Saved(..));
+        let theirs: Vec<_> = gift.into_iter().filter(is_kept).collect();
+        let mut ours = Ours::new(&scene);
+        ours.mail.cannot_save = Some(InFile::Last);
+        assert_eq!(ours.gives(0, to), theirs, "{name}");
+        assert_eq!(theirs, [], "{name}");
+        // They have it.
+        assert_eq!(ours.stores(), server.stores(), "{name}");
     }
 }
 

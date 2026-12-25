@@ -104,6 +104,7 @@ mod sweep;
 mod telling;
 mod telnet;
 mod timeline;
+mod treasury;
 mod trust;
 mod turns;
 mod walk;

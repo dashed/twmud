@@ -1,0 +1,374 @@
+Lose nothing between a player and the bank of the guilds
+
+What somebody brings to a guild or takes of it is in two files, and the
+server did not look whether either of them could be written.
+
+- guilds.dat was emptied before it was written again. With a full disk all
+  guilds were gone, and nobody was told. guilds.log had the same.
+- Whoever brought gold or experience was saved first, and then the guilds.
+  When these could not be written, or the server was killed in between,
+  neither file had it.
+- When whoever took gold could not be saved, the guilds were written all the
+  same: again neither file had it.
+
+Now both files are written beside the last ones, as every save is. One
+function says who is written first, for the bank and for whatever goes from
+hand to hand: whoever gets something. If that cannot be, nothing has moved,
+and the bank says so. If only the other file cannot be written, both have it
+until that is mended, and the log says so. The guilds are tried again each
+hour of the game. See spec/treasury.spock.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -236,6 +236,8 @@ void do_run(struct char_data *ch, char *arg, int cmd);
+ void do_sample(struct char_data *ch, char *arg, int cmd);
+ void do_save(struct char_data *ch, char *argument, int cmd);
+ void save_what_was_given(struct char_data *from, struct char_data *to);
++bool save_what_was_brought(struct char_data *ch);
++bool save_what_was_taken(struct char_data *ch);
+ void do_say(struct char_data* ch, char* argument, int cmd);
+ void do_scan(struct char_data *ch, char *arg, int cmd);
+ void do_scatter(struct char_data *ch, char *arg, int cmd);
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -312,15 +312,74 @@ void do_save(struct char_data *ch, char *argument, int cmd)
+ 	send_to_char("!!!SAVE FAILED!!!\n\r", ch);
+ }
+ 
+-/* Something has gone from one to the other, and it is in the save of `from`
++/* Who has something in a file of their own: somebody, who is found in this
++   room the next time, or if there is nobody the guilds. */
++struct owner { struct char_data *ch; int in_room; };
++
++/* 0 if it is certain that their file has all that they have now. */
++static int save_owner(struct owner of)
++{
++    if(!of.ch)
++	return write_guilds();
++    if(!has_a_save(of.ch))
++	return 0;
++    return SaveChar(of.ch, of.in_room, of.in_room == AUTO_RENT);
++}
++
++/* Whether what they get is in that file.  A monster has none, and for one
++   with a god in it SaveChar saves the god. */
++static bool keeps_it(struct owner of)
++{
++    return !of.ch || (IS_PC(of.ch) && has_a_save(of.ch));
++}
++
++static const char *name_of(struct owner of)
++{
++    return of.ch ? GET_REAL_NAME(of.ch) : "the guilds";
++}
++
++/* Something has gone from one to the other, and it is in the file of `from`
+    still.  Two files cannot change at once.  So whoever has it now comes first:
+    when the server is killed in between it is there twice, and not lost.  If
+-   that save fails, `from` keeps the last one. */
++   that file cannot be written, `from` keeps the last one, and this is FALSE.
++   Nobody else says who is first: spec/treasury.spock, spec/letters.spock. */
++static bool save_both(struct owner from, struct owner to)
++{
++    char buf[256];
++
++    if(save_owner(to))
++	return FALSE;
++    if(save_owner(from) && keeps_it(to))
++    {
++	snprintf(buf, sizeof(buf),
++		 "In two files until %.64s can be saved: what went to %.64s.",
++		 name_of(from), name_of(to));
++	log_msg(buf);
++    }
++    return TRUE;
++}
++
+ void save_what_was_given(struct char_data *from, struct char_data *to)
+ {
+-    if(has_a_save(to) && SaveChar(to, AUTO_RENT, TRUE))
+-	return;
+-    do_save(from, "", 0);
++    struct owner giver = { from, AUTO_RENT }, taker = { to, AUTO_RENT };
++
++    save_both(giver, taker);
++}
++
++/* The same between somebody who stands in the bank and the guilds.  Whoever
++   calls these gives it back if they are FALSE. */
++bool save_what_was_brought(struct char_data *ch)
++{
++    struct owner giver = { ch, ch->in_room }, taker = { 0, 0 };
++
++    return save_both(giver, taker);
++}
++
++bool save_what_was_taken(struct char_data *ch)
++{
++    struct owner giver = { 0, 0 }, taker = { ch, ch->in_room };
++
++    return save_both(giver, taker);
+ }
+ 
+ 
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -31,11 +31,11 @@
+ #include "string.h"
+ #include "find.h"
+ #include "recept.h"
++#include "act.h"
+ 
+ struct Guild guilds[MAXGUILDS]; /* allocate guild array */
+ struct Guild_log guildlog[MAXGUILDLOG+1]; /* the first is never shown */
+ int logcount = 0;
+-bool write_guilds();
+ bool read_guilds();
+ bool glog(char *name, int type, int amount, int gnum);
+ bool read_glog();
+@@ -738,6 +738,52 @@ ACMD(do_guild)
+ /**************************************************************/
+ 
+ 
++/* Somebody brings a guild experience or gold, or takes gold of it: `deed` is
++   the GUILD_* of the log.  It has moved when both files have it.  If the first
++   of them cannot be written nothing has, and they read that. */
++static void moves(struct char_data *ch, int gnum, int deed, unsigned int amount)
++{
++    struct Guild guild_had = guilds[gnum];
++    int had_gold = GET_GOLD(ch);
++    long had_exp = GET_EXP(ch);
++    long long balance;
++    char buf[256];
++    bool is_saved;
++
++    if (deed == GUILD_WITHDRAW) {
++	add_gold(ch, amount);
++	GET_GGOLD(gnum) = GET_GGOLD(gnum) - amount;
++	is_saved = save_what_was_taken(ch);
++    } else {
++	if (deed == GUILD_DEPOSIT_EXP) {
++	    GET_EXP(ch) = GET_EXP(ch) - amount;
++	    GET_GEXP(gnum) = GET_GEXP(gnum) + amount;
++	} else {
++	    GET_GOLD(ch) = GET_GOLD(ch) - amount;
++	    GET_GGOLD(gnum) = GET_GGOLD(gnum) + amount;
++	}
++	is_saved = save_what_was_brought(ch);
++    }
++
++    if (!is_saved) {
++	guilds[gnum] = guild_had;
++	GET_GOLD(ch) = had_gold;
++	GET_EXP(ch) = had_exp;
++	send_to_char("The bank cannot write this down now, so nothing has changed hands.\n\r", ch);
++	return;
++    }
++
++    send_to_char("Thank you.\n\r", ch);
++    if (ch->player.guildinfo.inguild() == gnum) {
++	balance = (deed == GUILD_DEPOSIT_EXP) ? GET_GEXP(gnum) : GET_GGOLD(gnum);
++	sprintf(buf, "%s balance is %lld.\n\r",
++		(deed == GUILD_DEPOSIT_EXP) ? "The" : "Your", balance);
++	send_to_char(buf, ch);
++    }
++    glog(ss_data(ch->player.name), deed, amount, gnum);
++}
++
++
+ SPECIAL(guild_bank)
+ {
+     static char buf[256];
+@@ -798,16 +844,7 @@ SPECIAL(guild_bank)
+             	send_to_char("Go away, you bother me.\n\r", ch);
+             	return(TRUE);
+        		} else {
+-       			send_to_char("Thank you.\n\r",ch);
+-            	GET_EXP(ch) = GET_EXP(ch) - amount;
+-            	GET_GEXP(gnum) = GET_GEXP(gnum) + amount;
+-            	if (ch->player.guildinfo.inguild() == gnum) {
+-            		sprintf(buf,"The balance is %lld.\n\r", GET_GEXP(gnum));
+-            		send_to_char(buf, ch);
+-            	}
+-            	SaveChar(ch, ch->in_room, FALSE);
+-            	write_guilds();
+-            	glog(ss_data(ch->player.name),GUILD_DEPOSIT_EXP,amount,gnum);
++            	moves(ch, gnum, GUILD_DEPOSIT_EXP, amount);
+             	return(TRUE);
+         	}
+         }
+@@ -819,16 +856,7 @@ SPECIAL(guild_bank)
+             	send_to_char("Go away, you bother me.\n\r", ch);
+             	return(TRUE);
+         	} else {
+-            	send_to_char("Thank you.\n\r",ch);
+-            	GET_GOLD(ch) = GET_GOLD(ch) - amount;
+-            	GET_GGOLD(gnum) = GET_GGOLD(gnum) + amount;
+-            	if (ch->player.guildinfo.inguild() == gnum) {
+-            		sprintf(buf,"Your balance is %lld.\n\r", GET_GGOLD(gnum));
+-            		send_to_char(buf, ch);
+-            	}
+-            	SaveChar(ch, ch->in_room, FALSE);
+-            	write_guilds();
+-            	glog(ss_data(ch->player.name),GUILD_DEPOSIT_GOLD,amount,gnum);
++            	moves(ch, gnum, GUILD_DEPOSIT_GOLD, amount);
+             	return(TRUE);
+         	}
+         }
+@@ -858,14 +886,7 @@ SPECIAL(guild_bank)
+         } else {
+             if(((GET_GOLD(ch)<2000000) || (TRUST(ch)>TRUST_SAINT)) &&
+                (amount <= gold_room(ch))) {
+-                send_to_char("Thank you.\n\r",ch);
+-                add_gold(ch, amount);
+-                GET_GGOLD(gnum) = GET_GGOLD(gnum) - amount;
+-                sprintf(buf,"Your balance is %lld.\n\r", GET_GGOLD(gnum));
+-                send_to_char(buf, ch);
+-                SaveChar(ch, ch->in_room, FALSE);
+-                write_guilds();
+-                glog(ss_data(ch->player.name),GUILD_WITHDRAW,amount,gnum);
++                moves(ch, gnum, GUILD_WITHDRAW, amount);
+                 return(TRUE);
+             } else {
+                 send_to_char("You can not possibly carry any more coins!  Make deposit.\n\r", ch);
+@@ -971,19 +992,12 @@ bool read_guilds() {
+ /**************************************************************/
+ 
+ 
+-bool write_guilds()
++/* For install_save. */
++static int write_all_guilds(FILE *guildfile, void *)
+ {
+-    FILE *guildfile;
+     int iter;
+     char line[MAX_INPUT_LENGTH];
+ 
+-    guildfile = fopen (GUILDFILE, "w+" );
+-    if (guildfile == NULL) 
+-    {
+-	log_msg("Error writing guildfile");
+-	return true;
+-    }
+-
+     for (iter = 1; iter < MAXGUILDS; ++iter)
+     {
+ 	  if (guilds[iter].guildflags == GUILD_ACTIVE) {
+@@ -1002,10 +1016,25 @@ bool write_guilds()
+ 	sprintf(line,"69\n");
+ 	fputs(line,guildfile);
+ 
+-    fclose( guildfile );
++    return ferror(guildfile);
++}
++
++/* The file has not got what the guilds have, or that is not certain. */
++static bool guilds_are_behind = false;
+ 
+-    /* log_msg("Guild file updated."); */
+-    return false;
++bool write_guilds()
++{
++    guilds_are_behind = install_save(GUILDFILE, write_all_guilds, 0, FLUSH_SAVE) != 0;
++    if (guilds_are_behind)
++	log_msg("Error writing guildfile");
++    return guilds_are_behind;
++}
++
++/* Each hour. */
++void write_guilds_again()
++{
++    if (guilds_are_behind)
++	write_guilds();
+ }
+ 
+ 
+@@ -1119,12 +1148,29 @@ bool kill_glog() {
+ 
+ 
+ 
+-bool glog(char name[20], int type, int amount, int gnum) {
+-	
+-	FILE *guildfile;
+-	int iter;
++/* For install_save. */
++static int write_whole_log(FILE *guildfile, void *)
++{
++    int iter;
+     char line[MAX_INPUT_LENGTH];
+ 
++	for (iter = 0; iter <= logcount; iter++) {
++		sprintf(line,"%s\n%d\n%d\n%d\n",
++			guildlog[iter].name,
++			guildlog[iter].type,
++			guildlog[iter].amount,
++			guildlog[iter].gnum);
++		fputs(line, guildfile);
++	}
++	sprintf(line,"69\n");
++	fputs(line,guildfile); 
++
++    return ferror(guildfile);
++}
++
++
++bool glog(char name[20], int type, int amount, int gnum) {
++	
+     if (logcount >= MAXGUILDLOG) {
+     	kill_glog();
+     }
+@@ -1136,25 +1182,11 @@ bool glog(char name[20], int type, int amount, int gnum) {
+     guildlog[logcount].amount = amount;
+     guildlog[logcount].gnum = gnum;
+     
+-    guildfile = fopen (GUILDLOG, "w+" );
+-    if (guildfile == NULL) 
++    /* If it cannot be written, the next deed writes this one too. */
++    if (install_save(GUILDLOG, write_whole_log, 0, FLUSH_SAVE))
+     {
+ 	log_msg("Error writing guildlogfile");
+ 	return true;
+     }
+-	
+-
+-	for (iter = 0; iter <= logcount; iter++) {
+-		sprintf(line,"%s\n%d\n%d\n%d\n",
+-			guildlog[iter].name,
+-			guildlog[iter].type,
+-			guildlog[iter].amount,
+-			guildlog[iter].gnum);
+-		fputs(line, guildfile);
+-	}
+-	sprintf(line,"69\n");
+-	fputs(line,guildfile); 
+-	
+-	fclose( guildfile );
+ 	return(FALSE);
+ }
+diff --git a/src/guilds.h b/src/guilds.h
+--- a/src/guilds.h
++++ b/src/guilds.h
+@@ -27,6 +27,10 @@
+ #define GUILD_PK			( 1 << 3)
+ 
+ int inguildfix(int guildnumber);
++/* All guilds are written as they are now.  FALSE if that is certain.  Else the
++   last file is there, and each hour asks to write them again. */
++bool write_guilds();
++void write_guilds_again();
+ 
+ class GuildInfo {  /* info that goes into the player structure */
+   
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -514,6 +514,7 @@ void game_loop(int s)
+ 
+ 	STATE0("weather_and_time");
+ 	weather_and_time(1);
++	write_guilds_again();
+ 
+ 	STATE0("give_regens");
+ 	give_regens(pulse); /* things have been sped up by combining */

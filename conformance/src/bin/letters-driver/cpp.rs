@@ -9,12 +9,19 @@ use std::path::PathBuf;
 
 use conformance::session::{Game, PASSWORD, state};
 
-use super::{ENOUGH, Fault, File, LEVEL, PEOPLE, ROOM, SILENT, Server, full};
+use super::{ENOUGH, Fault, File, LEVEL, PEOPLE, ROOM, SILENT, Server, Sums, full};
+
+/// The bank of the guilds.
+const BANK: i64 = 2637;
+/// What the log says of a file that could not be written, and that something is in two files.
+const TOLD: [&str; 2] = ["Can't ", "In two files until "];
 
 pub struct Cpp {
     game: Game,
     /// Those who play.
     clients: BTreeMap<String, u32>,
+    /// How much of the log has been read.
+    read: usize,
 }
 
 /// From the folder of the server.
@@ -29,19 +36,22 @@ fn path(file: File<'_>) -> String {
             let name = full(person);
             format!("mail/{}/{name}.mail", folder(&name))
         }
+        File::Guilds => "guilds.dat".to_owned(),
     }
 }
 
 impl Cpp {
-    pub fn new() -> Cpp {
+    /// The files whose paths have this in them can be refused, and kill the server.
+    pub fn new(watched: &str) -> Cpp {
         let program = std::env::var_os("SESSION").expect("SESSION is not set");
-        let game = Game::recorded_of(program.into(), "prop");
+        let game = Game::recorded_of(program.into(), watched);
         for letter in 'a'..='z' {
             fs::create_dir_all(game.lib().join(format!("mail/{letter}"))).unwrap();
         }
         Cpp {
             game,
             clients: BTreeMap::new(),
+            read: 0,
         }
     }
 
@@ -110,9 +120,13 @@ impl Server for Cpp {
         self.types_until(client, "1", state::PLAYING);
         let name = full(person);
         self.game.see(&format!("place {name} {ROOM}"));
+        self.clients.insert(person.to_owned(), client);
+    }
+
+    fn is_rich(&mut self, person: &str) {
+        let name = full(person);
         self.game.see(&format!("set {name} level {LEVEL}"));
         self.game.see(&format!("set {name} gold {ENOUGH}"));
-        self.clients.insert(person.to_owned(), client);
     }
 
     fn leaves(&mut self, person: &str) {
@@ -174,6 +188,59 @@ impl Server for Cpp {
 
     fn file(&self, file: File<'_>) -> Option<Vec<u8>> {
         fs::read(self.path(file)).ok()
+    }
+
+    fn opens_guilds(&mut self, file: Option<&[u8]>) {
+        if let Some(file) = file {
+            fs::write(self.path(File::Guilds), file).unwrap();
+        }
+        self.game.ask("guilds");
+    }
+
+    fn is_customer(&mut self, person: &str) {
+        let name = full(person);
+        self.game.see(&format!("place {name} {BANK}"));
+        self.game.see(&format!("set {name} assistant 1"));
+    }
+
+    fn has_now(&mut self, person: &str, sums: Sums) {
+        let (name, Sums { gold, experience }) = (full(person), sums);
+        self.game.see(&format!("set {name} gold {gold}"));
+        self.game.see(&format!("set {name} exp {experience}"));
+    }
+
+    fn sums(&mut self, person: &str) -> Sums {
+        let fields = self.game.ask(&format!("fields {}", full(person)));
+        let field = |name: &str| {
+            let mut values = fields.iter().filter_map(|line| line.split_once(' '));
+            let value = values.find(|(field, _)| *field == name);
+            value.expect("it is a field").1.parse().unwrap()
+        };
+        Sums {
+            gold: field("gold"),
+            experience: field("experience"),
+        }
+    }
+
+    fn chest(&mut self) -> Sums {
+        let has = self.game.ask("chest 1").remove(0);
+        let (gold, experience) = has.split_once(' ').unwrap();
+        Sums {
+            gold: gold.parse().unwrap(),
+            experience: experience.parse().unwrap(),
+        }
+    }
+
+    fn hour(&mut self) {
+        self.game.see("hour");
+    }
+
+    fn has_told(&mut self) -> bool {
+        let log = self.game.log();
+        let new = log.get(self.read..).unwrap_or(&log);
+        let told = TOLD.iter().any(|words| new.contains(words));
+        self.read = log.len();
+        told
     }
 
     fn end(self: Box<Self>) {

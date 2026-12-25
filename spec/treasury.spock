@@ -1,0 +1,479 @@
+// Where the gold and the experience are that somebody brings to a guild, and the gold that they take. A
+// player has it in memory and in their save, the guilds have it in memory and in guilds.dat, and two files
+// cannot change at the same time. Whatever cannot be written, and whenever the server is killed, it is
+// never lost. It can be there twice, and this says when.
+//
+// A step is a whole command: nothing else happens while the server does one. Whoever gets something is
+// written first. Unless that is certain nothing has moved, and the other file is left alone. So the other
+// one still has it if the server is killed in between. It has it too if it cannot be written, and that
+// lasts until it can: the guilds are tried again each hour, and a player with whatever saves them next.
+//
+// What is not here: how much somebody can carry (spec/gold.spock), how a file is replaced
+// (spec/install.spock), and what a guild takes for a new member.
+//
+// Writers of each field:
+//   made              a thing that is new
+//   plays, has        everybody, and a stop
+//   chest             what is brought and taken, and a stop
+//   saved             every save of a player
+//   written, behind   every time that guilds.dat is written
+//   ended, told       every step
+
+type Person;
+
+// A sum of gold or of experience.
+type Thing;
+
+type Fault =
+    | NoFault
+    // Whoever brings something is saved before the guilds are written.
+    | GiverFirst
+    // The other file is written although the first one could not be.
+    | RefusalIsNotLookedAt
+    // The file of the guilds is empty before anything is written into it.
+    | EmptiesTheFile
+    // The guilds are written before whoever takes something is saved.
+    | GuildsFirst
+    // Nobody tries again to write what the guilds have.
+    | IsNotTriedAgain
+    // The log does not say that something is in two files.
+    | SaysNothing
+
+const FAULT: Fault;
+// Nobody takes experience out again.
+const GOLD: Set<Thing>;
+
+type End =
+    | Goes
+    | FirstFails
+    // It is there, but a loss of power can undo that: to the server it is as if it had failed.
+    | FirstIsUnsure
+    | SecondFails
+    | DiesBetween
+
+const ENDS: Set<End>;
+
+type Ended =
+    | No
+    | Stopped
+    | Between
+
+struct Treasury {
+    // The things that there are, or were.
+    made: Set<Thing>,
+    plays: Set<Person>,
+    has: Set<(Person, Thing)>,
+    saved: Set<(Person, Thing)>,
+    chest: Set<Thing>,
+    written: Set<Thing>,
+    // The guilds have to be written again.
+    behind: Bool,
+    // Whether the last step killed the server.
+    ended: Ended,
+    // The last step has said in the log that a file is not as it should be.
+    told: Bool,
+}
+
+fn of(things: Set<(Person, Thing)>, p: Person) -> Set<(Person, Thing)> {
+    {(q, t) for q: Person, t: Thing if q == p && (q, t) in things}
+}
+
+impl Treasury {
+    action init() -> Treasury {
+        Treasury {
+            made: {},
+            plays: {},
+            has: {},
+            saved: {},
+            chest: {},
+            written: {},
+            behind: false,
+            ended: No,
+            told: false,
+        }
+    }
+
+    fn goes_on(self) -> Treasury {
+        Self {
+            ..self,
+            ended: No,
+            told: false,
+        }
+    }
+
+    // The save of p has what p has now.
+    fn is_saved(self, p: Person) -> Treasury {
+        Self {
+            ..self,
+            saved: (self.saved - of(self.saved, p)) | of(self.has, p),
+        }
+    }
+
+    fn are_written(self) -> Treasury {
+        Self {
+            ..self,
+            written: self.chest,
+            behind: false,
+        }
+    }
+
+    fn are_not_written(self) -> Treasury {
+        Self {
+            ..self,
+            written: if FAULT == EmptiesTheFile { {} } else { self.written },
+            behind: FAULT != IsNotTriedAgain,
+            told: FAULT != SaysNothing,
+        }
+    }
+
+    fn is_not_saved(self) -> Treasury {
+        Self {
+            ..self,
+            told: FAULT != SaysNothing,
+        }
+    }
+
+    // Another server starts with the files that there are.
+    fn dies(self, ended: Ended) -> Treasury {
+        Self {
+            ..self,
+            plays: {},
+            has: {},
+            chest: self.written,
+            behind: false,
+            ended: ended,
+            told: false,
+        }
+    }
+
+    action comes(self, p: Person) -> Treasury {
+        require !(p in self.plays);
+        let next = self.goes_on();
+        Self {
+            ..next,
+            plays: self.plays | {p},
+            has: self.has | of(self.saved, p),
+        }
+    }
+
+    // Something new, and they are saved with it.
+    action finds(self, p: Person, t: Thing) -> Treasury {
+        require p in self.plays && !(t in self.made);
+        let next = self.goes_on();
+        let found = Self {
+            ..next,
+            made: self.made | {t},
+            has: self.has | {(p, t)},
+        };
+        found.is_saved(p)
+    }
+
+    action saves(self, p: Person) -> Treasury {
+        require p in self.plays;
+        self.goes_on().is_saved(p)
+    }
+
+    action leaves(self, p: Person) -> Treasury {
+        require p in self.plays;
+        let saved = self.goes_on().is_saved(p);
+        Self {
+            ..saved,
+            plays: self.plays - {p},
+            has: self.has - of(self.has, p),
+        }
+    }
+
+    action stops(self) -> Treasury {
+        self.dies(Stopped)
+    }
+
+    // First the guilds, then whoever has brought it.
+    action brings(self, p: Person, t: Thing, end: End) -> Treasury {
+        require end in ENDS && p in self.plays && (p, t) in self.has && !(t in self.chest);
+        let now = self.goes_on();
+        let moved = Self {
+            ..now,
+            has: self.has - {(p, t)},
+            chest: self.chest | {t},
+        };
+        let first = if FAULT == GiverFirst { moved.is_saved(p) } else { moved.are_written() };
+        match end {
+            Goes => moved.are_written().is_saved(p),
+            FirstFails => if FAULT == GiverFirst {
+                moved.are_written()
+            } else {
+                now.are_not_written()
+            },
+            FirstIsUnsure => Self {
+                ..now.are_not_written(),
+                written: self.chest | {t},
+            },
+            SecondFails => if FAULT == GiverFirst {
+                first.are_not_written()
+            } else {
+                first.is_not_saved()
+            },
+            DiesBetween => first.dies(Between),
+        }
+    }
+
+    // First whoever takes it, then the guilds.
+    action takes(self, p: Person, t: Thing, end: End) -> Treasury {
+        require end in ENDS
+        && p in self.plays
+        && t in GOLD
+        && t in self.chest
+        && !((p, t) in self.has);
+        let now = self.goes_on();
+        let moved = Self {
+            ..now,
+            has: self.has | {(p, t)},
+            chest: self.chest - {t},
+        };
+        let first = if FAULT == GuildsFirst { moved.are_written() } else { moved.is_saved(p) };
+        match end {
+            Goes => moved.is_saved(p).are_written(),
+            FirstFails => if FAULT == RefusalIsNotLookedAt {
+                moved.is_not_saved().are_written()
+            } else {
+                now.is_not_saved()
+            },
+            FirstIsUnsure => Self {
+                ..now.is_not_saved(),
+                saved: moved.is_saved(p).saved,
+            },
+            SecondFails => if FAULT == GuildsFirst {
+                first.is_not_saved()
+            } else {
+                first.are_not_written()
+            },
+            DiesBetween => first.dies(Between),
+        }
+    }
+
+    // An hour begins, and the guilds are tried again.
+    action hour(self, works: Bool) -> Treasury {
+        require self.behind;
+        let now = self.goes_on();
+        if works { now.are_written() } else { now.are_not_written() }
+    }
+
+    action next(self) -> Treasury {
+        any {
+            any p: Person { self.comes(p), self.saves(p), self.leaves(p), },
+            any p: Person,
+            t: Thing {
+                self.finds(p, t)
+            },
+            any p: Person,
+            t: Thing,
+            end: End { self.brings(p, t, end), self.takes(p, t, end), },
+            any works: Bool {
+                self.hour(works)
+            },
+            self.stops(),
+        }
+    }
+
+    // ---- What must be so ----
+
+    // In a file, and it stays there: a save can still have what its player has brought to a guild, but the
+    // next one has it no more. With guilds.dat it is the same.
+    fn is_kept(self, t: Thing) -> Bool {
+        t in self.written
+        && t in self.chest
+        || (
+            exists p: Person {
+                (p, t) in self.saved && (p in self.plays ==> (p, t) in self.has)
+            }
+        )
+    }
+
+    fn never_lost(self) -> Bool {
+        all t: Thing {
+            t in self.made ==> self.is_kept(t)
+        }
+    }
+
+    // Whoever has it: somebody who plays, somebody who would have it when they come, or the guilds.
+    fn is_at(self, p: Person, t: Thing) -> Bool {
+        (p, t) in self.has || (p, t) in self.saved && !(p in self.plays)
+    }
+
+    fn is_once(self, t: Thing) -> Bool {
+        (
+            all p: Person,
+            q: Person {
+                self.is_at(p, t) && self.is_at(q, t) ==> p == q
+            }
+        )
+        && (
+            all p: Person {
+                !(self.is_at(p, t) && t in self.chest)
+            }
+        )
+    }
+
+    fn is_in_two_files(self, t: Thing) -> Bool {
+        exists p: Person {
+            (p, t) in self.saved
+            && (
+                t in self.written
+                || (
+                    exists q: Person {
+                        q != p && (q, t) in self.saved
+                    }
+                )
+            )
+        }
+    }
+
+    // Something becomes two only if the server is killed: between the two files, or later, while it is
+    // still in both.
+    fn twice_only_after_a_stop(self, next: Treasury) -> Bool {
+        all t: Thing {
+            self.is_once(t)
+            && !next.is_once(t)
+            ==> next.ended == Between || next.ended == Stopped && self.is_in_two_files(t)
+        }
+    }
+
+    // It is in both after a command only if the log says that one of them could not be written.
+    fn the_log_says_when(self, next: Treasury) -> Bool {
+        all t: Thing {
+            !self.is_in_two_files(t)
+            && next.is_in_two_files(t)
+            ==> next.told || next.ended == Between
+        }
+    }
+
+    // It ends with the next hour in which there is room.
+    fn the_guilds_are_tried_again(self) -> Bool {
+        !self.behind ==> self.written == self.chest
+    }
+
+    fn what_they_have_is_saved(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            (p, t) in self.has ==> (p, t) in self.saved && p in self.plays
+        }
+    }
+
+    fn what_the_guilds_have_is_written(self) -> Bool {
+        all t: Thing {
+            t in self.chest ==> t in self.written
+        }
+    }
+
+    // What is new is nowhere else.
+    fn only_what_was_made(self) -> Bool {
+        (
+            all p: Person,
+            t: Thing {
+                (p, t) in self.saved ==> t in self.made
+            }
+        )
+        && (
+            all t: Thing {
+                t in self.written ==> t in self.made
+            }
+        )
+    }
+}
+
+// Any number of people, and any sums.
+model any_treasury {
+    const FAULT = NoFault;
+    const ENDS = {Goes, FirstFails, FirstIsUnsure, SecondFails, DiesBetween};
+    init = Treasury::init;
+    next = Treasury::next;
+    inductive = [
+        Treasury::never_lost,
+        Treasury::the_guilds_are_tried_again,
+        Treasury::what_they_have_is_saved,
+        Treasury::what_the_guilds_have_is_written,
+        Treasury::only_what_was_made,
+    ];
+    invariants = [
+        Treasury::never_lost,
+        Treasury::the_guilds_are_tried_again,
+    ];
+    step_properties = [
+        Treasury::twice_only_after_a_stop,
+        Treasury::the_log_says_when,
+    ];
+    deadlock = false;
+}
+
+model treasury {
+    ..any_treasury;
+    inductive = [];
+    type Person = {ann, ben};
+    type Thing = {penny, crown, deeds};
+    const GOLD = {penny, crown};
+}
+
+// The C++ server, step by step. Neither driver has a folder that cannot be flushed.
+model on_a_disk {
+    ..treasury;
+    const ENDS = {Goes, FirstFails, SecondFails, DiesBetween};
+}
+
+test treasury_cpp {
+    model = on_a_disk;
+    mode = drive;
+    runtime = exec;
+    entry = "letters-driver";
+    args = ["--cpp", "treasury"];
+    seeds = 12;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test treasury_rust {
+    ..treasury_cpp;
+    args = ["--rust", "treasury"];
+    // `any_treasury` proves each step: this is for the ways between them.
+    seeds = 40;
+}
+
+// ---- Deliberate mistakes. The first three are what the C++ server did until patch 0351 ----
+
+model original_giver_first {
+    ..treasury;
+    const FAULT = GiverFirst;
+    invariants = [Treasury::never_lost];
+    step_properties = [];
+    expect = invariant(Treasury::never_lost);
+}
+
+model original_refusal_is_not_looked_at {
+    ..original_giver_first;
+    const FAULT = RefusalIsNotLookedAt;
+}
+
+model original_empties_the_file {
+    ..original_giver_first;
+    const FAULT = EmptiesTheFile;
+}
+
+model bug_guilds_first {
+    ..original_giver_first;
+    const FAULT = GuildsFirst;
+}
+
+model bug_is_not_tried_again {
+    ..treasury;
+    const FAULT = IsNotTriedAgain;
+    invariants = [Treasury::the_guilds_are_tried_again];
+    step_properties = [];
+    expect = invariant(Treasury::the_guilds_are_tried_again);
+}
+
+model bug_says_nothing {
+    ..treasury;
+    const FAULT = SaysNothing;
+    invariants = [];
+    step_properties = [Treasury::the_log_says_when];
+    expect = step_property(Treasury::the_log_says_when);
+}

@@ -749,11 +749,19 @@ player who goes on changing, and may promise this and no more:
   kill between them; and the server killed before each operation on the files of the two, also with
   coins, of which the model says nothing. Ways around it: when whoever gets a thing by `give` cannot be
   saved, it is only in the last save of whoever gave it, until that one changes; whoever moves a thing
-  from player to player and saves them in another order. `give`, `post`, `receive` and `steal` are all
+  from player to player and saves them in another order.
+  `give`, `post`, `receive` and `steal` are all
   that were found to save at once. Whoever drops something, shares coins with `split` or leaves a corpse
   is saved when their time comes, and so is whoever has it then. What is for sale in an auction is in no
   save until somebody has it, which is read in the source and not tried. What is left is in
   [compat/README.md](compat/README.md).
+  The bank of the guilds goes the same way since 0351: `save_both` in `act.other.c` and `write_both` in
+  `game::player::saving` say who is first, for players and for `guilds.dat`. Shown:
+  `spec/treasury.spock`, proved for any number of people and any sums, both servers driven by it, and the
+  C++ server killed before each operation on the two files and refused each. Ways around it: what else
+  changes the gold of a guild, `guild initiate` and `guild charge`, is not in the model; `guilds::keep`
+  can be called without a player; and whoever calls `write_both` says which of the two gives, which only
+  `save_both` and `guilds::bank` do.
   In Rust the order is no choice: `World::give` makes a `Given`, and all that can be done with that is
   `save_both`; letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
   receiver's save, and which goes with a deleted player. The same model drives it, on 40 walks, and

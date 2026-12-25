@@ -2,7 +2,7 @@
 
 use super::admission::Doorkeeping;
 use super::whom::{CloseSocket, may, trust};
-use crate::commands::{number, without_space};
+use crate::commands::{number, whole};
 use crate::session::{Rank, Seen};
 use crate::telling::{Pages, Telling, padded};
 use crate::world::live::{CharacterId, World};
@@ -22,7 +22,7 @@ fn rank(world: &World, seen: &Seen) -> Rank {
 /// All connections, or only of those whose names begin like this, by the address from which they come:
 /// `do_users`. Before each stands the number that `csocket` asks for.
 pub fn users(game: &mut (impl Doorkeeping + Pages), who: CharacterId, argument: &[u8]) {
-    let word = without_space(argument);
+    let word = whole(argument);
     let mut all: Vec<Seen> = game.sessions().all().collect();
     let world = game.world();
     let own = trust(world, who);

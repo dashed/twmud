@@ -2,6 +2,7 @@
 
 use super::{Saved, ToWrite, account, standing};
 use crate::calendar::Clock;
+use crate::find::unseen::real_names;
 use crate::save::{InFile, Installed};
 use crate::session::{Account, Standing};
 use crate::telling::{Stage, Telling};
@@ -59,26 +60,76 @@ pub fn save(game: &mut impl Saving, who: CharacterId, asks: bool) {
 }
 
 /// Saves them where they are, as a bank does. Whoever cannot leave the game as they should comes back
-/// there.
-pub fn save_here(game: &mut impl Saving, who: CharacterId) {
+/// there. False if it is not certain that they are saved.
+pub fn save_here(game: &mut impl Saving, who: CharacterId) -> bool {
     let world = game.world();
     let room = world.room_of(who).and_then(|room| world.room(room));
-    if let Some(room) = room.and_then(|room| i32::try_from(room.number().0).ok()) {
-        // If they cannot be, their last save is as it was, and the next one may work.
-        let _ = keep(game, who, room);
+    let room = room.and_then(|room| i32::try_from(room.number().0).ok());
+    room.is_some_and(|room| keep(game, who, room).is_ok())
+}
+
+/// Who has something in a file of their own.
+pub(crate) trait Owner<G> {
+    /// Their file is to have all that they have now. False unless that is certain.
+    fn is_written(&self, game: &mut G) -> bool;
+
+    /// Whether what they get is in that file.
+    fn keeps_it(&self, game: &G) -> bool;
+
+    /// For the log.
+    fn name(&self, game: &G) -> Vec<u8>;
+}
+
+/// Whoever has no save loses nothing with it.
+impl<G: Saving> Owner<G> for CharacterId {
+    fn is_written(&self, game: &mut G) -> bool {
+        !game.world().has_a_save(*self) || keep(game, *self, IN_THE_GAME).is_ok()
+    }
+
+    /// The save by a monster in which a god is, is that of the god.
+    fn keeps_it(&self, game: &G) -> bool {
+        game.world().has_a_save(*self) && !game.world().is_borrowed(*self)
+    }
+
+    fn name(&self, game: &G) -> Vec<u8> {
+        real_names(game.world(), *self).to_vec()
     }
 }
 
-/// Something has gone from one to the other, and both are saved: whoever has it now is first. Unless
-/// that is certain, the other one is not saved, and still has it in their last save. So whenever the
-/// server ends, one of them has it, or both.
+/// Whoever gets something could not be written, or that is not certain. The file of the other one still
+/// has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NotWritten;
+
+/// Something has gone from one to the other, and two files cannot change at the same time. So whoever
+/// has it now is first, and unless that is certain the other file is left alone. Whenever the server
+/// ends, one of the two files has it, or both. It is in both for longer only if the second one cannot be
+/// written, and the log says so. Nobody else says who is first: spec/treasury.spock, spec/letters.spock.
+pub(crate) fn write_both<G: Saving>(
+    game: &mut G,
+    from: &impl Owner<G>,
+    to: &impl Owner<G>,
+) -> Result<(), NotWritten> {
+    if !to.is_written(game) {
+        return Err(NotWritten);
+    }
+    if !from.is_written(game) && to.keeps_it(game) {
+        let (from, to) = (from.name(game), to.name(game));
+        let words: [&[u8]; 5] = [
+            b"In two files until ",
+            &from,
+            b" can be saved: what went to ",
+            &to,
+            b".",
+        ];
+        game.log(&words.concat());
+    }
+    Ok(())
+}
+
+/// Something has gone from hand to hand, and both are saved. If whoever has it now cannot be, the other
+/// one still has it in their last save, until one of them is saved.
 pub fn save_both(game: &mut impl Saving, given: Given) {
     let (from, to) = given.both();
-    if game.world().has_a_save(to) {
-        match keep(game, to, IN_THE_GAME) {
-            Ok(_) => {}
-            Err(InFile::Last | InFile::This | InFile::Unknown) => return,
-        }
-    }
-    save(game, from, false);
+    let _ = write_both(game, &from, &to);
 }

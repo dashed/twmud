@@ -5,11 +5,14 @@ use std::collections::BTreeMap;
 use conformance::disk::{self, Files};
 use conformance::mail::{NO_ROOM, letters_of, save_of};
 use conformance::playable::plain_character;
+use conformance::save::Save;
 use conformance::session::arrival;
 use conformance::telling::seeded;
 use conformance::world::{NOW, shipped_items};
 use conformance::zones::EmptyZones;
 use game::calendar::{Clock, UnixTime};
+use game::commands::CommandNumber;
+use game::guilds;
 use game::mail::{self, Letters, Mailing};
 use game::player::saving::{Saving, save, save_both};
 use game::player::{self, ToWrite, away};
@@ -17,14 +20,20 @@ use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::save::{FileName, InFile, Installed};
 use game::sight::View;
-use game::telling::{Attention, Connections, Noticed, Stage, Telling};
+use game::telling::{Attention, Connections, Noticed, Pages, Stage, Telling};
+use game::world::live::guilds::log::Log;
 use game::world::live::money::{Outside, Purse};
-use game::world::live::{CannotPut, CharacterId, Item, ItemId, Place, RoomId, World};
+use game::world::live::{CannotPut, CharacterId, Guild, Item, ItemId, Place, Role, RoomId, World};
 use game::world::making::exact_item;
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::Definitions;
 
-use super::{ENOUGH, Fault, File, LEVEL, ROOM, SILENT, Server, full};
+use rules::install::install;
+
+use super::{ENOUGH, Fault, File, LEVEL, ROOM, SILENT, Server, Sums, full};
+
+/// `GUILD_ASSISTANT`
+const ASSISTANT: i32 = 2;
 
 pub struct Rust {
     /// As it is after a start.
@@ -42,6 +51,7 @@ fn name_of(file: File<'_>) -> String {
     match file {
         File::Save(person) => save_of(&full(person)),
         File::Letters(person) => letters_of(&full(person)),
+        File::Guilds => "guilds.dat".to_owned(),
     }
 }
 
@@ -73,6 +83,16 @@ impl Rust {
         match command {
             "post" => mail::sends(self, who, argument.as_bytes()),
             "receive" => mail::receives(self, who),
+            "deposit" | "withdraw" => {
+                let command = CommandNumber(if command == "deposit" { 219 } else { 220 });
+                let argument = format!(" {argument}");
+                assert!(guilds::bank::command(
+                    self,
+                    who,
+                    command,
+                    argument.as_bytes()
+                ));
+            }
             "save" => {
                 save(self, who, false);
             }
@@ -119,6 +139,7 @@ impl Server for Rust {
         let mut save = plain_character(&full(person));
         save.level = [LEVEL; 16];
         save.max_level = [LEVEL; 16];
+        save.guild_info = [1, ASSISTANT, 0];
         self.files.all.insert(save_of(&full(person)), save.encode());
     }
 
@@ -139,13 +160,17 @@ impl Server for Rust {
         );
         let who = entered.who;
         self.goes_to(who, ROOM);
-        let hand = Purse::Hand(who);
+        self.people.insert(person.to_owned(), who);
+    }
+
+    /// Their level is in their save.
+    fn is_rich(&mut self, person: &str) {
+        let hand = Purse::Hand(self.people[person]);
         let missing = i64::from(ENOUGH) - self.world.gold_in(hand).unwrap();
         if let Ok(missing @ 1..) = u32::try_from(missing) {
             let from = Purse::Outside(Outside::New);
             self.world.pay(from, hand, missing).unwrap();
         }
-        self.people.insert(person.to_owned(), who);
     }
 
     fn leaves(&mut self, person: &str) {
@@ -200,6 +225,55 @@ impl Server for Rust {
 
     fn file(&self, file: File<'_>) -> Option<Vec<u8>> {
         self.files.all.get(&name_of(file)).cloned()
+    }
+
+    fn opens_guilds(&mut self, file: Option<&[u8]>) {
+        let name = name_of(File::Guilds);
+        if let Some(file) = file {
+            self.files.all.insert(name.clone(), file.to_vec());
+        }
+        let records = guilds::file::read(&self.files.all[&name]).unwrap();
+        self.world.open_guilds(records, Log::default()).unwrap();
+    }
+
+    fn is_customer(&mut self, person: &str) {
+        let who = self.people[person];
+        assert_eq!(self.world.role_of(who), Some(Role::Assistant));
+    }
+
+    /// They come back with it.
+    fn has_now(&mut self, person: &str, sums: Sums) {
+        self.leaves(person);
+        let file = self.files.all.get_mut(&save_of(&full(person))).unwrap();
+        let mut save = Save::decode(file).unwrap();
+        save.points.gold = sums.gold.try_into().unwrap();
+        save.points.exp = sums.experience.try_into().unwrap();
+        *file = save.encode();
+        self.comes(person);
+    }
+
+    fn sums(&mut self, person: &str) -> Sums {
+        let who = self.people[person];
+        Sums {
+            gold: self.world.gold_in(Purse::Hand(who)).unwrap(),
+            experience: self.world.character(who).unwrap().life().experience(),
+        }
+    }
+
+    fn chest(&mut self) -> Sums {
+        let guild = Guild::from_number(1).unwrap();
+        Sums {
+            gold: self.world.gold_in(Purse::Guild(guild)).unwrap(),
+            experience: self.world.about_guild(guild).unwrap().experience,
+        }
+    }
+
+    fn hour(&mut self) {
+        guilds::write_again(self);
+    }
+
+    fn has_told(&mut self) -> bool {
+        !std::mem::take(&mut self.files.log).is_empty()
     }
 
     fn end(self: Box<Self>) {}
@@ -264,6 +338,23 @@ impl Clock for Rust {
 impl Saving for Rust {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         self.files.save(&mut self.world, save)
+    }
+}
+
+impl Pages for Rust {
+    fn page(&mut self, who: CharacterId, text: &[u8]) {
+        self.send(who, text);
+    }
+}
+
+impl guilds::Scene for Rust {
+    /// Nobody reads the log of the guilds here.
+    fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
+        let mut new = match file {
+            guilds::File::Guilds => self.files.new_file(name_of(File::Guilds)),
+            guilds::File::Log => return true,
+        };
+        install(&mut new, bytes).is_ok()
     }
 }
 

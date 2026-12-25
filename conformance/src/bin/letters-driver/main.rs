@@ -1,5 +1,6 @@
 //! Lets `spock test` have people send each other things: the driver for the tests in
-//! spec/letters.spock.
+//! spec/letters.spock. With `treasury` behind the server they bring them to their guild: that is
+//! spec/treasury.spock.
 //!
 //! With `--cpp` it asks the C++ server, through the program that `SESSION` names (`drive/session.c`),
 //! and with `--rust` the mail and the players of `game`. What somebody has is asked of the server after
@@ -14,6 +15,7 @@ use serde_json::{Value, json};
 
 mod cpp;
 mod rust;
+mod treasury;
 
 /// `Person` in the model. A player has a longer name.
 const PEOPLE: [&str; 2] = ["ann", "ben"];
@@ -33,6 +35,8 @@ const ENOUGH: u32 = 100_000;
 enum File<'a> {
     Save(&'a str),
     Letters(&'a str),
+    /// `guilds.dat`
+    Guilds,
 }
 
 /// What becomes of the server when it is about to change this file.
@@ -53,8 +57,10 @@ trait Server {
     /// Somebody new, who does not go into the game yet.
     fn makes(&mut self, person: &str);
     fn deletes(&mut self, person: &str);
-    /// They play, at [`LEVEL`] and with [`ENOUGH`] coins.
+    /// They play, as their save has them.
     fn comes(&mut self, person: &str);
+    /// They are at [`LEVEL`] now, and have [`ENOUGH`] coins.
+    fn is_rich(&mut self, person: &str);
     fn leaves(&mut self, person: &str);
     /// They carry one more of this kind.
     fn gets(&mut self, person: &str, kind: i32);
@@ -71,7 +77,28 @@ trait Server {
     fn has(&mut self, person: &str) -> Vec<i32>;
     fn file(&self, file: File<'_>) -> Option<Vec<u8>>;
 
+    /// The game has guilds from now on: those that this file has, if there is one, or else those that
+    /// theirs has.
+    fn opens_guilds(&mut self, file: Option<&[u8]>);
+    /// They stand in the bank of the guilds, as somebody whom guild 1 trusts.
+    fn is_customer(&mut self, person: &str);
+    fn has_now(&mut self, person: &str, sums: Sums);
+    fn sums(&mut self, person: &str) -> Sums;
+    /// What guild 1 has.
+    fn chest(&mut self) -> Sums;
+    /// An hour of the game begins.
+    fn hour(&mut self);
+    /// Whether the log says, since this was asked last, that a file could not be written.
+    fn has_told(&mut self) -> bool;
+
     fn end(self: Box<Self>);
+}
+
+/// Gold, and experience.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Sums {
+    gold: i64,
+    experience: i64,
 }
 
 struct Driver {
@@ -165,6 +192,7 @@ impl Driver {
         match action {
             "comes" if known && !plays => {
                 self.server.comes(person);
+                self.server.is_rich(person);
                 self.plays.insert(person.to_owned())
             }
             "is_made" if !known => {
@@ -354,11 +382,19 @@ fn things(kinds: &[i32]) -> BTreeSet<String> {
 }
 
 fn main() {
-    let mut driver = Driver::new(match std::env::args().nth(1).as_deref() {
-        Some("--cpp") => Box::new(cpp::Cpp::new()),
+    let is_treasury = std::env::args().nth(2).as_deref() == Some("treasury");
+    // It is in the paths of all files that the model has: the names of the players, or those of the saves
+    // and `guilds.dat`.
+    let watched = if is_treasury { ".d" } else { "prop" };
+    let server: Box<dyn Server> = match std::env::args().nth(1).as_deref() {
+        Some("--cpp") => Box::new(cpp::Cpp::new(watched)),
         Some("--rust") => Box::new(rust::Rust::new()),
         other => panic!("letters-driver --cpp or --rust, not {other:?}"),
-    });
+    };
+    if is_treasury {
+        return treasury::serve(server);
+    }
+    let mut driver = Driver::new(server);
     steps::serve(|step| {
         let took = match step {
             None => {

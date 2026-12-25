@@ -41,6 +41,10 @@ own("character", "push_character"). own("character", "pop_character"). own("char
 own("desc", "set_descriptor"). own("desc", "push_character"). own("desc", "pop_character").
 % What is on sale is nowhere else: only the auction can tell that it has left the game (0328).
 own("item", "take_from_sale"). own("item", "do_auction"). own("item", "boot_auction").
+% Whoever moves gold or experience between a player and a guild has two files to write: `moves` (0351). The
+% command `guild` takes what goes to nobody, and a start reads it.
+own("guildgold", "moves"). own("guildgold", "do_guild"). own("guildgold", "bootguilds"). own("guildgold", "read_guilds").
+own("guildexp", "moves"). own("guildexp", "do_guild"). own("guildexp", "bootguilds"). own("guildexp", "read_guilds").
 owned(Field) :- own(Field, _).
 % These make a new one, or empty one that nobody has, with nothing in any list yet.
 begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").

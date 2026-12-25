@@ -2,12 +2,12 @@
 //! gold or experience, takes gold of their own guild if they are trusted with it, and asks what it has.
 
 use super::log;
-use super::{File, Scene, keep};
+use super::{All, File, Scene};
 use crate::bank::{BALANCE, DEPOSIT, WITHDRAW};
 use crate::commands::{CommandNumber, begins, first_that_counts, number};
 use crate::find::unseen::real_names;
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
-use crate::player::saving::save_here;
+use crate::player::saving::{Owner, save_here, write_both};
 use crate::telling::Telling;
 use crate::world::live::guilds::log::Deed;
 use crate::world::live::money::Purse;
@@ -74,34 +74,66 @@ fn deposit(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> bool {
         game.tell(who, "Go away, you bother me.\n\r");
         return true;
     }
-    let world = game.world_mut();
-    let has_it = match is_experience {
-        true => world.brings_experience(who, guild, amount),
-        false => {
-            let (hand, purse) = (Purse::Hand(who), Purse::Guild(guild));
-            world.pay(hand, purse, amount).is_ok()
-        }
+    let deed = match is_experience {
+        true => Deed::BringsExperience,
+        false => Deed::BringsGold,
     };
-    if !has_it {
+    if !does(game, who, guild, deed, amount) {
         game.tell(who, "You don't have enough for that!\n\r");
+    }
+    true
+}
+
+/// Whoever stands in the bank, and is found there the next time.
+struct Customer(CharacterId);
+
+impl<G: Scene> Owner<G> for Customer {
+    fn is_written(&self, game: &mut G) -> bool {
+        save_here(game, self.0)
+    }
+
+    fn keeps_it(&self, game: &G) -> bool {
+        self.0.keeps_it(game)
+    }
+
+    fn name(&self, game: &G) -> Vec<u8> {
+        self.0.name(game)
+    }
+}
+
+/// Somebody brings a guild something, or takes gold of it. It has moved when both files have it. If the
+/// first of them cannot be written nothing has, and they read that. False, and nobody reads anything,
+/// if there is not so much of it, or no room for it.
+fn does(game: &mut impl Scene, who: CharacterId, guild: Guild, deed: Deed, amount: u32) -> bool {
+    if !game.world_mut().does_at_bank(who, guild, deed, amount) {
+        return false;
+    }
+    let customer = Customer(who);
+    let written = match deed {
+        Deed::BringsExperience | Deed::BringsGold => write_both(game, &customer, &All),
+        Deed::TakesGold => write_both(game, &All, &customer),
+    };
+    if written.is_err() {
+        game.world_mut().undoes_at_bank(who, guild, deed, amount);
+        let text = "The bank cannot write this down now, so nothing has changed hands.\n\r";
+        game.tell(who, text);
         return true;
     }
-    let (deed, whose, now) = match is_experience {
-        true => {
-            let now = world.about_guild(guild).map_or(0, |about| about.experience);
-            (Deed::BringsExperience, "The", now)
-        }
-        false => {
-            let now = world.gold_in(Purse::Guild(guild)).unwrap_or_default();
-            (Deed::BringsGold, "Your", now)
-        }
-    };
     game.tell(who, "Thank you.\n\r");
-    if own == Some(guild) {
+    let world = game.world();
+    if world.guild_of(who) == Some(guild) {
+        let (whose, now) = match deed {
+            Deed::BringsExperience => {
+                let about = world.about_guild(guild);
+                ("The", about.map_or(0, |about| about.experience))
+            }
+            Deed::BringsGold | Deed::TakesGold => {
+                let gold = world.gold_in(Purse::Guild(guild));
+                ("Your", gold.unwrap_or_default())
+            }
+        };
         game.tell(who, format!("{whose} balance is {now}.\n\r").as_bytes());
     }
-    save_here(game, who);
-    keep(game);
     write_down(game, who, deed, amount, guild);
     true
 }
@@ -135,18 +167,11 @@ fn withdraw(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> bool {
     }
     // It may not fit, either.
     let may_have = may_give_who_has(game, who, who, in_hand);
-    if !may_have || game.world_mut().pay(purse, hand, amount).is_err() {
+    if !may_have || !does(game, who, guild, Deed::TakesGold, amount) {
         let text = "You can not possibly carry any more coins!  Make deposit.\n\r";
         game.tell(who, text);
         return false;
     }
-    game.tell(who, "Thank you.\n\r");
-    let now = game.world().gold_in(purse).unwrap_or_default();
-    game.tell(who, format!("Your balance is {now}.\n\r").as_bytes());
-    // First whoever has the gold now: if the server ends in between, nothing is lost.
-    save_here(game, who);
-    keep(game);
-    write_down(game, who, Deed::TakesGold, amount, guild);
     true
 }
 

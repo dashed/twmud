@@ -78,7 +78,7 @@ impl Server {
 
 impl guilds::Scene for Ours<'_> {
     fn writes(&mut self, file: File, bytes: &[u8]) -> bool {
-        if self.disk_is_full {
+        if self.cannot_write.contains(&file) {
             return false;
         }
         self.files.retain(|(other, _)| *other != file);

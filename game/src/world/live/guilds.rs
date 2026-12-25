@@ -19,8 +19,8 @@ use std::ops::RangeInclusive;
 
 pub mod log;
 
-use self::log::Log;
-use super::money::CannotPay;
+use self::log::{Deed, Log};
+use super::money::{CannotPay, Purse};
 use super::{CharacterId, World};
 use crate::world::text::Text;
 
@@ -94,6 +94,8 @@ pub(super) struct Guilds {
     are_there: bool,
     all: BTreeMap<Guild, Entry>,
     log: Log,
+    /// Whether their file may lack some of this: [`World::are_guilds_written`].
+    is_behind: bool,
 }
 
 impl World {
@@ -108,6 +110,7 @@ impl World {
             are_there: true,
             all: BTreeMap::new(),
             log,
+            is_behind: false,
         };
         for record in records {
             let entry = Entry {
@@ -189,9 +192,56 @@ impl World {
         }
     }
 
+    /// Whether it is certain that their file has all that they have, or had when it was written.
+    pub fn are_guilds_written(&self) -> bool {
+        !self.guilds.is_behind
+    }
+
+    pub(crate) fn guilds_are_written(&mut self, is_certain: bool) {
+        self.guilds.is_behind = !is_certain;
+    }
+
+    /// Somebody brings a guild gold or experience, or takes gold of it. False, and nothing changes, if
+    /// there is not so much, or no room for it, or if one of the two is not there.
+    pub(crate) fn does_at_bank(
+        &mut self,
+        who: CharacterId,
+        guild: Guild,
+        deed: Deed,
+        amount: u32,
+    ) -> bool {
+        let (hand, purse) = (Purse::Hand(who), Purse::Guild(guild));
+        match deed {
+            Deed::BringsExperience => self.brings_experience(who, guild, amount),
+            Deed::BringsGold => self.pay(hand, purse, amount).is_ok(),
+            Deed::TakesGold => self.pay(purse, hand, amount).is_ok(),
+        }
+    }
+
+    /// It is as if they had not done that just now.
+    pub(crate) fn undoes_at_bank(
+        &mut self,
+        who: CharacterId,
+        guild: Guild,
+        deed: Deed,
+        amount: u32,
+    ) {
+        let (hand, purse) = (Purse::Hand(who), Purse::Guild(guild));
+        match deed {
+            Deed::BringsExperience => {
+                if let Some(about) = self.about_guild_mut(guild) {
+                    about.experience -= i64::from(amount);
+                }
+                self.has_back(who, amount);
+            }
+            Deed::BringsGold => self.pay_back(hand, purse, amount),
+            Deed::TakesGold => self.pay_back(purse, hand, amount),
+        }
+    }
+
     /// Somebody gives a guild so much of their experience. False, and nothing changes, if they have
     /// less, or if one of the two is not there.
-    pub(crate) fn brings_experience(&mut self, who: CharacterId, to: Guild, amount: u32) -> bool {
+    fn brings_experience(&mut self, who: CharacterId, to: Guild, amount: u32) -> bool {
         let is_there = self.guilds.all.contains_key(&to);
         let has_it = is_there && self.gives_away(who, amount);
         if let Some(about) = self.about_guild_mut(to).filter(|_| has_it) {

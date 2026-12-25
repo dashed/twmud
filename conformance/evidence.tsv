@@ -1530,6 +1530,17 @@ guilds	live	suite	telling::guildhall::a_shape_is_in_its_guild_what_its_owner_is	
 guilds	live	suite	telling::guildhall::guilds_are_kept_as_the_server_keeps_them	ok	any
 guilds	live	suite	telling::guilds::both_files_are_kept_as_the_server_keeps_them	ok	any
 guilds	live	suite	telling::guilds::the_guilds_stay_in_their_tables	ok	any
+guilds	model	spec/treasury.spock	any_treasury	proved	any
+guilds	model	spec/treasury.spock	treasury	ok	any
+guilds	model	spec/treasury.spock	on_a_disk	ok	any
+guilds	model	spec/treasury.spock	original_giver_first	invariant(Treasury::never_lost)	any
+guilds	model	spec/treasury.spock	original_refusal_is_not_looked_at	invariant(Treasury::never_lost)	any
+guilds	model	spec/treasury.spock	original_empties_the_file	invariant(Treasury::never_lost)	any
+guilds	model	spec/treasury.spock	bug_guilds_first	invariant(Treasury::never_lost)	any
+guilds	model	spec/treasury.spock	bug_is_not_tried_again	invariant(Treasury::the_guilds_are_tried_again)	any
+guilds	model	spec/treasury.spock	bug_says_nothing	step_property(Treasury::the_log_says_when)	any
+guilds	trace	suite	treasury::the_treasury_conforms_to_its_model	ok	any
+guilds	live	suite	treasury::the_bank_of_the_guilds_loses_nothing	ok	any
 guilds	live	suite	telling::clans::the_forger_makes_the_same_weapons	ok	any
 guilds	live	suite	telling::clans::the_keeps_take_and_change_what_the_servers_do	ok	any
 guilds	proof	kani	game::guilds::commands::proofs::only_masters_and_gods_decide	proved	linux
@@ -1608,6 +1619,7 @@ telling	model	spec/telling.spock	bug_leaves_them_out	invariant(Telling::nobody_i
 telling	trace	suite	telling::both_tell_as_the_model_does	ok	any
 telling	live	suite	telling::everybody_reads_what_the_server_tells_them	ok	any
 telling	live	suite	telling::a_program_notices_what_comes_after_a_gift_in_vain	ok	any
+telling	live	suite	telling::nothing_is_in_two_files_that_a_monster_got	ok	any
 telling	live	suite	telling::every_code_is_the_servers	ok	any
 telling	live	suite	telling::every_letter_makes_the_servers_article	ok	any
 telling	live	suite	telling::colors_are_the_servers	ok	any

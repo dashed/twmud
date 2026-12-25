@@ -28,7 +28,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{fight, monsters, plants, recovery};
+use game::{fight, guilds, monsters, plants, recovery};
 
 use crate::acting::Acting;
 use crate::crash::LastLines;
@@ -256,6 +256,7 @@ impl<H: Host> Server<H> {
             Phase::Hour => {
                 self.cannot_write_addresses = false;
                 self.an_hour_begins();
+                guilds::write_again(&mut self.play());
                 self.game.forgets_the_gone();
             }
             Phase::Regeneration => recovery::hour(&mut self.play()),

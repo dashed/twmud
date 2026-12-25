@@ -11,7 +11,7 @@ pub mod commands;
 pub mod file;
 pub mod log;
 
-use crate::player::saving::Saving;
+use crate::player::saving::{Owner, Saving};
 use crate::telling::Pages;
 
 /// One of the files in which the guilds are kept.
@@ -29,12 +29,38 @@ pub trait Scene: Saving + Pages {
     fn writes(&mut self, file: File, bytes: &[u8]) -> bool;
 }
 
-/// The guilds are written as they are now: `write_guilds`.
+/// The guilds are written as they are now: `write_guilds`. Unless that is certain, [`write_again`] tries
+/// it once more.
 fn keep(game: &mut impl Scene) -> bool {
     let bytes = file::write(game.world());
     let is_written = game.writes(File::Guilds, &bytes);
+    game.world_mut().guilds_are_written(is_written);
     if !is_written {
         game.log(b"Error writing guildfile");
     }
     is_written
+}
+
+/// An hour of the game begins. What could not be written before may be written now.
+pub fn write_again(game: &mut impl Scene) {
+    if !game.world().are_guilds_written() {
+        keep(game);
+    }
+}
+
+/// All guilds have one file.
+struct All;
+
+impl<G: Scene> Owner<G> for All {
+    fn is_written(&self, game: &mut G) -> bool {
+        keep(game)
+    }
+
+    fn keeps_it(&self, _: &G) -> bool {
+        true
+    }
+
+    fn name(&self, _: &G) -> Vec<u8> {
+        b"the guilds".to_vec()
+    }
 }

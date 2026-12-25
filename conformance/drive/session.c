@@ -103,6 +103,8 @@
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
  *                          and so on, N times
  *   opens N                there is guild number N now
+ *   guilds                 the game has the guilds of guilds.dat: bootguilds(), which nothing calls
+ *   chest N                the gold and the experience that guild N has
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
  *   timers                 how many timers wait for a pulse, and how many for a time (events.c)
  *   items                  what does not fit together about the items in the game, see items() below
@@ -181,6 +183,7 @@ struct obj_data *die(struct char_data *ch);
 void purge_one_room(room_num rnum, struct room_data *rp, int *range);
 int isbanned(char *host);
 extern struct Guild guilds[];
+void bootguilds();
 bool glog(char *name, int type, int amount, int gnum);
 
 enum { MOST_CLIENTS = 128 };
@@ -1137,6 +1140,14 @@ static void answer(char *request)
         return;
     } else if (IS("opens", 1)) {
         guilds[atoi(word[1])].guildflags = GUILD_ACTIVE;
+        return;
+    } else if (IS("guilds", 0)) {
+        bootguilds();
+        return;
+    } else if (IS("chest", 1)) {
+        struct Guild *guild = &guilds[atoi(word[1])];
+
+        fprintf(answers, "%lld %lld\n", guild->guildgold, guild->guildexp);
         return;
     } else if (IS("stirs", 1)) {
         struct room_data *room = real_roomp(atoi(word[1]));

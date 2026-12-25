@@ -6,7 +6,7 @@ use std::path::Path;
 
 use game::mail::{self, Done, Letters, Mailing};
 use game::player::away::{Saves, ToDelete};
-use game::player::saving::{IN_THE_GAME, Saving};
+use game::player::saving::{IN_THE_GAME, Saving, save_both};
 use game::player::{self, Saved, ToWrite};
 use game::save::{FileName, InFile, Installed};
 use game::session::Name;
@@ -146,6 +146,14 @@ impl telling::Ours<'_> {
         let save = plain_character(name).encode();
         let file = save_of(&name.to_ascii_lowercase());
         self.mail.files.all.insert(file, save);
+    }
+
+    /// Whoever carries it gives it away, which is no command of `game` yet, and both are saved.
+    pub fn gives(&mut self, item: usize, to: usize) -> Vec<Event> {
+        let (item, to) = (self.land.items[item], self.land.characters[to]);
+        let given = self.land.world.give(item, to).expect("they can take it");
+        save_both(self, given);
+        self.happened()
     }
 
     pub fn mails(&mut self, who: usize, does: Mails, argument: &[u8]) -> Vec<Event> {

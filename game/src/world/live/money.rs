@@ -180,6 +180,13 @@ impl World {
         self.gold.0.pay(from.into(), to.into(), amount)
     }
 
+    /// What was paid just now goes back. So there is room for it, and it is there, also in a guild with
+    /// debts.
+    pub(super) fn pay_back(&mut self, from: Purse, to: Purse, amount: u32) {
+        let paid = self.gold.0.pay(to.into(), from.into(), amount);
+        debug_assert_eq!(paid, Ok(()), "{amount} from {to:?} to {from:?}");
+    }
+
     /// A guild pays for something, also what it does not have.
     pub(crate) fn guild_owes(&mut self, guild: Guild, amount: u32) -> Result<(), CannotPay> {
         let (from, to) = (Purse::Guild(guild), Purse::Outside(Outside::Spent));

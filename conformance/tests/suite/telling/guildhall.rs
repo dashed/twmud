@@ -41,8 +41,8 @@ struct Case {
     /// What the two files have at the start.
     files: [String; 2],
     roles: Vec<(usize, i32)>,
-    /// There is no room for the two files, or none for the save of a player.
-    disk_is_full: bool,
+    /// Which of the two files can be written, and whether a player can be saved.
+    can_write: [bool; 2],
     can_save: bool,
     steps: Vec<Step>,
 }
@@ -273,7 +273,11 @@ fn some_case(g: &mut Source) -> Case {
                 Step::Types(who, some_words(g).replace(own, " nobody"))
             }
             true => Step::Types(who, some_words(g)),
-            false => Step::Visits(some_visit(g, who)),
+            // The other one has their own body, and is in the guild.
+            false => {
+                let who = if g.bool() { 1 - own } else { who };
+                Step::Visits(some_visit(g, who))
+            }
         }
     });
     let master = if is_shape && own == ANN { SHAPE } else { ANN };
@@ -282,8 +286,8 @@ fn some_case(g: &mut Source) -> Case {
         steps: first.into_iter().chain(steps).collect(),
         files: some_files(g),
         roles,
-        disk_is_full: g.bool_with(0.15),
-        can_save: g.bool_with(0.9),
+        can_write: [g.bool_with(0.8), g.bool_with(0.95)],
+        can_save: g.bool_with(0.7),
         scene,
     }
 }
@@ -298,7 +302,7 @@ fn compared(case: &Case, (guilds, mut people): State) -> State {
     (guilds, people)
 }
 
-const SEEN: [(&str, &str); 37] = [
+const SEEN: [(&str, &str); 38] = [
     ("a new guild", "Found an empty slot"),
     ("a full disk", "Unable to write"),
     ("a long name", "Guild name too long"),
@@ -336,36 +340,41 @@ const SEEN: [(&str, &str); 37] = [
     ("hands too full", "not possibly carry"),
     ("the balance", "Your guild has collected"),
     ("no monsters", "deal with monsters"),
+    ("a file is refused", "nothing has changed hands"),
 ];
 
-/// The two files, or that there is nothing where one of them was.
+/// What the log says of the bank.
+const LOGGED: [(&str, &str); 2] = [
+    ("the guilds are behind", "In two files until the guilds"),
+    (
+        "a player is behind",
+        "can be saved: what went to the guilds.",
+    ),
+];
+
+/// The two files are the same. One that cannot be written is as it was.
 fn written(dir: &Path, ours: &Ours, case: &Case) {
-    for (file, name) in FILES {
-        if case.disk_is_full {
+    for (place, (file, name)) in FILES.into_iter().enumerate() {
+        if !case.can_write[place] {
             assert_eq!(ours.written(file), None);
-            continue;
         }
         let has = fs::read(dir.join(name)).unwrap();
-        let place = FILES.iter().position(|(other, _)| *other == file).unwrap();
         let before = case.files[place].as_bytes();
         let our = ours.written(file).unwrap_or(before);
         assert_eq!(String::from_utf8_lossy(our), String::from_utf8_lossy(&has));
     }
 }
 
+/// While there is a folder where a new file is made, none can be.
 fn lay_out(dir: &Path, case: &Case) {
     for (at, (_, name)) in FILES.into_iter().enumerate() {
-        let path = dir.join(name);
-        let _ = fs::remove_dir(&path);
-        fs::write(path, &case.files[at]).unwrap();
-    }
-}
-
-/// The server cannot write any more.
-fn fill(dir: &Path) {
-    for (_, name) in FILES {
-        fs::remove_file(dir.join(name)).unwrap();
-        fs::create_dir(dir.join(name)).unwrap();
+        fs::write(dir.join(name), &case.files[at]).unwrap();
+        let new = dir.join(format!("{name}.tmp"));
+        match (case.can_write[at], new.is_dir()) {
+            (true, true) => fs::remove_dir(new).unwrap(),
+            (false, false) => fs::create_dir(new).unwrap(),
+            _ => {}
+        }
     }
 }
 
@@ -415,9 +424,11 @@ fn a_shape_is_in_its_guild_what_its_owner_is() {
 fn guilds_are_kept_as_the_server_keeps_them() {
     let mut server = server();
     let dir = scratch_for_process("guildhall");
-    // The guild is written all the same, as in the server.
-    let refused = "gold is moved, and the save is refused";
-    let outcomes = [&SEEN.map(|(outcome, _)| outcome)[..], &[refused]].concat();
+    let outcomes = [
+        &SEEN.map(|(outcome, _)| outcome)[..],
+        &LOGGED.map(|(outcome, _)| outcome),
+    ];
+    let outcomes = outcomes.concat();
     reaches(&outcomes, 3_000, some_case, |case| {
         let case = &case;
         lay_out(&dir, case);
@@ -428,10 +439,9 @@ fn guilds_are_kept_as_the_server_keeps_them() {
         ours.mail.cannot_save = (!case.can_save).then_some(InFile::Last);
         let [guilds, log] = &case.files;
         ours.opens_guilds([guilds.as_bytes(), log.as_bytes()]);
-        if case.disk_is_full {
-            fill(&dir);
-            ours.disk_is_full = true;
-        }
+        let files = FILES.into_iter().zip(case.can_write);
+        let refused = files.filter(|(_, can_write)| !can_write);
+        ours.cannot_write = refused.map(|((file, _), _)| file).collect();
         for step in &case.steps {
             let events = match step {
                 Step::Types(who, words) => {
@@ -450,14 +460,15 @@ fn guilds_are_kept_as_the_server_keeps_them() {
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
             written(&dir, &ours, case);
             for event in events {
-                let Event::Read(_, text) = event else {
-                    continue;
+                let (text, known) = match &event {
+                    Event::Read(_, text) => (text, &SEEN[..]),
+                    Event::Log(text) => (text, &LOGGED[..]),
+                    _ => continue,
                 };
                 let text = String::from_utf8_lossy(text.as_bytes()).into_owned();
-                for (outcome, words) in SEEN {
-                    cover(text.contains(words), outcome);
+                for (outcome, words) in known {
+                    cover(text.contains(words), *outcome);
                 }
-                cover(!case.can_save && text.contains("Thank you."), refused);
             }
         }
     });

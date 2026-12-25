@@ -3021,13 +3021,6 @@
       "rule": "saves-are-whole",
       "bindings": {
         "How": "fopen",
-        "In": "glog"
-      }
-    },
-    {
-      "rule": "saves-are-whole",
-      "bindings": {
-        "How": "fopen",
         "In": "read_player"
       },
       "count": 2
@@ -3044,13 +3037,6 @@
       "bindings": {
         "How": "fopen",
         "In": "update_time"
-      }
-    },
-    {
-      "rule": "saves-are-whole",
-      "bindings": {
-        "How": "fopen",
-        "In": "write_guilds"
       }
     },
     {
