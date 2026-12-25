@@ -1661,6 +1661,7 @@ spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	any
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	any
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	any
+spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	any
 spells	proof	kani	game::spells::saving::proofs::levels_help	proved	any
 spells	live	doc-tests of game	spells::casting #1	ok	any
 spells	refused	doc-tests of game	spells::casting - compile fail #1	ok	any

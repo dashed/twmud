@@ -87,6 +87,20 @@ const HEAL: Heals = Heals {
     around: "$n is healed.",
 };
 
+/// The undead lose so many times what the others would get.
+const HURTS: i32 = 4;
+
+impl Heals {
+    /// What it heals: by the level of a cleric or of a potion, or for everybody else.
+    fn points(&self, level: Option<u8>, random: &mut impl Random) -> i32 {
+        match (level, self.others) {
+            (Some(level), _) => self.least.max(random.dice(level.into(), self.sides)),
+            (None, Others::Dice(dice, sides)) => random.dice(dice, sides),
+            (None, Others::Points(points)) => points,
+        }
+    }
+}
+
 pub(super) fn of(spell: Skill) -> Option<&'static Heals> {
     Some(match spell {
         Skill::CureLight => &CURE_LIGHT,
@@ -133,20 +147,14 @@ pub(super) fn carry_out(
     let is_cleric = classes.set.has(Class::Cleric);
     // The server asks what lets it out only for the one that cures besides.
     let is_strong = working.source == Source::Potion && !heals.cures.is_empty();
-    let dice = match (is_strong, is_cleric) {
+    let counts = match (is_strong, is_cleric) {
         (true, _) => Some(level),
         (false, true) => Some(classes.levels.of(Class::Cleric)),
         (false, false) => None,
     };
-    let points = match (dice, heals.others) {
-        (Some(dice), _) => heals
-            .least
-            .max(stage.random().dice(dice.into(), heals.sides)),
-        (None, Others::Dice(dice, sides)) => stage.random().dice(dice, sides),
-        (None, Others::Points(points)) => points,
-    };
+    let points = heals.points(counts, stage.random());
     if is_hurt_by_it(stage.world(), caster, target) {
-        return hurt(stage, caster, target, points * 4);
+        return hurt(stage, caster, target, points * HURTS);
     }
     let Some(most) = body_of(stage, target).map(|body| body.most_hit_points()) else {
         return;
@@ -378,4 +386,45 @@ pub(super) fn bless(stage: &mut impl Magic, working: Working) {
     let own = Act::new("You have been truly blessed!", caster);
     stage.act(&own.hidden(), To::Actor);
     stage.world_mut().holds_back(caster, ROUND);
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{CURE_CRITIC, CURE_LIGHT, CURE_SERIOUS, HEAL, HURTS, Heals};
+    use crate::random::Random;
+
+    const ALL: [&Heals; 4] = [&CURE_LIGHT, &CURE_SERIOUS, &CURE_CRITIC, &HEAL];
+
+    /// Any sum that these dice can have, without throwing each of them.
+    struct Any;
+
+    impl Random for Any {
+        fn number(&mut self, low: i32, high: i32) -> i32 {
+            kani::any_where(|number| (low..=high).contains(number))
+        }
+
+        fn number_range(&mut self, low: i32, high: i32) -> i32 {
+            self.number(low, high)
+        }
+
+        fn dice(&mut self, count: i32, sides: i32) -> i32 {
+            self.number(count, count * sides)
+        }
+    }
+
+    /// Whoever heals, at any level and with any luck: it heals something, a cleric no less than
+    /// their spell promises, and what the undead lose by it and what it is worth are numbers.
+    #[kani::proof]
+    fn every_healing_is_a_number() {
+        let heals = ALL[kani::any_where::<usize, _>(|place| *place < ALL.len())];
+        let level: Option<u8> = kani::any();
+        let points = heals.points(level, &mut Any);
+        assert!(points > 0);
+        assert!(level.is_none() || points >= heals.least);
+        assert!(points.checked_mul(HURTS).is_some());
+        assert!(points.checked_mul(heals.worth).is_some());
+        kani::cover!(level.is_some() && points == heals.least);
+        kani::cover!(level.is_some() && points > heals.least);
+        kani::cover!(level.is_none());
+    }
 }
