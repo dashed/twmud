@@ -16,6 +16,9 @@ mod rust;
 
 const ROOM: i64 = 373;
 const FILE: &str = "3096.messages";
+/// Another board is in this room, which the model does not have.
+const ELSEWHERE: i64 = 374;
+const OTHER_FILE: &str = "3092.messages";
 /// Who reads what is on the board. The model does not have them.
 const GOD: &str = "the god";
 const NOT_SAVED: &str = "The board could not be saved";
@@ -61,6 +64,9 @@ trait Server {
     fn text(&mut self, person: &str) -> Option<String>;
     /// They type nothing for so long that they are pulled into the void. What they read.
     fn idles(&mut self, person: &str) -> String;
+    /// Somebody makes them write on the board of another room, and they end that at once, and come back.
+    /// What they read.
+    fn writes_elsewhere(&mut self, person: &str) -> String;
     /// They leave the game. Whether a line in the log says that the board could not be saved.
     fn leaves(&mut self, person: &str, way: Way) -> bool;
 
@@ -264,7 +270,7 @@ impl Driver {
                 self.server.says(&person, &line);
                 self.typed.insert(line)
             }
-            "ends" | "idles" | "stops_while_it_saves" | "leaves_a_text" => {
+            "ends" | "idles" | "writes_elsewhere" | "stops_while_it_saves" | "leaves_a_text" => {
                 if !writes || !self.is_of(&of(1), &person) {
                     return false;
                 }
@@ -275,6 +281,10 @@ impl Driver {
                     }
                     "idles" => {
                         let read = self.server.idles(&person);
+                        self.told = read.contains(NOT_SAVED);
+                    }
+                    "writes_elsewhere" => {
+                        let read = self.server.writes_elsewhere(&person);
                         self.told = read.contains(NOT_SAVED);
                     }
                     "leaves_a_text" => self.told = self.leaves(&person),

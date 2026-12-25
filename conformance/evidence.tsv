@@ -849,6 +849,7 @@ boards	model	spec/boards.spock	original_pen_of_the_body	invariant(Board::one_wri
 boards	model	spec/boards.spock	original_pen_is_gone	invariant(Board::it_is_shut_while_somebody_writes)	any
 boards	model	spec/boards.spock	original_nobody_is_told	invariant(Board::it_is_in_the_file)	any
 boards	model	spec/boards.spock	original_in_place	step_property(Board::no_message_is_lost)	any
+boards	model	spec/boards.spock	original_is_left_behind	step_property(Board::no_text_is_lost)	any
 boards	model	spec/boards.spock	bug_goes_with_the_writer	step_property(Board::no_text_is_lost)	any
 boards	trace	suite	boards::a_board_conforms_to_its_model	ok	any
 boards	proof	kani	game::boards::file::proofs::a_part_is_what_its_bytes_say	proved	any
@@ -860,6 +861,12 @@ boards	live	suite	boards::a_text_is_apart_from_the_messages	ok	any
 boards	live	suite	boards::a_damaged_file_costs_what_is_damaged	ok	any
 boards	live	suite	boards::a_board_is_saved_as_a_whole_or_somebody_is_told	ok	any
 boards	live	suite	boards::a_long_message_can_be_read	ok	any
+boards	live	suite	boards::forced::a_text_ends_when_another_board_gets_one	ok	any
+boards	live	suite	boards::forced::a_full_board_gets_no_more	ok	any
+boards	live	suite	boards::forced::a_long_text_does_not_go_on_on_paper	ok	any
+boards	live	suite	boards::forced::what_a_god_changes_is_not_on_the_board	ok	any
+boards	live	suite	boards::forced::nobody_takes_the_news_from_a_god_who_writes_it	ok	any
+boards	live	suite	boards::forced::whoever_has_no_link_begins_no_text	ok	any
 letters	model	spec/letters.spock	any_mail	proved	any
 letters	model	spec/letters.spock	mail	ok	any
 letters	model	spec/letters.spock	original_save_is_not_looked_at	invariant(Mail::never_nowhere)	any

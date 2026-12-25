@@ -921,7 +921,9 @@ impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
         let who = self.land.number(who);
         let connected = self.scene.connections.contains(&Some(who));
-        let writes = self.scene.writing.contains(&who) || self.boards.writes(who);
+        // Another text ends the one that they write (0292), and `IS_WRITING` does not know of paper.
+        let wrote = self.voices.papers[who].is_some();
+        let writes = self.scene.writing.contains(&who) && !wrote || self.boards.writes(who);
         match (connected, writes) {
             (false, _) => Attention::Away,
             (true, false) => Attention::Reads,

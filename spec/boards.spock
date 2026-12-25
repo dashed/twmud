@@ -3,8 +3,8 @@
 // the pen comes back by itself.
 //
 // The text belongs to the player, whatever body they have. It ends with the last line, when it is full,
-// when they are in the game no more, in whatever way, and when they are pulled into the void. Whoever
-// kills the server takes a text that has not ended, and nothing else.
+// when they are in the game no more, in whatever way, when they are pulled into the void, and when
+// somebody makes them write something else. Whoever kills the server takes a text that has not ended, and nothing else.
 //
 // This is about one board. How its file is replaced is in spec/install.spock.
 //
@@ -32,6 +32,9 @@ type Fault =
     | PenOfTheBody
     // Whoever leaves the game has the pen for ever.
     | PenIsGone
+    // Whoever is made to write something else leaves their text behind. It is no message, and nobody
+    // ends it any more.
+    | IsLeftBehind
     // What somebody has written goes with them.
     | GoesWithTheWriter
     // The file is written over in its place.
@@ -204,6 +207,16 @@ impl Board {
         self.ended(p, t)
     }
 
+    // A god or a script makes them write something else, which is not on this board.
+    action writes_elsewhere(self, p: Person, t: Text) -> Board {
+        require (p, t) in self.writes;
+        if FAULT == IsLeftBehind {
+            Self { ..self, writes: self.writes - {(p, t)}, stopped: false }
+        } else {
+            self.ended(p, t)
+        }
+    }
+
     fn gone(self, p: Person) -> Board {
         Self {
             ..self,
@@ -303,6 +316,7 @@ impl Board {
                 self.begins(p, t),
                 self.ends(p, t),
                 self.idles(p, t),
+                self.writes_elsewhere(p, t),
                 self.leaves_a_text(p, t),
                 self.removes(p, t),
             },
@@ -524,6 +538,14 @@ model original_in_place {
     invariants = [];
     step_properties = [Board::no_message_is_lost];
     expect = step_property(Board::no_message_is_lost);
+}
+
+model original_is_left_behind {
+    ..board;
+    const FAULT = IsLeftBehind;
+    invariants = [];
+    step_properties = [Board::no_text_is_lost];
+    expect = step_property(Board::no_text_is_lost);
 }
 
 model bug_goes_with_the_writer {

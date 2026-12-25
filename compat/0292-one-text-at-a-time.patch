@@ -1,0 +1,477 @@
+End the last text when somebody is made to begin another.
+
+A god's `force` and a script's `mpforce` carry out a command for somebody who
+is writing, and nobody ended what they were writing. The new text took the
+place of the old one at the connection, or half of it did: a board and paper
+are kept in two fields there, and the one for boards goes first. So
+
+- a message for a board was no message until somebody wrote on that board
+  again, and was lost if the server ended before. With 69 messages on it the
+  next writer got the last place as well, and their message went behind the
+  end of the list.
+- what somebody wrote on paper went on on the board, and with more than 1,000
+  bytes there the server wrote outside of its memory.
+- `string` and `edit` with a text behind them put that into the message, and
+  gave the pen of the board to nobody.
+
+One function begins every text now, and ends the last one first: on a board, on
+paper, the news and its like, what a builder writes, and the description at the
+menu. `string`, `edit` and the shop that changes the names of things no longer
+use the connection for a text that comes with the command. Since no text on a
+board is left without a writer, the board need not look for one.
+
+The news belongs to the god who writes it until that text ends, and not until
+the next command that somebody makes them do. `string` and `fedit` do nothing
+for somebody without a connection, as `edit` does, where they crashed.
+
+--- a/src/act.comm.c
++++ b/src/act.comm.c
+@@ -388,8 +388,7 @@ void do_write(struct char_data *ch, char
+ 	send_to_char
+ 	    ("Ok.. go ahead and write.. end the note with a @.\n\r", ch);
+ 	act("$n begins to jot down a note.", TRUE, ch, 0,0,TO_ROOM);
+-	ch->desc->sstr = &paper->action_description;
+-	ch->desc->max_str = MAX_NOTE_LENGTH;
++	begin_text(ch->desc, &paper->action_description, MAX_NOTE_LENGTH);
+     }
+ }
+ 
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1404,6 +1404,9 @@ void do_fedit(struct char_data *ch, char
+     char comm2[MAX_INPUT_LENGTH];
+     char buf[80];
+ 
++    if(!ch->desc)
++	return;
++
+     sscanf(arg, "%s %s", comm1, comm2);
+     if(is_abbrev(comm1, "imotd"))
+         strcpy(fedit.filename, "imotd");
+@@ -1447,10 +1450,9 @@ void do_fedit(struct char_data *ch, char
+         return;
+     }
+ 
+-    ch->desc->str = &fedit.content;
+-    FREE(*ch->desc->str);
+-    *ch->desc->str = 0;
+-    ch->desc->max_str = MAX_MESSAGE_LENGTH;
++    begin_text(ch->desc, &fedit.content, MAX_MESSAGE_LENGTH);
++    FREE(fedit.content);
++    fedit.content = 0;
+     fedit.ch = ch;
+ 
+     sprintf(buf, "Writing %s. End Message with @, and use fsave to commit your change.\n\r", fedit.filename);
+--- a/src/board.c
++++ b/src/board.c
+@@ -176,20 +176,6 @@ SPECIAL(board)
+ }
+ 
+ 
+-/* Whether somebody writes this text now. */
+-static int is_written(char **text)
+-{
+-    struct descriptor_data *d;
+-
+-    EACH_DESCRIPTOR(iter, d)
+-    {
+-	if (d->str == text)
+-	    break;
+-    }
+-    END_ITER(iter);
+-    return d != 0;
+-}
+-
+ /* The board for which this text is written, or none. */
+ static struct Board *board_of(char **text)
+ {
+@@ -240,12 +226,10 @@ void board_write_msg(struct char_data *c
+ 	return;
+     }
+ 
+-    if (b->draft_head && is_written(&b->draft)) {
++    if (b->draft_head) {
+ 	send_to_char("Sorry, but someone has stolen the pen.. wait a few minutes.\n\r",ch);
+ 	return;
+     }
+-    if (board_gets_text(&b->draft))
+-	send_to_char(BOARD_NOT_SAVED, ch);
+   
+     /* skip blanks */
+   
+@@ -272,8 +256,7 @@ void board_write_msg(struct char_data *c
+ 	of a blank line.\n\r\n\r", ch);
+     act("$n starts to write a message.", TRUE, ch, 0, 0, TO_ROOM);
+   
+-    ch->desc->str = &b->draft;
+-    ch->desc->max_str = MAX_MESSAGE_LENGTH;
++    begin_text(ch->desc, &b->draft, MAX_MESSAGE_LENGTH);
+ }
+ 
+ 
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -746,18 +746,36 @@ void end_text(struct descriptor_data *d)
+ 
+     d->str = 0;
+     d->sstr = 0;
++    if(text == &fedit.content)
++	fedit.ch = 0;
+     if(board_gets_text(text) && d->character)
+ 	send_to_char(BOARD_NOT_SAVED, d->character);
+ }
+ 
++/* What d types from now on is for this text, which gets this long at most.
++   Whoever writes already is made to do this, by a god or a script, and what
++   they were writing ends first.  Nothing but these two sets d->str and
++   d->sstr to a text. */
++void begin_text(struct descriptor_data *d, char **text, int most)
++{
++    end_text(d);
++    d->str = text;
++    d->max_str = most;
++}
++
++void begin_text(struct descriptor_data *d, sstring_t **text, int most)
++{
++    end_text(d);
++    d->sstr = text;
++    d->max_str = most;
++}
++
+ /* ch leaves the game or loses the link.  They write no more, and there is no
+    next page: what the player types from now on is for something else. */
+ void stop_writing(struct char_data *ch)
+ {
+     struct descriptor_data *d = ch->desc;
+ 
+-    if (fedit.ch == ch)
+-	fedit.ch = 0;
+     if (d)
+     {
+ 	end_text(d);
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -72,6 +72,8 @@ int get_from_q(struct txt_q* queue, char
+ int init_socket(int port);
+ extern struct in_addr bind_addr;
+ void close_sockets(int s);
++void begin_text(struct descriptor_data *d, char **text, int most);
++void begin_text(struct descriptor_data *d, struct sstring_t **text, int most);
+ void end_text(struct descriptor_data *d);
+ void stop_writing(struct char_data *ch);
+ void stop_writing_in(const void *memory, size_t size);
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -243,8 +243,6 @@ static void carry_out(struct char_data *
+       Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+   }
+ 
+-  if(fedit.ch == ch) fedit.ch = 0;
+-
+   if(ch->freeze)
+     {
+       send_to_char("You can't do anything, you are frozen from "
+@@ -1793,8 +1791,7 @@ void nanny(struct descriptor_data *d, co
+ 	    ss_free(d->character->player.description);
+ 	    d->character->player.description = 0;
+ 	  }
+-	d->sstr = &d->character->player.description;
+-	d->max_str = 240;
++	begin_text(d, &d->character->player.description, 240);
+ 	STATE(d) = CON_EXDSCR;
+ 	break;
+ 
+--- a/src/mobile_ui.c
++++ b/src/mobile_ui.c
+@@ -330,8 +330,7 @@ void mobile_write_response(struct char_d
+ 	of a blank line.\n\r\n\r", ch);
+     act("$n starts to play god.", TRUE, ch, 0, 0, TO_ROOM);
+   
+-    ch->desc->str = &b->msgs[b->msg_num];
+-    ch->desc->max_str = MAX_MESSAGE_LENGTH;
++    begin_text(ch->desc, &b->msgs[b->msg_num], MAX_MESSAGE_LENGTH);
+   
+     b->msg_num++;
+ }
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -255,7 +255,8 @@ void do_string(struct char_data *ch, cha
+     struct char_data *mob;
+     struct obj_data *obj;
+     const char *why;
+-    if (IS_NPC(ch))
++    sstring_t **text = 0;
++    if (IS_NPC(ch) || !ch->desc)
+ 	return;
+   
+     quad_arg(arg, &type, name, &field, string);
+@@ -317,7 +318,7 @@ void do_string(struct char_data *ch, cha
+ 			     "player.\n\r", ch);
+ 		return;
+ 	    }
+-	    ch->desc->sstr = &mob->player.name;
++	    text = &mob->player.name;
+ 	    break;
+ 	case 2:
+ 	    if (!IS_NPC(mob) && (TRUST(ch) < TRUST_LORD)){
+@@ -328,17 +329,17 @@ void do_string(struct char_data *ch, cha
+ 		send_to_char("You have to supply a description!\n\r", ch);
+ 		return;
+ 	    }
+-	    ch->desc->sstr = &mob->player.short_descr;
++	    text = &mob->player.short_descr;
+ 	    break;
+ 	case 3:
+ 	    if (!IS_NPC(mob)) {
+ 		send_to_char("That field is for monsters only.\n\r", ch);
+ 		return;
+ 	    }
+-	    ch->desc->sstr = &mob->player.long_descr;
++	    text = &mob->player.long_descr;
+ 	    break;
+ 	case 4:
+-	    ch->desc->sstr = &mob->player.description;
++	    text = &mob->player.description;
+ 	    break;
+ 	case 5:
+ 	    if (IS_NPC(mob))  {
+@@ -346,7 +347,7 @@ void do_string(struct char_data *ch, cha
+ 		return;
+ 	    }
+ 	    if ((TRUST(ch) >= TRUST(mob)) && (ch != mob)) 
+-		ch->desc->sstr = &mob->player.title;
++		text = &mob->player.title;
+ 	    else {
+ 		send_to_char("Sorry, can't set the title of someone of higher level.\n\r", ch);
+ 		return;
+@@ -371,7 +372,7 @@ void do_string(struct char_data *ch, cha
+ 		send_to_char("You have to supply a keyword.\n\r", ch);
+ 		return;
+ 	    } else {
+-		ch->desc->sstr = &obj->name;
++		text = &obj->name;
+ 		break;
+ 	    }
+ 	    break;
+@@ -380,10 +381,10 @@ void do_string(struct char_data *ch, cha
+ 		send_to_char("You have to supply a keyword.\n\r", ch);
+ 		return;
+ 	    } else {
+-		ch->desc->sstr = &obj->short_description; 
++		text = &obj->short_description; 
+ 		break;
+ 	    }
+-	case 3: ch->desc->sstr = &obj->description; break;
++	case 3: text = &obj->description; break;
+ 	case 4:
+ 	    if (!*string)  	{
+ 		send_to_char("You have to supply a keyword.\n\r", ch);
+@@ -398,7 +399,7 @@ void do_string(struct char_data *ch, cha
+ 		    CREATE(ed->keyword, char, strlen(string) + 1);
+ 		    strcpy(ed->keyword, string);
+ 		    ed->description = 0;
+-		    ch->desc->str = &ed->description;
++		    begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+ 		    send_to_char("New field.\n\r", ch);
+ 		    break;
+ 		}
+@@ -406,12 +407,11 @@ void do_string(struct char_data *ch, cha
+ 		{
+ 		    FREE(ed->description);
+ 		    ed->description = 0;
+-		    ch->desc->str = &ed->description;
++		    begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+ 		    send_to_char(
+ 				 "Modifying description.\n\r", ch);
+ 		    break;
+ 		}
+-	    ch->desc->max_str = MAX_TEXT_LENGTH;
+ 	    return;		/* the stndrd (see below) procedure does not apply here */
+ 	    break;
+ 	case 6:			/* deletion */
+@@ -447,42 +447,21 @@ void do_string(struct char_data *ch, cha
+ 	}
+     }
+   
+-    if(ch->desc->str)
++    if(text)
+     {
+-	if (*ch->desc->str)
+-	    FREE(*ch->desc->str);
+-    
+-	if (*string) {		/* there was a string in the argument array */ 
+-	    if (strlen(string) > (size_t) length[field - 1])	{
+-		send_to_char("String too long - truncated.\n\r", ch);
+-		*(string + length[field - 1]) = '\0';
+-	    }
+-	    CREATE(*ch->desc->str, char, strlen(string) + 1);
+-	    strcpy(*ch->desc->str, string);
+-	    ch->desc->str = 0;
+-	    send_to_char("Ok.\n\r", ch);
+-	} else {		/* there was no string. enter string mode */
+-	    send_to_char("Enter string. terminate with '@'.\n\r", ch);
+-	    *ch->desc->str = 0;
+-	    ch->desc->max_str = length[field - 1];
+-	}
+-    }
+-    else if(ch->desc->sstr)
+-    {
+-	ss_free(*ch->desc->sstr);
++	ss_free(*text);
+ 	
+ 	if (*string) {		/* there was a string in the argument array */ 
+ 	    if (strlen(string) > (size_t) length[field - 1])	{
+ 		send_to_char("String too long - truncated.\n\r", ch);
+ 		*(string + length[field - 1]) = '\0';
+ 	    }
+-	    *ch->desc->sstr = ss_make(string);
+-	    ch->desc->sstr = 0;
++	    *text = ss_make(string);
+ 	    send_to_char("Ok.\n\r", ch);
+ 	} else {		/* there was no string. enter string mode */
+ 	    send_to_char("Enter string. terminate with '@'.\n\r", ch);
+-	    *ch->desc->sstr = 0;
+-	    ch->desc->max_str = length[field - 1];
++	    *text = 0;
++	    begin_text(ch->desc, text, length[field - 1]);
+ 	}
+     }	
+ }
+@@ -778,6 +757,7 @@ void do_edit(struct char_data *ch, char
+   char buf[MAX_INPUT_LENGTH];
+   struct extra_descr_data *ed, *tmp;
+   struct room_data *rp;
++  char **text = 0;
+   
+   rp = real_roomp(rmin = rmax = ch->in_room);
+   
+@@ -822,8 +802,8 @@ void do_edit(struct char_data *ch, char
+ 
+   switch(field) {
+     
+-  case 1: ch->desc->str = &rp->name; break;
+-  case 2: ch->desc->str = &rp->description; break;
++  case 1: text = &rp->name; break;
++  case 2: text = &rp->description; break;
+   case 3: sscanf(string,"%d ",&s_type);
+     r_flags = parse_edit_flags((real_roomp(ch->in_room))->room_flags, string, edit_room_flag);
+     if ((r_flags == (unsigned int) ~1)  || (s_type < 0) || (s_type > 11)) {
+@@ -893,7 +873,7 @@ void do_edit(struct char_data *ch, char
+       string[0] = 0;
+       send_to_char("Enter keywords.  Use only 1 line.\n\r",ch);
+       send_to_char("Terminate with an @ on the same line.\n\r",ch);
+-      ch->desc->str = &rp->dir_option[dir]->keyword; 
++      text = &rp->dir_option[dir]->keyword; 
+       break;
+     } else {
+       return;
+@@ -911,10 +891,10 @@ void do_edit(struct char_data *ch, char
+     send_to_char("Enter text, terminate with '@' on a blank line\n\r",ch);
+     string[0] = 0;
+     if (rp->dir_option[dir]) {
+-      ch->desc->str = &rp->dir_option[dir]->general_description;
++      text = &rp->dir_option[dir]->general_description;
+     } else {
+       CREATE(rp->dir_option[dir], struct room_direction_data, 1);
+-      ch->desc->str = &rp->dir_option[dir]->general_description;
++      text = &rp->dir_option[dir]->general_description;
+     }
+     break;
+   case 6: 
+@@ -934,18 +914,17 @@ void do_edit(struct char_data *ch, char
+ 	CREATE(ed->keyword, char, strlen(string) + 1);
+ 	strcpy(ed->keyword, string);
+ 	ed->description = 0;
+-	ch->desc->str = &ed->description;
++	begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+ 	send_to_char("New field.\n\r", ch);
+ 	break;
+       }  else if (!str_cmp(ed->keyword, string)) {
+ 	/* the field exists */
+ 	FREE(ed->description);
+ 	ed->description = 0;
+-	ch->desc->str = &ed->description;
++	begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+ 	send_to_char("Modifying description.\n\r", ch);
+ 	break;
+       }
+-    ch->desc->max_str = MAX_TEXT_LENGTH;
+     return; 
+     break;
+     
+@@ -1036,8 +1015,8 @@ void do_edit(struct char_data *ch, char
+     break;
+   }
+   
+-  if (*ch->desc->str)	{
+-    FREE(*ch->desc->str);
++  if (*text)	{
++    FREE(*text);
+   }
+   
+   if (*string) {		/* there was a string in the argument array */ 
+@@ -1045,14 +1024,13 @@ void do_edit(struct char_data *ch, char
+       send_to_char("String too long - truncated.\n\r", ch);
+       *(string + length[field - 1]) = '\0';
+     }
+-    CREATE(*ch->desc->str, char, strlen(string) + 1);
+-    strcpy(*ch->desc->str, string);
+-    ch->desc->str = 0;
++    CREATE(*text, char, strlen(string) + 1);
++    strcpy(*text, string);
+     send_to_char("Ok.\n\r", ch);
+   } else {			/* there was no string. enter string mode */
+     send_to_char("Enter string. terminate with '@'.\n\r", ch);
+-    *ch->desc->str = 0;
+-    ch->desc->max_str = room_length[field - 1];
++    *text = 0;
++    begin_text(ch->desc, text, room_length[field - 1]);
+   }
+ }
+ 
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1105,6 +1105,7 @@ SPECIAL(clan_restring_shop) {
+    char desctype[MAX_INPUT_LENGTH];
+ 
+    obj_data *obj;
++   sstring_t **text;
+ 
+    int try_token=0;
+ 
+@@ -1170,28 +1171,27 @@ SPECIAL(clan_restring_shop) {
+ 
+    switch(dtype) {
+     case 1:
+-      ch->desc->sstr = &obj->name;
++      text = &obj->name;
+       break;
+     case 2:
+-      ch->desc->sstr = &obj->short_description;
++      text = &obj->short_description;
+       break;
+     case 3:
+-      ch->desc->sstr = &obj->description;
++      text = &obj->description;
+       break;
+     default:
+       send_to_char("Wooo...spec: clan_restring_shop has major error in it...", ch);
+-      break;
++      return TRUE;
+    }
+ 
+-   ss_free(*ch->desc->sstr);
++   ss_free(*text);
+ 
+    if(strlen(idesc) > (size_t) objlen[dtype-1]) {
+       *(idesc + objlen[dtype-1]) = '\0';
+       sprintf(buf, "String too long - truncated to:\n\r\t%s\n\r", idesc);
+       send_to_char(buf, ch);
+    }
+-   *ch->desc->sstr = ss_make(idesc);
+-   ch->desc->sstr = 0;
++   *text = ss_make(idesc);
+ 
+    send_to_char("The Shopkeeper takes your item, and fiddles with it for a minute.\n\r", ch);
+    sprintf(buf, "The Shopkeeper takes %s's item, and fiddles with it for a minute.\n\r", GET_REAL_NAME(ch));

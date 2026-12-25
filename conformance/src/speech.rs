@@ -47,7 +47,7 @@ impl Voices {
 
 /// What the world of `game` does not have of those who speak.
 pub(crate) struct Ours {
-    papers: Vec<Option<ItemId>>,
+    pub(crate) papers: Vec<Option<ItemId>>,
     has_quests: bool,
 }
 

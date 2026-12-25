@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use conformance::session::{Game, hex, state, unhex};
 
-use super::{FILE, GOD, ROOM, Server, Way};
+use super::{ELSEWHERE, FILE, GOD, OTHER_FILE, ROOM, Server, Way};
 
 /// A shape in which somebody can write.
 const WOLF: u32 = 60;
@@ -50,12 +50,16 @@ impl Cpp {
 impl Server for Cpp {
     fn starts(&mut self) {
         self.game.crash();
+        let _ = fs::remove_file(self.game.lib().join(OTHER_FILE));
         self.game.start_again(1);
         self.people.clear();
         self.comes(GOD, "zorbane");
         self.game.see("set zorbane trust 9");
-        self.game.see("give zorbane 3096");
-        self.says(GOD, "drop board");
+        for (board, room) in [(3092, ELSEWHERE), (3096, ROOM)] {
+            self.game.see(&format!("place zorbane {room}"));
+            self.game.see(&format!("give zorbane {board}"));
+            self.game.see(&format!("do zorbane {}", hex(b"drop board")));
+        }
         // They read a long list at once.
         self.says(GOD, "more");
     }
@@ -163,6 +167,18 @@ impl Server for Cpp {
             self.says(person, "stand");
             self.game.see(&format!("place {name} {ROOM}"));
         }
+        read
+    }
+
+    fn writes_elsewhere(&mut self, person: &str) -> String {
+        let (name, client) = self.plays(person);
+        self.game.see(&format!("place {name} {ELSEWHERE}"));
+        // Whoever has to wait is made to do it all the same.
+        let write = format!("do {name} {}", hex(b"write elsewhere"));
+        let mut read = self.game.see(&write).clients[&client].text();
+        read += &self.game.see("pulse").clients[&client].text();
+        self.says(person, "@");
+        self.game.see(&format!("place {name} {ROOM}"));
         read
     }
 

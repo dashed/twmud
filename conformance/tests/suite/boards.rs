@@ -10,6 +10,7 @@ use conformance::session::{Game, hex};
 use crate::spock_walks;
 use crate::sweep::KNOWN_UNDEFINED;
 
+mod forced;
 mod said;
 
 const ROOM: i64 = 373;
@@ -456,6 +457,7 @@ fn a_board_conforms_to_its_model() {
         "gets",
         "ends",
         "idles",
+        "writes_elsewhere",
         "leaves_a_text",
         "removes",
         "stops",

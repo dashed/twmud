@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -11,7 +12,7 @@ use conformance::land::{Character, Land, Room, Thing};
 use conformance::movement::flag::{ACT_ISNPC, AFF_DETECT_INVISIBLE, AFF_INVISIBLE};
 use conformance::places::Place;
 use conformance::scratch;
-use conformance::telling::{Event, Ours, PLR_CONTINUOUS, Scene, Server};
+use conformance::telling::{Event, Ours, PLR_CONTINUOUS, Scene, Server, Way};
 use ephyra::Source;
 use game::boards::{LONGEST_TEXT, MOST_MESSAGES, NotSaved};
 use game::commands::CommandNumber;
@@ -23,6 +24,7 @@ use crate::{cover, reaches};
 const PEOPLE: [&str; 5] = ["ann", "ben", "zeus", "rat", "wolf"];
 /// The first who is a monster, if they are not in the shape of one.
 const RAT: usize = 3;
+const GOD: usize = 2;
 const STANDING: i64 = 8;
 const APPLY_GUILD: i64 = 44;
 /// `WEAR_NECK_1`
@@ -47,6 +49,8 @@ enum Deed {
     Types(usize, u16, Vec<u8>),
     /// Whoever writes on a board has written this.
     Posts(Vec<u8>),
+    /// Whoever writes comes into this room, and is made to write there.
+    WritesIn(usize),
     /// Nothing can be saved from now on, or it can again.
     Disk(bool),
 }
@@ -90,14 +94,15 @@ fn some_character(g: &mut Source, n: usize) -> Character {
 
 fn some_scene(g: &mut Source) -> Scene {
     let mut characters: Vec<_> = (0..PEOPLE.len()).map(|n| some_character(g, n)).collect();
-    // Ben has taken the shape of a rat.
-    let is_shape = g.bool_with(0.3);
-    if is_shape {
-        takes_shape(&mut characters, 1, RAT, None);
+    // Ben or the god has taken the shape of a rat.
+    let shaped = *g.pick(&[None, None, None, Some(1), Some(GOD)]);
+    if let Some(who) = shaped {
+        takes_shape(&mut characters, who, RAT, None);
     }
     let connections = (0..PEOPLE.len()).filter(|who| match who {
-        1 => !is_shape,
-        &RAT => is_shape,
+        who if shaped == Some(*who) => false,
+        1 => true,
+        &RAT => shaped.is_some(),
         _ => g.bool_with(0.9),
     });
     let connections = connections.map(Some).collect();
@@ -107,8 +112,8 @@ fn some_scene(g: &mut Source) -> Scene {
         let needs = |g: &mut Source| *g.pick(&[0, 0, 0, 1, 9]);
         items.push(Thing {
             place: match g.int(0..=9) {
-                0 => Place::Room(1),
-                1 => Place::Carried(0),
+                0..=2 => Place::Room(1),
+                3 => Place::Carried(0),
                 _ => Place::Room(0),
             },
             board: Some(kinds.remove(g.int(0..=kinds.len() - 1))),
@@ -138,10 +143,21 @@ fn some_scene(g: &mut Source) -> Scene {
 }
 
 /// What a board has in the beginning.
-fn some_file(g: &mut Source) -> Option<Vec<u8>> {
+#[derive(Clone, Debug)]
+enum File {
+    /// Nobody has written on it yet.
+    None,
+    /// This, and so many damaged ones have been put aside before.
+    Has(Vec<u8>, usize),
+    /// It is there, and nobody can read it.
+    Unreadable,
+}
+
+fn some_file(g: &mut Source) -> File {
     let count = match g.int(0..=9) {
-        0 | 1 => return None,
-        2 => return Some(Vec::new()),
+        0 => return File::None,
+        1 => return File::Unreadable,
+        2 => return File::Has(Vec::new(), 0),
         3 => MOST_MESSAGES,
         4 => MOST_MESSAGES - 1,
         _ => g.int(0..=4),
@@ -162,7 +178,8 @@ fn some_file(g: &mut Source) -> Option<Vec<u8>> {
         2 => file.extend(b"more"),
         _ => {}
     }
-    Some(file)
+    // There is place for ten.
+    File::Has(file, *g.pick(&[0, 0, 1, 9, 10]))
 }
 
 fn some_deed(g: &mut Source) -> Deed {
@@ -184,7 +201,7 @@ fn some_deed(g: &mut Source) -> Deed {
         let number = g.pick(&numbers).to_vec();
         [&g.pick(&[&b" "[..], b" message "])[..], &number].concat()
     };
-    let (command, argument) = match g.int(0..=19) {
+    let (command, argument) = match g.int(0..=21) {
         0..=3 => {
             let what: [&[u8]; 6] = [
                 b" board",
@@ -217,12 +234,13 @@ fn some_deed(g: &mut Source) -> Deed {
             return Deed::Posts(text);
         }
         18 => return Deed::Disk(g.bool_with(0.5)),
+        19 | 20 => return Deed::WritesIn(g.int(0..=1)),
         _ => (*g.pick(&[LOOK - 1, WRITE + 1]), b" board".to_vec()),
     };
-    Deed::Types(*g.pick(&[0, 0, 1, 2, RAT]), command, argument)
+    Deed::Types(*g.pick(&[0, 0, 1, GOD, RAT, RAT]), command, argument)
 }
 
-const OUTCOMES: [&str; 18] = [
+const OUTCOMES: [&str; 22] = [
     "a list",
     "a message is read",
     "a message is removed",
@@ -241,6 +259,10 @@ const OUTCOMES: [&str; 18] = [
     "what is new cannot be saved",
     "a file is damaged",
     "a shape writes",
+    "whoever writes is made to write elsewhere",
+    "whoever writes is made to do something else",
+    "nobody can read the file",
+    "a god in a shape is not trusted",
 ];
 
 fn covers(event: &Event) {
@@ -273,6 +295,10 @@ fn covers(event: &Event) {
         *who == RAT && text.starts_with("Write your message."),
         "a shape writes",
     );
+}
+
+fn has(event: &Event, words: &str) -> bool {
+    matches!(event, Event::Read(_, text) if text.to_string().contains(words))
 }
 
 /// The files in this folder, but for those with which a test keeps new ones away.
@@ -319,27 +345,49 @@ fn everybody_reads_the_same_of_a_board() {
     reaches(&OUTCOMES, 1500, scenes, |(scene, files, deeds)| {
         let folder = scratch("boards");
         let mut ours = Ours::new(&scene);
+        let mut before = 0;
         for (kind, file) in files {
-            let Some(file) = file else { continue };
             let name = format!("{kind}.messages");
-            fs::write(folder.join(&name), &file).unwrap();
-            ours.boards.files.all.insert(name, file);
+            match file {
+                File::None => {}
+                File::Has(file, kept) => {
+                    before += kept;
+                    let aside = (1..=kept).map(|n| (format!("{name}.damaged.{n}"), Vec::new()));
+                    for (name, file) in aside.chain([(name.clone(), file)]) {
+                        fs::write(folder.join(&name), &file).unwrap();
+                        ours.boards.files.all.insert(name, file);
+                    }
+                }
+                // It leads to itself. If a server put another one in its place, that would be a file.
+                File::Unreadable => {
+                    symlink(&name, folder.join(&name)).unwrap();
+                    ours.boards.files.unreadable.insert(name);
+                }
+            }
         }
         server.has_boards_in(&folder);
         server.lay_out(&scene);
         for deed in deeds {
-            let logged = ours.boards.files.log.len();
             let kept = damaged(&ours);
             let writers = ours.boards.writers();
             let (we, they) = match &deed {
+                // Whoever writes types no commands, but somebody can make them do one.
                 Deed::Types(who, command, argument) => {
-                    // Whoever writes types no commands.
-                    if writers.contains(who) {
-                        continue;
-                    }
                     let command = CommandNumber(*command);
                     let we = ours.at_board(*who, command, argument);
+                    let is_made_to = writers.contains(who) && we.contains(&Event::Takes);
+                    cover(is_made_to, "whoever writes is made to do something else");
                     (we, server.at_board(*who, command, argument))
+                }
+                Deed::WritesIn(room) => {
+                    let Some(who) = writers.first() else { continue };
+                    let come = Way::Alone;
+                    assert_eq!(ours.come(come, *who, *room), server.come(come, *who, *room));
+                    let (command, headline) = (CommandNumber(WRITE), b" more");
+                    let we = ours.at_board(*who, command, headline);
+                    let begins = we.iter().any(|event| has(event, "Write your message."));
+                    cover(begins, "whoever writes is made to write elsewhere");
+                    (we, server.at_board(*who, command, headline))
                 }
                 Deed::Posts(text) => {
                     let Some(who) = writers.first() else { continue };
@@ -355,14 +403,28 @@ fn everybody_reads_the_same_of_a_board() {
             let land = &scene.land;
             assert_eq!(we, they, "{deed:?} with {:?}", land.items);
             assert_eq!(ours.boards.files.all, files_in(&folder), "after {deed:?}");
-            // The log of the server is not seen here, but ours has a line for whatever went wrong.
-            let is_lost = |event: &Event| matches!(event, Event::Read(_, text) if text.to_string().contains("could not be saved"));
+            // The log of the server is not seen here, but ours has a line for whatever went wrong. Of a
+            // file that nobody could read or put aside it says once that nothing is saved.
+            let is_lost = |event: &Event| has(event, "could not be saved");
             let went_wrong = they.iter().any(is_lost) || damaged(&ours) > kept;
-            assert!(
-                !went_wrong || ours.boards.files.log.len() > logged,
-                "{deed:?}"
-            );
+            assert!(!went_wrong || !ours.boards.files.log.is_empty(), "{deed:?}");
             they.iter().for_each(covers);
+            if land.characters[RAT].shape_of == Some(GOD) {
+                let refusals = [
+                    "understand anything on the board",
+                    "Your pitiful powers",
+                    "budge.",
+                ];
+                // The god is trusted with as much as that in their own body.
+                let boards = || land.items.iter().filter(|item| item.board.is_some());
+                let is_refused = |(need, words): (usize, &str)| {
+                    let refused =
+                        |event: &Event| matches!(event, Event::Read(RAT, _)) && has(event, words);
+                    boards().all(|board| board.values[need] <= 1) && they.iter().any(refused)
+                };
+                let is_refused = refusals.into_iter().enumerate().any(is_refused);
+                cover(is_refused, "a god in a shape is not trusted");
+            }
             let seems = scene
                 .land
                 .items
@@ -375,12 +437,15 @@ fn everybody_reads_the_same_of_a_board() {
                 && has_guild(0)
                 && scene.land.characters[0].seems_of_guild != GUILD;
             let reads = they.iter().any(is_ann) && they.contains(&Event::Takes);
-            let is_secret = |event: &Event| matches!(event, Event::Read(_, text) if text.to_string().contains("secret code"));
+            let is_secret = |event: &Event| has(event, "secret code");
             let hers = matches!(deed, Deed::Types(0, ..));
             let worn = hers && seems && only && reads && !they.iter().any(is_secret);
             cover(worn, "a guild that is only worn");
         }
-        cover(damaged(&ours) > 0, "a file is damaged");
+        cover(damaged(&ours) > before, "a file is damaged");
+        let could_not = |line: &String| line.starts_with("Can't read board");
+        let unread = ours.boards.files.log.iter().any(could_not);
+        cover(unread, "nobody can read the file");
         fs::remove_dir_all(folder).unwrap();
     });
     assert!(NotSaved::TEXT.starts_with("The board could not be saved"));

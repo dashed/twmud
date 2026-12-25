@@ -160,6 +160,16 @@ fn no_damaged_file_is_lost() {
     assert_eq!(files.all.len(), 1 + MOST_DAMAGED);
 }
 
+/// It would end the text in the file, and what is behind it would look damaged.
+#[test]
+fn a_message_has_no_byte_that_is_zero() {
+    let with = message("a\0b", "\0one\n\r\0");
+    assert_eq!(with, message("ab", "one\n\r"));
+    let found = read(&write(&[with.clone(), message("c", "two")]));
+    assert_eq!(found.damage, None);
+    assert_eq!(found.messages, [with, message("c", "two")]);
+}
+
 #[test]
 fn a_full_board_takes_no_more() {
     let mut files = Files::default();

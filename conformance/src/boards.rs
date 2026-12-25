@@ -1,6 +1,6 @@
 //! Boards on the side of `game`, with their files in memory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game::boards::{self, BoardNumber, Boarding, Boards, Draft, NotSaved, Shelf};
 use game::commands::CommandNumber;
@@ -17,6 +17,8 @@ use crate::world::NOW;
 pub struct Files {
     pub all: BTreeMap<String, Vec<u8>>,
     pub is_full: bool,
+    /// These are there, and nobody can read them.
+    pub unreadable: BTreeSet<String>,
     pub log: Vec<String>,
 }
 
@@ -69,6 +71,9 @@ impl Shelf for Files {
     type Disk<'a> = New<'a>;
 
     fn read(&mut self, board: BoardNumber) -> Result<Option<Vec<u8>>, &'static str> {
+        if self.unreadable.contains(&name_of(board)) {
+            return Err("Too many levels of symbolic links");
+        }
         Ok(self.all.get(&name_of(board)).cloned())
     }
 
@@ -127,11 +132,15 @@ impl telling::Ours<'_> {
     /// As [`Server::posts`](telling::Server::posts).
     pub fn posts(&mut self, who: usize, text: &[u8]) -> Vec<Event> {
         let draft = self.boards.drafts.remove(&who).expect("they write");
+        self.ends(who, draft, text);
+        self.happened()
+    }
+
+    fn ends(&mut self, who: usize, draft: Draft, text: &[u8]) {
         let Ours { boards, files, .. } = &mut self.boards;
         if boards.add(draft.ends(text.to_vec()), files) == Err(NotSaved) {
             self.tell(self.land.characters[who], NotSaved::TEXT);
         }
-        self.happened()
     }
 }
 
@@ -146,7 +155,11 @@ impl Boarding for telling::Ours<'_> {
     }
 
     fn begins(&mut self, who: CharacterId, draft: Draft) {
-        self.boards.drafts.insert(self.land.number(who), draft);
+        // As `Sessions::write_on_board`, for whoever is made to write while they write.
+        let who = self.land.number(who);
+        if let Some(last) = self.boards.drafts.insert(who, draft) {
+            self.ends(who, last, b"");
+        }
     }
 
     fn clock(&mut self) -> Vec<u8> {

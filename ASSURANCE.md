@@ -628,11 +628,13 @@ player who goes on changing, and may promise this and no more:
   they are the same. Shown for the server: every field with what is next to its bounds and with what is
   no number, and then somebody with the least and the most of it who fights, is saved and lives on.
   Missing: `@set` itself in Rust, which has to take a `Number` (#22).
-- **B17** In the C++ server `end_text` in `comm.c` is the one place where a text ends (0255), and
+- **B17** In the C++ server `end_text` in `comm.c` is the one place where a text ends (0255),
+  `begin_text` beside it the one where one begins, which ends the last one first (0292), and
   `board_save_board` the one that writes the file, by the steps of A2 (0256). Shown: `spec/boards.spock`,
   proved for any number of people, texts and lines. It drives the server through the ways in which a text
-  can end, with a file that cannot be written and a kill at any time. Five of its mistakes are what the
-  server did.
+  can end, with a file that cannot be written and a kill at any time. Six of its mistakes are what the
+  server did. A way around them in C++: `str` and `sstr` of a connection are fields like all others, and
+  whoever sets them there begins a text without ending the last; nothing but reading notices that.
   Not in the model: how many messages there can be, and the order of them, which `boards::` tests.
   In Rust there is no pen: a board is written on exactly as long as a connection has a text for it, and
   only `boards::hears` makes a `Draft`, for somebody who may write. `Sessions` has one way out of a text,

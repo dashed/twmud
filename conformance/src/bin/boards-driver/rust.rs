@@ -1,4 +1,4 @@
-//! The boards and the connections of `game`, with a world of one room and files in memory.
+//! The boards and the connections of `game`, with a world of two rooms and files in memory.
 //!
 //! What only the rest of the server does is done here at once: who comes is in the world before they
 //! log in, and whoever leaves is out of it.
@@ -28,11 +28,12 @@ use game::telling::{Attention, Connections, Noticed, Pages, Stage};
 use game::world::live::{CharacterId, Item, Place, Player, RoomId, Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 
-use super::{FILE, GOD, Server, Way};
+use super::{FILE, GOD, OTHER_FILE, Server, Way};
 
-const BOARD: ItemNumber = ItemNumber(3096);
+const BOARDS: [ItemNumber; 2] = [ItemNumber(3096), ItemNumber(3092)];
 /// Whoever removes a message has to be trusted that much. All others need nothing.
 const NEEDS: [i32; 4] = [0, 0, 1, 0];
+const WRITE: CommandNumber = CommandNumber(149);
 const READER: Reader = Reader {
     colors: false,
     pages: true,
@@ -49,6 +50,8 @@ struct Plays {
 struct Rest {
     world: World,
     room: RoomId,
+    /// With another board.
+    elsewhere: RoomId,
     boards: Boards,
     files: Files,
     people: BTreeMap<String, Plays>,
@@ -62,11 +65,11 @@ pub struct Rust {
     rest: Rest,
 }
 
-/// A room, and a wolf that is nowhere.
+/// Two rooms, and a wolf that is nowhere.
 fn land() -> &'static Land {
     static LAND: OnceLock<Land> = OnceLock::new();
     LAND.get_or_init(|| Land {
-        rooms: vec![LandRoom::default()],
+        rooms: vec![LandRoom::default(); 2],
         characters: vec![Character {
             words: "wolf".into(),
             name: "a wolf".into(),
@@ -86,13 +89,16 @@ impl Rest {
         let Ours {
             mut world, rooms, ..
         } = Ours::new(land());
-        let mut board = Item::new(BOARD);
-        board.name = "board bulletin".into();
-        board.values = NEEDS;
-        world.add_item(board, Place::Room(rooms[0])).unwrap();
+        for (board, room) in BOARDS.into_iter().zip(&rooms) {
+            let mut board = Item::new(board);
+            board.name = "board bulletin".into();
+            board.values = NEEDS;
+            world.add_item(board, Place::Room(*room)).unwrap();
+        }
         Rest {
             world,
             room: rooms[0],
+            elsewhere: rooms[1],
             boards: Boards::default(),
             files,
             people: BTreeMap::new(),
@@ -155,7 +161,8 @@ fn nobody() -> Sessions {
 
 impl Server for Rust {
     fn starts(&mut self) {
-        let files = std::mem::take(&mut self.rest.files);
+        let mut files = std::mem::take(&mut self.rest.files);
+        files.all.remove(OTHER_FILE);
         self.sessions = nobody();
         self.rest = Rest::new(files);
         self.comes(GOD, "zorbane");
@@ -243,13 +250,13 @@ impl Server for Rust {
             Heard::Command(_, line) => {
                 let line = std::str::from_utf8(line).unwrap();
                 let (command, argument) = line.split_once(' ').unwrap_or((line, ""));
-                let number = CommandNumber(match command {
-                    "look" => 15,
-                    "read" => 63,
-                    "remove" => 66,
-                    "write" => 149,
+                let number = match command {
+                    "look" => CommandNumber(15),
+                    "read" => CommandNumber(63),
+                    "remove" => CommandNumber(66),
+                    "write" => WRITE,
                     _ => panic!("nobody does {command} here"),
-                });
+                };
                 let body = self.rest.world.body_of(who);
                 let argument = format!(" {argument}");
                 assert!(boards::hears(self, body, number, argument.as_bytes()));
@@ -273,6 +280,18 @@ impl Server for Rust {
         let sent = self.sessions.leaves_the_board(&name, &mut self.rest);
         self.rest.sent(sent);
         let read = self.rest.read.remove(&who).unwrap_or_default();
+        String::from_utf8(read).unwrap()
+    }
+
+    fn writes_elsewhere(&mut self, person: &str) -> String {
+        let Plays { who, .. } = self.rest.people[person];
+        self.rest.read.clear();
+        let body = self.rest.world.body_of(who);
+        let _ = self.rest.world.enter(body, self.rest.elsewhere).unwrap();
+        assert!(boards::hears(self, body, WRITE, b" elsewhere"));
+        let read = self.rest.read.remove(&who).unwrap_or_default();
+        self.says(person, "@");
+        let _ = self.rest.world.enter(body, self.rest.room).unwrap();
         String::from_utf8(read).unwrap()
     }
 

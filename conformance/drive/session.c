@@ -1275,8 +1275,9 @@ static void answer(char *request)
     else if (IS("inside", 2))
         obj_to_obj(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch)->carrying);
     else if (IS("place", 2)) {
-        char_from_room(ch);
-        char_to_room(ch, atoi(word[2]));
+        /* Where they are, also in a shape. Their own body waits for them. */
+        char_from_room(curr_character(ch));
+        char_to_room(curr_character(ch), atoi(word[2]));
     } else if (IS("page", 2)) {
         page_string(curr_character(ch)->desc, unhex(word[2]), 1);
     } else if (IS("write", 2)) {
@@ -1286,8 +1287,7 @@ static void answer(char *request)
         if (*text)
             FREE(*text);
         *text = 0;
-        d->str = text;
-        d->max_str = atoi(word[2]);
+        begin_text(d, text, atoi(word[2]));
     } else if (IS("tear", 1)) {
         char **text = &written[client_of(curr_character(ch)->desc)];
 
