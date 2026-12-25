@@ -13,7 +13,8 @@
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
- *                  save files, and add the state of all five files after each one
+ *                  save files, and add the state of all five files after each one. Or ./NAME, for a
+ *                  file in the folder that the program is in
  *
  * In a server that can be replayed (runner/native/timetravel.c), a line also has "pulse":
  * `tw replay --at PULSE` stops just before the pulse of that operation.
@@ -46,6 +47,7 @@ static int count;
 
 /* The save being written: the server writes one at a time. */
 static FILE *writing;
+static int flushed;
 static char writing_path[1024];
 
 static int watched(const char *a, const char *b)
@@ -284,7 +286,7 @@ static int ends_with(const char *path, const char *end)
  * uses fcntl, and is not seen here. */
 static int my_fsync(int fd)
 {
-    char path[1024], players[1024], gods[1024];
+    char path[1024], players[1024], gods[1024], here[1024];
 #ifdef __APPLE__
     if (fcntl(fd, F_GETPATH, path) < 0) path[0] = 0;
 #else
@@ -300,7 +302,8 @@ static int my_fsync(int fd)
         snprintf(players, sizeof players, "/players.d/%.*s", letter, watch);
         snprintf(gods, sizeof gods, "/gods.d/%.*s", letter, watch);
         of_it = ends_with(path, players) || ends_with(path, gods) || ends_with(path, "/panic.d") ||
-                ends_with(path, "/character-backups");
+                ends_with(path, "/character-backups") ||
+                (watch[0] == '.' && getcwd(here, sizeof here) && !strcmp(path, here));
     }
     int n = of_it ? begin(NULL, watch) : begin(path, NULL);
     return end(n, "fsync", path, NULL, fails(n, path, NULL) ? -1 : REAL(fsync)(fd));
@@ -313,6 +316,7 @@ static FILE *my_fopen(const char *path, const char *mode)
     FILE *f = REAL(fopen)(path, mode);
     if (n && f && getenv("FILEOPS_WATCH")) {
         writing = f;
+        flushed = 0;
         snprintf(writing_path, sizeof writing_path, "%s", path);
     }
     end(n, "open", path, NULL, f ? 0 : -1);
@@ -323,14 +327,18 @@ INTERPOSE(my_fopen, fopen);
 static int my_fflush(FILE *f)
 {
     int n = f && f == writing ? begin(writing_path, NULL) : 0;
+    if (n) flushed = 1;
     if (fails(n, writing_path, NULL)) close(fileno(f)); /* the write gets EBADF */
     return end(n, "flush", writing_path, NULL, REAL(fflush)(f));
 }
 INTERPOSE(my_fflush, fflush);
 
+/* What nobody has flushed is written here. */
 static int my_fclose(FILE *f)
 {
+    int n = f == writing && !flushed ? begin(writing_path, NULL) : 0;
     if (f == writing) writing = NULL;
-    return REAL(fclose)(f);
+    if (fails(n, writing_path, NULL)) close(fileno(f));
+    return end(n, "flush", writing_path, NULL, REAL(fclose)(f));
 }
 INTERPOSE(my_fclose, fclose);

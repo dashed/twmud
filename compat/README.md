@@ -229,12 +229,10 @@ committed; with the patches applied some of them move by a few lines.
   - `corpsedata.dat` (`savecorpse`, `db.player.c`), the copy of the last corpse
     for a server that crashes: without it the corpse is not there after a start;
   - the list of banned addresses (`write_ban_list`, `ban.c`): all can be gone;
-  - `trackchar.list` (`trackchar.c`) and the murders that nobody has confirmed
-    (`spec_court.c`) come into their place by a rename. A kill does no harm to
-    the first, but on a full disk a list that is cut off takes its place. The
-    second is taken away just before the rename, so a kill can leave it as
-    `unconfirmed.new`, which nobody reads. After a loss of power either can be
-    empty.
+  - the murders that nobody has confirmed (`spec_court.c`) come into their place
+    by a rename, but the last list is taken away just before it. So a kill can
+    leave it as `unconfirmed.new`, which nobody reads, and after a loss of power
+    it can be empty.
 - **What goes from one player to another can be there twice, but never
   nowhere** (patch 0257). `post` writes the letter and then saves the sender
   without the item, `receive` saves the receiver with it and then deletes the

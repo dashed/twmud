@@ -1,0 +1,47 @@
+Keep the list of addresses when a new one cannot be written
+
+The server writes trackchar.list, with who came from which address and what the
+gods said of it, at each login and each time that somebody leaves. It wrote
+trackchar.tmp without a look at errors and gave it the name of the list: on a
+full disk, a list that was cut off took the place of the good one, and after a
+loss of power it could be empty.
+
+CharTracker::Save uses install_save now (0240): the new list is flushed and takes
+the place of the last one only if all of it could be written. What fails is in
+the log.
+
+diff --git a/src/trackchar.c b/src/trackchar.c
+index a4798be..92006e9 100755
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -241,22 +241,19 @@ CharTrackerGroup *CharTracker::NewGroupChar(const CharTrackerNode &who) {
+    return node;
+ }
+ 
+-void CharTracker::Save() {
++/* For install_save, which looks whether all of it could be written. */
++static int write_groups(FILE *fl, void *groups) {
+    CharTrackerGroup *iter;
+-   FILE *fl;
+-   
+-   if(!(fl = fopen("trackchar.tmp","w+"))) {
+-      log_msg("Couldn't open character tracking list.");
+-      return;
+-   }
+    
+-   for(iter=groups;iter;iter=iter->next)
++   for(iter=(CharTrackerGroup *) groups;iter;iter=iter->next)
+      iter->Save(fl);
+    
+    fprintf(fl, "$\n");
+-   fclose(fl);
+-   
+-   rename("trackchar.tmp", "trackchar.list");
++   return 0;
++}
++
++void CharTracker::Save() {
++   install_save("trackchar.list", write_groups, groups, FLUSH_SAVE);
+ }
+ 
+ void CharTracker::Load() {

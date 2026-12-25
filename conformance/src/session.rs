@@ -108,8 +108,8 @@ pub struct Game {
     /// The bytes of the offer that each client has still to get.
     offers: BTreeMap<u32, usize>,
     last: u32,
-    /// Whose files the recorder watches, as FILEOPS_WATCH has it.
-    watched: Option<String>,
+    /// Whose files the recorder watches, as FILEOPS_WATCH has it, and which operation on them fails, or 0.
+    watched: Option<(String, usize)>,
 }
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -160,12 +160,19 @@ impl Game {
 
     /// The same with drive/session.c built before.
     pub fn recorded_of(program: PathBuf, name: &str) -> Game {
-        Game::watching(program, Some(format!("{}/{name}", &name[..1])))
+        let watched = format!("{}/{name}", &name[..1]);
+        Game::watching(program, Some((watched, 0)))
     }
 
-    fn watching(program: PathBuf, watched: Option<String>) -> Game {
+    /// The same for the file with this name in the folder of the world. The operation with this number
+    /// fails, and none if it is 0.
+    pub fn with_a_fault(build: Build, file: &str, fail: usize) -> Game {
+        Game::watching(driver("session", build), Some((format!("./{file}"), fail)))
+    }
+
+    fn watching(program: PathBuf, watched: Option<(String, usize)>) -> Game {
         let world = World::new("session");
-        let (process, requests, answers) = Game::launch(&program, &world, watched.as_deref());
+        let (process, requests, answers) = Game::launch(&program, &world, watched.as_ref());
         let mut game = Game {
             program,
             world,
@@ -188,13 +195,14 @@ impl Game {
     fn launch(
         program: &Path,
         world: &World,
-        watched: Option<&str>,
+        watched: Option<&(String, usize)>,
     ) -> (Child, ChildStdin, BufReader<ChildStdout>) {
         let output = fs::File::create(world.root.join("output")).unwrap();
         let mut command = Command::new(program);
-        if let Some(watched) = watched {
+        if let Some((watched, fail)) = watched {
             fileops::record(&mut command, &world.root.join("operations"));
             command.env("FILEOPS_WATCH", watched);
+            command.env("FILEOPS_FAIL", fail.to_string());
         }
         let mut process = command
             .current_dir(world.lib())
@@ -350,7 +358,7 @@ impl Game {
     fn starts_after_an_end(&mut self) {
         self.process.wait().unwrap();
         (self.process, self.requests, self.answers) =
-            Game::launch(&self.program, &self.world, self.watched.as_deref());
+            Game::launch(&self.program, &self.world, self.watched.as_ref());
         assert_eq!(self.answer(), ["ready"]);
         self.offers.clear();
         self.last = 0;

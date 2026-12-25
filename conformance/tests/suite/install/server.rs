@@ -326,6 +326,47 @@ fn the_world_counts_what_the_file_has_whatever_fails() {
     }
 }
 
+/// The list of who came from which address is replaced by the same steps. So it stays when the disk is
+/// full, and whoever looks finds all of it or all of the next one.
+#[test]
+fn a_list_of_addresses_that_cannot_be_written_leaves_the_last_one() {
+    let history = |fail: usize| {
+        let mut game = Game::with_a_fault(Build::Normal, "trackchar", fail);
+        game.start_again(1);
+        let mut lists = Vec::new();
+        for name in ["korbath", "azure"] {
+            let client = game.make(name);
+            game.types(client, "1");
+            let list = std::fs::read_to_string(game.lib().join("trackchar.list")).unwrap();
+            lists.push((game.operations().len(), list));
+        }
+        let events = game.operations();
+        game.end();
+        (events, lists)
+    };
+    let (events, lists) = history(0);
+    let [(first, one), (last, both)] = &lists[..] else {
+        panic!("{lists:?}")
+    };
+    assert!(one.contains("Korbath") && !one.contains("Azure"), "{one}");
+    assert!(both.contains("Korbath") && both.contains("Azure"), "{both}");
+    for (at, event) in events.iter().enumerate().skip(*first) {
+        let op = event["op"].as_str().unwrap();
+        if !["flush", "fsync", "rename"].contains(&op) {
+            continue;
+        }
+        let (_, lists) = history(at + 1);
+        // After the last step it is in its place already, and that alone may be lost.
+        let left = if at + 1 == *last { both } else { one };
+        assert_eq!(&lists[1].1, left, "{op} failed");
+    }
+    let ops: Vec<&str> = events[*first..]
+        .iter()
+        .map(|e| e["op"].as_str().unwrap())
+        .collect();
+    assert_eq!(ops, ["unlink", "open", "flush", "fsync", "rename", "fsync"]);
+}
+
 /// Whoever saves for another reason has the flush: only the two functions that write experience leave it
 /// out, by way of one.
 #[test]
