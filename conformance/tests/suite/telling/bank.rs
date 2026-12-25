@@ -7,6 +7,7 @@ use conformance::world::NOW;
 
 use super::socials::server;
 use super::*;
+use crate::shapes::{takes_shape, waits};
 
 const DEPOSIT: u16 = 219;
 const WITHDRAW: u16 = 220;
@@ -14,7 +15,8 @@ const BALANCE: u16 = 221;
 
 const PLR_PKILLER: i64 = 1 << 3;
 
-/// Somebody plays their own body, somebody another shape, and the god hears of the hunters.
+/// Both play their own bodies, or the second one has a shape and their body waits. Without them it is
+/// a monster. The god hears of the hunters.
 const CUSTOMERS: [usize; 2] = [0, 1];
 const SHAPE: usize = 2;
 const GOD: usize = 3;
@@ -99,17 +101,23 @@ fn some_case(g: &mut Source) -> Case {
     characters[SHAPE].body = ACT_ISNPC;
     characters[SHAPE].own = None;
     characters[GOD].trust = 9;
+    let is_shape = g.bool();
+    if is_shape {
+        takes_shape(&mut characters, CUSTOMERS[1], SHAPE, None);
+    }
     let mut scene = scene(characters);
     scene.land.items.clear();
     scene.land.ask_monsters();
-    scene.connections = (0..4).map(Some).collect();
+    let play = (0..4).filter(|who| !is_shape || *who != CUSTOMERS[1]);
+    scene.connections = play.map(Some).collect();
     let gold = |who: usize| {
         let own = scene.land.characters[who].own.as_ref();
         own.map_or([0; 2], |own| own.gold.map(i64::from))
     };
     let visits = (0..12).map(|_| {
-        let who = match g.bool_with(0.04) {
+        let who = match g.bool_with(0.06) {
             true => SHAPE,
+            false if is_shape => CUSTOMERS[0],
             false => *g.pick(&CUSTOMERS),
         };
         let command = *g.pick(&[
@@ -130,7 +138,7 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 14] = [
+const SEEN: [&str; 15] = [
     "a deposit",
     "a god above the limit",
     "a hunter",
@@ -144,6 +152,7 @@ const SEEN: [&str; 14] = [
     "not enough in the bank",
     "not for the bank",
     "nothing to move",
+    "somebody in another shape",
     "the bank gives back",
 ];
 
@@ -155,14 +164,25 @@ fn the_bank_keeps_gold_as_the_servers_does() {
         server.hears(GOD);
         let mut ours = Ours::new(&case.scene);
         ours.hears = Some(GOD);
-        let mut had = server.purses();
+        // The gold of whoever has a shape is with the shape. The server leaves a copy of the number in
+        // the body that waits, and writes over it when they come back.
+        let purses = |server: &mut Server| {
+            let mut purses = server.purses();
+            for (who, purse) in purses.iter_mut().enumerate() {
+                if waits(&case.scene.land.characters, who) {
+                    purse[0] = 0;
+                }
+            }
+            purses
+        };
+        let mut had = purses(&mut server);
         assert_eq!(ours.purses(), had, "before anybody comes");
         for (visit, seed) in &case.visits {
             server.chances(*seed);
             ours.chances(*seed);
             let (theirs, took) = server.banks(visit);
             assert_eq!(ours.banks(visit), (theirs.clone(), took), "{visit:?}");
-            let has = server.purses();
+            let has = purses(&mut server);
             assert_eq!(ours.purses(), has, "{visit:?}, after {theirs:?}");
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
             for (had, has) in had.iter().zip(&has) {
@@ -170,6 +190,8 @@ fn the_bank_keeps_gold_as_the_servers_does() {
             }
             let trust = case.scene.land.characters[visit.who].trust;
             note(visit, took, trust, &theirs, had[visit.who], has[visit.who]);
+            let is_shape = case.scene.land.characters[visit.who].shape_of.is_some();
+            cover(is_shape && took, "somebody in another shape");
             had = has;
         }
     });
