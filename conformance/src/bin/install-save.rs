@@ -13,8 +13,8 @@ use std::path::Path;
 use conformance::saved::to_write;
 use game::player::NotInstalled;
 use game::save::{Why, read};
+use machine::install::Place;
 use serde_json::json;
-use tw::install::Place;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

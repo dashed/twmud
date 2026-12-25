@@ -3,8 +3,8 @@
 # rules/ is the part of the game that is Rust already, and rules/bridge what the server calls
 # when it is built with `--rules rust`. Unless it is asked to, the server does not use them.
 # game/ is the server that is to take its place, as far as it is written, and savefile/ the file
-# that it saves a character in.
+# that it saves a character in. machine/ is what tw and that server both need of the system.
 [workspace]
-members = ["runner", "rules", "rules/bridge", "savefile", "game", "conformance"]
+members = ["runner", "machine", "rules", "rules/bridge", "savefile", "game", "conformance"]
 default-members = ["runner"]
 resolver = "3"

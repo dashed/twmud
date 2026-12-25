@@ -15,7 +15,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::install::Place;
+use machine::install::Place;
 
 pub const FOLDER: &str = "character-backups";
 

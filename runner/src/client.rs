@@ -12,8 +12,9 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use machine::signals;
+
 use crate::error::{Context, Error, Result};
-use crate::signals;
 use crate::telnet;
 use crate::term::Terminal;
 

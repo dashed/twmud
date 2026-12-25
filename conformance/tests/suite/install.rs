@@ -21,6 +21,7 @@ use conformance::{fileops, scratch};
 use ephyra::Source;
 use game::player::NotInstalled;
 use game::save::Why;
+use machine::install::Place;
 use rules::install::{Disk, Failed, Step};
 use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
@@ -344,6 +345,17 @@ fn check(suite: &mut CoverageSuite, run: &Run) {
     let trace = trace(&run.events());
     let matched = spec("trace_install").check(&trace);
     suite.record(&matched.unwrap_or_else(|e| panic!("{e}\n{}", trace.text())));
+}
+
+#[test]
+fn nobody_else_reads_the_first_save_of_a_character() {
+    let root = scratch("install-mode");
+    fs::create_dir_all(root.join("players.d/z")).unwrap();
+    let mut place = Place::of_player(&root, "zed");
+    let _ = place.install(b"the hash of a password").unwrap();
+    let mode = fs::metadata(&place.name).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "{mode:o}");
+    fs::remove_dir_all(root).unwrap();
 }
 
 /// Wherever the server is killed, and wherever `tw` is killed after it, the character has a whole

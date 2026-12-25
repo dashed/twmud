@@ -1,5 +1,5 @@
-//! The files that [`rules::install`] works on. Nothing else in `tw` writes a save of a player where
-//! a server reads it.
+//! The files that [`rules::install`] works on. Nothing else writes a save of a player where a
+//! server reads it, neither `tw` nor the server in Rust.
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use rules::install::{self, Disk, Failed, Installed};
 
 /// NAME and the file that is to take its place. Whoever has one holds the
-/// [`DirLock`](crate::runtime::DirLock), or works on files that nobody else knows of.
+/// lock of the folder, which `tw` takes, or works on files that nobody else knows of.
 pub struct Place {
     pub name: PathBuf,
     /// In a folder on the same disk. A save that is made by `tw`, or by the Rust server, is made
@@ -103,23 +103,5 @@ impl Disk for Place {
     fn flush_folder(&mut self) -> io::Result<()> {
         let folder = self.name.parent().expect("a file is in a folder");
         File::open(folder)?.sync_all()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
-    use super::*;
-    use crate::testutil::TempDir;
-
-    #[test]
-    fn nobody_else_reads_the_first_save_of_a_character() {
-        let tmp = TempDir::new("install");
-        fs::create_dir_all(tmp.path().join("players.d/z")).unwrap();
-        let mut place = Place::of_player(tmp.path(), "zed");
-        let _ = place.install(b"the hash of a password").unwrap();
-        let mode = fs::metadata(&place.name).unwrap().permissions().mode();
-        assert_eq!(mode & 0o077, 0, "{mode:o}");
     }
 }

@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 # How a save takes the place of the last one, and what a start makes of an interrupted one.
 rules = { path = "../rules" }
+# The files that a save goes through, signals, and crypt(3).
+machine = { path = "../machine" }
 # Command-line parsing and --help.
 clap = { version = "4", features = ["derive"] }
 # termios (password echo), signal handlers, kill(2) and poll(2); std has none of these.

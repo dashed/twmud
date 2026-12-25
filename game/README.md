@@ -44,7 +44,8 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 |---|---|---|
 | `rules/` | rules that need only values, also for the C++ server; the tables that the world is kept in | nothing |
 | `game/` | the world and all that happens in it | `rules` |
-| `runner/` | `tw`: starts, watches and repairs; later the program around `game` | `game`, `rules` |
+| `machine/` | what both programs need of the operating system: how a save takes the place of the last one, signals, `crypt` | `rules` |
+| `runner/` | `tw`: starts, watches and repairs | `machine`, `rules` |
 | `conformance/` | the tests, with readers of its own that `game` must agree with | all of them |
 
 `game` knows nothing of `runner` or `conformance`, and has no unsafe code.

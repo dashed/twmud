@@ -25,6 +25,8 @@ use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use machine::signals;
+
 use crate::compile::TIMETRAVEL_LIB;
 use crate::compile::{self, Toolchain, Variant};
 use crate::confine::{self, Confinement};
@@ -32,10 +34,10 @@ use crate::error::{Context, Error, Result};
 use crate::events::{self, V};
 use crate::memory::{self, Ceiling, FootprintLog};
 use crate::replay::Recording;
+use crate::repo;
 use crate::rules::Rules;
 use crate::runtime::{self, DirLock, Recovery, Runtime};
 use crate::timeline::{self, Process, Timeline};
-use crate::{repo, signals};
 
 /// The server logs this once it has loaded the world and accepts players.
 const READY_MARKER: &[u8] = b"Entering game loop";

@@ -9,7 +9,7 @@
 //
 // Source: `save_char` in src/recept.c, with the patches in compat/, which flushes nothing, and so
 // keeps only the first promise. In Rust it is `rules::install`, with the files in
-// runner/src/install.rs, and it keeps both. Each file operation is one step.
+// machine/src/install.rs, and it keeps both. Each file operation is one step.
 //
 // Where other models begin: spec/save.spock has the crash saves, the copies of gods, the damaged
 // files, and what `tw` does with each of them before a start. Here `tw` does only as much as an

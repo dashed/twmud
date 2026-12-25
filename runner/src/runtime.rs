@@ -30,12 +30,12 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use machine::install::Place;
 use rules::recovery::{Copy, CrashSave, Files, Found, Leftover, Outcome, Restored, plan};
 
 use crate::backups;
 use crate::error::{Context, Error, Result};
 use crate::events::V;
-use crate::install::Place;
 use crate::own_pid::OwnPid;
 
 pub const LOCK_FILE: &str = "tw.lock";

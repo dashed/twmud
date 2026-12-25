@@ -52,8 +52,9 @@ use std::time::{Duration, Instant};
 use tungstenite::protocol::{Role, WebSocketConfig};
 use tungstenite::{Message, WebSocket};
 
+use machine::signals;
+
 use crate::error::{Context, Error, Result};
-use crate::signals;
 use crate::telnet;
 
 /// The game on 6000, its `who` service on 6001, the page on 6002.

@@ -15,7 +15,6 @@
 //! The copies of gods that the server keeps in `gods.d` are left alone. It writes them
 //! but never reads them.
 
-use std::ffi::{CStr, CString, c_char};
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::mem::ManuallyDrop;
@@ -23,14 +22,15 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use machine::install::Place;
+use machine::{crypt, signals};
+
 use crate::backups;
 use crate::error::{Context, Error, Result};
-use crate::install::Place;
 use crate::repo;
 use crate::runtime::{self, DirLock};
 use crate::saves::{self, Fields};
 use crate::serve;
-use crate::signals;
 use crate::term::Terminal;
 
 /// What the game's own `wizset init NAME project_manager` sets. Trust gives access to
@@ -200,39 +200,19 @@ fn hash(password: &str, name: &str) -> Result<String> {
     // The salt is two characters. A one-letter name is doubled, or login would derive a
     // different salt from the hash than the one used here.
     let salt: String = name.chars().cycle().take(2).collect();
-    let hash = crypt(password, &salt)
+    let hash = crypt(password.as_bytes(), salt.as_bytes())
+        .and_then(|h| String::from_utf8(h).ok())
         .and_then(|h| h.get(..HASH_LEN).map(str::to_owned))
         .ok_or_else(|| {
             Error::msg("this system's crypt(3) can't make the game's password hashes")
         })?;
     // The comparison that login makes.
-    if crypt(password, &hash).is_none_or(|h| !h.starts_with(&hash)) {
+    if crypt(password.as_bytes(), hash.as_bytes()).is_none_or(|h| !h.starts_with(hash.as_bytes())) {
         return Err(Error::msg(
             "this system's crypt(3) does not accept its own hash, so the password was not changed",
         ));
     }
     Ok(hash)
-}
-
-fn crypt(password: &str, setting: &str) -> Option<String> {
-    #[cfg_attr(not(target_os = "macos"), link(name = "crypt"))]
-    unsafe extern "C" {
-        #[link_name = "crypt"]
-        fn c_crypt(key: *const c_char, setting: *const c_char) -> *mut c_char;
-    }
-    // crypt(3) returns a buffer that its next call overwrites.
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = ONE_AT_A_TIME.lock().ok()?;
-    let (key, setting) = (CString::new(password).ok()?, CString::new(setting).ok()?);
-    // SAFETY: both arguments are valid C strings, and the result is null or a C string
-    // that stays valid until the next call, which the lock holds off until it is copied.
-    unsafe {
-        let hash = c_crypt(key.as_ptr(), setting.as_ptr());
-        if hash.is_null() {
-            return None;
-        }
-        CStr::from_ptr(hash).to_str().ok().map(str::to_owned)
-    }
 }
 
 /// The password as the game would take it, or why a player could not log in with it.

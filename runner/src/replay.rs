@@ -30,9 +30,10 @@ use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use machine::signals;
+
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
-use crate::signals;
 use crate::telnet;
 use crate::timeline::{Process, format_ago, needs_macos};
 
