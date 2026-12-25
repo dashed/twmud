@@ -61,93 +61,69 @@ fn every_level_needs_as_much_as_in_the_server() {
     }
 }
 
-const FULL: &str = "somebody is full";
-const JUST_FULL: &str = "one point less, and somebody could learn more";
-const AT_THE_LIMIT: &str = "somebody has exactly as much as they may";
-const TOO_MUCH: &str = "too much at once, and too much in all";
 const TWO: &str = "of two classes";
 const MANY: &str = "of three classes or more";
-const BEGINNER: &str = "a beginner";
-const NEXT_LEVEL: &str = "enough for the next level";
-const NEXT_LEVELS: &str = "enough for the next level of two classes";
-const WOMAN: &str = "a woman reads the name of her next level";
 const OTHER: &str = "somebody of a sex without a name has a title";
-const HEALER: &str = "healing brings more than a kill";
 
 /// Neither, a man, a woman, or a number without a name: a save can hold any.
 fn any_sex(g: &mut Source) -> i8 {
     *g.pick(&[0, 1, 2, 3, -1])
 }
 
-/// Levels of some classes, what somebody has, and what they gain: anything, or what brings them to
-/// about as much as they may have or as the next level needs, or more than anybody gets at once.
-fn a_gain(g: &mut Source) -> (Levels, i8, i64, i32) {
-    let mut levels = Levels::default();
-    let highest = [6, 60, 125][g.int(0..=2_usize)];
-    for _ in 0..g.int(1..=4) {
-        levels.0[g.int(0..CLASSES)] = g.int(1..=highest);
-    }
-    let limit = experience::limit(levels.learner());
-    let most = i32::try_from(limit.min(1_000_000_000)).unwrap();
-    let by = match g.int(0..4) {
-        // Twice as much, for a beginner, is more than an int of the server holds. Nobody gives more.
-        0 => g.int(1_000_000_000..=i32::MAX / 2),
-        // To lose nothing is to gain nothing, in the server.
-        _ => g.int(1..=most.max(1)),
-    };
-    let gained = experience::learned(0, levels.learner(), by).gained;
-    let has: Vec<u8> = levels.0.into_iter().filter(|level| *level > 0).collect();
-    let next = experience::for_next(*g.pick(&has));
-    let before = match g.int(0..5) {
-        0 => (limit - gained + g.int(-1..=2_i64)).max(0),
-        1 | 2 => (next - gained + g.int(-1..=2_i64)).clamp(0, limit),
-        _ => g.int(0..limit),
-    };
-    (levels, any_sex(g), before, by)
-}
-
+/// What somebody reads when they learn by a kill and by healing, and what they wait for and what is
+/// saved, also when they lose as much again. That they have as much afterwards, whoever they are,
+/// `equal.sh` proves (`equal::experience`); it does not see the numbers in what they read.
 #[test]
 fn everybody_learns_and_forgets_as_in_the_server() {
+    use Class::{Cleric, Mage, Thief, Warrior};
+
     let mut server = server();
-    let outcomes = [
-        FULL,
-        JUST_FULL,
-        AT_THE_LIMIT,
-        TOO_MUCH,
-        TWO,
-        MANY,
-        BEGINNER,
-        NEXT_LEVEL,
-        NEXT_LEVELS,
-        WOMAN,
-        OTHER,
-        HEALER,
+    // Classes and sex, what they have and what they gain; then what they have, get and miss, whether
+    // they are full, and for how many classes they could rise.
+    #[rustfmt::skip]
+    let cases: [(&[(Class, u8)], _, _, _, _, _, _); 10] = [
+        // A beginner gets twice as much.
+        (&[(Warrior, 1)], 1, 0, 3, [6, 6, 0], false, 0),
+        // The next level: for a man, a woman, and a number that is no sex.
+        (&[(Warrior, 10)], 1, 99_000, 1_000, [100_000, 1_000, 0], false, 1),
+        (&[(Mage, 10)], 2, 99_000, 1_000, [100_000, 1_000, 0], false, 1),
+        (&[(Cleric, 10)], 3, 99_000, 1_000, [100_000, 1_000, 0], false, 1),
+        // Of two classes at once, who learn three quarters by a kill.
+        (&[(Warrior, 10), (Thief, 10)], 1, 99_000, 2_000, [100_500, 1_500, 0], false, 2),
+        // Of three classes, who learn 13 parts of 20.
+        (&[(Warrior, 10), (Thief, 11), (Mage, 12)], 2, 0, 1_000, [650, 650, 0], false, 0),
+        // Up to the limit, one more, and far more.
+        (&[(Warrior, 10)], 0, 233_000, 100, [233_100, 100, 0], false, 0),
+        (&[(Warrior, 10)], 0, 233_000, 101, [233_099, 101, 2], true, 0),
+        (&[(Warrior, 10)], 1, 200_000, 50_000, [233_099, 50_000, 16_901], true, 0),
+        // More than anybody gets at once, and too much in all.
+        (&[(Warrior, 10)], 1, 0, 1_000_000_500, [233_099, 999_999_999, 999_767_401], true, 1),
     ];
-    reaches(&outcomes, 1_000, a_gain, |(levels, sex, before, by)| {
+    for (classes, sex, before, by, [has, gets, misses], is_full, rises) in cases {
+        let mut levels = Levels::default();
+        for (class, level) in classes {
+            levels.0[*class as usize] = *level;
+        }
         let (learned, ours) = lives_in_rust(levels, sex, before, by);
         let theirs = lives_in_cpp(&mut server, levels, sex, before, by);
-        assert_eq!(ours, theirs);
+        assert_eq!(ours, theirs, "{classes:?} gain {by}");
 
-        let is_next = ours.learned.read.contains("enough exp to be");
-        cover(is_next, NEXT_LEVEL);
-        cover(ours.learned.read.contains("  Or"), NEXT_LEVELS);
-        cover(is_next && sex == 2, WOMAN);
-        cover(is_next && !(0..=2).contains(&sex), OTHER);
-        cover(ours.healed.experience > ours.learned.experience, HEALER);
-        let of = levels.learner();
-        let limit = experience::limit(of);
-        cover(learned.full, FULL);
-        cover(before + learned.gained == limit + 1, JUST_FULL);
-        cover(before + learned.gained == limit, AT_THE_LIMIT);
-        cover(
-            learned.full && experience::learned(0, of, by).wasted > 0,
-            TOO_MUCH,
+        assert_eq!(
+            (
+                learned.experience,
+                learned.gained,
+                learned.wasted,
+                learned.full
+            ),
+            (has, gets, misses, is_full),
+            "{classes:?} gain {by}"
         );
-        let classes = levels.0.iter().filter(|level| **level > 0).count();
-        cover(classes == 2, TWO);
-        cover(classes > 2, MANY);
-        cover(of.highest() < 5, BEGINNER);
-    });
+        let titles = ours.learned.read.matches(" a(an)").count();
+        assert_eq!(titles, rises, "{classes:?} gain {by}");
+        // Only several classes make a difference between a kill and healing.
+        let by_healing = ours.healed.experience > ours.learned.experience;
+        assert_eq!(by_healing, classes.len() > 1, "{classes:?} gain {by}");
+    }
 }
 
 const ALL_LOST: &str = "a death costs everything";

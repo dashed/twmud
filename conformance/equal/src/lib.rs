@@ -16,6 +16,8 @@ mod chance;
 mod damage;
 #[cfg(all(kani, feature = "game"))]
 mod duels;
+#[cfg(kani)]
+mod experience;
 #[cfg(all(kani, feature = "game"))]
 mod flee;
 #[cfg(kani)]
