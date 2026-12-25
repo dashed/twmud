@@ -14,6 +14,7 @@
 //! let far_too_high = Number { field: Field::Level, number: 256 };
 //! ```
 
+pub mod admission;
 pub mod places;
 pub mod seen;
 pub mod snoop;

@@ -20,7 +20,7 @@ use crate::world::live::{CharacterId, World};
 #[cfg(kani)]
 mod proofs;
 
-/// The trust of the other one, beside that of the god.
+/// The trust of the other one, or what counts instead ([`Of`]), beside that of the god.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Whom {
@@ -29,15 +29,19 @@ pub enum Whom {
     /// The same, but gods of the highest trust may do it to each other and to themselves.
     LowerOrHighest,
     NotHigher,
-    /// It is not asked, or the command asks for something else, such as the level.
+    /// It is not asked.
     Everybody,
 }
 
-/// Whose trust it is. That of a body in another shape is 0, as that of any monster.
+/// What is compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
+    /// The trust of the body. That of another shape is 0, as that of any monster.
     Body,
+    /// The trust of the player who acts in it.
     Player,
+    /// The level of the body.
+    Level,
 }
 
 impl Whom {
@@ -95,6 +99,14 @@ deeds! {
     Force to LowerOrHighest by Body;
     /// `force room` and `force all`
     ForceAll to Lower by Body;
+    /// `deny NAME`
+    Deny to NotHigher by Level;
+    /// `freeze NAME`
+    Freeze to Lower by Body;
+    /// `logall NAME`
+    LogAll to Everybody by Body;
+    /// `allow NAME`
+    Allow to Everybody by Body;
     /// `switch NAME`. The body of a player is refused besides, whoever they are.
     Switch to NotHigher by Body;
     /// `snoop NAME`
@@ -139,6 +151,7 @@ pub fn right<D: Deed>(world: &World, by: CharacterId, to: CharacterId) -> Result
                 .and_then(|is| is.player());
             player.map_or(0, |player| player.rank.trust.into())
         }),
+        Of::Level => world.character(who).map(|is| is.life().level().into()),
     };
     match (trusted(by), trusted(to)) {
         (Some(own), Some(theirs)) if D::TO.may(own, theirs) => Ok(Right {

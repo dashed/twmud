@@ -60,6 +60,8 @@ const DEE: &str = "propdee";
 const EVE: &str = "propeve";
 /// Another one of the highest.
 const FAY: &str = "propfay";
+/// Somebody who has never played.
+const GUS: &str = "propgus";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -253,6 +255,19 @@ const SKILLS: &[Uses] = &[
 /// one above them, Dee, who came last. Bob is in the park with Eve, a god who may do little.
 const OF_GODS: &[(&str, Lines)] = &[
     (
+        "allow",
+        &[
+            (GOD, "allow"),
+            (GOD, "allow nobody build"),
+            (GOD, "allow dummy build"),
+            (GOD, "allow propann"),
+            (GOD, "allow propann build"),
+            (GOD, "allow propann site"),
+            (GOD, "allow propann nosite"),
+            (GOD, "allow propann no"),
+        ],
+    ),
+    (
         "at",
         &[
             (GOD, "at"),
@@ -260,6 +275,28 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "at 2638 look"),
             (GOD, "at nobody look"),
             (GOD, "at 49998 look"),
+        ],
+    ),
+    (
+        "auth",
+        &[
+            (GOD, "auth"),
+            (EVE, "auth"),
+            (GOD, "auth list"),
+            (GOD, "auth propgus yes"),
+            (GOD, "auth all maybe"),
+            (EVE, "auth all yes"),
+            (GOD, "auth all yes"),
+        ],
+    ),
+    (
+        "deny",
+        &[
+            (GOD, "deny nobody"),
+            (GOD, "deny dummy now"),
+            // They are asked for their levels, and not for their trust.
+            (GOD, "deny dummy"),
+            (GOD, "deny dummy"),
         ],
     ),
     (
@@ -276,6 +313,20 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "force room smile"),
             (GOD, "force all smile"),
             (ANN, "force propbob smile"),
+        ],
+    ),
+    (
+        "freeze",
+        &[
+            (GOD, "freeze nobody"),
+            (GOD, "freeze propdee"),
+            (GOD, "freeze propann"),
+            (GOD, "freeze propann"),
+            (ANN, "look"),
+            (ANN, "look"),
+            // She cannot, as the god came first in this pulse.
+            (ANN, "look"),
+            (ANN, "look"),
         ],
     ),
     (
@@ -315,6 +366,15 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "invisible 4"),
             (GOD, "vis"),
             (GOD, "say here"),
+        ],
+    ),
+    (
+        "logall",
+        &[
+            (GOD, "logall"),
+            (GOD, "logall nobody"),
+            (GOD, "logall propann"),
+            (GOD, "logall propann"),
         ],
     ),
     (
@@ -441,6 +501,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "transfer all"),
         ],
     ),
+    ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -2020,6 +2081,7 @@ fn gods(seed: u64) -> History {
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, god(EVE, 3, PARK), false)
         .player(FAY, god(FAY, 10, PARK), false)
+        .newcomer(GUS)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(EVE)
@@ -2028,7 +2090,30 @@ fn gods(seed: u64) -> History {
         .log_in(DEE);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
-    whoever_listens(story).step("time passes", &[], 20).stop()
+    whoever_listens(who_may_play(story))
+        .step("time passes", &[], 20)
+        .stop()
+}
+
+/// What becomes of those about whom a god decides at the door.
+fn who_may_play(story: History) -> History {
+    let decides = |story, lines: Lines| told(story, "a god decides", lines);
+    let waits: [&str; 9] = [GUS, "y", PASSWORD, PASSWORD, "1", "m", "1", "1", ""];
+    let story = decides(story, &[(GOD, "auth all ask")]).connects(GUS, &waits);
+    let story = decides(
+        story,
+        &[
+            (GOD, "auth list"),
+            (GOD, "auth propgus wait  a bit"),
+            (GOD, "auth propgus yes"),
+        ],
+    );
+    let story = story.hangs_up(GUS, 5).connects(GUS, &waits);
+    let story = decides(story, &[(GOD, "auth all no")]).hangs_up(GUS, 5);
+    // Bob is turned out, cannot come back, and then can again.
+    let story = decides(story, &[(GOD, "deny propbob"), (EVE, "look")]);
+    let story = story.connects(BOB, &[BOB, PASSWORD]);
+    decides(story, &[(GOD, "deny propbob")]).log_in(BOB)
 }
 
 /// The command `snoop` once more, with what comes of it: nobody listens in a circle, and it ends with

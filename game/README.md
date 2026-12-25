@@ -91,6 +91,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `notices` | What gods write for everybody, `fedit` and `fsave`: the news and the messages of the day. A text is with the connection of its writer until it ends, as one for a board is. Then it is `Ready`, which always has a text and its file, and it waits there until that file is written, whole. `world::template::Writings` has what everybody reads | `do_fedit` and `do_fsave` in `act.wizard.c`, in a story that both running servers play |
 | `gods::whom` | Whom a god may touch. Each command of gods has one line in a table for it, and what it does to somebody asks for the `Right` that comes of that | proved for any two gods: nobody touches whoever is above them; and with `stories` |
 | `gods::places` | `goto`, `home`, `at`, `transfer`, `teleport` and `scatter` | with `stories`, on the real servers |
+| `gods::admission` | `auth`, `wizlock`, `deny`, `freeze`, `logall` and `allow` | with `stories`, on the real servers |
 | `gods::seen` | `poofin`, `poofout`, `stealth`, `invisible` and `vis` | with `stories`, on the real servers |
 | `gods::snoop`, `world::live::listeners` | `snoop`: who reads what somebody else reads and types | [`spec/snoop.spock`](../spec/snoop.spock) for any number, `suite::listeners` for each step of four, and `stories` on the real servers |
 | `gods::through` | `force` and `switch` | with `stories`, on the real servers |

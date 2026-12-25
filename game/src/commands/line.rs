@@ -118,8 +118,8 @@ pub(crate) fn only_a_number(word: &[u8]) -> Option<i32> {
 }
 
 /// Whether this is the beginning of the word, however it is written: `is_abbrev`.
-pub(crate) fn begins(typed: &[u8], word: &str) -> bool {
-    let start = word.as_bytes().get(..typed.len());
+pub(crate) fn begins(typed: &[u8], word: impl AsRef<[u8]>) -> bool {
+    let start = word.as_ref().get(..typed.len());
     !typed.is_empty() && start.is_some_and(|start| start.eq_ignore_ascii_case(typed))
 }
 

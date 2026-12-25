@@ -151,8 +151,7 @@ impl Scene for Acting<'_> {
             _ => Watched::No,
         };
         Some(Actor {
-            // Only `freeze` makes somebody so.
-            frozen: false,
+            frozen: world.is_frozen(self.play.by),
             connected: game::telling::Connections::attention(&self.play, self.play.by)
                 != Attention::Away,
             away: flags.has(PlayerFlags::AFK),

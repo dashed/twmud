@@ -13,6 +13,7 @@ use game::commands::{CommandNumber, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
 use game::fight::{self, Fate, Means};
+use game::gods::admission::Doorkeeping;
 use game::idle::{self, Absent};
 use game::looking::{self, Eyes};
 use game::moment::Moment;
@@ -26,7 +27,7 @@ use game::player::{self, ToWrite};
 use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
-use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
+use game::session::{Account, Id, Name, Pager, Reader, Sent, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::saving::{Saver, Saving};
@@ -412,6 +413,27 @@ impl<P> speech::Speaking for Play<'_, P> {
 
     fn write_on(&mut self, _: CharacterId, _: ItemId) {
         self.is_missing(Part::WritingOnThings);
+    }
+}
+
+impl<P> Doorkeeping for Play<'_, P> {
+    fn sessions(&mut self) -> &mut Sessions {
+        self.sessions
+    }
+
+    fn sends(&mut self, sent: Vec<Sent>) {
+        for sent in sent {
+            self.game.sends(sent);
+        }
+    }
+
+    fn turns_out(&mut self, who: CharacterId, word: &[u8]) {
+        let Some(name) = self.player_in(who).cloned() else {
+            return;
+        };
+        if let Some(sent) = self.sessions.turn_out(&name, word, self.game) {
+            self.game.sends(sent);
+        }
     }
 }
 

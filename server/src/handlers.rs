@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{places, seen, snoop, through};
+use game::gods::{admission, places, seen, snoop, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::presence::temple;
@@ -59,6 +59,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Affect => |play, given| oneself::affects(play, given.who),
         Handler::Afk => |play, given| idle::goes_away(play, given.who),
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
+        Handler::Allow => |play, given| admission::allow(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
         Handler::At => |play, given| places::at(play, given.who, given.argument),
@@ -66,6 +67,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
@@ -94,6 +96,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
@@ -115,6 +118,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Force => |play, given| through::force(play, given.who, given.argument),
         Handler::Forge => |play, given| play.tell(given.who, "There is no clan forger here\n\r"),
         Handler::Form => uses_a_skill,
+        Handler::Freeze => |play, given| admission::freeze(play, given.who, given.argument),
         Handler::Fsave => |play, given| notices::saves(play, given.who),
         // Nothing is left of it in the C++ server either.
         Handler::Gain => |_, _| {},
@@ -166,6 +170,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Levitate => uses_a_skill,
         Handler::Limb => uses_a_skill,
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
+        Handler::Logall => |play, given| admission::logall(play, given.who, given.argument),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
         Handler::Mask => |play, given| settings::mask(play, given.who),
@@ -314,6 +319,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
         Handler::Wings => uses_a_skill,
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
+        Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zones => |play, given| {
             let texts = play.texts();
@@ -321,12 +327,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Absolve
         | Handler::Advance
-        | Handler::Allow
         | Handler::AnimalFriendship
         | Handler::Appraise
         | Handler::Auction
         | Handler::Aura
-        | Handler::Auth
         | Handler::Awe
         | Handler::Backstab
         | Handler::Ban
@@ -347,7 +351,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Create
         | Handler::Csocket
         | Handler::Debug
-        | Handler::Deny
         | Handler::Disarm
         | Handler::Dispel
         | Handler::Divert
@@ -367,7 +370,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Find
         | Handler::Fire
         | Handler::Flail
-        | Handler::Freeze
         | Handler::Fury
         | Handler::Gateway
         | Handler::Generate
@@ -388,7 +390,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Load
-        | Handler::Logall
         | Handler::MailCheck
         | Handler::MailReceive
         | Handler::MailSend
@@ -481,7 +482,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Wizcomm
         | Handler::Wizlist
         | Handler::Wizlistnew
-        | Handler::Wizlock
         | Handler::Wizrep
         | Handler::Wizset
         | Handler::World

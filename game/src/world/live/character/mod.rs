@@ -124,6 +124,8 @@ pub struct Character {
     /// The way that a monster took when it wandered last.
     wandered: Option<Direction>,
     sees_unseen: i32,
+    /// They can do nothing, because of a god: `freeze`. No save has it.
+    frozen: bool,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -242,6 +244,7 @@ impl Character {
             hunt: None,
             wandered: Some(Direction::North),
             sees_unseen: 0,
+            frozen: false,
         };
         (character, money)
     }
@@ -262,8 +265,9 @@ impl Character {
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
             wandered: _,
-            // No save has it.
+            // No save has these.
             sees_unseen: _,
+            frozen: _,
         } = self;
         Newcomer {
             about,
@@ -506,6 +510,18 @@ impl World {
     pub fn goes_there(&mut self, id: CharacterId, way: Direction) {
         if let Some(who) = self.characters.get_mut(id) {
             who.wandered = Some(way);
+        }
+    }
+
+    /// Whether this body can do nothing, because of a god.
+    pub fn is_frozen(&self, id: CharacterId) -> bool {
+        self.character(id).is_some_and(|who| who.frozen)
+    }
+
+    /// `freeze`
+    pub fn freezes(&mut self, id: CharacterId, frozen: bool) {
+        if let Some(who) = self.characters.get_mut(id) {
+            who.frozen = frozen;
         }
     }
 }

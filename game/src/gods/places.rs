@@ -3,7 +3,7 @@
 
 use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
-use crate::commands::{first_that_counts, halves, number, without_space};
+use crate::commands::{begins, first_that_counts, halves, number, without_space};
 use crate::fight;
 use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
 use crate::following::Obeying;
@@ -26,12 +26,6 @@ const FIRST_HOME: RoomNumber = RoomNumber(20);
 pub trait Scene: movement::Scene + Obeying {}
 
 impl<T: movement::Scene + Obeying> Scene for T {}
-
-/// Whether this is the beginning of the word, however it is written: `is_abbrev`.
-fn begins(typed: &[u8], word: &[u8]) -> bool {
-    let start = word.get(..typed.len());
-    !typed.is_empty() && start.is_some_and(|start| start.eq_ignore_ascii_case(typed))
-}
 
 /// The number of a room that somebody typed. A name can begin with a number and a dot.
 fn is_a_number(typed: &[u8]) -> Option<i32> {

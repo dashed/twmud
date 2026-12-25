@@ -451,5 +451,5 @@ fn a_program_does_not_divide_by_nothing() {
 fn only_these_are_done_to_everybody() {
     let everybody = DEEDS.iter().filter(|(_, whom)| *whom == Whom::Everybody);
     let names: Vec<&str> = everybody.map(|(name, _)| *name).collect();
-    assert_eq!(names, ["Scatter"]);
+    assert_eq!(names, ["Scatter", "LogAll", "Allow"]);
 }
