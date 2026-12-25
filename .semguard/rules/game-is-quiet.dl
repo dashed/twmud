@@ -1,0 +1,6 @@
+% `game`, `rules` and `savefile` touch no file, clock, network, process or thread.
+%
+% The game answers the same when it is asked the same: that is what lets both servers play one story, and what
+% the proofs speak of. What it needs from outside comes in as a value, or through a trait that `server` fills
+% (`Outside`, `rules::install::Disk`).
+ref(From, To, _, File, Line), of_machine(To, _), quiet(C), runs(From, C)

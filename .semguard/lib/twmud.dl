@@ -1,0 +1,23 @@
+% What the rules of this repository share.
+
+% What only tests and proofs build.
+only_tests(S) :- rust:test_only(S).
+only_tests(S) :- symbol(M, module, _), endsWith(M, "::proofs"), within(S, M).
+
+% The server in Rust as it runs: these crates, and what is inside them.
+serves("game"). serves("rules"). serves("savefile"). serves("machine"). serves("server"). serves("bin:server").
+runs(S, C) :- serves(C), within(S, C), !only_tests(S).
+
+% All that ships: the server, and what starts either server (`tw`) or is linked into the C++ one.
+ships(S, C) :- runs(S, C).
+ships(S, C) :- launcher(C), within(S, C), !only_tests(S).
+launcher("tw"). launcher("bin:tw"). launcher("rules_bridge").
+
+% The part of it that only reckons, and knows nothing of the machine it runs on.
+quiet("game"). quiet("rules"). quiet("savefile").
+
+% The machine: files, clock, network, processes, threads, surroundings.
+machine("std::fs"). machine("std::net"). machine("std::process"). machine("std::thread"). machine("std::env").
+machine("std::os"). machine("std::time::SystemTime"). machine("std::time::Instant").
+machine("std::io::stdin"). machine("std::io::stdout"). machine("std::io::stderr").
+of_machine(To, M) :- ref(_, To, _, _, _), machine(M), startsWith(To, M).

@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "violations": [
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "<machine::install::Place as rules::install::Disk>::flush_folder"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "Skill::terms"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::bank::moves"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::fight::consider::of"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::following::commands::follow"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::following::commands::group"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::following::commands::split"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::player::enter::bring_items"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::pulse::timers::Timers::rename"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::shops::Deal::hands_over"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::shops::Deal::sell"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::shops::opens"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::spells::identify::describe"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::add_item"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::enter"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::gold_goes_along"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::hand_on"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::hand_over"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::lay_out"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::new_pile"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::reform"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::World::take_shape"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::money::Gold::close"
+      },
+      "count": 2
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "expect",
+        "S": "game::world::live::money::Gold::open"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::assert",
+        "S": "game::pulse::Heart::begin"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::assert",
+        "S": "game::skills::feats::_"
+      },
+      "count": 4
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::assert",
+        "S": "game::skills::table::_"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::assert",
+        "S": "game::spells::gives::sets"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::assert",
+        "S": "game::world::live::money::Gold::open"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::panic",
+        "S": "game::world::live::enter"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "<game::world::live::CharacterId as game::world::live::within::Holds>::read"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "<game::world::live::RoomId as game::world::live::within::Holds>::read"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "<game::world::live::places::Place as game::world::live::within::Holds>::read"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "<savefile::write::Writer as savefile::pass::Pass>::below_none"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "<savefile::write::Writer as savefile::pass::Pass>::change"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "game::fight::damage::with_words"
+      }
+    },
+    {
+      "rule": "nothing-stops-the-game",
+      "bindings": {
+        "How": "std::unreachable",
+        "S": "game::world::template::writing::guides"
+      }
+    }
+  ]
+}

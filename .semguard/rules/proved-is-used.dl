@@ -1,0 +1,7 @@
+% Each module of `rules` is used by what ships.
+%
+% What is proved is what runs: a rule that nothing calls proves nothing about the game. Call it, or take it out.
+used(M) :- symbol(M, module, _), parent(M, "rules"), ref(From, To, _, _, _), within(To, M), ships(From, C), C != "rules".
+used(M) :- symbol(M, module, _), parent(M, "rules"), used(Other), Other != M,
+  ref(From, To, _, _, _), within(From, Other), !only_tests(From), within(To, M).
+symbol(M, module, _), parent(M, "rules"), !only_tests(M), !endsWith(M, "::proofs"), !used(M), defined_at(M, File, Line)

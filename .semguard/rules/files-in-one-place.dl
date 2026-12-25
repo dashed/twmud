@@ -1,0 +1,6 @@
+% Only `server::files` and `machine::install` touch files.
+%
+% A save is whole or not there at all because `machine::install` writes it in the steps that are proved in
+% `rules::install`. A file that is written elsewhere has none of that.
+ref(From, To, _, File, Line), startsWith(To, "std::fs"), runs(From, _),
+!within(From, "server::files"), !within(From, "machine::install")

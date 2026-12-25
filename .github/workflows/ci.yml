@@ -29,6 +29,9 @@ env:
   # The model checkers, from npm, which ships their Linux binaries.
   MODEL_CHECKERS: spock-cli@0.18.0 everystate@0.4.6
   KANI: kani-verifier@0.69.0
+  # The rules about the shape of the code, from the project's releases.
+  SEMGUARD: v0.11
+  SEMGUARD_SHA256: 5689f73c8351928634df1c2d0d3bec90dbe1f6509ef04c1c5a6f7450b4d11148
 
 jobs:
   rust:
@@ -41,6 +44,17 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
+      # What neither the types nor clippy can say of the server in Rust: .semguard/rules.
+      - name: Get semguard
+        run: |
+          name=semguard-x86_64-unknown-linux-musl archive="$RUNNER_TEMP/semguard.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            "https://github.com/leostera/semguard/releases/download/$SEMGUARD/$name.tar.gz"
+          echo "$SEMGUARD_SHA256  $archive" | sha256sum --check
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$archive" -C "$HOME/.local/bin" --strip-components=1 "$name/semguard"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: conformance/guard.sh && conformance/guard-can-fail.sh
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # What each job really ran goes to the evidence job, in logs that say which commit it was.
       - &start_logs

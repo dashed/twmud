@@ -1,0 +1,5 @@
+% Only `server::host::machine` reads the clock.
+%
+% The time of a pulse is one value for all that happens in it. Take it from the host instead of reading it.
+clock("std::time::SystemTime::now"). clock("std::time::Instant::now").
+ref(From, To, _, File, Line), clock(To), runs(From, _), !within(From, "server::host::machine")

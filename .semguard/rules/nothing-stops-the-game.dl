@@ -1,0 +1,12 @@
+% The server does not stop itself: no `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!`.
+%
+% Nothing that a client or a file sends may stop the game (A10 in ASSURANCE.md). Give the case a type that
+% cannot hold it, or answer with a `Result`. Where neither can be, say why it never comes:
+% `// semguard: -nothing-stops-the-game -- WHY`.
+stops("unwrap"). stops("expect"). stops("unwrap_err"). stops("expect_err").
+stopping("std::panic"). stopping("core::panic"). stopping("std::unreachable"). stopping("core::unreachable").
+stopping("std::todo"). stopping("std::unimplemented"). stopping("std::assert"). stopping("std::assert_eq").
+stopping("std::assert_ne").
+found(S, How, File, Line) :- rust:method_call(S, How, File, Line), stops(How).
+found(S, How, File, Line) :- ref(S, How, macro, File, Line), stopping(How).
+found(S, How, File, Line), runs(S, _)
