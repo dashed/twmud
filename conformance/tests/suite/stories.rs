@@ -1904,6 +1904,9 @@ whisper $n Not so loud.
 >spell_prog all
 say What is that, $n?
 ~
+>speech_prog p find him
+mptrack propbob
+~
 @
 ",
     ),
@@ -2004,6 +2007,12 @@ say What is that, $n?
 
 >speech_prog(come, me=$t, ch=$n) {
   SetHuntChar(me, ch)
+}
+
+>speech_prog(find the bread) {
+  [
+  mpotrack bread
+  ]
 }
 ",
     ),
@@ -2298,6 +2307,16 @@ fn programs(seed: u64) -> History {
                 (ANN, "say leave us"),
             ],
             14,
+        )
+        .step(
+            "walker finds him",
+            &[(BOB, "north"), (ANN, "say find him")],
+            60,
+        )
+        .step(
+            "walker finds bread",
+            &[(BOB, "say find the bread"), (BOB, "south")],
+            60,
         )
         .step("walker goes", &[(ANN, "say go north")], 60)
         .step("walker comes", &[(BOB, "north"), (ANN, "say come")], 60)

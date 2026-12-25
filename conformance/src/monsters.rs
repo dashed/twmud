@@ -6,7 +6,9 @@ use std::fmt::Write;
 use std::path::Path;
 
 use game::calendar::{Clock, UnixTime};
+use game::commands::Command;
 use game::fight::{Blow, Flees, Strikes};
+use game::hunt::Tracked;
 use game::monsters::Procedure;
 use game::peace::Peace;
 use game::pulse::Tick;
@@ -48,6 +50,8 @@ pub enum Happens {
     Hunts(usize, usize),
     /// Follows a trail to this room, for so many turns.
     Seeks(usize, usize, i16),
+    /// A program has it look for a trail to what has this name.
+    Tracks(usize, Tracked, &'static str),
     /// Has a turn, in which it may hunt.
     Turn(usize),
     /// Is in this room from now on.
@@ -81,6 +85,7 @@ impl Happens {
             | Happens::Paralysed(who, _)
             | Happens::Leaves(who)
             | Happens::Seeks(who, ..)
+            | Happens::Tracks(who, ..)
             | Happens::Turn(who)
             | Happens::Moves(who, _)
             | Happens::Fights(who, None) => vec![who],
@@ -252,6 +257,15 @@ fn requests(scene: &Scene, what: Happens) -> Vec<String> {
         Happens::Leaves(who) => format!("leaves {who}"),
         Happens::Hunts(who, whom) => format!("hunts {who} {whom}"),
         Happens::Seeks(who, room, turns) => format!("seeks {who} {room} {turns}"),
+        Happens::Tracks(who, tracked, name) => {
+            let command = match tracked {
+                Tracked::Somebody => "mptrack",
+                Tracked::Something => "mpotrack",
+            };
+            let command = Command::find(command.as_bytes()).expect("a command");
+            let number = command.number().0;
+            format!("tracks {who} {number} {}", hex(name.as_bytes()))
+        }
         Happens::Turn(who) => format!("turn {who}"),
         Happens::Moves(who, room) => format!("moves {who} {room}"),
         Happens::Fights(who, whom) => format!("fights {who} {}", land::or_none(whom)),
@@ -404,6 +418,9 @@ impl<'a> Ours<'a> {
                 };
                 let quarry = Quarry::Room(room);
                 self.world_mut().begins_to_hunt(who, quarry, range, turns);
+            }
+            Happens::Tracks(who, tracked, name) => {
+                hunt::track(self, id(who), tracked, name.as_bytes());
             }
             Happens::Turn(who) => {
                 // Nobody asks here whether they are gone.

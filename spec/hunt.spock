@@ -1,7 +1,8 @@
 // A monster hunts somebody through a row of rooms: how a hunt begins, goes on and ends.
 //
 // Source: SetHunting in src/utility.c of the patched source, MobHunt in src/mobact.c, track and
-// go_direction in src/skills.c, path_dir in src/track.c, and extract_char in src/handler.c;
+// go_direction in src/skills.c, path_dir in src/track.c, extract_char in src/handler.c, and do_mptrackgo in
+// src/mobcmd.c;
 // `game::hunt`, and `World::begins_to_hunt`, `hunts_on` and `looks_for_the_trail` of game/.
 //
 // Writers of each field:
@@ -15,6 +16,9 @@
 // and not if the hunter is: a quarry that gets past its hunter, or a hunter that is moved off the trail,
 // ends the hunt before long. That is so in the old server, and here it is kept.
 //
+// A program can have its monster look for the trail itself. That one gets new patience, as often as the
+// program asks, so only a hunt that no program has a hand in ends for sure.
+//
 // Left out: doors, zones, rooms that nobody may enter, how far a monster looks, a trail to a room and
 // not to somebody, and hunters that are in a fight. The generated stories of
 // conformance/tests/suite/hunting.rs have them. How a trail is found among rooms that are no row is
@@ -24,6 +28,8 @@
 const ROOMS: Nat;
 // The turns that a hunt lasts at most.
 const PATIENCE: Nat;
+// The same if a program has begun it, or has given new patience to a hunter with none left.
+const TRACKER: Nat;
 
 // It leads from one room to the other, through all between them.
 struct Hunt {
@@ -40,6 +46,8 @@ type Mistake =
     | NeverTires
     | HuntsTheGone
     | StrikesAnybody
+    // Whoever has no patience left follows the trail for no turn more, although a program says so.
+    | StaysWeary
 
 const MISTAKE: Mistake;
 
@@ -51,8 +59,12 @@ struct Hunts {
     hates: Bool,
     // In the last step the hunter struck.
     struck: Bool,
-    // The turns since the hunt began.
+    // The turns since the hunt began, or since there was new patience.
     #turns: Int,
+    // The patience that there was then.
+    #most: Int,
+    // In the last step a program had the hunter look for somebody who is there.
+    #told: Bool,
     // A hunt ended because no patience was left, and there had been fewer turns.
     #gave_up_early: Bool,
 }
@@ -75,6 +87,8 @@ impl Hunts {
             hates: false,
             struck: false,
             #turns: 0,
+            #most: 0,
+            #told: false,
             #gave_up_early: false,
         }
     }
@@ -97,12 +111,51 @@ impl Hunts {
                 },
             struck: false,
             #turns: 0,
+            #most: PATIENCE,
+            #told: false,
+        }
+    }
+
+    // A program names the quarry: `do_mptrackgo`. Whoever sees where the trail leads goes on with it, and
+    // else a new one begins. Nobody takes a step.
+    action tracks(self) -> Hunts {
+        let is_weary = match self.hunt {
+            Some(hunt) => hunt.left == 0 && MISTAKE != StaysWeary,
+            None => false,
+        };
+        let there = match self.quarry {
+            Some(there) => there,
+            None => self.hunter,
+        };
+        let goes_on = match self.hunt {
+            Some(hunt) => match self.trace(hunt, there) {
+                Leads(on, _) => Some(Hunt {
+                    ..on,
+                    left: if is_weary { TRACKER } else { on.left },
+                }),
+                _ => None,
+            },
+            None => None,
+        };
+        let begins = goes_on == None;
+        Hunts {
+            ..self,
+            hunt:
+                if begins && there != self.hunter {
+                    Some(Hunt { from: self.hunter, to: there, left: TRACKER, })
+                } else {
+                    goes_on
+                },
+            struck: false,
+            #turns: if begins || is_weary { 0 } else { self.#turns },
+            #most: if begins || is_weary { TRACKER } else { self.#most },
+            #told: self.quarry != None,
         }
     }
 
     // More than one turn too many need not be counted.
     fn one_more(self) -> Int {
-        if self.#turns > PATIENCE { self.#turns } else { self.#turns + 1 }
+        if self.#turns > self.#most { self.#turns } else { self.#turns + 1 }
     }
 
     // What the hunter sees of the trail: `track`.
@@ -136,7 +189,8 @@ impl Hunts {
                 ..self,
                 hunt: None,
                 struck: false,
-                #gave_up_early: self.#gave_up_early || self.#turns < PATIENCE,
+                #told: false,
+                #gave_up_early: self.#gave_up_early || self.#turns < self.#most,
             }
         } else {
             let left = if MISTAKE == NeverTires { hunt.left } else { hunt.left - 1 };
@@ -151,12 +205,14 @@ impl Hunts {
                     hunt: if next == there { None } else { Some(on) },
                     struck: next == there && (self.hates || MISTAKE == StrikesAnybody),
                     #turns: self.one_more(),
+                    #told: false,
                 },
                 _ => Hunts {
                     ..self,
                     hunt: None,
                     struck: false,
                     #turns: self.one_more(),
+                    #told: false,
                 },
             }
         }
@@ -169,6 +225,7 @@ impl Hunts {
             ..self,
             quarry: Some(to),
             struck: false,
+            #told: false,
         }
     }
 
@@ -178,6 +235,7 @@ impl Hunts {
             ..self,
             hunter: to,
             struck: false,
+            #told: false,
         }
     }
 
@@ -188,6 +246,7 @@ impl Hunts {
             quarry: None,
             hunt: if MISTAKE == HuntsTheGone { self.hunt } else { None },
             struck: false,
+            #told: false,
         }
     }
 
@@ -198,6 +257,7 @@ impl Hunts {
             ..self,
             quarry: Some(to),
             struck: false,
+            #told: false,
         }
     }
 
@@ -208,6 +268,7 @@ impl Hunts {
             ..self,
             hates: true,
             struck: false,
+            #told: false,
         }
     }
 
@@ -218,10 +279,15 @@ impl Hunts {
             ..self,
             hates: false,
             struck: false,
+            #told: false,
         }
     }
 
     action next(self) -> Hunts {
+        any { self.next_without_programs(), self.tracks(), }
+    }
+
+    action next_without_programs(self) -> Hunts {
         any {
             self.begins(),
             self.turn(),
@@ -251,7 +317,7 @@ impl Hunts {
     // So every hunt ends, and no monster follows a player for ever.
     fn every_turn_takes_patience(self) -> Bool {
         match self.hunt {
-            Some(hunt) => 0 <= hunt.left && hunt.left + self.#turns == PATIENCE,
+            Some(hunt) => 0 <= hunt.left && hunt.left + self.#turns == self.#most,
             None => true,
         }
     }
@@ -269,7 +335,16 @@ impl Hunts {
         self.struck ==> self.hunt == None
     }
 
-    // If the hunter gets its turns, and nobody begins a new hunt.
+    // Or they have found them.
+    fn whoever_is_told_to_track_has_a_trail(self) -> Bool {
+        self.#told
+        ==> match self.hunt {
+            Some(hunt) => hunt.left > 0,
+            None => self.quarry == Some(self.hunter),
+        }
+    }
+
+    // If the hunter gets its turns, and no program has it look for the trail again.
     fn a_hunt_ends() -> Temporal {
         always(eventually(fn(s: Hunts) { s.hunt == None }))
     }
@@ -280,7 +355,10 @@ model any_row {
     const MISTAKE = NoMistake;
     init = Hunts::init;
     next = Hunts::next;
-    assumptions = [there_is_a_room];
+    assumptions = [
+        there_is_a_room,
+        trackers_have_patience,
+    ];
     inductive = [
         Hunts::everybody_is_in_a_room,
         Hunts::nobody_gone_is_hunted,
@@ -288,6 +366,7 @@ model any_row {
         Hunts::whoever_gives_up_was_patient,
         Hunts::only_the_hated_are_struck,
         Hunts::a_strike_ends_the_hunt,
+        Hunts::whoever_is_told_to_track_has_a_trail,
     ];
     deadlock = false;
 }
@@ -296,10 +375,15 @@ fn there_is_a_room() -> Bool {
     ROOMS > 0
 }
 
+fn trackers_have_patience() -> Bool {
+    TRACKER > 0
+}
+
 model four_rooms {
     ..any_row;
     const ROOMS = 4;
     const PATIENCE = 6;
+    const TRACKER = 8;
     inductive = [];
     invariants = [
         Hunts::everybody_is_in_a_room,
@@ -308,13 +392,16 @@ model four_rooms {
         Hunts::whoever_gives_up_was_patient,
         Hunts::only_the_hated_are_struck,
         Hunts::a_strike_ends_the_hunt,
+        Hunts::whoever_is_told_to_track_has_a_trail,
     ];
 }
 
 model hunts_end {
     ..any_row;
+    next = Hunts::next_without_programs;
     const ROOMS = 4;
     const PATIENCE = 6;
+    const TRACKER = 8;
     inductive = [];
     properties = [Hunts::a_hunt_ends];
     fairness = [weakly_fair(fn(s: Hunts) { s.turn() })];
@@ -322,10 +409,30 @@ model hunts_end {
 
 // ---- The real servers, driven by spock ----
 //
+// With the patience that a tracker has there, of which a walk of 40 steps takes only a little: any_row has
+// proved the rest. Everybody else has little patience, or no walk would come to a program that has a weary
+// hunter go on.
+
+impl Hunts {
+    fn little_patience_is_gone(self) -> Bool {
+        match self.hunt {
+            Some(hunt) => hunt.left <= PATIENCE || hunt.left >= TRACKER - 40,
+            None => true,
+        }
+    }
+}
+
+model as_served {
+    ..four_rooms;
+    const PATIENCE = 2;
+    const TRACKER = 10_000;
+    constraints = [Hunts::little_patience_is_gone];
+}
+
 // After each step the pulse ends, and the memory of whoever left goes back.
 
 test hunt_cpp {
-    model = four_rooms;
+    model = as_served;
     mode = drive;
     runtime = exec;
     entry = "hunt-driver";
@@ -373,4 +480,11 @@ model bug_strikes_anybody {
     const MISTAKE = StrikesAnybody;
     invariants = [Hunts::only_the_hated_are_struck];
     expect = invariant(Hunts::only_the_hated_are_struck);
+}
+
+model bug_stays_weary {
+    ..four_rooms;
+    const MISTAKE = StaysWeary;
+    invariants = [Hunts::whoever_is_told_to_track_has_a_trail];
+    expect = invariant(Hunts::whoever_is_told_to_track_has_a_trail);
 }

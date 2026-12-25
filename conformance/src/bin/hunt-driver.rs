@@ -14,6 +14,7 @@ use conformance::monsters::{Happens, Ours, Server};
 use conformance::movement::flag::ACT_ISNPC;
 use conformance::telling::Scene;
 use conformance::world::NOW;
+use game::hunt::Tracked;
 use game::world::live::Feeling;
 use game::world::number::Direction;
 use serde_json::{Value, json};
@@ -55,8 +56,8 @@ fn land() -> Scene {
         words: name.into(),
         name: name.into(),
         body,
-        // For so many turns: 3 for the level, and 1000 * 3 / 1000. `PATIENCE` of the model.
-        level: 3,
+        // For so many turns: 1 for the level, and 1000 * 1 / 1000. `PATIENCE` of the model.
+        level: 1,
         alignment: 1000,
         position: 8,
         vitals: Some(Vitals {
@@ -165,6 +166,8 @@ impl Driver {
         let to = || args[0].as_u64().unwrap() as usize;
         match action {
             "begins" if is_there && !hunts => self.happens(Happens::Hunts(HUNTER, QUARRY)),
+            // Whoever is not there has no name for a program either.
+            "tracks" => self.happens(Happens::Tracks(HUNTER, Tracked::Somebody, "ann")),
             "turn" if hunts => {
                 self.happens(Happens::Turn(HUNTER));
                 if self.takes_two_turns {

@@ -9,6 +9,7 @@ use crate::commands::{first_that_counts, halves, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
 use crate::following::{self, Obeying};
+use crate::hunt::{self, Tracked};
 use crate::movement::{self, come_into};
 use crate::slot::Slot;
 use crate::telling::{Act, Line, Phrase, Telling, To};
@@ -38,6 +39,8 @@ pub enum Deed {
     Send,
     /// `mpset`, as far as programs use it: a fight ends, and is forgotten.
     Set,
+    /// `mptrack` and `mpotrack`: follow a trail to somebody or something.
+    Track(Tracked),
     /// `mptransfer`: somebody is brought here.
     Transfer,
 }
@@ -81,6 +84,7 @@ pub fn does(
         Deed::Purge => purge(game, who, death, argument),
         Deed::Send => send(game, who, argument),
         Deed::Set => set(game, who, argument),
+        Deed::Track(tracked) => hunt::track(game, who, tracked, argument),
         Deed::Transfer => transfer(game, who, argument),
     }
 }

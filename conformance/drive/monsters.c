@@ -12,6 +12,7 @@
  *   fights C D                C fights D from now on, or nobody, with -1
  *   hunts C D                 SetHunting
  *   seeks C ROOM TURNS        C follows a trail to this room, as programs have it
+ *   tracks C COMMAND NAME     do_mptrackgo, by the number of the command and what is typed behind it
  *   turn C                    MobHunt
  *   humanoid C                IsHumanoid
  *   hunters                   where everybody is, and what trail they follow, a line for each, and how
@@ -53,6 +54,7 @@
 #include "main.c"
 #undef main
 
+#include "act.h"
 #include "fight.h"
 #include "skills.h"
 #include "opinion.h"
@@ -328,6 +330,14 @@ static void seeks(void)
     ch->persist = number();
 }
 
+static void tracks(void)
+{
+    struct char_data *ch = who[number()];
+    long command = number();
+
+    do_mptrackgo(ch, text(), command);
+}
+
 static void hunters(void)
 {
     for (int c = 0; c < characters; c++) {
@@ -496,6 +506,7 @@ static bool happens(char *kind)
     else if (!strcmp(kind, "fights")) fights();
     else if (!strcmp(kind, "hunts")) hunts();
     else if (!strcmp(kind, "seeks")) seeks();
+    else if (!strcmp(kind, "tracks")) tracks();
     else if (!strcmp(kind, "turn")) MobHunt(who[number()]);
     else if (!strcmp(kind, "kinds")) kinds();
     else if (!strcmp(kind, "connect")) listeners_connect();

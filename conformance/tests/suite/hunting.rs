@@ -1,13 +1,15 @@
 //! Whom a monster hunts and how it follows them, in `game` and in the server's track.c, skills.c and
 //! mobact.c, through `drive/monsters.c`.
 
-use conformance::land::{Character, Exit, Land, Room, Vitals};
+use conformance::land::{Character, Exit, Land, Room, Thing, Vitals};
 use conformance::monsters::{self, Happens};
 use conformance::movement::flag::{ACT_ISNPC, ACT_STAY_ZONE};
+use conformance::places::Place;
 use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use conformance::trails::{Goal, Ours, Server};
 use ephyra::Source;
+use game::hunt::Tracked;
 use game::world::flags::{DoorFlags, MonsterFlags, RoomFlags};
 use game::world::live::Feeling;
 use game::world::live::trail::{Range, Ways};
@@ -484,10 +486,28 @@ fn some_hunt(g: &mut Source) -> Hunt {
     let connections: Vec<_> = (0..all).filter(|_| g.bool_with(0.6)).map(Some).collect();
     let mut story = Vec::new();
     let mut there = vec![true; all];
+    for n in 0..g.int(0..=4) {
+        // Those before it lie in rooms, are with somebody, or are in one of these.
+        let place = match g.int(0..=5) {
+            0 | 1 => Place::Room(g.int(0..=last)),
+            2 => Place::Carried(g.int(0..=all - 1)),
+            // Each has a place of its own on the body.
+            3 => Place::Worn(g.int(0..=all - 1), 1 + n),
+            _ if n > 0 => Place::Inside(g.int(0..=n - 1)),
+            _ => Place::Room(0),
+        };
+        land.items.push(Thing {
+            place,
+            invisible: g.bool_with(0.1),
+            words: "a ring".into(),
+            name: "a ring".into(),
+            ..Thing::default()
+        });
+    }
     for _ in 0..g.int(4..=30) {
         let who = g.int(0..=hunters - 1);
         let whom = g.int(hunters..=all - 1);
-        let step = match g.int(0..=29) {
+        let step = match g.int(0..=33) {
             0..=4 => Happens::Hunts(who, whom),
             5 => Happens::Seeks(who, g.int(0..=last), g.int(-1..=6)),
             6..=8 => Happens::Moves(whom, g.int(0..=last)),
@@ -500,6 +520,14 @@ fn some_hunt(g: &mut Source) -> Hunt {
             14 => Happens::Fights(who, g.bool_with(0.5).then_some(whom)),
             15 if g.bool_with(0.5) => Happens::Leaves(whom),
             16 if g.bool_with(0.5) => Happens::Peace(g.bool_with(0.5)),
+            30..=33 => {
+                // Now and then they have no patience left.
+                if g.bool_with(0.2) {
+                    story.push(Happens::Seeks(who, g.int(0..=last), 0));
+                }
+                let tracked = *g.pick(&[Tracked::Somebody, Tracked::Something]);
+                Happens::Tracks(who, tracked, g.pick(&NAMES))
+            }
             _ => Happens::Turn(who),
         };
         let meant = match step {
@@ -523,7 +551,12 @@ fn some_hunt(g: &mut Source) -> Hunt {
     Hunt { scene, story }
 }
 
-const HUNTS: [&str; 9] = [
+/// What programs name: somebody, one of the things, or nobody and nothing.
+const NAMES: [&str; 12] = [
+    "wolf", "orc", "Ann", "ben", "cid", " Ann", "2.a", "ring", "2.ring", "3.ring", "hare", "",
+];
+
+const HUNTS: [&str; 14] = [
     "a hunt begins",
     "there is no trail to them",
     "a hunter goes on",
@@ -533,6 +566,11 @@ const HUNTS: [&str; 9] = [
     "a hunter arrives",
     "whom it hunts is no more",
     "a god reads that they are hunted",
+    "a program finds no traces",
+    "a program finds a trail to somebody",
+    "a program finds a trail to a thing",
+    "a program follows the trail that there is",
+    "a program gives new patience",
 ];
 
 #[test]
@@ -564,6 +602,17 @@ fn a_hunt_goes_on_as_in_the_server() {
                     let god = conformance::commands::hex(b">>");
                     let read = |line: &String| line.starts_with("read") && line.contains(&god);
                     cover(after.iter().any(read), HUNTS[8]);
+                }
+                Happens::Tracks(who, tracked, _) => {
+                    let (was, is) = (line(before, who), line(after, who));
+                    let no_traces = conformance::commands::hex(b"unable to find traces");
+                    cover(after.iter().any(|l| l.contains(&no_traces)), HUNTS[9]);
+                    let begins = !hunted(who) && hunts(who);
+                    cover(begins && tracked == Tracked::Somebody, HUNTS[10]);
+                    cover(begins && tracked == Tracked::Something, HUNTS[11]);
+                    cover(hunted(who) && was == is, HUNTS[12]);
+                    let renewed = |line: &str| line.replace(" for 0 by ", " for 10000 by ");
+                    cover(was != is && renewed(&was) == is, HUNTS[13]);
                 }
                 Happens::Turn(who) if hunted(who) => {
                     let went = room(&line(before, who)) != room(&line(after, who));

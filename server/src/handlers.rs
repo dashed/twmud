@@ -5,6 +5,7 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::{admission, judging, places, seen, snoop, through};
+use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::player::saving::save;
@@ -31,6 +32,8 @@ pub const MISSING: &str = "This is not ported yet.\n\r";
 const SHADOW: CommandNumber = CommandNumber(447);
 /// `invisible`, which is for gods. `vis` has the same function.
 const INVISIBLE: CommandNumber = CommandNumber(242);
+/// `mptrack`, but for something.
+const MPOTRACK: CommandNumber = CommandNumber(533);
 /// `whozone`: `who`, but only those who are in the same zone.
 const WHOZONE: CommandNumber = CommandNumber(234);
 /// `allskills`, which has the same function as `allspells`.
@@ -198,6 +201,13 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mppurge => |play, given| by_a_program(play, given, Deed::Purge),
         Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
         Handler::Mpset => |play, given| by_a_program(play, given, Deed::Set),
+        Handler::Mptrackgo => |play, given| {
+            let tracked = match given.number {
+                MPOTRACK => Tracked::Something,
+                _ => Tracked::Somebody,
+            };
+            by_a_program(play, given, Deed::Track(tracked));
+        },
         Handler::Mptransfer => |play, given| by_a_program(play, given, Deed::Transfer),
         Handler::Name => |play, given| oneself::name(play, given.who, given.argument),
         Handler::News => |play, given| {
@@ -406,7 +416,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Mount
         | Handler::Mpquestup
         | Handler::Mpstat
-        | Handler::Mptrackgo
         | Handler::Mysongs
         | Handler::Myspells
         | Handler::Nominate

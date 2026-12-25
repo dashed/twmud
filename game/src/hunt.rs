@@ -2,8 +2,10 @@
 //! The trail and the patience are the world's: [`World::begins_to_hunt`](crate::world::live::World::begins_to_hunt).
 //! mobact.c, track.c.
 
+use crate::commands::whole;
 use crate::doors;
 use crate::fight::{Blow, Strikes};
+use crate::find::{self, People, Things, Wanted};
 use crate::movement;
 use crate::peace::Peace;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -15,6 +17,8 @@ use crate::world::template::{Exit, Room};
 
 /// For how many turns somebody follows a trail on which a program sends them.
 const PATIENCE_OF_PROGRAMS: i16 = 250;
+/// And if they look for the trail themselves.
+const PATIENCE_OF_TRACKERS: i16 = 10_000;
 /// `MAX_ROOMS`
 const AS_FAR_AS_IT_GETS: i32 = 10_000;
 
@@ -81,6 +85,51 @@ pub fn is_sent_to(world: &mut World, who: CharacterId, room: RoomId) {
         rooms: AS_FAR_AS_IT_GETS,
     };
     world.begins_to_hunt(who, Quarry::Room(room), range, PATIENCE_OF_PROGRAMS);
+}
+
+/// What the program of a tracker names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tracked {
+    Somebody,
+    Something,
+}
+
+/// A program has somebody look for a trail, in their own zone: `do_mptrackgo`. Whoever follows one
+/// already goes on with that, whatever the name is, and has new patience if none was left. A trail to
+/// something leads to the room where it is now.
+pub fn track(game: &mut impl Stage, who: CharacterId, tracked: Tracked, argument: &[u8]) {
+    let hunt = game.world().hunt_of(who);
+    if hunt.is_some_and(|hunt| hunt.patience() == 0) {
+        game.world_mut().is_patient(who, PATIENCE_OF_TRACKERS);
+    }
+    if look_for_the_trail(game, who).is_some() {
+        return;
+    }
+    let wanted = Wanted::read(whole(argument));
+    let quarry = match tracked {
+        Tracked::Somebody => {
+            let one = find::person(game, who, wanted, People::HereOrInTheWorld);
+            one.map(|one| Some(Quarry::Somebody(one)))
+        }
+        Tracked::Something => {
+            let one = find::item(game, who, wanted, Things::Anywhere);
+            one.map(|one| game.world().room_around(one).map(Quarry::Room))
+        }
+    };
+    let Some(quarry) = quarry else {
+        return game.tell(who, "You are unable to find traces of one.\n\r");
+    };
+    let range = Range {
+        ways: Ways {
+            closed_doors: true,
+            other_zones: false,
+        },
+        rooms: AS_FAR_AS_IT_GETS,
+    };
+    if let Some(quarry) = quarry {
+        let world = game.world_mut();
+        world.begins_to_hunt(who, quarry, range, PATIENCE_OF_TRACKERS);
+    }
 }
 
 /// For how many turns a monster hunts somebody. The less it cares for good and evil, the longer.
