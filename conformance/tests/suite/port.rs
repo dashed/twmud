@@ -247,6 +247,31 @@ fn the_bank_sends_a_hunter() {
     });
 }
 
+/// What somebody asks about themselves and about others, and shows them.
+#[test]
+fn people_ask_and_show() {
+    on_both("asks", |server| {
+        let [mut ann, mut bob] = ["propann", "propbob"].map(|name| {
+            let mut client = server.connect();
+            client.create(name, PASSWORD);
+            client.enter_game();
+            client
+        });
+        let score = types(&mut ann, "score", "You own ");
+        assert!(score.contains("You are Propann"), "{score}");
+        types(&mut ann, "consider propbob", "borrow a cross and a shovel?");
+        types(&mut ann, "consider self", "Very easy indeed!");
+        types(&mut ann, "consider nobody", "Consider killing who?");
+        // Nobody is meant by what somebody types.
+        ann.send("emote waves at $N");
+        bob.expect("Propann waves at $N");
+        bob.send(": bows");
+        ann.expect("Propbob bows");
+        ann.leave();
+        bob.leave();
+    });
+}
+
 /// The disk of the log is full. The game goes on all the same.
 #[test]
 fn the_game_goes_on_without_a_log() {

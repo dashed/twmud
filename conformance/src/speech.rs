@@ -93,6 +93,7 @@ pub(crate) fn obey(
         Handler::Rpsay => speech::say(ours, who, argument, Tone::InCharacter),
         Handler::Whisper => speech::aside(ours, who, argument, Aside::Whisper),
         Handler::Ask => speech::aside(ours, who, argument, Aside::Ask),
+        Handler::Emote => speech::emote(ours, who, argument),
         Handler::Write => speech::write(ours, who, argument),
         Handler::Comm => {
             let channel = Channel::of(number).expect("a channel for each of these commands");

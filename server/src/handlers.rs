@@ -10,8 +10,9 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
-use game::{asking, looking, movement, oneself, presence, reading, tells};
+use game::{asking, fight, looking, movement, oneself, presence, reading, tells};
 
+use crate::missing::Part;
 use crate::play::Play;
 
 /// What whoever types a command reads that nothing does yet.
@@ -54,11 +55,17 @@ pub fn doing(handler: Handler) -> Option<Does> {
             }
         },
         Handler::Commands => |play, given| asking::commands(play, given.who),
+        Handler::Consider => |play, given| {
+            // Which kinds of monsters have one is in spec_assign.c.
+            play.is_missing(Part::SpecialProcedures);
+            fight::consider(play, given.who, given.argument, |_| false);
+        },
         Handler::Credits => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
@@ -145,6 +152,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let pulses = looking::scan(play, given.who, given.argument);
             play.game.world.holds_back(given.who, pulses.into());
         },
+        Handler::Score => |play, given| {
+            let now = play.game.heart.now();
+            oneself::score(play, given.who, now);
+        },
         Handler::Spells => {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
@@ -211,7 +222,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Cocoon
         | Handler::Color
         | Handler::Compare
-        | Handler::Consider
         | Handler::Contract
         | Handler::Create
         | Handler::Csocket
@@ -230,7 +240,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Echo
         | Handler::Edit
         | Handler::EgoWhip
-        | Handler::Emote
         | Handler::Enter
         | Handler::Events
         | Handler::Explode
@@ -368,7 +377,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Run
         | Handler::Sample
         | Handler::Scatter
-        | Handler::Score
         | Handler::Scry
         | Handler::Search
         | Handler::Set

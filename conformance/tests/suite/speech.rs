@@ -210,7 +210,7 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
             break who;
         }
     };
-    let (command, argument) = match g.int(0..=19) {
+    let (command, argument) = match g.int(0..=20) {
         0 => {
             let what = *g.pick(&[Announced::Auction, Announced::Vote]);
             return Deed::Announces(what, format!("$Cc{words}$CN\n\r"));
@@ -232,6 +232,10 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
             let how = *g.pick(&["", "help", "act", "de", "Deactivate", "nothing"]);
             ("qcontrol", how.to_owned())
         }
+        9 => {
+            let words = if g.bool_with(0.25) { "" } else { words };
+            (*g.pick(&["emote", ":"]), words.to_owned())
+        }
         _ => {
             let words = match g.int(0..=4) {
                 0 => "",
@@ -244,7 +248,7 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
     Deed::Types(who, command, argument)
 }
 
-const OUTCOMES: [&str; 21] = [
+const OUTCOMES: [&str; 23] = [
     "somebody says something",
     "somebody whispers",
     "somebody asks",
@@ -266,6 +270,8 @@ const OUTCOMES: [&str; 21] = [
     "a charmed one speaks",
     "somebody is away",
     "a program notices something",
+    "somebody does as they say",
+    "nothing to do",
 ];
 
 fn types(who: usize, command: &str, argument: &str) -> Say {
@@ -337,13 +343,17 @@ fn covers(deed: &Deed, events: &[Event], before: &Voices, after: &Voices) {
             _ => false,
         })
     };
-    let Deed::Types(_, command, argument) = deed else {
+    let Deed::Types(actor, command, argument) = deed else {
         return cover(!events.is_empty(), OUTCOMES[16]);
     };
     let is_channel = CHANNELS.contains(command);
     let said = events.iter().any(|event| matches!(event, Event::Said(..)));
     cover(said, OUTCOMES[0]);
     cover(read(" whispers to you, "), OUTCOMES[1]);
+    let does = matches!(*command, "emote" | ":");
+    let of_others = |event: &Event| matches!(event, Event::Read(who, _) if who != actor);
+    cover(does && events.iter().any(of_others), OUTCOMES[21]);
+    cover(read("But what?"), OUTCOMES[22]);
     cover(read(" asks you "), OUTCOMES[2]);
     cover(before.people[0].paper != after.people[0].paper, OUTCOMES[3]);
     cover(read("you can't make a sound"), OUTCOMES[4]);

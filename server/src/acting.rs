@@ -158,9 +158,7 @@ impl Scene for Acting<'_> {
         let is = world.character(self.who)?;
         let real = world.character(world.who_is(self.who))?;
         let player = real.player();
-        let flags = player
-            .map(|player| player.settings.flags)
-            .unwrap_or_default();
+        let flags = world.chosen(self.who);
         let has = world.flags_of(self.who).unwrap_or_default().affected;
         let own_trust = is.player().map_or(0, |player| player.rank.trust);
         let watched = match own_trust {
@@ -173,7 +171,7 @@ impl Scene for Acting<'_> {
             frozen: false,
             connected: game::telling::Connections::attention(&self.play, self.who)
                 != Attention::Away,
-            away: is.is_player() && flags.has(PlayerFlags::AFK),
+            away: flags.has(PlayerFlags::AFK),
             hidden: movement::hides(world, self.who),
             paralysed: has.has(AffectFlags::PARALYSIS),
             position: is.life().position().known(),
