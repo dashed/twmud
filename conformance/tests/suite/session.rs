@@ -12,7 +12,7 @@ use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
 use ephyra::gens;
 use game::session::{At, CLASSES, Choice, Door, Name, Newcomers, RACES, Size};
 
-use crate::{cover, reaches, spock_test};
+use crate::{cover, reaches, spock_walks};
 
 /// What the server sends before every answer to a line that is not a command.
 const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
@@ -1159,7 +1159,15 @@ impl Players {
                     self.both.send(client, b"1");
                 }
             }
-            236..240 => {
+            236..238 => {
+                let Some(body) = body else { return };
+                // Until everybody has read what happened to them under the old name.
+                self.pulse();
+                self.pulse();
+                let new = NAMES[usize::from(a) % NAMES.len()];
+                self.is_renamed(body, new);
+            }
+            238..240 => {
                 let Some(body) = body else { return };
                 let of = [COLOR, COMPACT, CONTINUOUS, DENIED, 0, COLOR | COMPACT];
                 self.both.set_flags(body, of[usize::from(a) % of.len()]);
@@ -1215,6 +1223,32 @@ impl Players {
             }
         }
         self.pulse();
+    }
+
+    /// Whoever plays goes on under the new name, and whoever was asked for the password to the old
+    /// one finds nobody there.
+    fn is_renamed(&mut self, body: &Name, new: &str) {
+        let old = String::from_utf8_lossy(body.as_bytes()).to_ascii_lowercase();
+        if !self.both.bodies().contains(body) || !self.both.rename(body, new) {
+            cover(true, "keeps the name");
+            return;
+        }
+        let new = new.to_ascii_lowercase();
+        if old == new {
+            return;
+        }
+        let renamed = Name::saved(new.clone().into_bytes());
+        cover(true, "has another name");
+        cover(
+            !self.both.controlled(&renamed),
+            "has another name without a link",
+        );
+        if let Some(client) = self.both.controller(&renamed) {
+            self.typed.entry(client).or_default().0.clone_from(&new);
+        }
+        if let Some(password) = self.opens.remove(&old) {
+            self.opens.insert(new, password);
+        }
     }
 
     /// Somebody at the door as it is now, up to the menu or for as long as they are let in.
@@ -1331,7 +1365,10 @@ impl Players {
 }
 
 /// What a history gets to.
-const OUTCOMES: [&str; 43] = [
+const OUTCOMES: [&str; 46] = [
+    "has another name",
+    "has another name without a link",
+    "keeps the name",
     "gone with a line",
     "a line of a connection that is gone",
     "has pages to read",
@@ -1663,6 +1700,22 @@ fn gods_do_the_same_to_others() {
     say(&mut both, back, &["zorbane", PASSWORD]);
     assert_eq!(both.at(back), Some(At::Playing));
 
+    // Nobody gets the name of a god, or one that somebody is about to have, and whoever has another
+    // name logs in with that.
+    say(&mut both, god, &["string char zorbane name melkorin"]);
+    let maker = comes(&mut both);
+    say(&mut both, maker, &["quillon", "y"]);
+    say(&mut both, god, &["string char zorbane name quillon"]);
+    both.hang_up(maker);
+    both.pulse();
+    say(&mut both, god, &["string char zorbane name aZure"]);
+    both.compare_saves(&["zorbane", "azure", "melkorin"]);
+    both.hang_up(back);
+    both.pulse();
+    let back = comes(&mut both);
+    say(&mut both, back, &["azure", PASSWORD]);
+    assert_eq!(both.at(back), Some(At::Playing));
+
     for (all, at) in [("auth all yes", Some(At::News)), ("auth all no", None)] {
         say(&mut both, god, &["auth all ask"]);
         let client = comes(&mut both);
@@ -1680,7 +1733,9 @@ fn gods_do_the_same_to_others() {
     }
     let all = [
         "accepts somebody",
+        "cannot give a name that somebody has",
         "cannot load somebody at the menu",
+        "gives somebody another name",
         "loads somebody",
         "reads who waits",
         "refuses somebody",
@@ -1816,24 +1871,35 @@ fn logins_go_the_same_way() {
 
 // ---- Who controls whom ----
 
-/// The C++ server and `game::session` do what the model `control` says, and two mistakes are
-/// noticed: the late end of an old connection that counts for the new one, and its late line.
+/// The C++ server and `game::session` do what the model `control` says, and three mistakes are
+/// noticed: the late end of an old connection that counts for the new one, its late line, and a new
+/// name that somebody has.
 #[test]
 fn both_control_bodies_as_the_spec_says() {
     let driver = concat!("session-driver=", env!("CARGO_BIN_EXE_session-driver"));
-    let results = spock_test("spec/session.spock", |spock| {
+    let (results, walks) = spock_walks("spec/session.spock", |spock| {
         spock
             .args(["--entry-bin", driver])
             .env("SESSION", compile::driver("session", Build::Normal));
     });
     let expected = [
-        ("control_cpp", "ok"),
-        ("control_rust", "ok"),
-        ("control_ends_by_name", "diverges"),
-        ("control_does_lines_by_name", "diverges"),
+        ("one_cpp", "ok"),
+        ("one_rust", "ok"),
+        ("one_ends_by_name", "diverges"),
+        ("one_does_lines_by_name", "diverges"),
+        ("two_cpp", "ok"),
+        ("two_rust", "ok"),
+        ("two_write_over", "diverges"),
     ];
     assert_eq!(
         results,
         expected.map(|(name, result)| (name.into(), result.into()))
     );
+    for server in ["--cpp", "--rust"] {
+        let one = format!("{server} zorbane");
+        walks.assert_often(&one, 20, &["take_the_body", "take_the_name", "delete"]);
+        walks.assert_often(&one, 90, &["leave", "load", "late_line", "late_end"]);
+        let two = format!("{server} zorbane melkorin");
+        walks.assert_often(&two, 40, &["rename", "ask_for_a_name_of_somebody"]);
+    }
 }

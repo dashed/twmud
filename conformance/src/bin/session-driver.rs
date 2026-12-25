@@ -2,9 +2,10 @@
 //! spec/session.spock.
 //!
 //! With `--cpp` it asks the C++ server, through the program that `SESSION` names
-//! (`drive/session.c`), and with `--rust` `game::session`. Two more are the Rust one with a mistake
+//! (`drive/session.c`), and with `--rust` `game::session`. Three more are the Rust one with a mistake
 //! that spock must notice: with `--end-by-name` the end of a connection, and with `--line-by-name` a
-//! line, counts for whoever controls the character that the connection once had.
+//! line, counts for whoever controls the character that the connection once had, and with
+//! `--writes-over` a new name can be that of somebody who has a save.
 //!
 //! What each connection is in the middle of, whose bodies are in the world and who controls them is
 //! asked of the server after each step, and who has last done something with a character is read
@@ -18,12 +19,13 @@ use game::calendar::UnixTime;
 use game::random::Random;
 use game::session::{
     Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
-    News, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Unreadable,
+    News, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Unreadable,
 };
 use serde_json::{Value, json};
 
 /// Those of the model `control`.
 const CONNS: [&str; 3] = ["c1", "c2", "c3"];
+/// Those that a model can have.
 const NAMES: [&str; 2] = ["zorbane", "melkorin"];
 /// Loads the others, in the C++ server.
 const GOD: &str = "korbath";
@@ -33,8 +35,8 @@ type Number = usize;
 
 /// The server, or `game::session` with as little around it as it needs.
 trait Server {
-    /// Nobody is connected, and each of [`NAMES`] has a save and no title.
-    fn start_again(&mut self);
+    /// Nobody is connected, and each of these has a save and no title.
+    fn start_again(&mut self, names: &[&str]);
     fn connect(&mut self);
     /// These lines are there when the server looks for lines the next time, each from another
     /// connection. One that is gone sends its line all the same.
@@ -44,10 +46,12 @@ trait Server {
     fn leave(&mut self, name: &str);
     /// `load player`.
     fn load(&mut self, name: &str);
+    /// A god gives a player another name. Whether they have it now.
+    fn rename(&mut self, name: &str, new: &str) -> bool;
     /// As the model has it, or `None` if the server has something else.
     fn stage(&mut self, conn: Number) -> Option<&'static str>;
     fn bodies(&mut self) -> Vec<(String, Option<Number>)>;
-    /// What the save has.
+    /// What the save has, or `None` if there is no save.
     fn title(&mut self, name: &str) -> Option<String>;
     fn end(self: Box<Self>);
 }
@@ -67,9 +71,9 @@ impl Cpp {
 }
 
 impl Server for Cpp {
-    fn start_again(&mut self) {
+    fn start_again(&mut self, names: &[&str]) {
         self.game.start_again(1);
-        for name in NAMES {
+        for name in names {
             let client = self.game.make(name);
             // Whoever has never played is of level 0, and cannot use `title`.
             assert_eq!(self.game.types(client, "1").state, Some(state::PLAYING));
@@ -109,6 +113,12 @@ impl Server for Cpp {
         self.game.types(self.before, &format!("load player {name}"));
     }
 
+    fn rename(&mut self, name: &str, new: &str) -> bool {
+        let done = self.game.ask(&format!("rename {name} {new}")) == ["1"];
+        self.game.see("pulse");
+        done
+    }
+
     fn stage(&mut self, conn: Number) -> Option<&'static str> {
         let client = self.client(conn);
         // One that was closed before is not in the answer any more.
@@ -134,8 +144,8 @@ impl Server for Cpp {
     }
 
     fn title(&mut self, name: &str) -> Option<String> {
-        let title = unhex(&self.game.saved(name)["title"]);
-        Some(String::from_utf8(title).unwrap())
+        let save = self.game.saved(name);
+        Some(String::from_utf8(unhex(save.get("title")?)).unwrap())
     }
 
     fn end(self: Box<Self>) {
@@ -147,7 +157,7 @@ impl Server for Cpp {
 
 /// A title for each character, in the world or not.
 #[derive(Default)]
-struct Saves(BTreeMap<String, Option<String>>);
+struct Saves(BTreeMap<String, String>);
 
 fn key(name: &Name) -> String {
     String::from_utf8(name.as_bytes().to_ascii_lowercase()).unwrap()
@@ -198,7 +208,7 @@ impl Outside for Saves {
     }
 
     fn delete(&mut self, account: &Account) {
-        panic!("nobody deletes {:?}", account.name);
+        self.0.remove(&key(&account.name));
     }
 
     fn crypt(&mut self, typed: &[u8], _: Salt) -> Option<Hash> {
@@ -258,13 +268,14 @@ enum Mistake {
     None,
     EndByName,
     LineByName,
+    WritesOver,
 }
 
 struct Rust {
     sessions: Sessions,
     saves: Saves,
     ids: Vec<Id>,
-    /// The character that each connection once controlled, for the two mistakes.
+    /// The character that each connection once controlled, for the mistakes with names.
     had: BTreeMap<Number, Name>,
     mistake: Mistake,
 }
@@ -312,9 +323,10 @@ impl Rust {
 }
 
 impl Server for Rust {
-    fn start_again(&mut self) {
+    fn start_again(&mut self, names: &[&str]) {
         *self = Rust::new(self.mistake);
-        self.saves.0 = NAMES.map(|name| (name.to_owned(), None)).into();
+        let saves = names.iter().map(|name| ((*name).to_owned(), String::new()));
+        self.saves.0 = saves.collect();
     }
 
     fn connect(&mut self) {
@@ -338,7 +350,7 @@ impl Server for Rust {
             if let Heard::Command(name, line) = heard {
                 let line = std::str::from_utf8(line).unwrap();
                 if let Some(title) = line.strip_prefix("title ") {
-                    self.saves.0.insert(key(&name), Some(title.to_owned()));
+                    self.saves.0.insert(key(&name), title.to_owned());
                 }
             }
             self.note();
@@ -357,7 +369,23 @@ impl Server for Rust {
 
     fn load(&mut self, name: &str) {
         // A refusal shows: the body is not there.
-        let _ = self.sessions.load(Name::saved(name.as_bytes().to_vec()));
+        if self.saves.0.contains_key(name) {
+            let _ = self.sessions.load(Name::saved(name.as_bytes().to_vec()));
+        }
+    }
+
+    fn rename(&mut self, name: &str, new: &str) -> bool {
+        let old = Name::saved(name.as_bytes().to_vec());
+        let (saves, writes_over) = (&mut self.saves.0, self.mistake == Mistake::WritesOver);
+        let renamed = self.sessions.rename(&old, new.as_bytes(), |old, new| {
+            if saves.contains_key(&key(new)) && !writes_over {
+                return Err(NotRenamed::Taken);
+            }
+            let save = saves.remove(&key(old)).ok_or(NotRenamed::Files(()))?;
+            saves.insert(key(new), save);
+            Ok(())
+        });
+        renamed.is_ok()
     }
 
     fn stage(&mut self, conn: Number) -> Option<&'static str> {
@@ -381,7 +409,7 @@ impl Server for Rust {
     }
 
     fn title(&mut self, name: &str) -> Option<String> {
-        self.saves.0[name].clone()
+        self.saves.0.get(name).cloned()
     }
 
     fn end(self: Box<Self>) {}
@@ -391,12 +419,14 @@ impl Server for Rust {
 
 struct Driver {
     server: Box<dyn Server>,
+    /// The characters that the model has.
+    names: Vec<&'static str>,
     /// Those that have come, in their order, each with the name that it has typed.
     conns: Vec<(&'static str, Option<&'static str>)>,
 }
 
-fn known<const N: usize>(all: [&'static str; N], value: &Value) -> &'static str {
-    let found = all.into_iter().find(|one| Some(*one) == value.as_str());
+fn known(all: &[&'static str], value: &Value) -> &'static str {
+    let found = all.iter().copied().find(|one| Some(*one) == value.as_str());
     found.unwrap_or_else(|| panic!("who is {value}?"))
 }
 
@@ -410,6 +440,18 @@ impl Driver {
             None => "Unused",
             Some(number) => self.server.stage(number).expect("a stage of the model"),
         }
+    }
+
+    fn is_there(&mut self, name: &str) -> bool {
+        self.server.bodies().iter().any(|(body, _)| body == name)
+    }
+
+    /// Somebody has a save with this name, or is at the login with it.
+    fn is_of_somebody(&mut self, name: &'static str) -> bool {
+        let conns = self.conns.clone();
+        let mut named = conns.iter().filter(|(_, named)| *named == Some(name));
+        let uses = named.any(|(conn, _)| !matches!(self.stage(conn), "AtName" | "Gone"));
+        uses || self.server.title(name).is_some()
     }
 
     fn controller(&mut self, name: &str) -> Option<Number> {
@@ -434,8 +476,9 @@ impl Driver {
     }
 
     fn step(&mut self, action: &str, args: &Value) -> bool {
-        let conn = |n: usize| known(CONNS, &args[n]);
-        let name = |n: usize| known(NAMES, &args[n]);
+        let conn = |n: usize| known(&CONNS, &args[n]);
+        let names = self.names.clone();
+        let name = |n: usize| known(&names, &args[n]);
         match action {
             "connect" => {
                 if self.number(conn(0)).is_some() {
@@ -446,7 +489,8 @@ impl Driver {
                 true
             }
             "give_name" => {
-                if self.stage(conn(0)) != "AtName" {
+                // Whoever types a name that nobody has begins to make a character.
+                if self.stage(conn(0)) != "AtName" || self.server.title(name(1)).is_none() {
                     return false;
                 }
                 let number = self.number(conn(0)).unwrap();
@@ -488,13 +532,31 @@ impl Driver {
                 true
             }
             "leave" => {
-                let there = self.server.bodies().iter().any(|body| body.0 == name(0));
+                let there = self.is_there(name(0));
                 if there {
                     self.server.leave(name(0));
                 }
                 there
             }
-            // The server refuses this itself.
+            "delete" => self.types(conn(0), "AtMenu", name(1), &["", "5", "y"]),
+            // The server refuses this itself, and `load` too.
+            "rename" => {
+                let by = self.controller(name(0));
+                let done = self.server.rename(name(0), name(1));
+                if let Some(by) = by.filter(|_| done) {
+                    self.conns[by].1 = Some(name(1));
+                }
+                done
+            }
+            "ask_for_a_name_of_somebody" => {
+                let asks =
+                    self.is_there(name(0)) && name(0) != name(1) && self.is_of_somebody(name(1));
+                if asks {
+                    // That it is refused is seen in the state.
+                    self.server.rename(name(0), name(1));
+                }
+                asks
+            }
             "load" => {
                 let before = self.server.bodies().len();
                 self.server.load(name(0));
@@ -536,7 +598,10 @@ impl Driver {
         let link: Vec<_> = link
             .filter_map(|(name, by)| Some((name, self.conns[(*by)?].0)))
             .collect();
-        let titles = NAMES.map(|name| (name, self.server.title(name)));
+        let names = self.names.iter();
+        let titles: Vec<_> = names.map(|name| (*name, self.server.title(name))).collect();
+        let free = titles.iter().filter(|(_, title)| title.is_none());
+        let free: Vec<_> = free.map(|(name, _)| name).collect();
         let title: Vec<_> = titles
             .iter()
             .filter_map(|(name, title)| Some((name, title.as_ref()?.strip_prefix("of ")?)))
@@ -544,6 +609,7 @@ impl Driver {
         json!({
             "stage": stages,
             "named": named,
+            "free": free,
             "arrived": arrived,
             "count": self.conns.len(),
             "world": world,
@@ -554,8 +620,9 @@ impl Driver {
 }
 
 fn main() {
-    let mode = std::env::args().nth(1);
-    let server: Box<dyn Server> = match mode.as_deref() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let server: Box<dyn Server> = match words.first().copied() {
         Some("--cpp") => {
             let program = std::env::var_os("SESSION").expect("SESSION is not set");
             Box::new(Cpp {
@@ -566,10 +633,17 @@ fn main() {
         Some("--rust") => Box::new(Rust::new(Mistake::None)),
         Some("--end-by-name") => Box::new(Rust::new(Mistake::EndByName)),
         Some("--line-by-name") => Box::new(Rust::new(Mistake::LineByName)),
-        _ => panic!("--cpp, --rust, --end-by-name or --line-by-name"),
+        Some("--writes-over") => Box::new(Rust::new(Mistake::WritesOver)),
+        _ => panic!(
+            "--cpp, --rust, --end-by-name, --line-by-name or --writes-over, and the characters"
+        ),
     };
     let mut driver = Driver {
         server,
+        names: NAMES
+            .into_iter()
+            .filter(|name| words.contains(name))
+            .collect(),
         conns: Vec::new(),
     };
     for request in std::io::stdin().lock().lines() {
@@ -577,7 +651,7 @@ fn main() {
         let mut outcome = "took";
         match request["op"].as_str() {
             Some("reset") => {
-                driver.server.start_again();
+                driver.server.start_again(&driver.names);
                 driver.conns.clear();
             }
             Some("step") => {

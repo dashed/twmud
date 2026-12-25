@@ -74,6 +74,11 @@ impl Server {
         self.ask(&format!("leave {room} {now}"))
     }
 
+    /// A god gives the character this name, unless somebody has it.
+    pub fn rename(&mut self, new: &str) -> Answer {
+        self.ask(&format!("rename {new}"))
+    }
+
     /// These flags of `affected_by` are taken away from the character, whatever gives them.
     pub fn clear(&mut self, flags: i32) -> Answer {
         self.ask(&format!("clear {flags}"))

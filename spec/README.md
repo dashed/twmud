@@ -158,8 +158,11 @@ only sends its player back.
 `zones_driven.slow` has three, for a world of five zones and three players: in the C++ server, in
 Rust, and in a game that resets a zone although somebody plays there. `waking.spock` has two: for
 the Rust server, and for one that begins a reset for each who comes.
-`session.spock` has four: for the logins of the C++ server, for `game::session`, and for two that go
-by the name of a character, not by the connection, when an old one ends or still sends a line.
+`session.spock` has seven. Four are of one character: for the logins of the C++ server, for
+`game::session`, and for two that go by the name of a character, not by the connection, when an old
+one ends or still sends a line. Three are of two characters and their new names: for both servers,
+and for one that gives somebody a name that is taken. With two characters a body is taken over in
+one of eight walks or, for the C++ server, in none, so nothing about that rests on them.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with
@@ -167,7 +170,11 @@ followers and with riders, and one with a mistake. `flags.spock` and `effects.sp
 for Rust, for the C++ server, and two with a mistake. `life.spock` has six: for the C++ server
 and for Rust, each with corpses and in the arena, for Rust with other things between a death and its
 end, and one with a mistake. `fights.spock` has five: for the C++ server, and for Rust with fights,
-who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
+with steps that it must refuse, with charges, and with a mistake. `purses.spock` has three: for both
+servers, and for the one in Rust as it would lose what does not divide. `telling.spock` has three: for
+the C++ server, for Rust, and for one in which others read what is for one. `casting.spock` has five:
+the C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never
+tells who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
 and for fear, and one that forgets everybody with one. `followers.spock` has three: for the C++ server,
 for Rust, and for one in which a leader who follows somebody still leads a group. `hunt.spock` has
 three: the C++ server, Rust, and one that takes two turns for one. `monsters.spock` has three as
@@ -175,8 +182,13 @@ well: the C++ server, Rust, and one in which a hunter takes two steps. These nee
 `conformance/`; see its README. `walk.spock` has two, which need Node only: for the page's own map and
 walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test spec/walk.spock`
 runs them.
-with steps that it must refuse, with charges, and with a mistake. `purses.spock` has three: for both
-servers, and for the one in Rust as it would lose what does not divide. `telling.spock` has three: for
-the C++ server, for Rust, and for one in which others read what is for one. `casting.spock` has five:
-the C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never
-tells who casts that their book is gone. These need the driver programs from
+
+**How often a step is done.** spock is content if a step was done once in all walks. A mistake that
+shows only after a rare step can then be missed as soon as a change of the spec makes other walks.
+`conformance/src/walks.rs` stands between spock and each driver, and counts the walks in which each
+step was done. A failed test shows the counts, and `cargo test … -- --nocapture` always does; a step
+in fewer than one of twenty is marked there as thin. That each step is done at all is up to spock:
+`coverage = strict` makes the test fail otherwise. `Walks::assert_often` makes a test fail if a step
+is done too rarely; spock takes the same walks every time, so this is no matter of luck. The test of
+`session.spock` asks for the steps that take somebody's place or their name. Count over all seeds of
+a test: in a run of many, spock does other walks than with one `--seed` at a time.

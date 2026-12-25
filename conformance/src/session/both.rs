@@ -11,8 +11,8 @@ use game::commands::{Typed, Typing};
 use game::random::Random;
 use game::session::{
     Account, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
-    Newcomer, Newcomers, News, Outside, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions,
-    Site, Unreadable, Verdict, Waiting,
+    Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt, Seat,
+    Sent, Sessions, Site, Unreadable, Verdict, Waiting,
 };
 
 use super::{Client, Game, Seen, hex, unhex};
@@ -652,6 +652,44 @@ impl Both {
         }
     }
 
+    /// A god who is nowhere gives this player another name, if nobody has it. Whether they did.
+    pub fn rename(&mut self, name: &Name, new: &str) -> bool {
+        self.log.push(format!("{} is to be {new}", plain(name)));
+        let theirs = self.game.ask(&format!("rename {} {new}", plain(name)));
+        let ours = self.renames(name, new);
+        assert_eq!(theirs, [if ours { "1" } else { "0" }], "{}", self.story());
+        if ours {
+            // They read that they are saved.
+            self.noise = true;
+        }
+        ours
+    }
+
+    fn renames(&mut self, name: &Name, new: &str) -> bool {
+        let saves = &mut self.facts.saves;
+        let renamed = self.sessions.rename(name, new.as_bytes(), |old, new| {
+            if saves.contains_key(new) {
+                return Err(NotRenamed::Taken);
+            }
+            let save = saves.remove(old).ok_or(NotRenamed::Files(()))?;
+            saves.insert(new.clone(), save);
+            Ok(())
+        });
+        let Ok(renamed) = renamed else { return false };
+        let new = renamed.new_name().clone();
+        let mut body = self.facts.bodies.remove(renamed.old()).unwrap();
+        body.account.name = new.clone();
+        self.facts.bodies.insert(new.clone(), body);
+        // Saved at once, so what was in the file is not to be looked at.
+        self.facts.saves.remove(&new);
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        world.save(&new);
+        true
+    }
+
     /// The player gets a long text to read.
     pub fn page(&mut self, name: &Name, text: &[u8]) {
         self.log
@@ -770,6 +808,18 @@ impl Both {
                     self.sent(sent);
                 } else {
                     reads("Character UnDenied.");
+                }
+            }
+            ["string", "char", rest] => {
+                let Some((name, new)) = rest.split_once(" name ") else {
+                    return;
+                };
+                if self.renames(&named(name), new) {
+                    self.by_gods.push("gives somebody another name");
+                    reads("You have changed the name of a player.");
+                } else {
+                    self.by_gods.push("cannot give a name that somebody has");
+                    reads("There is already a player by that name.");
                 }
             }
             ["load", "player", name] => {

@@ -119,6 +119,13 @@ impl Seat {
         &self.0
     }
 
+    /// The same body has this name from now on. No other has it, and nobody is making a character
+    /// with it.
+    pub(super) fn renamed(&mut self, new: Name) -> NewName {
+        let old = std::mem::replace(&mut self.0, new.clone());
+        NewName { old, new }
+    }
+
     /// The body has left the world. Its player still has the character, which is like this now,
     /// but in no room, wherever it was: so the time at the menu heals nothing.
     pub(super) fn left(self, account: Account) -> Player {
@@ -163,6 +170,37 @@ impl Arrival {
     }
 }
 
+/// A player has another name: their body is controlled under it, and what was kept under the old one
+/// has moved. The world spends this to call them so, in
+/// [`rename_player`](crate::world::live::World::rename_player). Only
+/// [`Sessions::rename`](super::Sessions::rename) makes one:
+///
+/// ```compile_fail,E0451
+/// use game::session::{Name, NewName};
+/// let (old, new) = (Name::saved(b"Ann".to_vec()), Name::saved(b"Zorbane".to_vec()));
+/// let name = NewName { old, new };
+/// ```
+#[derive(Debug)]
+#[must_use = "the world still calls them by the old name"]
+pub struct NewName {
+    old: Name,
+    new: Name,
+}
+
+impl NewName {
+    pub fn old(&self) -> &Name {
+        &self.old
+    }
+
+    pub fn new_name(&self) -> &Name {
+        &self.new
+    }
+
+    pub(crate) fn spent(self) -> Name {
+        self.new
+    }
+}
+
 /// The seats of the bodies whose link is lost, and of those that a god has brought into the world.
 #[derive(Debug, Default)]
 pub(super) struct Adrift(BTreeMap<Name, Seat>);
@@ -185,6 +223,11 @@ impl Adrift {
     pub(super) fn load(&mut self, body: Name) -> Arrival {
         self.add(Seat(body.clone()));
         Arrival(body)
+    }
+
+    /// The seat of this body, to give it another name.
+    pub(super) fn take(&mut self, body: &Name) -> Option<Seat> {
+        self.0.remove(body)
     }
 
     /// Its player is back, or stays without a body if there is none.

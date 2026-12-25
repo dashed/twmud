@@ -35,6 +35,11 @@ pub const PASSWORD: &str = "secret";
 /// For a test that has a player's body in the world. There is no way to it but the sessions: here
 /// it is the one of a god who types `load player`.
 pub fn arrival(name: &[u8]) -> Arrival {
+    alone(name).1
+}
+
+/// Only this body is in the world, and nobody controls it.
+pub fn alone(name: &[u8]) -> (Sessions, Arrival) {
     let door = Door {
         locked: false,
         newcomers: Newcomers::Welcome,
@@ -43,7 +48,7 @@ pub fn arrival(name: &[u8]) -> Arrival {
     };
     let mut sessions = Sessions::new(door, News::default());
     let arrival = sessions.load(Name::saved(name.to_vec()));
-    arrival.expect("nobody is there")
+    (sessions, arrival.expect("nobody is there"))
 }
 
 /// Somebody who has no save.

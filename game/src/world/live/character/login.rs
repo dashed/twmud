@@ -4,7 +4,11 @@
 //! refused for somebody who is in the game. Who plays the character now is not here, for
 //! [`Sessions`](crate::session::Sessions) has it once.
 
-use crate::session::{Arrival, Name, Password};
+use super::super::World;
+use super::{CharacterId, Who};
+use crate::save::FileName;
+use crate::session::{Arrival, Name, NewName, NotRenamed, Password, Sessions};
+use crate::world::text::Text;
 
 /// What makes a character a player's. A login lets a body into the world once, with an
 /// [`Arrival`], and this takes it: so nobody comes into the world as a player in any other way,
@@ -65,13 +69,49 @@ impl Login {
     }
 
     /// It says whose file a save is, and is the only name that a player has: see
-    /// [`World::name_of`](super::super::World::name_of). Nothing changes it yet: a god can
-    /// (`do_string` in modify.c), and their old file has to go then.
+    /// [`World::name_of`]. [`World::rename_player`] changes it, and nothing else.
     pub fn name(&self) -> &Name {
         &self.name
     }
 
     pub fn password(&self) -> &Password {
         &self.password
+    }
+
+    fn is_called(&mut self, name: NewName) {
+        self.name = name.spent();
+    }
+}
+
+impl World {
+    /// A god gives a player another name (`RenameChar` in recept.c, compat/0178). It changes in the
+    /// world, for whoever controls the body, and for the files, or nowhere:
+    ///
+    /// `moves` puts the save of the one name in the place of the other in one step, so that there is
+    /// one of them whenever the server dies, and with it all else that is kept under a name, such as
+    /// letters. It has to refuse if somebody has the new name already. Until the next save the old
+    /// name is still in the file, and [`Writable::out_of`](crate::save::Writable::out_of) goes by
+    /// that of the file. So save them now; nothing is lost if that fails.
+    ///
+    /// No save counts for somebody who plays, so nothing changes in what is there of each item.
+    pub fn rename_player<E>(
+        &mut self,
+        who: CharacterId,
+        new: &[u8],
+        sessions: &mut Sessions,
+        moves: impl FnOnce(&FileName, &FileName) -> Result<(), NotRenamed<E>>,
+    ) -> Result<(), NotRenamed<E>> {
+        let character = self.characters.get_mut(who);
+        let (about, login) = match character.map(|one| (&mut one.about, &mut one.who)) {
+            Some((about, Who::Player(login, _))) => (about, login),
+            Some((_, Who::Monster(_) | Who::Shape(_))) | None => {
+                return Err(NotRenamed::NotInTheWorld);
+            }
+        };
+        let file = |name: &Name| FileName::of(name.as_bytes()).ok_or(NotRenamed::NoFile);
+        let new = sessions.rename(&login.name, new, |old, new| moves(&file(old)?, &file(new)?))?;
+        login.is_called(new);
+        about.short_description = Text::from(login.name.as_bytes().to_vec());
+        Ok(())
     }
 }

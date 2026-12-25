@@ -885,6 +885,15 @@ static void answer(char *request)
             count_objects = TRUE;
         }
         return;
+    } else if (IS("rename", 2)) {
+        /* As do_string does it, for a god who is nowhere. */
+        struct char_data *who = player(word[1]);
+        const char *why = who ? RenameChar(who, word[2]) : "nobody";
+
+        if (!why)
+            do_save(who, "", 69);
+        fprintf(answers, "%d\n", !why);
+        return;
     } else if (IS("floor", 1)) {
         struct char_data *who = curr_character(player(word[1]));
         struct obj_data *thing = real_roomp(who->in_room)->contents;

@@ -14,6 +14,8 @@
  *                        Answers "saved" and what the server holds then, or "refused"
  *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
  *                        "refused" and they are still there
+ *   rename NAME          RenameChar, as a god does it. Answers "done" or "refused", and what the
+ *                        server holds
  *   count NUMBER         how many items of this number the server believes to exist
  *
  * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
@@ -585,6 +587,9 @@ int main(void)
                 ch = 0;
                 puts("left");
             }
+        } else if (ch && sscanf(line, "rename %63s", name) == 1) {
+            puts(RenameChar(ch, name) ? "refused" : "done");
+            print(ch);
         } else if (sscanf(line, "count %ld", &number) == 1) {
             i = real_object(number);
             printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);

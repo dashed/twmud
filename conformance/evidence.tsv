@@ -139,6 +139,7 @@ saves	live	suite	save_faults::a_file_that_is_no_save_does_not_stop_the_start	ok	
 saves	live	suite	save_faults::a_file_with_another_name_is_of_whom_it_is_named_after	ok	any
 saves	live	suite	save_faults::an_unknown_item_keeps_its_number	ok	any
 saves	live	suite	save_faults::unalias_leaves_the_others	ok	any
+saves	live	suite	players::a_new_name_is_the_same_in_both_servers	ok	any
 saves	live	suite	players::a_player_enters_and_leaves_as_in_the_cpp_server	ok	any
 saves	live	suite	players::a_save_gives_back_a_flag	ok	any
 saves	live	suite	players::nothing_that_names_a_monster_names_a_player	ok	any
@@ -267,6 +268,7 @@ login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
 login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
 login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any
 login	refused	doc-tests of game	session::player::Arrival - compile fail #2	ok	any
+login	refused	doc-tests of game	session::player::NewName - compile fail #1	ok	any
 login	refused	doc-tests of game	session::Sessions - compile fail #1	ok	any
 login	refused	doc-tests of game	world::live::character::login::Login - compile fail #1	ok	any
 login	refused	doc-tests of game	world::live::character::login::Login - compile fail #2	ok	any
@@ -274,10 +276,13 @@ login	live	doc-tests of game	session::player::Seat #1	ok	any
 login	live	doc-tests of game	world::live::character::login::Login #1	ok	any
 login	model	spec/session.spock	control	ok	any
 login	model	spec/session.spock	control_of_any	proved	any
+login	model	spec/session.spock	control_of_one	ok	any
 login	model	spec/session.spock	bug_both_play	invariant(Game::who_can_enter_is_out)	any
 login	model	spec/session.spock	bug_late_end_clears_the_controller	step_property(Game::nobody_else_ends_it)	any
 login	model	spec/session.spock	bug_late_line_is_done	step_property(Game::only_the_controller_acts)	any
 login	model	spec/session.spock	bug_loaded_beside_the_menu	invariant(Game::who_can_enter_is_out)	any
+login	model	spec/session.spock	bug_takes_the_name_of_another	step_property(Game::a_new_name_was_free)	any
+login	model	spec/session.spock	bug_somebody_waits_for_the_name	step_property(Game::nobody_waits_for_a_new_name)	any
 copies	model	spec/character.spock	fixed	ok	any
 copies	model	spec/character.spock	driven	ok	any
 copies	model	spec/character.spock	original_gold_comes_back	invariant(State::things_are_there_once)	any

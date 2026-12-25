@@ -1,8 +1,8 @@
 // Who controls which body: any number of connections, and any number of characters.
 //
 // Source: `nanny` in src/interpreter.c, `close_socket` in src/comm.c, `extract_char` in
-// src/handler.c and `do_load` in src/act.wizard.c, with the patches in compat/ up to 0103. In Rust it
-// is `Sessions` in game/src/session/mod.rs.
+// src/handler.c, `do_load` in src/act.wizard.c and `RenameChar` in src/recept.c, with the patches in
+// compat/ up to 0178. In Rust it is `Sessions` in game/src/session/mod.rs.
 //
 // The C++ server knows it twice: a connection has a character, and a character has a connection. Here
 // these are `named`, with `stage`, and `link`. Nothing but the rules says that they agree. In Rust
@@ -10,16 +10,17 @@
 //
 // Writers of each field:
 //   stage     what a player types, the end of a connection, taking over, and leaving the world
-//   named     the name that is typed
+//   named     the name that is typed, and a god who gives a player another one
+//   free      deleting a character, and a new name
 //   arrived   connecting
 //   world     entering, leaving, and `load player`
 //   link      a password, entering, the end of a connection, and leaving
 //   title     the command `title`, which stands for all that somebody does with a character
 //
-// Where other models begin: spec/login/Login.tla has the way through the login, with wrong passwords,
-// making and deleting a character. spec/character.spock has the copies of a character. Here each name
-// has a character with a save, and somebody making one is not in it: nobody gets past the name that
-// they use.
+// Where other models begin: spec/login/Login.tla has the way through the login, with wrong passwords
+// and making a character. spec/character.spock has the copies of a character. Here each name has a
+// character with a save until it is free, and somebody making one is not in it: nobody gets past the
+// name that they use.
 //
 // The names of a connection and the links of a body are sets of pairs, so that having only one is a
 // rule to prove, and since spock 0.18.0 proves nothing about a map to values of a type without end.
@@ -34,6 +35,8 @@ const TAKING_OVER_ENDS: Bool; // true: who takes over ends the connections that 
 const ENDS_BY_CONNECTION: Bool; // true: an end that comes late is that of the old connection only
 const LINES_BY_CONNECTION: Bool; // true: the same for a line
 const LOAD_ASKS_THE_MENU: Bool; // true: a god cannot load somebody who is at the menu
+const NAME_MUST_BE_FREE: Bool; // true: a god can only give a name that nobody has
+const NAME_MUST_BE_UNUSED: Bool; // true: nor one that somebody uses who logs in
 
 type Stage =
     | Unused
@@ -48,6 +51,8 @@ type Stage =
 struct Game {
     stage: Map<Conn, Stage>,
     named: Set<(Conn, Name)>,
+    // Names without a character.
+    free: Set<Name>,
     // How many came before.
     arrived: Map<Conn, Int>,
     count: Int,
@@ -63,6 +68,7 @@ impl Game {
         Game {
             stage: {c -> Unused for c: Conn},
             named: {},
+            free: {},
             arrived: {c -> 0 for c: Conn},
             count: 0,
             world: {},
@@ -96,7 +102,7 @@ impl Game {
     }
 
     action give_name(self, c: Conn, n: Name) -> Game {
-        require self.stage[c] == AtName;
+        require self.stage[c] == AtName && !(n in self.free);
         let used = exists d: Conn {
             d != c && self.uses(d, n)
         };
@@ -107,13 +113,18 @@ impl Game {
         }
     }
 
-    // To the body if it is in the world and nobody controls it, or else to the menu.
+    // To the body if it is in the world and nobody controls it, or else to the menu. If the character
+    // has another name since they typed this one, there is none any more, and the connection ends.
     action right_password(self, c: Conn, n: Name) -> Game {
         require self.stage[c] == AtPassword && (c, n) in self.named;
         let free = n in self.world && !self.is_linked(n);
         Self {
             ..self,
-            stage: self.stage.update(c, if free { Playing } else { AtMenu }),
+            stage:
+                self.stage.update(
+                    c,
+                    if n in self.free { Gone } else if free { Playing } else { AtMenu }
+                ),
             link: if free { self.link | {(n, c)} } else { self.link },
         }
     }
@@ -155,7 +166,7 @@ impl Game {
             stage:
                 {
                     d -> if d == c {
-                        if free { Playing } else { AtMenu }
+                        if n in self.free { Gone } else if free { Playing } else { AtMenu }
                     } else if TAKING_OVER_ENDS && self.uses(d, n) {
                         Gone
                     } else {
@@ -199,9 +210,62 @@ impl Game {
         }
     }
 
+    // At the menu. The connection ends.
+    action delete(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == AtMenu && (c, n) in self.named;
+        Self {
+            ..self,
+            stage: self.stage.update(c, Gone),
+            free: self.free | {n},
+            title: {t for t in self.title if t.0 != n},
+        }
+    }
+
+    // A god gives a character that is in the world another name. It goes on as it was, under that.
+    action rename(self, n: Name, m: Name) -> Game {
+        require n in self.world && n != m;
+        require NAME_MUST_BE_FREE ==> m in self.free;
+        require NAME_MUST_BE_UNUSED
+        ==> all c: Conn {
+            !self.uses(c, m)
+        };
+        Self {
+            ..self,
+            named:
+                {
+                    (c, k) for c: Conn,
+                    k: Name if if (n, c) in self.link { k == m } else { (c, k) in self.named }
+                },
+            free: (self.free - {m}) | {n},
+            world: (self.world - {n}) | {m},
+            link:
+                {
+                    (k, c) for k: Name,
+                    c: Conn if (k == m && (n, c) in self.link) || (k != n && (k, c) in self.link)
+                },
+            title:
+                {
+                    (k, c) for k: Name,
+                    c: Conn if (k == m && (n, c) in self.title)
+                    || (k != n && k != m && (k, c) in self.title)
+                },
+        }
+    }
+
+    // A god asks for a name that somebody has or uses, and nothing changes. This is a step of its own
+    // since `disabled_every` never asked for a `rename` that is refused, in 5,000 steps.
+    action ask_for_a_name_of_somebody(self, n: Name, m: Name) -> Game {
+        require n in self.world && n != m;
+        require !(m in self.free)
+        || exists c: Conn {
+            self.uses(c, m)
+        };
+        self
+    }
+
     // A god brings the character into the world, without its player.
     action load(self, n: Name) -> Game {
-        require !(n in self.world);
+        require !(n in self.world) && !(n in self.free);
         require LOAD_ASKS_THE_MENU
         ==> all c: Conn {
             !(self.stage[c] == AtMenu && (c, n) in self.named)
@@ -242,12 +306,13 @@ impl Game {
         }
     }
 
-    action next(self) -> Game {
+    // These may end their connection.
+    action while_names_stay(self, go: Set<Conn>) -> Game {
         any {
             any c: Conn {
                 self.connect(c)
             },
-            any c: Conn {
+            any c in go {
                 self.end(c)
             },
             any n: Name {
@@ -277,6 +342,10 @@ impl Game {
             n: Name {
                 self.enter(c, n)
             },
+            any c in go,
+            n: Name {
+                self.delete(c, n)
+            },
             any c: Conn,
             n: Name {
                 self.command(c, n)
@@ -288,6 +357,32 @@ impl Game {
             any c: Conn,
             n: Name {
                 self.late_line(c, n)
+            },
+        }
+    }
+
+    // Nobody goes before all have come. In a walk of steps by chance, most would be gone before two
+    // of them want the same character.
+    action once_all_are_there(self) -> Game {
+        self.while_names_stay(
+            {
+                c for c: Conn if all d: Conn {
+                    self.stage[d] != Unused
+                }
+            }
+        )
+    }
+
+    action next(self) -> Game {
+        any {
+            self.while_names_stay({c for c: Conn}),
+            any n: Name,
+            m: Name {
+                self.rename(n, m)
+            },
+            any n: Name,
+            m: Name {
+                self.ask_for_a_name_of_somebody(n, m)
             },
         }
     }
@@ -328,6 +423,17 @@ impl Game {
         }
     }
 
+    // Whoever is in the world, or can enter it, has a save.
+    fn who_plays_has_a_save(self) -> Bool {
+        all n: Name {
+            n in self.free
+            ==> !(n in self.world)
+            && all c: Conn {
+                !(self.stage[c] == AtMenu && (c, n) in self.named)
+            }
+        }
+    }
+
     // ---- What the proof needs besides ----
 
     fn a_connection_has_one_name(self) -> Bool {
@@ -353,19 +459,50 @@ impl Game {
 
     // ---- What must hold of every step ----
 
-    // Whoever controls a body controls it until it leaves the world, or their own connection ends.
+    // Whoever controls a body controls it until it leaves the world, or their own connection ends. It
+    // can have another name then.
     fn nobody_else_ends_it(self, next: Game) -> Bool {
         all c: Conn,
         n: Name {
-            (n, c) in self.link && !((n, c) in next.link) ==> next.stage[c] != Playing
+            (n, c) in self.link
+            && !((n, c) in next.link)
+            ==> next.stage[c] != Playing
+            || (
+                n in next.free
+                && exists m: Name {
+                    m in self.free && (m, c) in next.link
+                }
+            )
         }
     }
 
-    // Something happens to a character only through the connection that controls it.
+    // Something happens to a character only through the connection that controls it. What was done
+    // before goes along with a new name.
     fn only_the_controller_acts(self, next: Game) -> Bool {
         all c: Conn,
         n: Name {
-            (n, c) in next.title && !((n, c) in self.title) ==> (n, c) in self.link
+            (n, c) in next.title
+            && !((n, c) in self.title)
+            ==> (n, c) in self.link || (n in self.free && !(n in next.free))
+        }
+    }
+
+    // Nobody is written over by a new name: whoever gets one takes a name that was free.
+    fn a_new_name_was_free(self, next: Game) -> Bool {
+        all n: Name {
+            n in self.world
+            && n in next.free
+            ==> exists m: Name {
+                m in self.free && !(m in next.free)
+            }
+        }
+    }
+
+    // Somebody who types the password of the character that had this name before does not get this one.
+    fn nobody_waits_for_a_new_name(self, next: Game) -> Bool {
+        all n: Name,
+        c: Conn {
+            n in self.free && !(n in next.free) && next.uses(c, n) ==> (n, c) in next.link
         }
     }
 
@@ -385,6 +522,8 @@ model control {
     const ENDS_BY_CONNECTION = true;
     const LINES_BY_CONNECTION = true;
     const LOAD_ASKS_THE_MENU = true;
+    const NAME_MUST_BE_FREE = true;
+    const NAME_MUST_BE_UNUSED = true;
     init = Game::init;
     next = Game::next;
     invariants = [
@@ -392,12 +531,15 @@ model control {
         Game::a_connection_has_one_body,
         Game::both_sides_agree,
         Game::who_can_enter_is_out,
+        Game::who_plays_has_a_save,
         Game::a_connection_has_one_name,
         Game::one_was_first,
     ];
     step_properties = [
         Game::nobody_else_ends_it,
         Game::only_the_controller_acts,
+        Game::a_new_name_was_free,
+        Game::nobody_waits_for_a_new_name,
         Game::gone_is_gone,
     ];
     symmetry = [
@@ -407,12 +549,22 @@ model control {
     deadlock = false;
 }
 
+// All three want the same character, which keeps its name. For the walks: with two names to choose
+// from, nobody's body is taken over in the first twenty of them.
+model control_of_one {
+    ..control;
+    type Name = {zorbane};
+    next = Game::once_all_are_there;
+}
+
 // Any number of both.
 model control_of_any {
     const TAKING_OVER_ENDS = true;
     const ENDS_BY_CONNECTION = true;
     const LINES_BY_CONNECTION = true;
     const LOAD_ASKS_THE_MENU = true;
+    const NAME_MUST_BE_FREE = true;
+    const NAME_MUST_BE_UNUSED = true;
     init = Game::init;
     next = Game::next;
     invariants = [
@@ -420,18 +572,22 @@ model control_of_any {
         Game::a_connection_has_one_body,
         Game::both_sides_agree,
         Game::who_can_enter_is_out,
+        Game::who_plays_has_a_save,
     ];
     inductive = [
         Game::a_body_has_one_controller,
         Game::a_connection_has_one_body,
         Game::both_sides_agree,
         Game::who_can_enter_is_out,
+        Game::who_plays_has_a_save,
         Game::a_connection_has_one_name,
         Game::one_was_first,
     ];
     step_properties = [
         Game::nobody_else_ends_it,
         Game::only_the_controller_acts,
+        Game::a_new_name_was_free,
+        Game::nobody_waits_for_a_new_name,
         Game::gone_is_gone,
     ];
     deadlock = false;
@@ -444,35 +600,58 @@ model control_of_any {
 // has. In `take_the_body` the old connection has also sent a line, if it is the one whose lines are
 // done last: too late, so it must go nowhere.
 
-test control_cpp {
-    model = control;
+test one_cpp {
+    model = control_of_one;
     mode = drive;
     runtime = exec;
     entry = "session-driver";
-    args = ["--cpp"];
-    seeds = 80;
+    args = ["--cpp", "zorbane"];
+    seeds = 60;
     steps = 60;
-    disabled_every = 4;
 }
 
-test control_rust {
-    ..control_cpp;
-    args = ["--rust"];
+test one_rust {
+    ..one_cpp;
+    args = ["--rust", "zorbane"];
     seeds = 200;
 }
 
 // The Rust one, in which the end of a connection counts for whoever controls the character that it
 // once had: the old one closes late, and the new one loses the body.
-test control_ends_by_name {
-    ..control_cpp;
-    args = ["--end-by-name"];
+test one_ends_by_name {
+    ..one_cpp;
+    args = ["--end-by-name", "zorbane"];
     expect = diverges;
 }
 
 // The same for a line that the old one still sends.
-test control_does_lines_by_name {
-    ..control_cpp;
-    args = ["--line-by-name"];
+test one_does_lines_by_name {
+    ..one_cpp;
+    args = ["--line-by-name", "zorbane"];
+    expect = diverges;
+}
+
+// With two characters and new names, and steps that the server has to refuse.
+test two_cpp {
+    ..one_cpp;
+    model = control;
+    args = ["--cpp", "zorbane", "melkorin"];
+    seeds = 20;
+    disabled_every = 4;
+    coverage = partial;
+}
+
+test two_rust {
+    ..two_cpp;
+    args = ["--rust", "zorbane", "melkorin"];
+    seeds = 200;
+}
+
+// Here a new name can be that of somebody who has a save.
+test two_write_over {
+    ..two_cpp;
+    args = ["--writes-over", "zorbane", "melkorin"];
+    seeds = 60;
     expect = diverges;
 }
 
@@ -512,4 +691,23 @@ model bug_loaded_beside_the_menu {
     invariants = [Game::who_can_enter_is_out];
     step_properties = [];
     expect = invariant(Game::who_can_enter_is_out);
+}
+
+// A god gives a player the name of somebody else, whose save is written over (patch 0178).
+model bug_takes_the_name_of_another {
+    ..control;
+    const NAME_MUST_BE_FREE = false;
+    invariants = [];
+    step_properties = [Game::a_new_name_was_free];
+    expect = step_property(Game::a_new_name_was_free);
+}
+
+// Somebody else is being asked for the password of the character that had the name, whose player has
+// deleted it.
+model bug_somebody_waits_for_the_name {
+    ..control;
+    const NAME_MUST_BE_UNUSED = false;
+    invariants = [];
+    step_properties = [Game::nobody_waits_for_a_new_name];
+    expect = step_property(Game::nobody_waits_for_a_new_name);
 }

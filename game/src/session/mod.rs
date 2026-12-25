@@ -52,7 +52,7 @@ pub use outside::{
 };
 pub use pager::Pager;
 pub use password::{Hash, Password, Salt};
-pub use player::{Arrival, Seat};
+pub use player::{Arrival, NewName, Seat};
 
 use crate::random::Random;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
@@ -323,6 +323,21 @@ pub enum CannotLoad {
     IsAtTheMenu,
 }
 
+/// Why a player keeps their name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotRenamed<E> {
+    /// Nobody can be called so: see [`Name::typed`].
+    NotAName,
+    /// They are not in the world.
+    NotInTheWorld,
+    /// Somebody has the new name: in a file, in the world, or while making a character.
+    Taken,
+    /// No file can have one of the names.
+    NoFile,
+    /// What is kept under their name could not move. It is as it was.
+    Files(E),
+}
+
 /// All connections, and what they are in the middle of.
 ///
 /// Whether the server asks for passwords is said as it starts, and nobody changes it:
@@ -467,6 +482,43 @@ impl Sessions {
             return Err(CannotLoad::IsAtTheMenu);
         }
         Ok(self.adrift.load(body))
+    }
+
+    /// A god gives the player of this body another name: `string char NAME name NEW`. `moves` puts
+    /// what is kept under the old name under the new one, in one step, and refuses if somebody has
+    /// that. It comes before any change here, so if it fails nothing has changed anywhere. It is not
+    /// asked if only capital letters change.
+    ///
+    /// Use [`World::rename_player`](crate::world::live::World::rename_player), which does this too.
+    pub fn rename<E>(
+        &mut self,
+        body: &Name,
+        new: &[u8],
+        moves: impl FnOnce(&Name, &Name) -> Result<(), NotRenamed<E>>,
+    ) -> Result<NewName, NotRenamed<E>> {
+        let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
+        let another = *body != new;
+        if another && (self.users(&new).next().is_some() || self.adrift.has(&new)) {
+            return Err(NotRenamed::Taken);
+        }
+        let mut adrift = self.adrift.take(body);
+        let mut played = self
+            .all
+            .values_mut()
+            .filter_map(|one| match &mut one.stage {
+                Stage::Playing(seat, _) => Some(seat),
+                _ => None,
+            });
+        let seat = adrift
+            .as_mut()
+            .or_else(|| played.find(|seat| seat.body() == body))
+            .ok_or(NotRenamed::NotInTheWorld)?;
+        let moved = if another { moves(body, &new) } else { Ok(()) };
+        let name = moved.map(|()| seat.renamed(new));
+        if let Some(seat) = adrift {
+            self.adrift.add(seat);
+        }
+        name
     }
 
     /// The connections that are using this name, the newest first.
@@ -792,5 +844,29 @@ mod tests {
             waits.end();
             assert_eq!(waits, ended);
         }
+    }
+
+    /// Two bodies without a link never have one name, whatever the files say.
+    #[test]
+    fn nobody_gets_the_name_of_a_body_without_a_link() {
+        let door = Door {
+            locked: false,
+            newcomers: Newcomers::Welcome,
+            nobody_yet: false,
+            passwords: true,
+        };
+        let mut sessions = Sessions::new(door, News::default());
+        let [ann, ben] = [&b"Ann"[..], b"Ben"].map(|name| Name::saved(name.to_vec()));
+        for name in [&ann, &ben] {
+            let _arrival = sessions.load(name.clone()).unwrap();
+        }
+        let mut gets = |new: &[u8]| {
+            let renamed = sessions.rename(&ann, new, |_, _| Ok::<_, NotRenamed<()>>(()));
+            renamed.map(|name| name.new_name().clone())
+        };
+        assert_eq!(gets(b"ben"), Err(NotRenamed::Taken));
+        assert_eq!(gets(b"cid"), Ok(Name::saved(b"Cid".to_vec())));
+        let there: Vec<_> = sessions.bodies();
+        assert_eq!(there.len(), 2);
     }
 }

@@ -1,23 +1,24 @@
 //! A player who logs in, is saved and leaves, in the C++ server and in `game::player`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use conformance::compile::{Build, driver};
 use conformance::counts::{Counts, Who};
-use conformance::playable::{character, item, named, plain_character};
+use conformance::playable::{character, characters, item, named, plain_character};
 use conformance::players::lines;
 use conformance::repo;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
 use conformance::server;
-use conformance::session::arrival;
+use conformance::session::{alone, arrival};
 use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
 use game::player::{Adjustment, Departed, Entered, enter, leave, save};
 use game::save::{FileName, Writable};
+use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
@@ -660,6 +661,64 @@ fn nothing_that_names_a_monster_names_a_player() {
     let saved = save_of(&mut both, who);
     let written = saved.save().character.names.name.as_bytes();
     assert_eq!(written, plain_character(NAME).name);
+    both.stop();
+}
+
+/// A god gives a player the name of somebody else, who keeps it, and then one that is free. Both
+/// servers have the same character then, and the same files, each at once and after the next save.
+#[test]
+fn a_new_name_is_the_same_in_both_servers() {
+    const TAKEN: &str = "proptaken";
+    const FREE: &str = "PropFree";
+    let mut both = Both::start();
+    let file = |name: &str| FileName::of(name.as_bytes()).unwrap();
+    let [taken, free, old] = [TAKEN, FREE, NAME].map(file);
+    reaches(&["has another name"], 60, characters(), |save| {
+        let [first, other] = [NAME, TAKEN].map(|name| named(save.clone(), name).encode());
+        let mut files = BTreeMap::from([(old.clone(), first), (taken.clone(), other)]);
+        for (name, file) in &files {
+            fs::write(both.files.save_path(name.as_str()), file).unwrap();
+        }
+        let _ = fs::remove_file(both.files.save_path(free.as_str()));
+        let are_there = |files: &BTreeMap<FileName, Vec<u8>>, when: &str| {
+            for name in [&taken, &free, &old] {
+                let there = fs::read(both.files.save_path(name.as_str())).ok();
+                assert!(there.as_ref() == files.get(name), "{when}: {name:?}");
+            }
+        };
+        let (save, _) = game::save::read(&files[&old]).unwrap().accept_losses();
+        let (mut sessions, arrival) = alone(NAME.as_bytes());
+        let entered = enter(&mut both.world, arrival, save, &mut Lowest).unwrap();
+        let (who, room) = (entered.who, entered.room);
+        both.server.login(NAME).unwrap();
+        for (new, expected) in [(TAKEN, "refused"), (FREE, "done")] {
+            let there = both.server.rename(new).unwrap();
+            assert_eq!(there[0], expected);
+            let moves = |from: &FileName, to: &FileName| {
+                if files.contains_key(to) {
+                    return Err(NotRenamed::Taken);
+                }
+                let file = files.remove(from).ok_or(NotRenamed::Files(()))?;
+                files.insert(to.clone(), file);
+                Ok(())
+            };
+            let renamed = both
+                .world
+                .rename_player(who, new.as_bytes(), &mut sessions, moves);
+            assert_eq!(renamed.is_ok(), expected == "done", "{renamed:?}");
+            both.is_same(there, (who, room), expected);
+            are_there(&files, expected);
+        }
+        let (bodies, new) = (sessions.bodies(), Name::saved(FREE.as_bytes().to_vec()));
+        assert_eq!(bodies, [(&new, None)]);
+
+        assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
+        let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        files.insert(free.clone(), left.saved.save.to_bytes().unwrap());
+        are_there(&files, "after a save");
+        assert_eq!(both.world.check(), Vec::<String>::new());
+        cover(true, "has another name");
+    });
     both.stop();
 }
 
