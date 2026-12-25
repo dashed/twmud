@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod asking;
+pub mod bank;
 pub mod calendar;
 pub mod channels;
 pub mod class;

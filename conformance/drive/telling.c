@@ -46,7 +46,7 @@
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
- * and those of shops.h.
+ * and those of shops.h and bank.h.
  *
  * "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
@@ -245,6 +245,25 @@ CharTrackerForOther TrackingSystemForOther;
 #include "guilds.h"
 #include "cmdtab.h"
 #include "shops.h"
+/* Whoever is saved: the files of players are not here. */
+static int told_save(struct char_data *ch, int, int)
+{
+    new_event("save", "")->who = ch;
+    return 0;
+}
+#define ban_list_element ban_list_element_for_rooms
+#define special_affect_type special_affect_type_for_rooms
+#define specialaffects specialaffects_for_rooms
+#undef attack_hit_type
+#define attack_hit_type attack_hit_type_for_rooms
+#define SaveChar told_save
+#include "spec_rooms.c"
+#undef SaveChar
+#undef attack_hit_type
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#include "bank.h"
 
 extern int questinfo;
 extern struct Guild guilds[];
@@ -749,7 +768,7 @@ static bool obey(char *kind)
         questinfo = number();
         puts("done");
     }
-    else return shops_obey(kind, tell_events);
+    else return shops_obey(kind, tell_events) || bank_obey(kind, tell_events);
     return true;
 }
 

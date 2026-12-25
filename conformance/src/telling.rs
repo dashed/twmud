@@ -163,6 +163,8 @@ pub enum Event {
     Wakes(usize),
     /// Whoever typed a command gets no other one for so many pulses: `WAIT_STATE`.
     Waits(usize, u8),
+    /// `SaveChar`
+    Saved(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -496,6 +498,7 @@ fn event(event: &Value) -> Option<Event> {
             let pulses = String::from_utf8_lossy(text.as_bytes()).parse();
             Event::Waits(who.expect("they play"), pulses.unwrap())
         }
+        "save" => Event::Saved(who.expect("somebody who is there")),
         "mistake" => return None,
         kind => panic!("{kind}"),
     })
@@ -522,6 +525,8 @@ pub struct Ours<'a> {
     pub deeds: Option<&'a Deeds>,
     pub calendar: Option<&'a Calendar>,
     pub writings: Option<&'a Writings>,
+    /// The god who reads what the log says of a hunter: see [`bank`](crate::bank).
+    pub hears: Option<usize>,
     pub random: Generators,
 }
 
@@ -548,6 +553,7 @@ impl<'a> Ours<'a> {
             deeds: None,
             calendar: None,
             writings: None,
+            hears: None,
             random: seeded(0),
         }
     }
