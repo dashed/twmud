@@ -30,7 +30,7 @@ use game::world::template::{Notice, Trigger};
 use game::zones::{Waiting, Zones};
 use game::{find, newcomers, presence};
 
-use crate::files::{self, Bans, Files};
+use crate::files::{self, Bans, Files, NotSure};
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;
 use crate::texts::Texts;
@@ -123,12 +123,13 @@ impl Game {
     }
 
     /// Their file, as far as it can be read.
-    fn save_of(&self, name: &Name) -> Result<Option<Writable>, Unreadable> {
+    fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
         let file = self.files.load(name).map_err(|why| {
             self.log(format!("The save of {} cannot be read: {why}", shown(name)).as_bytes());
             Unreadable
         })?;
         let Some(file) = file else { return Ok(None) };
+        self.is_missing(Part::Readings);
         let reading = save::read(&file).map_err(|damage| {
             self.log(format!("The save of {} is damaged: {damage:?}", shown(name)).as_bytes());
             Unreadable
@@ -140,16 +141,18 @@ impl Game {
         Ok(Some(save))
     }
 
-    pub fn keep(&mut self, save: player::ToWrite) -> bool {
-        if save.save().character.trust > 0 {
-            self.is_missing(Part::GodsSaves);
-        }
-        let kept = self.files.keep(save);
-        if let Err(why) = &kept {
-            self.log(format!("SaveChar: {why}").as_bytes());
-        }
+    /// The file of a player has this now. A god's save has a copy, whatever body they act in: the C++
+    /// server asks that body, and copies nothing for a god in another shape.
+    pub fn keep(&mut self, save: player::ToWrite) -> Result<(), NotSure> {
+        let is_god = save.save().character.trust > 0;
         self.is_missing(Part::Lists);
-        kept.is_ok()
+        let installed = self.files.keep(save).inspect_err(|not| {
+            self.log(format!("SaveChar: {}", not.why).as_bytes());
+        })?;
+        if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
+            self.log(format!("The copy of a god's save: {why}").as_bytes());
+        }
+        Ok(())
     }
 
     /// This waits for the client from now on, if its connection is still there.
@@ -201,7 +204,8 @@ impl Outside for Game {
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.heart.now());
         if let Ok(save) = away::write(&mut self.world, first) {
-            self.keep(save);
+            // It is in the log, and they try to come in all the same.
+            let _ = self.keep(save);
         }
     }
 
@@ -209,8 +213,14 @@ impl Outside for Game {
         let Ok(Some(save)) = self.save_of(name) else {
             return false;
         };
-        let changed = away::change(&mut self.world, save, change);
-        changed.is_ok_and(|save| self.keep(save))
+        let Ok(changed) = away::change(&mut self.world, save, change) else {
+            return false;
+        };
+        // They do not play, so what is in the file counts.
+        match self.keep(changed) {
+            Ok(()) => true,
+            Err(not) => not.is_there,
+        }
     }
 
     fn delete(&mut self, account: &Account) {

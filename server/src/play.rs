@@ -579,7 +579,7 @@ impl presence::Scene for Play<'_> {
     }
 
     fn keeps(&mut self, save: ToWrite) -> bool {
-        self.game.keep(save)
+        self.game.keep(save).is_ok()
     }
 
     fn begins_to_read(&mut self, who: CharacterId) {
