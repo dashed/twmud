@@ -242,7 +242,7 @@ impl World {
     /// A player has killed another one whom they may not attack. They may attack nobody any more until
     /// they die.
     pub(crate) fn outlaws(&mut self, who: CharacterId) {
-        self.set_flags_of(who, |flags| flags.with(PlayerFlags::PKILLER));
+        self.choose(who, PlayerFlags::PKILLER, true);
     }
 
     /// Whoever dies has paid for what they have done to others.
@@ -250,13 +250,7 @@ impl World {
         let done = PlayerFlags::PKILLER
             .with(PlayerFlags::LOSER)
             .with(PlayerFlags::THIEF);
-        self.set_flags_of(who, |flags| flags.without(done));
-    }
-
-    fn set_flags_of(&mut self, who: CharacterId, change: impl Fn(PlayerFlags) -> PlayerFlags) {
-        if let Some(player) = self.player_mut(who) {
-            player.settings.flags = change(player.settings.flags);
-        }
+        self.choose(who, done, false);
     }
 
     /// What a killing is worth to a player, and one more for whoever has died, if it is murder. A
