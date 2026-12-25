@@ -5,7 +5,7 @@ use std::io;
 use std::rc::Rc;
 
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
-use game::calendar::weather::Sky;
+use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
@@ -483,6 +483,17 @@ impl<P> Publishing for Play<'_, P> {
 
 // ---- Going ----
 
+impl<P> movement::Arrives for Play<'_, P> {
+    fn look(&mut self, who: CharacterId) {
+        looking::look(self, who, b"");
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        let now = self.game.heart.now();
+        fight::dies_in_a_trap(self, who, now);
+    }
+}
+
 impl<P> movement::Scene for Play<'_, P> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         let number = CommandNumber(u16::from(direction.number()) + 1);
@@ -519,15 +530,6 @@ impl<P> movement::Scene for Play<'_, P> {
 
     fn fall_off(&mut self, _: CharacterId, _: CharacterId) {
         self.is_missing(Part::Riding);
-    }
-
-    fn look(&mut self, who: CharacterId) {
-        looking::look(self, who, b"");
-    }
-
-    fn die(&mut self, who: CharacterId) {
-        let now = self.game.heart.now();
-        fight::dies_in_a_trap(self, who, now);
     }
 
     fn run_entry(&mut self, who: CharacterId) {
@@ -596,11 +598,16 @@ impl<P> Magic for Play<'_, P> {
         self.game.heart.now()
     }
 
-    fn is_raining(&self) -> bool {
-        matches!(
-            self.game.calendar.weather.sky(),
-            Sky::Raining | Sky::Lightning
-        )
+    fn sky(&self) -> Sky {
+        self.game.calendar.weather.sky()
+    }
+
+    fn set_sky(&mut self, sky: Sky) {
+        self.game.calendar.weather.set_sky(sky);
+    }
+
+    fn is_warm(&self) -> bool {
+        it_rains(self.game.calendar.shows().month())
     }
 
     fn is_night(&self) -> bool {

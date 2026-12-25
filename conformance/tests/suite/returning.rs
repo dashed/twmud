@@ -127,9 +127,13 @@ fn scene(g: &mut Source) -> (Scene, usize) {
     let scene = Scene {
         sector: Sector::Field,
         flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
         sky: 0,
         sun: 1,
         is_dark: rarely(g, 8),
+        snows: false,
         people,
         things,
         kinds: Kinds::Some,

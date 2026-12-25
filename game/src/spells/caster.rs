@@ -6,7 +6,7 @@ use rules::position::Position;
 
 use super::casting::{Art, Caster, Page, Scene, Silence};
 use super::target::Target;
-use super::working::{Goal, NotHere, Source, Working, is_god, reads, work};
+use super::working::{Goal, NotHere, Source, Working, is_god, reads, reads_the_line, work};
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
 use crate::telling::{Line, Telling};
@@ -91,7 +91,7 @@ impl<S: Played> Scene for S {
             Target::Item(what) => Some(Goal::Something(what)),
             Target::Word(word) => Some(Goal::Words(word)),
             // For whoever reads the line themselves: it is not said that they were looked for.
-            Target::Nothing => (spell == Skill::MinorCreation).then_some(Goal::Words(argument)),
+            Target::Nothing => reads_the_line(spell).then_some(Goal::Words(argument)),
         };
         goes_off(
             self,

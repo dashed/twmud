@@ -619,6 +619,17 @@ impl Sweeps for Ours<'_> {
     }
 }
 
+impl movement::Arrives for Ours<'_> {
+    fn look(&mut self, who: CharacterId) {
+        looking::look(&mut self.inner, who, b"");
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        let _: Result<Here, Gone> = self.does(Deed::Dies, who, None);
+        self.happens(Happens::Leaves(self.inner.land.number(who)));
+    }
+}
+
 /// Only what a hunter meets on the way: they are neither drunk nor in a web, and nobody rides.
 impl movement::Scene for Ours<'_> {
     fn special(&mut self, _: CharacterId, _: Direction) -> bool {
@@ -643,15 +654,6 @@ impl movement::Scene for Ours<'_> {
 
     fn fall_off(&mut self, _: CharacterId, _: CharacterId) {
         unreachable!("nobody rides");
-    }
-
-    fn look(&mut self, who: CharacterId) {
-        looking::look(&mut self.inner, who, b"");
-    }
-
-    fn die(&mut self, who: CharacterId) {
-        let _: Result<Here, Gone> = self.does(Deed::Dies, who, None);
-        self.happens(Happens::Leaves(self.inner.land.number(who)));
     }
 
     fn run_entry(&mut self, _: CharacterId) {}

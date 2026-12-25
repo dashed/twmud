@@ -11,9 +11,15 @@
  * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
  * the last four are answered with "done":
  *
- *   scene SECTOR FLAGS SKY SUN DARK
+ *   scene SECTOR FLAGS SKY SUN DARK SNOWS
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
  *                        1000 in another one
+ *   room NUMBER SECTOR FLAGS MOST
+ *                        one of the other rooms, or the first one, is of this kind, with place for so
+ *                        many. MOST counts only if the FLAGS say so
+ *   gone NUMBER          there is no such room
+ *   door ROOM WAY TO FLAGS KEY NAMES
+ *                        an exit of this room leads there. It may have no NAMES
  *   person ROOM WHAT VALUE...
  *                        somebody comes in: 0, 1 and so on. WHAT is what be() has
  *   under WHO TYPE HOURS BY ON FLAGS
@@ -50,13 +56,17 @@
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          looks WHO, around them
+ *                          trapped WHO, where everybody dies
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          newcomers N, who are in the game now and were not before
  *                          handled THING WHO HOW, before its program does anything: 0 for put
  *                          on and 1 for taken off
+ *                          door ROOM WAY FLAGS, of the first room, its neighbor and the far one
+ *                          sky SKY
  *                          charge SPELL WHOM
  *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
@@ -148,7 +158,7 @@ int gettimeofday(struct timeval *now, void *) __THROW
 
 /* ---- Who is there ---- */
 
-enum { MOST = 32, HERE = 1, NEAR = 2, FAR = 1000 };
+enum { MOST = 32, HERE = 1, NEAR = 2, FAR = 1000, LAST = 7650 };
 
 extern struct room_data *room_db[];
 extern struct zone_data *zone_table;
@@ -269,6 +279,15 @@ int note_save(struct char_data *ch, int, int, enum flush_save = (enum flush_save
     return 0;
 }
 
+static void runs(struct char_data *ch)
+{
+    struct person *one = &person[number_of(ch)];
+    if (!one->flees) return;
+    one->flees = false;
+    char_from_room(ch);
+    char_to_room(ch, NEAR);
+}
+
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
 {
     int who = number_of(victim);
@@ -285,11 +304,7 @@ int note_damage(struct char_data *ch, struct char_data *victim, int points, int 
     person[who].shield = 0;
     if (shield == 1) WAIT_STATE(ch, PULSE_VIOLENCE * 2);
     if (shield == 2) wounds(ch, GET_HIT(ch) + 11);
-    if (person[who].flees) {
-        person[who].flees = false;
-        char_from_room(victim);
-        char_to_room(victim, NEAR);
-    }
+    runs(victim);
     return FALSE;
 }
 
@@ -297,6 +312,19 @@ void note_hit(struct char_data *ch, struct char_data *victim, int type)
 {
     told();
     printf("hits %d %d %d\n", number_of(ch), number_of(victim), type);
+    runs(victim);
+}
+
+void note_look(struct char_data *ch)
+{
+    told();
+    printf("looks %d\n", number_of(ch));
+}
+
+void note_trap(struct char_data *ch)
+{
+    told();
+    printf("trapped %d\n", number_of(ch));
 }
 
 void note_program(struct char_data *mob, struct char_data *ch, int spell)
@@ -368,7 +396,11 @@ void note_peace(struct char_data *ch, int room)
 #define stop_opponents(ch, room) note_peace(ch, room)
 #define cprintf(ch, ...) note_printf(ch, __VA_ARGS__)
 #define log_msg(text) note_log(text)
+#define do_look(ch, argument, cmd) note_look(ch)
+#define do_death_trap(ch) note_trap(ch)
 #include "magic.c"
+#undef do_death_trap
+#undef do_look
 #undef log_msg
 #undef ban_list_element
 #undef special_affect_type
@@ -407,7 +439,20 @@ void note_peace(struct char_data *ch, int room)
 #define ULONG_MAX (~0ul)
 #endif
 #define SaveChar note_save
+/* Its log_msg is the next one, which hears what spells.c complains of as well. */
+#define log_msg log_of_the_server
+void log_of_the_server(const char *text, int level = LOG_ERROR);
 #include "utility.c"
+#undef log_msg
+
+static bool goes_off;
+
+void log_msg(const char *text, int level)
+{
+    if (goes_off) note_log(text);
+    else log_of_the_server(text, level);
+}
+
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -496,10 +541,13 @@ static bool is_next(const char *what)
     return true;
 }
 
+/* The same places in memory for each scene. */
 static void new_room(int number, int zone, int sector, long flags)
 {
-    struct room_data *rp;
-    CREATE(rp, struct room_data, 1);
+    static struct room_data *kept[LAST + 1];
+    struct room_data *&rp = kept[number];
+    if (rp) memset(rp, 0, sizeof *rp);
+    else CREATE(rp, struct room_data, 1);
     rp->number = number;
     rp->zone = zone;
     rp->name = (char *)"A room";
@@ -517,20 +565,50 @@ static void scene(void)
     int sector = word();
     long flags = word();
     event_init();
+    /* The log is told to whoever is on it, and those of the last scene are gone. */
+    list_init(&descriptor_list, 0);
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
-    /* Where the server puts whoever would be nowhere. */
-    new_room(0, 0, SECT_INSIDE, 0);
+    /* Where the server puts whoever would be nowhere. The world in Rust has no such room, and here no
+     * magic leads to it. */
+    new_room(0, 0, SECT_INSIDE, NO_TRAVEL_IN);
+    for (int number = HERE; number <= 8; number++) new_room(number, 0, SECT_INSIDE, 0);
     new_room(HERE, 0, sector, flags);
-    new_room(NEAR, 0, SECT_INSIDE, 0);
     new_room(FAR, 1, SECT_INSIDE, 0);
+    for (int number = 3001; number <= 3032; number++) new_room(number, 2, SECT_INSIDE, 0);
+    static const int gates[] = {7601, 7618, 7633, LAST};
+    for (int i = 0; i < 4; i++) new_room(gates[i], 2, SECT_INSIDE, 0);
     weather_info.sky = word();
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
+    time_info.month = word() ? 1 : 6;
     memset(person, 0, sizeof person);
     memset(program, 0, sizeof program);
     persons = things = 0;
     top_of_objt = kinds;
+}
+
+static void set_room(void)
+{
+    struct room_data *rp = room_db[word()];
+    rp->sector_type = word();
+    rp->room_flags = word();
+    rp->moblim = word();
+}
+
+static void new_door(void)
+{
+    static struct room_direction_data *kept[NUM_OF_DIRS * 3];
+    static int next;
+    struct room_direction_data *&exit = kept[next++ % (NUM_OF_DIRS * 3)];
+    if (!exit) CREATE(exit, struct room_direction_data, 1);
+    struct room_data *rp = room_db[word()];
+    rp->dir_option[word()] = exit;
+    exit->to_room = word();
+    exit->exit_info = word();
+    exit->key = word();
+    FREE(exit->keyword);
+    exit->keyword = has_word() ? strdup(rest) : 0;
 }
 
 static void be(struct person *one)
@@ -596,6 +674,9 @@ static void be(struct person *one)
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
     else if (is_next("more")) AFF2_FLAGS(ch) = word();
+    else if (is_next("home")) GET_HOME(ch) = word();
+    else if (is_next("chosen")) ch->specials.flags |= word();
+    else if (is_next("nature")) ch->specials.mob_act |= word();
     else if (is_next("mana")) GET_MANA(ch) = word();
     else if (is_next("moves")) GET_MOVE(ch) = word();
     else if (is_next("position")) GET_POS(ch) = word();
@@ -722,11 +803,10 @@ static void new_thing(void)
     int place = word(), where = word(), number = word();
     struct obj_data *obj;
     if (number < 0) {
-        static sstring_t *name;
-        if (!name) name = ss_make("something");
         CREATE(obj, struct obj_data, 1);
         clear_object(obj);
-        obj->name = obj->short_description = name;
+        obj->name = ss_make("something");
+        obj->short_description = ss_make("something");
         obj->item_number = -1;
         enter_object(obj);
     } else obj = make_object(number, VIRTUAL | NORAND | NO_TURN);
@@ -756,14 +836,14 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d",
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
                ch->specials.conditions[0], ch->specials.conditions[1],
-               ch->specials.conditions[2]);
+               ch->specials.conditions[2], number_of(ch->specials.mounted_on));
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
@@ -806,6 +886,13 @@ static void state(void)
     AITER_F(each, ch, struct char_data *, &character_list) newcomers += number_of(ch) < 0;
     END_AITER(each)
     printf("newcomers %d\n", newcomers);
+    static const int places[] = {HERE, NEAR, FAR};
+    for (int i = 0; i < 3; i++)
+        for (int way = 0; way < NUM_OF_DIRS; way++) {
+            struct room_direction_data *exit = room_db[places[i]]->dir_option[way];
+            if (exit) printf("door %d %d %d\n", places[i], way, exit->exit_info);
+        }
+    printf("sky %d\n", weather_info.sky);
     for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next)
         printf("charge %d %d\n", all->sp_event->type, number_of(all->sp_event->victim));
     for (int i = 0; i < persons; i++) {
@@ -828,8 +915,14 @@ static void spell(void)
         obj->name = ss_make(rest + 1);
     }
     drawn = 0;
+    /* Whoever is told of the weather. */
+    list_init(&descriptor_list, 0);
+    for (int i = 0; i < persons; i++)
+        if (person[i].ch->desc) list_insert(&descriptor_list, &person[i].line.link);
+    goes_off = true;
     spell_list[number].spell_pointer(level, person[0].ch, what == -2 ? rest : (char *)"", type,
                                      who < 0 ? 0 : person[who].ch, obj);
+    goes_off = false;
     told();
     state();
 }
@@ -839,7 +932,9 @@ static void spell(void)
 static void types(void)
 {
     drawn = 0;
+    goes_off = true;
     command_interpreter(person[0].ch, rest + 1, TRUE);
+    goes_off = false;
     told();
     state();
 }
@@ -929,14 +1024,14 @@ int main(int, char **file)
 
     list_init(&descriptor_list, 0);
     array_init(&character_list, 64, 64);
-    CREATE(zone_table, struct zone_data, 2);
+    CREATE(zone_table, struct zone_data, 3);
     boot_objects(file[1]);
     boot_mobiles(file[2]);
     kinds = top_of_objt;
     /* As in the list of spec_assign.c. */
     mob_index[real_mobile(VMOB_68)].func = liquid_proc;
     mob_index[real_mobile(VMOB_69)].func = cocoon_proc;
-    top_of_world = FAR + 1;
+    top_of_world = LAST;
     assign_spell_pointers();
     assign_command_pointers();
     assign_max_race_attributes();
@@ -954,6 +1049,9 @@ int main(int, char **file)
         else if (is_next("saves")) saves();
         else {
             if (is_next("scene")) scene();
+            else if (is_next("room")) set_room();
+            else if (is_next("gone")) room_db[word()] = 0;
+            else if (is_next("door")) new_door();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();
             else if (is_next("grown")) grown();

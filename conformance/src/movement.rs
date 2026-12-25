@@ -12,7 +12,7 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::map::{mazes, shown};
-use game::movement::{Scene, walk};
+use game::movement::{Arrives, Scene, walk};
 use game::random::{Chances, Random};
 use game::sight::{View, can_see, can_see_item, can_see_room};
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -1061,6 +1061,20 @@ impl Sweeps for Ours<'_> {
     }
 }
 
+impl Arrives for Ours<'_> {
+    fn look(&mut self, who: CharacterId) {
+        self.part("look", who, 0);
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        self.part("death", who, 0);
+        let (mount, rider) = (self.world.mount(who), self.world.rider(who));
+        for one in [mount, rider, Some(who)].into_iter().flatten() {
+            self.gone(one);
+        }
+    }
+}
+
 impl Scene for Ours<'_> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         self.part("special", who, i64::from(direction.number()) + 1)
@@ -1088,18 +1102,6 @@ impl Scene for Ours<'_> {
     fn fall_off(&mut self, rider: CharacterId, mount: CharacterId) {
         let (rider, mount) = (self.number(rider), self.number(mount));
         self.event(Event::Fall { rider, mount });
-    }
-
-    fn look(&mut self, who: CharacterId) {
-        self.part("look", who, 0);
-    }
-
-    fn die(&mut self, who: CharacterId) {
-        self.part("death", who, 0);
-        let (mount, rider) = (self.world.mount(who), self.world.rider(who));
-        for one in [mount, rider, Some(who)].into_iter().flatten() {
-            self.gone(one);
-        }
     }
 
     // The server has two languages for programs, and asks for those of each.

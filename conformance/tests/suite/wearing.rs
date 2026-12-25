@@ -41,9 +41,13 @@ fn field(people: Vec<Person>, things: Vec<Thing>) -> Scene {
     Scene {
         sector: Sector::Field,
         flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
         sky: 0,
         sun: 1,
         is_dark: false,
+        snows: false,
         people,
         things,
         kinds: Kinds::All,

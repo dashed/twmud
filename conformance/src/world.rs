@@ -62,22 +62,24 @@ fn small_of(rooms: RangeInclusive<usize>, monsters: &str) -> Definitions {
     with_rooms(rooms, monsters, &Goods::default())
 }
 
-/// [`small`] with these kinds of items.
+/// [`small`] with these kinds of items, and with the [`FIELD`].
 pub(crate) fn small_with(monsters: &str, items: &str) -> Definitions {
     let goods = Goods {
         items: items.to_owned(),
         ..Goods::default()
     };
-    with_rooms(1..=1, monsters, &goods)
+    with_rooms([FIELD], monsters, &goods)
 }
 
-fn with_rooms(more: RangeInclusive<usize>, monsters: &str, goods: &Goods) -> Definitions {
+/// [`small`] with these kinds of items and shops, and with more rooms than those that are always there.
+pub(crate) fn with_rooms(
+    more: impl IntoIterator<Item = usize>,
+    monsters: &str,
+    goods: &Goods,
+) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
-    let rooms = (1..=8)
-        .chain([1000])
-        .chain(FIRST_ROOM..=MORGUE)
-        .chain([FIELD]);
+    let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
     let rooms: BTreeSet<_> = rooms.chain(more).collect();
     let rooms: String = rooms.into_iter().map(room).collect();
     let mut files = Files::default();

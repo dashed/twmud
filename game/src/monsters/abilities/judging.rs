@@ -97,6 +97,7 @@ fn against(scene: &impl Scene, one: &Side, other: &Side, what: Skill) -> i32 {
     use Skill::*;
     let outdoors = is_around(scene, one.id, Around::Outdoors);
     let wilderness = is_around(scene, one.id, Around::Wilderness);
+    let rains = is_around(scene, one.id, Around::Rain);
     let harm = |kind| other.suffers(kind);
     let spell = |kind| other.falls_for(Saving::Spell, kind);
     let grip = || other.falls_for(Saving::Paralysis, Immunities::HOLD);
@@ -108,7 +109,7 @@ fn against(scene: &impl Scene, one: &Side, other: &Side, what: Skill) -> i32 {
         ChillTouch | FrostCloud | IceStorm => harm(Immunities::COLD),
         BurningHands | Fireball | FireWind | LavaStorm => harm(Immunities::FIRE),
         ShockingGrasp | ChainElectrocution => harm(Immunities::ELEC),
-        CallLightning => when(outdoors && scene.is_raining(), harm(Immunities::ELEC)),
+        CallLightning => when(outdoors && rains, harm(Immunities::ELEC)),
         Implode | HarmfulTouch | Rupture | Disintegrate => harm(Immunities::ENERGY),
         VampyricTouch => harm(Immunities::DRAIN),
         Earthquake | WindStorm | Geyser => when(outdoors, 2),

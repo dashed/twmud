@@ -17,7 +17,10 @@ use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::experience::for_next;
 
-use super::{all_that_is_read, change, first_hurt, noted, rarely, rig, scene, sings, takes_things};
+use super::{
+    all_that_is_read, around, change, first_hurt, moves, noted, rarely, rig, scene, sings,
+    takes_things,
+};
 use crate::seldom::Seldom;
 
 /// Spells whose scenes have in them what it takes to see all that they do. One spell can be in
@@ -31,7 +34,7 @@ struct Family {
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 9] = [
+static FAMILIES: [(&str, Family); 11] = [
     (
         "harm",
         Family {
@@ -49,7 +52,12 @@ static FAMILIES: [(&str, Family); 9] = [
                     Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)
                 )
             },
-            likely: |_, _| (),
+            // Some of what a group is given is sung.
+            likely: |g, scene| {
+                if rarely(g, 2) {
+                    a_song(g, scene);
+                }
+            },
             leads_to: &["given", "a fight", "nothing read"],
         },
     ),
@@ -253,6 +261,36 @@ static FAMILIES: [(&str, Family); 9] = [
             ],
         },
     ),
+    (
+        "moves",
+        Family {
+            has: |_, doing| matches!(doing, Doing::Moves(_)),
+            likely: moves::on_the_way,
+            leads_to: &[
+                "looks around",
+                "several go",
+                "in a deadly room",
+                "struck",
+                "struck, and away",
+                "the mount stays",
+                "not to be called",
+                "aggressive",
+                "no gate",
+                "no target",
+                "hates",
+                "a fight",
+                "waits",
+            ],
+        },
+    ),
+    (
+        "surroundings",
+        Family {
+            has: |_, doing| matches!(doing, Doing::Unlocks | Doing::ChangesTheSky),
+            likely: around::likely,
+            leads_to: &around::READ,
+        },
+    ),
 ];
 
 impl Family {
@@ -399,6 +437,18 @@ fn healing() {
 #[test]
 fn endings() {
     compare("endings");
+}
+
+/// Who goes, where they come to, what everybody reads, who is angry about it, and who stays.
+#[test]
+fn moves() {
+    compare("moves");
+}
+
+/// The lock of a door, on both sides of it, or of something at hand, and the weather.
+#[test]
+fn surroundings() {
+    compare("surroundings");
 }
 
 /// With something that they can play, most of the time, and some whom no song charms.

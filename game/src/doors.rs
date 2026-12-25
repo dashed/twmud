@@ -257,17 +257,108 @@ pub fn command(stage: &mut impl Stage, who: CharacterId, argument: &[u8], what_t
     if what.is_empty() {
         return stage.tell(who, what_to.asks());
     }
+    match meant(stage, who, argument, &what, &direction) {
+        Ok(Meant::Item(item)) => work_container(stage, who, item, what_to),
+        Ok(Meant::Door(way)) => work_door(stage, who, way, what_to),
+        Err(why) => stage.tell(who, &why.text(&what)),
+    }
+}
+
+enum Meant {
+    Item(ItemId),
+    Door(Direction),
+}
+
+/// What somebody means who has typed these words.
+fn meant(
+    stage: &impl Stage,
+    who: CharacterId,
+    argument: &[u8],
+    what: &[u8],
+    direction: &[u8],
+) -> Result<Meant, NoDoor> {
     let among = Among {
         things: Some(Things::AtHand),
         ..Among::default()
     };
-    if let Some(Found::Item(item)) = person_or_item(stage, who, argument, among) {
-        return work_container(stage, who, item, what_to);
+    match person_or_item(stage, who, argument, among) {
+        Some(Found::Item(item)) => Ok(Meant::Item(item)),
+        _ => find(stage.world(), who, what, direction).map(Meant::Door),
     }
-    match find(stage.world(), who, &what, &direction) {
-        Ok(way) => work_door(stage, who, way, what_to),
+}
+
+/// Magic unlocks something at hand or a door, for which nobody needs a key: `cast_knock` in spells.c.
+pub fn knock(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let (what, rest) = first_that_counts(argument);
+    let (direction, _) = first_that_counts(rest);
+    match meant(stage, who, argument, &what, &direction) {
+        Ok(Meant::Item(item)) => knock_on_container(stage, who, item),
+        Ok(Meant::Door(way)) => knock_on_door(stage, who, way),
         Err(why) => stage.tell(who, &why.text(&what)),
     }
+}
+
+fn knock_on_container(stage: &mut impl Stage, who: CharacterId, item: ItemId) {
+    let Some(is) = stage.world().item(item) else {
+        return;
+    };
+    let flags = ContainerFlags(is.values[1]);
+    let has = |flag| flags.has(flag);
+    let refused = if is.kind.known() != Some(ItemKind::Container) {
+        Some(("", " is not a container.\n\r "))
+    } else if !has(ContainerFlags::CLOSED) {
+        Some(("Silly! ", " isn't even closed!\n\r "))
+    } else if is.values[2] < 0 {
+        Some(("", " doesn't have a lock...\n\r"))
+    } else if !has(ContainerFlags::LOCKED) {
+        Some(("Hehe.. ", " wasn't even locked.\n\r"))
+    } else if has(ContainerFlags::PICKPROOF) {
+        Some(("", " resists your magic.\n\r"))
+    } else {
+        None
+    };
+    if let Some((before, behind)) = refused {
+        // By all the words that mean it, as the server has it.
+        let text = [before.as_bytes(), is.name.as_bytes(), behind.as_bytes()].concat();
+        return stage.tell(who, &text);
+    }
+    if let Some(is) = stage.world_mut().item_mut(item) {
+        is.values[1] = Work::Unlock.on_container(flags).0;
+    }
+    stage.act(&Act::new("$n magically opens $p", who).with(item), To::Room);
+    stage.tell(who, "<Click>\n\r");
+}
+
+fn knock_on_door(stage: &mut impl Stage, who: CharacterId, way: Direction) {
+    let Some((room, exit)) = before(stage.world(), who, way) else {
+        return;
+    };
+    let has = |flag| exit.flags.has(flag);
+    let refused = if !has(DoorFlags::ISDOOR) {
+        Some("That's absurd.\n\r")
+    } else if !has(DoorFlags::CLOSED) {
+        Some("You realize that the door is already open.\n\r")
+    } else if exit.key.0 < 0 {
+        Some("You can't seem to spot any lock to pick.\n\r")
+    } else if !has(DoorFlags::LOCKED) {
+        Some("Oh.. it wasn't locked at all.\n\r")
+    } else if has(DoorFlags::PICKPROOF) {
+        Some("You seem to be unable to knock this...\n\r")
+    } else {
+        None
+    };
+    if let Some(why) = refused {
+        return stage.tell(who, why);
+    }
+    let act = if exit.keyword.is_empty() {
+        Act::new("$n magically opens the lock.", who).hidden()
+    } else {
+        let text = Phrase::from("$n magically opens the lock of the ");
+        Act::new(text.words(name(exit)).then("."), who)
+    };
+    work(stage.world_mut(), room, way, Work::Unlock);
+    stage.act(&act, To::Room);
+    stage.tell(who, "The lock quickly yields to your skills.\n\r");
 }
 
 fn work_container(stage: &mut impl Stage, who: CharacterId, item: ItemId, what_to: Work) {

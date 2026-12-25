@@ -310,7 +310,8 @@ fn strikes_with(world: &World, by: CharacterId, with: Means) -> With {
 }
 
 /// What would have been the end of them breaks a thing that they have on, and brings them home:
-/// `BreakLifeSaverObj`.
+/// `BreakLifeSaverObj`. Nobody asks whether they may be in that room, on purpose: who could not go
+/// home would die.
 fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     let world = scene.world();
     let saves = |item: ItemId| {
@@ -354,7 +355,8 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     scene.looks(who);
 }
 
-pub(super) fn name_of(world: &World, who: CharacterId) -> Vec<u8> {
+/// `GET_NAME`: what others read, also of a monster.
+pub(crate) fn name_of(world: &World, who: CharacterId) -> Vec<u8> {
     let is = world.character(who);
     is.map_or(Vec::new(), |is| {
         is.about().short_description.as_bytes().to_vec()

@@ -37,6 +37,7 @@ mod words;
 
 pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
+pub(crate) use damage::name_of;
 pub use damage::{damage, shot, strikes_back};
 pub(crate) use death::is_open;
 pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};

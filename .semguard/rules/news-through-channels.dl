@@ -14,6 +14,8 @@ all("game::presence::start"). all("server::server::Server::an_hour_begins").
 all("game::pkill::tell_everybody").
 % The gods strike down whoever wants to make a token.
 all("game::clans::punish").
+% A spell that changes the weather tells all who are outdoors, as the weather does.
+all("game::spells::skies").
 % A monster boasts of whom it killed, and a program forces all who are there.
 all("game::fight::killed::is_told"). all("game::program::deeds::force").
 asks(From, File, Line), runs(From, _), !may(From)

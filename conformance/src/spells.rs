@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use game::calendar::UnixTime;
+use game::calendar::weather::Sky;
 use game::carrying::Handling;
 use game::class::{Class, Classes};
 use game::commands::{Actor, Handler};
@@ -21,6 +22,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::learning;
+use game::movement::Arrives;
 use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
@@ -37,16 +39,19 @@ use game::telling::{Attention, Connections, Making, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
-    AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+    AffectFlags, DoorFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags,
+    RoomFlags,
 };
+use game::world::live::player::Home;
 use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
     ItemId, Life, Money, Monster, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
-use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
-use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFECTS};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
+use game::world::template::{Definitions, Effect as Property, Exit, Immunity, MOST_EFFECTS};
+use game::zones::Sweeps;
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
@@ -56,9 +61,10 @@ use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
 use crate::repo;
 use crate::session::login;
 use crate::shapes::in_shape;
+use crate::shops::Goods;
 use crate::typed::{somebody, types};
 use crate::waits::Waits;
-use crate::world::{NOW, Seeded, small_with};
+use crate::world::{NOW, Seeded, with_rooms};
 
 /// Where somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +187,14 @@ pub struct Person {
     pub under: Vec<(Skill, u8, Change)>,
     /// And then what they have made of their own body, for as long as they have the mana.
     pub grown: Vec<Grown>,
+    /// The room to which a player goes home. 0 for none.
+    pub home: i32,
+    /// What a player has set.
+    pub chosen: PlayerFlags,
+    /// What a monster is like.
+    pub nature: MonsterFlags,
+    /// One of the greatest gods.
+    pub is_lord: bool,
 }
 
 /// What a shifter has made of their body, by this skill.
@@ -265,16 +279,54 @@ pub struct Scene {
     pub sector: Sector,
     /// Of the room where the spell goes off.
     pub flags: RoomFlags,
+    /// The other rooms of which something is to be said. What else there is is inside, with no flag.
+    pub rooms: Vec<Elsewhere>,
+    /// There is no such room.
+    pub without: Option<RoomNumber>,
+    pub doors: Vec<Door>,
     /// `SKY_*` in structs.h: from 2 on it rains.
     pub sky: u8,
     /// `SUN_*` in structs.h: at 0 it is night.
     pub sun: u8,
     /// Nobody sees anything here, whatever the sun does.
     pub is_dark: bool,
+    /// It is a month in which no rain falls, but snow.
+    pub snows: bool,
     pub people: Vec<Person>,
     pub things: Vec<Thing>,
     pub kinds: Kinds,
 }
+
+/// A room to which a spell can lead. It can be the one where it goes off.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Elsewhere {
+    pub number: RoomNumber,
+    pub sector: Sector,
+    pub flags: RoomFlags,
+    /// For more than so many there is no place, if the flags say that this counts.
+    pub most: u8,
+}
+
+/// An exit of a room.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Door {
+    pub from: Place,
+    pub way: Direction,
+    /// There may be no such room.
+    pub to: RoomNumber,
+    /// Words that mean it, or none.
+    pub names: &'static str,
+    pub flags: DoorFlags,
+    pub key: ItemNumber,
+}
+
+/// The gates of the astral plane.
+pub const GATES: [RoomNumber; 4] = [
+    RoomNumber(7601),
+    RoomNumber(7618),
+    RoomNumber(7633),
+    RoomNumber(7650),
+];
 
 /// Something that the spell has done, or had done. Persons are numbers.
 #[derive(Clone, Debug, PartialEq)]
@@ -331,6 +383,14 @@ pub enum Event {
         who: i64,
         is_off: bool,
     },
+    /// Around themselves.
+    Looks {
+        who: i64,
+    },
+    /// They are in a room where everybody dies.
+    Trapped {
+        who: i64,
+    },
 }
 
 /// What came of it.
@@ -342,6 +402,9 @@ pub struct Seen {
     pub things: Vec<ThingAfter>,
     /// How many are in the game who were not there before.
     pub newcomers: i64,
+    /// Each exit of the three rooms: where it is, on which way, and its flags.
+    pub doors: Vec<[i64; 3]>,
+    pub sky: i64,
     /// What is left around the caster, the newest first: of which spell, and on whom it was cast.
     pub charges: Vec<(i64, i64)>,
     /// What the players know who are still there: who, which skill, and how well in percent.
@@ -370,6 +433,8 @@ pub struct After {
     pub alignment: i64,
     /// Drunk, full and quenched.
     pub conditions: [i64; 3],
+    /// Whom they ride, or -1.
+    pub mount: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -411,6 +476,7 @@ const DEAD: After = After {
     experience: 0,
     alignment: 0,
     conditions: [0; 3],
+    mount: -1,
     effects: Vec::new(),
 };
 
@@ -492,10 +558,13 @@ fn with_items(items: &str) -> Definitions {
         )
     };
     let skills = [POOL, COCOON].map(|number| (number, 1, 0));
-    small_with(
-        &[&KINDS.map(kind)[..], &skills.map(kind)].concat().concat(),
-        items,
-    )
+    let kinds = [&KINDS.map(kind)[..], &skills.map(kind)].concat();
+    let gates = GATES.map(|gate| usize::try_from(gate.0).unwrap());
+    let goods = Goods {
+        items: items.to_owned(),
+        ..Goods::default()
+    };
+    with_rooms(gates, &kinds.concat(), &goods)
 }
 
 impl Person {
@@ -565,6 +634,14 @@ impl Person {
         self.is_monster() && self.knows.iter().all(|(_, percent)| *percent == 0)
     }
 
+    fn trust(&self) -> i8 {
+        match (self.is_god, self.is_lord) {
+            (_, true) => 8,
+            (true, false) => 1,
+            (false, false) => 0,
+        }
+    }
+
     /// Nobody plays them.
     pub fn is_monster(&self) -> bool {
         matches!(self.body, Body::Monster | Body::OfKind(_))
@@ -618,18 +695,31 @@ impl Scene {
     /// Sets all this up in the C++ server.
     pub fn enter(&self, server: &mut Program) {
         let mut all = vec![format!(
-            "scene {} {} {} {} {}",
+            "scene {} {} {} {} {} {}",
             self.sector as i32,
             self.flags.0,
             self.sky,
             self.sun,
-            u8::from(self.is_dark)
+            u8::from(self.is_dark),
+            u8::from(self.snows),
         )];
+        for room in &self.rooms {
+            let (number, sector) = (room.number.0, room.sector as i32);
+            let (flags, most) = (room.flags.0, room.most);
+            all.push(format!("room {number} {sector} {flags} {most}"));
+        }
+        all.extend(self.without.map(|room| format!("gone {}", room.0)));
+        for door in &self.doors {
+            let [from, to] = [door.from.room(), door.to].map(|room| room.0);
+            let (way, flags, key) = (door.way.number(), door.flags.0, door.key.0);
+            let names = door.names;
+            all.push(format!("door {from} {way} {to} {flags} {key} {names}"));
+        }
         for person in &self.people {
             let mut line = format!("person {}", person.place.room().0);
             match (person.is_monster(), person.is_god) {
                 (true, is_god) => write!(line, " monster {}", u8::from(is_god)).unwrap(),
-                (false, is_god) => write!(line, " trust {}", u8::from(is_god)).unwrap(),
+                (false, _) => write!(line, " trust {}", person.trust()).unwrap(),
             }
             if person.is_shape() {
                 line += " shape";
@@ -684,6 +774,9 @@ impl Scene {
                 ("mana", person.mana.into()),
                 ("moves", person.moves.into()),
                 ("position", person.position as i64),
+                ("home", person.home.into()),
+                ("chosen", person.chosen.0.cast_signed()),
+                ("nature", person.nature.0.cast_signed()),
             ] {
                 write!(line, " {what} {value}").unwrap();
             }
@@ -961,6 +1054,8 @@ impl Seen {
             people: Vec::new(),
             things: Vec::new(),
             newcomers: 0,
+            doors: Vec::new(),
+            sky: 0,
             charges: Vec::new(),
             known: Vec::new(),
             drawn: 0,
@@ -1024,6 +1119,8 @@ impl Seen {
                     who: number(1),
                     is_off: number(2) != 0,
                 }),
+                "looks" => seen.events.push(Event::Looks { who: number(0) }),
+                "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
                     behind: number(2),
@@ -1053,13 +1150,16 @@ impl Seen {
                     experience: number(10),
                     alignment: number(11),
                     conditions: [12, 13, 14].map(number),
-                    effects: numbers(&words[15..].join(" "))
+                    mount: number(15),
+                    effects: numbers(&words[16..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
+                "door" => seen.doors.push([0, 1, 2].map(number)),
+                "sky" => seen.sky = number(0),
                 "newcomers" => seen.newcomers = number(0),
                 "fights" => seen.fights.push((number(0), number(1))),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
@@ -1086,7 +1186,11 @@ struct Ours<'a> {
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
+    sky: Sky,
 }
+
+/// As `SKY_*` in structs.h count them.
+pub const SKIES: [Sky; 4] = [Sky::Cloudless, Sky::Cloudy, Sky::Raining, Sky::Lightning];
 
 /// Somebody has to be in a monster that types something: a god of this trust, whose own body is nowhere.
 const BEHIND_A_MONSTER: i8 = 9;
@@ -1101,6 +1205,25 @@ impl<'a> Ours<'a> {
         let here = world.room_mut(here).unwrap();
         here.sector = scene.sector.into();
         here.flags = scene.flags;
+        for other in &scene.rooms {
+            let room = world.find_room(other.number).unwrap();
+            let room = world.room_mut(room).unwrap();
+            (room.sector, room.flags) = (other.sector.into(), other.flags);
+            room.most_monsters = Some(other.most);
+        }
+        for door in &scene.doors {
+            let from = room(&world, door.from);
+            world.room_mut(from).unwrap().exits[door.way] = Some(Exit {
+                description: "".into(),
+                keyword: door.names.into(),
+                flags: door.flags,
+                key: door.key,
+                to: door.to,
+            });
+        }
+        if let Some(room) = scene.without {
+            let _ = world.remove_room(world.find_room(room).unwrap()).unwrap();
+        }
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();
         let pattern = pattern.with(Money::default());
@@ -1126,7 +1249,9 @@ impl<'a> Ours<'a> {
             let player = |world: &mut World, name: &str, newcomer| {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
-                player.rank.trust = person.is_god.into();
+                player.rank.trust = person.trust();
+                player.home = Home::new(person.home, 0);
+                player.settings.flags = person.chosen;
                 let mut skills = Vec::new();
                 for (spell, percent) in &person.knows {
                     let place = usize::from(spell.number());
@@ -1138,9 +1263,10 @@ impl<'a> Ours<'a> {
             };
             let id = match person.body {
                 Body::Monster => {
+                    let nature = person.nature.with(MonsterFlags::ISNPC);
                     newcomer.traits.flags = match person.is_god {
-                        true => MonsterFlags::ISNPC.with(MonsterFlags::IMMORTAL),
-                        false => MonsterFlags::ISNPC,
+                        true => nature.with(MonsterFlags::IMMORTAL),
+                        false => nature,
                     };
                     let monster = Monster::new(MONSTER, name.as_str().into());
                     world.enter_monster(monster, newcomer).unwrap()
@@ -1269,6 +1395,7 @@ impl<'a> Ours<'a> {
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
+            sky: SKIES[usize::from(scene.sky)],
         }
     }
 
@@ -1284,6 +1411,15 @@ impl<'a> Ours<'a> {
 
     fn person(&self, who: CharacterId) -> &Person {
         &self.scene.people[self.place(who)]
+    }
+
+    /// Somebody is struck, and runs if they do that.
+    fn runs(&mut self, who: CharacterId) {
+        let place = self.place(who);
+        if std::mem::take(&mut self.flees[place]) {
+            let near = self.world.find_room(Place::Near.room()).unwrap();
+            let _ = self.world.enter(who, near).unwrap();
+        }
     }
 
     fn bury(&mut self, death: Death) {
@@ -1407,6 +1543,7 @@ impl<'a> Ours<'a> {
                 alignment: character.traits().alignment.into(),
                 conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
                     .map(|which| character.conditions().of(which).into()),
+                mount: (self.world.mount(*id)).map_or(-1, |mount| self.number(mount)),
                 effects: effects.collect(),
             }
         };
@@ -1457,7 +1594,21 @@ impl<'a> Ours<'a> {
         let known = known.flatten().collect();
         let items: Vec<_> = self.world.items().collect();
         let items = items.into_iter().rev();
+        let doors = [Place::Here, Place::Near, Place::Far].map(Place::room);
+        let doors = doors.into_iter().flat_map(|number| {
+            let room = self
+                .world
+                .find_room(number)
+                .and_then(|id| self.world.room(id));
+            let exits = &room.unwrap().exits;
+            Direction::ALL.into_iter().filter_map(move |way| {
+                let flags = exits[way].as_ref()?.flags.0;
+                Some([number.0, way.number().into(), flags.into()])
+            })
+        });
         Seen {
+            doors: doors.collect(),
+            sky: SKIES.iter().position(|sky| *sky == self.sky).unwrap() as i64,
             things: (items.filter(|(id, _)| !self.corpses.contains(id)))
                 .map(thing)
                 .collect(),
@@ -1595,6 +1746,7 @@ impl Strikes for Ours<'_> {
             who: self.number(who),
             with,
         }));
+        self.runs(who);
         self.world.still_there(by)
     }
 }
@@ -1607,9 +1759,36 @@ impl learning::Scene for Ours<'_> {
     }
 }
 
+impl Sweeps for Ours<'_> {
+    /// No zone sleeps here.
+    fn wake(&mut self, _: ZoneNumber) {}
+}
+
+impl Arrives for Ours<'_> {
+    fn look(&mut self, who: CharacterId) {
+        self.happens(Some(Event::Looks {
+            who: self.number(who),
+        }));
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        self.happens(Some(Event::Trapped {
+            who: self.number(who),
+        }));
+    }
+}
+
 impl Magic for Ours<'_> {
-    fn is_raining(&self) -> bool {
-        self.scene.sky >= 2
+    fn sky(&self) -> Sky {
+        self.sky
+    }
+
+    fn set_sky(&mut self, sky: Sky) {
+        self.sky = sky;
+    }
+
+    fn is_warm(&self) -> bool {
+        !self.scene.snows
     }
 
     fn is_night(&self) -> bool {
@@ -1699,10 +1878,7 @@ impl Magic for Ours<'_> {
                 assert_eq!(self.wounds(by, whole + 11), Fate::Died);
             }
         }
-        if std::mem::take(&mut self.flees[place]) {
-            let near = self.world.find_room(Place::Near.room()).unwrap();
-            let _ = self.world.enter(who, near).unwrap();
-        }
+        self.runs(who);
         Fate::Lives
     }
 

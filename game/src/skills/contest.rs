@@ -215,31 +215,42 @@ impl Stun {
     }
 }
 
-/// Whether somebody is safe from what another one can do to them so well, in percent.
-/// [`World::is_safe`] says from whom. The other one is this many levels above them. Whoever is immune
-/// has three throws at better odds, whoever resists it two, and whoever is susceptible one less.
-fn saves_themselves(
-    skill: i32,
-    above: i32,
-    against: Immunities,
-    immunity: Immunity,
-    random: &mut impl Random,
-) -> bool {
-    if skill == 0 {
-        return true;
+/// Whether somebody is safe from what another one does to them: [`World::escape`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Escape {
+    /// The other one cannot do it at all.
+    Certain,
+    /// They are, if one of so many draws is below these odds. Without a draw they are not.
+    Drawn { odds: i32, times: u8 },
+}
+
+impl Escape {
+    /// The other one does it so well, in percent, and is this many levels above them. Whoever is immune
+    /// has three throws at better odds, whoever resists it two, and whoever is susceptible one less.
+    fn new(skill: i32, above: i32, against: Immunities, immunity: Immunity) -> Escape {
+        if skill == 0 {
+            return Escape::Certain;
+        }
+        let likely = f64::from(skill) / 90.0 * 0.5 * (0.055 * f64::from(above)).exp();
+        let odds = 100 - ((100.0 * likely) as i32).clamp(6, 95);
+        let is_kept_by = |kinds: Immunities| kinds.0 & against.0 != 0;
+        let (odds, times) = if is_kept_by(immunity.immune) {
+            ((odds * 2).min(95), 3)
+        } else if is_kept_by(immunity.resistant) {
+            (odds, 2)
+        } else {
+            (odds, 1)
+        };
+        let times = times - u8::from(is_kept_by(immunity.susceptible));
+        Escape::Drawn { odds, times }
     }
-    let likely = f64::from(skill) / 90.0 * 0.5 * (0.055 * f64::from(above)).exp();
-    let odds = 100 - ((100.0 * likely) as i32).clamp(6, 95);
-    let is_kept_by = |kinds: Immunities| kinds.0 & against.0 != 0;
-    let (odds, throws) = if is_kept_by(immunity.immune) {
-        ((odds * 2).min(95), 3)
-    } else if is_kept_by(immunity.resistant) {
-        (odds, 2)
-    } else {
-        (odds, 1)
-    };
-    let throws = throws - i32::from(is_kept_by(immunity.susceptible));
-    (0..throws).any(|_| random.number(1, 100) < odds)
+
+    pub fn comes(self, random: &mut impl Random) -> bool {
+        match self {
+            Escape::Certain => true,
+            Escape::Drawn { odds, times } => (0..times).any(|_| random.number(1, 100) < odds),
+        }
+    }
 }
 
 impl World {
@@ -257,12 +268,23 @@ impl World {
         against: Immunities,
         random: &mut impl Random,
     ) -> bool {
+        self.escape(whom, who, by, bonus, against).comes(random)
+    }
+
+    /// The same before anything is drawn, for who has the world and the random numbers together.
+    pub fn escape(
+        &self,
+        whom: CharacterId,
+        who: CharacterId,
+        by: Skill,
+        bonus: i32,
+        against: Immunities,
+    ) -> Escape {
         let (Some(one), Some(other)) = (self.contender(who), self.contender(whom)) else {
-            return true;
+            return Escape::Certain;
         };
         let above = i32::from(one.level) - (i32::from(other.level) + bonus);
-        let skill = self.chance_of(who, by);
-        saves_themselves(skill, above, against, other.immunity, random)
+        Escape::new(self.chance_of(who, by), above, against, other.immunity)
     }
 
     /// What of somebody counts when they use a skill or learn from it. None if they are gone.

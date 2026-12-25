@@ -22,13 +22,17 @@ use game::spells::gives::Step;
 use game::spells::harm::{Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
 use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
-use game::world::flags::{AffectFlags, ItemFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{
+    AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+};
 use game::world::live::Conditions;
 use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, MOST_EFFECTS};
 use rules::position::Position;
 
+mod around;
 mod families;
+mod moves;
 
 pub(super) fn rig() -> Program {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
@@ -147,6 +151,10 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
             .into_iter()
             .map(|(spell, change)| (spell, g.int(0..9), change))
             .collect(),
+        home: 0,
+        chosen: PlayerFlags::default(),
+        nature: MonsterFlags::default(),
+        is_lord: false,
     }
 }
 
@@ -183,7 +191,8 @@ fn can_be_aimed_at(spell: Skill, at: At) -> bool {
 
 /// Whether it does something with the words behind its name.
 fn takes_words(spell: Skill) -> bool {
-    spell == Skill::MinorCreation || spell.terms().targets.has(Targets::NAME)
+    let reads = [Skill::MinorCreation, Skill::Knock, Skill::ControlWeather];
+    reads.contains(&spell) || spell.terms().targets.has(Targets::NAME)
 }
 
 /// What a cure takes away, by magic.c, with the flag that it gives. The table of `game` is no help
@@ -252,6 +261,9 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Makes(_)
             | Doing::Creates
             | Doing::Locates
+            | Doing::Moves(_)
+            | Doing::Unlocks
+            | Doing::ChangesTheSky
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -273,8 +285,8 @@ fn number(g: &mut Source, kinds: &[ItemKind]) -> ItemNumber {
 }
 
 /// What there is. The first one holds something, or has the spell something to be cast on, but for
-/// one time in eight. In this spell some kinds
-/// are more likely than others.
+/// one time in eight. In this spell some kinds are more likely than others. For who opens locks the
+/// first one lies in reach, and is what they mean most of the time (`words`).
 fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
     let likely: &[ItemKind] = match spell {
         Skill::EnchantWeapon => &[ItemKind::Weapon],
@@ -282,6 +294,7 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
         Skill::Poison | Skill::RemovePoison | Skill::DetectPoison => {
             &[ItemKind::Food, ItemKind::DrinkContainer]
         }
+        Skill::Knock => &[ItemKind::Container],
         _ => ItemKind::ALL,
     };
     let within_reach = [
@@ -297,6 +310,7 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
         let whose = g.int(0..people);
         let at = match all.len() {
             0 if takes_things(spell) => *g.pick(&within_reach),
+            0 if spell == Skill::Knock => *g.pick(&[At::Carried(0), At::OnTheFloor(Place::Here)]),
             0 => At::Worn(0, Slot::Held),
             before => match g.weighted(match spell {
                 Skill::LocateObject => &[(2, 0), (1, 1), (3, 2), (3, 3)],
@@ -369,6 +383,11 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
 
 /// Something that somebody types behind a spell.
 fn words(g: &mut Source, spell: Skill, things: &[Thing]) -> String {
+    match spell {
+        Skill::ControlWeather => return around::weather(g),
+        Skill::Knock if rarely(g, 2) => return around::door(g),
+        _ => {}
+    }
     if spell == Skill::MinorCreation {
         return g
             .pick(&[
@@ -387,6 +406,7 @@ fn words(g: &mut Source, spell: Skill, things: &[Thing]) -> String {
     let all = &Kinds::Some.known().items;
     let one = match rarely(g, 5) || things.is_empty() {
         true => all.find(number(g, ItemKind::ALL)),
+        false if spell == Skill::Knock => all.find(things[0].number),
         false => all.find(g.pick(things).number),
     };
     let names = one.map_or(&b"something"[..], |one| one.name.as_bytes());
@@ -470,7 +490,9 @@ pub(super) fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     // A staff is for nobody in particular.
     let on = match source {
         working::Source::Staff => None,
-        _ if rarely(g, 6) => None,
+        // Whoever casts this one has found somebody, or `do_cast` casts nothing: the server ends if it
+        // summons nobody.
+        _ if spell != Skill::Summon && rarely(g, 6) => None,
         _ if takes_words(spell) => Some(On::Words(words(g, spell, &things))),
         _ if !within_reach.is_empty() && (is_only_for_things(spell) || rarely(g, 2)) => {
             Some(On::Thing(*g.pick(&within_reach)))
@@ -493,9 +515,13 @@ pub(super) fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
             true => RoomFlags::INDOORS,
             false => RoomFlags::default(),
         },
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
         sky: g.int(0..4),
         sun: g.int(0..4),
         is_dark: rarely(g, 8),
+        snows: rarely(g, 2),
         people,
         things,
         kinds: match rarely(g, 12) {
@@ -546,9 +572,13 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
             | Doing::Makes(_)
             | Doing::Creates
             | Doing::Locates
+            // See `around`.
+            | Doing::Unlocks
+            | Doing::ChangesTheSky
             | Doing::OnlyForThings,
         )
         | None => Vec::new(),
+        Some(Doing::Moves(_)) => moves::texts(spell),
     }
 }
 
@@ -881,6 +911,10 @@ pub(super) fn somebody() -> Person {
         fights: None,
         under: Vec::new(),
         grown: Vec::new(),
+        home: 0,
+        chosen: PlayerFlags::default(),
+        nature: MonsterFlags::default(),
+        is_lord: false,
     }
 }
 
@@ -888,9 +922,13 @@ pub(super) fn in_a_field(people: Vec<Person>) -> Scene {
     Scene {
         sector: Sector::Field,
         flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
         sky: 0,
         sun: 2,
         is_dark: false,
+        snows: false,
         people,
         things: Vec::new(),
         kinds: Kinds::Some,
@@ -950,13 +988,14 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Hurt { .. } => Some("hurt"),
             Event::Saved { .. } => Some("saved"),
             Event::Logged(_) => Some("logged"),
-            Event::Struck { .. }
-            | Event::Reads { .. }
-            | Event::Noticed { .. }
-            | Event::Attacked { .. }
-            | Event::Handled { .. } => None,
+            // See `moves`.
+            Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
+            Event::Reads { .. } | Event::Noticed { .. } => None,
+            Event::Attacked { .. } | Event::Handled { .. } => None,
         });
     }
+    outcomes.extend(moves::noted(seen, said));
+    outcomes.extend(around::noted(seen));
     if seen.events.is_empty() {
         outcomes.push("nothing read");
     }

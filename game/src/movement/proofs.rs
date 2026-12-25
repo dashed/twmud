@@ -173,11 +173,17 @@ fn a_player_is_not_stopped_without_a_reason() {
 #[kani::proof]
 fn the_rooms_of_gods_are_for_gods() {
     let (walker, door, to) = (any_walker(), any_door(), any_ground());
-    let passes = may_pass(&walker, kani::any(), door, &any_ground(), &to, kani::any());
-    if passes.is_ok() {
+    let crowd = kani::any();
+    let passes = may_pass(&walker, kani::any(), door, &any_ground(), &to, crowd);
+    // Magic asks only the second of the two.
+    assert!(passes.is_err() || to.keeps_out(&walker, crowd).is_none());
+    if to.keeps_out(&walker, crowd).is_none() {
         assert!(!to.for_gods || walker.god);
         assert!(!to.for_lords || walker.lord);
         assert!(!to.for_brujah || walker.brujah);
+        assert!(!to.indoors || !walker.huge);
+    }
+    if passes.is_ok() {
         kani::cover!(to.for_gods && door.closed, "a god, through a door");
         kani::cover!(to.for_lords && door.closed, "a lord, through a door");
         kani::cover!(to.for_brujah && door.closed, "a brother, through a door");

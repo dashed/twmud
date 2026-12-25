@@ -15,7 +15,7 @@ use crate::find::first_letters;
 use crate::pulse::ROUND;
 use crate::sight::{View, can_see, is_immortal, is_player};
 use crate::skills::Skill;
-use crate::telling::{Act, Attention, Line, Stage, Telling, To};
+use crate::telling::{Act, Attention, Connections, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
 use crate::world::live::{CannotEnter, CharacterId, Condition, Kind, Place, RoomId, World};
@@ -111,6 +111,20 @@ impl Ground {
             no_sneaking: has(RoomFlags::NO_SNEAK),
         }
     }
+
+    /// Why somebody may not be here, however they come: `keeps_out` in utility.c. `crowd` is how many
+    /// are here.
+    pub fn keeps_out(&self, walker: &Walker, crowd: usize) -> Option<Refusal> {
+        let is_full = self.tunnel.is_some_and(|most| crowd > most.into());
+        let why = [
+            (self.for_gods && !walker.god).then_some(Refusal::ForGods),
+            (self.for_brujah && !walker.brujah).then_some(Refusal::ForBrujah),
+            (self.for_lords && !walker.lord).then_some(Refusal::ForLords),
+            (is_full && !walker.immortal).then_some(Refusal::NoRoom),
+            (self.indoors && walker.huge).then_some(Refusal::TooBig),
+        ];
+        why.into_iter().flatten().next()
+    }
 }
 
 /// What is between two rooms.
@@ -179,7 +193,7 @@ pub struct Walker {
 
 impl Walker {
     /// Nothing if they are no longer in the world.
-    fn new(scene: &impl Scene, who: CharacterId) -> Option<Walker> {
+    fn new(scene: &impl Connections, who: CharacterId) -> Option<Walker> {
         let world = scene.world();
         let is = world.character(who)?;
         let rank = scene.world().rank(who);
@@ -226,8 +240,18 @@ impl Walker {
     }
 }
 
+/// What other parts of the game do for whoever comes into a room, on foot or by a spell.
+pub trait Arrives: Stage + Sweeps {
+    /// They look around.
+    fn look(&mut self, who: CharacterId);
+    /// They die in a room that kills, with whoever rides them or whom they ride: `do_death_trap`, which
+    /// does not ask whether those are there. After a spell they are not. Nobody can meet that in the
+    /// shipped world: magic leads to neither of its two rooms that kill.
+    fn die(&mut self, who: CharacterId);
+}
+
 /// What other parts of the game do for those who walk in the world.
-pub trait Scene: Stage + Sweeps {
+pub trait Scene: Arrives {
     /// Ask every special procedure around for the command of this direction, as a line that
     /// somebody types does. Whether one of them takes it.
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool;
@@ -242,10 +266,6 @@ pub trait Scene: Stage + Sweeps {
     fn stumble(&mut self) -> Direction;
     /// Everybody reads how the rider falls: `FallOffMount`.
     fn fall_off(&mut self, rider: CharacterId, mount: CharacterId);
-    /// They look around.
-    fn look(&mut self, who: CharacterId);
-    /// They die in a room that kills, with whoever rides them or whom they ride.
-    fn die(&mut self, who: CharacterId);
     /// Run the program of a monster for coming into a room.
     fn run_entry(&mut self, who: CharacterId);
     /// Run the programs of the monsters that greet them.
@@ -336,23 +356,18 @@ pub fn may_pass(
     };
     let under_it = passage == Passage::ThroughTheCracks;
     let at_home = walker.player || walker.charmed || walker.roams || walker.hunting;
-    let rules = [
-        (door.closed && !door.named, Refusal::NoWay),
-        (under_it && door.secret, Refusal::NoWay),
-        (under_it && !walker.liquid, Refusal::Closed),
-        (to.for_gods && !walker.god, Refusal::ForGods),
-        (to.for_brujah && !walker.brujah, Refusal::ForBrujah),
-        (to.for_lords && !walker.lord, Refusal::ForLords),
-        (
-            to.tunnel.is_some_and(|most| crowd > most.into()) && !walker.immortal,
-            Refusal::NoRoom,
-        ),
-        ((to.indoors || to.deadly) && mounted, Refusal::MountRefuses),
-        (to.indoors && walker.huge, Refusal::TooBig),
-        (to.zone != from.zone && !at_home, Refusal::OutOfZone),
+    let barred = to.keeps_out(walker, crowd);
+    let why = [
+        (door.closed && !door.named).then_some(Refusal::NoWay),
+        (under_it && door.secret).then_some(Refusal::NoWay),
+        (under_it && !walker.liquid).then_some(Refusal::Closed),
+        barred.filter(|why| *why != Refusal::TooBig),
+        ((to.indoors || to.deadly) && mounted).then_some(Refusal::MountRefuses),
+        barred,
+        (to.zone != from.zone && !at_home).then_some(Refusal::OutOfZone),
     ];
-    match rules.into_iter().find(|(refused, _)| *refused) {
-        Some((_, why)) => Err(why),
+    match why.into_iter().flatten().next() {
+        Some(why) => Err(why),
         None => Ok(passage),
     }
 }
@@ -684,6 +699,39 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         scene.world_mut().holds_back(who, ROUND);
     }
     Some(from)
+}
+
+/// Whether this one may be in this room, however they come there. Whoever takes somebody somewhere
+/// asks this first, but for the thing that saves a life: nobody is to die because their home does not
+/// want them. Nobody may be in a room that is gone.
+pub fn may_be_in(scene: &impl Connections, who: CharacterId, room: RoomId) -> bool {
+    matches!(what_bars(scene, who, room), Some(None))
+}
+
+/// The same for whoever goes home: this is open to somebody of any size.
+pub fn may_go_home(scene: &impl Connections, who: CharacterId, home: RoomId) -> bool {
+    matches!(
+        what_bars(scene, who, home),
+        Some(None | Some(Refusal::TooBig))
+    )
+}
+
+fn what_bars(scene: &impl Connections, who: CharacterId, room: RoomId) -> Option<Option<Refusal>> {
+    let ground = Ground::new(scene.world().room(room)?);
+    let crowd = scene.world().people(room).count();
+    Some(ground.keeps_out(&Walker::new(scene, who)?, crowd))
+}
+
+/// Whether magic can take somebody to where another one is: `travel_check` in utility.c.
+pub fn may_travel(scene: &impl Connections, who: CharacterId, whom: CharacterId) -> bool {
+    let world = scene.world();
+    let room = |who| Some((world.room_of(who)?, world.room(world.room_of(who)?)?));
+    let (Some((_, from)), Some((to, there))) = (room(who), room(whom)) else {
+        return false;
+    };
+    !from.flags.has(RoomFlags::NO_TRAVEL_OUT)
+        && !there.flags.has(RoomFlags::NO_TRAVEL_IN)
+        && may_be_in(scene, who, to)
 }
 
 /// Puts somebody into a room, as whoever moves them has to: `char_to_room`. If its zone sleeps, it

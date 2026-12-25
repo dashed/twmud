@@ -2,6 +2,7 @@
 //! share (`drive/abilities.h`) and in `game::monsters::abilities`.
 
 use game::calendar::UnixTime;
+use game::calendar::weather::Sky;
 use game::class::Class;
 use game::fight::{Breaks, Means, Most};
 use game::learning;
@@ -15,6 +16,7 @@ use game::world::live::{CharacterId, ItemId};
 
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
+use crate::spells::SKIES;
 use crate::world::NOW;
 
 /// The procedures that are here, by the names that the server has for them.
@@ -231,8 +233,16 @@ impl Magic for Ours<'_> {
         NOW
     }
 
-    fn is_raining(&self) -> bool {
-        self.weather.sky >= 2
+    fn sky(&self) -> Sky {
+        SKIES[usize::from(self.weather.sky)]
+    }
+
+    fn set_sky(&mut self, _: Sky) {
+        unreachable!("nothing goes off");
+    }
+
+    fn is_warm(&self) -> bool {
+        unreachable!("nothing goes off");
     }
 
     fn is_night(&self) -> bool {

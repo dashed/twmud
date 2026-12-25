@@ -1,0 +1,24 @@
+Growl only at whoever is there
+
+Whoever summons somebody is growled at by every aggressive monster around, and
+each seventh of them strikes. When such a blow killed whoever had summoned, or
+made them run, the others went on: everybody there read how they growled at
+somebody who was dead or in another room.
+
+The loop is over the people who were there when it began, and ends when the one
+whom they growl at is gone.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3789,7 +3789,9 @@
+   act("$n has summoned you!",FALSE,ch,0,victim,TO_VICT);
+   do_look(victim,"",15);
+ 
+-  for (tmp=real_roomp(victim->in_room)->people; tmp; tmp = tmp->next_in_room) {
++  /* A blow can be the end of the one who summons, or make them run. */
++  People there(real_roomp(target));
++  while (there.Here(ch) && (tmp = there.Next())) {
+     if(!IS_PC(tmp) &&
+        (IS_SET(tmp->specials.mob_act, ACT_AGGRESSIVE) ||
+         IS_SET(tmp->specials.mob_act, ACT_META_AGG))) {

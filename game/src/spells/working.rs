@@ -13,13 +13,18 @@ use super::harm::{self, Harm};
 use super::heals::{self, Heals};
 use super::locate;
 use super::makes::{self, Makes};
+use super::moves::{self, Move};
 use super::saving::{Saver, Saving};
+use super::skies;
 use super::things;
 use crate::calendar::UnixTime;
+use crate::calendar::weather::Sky;
 use crate::class::Classes;
+use crate::doors;
 pub use crate::fight::Fate;
 use crate::fight::{Breaks, Means, Strikes};
 use crate::learning;
+use crate::movement::Arrives;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
@@ -86,12 +91,14 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: learning::Scene + Breaks + Strikes {
+pub trait Magic: learning::Scene + Arrives + Breaks + Strikes {
     // The weather and the calendar.
 
     fn now(&self) -> UnixTime;
-    /// Rain, snow or worse.
-    fn is_raining(&self) -> bool;
+    fn sky(&self) -> Sky;
+    fn set_sky(&mut self, sky: Sky);
+    /// In this month it rains. In others it snows: `it_rains`.
+    fn is_warm(&self) -> bool;
     /// From the end of the dusk to the dawn.
     fn is_night(&self) -> bool;
 
@@ -159,6 +166,11 @@ pub enum Doing {
     Creates,
     /// It says where things are.
     Locates,
+    Moves(Move),
+    /// It unlocks a door or a container.
+    Unlocks,
+    /// The caster wants another weather.
+    ChangesTheSky,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -189,6 +201,15 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::Blessing => Some(Doing::Blesses),
         Skill::MinorCreation => Some(Doing::Creates),
         Skill::LocateObject => Some(Doing::Locates),
+        Skill::Teleport => Some(Doing::Moves(Move::Anywhere)),
+        Skill::WordOfRecall => Some(Doing::Moves(Move::Home)),
+        Skill::GroupRecall => Some(Doing::Moves(Move::AllHome)),
+        Skill::AstralWalk => Some(Doing::Moves(Move::ToTheStars)),
+        Skill::GroupAstral => Some(Doing::Moves(Move::AllToTheStars)),
+        Skill::NatureWalk => Some(Doing::Moves(Move::ThroughTheWilds)),
+        Skill::Summon => Some(Doing::Moves(Move::Here)),
+        Skill::Knock => Some(Doing::Unlocks),
+        Skill::ControlWeather => Some(Doing::ChangesTheSky),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -205,14 +226,27 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
     let Working {
         spell, caster, on, ..
     } = working;
+    let words = match on {
+        Some(Goal::Words(words)) => words,
+        _ => b"",
+    };
     match (working.source, on) {
         // The server does not ask here what lets it out.
-        _ if matches!(doing, Doing::Creates) => {
-            let words = match on {
-                Some(Goal::Words(words)) => words,
-                _ => b"",
-            };
-            makes::create(stage, caster, words);
+        _ if matches!(doing, Doing::Creates) => makes::create(stage, caster, words),
+        (Source::Spell | Source::Scroll | Source::Wand, _) if matches!(doing, Doing::Unlocks) => {
+            doors::knock(stage, caster, words);
+        }
+        _ if matches!(doing, Doing::Unlocks) => stage.log(b"serious error in Knock."),
+        (Source::Spell, _) if matches!(doing, Doing::ChangesTheSky) => {
+            skies::change(stage, caster, words);
+        }
+        _ if matches!(doing, Doing::ChangesTheSky) => {
+            stage.log(b"Serious screw-up in control weather!");
+        }
+        _ if let Doing::Moves(moves) = doing
+            && moves.is_for_one() =>
+        {
+            moves::carry_out(stage, &working, moves);
         }
         // A potion is for whoever drinks it.
         (Source::Potion, _) | (Source::Spell | Source::Scroll | Source::Wand, None) => {
@@ -242,6 +276,14 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         true => Fate::Died,
         false => Fate::Lives,
     })
+}
+
+/// Whether a spell reads for itself what stands behind its name, though it is for nobody.
+pub(super) fn reads_the_line(spell: Skill) -> bool {
+    matches!(
+        doing(spell),
+        Some(Doing::Creates | Doing::Unlocks | Doing::ChangesTheSky)
+    )
 }
 
 /// Another spell that comes with this one, for somebody.
@@ -275,6 +317,7 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::Drains, Some(target)) => heals::drain(stage, working, target),
         (Doing::Feasts, _) => heals::feast(stage, working),
         (Doing::Blesses, _) => heals::bless(stage, working),
+        (Doing::Moves(moves), _) => moves::carry_out(stage, &working, moves),
         (
             Doing::Gives(_)
             | Doing::Wards(_)
@@ -290,7 +333,14 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
             None,
         )
         // For nobody.
-        | (Doing::Creates | Doing::Locates | Doing::OnlyForThings, _) => (),
+        | (
+            Doing::Creates
+            | Doing::Locates
+            | Doing::Unlocks
+            | Doing::ChangesTheSky
+            | Doing::OnlyForThings,
+            _,
+        ) => (),
     }
 }
 
@@ -377,7 +427,7 @@ pub(crate) fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> b
                 Sector::Field | Sector::Forest | Sector::Hills | Sector::Mountain | Sector::Desert
             )
         ),
-        Around::Rain => stage.is_raining(),
+        Around::Rain => matches!(stage.sky(), Sky::Raining | Sky::Lightning),
         Around::Daylight => !stage.is_night(),
         Around::Night => stage.is_night(),
         Around::OnFoot => world.mount(who).is_none(),
