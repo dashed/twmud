@@ -68,7 +68,7 @@ pub fn has_place(game: &mut impl Stage, leader: CharacterId) -> bool {
 /// Gods follow anybody, and others only players: `CanFollow`.
 fn may_choose(game: &impl Stage, who: CharacterId, leader: CharacterId) -> bool {
     let is = |who| game.world().character(who);
-    is(who).is_some_and(|is| is_immortal(is, &game.rank(who)))
+    is(who).is_some_and(|is| is_immortal(is, &game.world().rank(who)))
         || is(leader).is_some_and(|is| is.is_player())
 }
 
@@ -209,7 +209,7 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 
 /// Any god but the highest.
 fn is_lesser_god(game: &impl Stage, who: CharacterId) -> bool {
-    let rank = game.rank(who);
+    let rank = game.world().rank(who);
     let is = game.world().character(who);
     rank.trust != 0 && is.is_some_and(|is| trust(is, &rank) < TRUST_IMP)
 }

@@ -77,7 +77,12 @@ fn a_quarter(most: i16) -> u32 {
     u32::try_from(most / 4).unwrap_or(0)
 }
 
-/// What [`Body::most_hit_points`] works out. The age counts for a player in their own body.
+/// Whether the age of somebody counts for that: of a player in their own body.
+pub fn has_an_age(is_player: bool, flags: MonsterFlags) -> bool {
+    is_player && !flags.has(MonsterFlags::SHIFTER)
+}
+
+/// What [`Body::most_hit_points`] works out, with the age if it counts.
 pub fn most_hit_points(most: i32, age: Option<i16>) -> i32 {
     let by_age = age.map_or(0, |age| by_age(age, [2, 4, 17, 14, 8, 4, 3]));
     most.saturating_add(by_age.into()).max(1)
@@ -146,7 +151,7 @@ impl Body {
     /// `hit_limit`: at least 1, whatever they wear. No login cuts what a save has, so it can be the
     /// largest number that there is, and more than that is none. The server's sum overflows then.
     pub fn most_hit_points(&self) -> i32 {
-        let ages = self.is_player && !self.flags.has(MonsterFlags::SHIFTER);
+        let ages = has_an_age(self.is_player, self.flags);
         most_hit_points(self.most_hit_points, ages.then_some(self.age))
     }
 

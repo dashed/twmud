@@ -4,6 +4,8 @@
 //! Whom and what they see at all is [`crate::sight`]'s to say, and whom and what they mean by a
 //! name is [`crate::find`]'s. Here is what they read of it.
 
+use crate::calendar::UnixTime;
+use crate::class::Class;
 use crate::commands::{first_that_counts, without_space};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
 use crate::random::Chances;
@@ -12,7 +14,7 @@ use crate::slot::Slot;
 use crate::telling::{Act, Attention, Line, Pages, Telling, To};
 use crate::world::code::{Code, ItemKind};
 use crate::world::flags::{AffectFlags, DoorFlags, RoomFlags};
-use crate::world::live::{CharacterId, Kind, Place, RoomId};
+use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::{Extra, Room};
 use crate::world::text::Text;
@@ -36,34 +38,9 @@ const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
 pub trait Eyes: Pages + Sweeps + Chances {
-    fn face(&self, who: CharacterId) -> Face;
-    fn habits(&self, who: CharacterId) -> Habits;
+    fn now(&self) -> UnixTime;
     /// Whoever follows a trail reads where it leads from here, or that it ends: `track`.
     fn follow_trail(&mut self, who: CharacterId);
-}
-
-/// What others see of somebody that [`Character`](crate::world::live::Character) does not have yet.
-#[derive(Clone, Debug, Default)]
-pub struct Face {
-    /// What stands behind the name of a player.
-    pub title: Text,
-    /// `PLR_AFK`
-    pub is_afk: bool,
-    /// `hit_limit`, which is 1 or more.
-    pub most_hit_points: i32,
-}
-
-/// How somebody looks, by what they are and what they want. The world does not have it yet, either.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Habits {
-    /// `PLR_BRIEF`: no description of the room.
-    pub is_brief: bool,
-    /// `PLR_AUTOEXIT`
-    pub lists_exits: bool,
-    /// Whoever has this class sees auras without a spell.
-    pub is_paladin: bool,
-    /// Whoever has this one peeks at what others carry.
-    pub is_thief: bool,
 }
 
 /// Somebody types `look` and this behind it: `do_look`.
@@ -107,7 +84,7 @@ fn sees_a_room(game: &mut impl Eyes, who: CharacterId, room: RoomId) -> bool {
         );
         return false;
     }
-    let sees_in_the_dark = is_immortal(is, &game.rank(who))
+    let sees_in_the_dark = is_immortal(is, &game.world().rank(who))
         || has(AffectFlags::GREAT_SIGHT)
         || has(AffectFlags::TRUE_SIGHT);
     if !sees_in_the_dark && !game.light(room).shows_people() {
@@ -119,6 +96,19 @@ fn sees_a_room(game: &mut impl Eyes, who: CharacterId, room: RoomId) -> bool {
         return false;
     }
     true
+}
+
+fn has_class(world: &World, who: CharacterId, class: Class) -> bool {
+    let classes = world.classes_of(who);
+    classes.is_some_and(|classes| classes.set.has(class))
+}
+
+/// Whether somebody sees if others are good or evil, and what is on a thing. A paladin needs no spell
+/// for it.
+fn sees_auras(world: &World, who: CharacterId) -> bool {
+    let flags = world.flags_of(who);
+    let spell = flags.is_some_and(|flags| flags.affected.has(AffectFlags::SENSE_AURA));
+    spell || has_class(world, who, Class::Paladin)
 }
 
 /// What somebody wants to see.
@@ -169,7 +159,8 @@ fn look_ahead(game: &mut impl Eyes, who: CharacterId, direction: Direction) {
     let (Some(is), Some(flags)) = (world.character(who), world.flags_of(who)) else {
         return;
     };
-    let goes_on = is_immortal(is, &game.rank(who)) || flags.affected.has(AffectFlags::SCRYING);
+    let goes_on =
+        is_immortal(is, &game.world().rank(who)) || flags.affected.has(AffectFlags::SCRYING);
     let room = world.room_of(who).and_then(|room| world.room(room));
     let exit = room.and_then(|room| room.exits[direction].clone());
     match exit.as_ref().map(|exit| exit.description.as_bytes()) {
@@ -222,7 +213,7 @@ fn look_behind(game: &mut impl Eyes, who: CharacterId, to: RoomNumber) {
     if is.kind() != Kind::Player {
         return;
     }
-    if room.flags.has(RoomFlags::GOD_RM) && trust(is, &game.rank(who)) < TRUST_LORD {
+    if room.flags.has(RoomFlags::GOD_RM) && trust(is, &game.world().rank(who)) < TRUST_LORD {
         let text =
             b"$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text));

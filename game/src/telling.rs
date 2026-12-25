@@ -37,8 +37,6 @@ pub enum Attention {
 /// What telling needs to know of the players and the programs, besides the world.
 pub trait Connections: View {
     fn attention(&self, who: CharacterId) -> Attention;
-    /// `PLR_COLOR`
-    fn sees_colors(&self, who: CharacterId) -> bool;
     /// All who play, the one who connected last first.
     fn playing(&self) -> Vec<CharacterId>;
     /// This goes to the client behind all that waits for it: `write_to_q`. It is only called for
@@ -307,7 +305,7 @@ pub trait Telling: Connections + Sized {
         match line.into() {
             Line::Plain(text) => self.send(who, text),
             Line::Colored(text) => {
-                let text = colored(text, self.sees_colors(who));
+                let text = colored(text, self.world().sees_colors(who));
                 self.send(who, &text);
             }
         }
@@ -417,7 +415,7 @@ pub trait Telling: Connections + Sized {
             }
             To::Gods => {
                 let all = self.world().characters().map(|(who, _)| who);
-                let gods = all.filter(|who| self.rank(*who).trust != 0);
+                let gods = all.filter(|who| self.world().rank(*who).trust != 0);
                 for who in gods.collect::<Vec<_>>() {
                     show(self, act, who, false);
                 }
@@ -466,7 +464,7 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
 
 /// The text for one reader: `expand_act`.
 fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
-    let sees_colors = game.sees_colors(to);
+    let sees_colors = game.world().sees_colors(to);
     let mut out = Vec::new();
     let mut has_colors = false;
     for part in &act.text.0 {

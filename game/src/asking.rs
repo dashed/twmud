@@ -140,7 +140,7 @@ pub fn commands(game: &mut impl Pages, who: CharacterId) {
         return;
     }
     let level = is.life().levels().learner().highest();
-    let is_god = game.rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust != 0;
     game.tell(who, "The following commands are available:\n\r\n\r");
     let mut list = String::new();
     let mut count = 0;
@@ -203,7 +203,7 @@ pub fn spells(game: &mut impl Pages, who: CharacterId, skills: bool) {
     if !is_player(is) {
         return game.tell(who, HOUND);
     }
-    let is_god = game.rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust != 0;
     let wanted = |skill: &&Skill| skill.terms().targets.has(Targets::SKILL) == skills;
     let mut all: Vec<Skill> = Skill::ALL.iter().filter(wanted).copied().collect();
     all.sort_by_key(|skill| skill.terms().name);

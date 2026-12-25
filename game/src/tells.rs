@@ -6,32 +6,13 @@ use crate::find::{self, People, Wanted, unseen};
 use crate::sight::trust;
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, GREEN, NORMAL, Other, RED, Stage, Telling, To};
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::text::Text;
 use rules::position::Position;
 
 /// `TRUST_CREATOR`
 const TRUST_CREATOR: i32 = 2;
-
-/// What somebody has chosen, or a god for them, as far as it matters here: flags `PLR_*` of the body
-/// that they are in. [`Character`](crate::world::live::Character) does not have them for a player in
-/// another shape.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Manners {
-    /// `PLR_NOTELL`: they listen only to gods who are above them.
-    pub refuses_tells: bool,
-    /// `PLR_AFK`
-    pub is_away: bool,
-    /// `PLR_ECHO`: they read what they said themselves.
-    pub reads_own_words: bool,
-    /// `PLR_NOSHOUT`: a god has silenced them.
-    pub may_not_shout: bool,
-}
-
-/// What this needs besides telling and the world.
-pub trait Talking: Stage {
-    fn manners(&self, who: CharacterId) -> Manners;
-}
 
 /// To whom something is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +24,7 @@ enum Among {
 }
 
 /// Somebody types `tell` and this behind it: `do_tell`.
-pub fn tell(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
+pub fn tell(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if let Some(silence) = silence(game, who) {
         return game.tell(who, silence.text());
     }
@@ -62,12 +43,12 @@ pub fn tell(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
 
 /// Somebody types `reply` and this behind it: `do_reply`. It goes to the player who told them
 /// something last, if that one is still in the game and they see them.
-pub fn reply(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
+pub fn reply(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if let Some(silence) = silence(game, who) {
         game.tell(who, silence.text());
         return game.tell(who, "Its very quiet here, you can't make a sound.\n\r");
     }
-    if game.manners(who).may_not_shout {
+    if game.world().has_chosen(who, PlayerFlags::NOSHOUT) {
         let text = "You have been No Silenced from annoying people.\n\r";
         return game.tell(who, text);
     }
@@ -95,7 +76,7 @@ pub fn reply(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
 
 /// Somebody types `gtell` and this behind it: `do_tell_group`. The leader hears it, also one who is
 /// not in the group.
-pub fn tell_group(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
+pub fn tell_group(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let Some(group) = game.world().group_of(who) else {
         return game.tell(who, "You should try to join a group first.\n");
     };
@@ -112,7 +93,7 @@ pub fn tell_group(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
 }
 
 /// Somebody tells this to one whom they have before them, whether they see them or not.
-pub(crate) fn tell_to(game: &mut impl Talking, who: CharacterId, other: CharacterId, words: &[u8]) {
+pub(crate) fn tell_to(game: &mut impl Stage, who: CharacterId, other: CharacterId, words: &[u8]) {
     match silence(game, who) {
         Some(silence) => game.tell(who, silence.text()),
         None => tell_one(game, who, other, words, Among::Two),
@@ -121,7 +102,7 @@ pub(crate) fn tell_to(game: &mut impl Talking, who: CharacterId, other: Characte
 
 /// `tell_one`
 fn tell_one(
-    game: &mut impl Talking,
+    game: &mut impl Stage,
     who: CharacterId,
     other: CharacterId,
     words: &[u8],
@@ -142,17 +123,16 @@ fn tell_one(
     let text = heard(game, who, other, words, among);
     game.tell(other, &text);
 
-    let manners = game.manners(who);
     let name = |who| {
         let is = game.world().character(who);
         is.map_or(&b""[..], |is| is.about().short_description.as_bytes())
     };
     let to_oneself = if among == Among::Group {
         None
-    } else if game.manners(other).is_away {
+    } else if game.world().has_chosen(other, PlayerFlags::AFK) {
         let delivered = b"Your message was delivered, but ";
         Some([delivered, name(other), b" is AFK\n\r"].concat())
-    } else if manners.reads_own_words {
+    } else if game.world().has_chosen(who, PlayerFlags::ECHO) {
         Some([b"You tell ", name(other), b" '", words, b"'\n\r"].concat())
     } else {
         None
@@ -173,12 +153,12 @@ enum Unheard {
     Because(&'static str),
 }
 
-fn may_tell(game: &impl Talking, who: CharacterId, other: CharacterId) -> Result<(), Unheard> {
+fn may_tell(game: &impl Stage, who: CharacterId, other: CharacterId) -> Result<(), Unheard> {
     let world = game.world();
     let (Some(is), Some(others)) = (world.character(who), world.character(other)) else {
         return Err(Unheard::Because("No-one by that name here..\n\r"));
     };
-    let trusted = |is, who| trust(is, &game.rank(who));
+    let trusted = |is, who| trust(is, &game.world().rank(who));
     let (own, theirs) = (trusted(is, who), trusted(others, other));
     let attention = game.attention(other);
     if who == other {
@@ -186,7 +166,9 @@ fn may_tell(game: &impl Talking, who: CharacterId, other: CharacterId) -> Result
         Err(Unheard::Because(text))
     } else if others.life().position().known() == Some(Position::Sleeping) {
         Err(Unheard::Asleep)
-    } else if game.manners(other).refuses_tells && (own < TRUST_CREATOR || own < theirs) {
+    } else if game.world().has_chosen(other, PlayerFlags::NOTELL)
+        && (own < TRUST_CREATOR || own < theirs)
+    {
         let text = "Sorry, that player is ignoring tells and can't hear you.\n\r";
         Err(Unheard::Because(text))
     } else if attention == Attention::Away {
@@ -206,7 +188,7 @@ fn may_tell(game: &impl Talking, who: CharacterId, other: CharacterId) -> Result
 
 /// What the other one reads. Of whoever is in another shape, also the player.
 fn heard(
-    game: &impl Talking,
+    game: &impl Stage,
     who: CharacterId,
     other: CharacterId,
     words: &[u8],
@@ -218,7 +200,7 @@ fn heard(
         is.map_or(&b""[..], |is| is.about().short_description.as_bytes())
     };
     let is_shape = world.character(who).is_some_and(|is| is.is_shape());
-    let [red, green, normal] = match game.sees_colors(other) {
+    let [red, green, normal] = match game.world().sees_colors(other) {
         true => [RED, GREEN, NORMAL].map(str::as_bytes),
         false => [&b""[..]; 3],
     };

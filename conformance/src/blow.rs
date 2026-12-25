@@ -17,7 +17,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
 use game::monsters::prey::Prey;
 use game::random::{Chances, Random};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::telling::{Attention, Connections, Noticed, Stage};
@@ -910,14 +910,6 @@ impl View for Ours<'_> {
         &self.world
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        let player = self.world.character(who).and_then(|is| is.player());
-        Rank {
-            trust: player.map_or(0, |player| player.rank.trust.into()),
-            ..Rank::default()
-        }
-    }
-
     fn night(&self, _: RoomId) -> bool {
         false
     }
@@ -929,10 +921,6 @@ impl Connections for Ours<'_> {
             Some(_) => Attention::Reads,
             None => Attention::Away,
         }
-    }
-
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.world.has_chosen(who, PlayerFlags::COLOR)
     }
 
     fn playing(&self) -> Vec<CharacterId> {

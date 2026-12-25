@@ -441,7 +441,7 @@ fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, weapon: &
     if here != world.room_of(who) {
         return;
     }
-    let is_god = is_immortal(is, &scene.rank(by));
+    let is_god = is_immortal(is, &scene.world().rank(by));
     let known = i32::try_from(spell).ok().and_then(Skill::from_number);
     let Some(known) = known else {
         let mut text = format!("Illegal weapon spell: {spell} on ").into_bytes();

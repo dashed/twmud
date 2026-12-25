@@ -20,10 +20,9 @@ pub fn prompt(game: &impl Connections, who: CharacterId, now: UnixTime) -> Vec<u
         return Vec::new();
     };
     let (hit_points, energy) = (is.life().hit_points(), is.energy());
-    let rank = game.rank(who);
-    let flags = world.player_of(who).map(|player| player.settings.flags);
-    let wants = |flag| flags.is_some_and(|flags| flags.has(flag));
-    let colors = game.sees_colors(who);
+    let rank = world.rank(who);
+    let wants = |flag| world.has_chosen(who, flag);
+    let colors = world.sees_colors(who);
     let shown = |color: &str, what: String| match colors {
         true => format!("{color}{what}{NORMAL} "),
         false => what + " ",

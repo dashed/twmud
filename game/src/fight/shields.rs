@@ -247,7 +247,8 @@ impl Shield {
             Does::TakesMana | Does::TakesMovement => None,
         };
         let world = scene.world();
-        let is_god = (world.character(who)).is_some_and(|is| is_immortal(is, &scene.rank(who)));
+        let is_god =
+            (world.character(who)).is_some_and(|is| is_immortal(is, &scene.world().rank(who)));
         if let Some(means) = means {
             scene.wears(who, Means::Skill(means), power);
             if !is_god {

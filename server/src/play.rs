@@ -4,31 +4,28 @@
 use std::rc::Rc;
 
 use game::calendar::UnixTime;
-use game::channels::{Blocked, Listening};
-use game::commands::{CommandNumber, Group, Groups, ask_specials};
+use game::channels::Listening;
+use game::commands::{CommandNumber, ask_specials};
 use game::effects::texts::NoText;
 use game::effects::{EffectId, lasting::Due};
 use game::fight::{Blow, Flees, Strikes};
-use game::looking::{self, Eyes, Face, Habits};
+use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::movement::come_into;
 use game::peace::Peace;
 use game::player::{self, ToWrite};
 use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
-use game::tells::{Manners, Talking};
-use game::world::flags::{MonsterFlags, PlayerFlags};
+use game::world::flags::MonsterFlags;
 use game::world::live::due::Now;
 use game::world::live::{CharacterId, Gone, Here, Place, RoomId, Settled, Things, World};
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::Trigger;
-use game::world::text::Text;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    class::Class, following, hunt, lightning, monsters, movement, newcomers, presence, recovery,
-    sounds, speech,
+    following, hunt, lightning, monsters, movement, newcomers, presence, recovery, sounds, speech,
 };
 
 use crate::acting::Acting;
@@ -72,24 +69,13 @@ impl Play<'_> {
         arrives.is_some_and(|(one, _)| *one == who)
     }
 
-    /// `specials.flags`: what a player has chosen counts in any body, and a monster has one of them.
-    fn flags(&self, who: CharacterId) -> PlayerFlags {
-        let player = self.game.world.player_of(who);
-        player.map_or(PlayerFlags::ECHO, |player| player.settings.flags)
-    }
-
-    fn has_class(&self, who: CharacterId, class: Class) -> bool {
-        let player = self.game.world.player_of(who);
-        player.is_some_and(|player| player.learned.classes >> class as u8 & 1 != 0)
-    }
-
     fn has_flag(&self, who: CharacterId, flag: MonsterFlags) -> bool {
         let is = self.game.world.character(who);
         is.is_some_and(|is| is.traits().flags.has(flag))
     }
 
     fn reader(&self, who: CharacterId) -> Reader {
-        player::reader(self.flags(who))
+        player::reader(self.game.world.chosen(who))
     }
 
     /// Whoever has something to wait for gets no command until then. The loop asks for it before it
@@ -253,30 +239,6 @@ impl View for Play<'_> {
         &self.game.world
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        let flags = self.flags(who);
-        let is = self.game.world.character(who);
-        let all = Rank {
-            masked: flags.has(PlayerFlags::MASK),
-            stealthy: flags.has(PlayerFlags::STEALTH),
-            brujah: flags.has(PlayerFlags::BRUJAH),
-            ..Rank::default()
-        };
-        // No body but their own has their trust.
-        let Some(player) = is.and_then(|is| is.player()) else {
-            return all;
-        };
-        let only = |class: Class| player.learned.classes == 1 << class as u8;
-        Rank {
-            trust: player.rank.trust.into(),
-            sees_everybody: Groups(player.rank.god.commands.into()).has(Group::High),
-            unseen_below: player.rank.invisible.into(),
-            pure_thief: only(Class::Thief),
-            pure_psionicist: only(Class::Psionicist),
-            ..all
-        }
-    }
-
     /// The server once made all rooms outdoors dark at night, and has that switched off:
     /// `switch_light` in weather.c.
     fn night(&self, _: RoomId) -> bool {
@@ -297,10 +259,6 @@ impl Connections for Play<'_> {
             Some(_) if self.sessions.is_writing(name) => Attention::Writes,
             Some(_) => Attention::Reads,
         }
-    }
-
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.flags(who).has(PlayerFlags::COLOR)
     }
 
     fn playing(&self) -> Vec<CharacterId> {
@@ -392,23 +350,8 @@ impl Peace for Play<'_> {
 }
 
 impl Eyes for Play<'_> {
-    fn face(&self, who: CharacterId) -> Face {
-        let body = recovery::body(self, who, self.game.heart.now());
-        Face {
-            title: self.title(who),
-            is_afk: self.flags(who).has(PlayerFlags::AFK),
-            most_hit_points: body.map_or(1, |body| body.most_hit_points()),
-        }
-    }
-
-    fn habits(&self, who: CharacterId) -> Habits {
-        let flags = self.flags(who);
-        Habits {
-            is_brief: flags.has(PlayerFlags::BRIEF),
-            lists_exits: flags.has(PlayerFlags::AUTOEXIT),
-            is_paladin: self.has_class(who, Class::Paladin),
-            is_thief: self.has_class(who, Class::Thief),
-        }
+    fn now(&self) -> UnixTime {
+        self.game.heart.now()
     }
 
     fn follow_trail(&mut self, who: CharacterId) {
@@ -418,39 +361,7 @@ impl Eyes for Play<'_> {
 
 // ---- Speaking ----
 
-impl Talking for Play<'_> {
-    fn manners(&self, who: CharacterId) -> Manners {
-        let flags = self.flags(who);
-        Manners {
-            refuses_tells: flags.has(PlayerFlags::NOTELL),
-            is_away: flags.has(PlayerFlags::AFK),
-            reads_own_words: flags.has(PlayerFlags::ECHO),
-            may_not_shout: flags.has(PlayerFlags::NOSHOUT),
-        }
-    }
-}
-
 impl Listening for Play<'_> {
-    fn blocked(&self, who: CharacterId) -> Blocked {
-        let player = self.game.world.player_of(who);
-        player
-            .map(|player| player.settings.channels)
-            .unwrap_or_default()
-    }
-
-    fn block(&mut self, who: CharacterId, blocked: Blocked) {
-        if let Some(settings) = self.game.world.settings_mut(who) {
-            settings.channels = blocked;
-        }
-    }
-
-    fn title(&self, who: CharacterId) -> Text {
-        let player = self.game.world.player_of(who);
-        player
-            .map(|player| player.title.as_bytes().into())
-            .unwrap_or_default()
-    }
-
     fn has_quests(&self) -> bool {
         self.game.has_quests
     }
@@ -611,10 +522,6 @@ impl monsters::Scene for Play<'_> {
 // ---- Coming and leaving ----
 
 impl presence::Scene for Play<'_> {
-    fn now(&self) -> UnixTime {
-        self.game.heart.now()
-    }
-
     fn parts(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.game.world, &mut self.game.random)
     }

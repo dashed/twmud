@@ -4,8 +4,7 @@
 use game::channels::{self, Blocked, Channel, Listening};
 use game::commands::{CommandNumber, Handler};
 use game::speech::{self, Aside, Speaking, Tone};
-use game::world::live::{CharacterId, ItemId, World};
-use game::world::text::Text;
+use game::world::live::{CharacterId, ItemId};
 use serde_json::Value;
 
 use crate::duels::all_guilds;
@@ -48,20 +47,19 @@ impl Voices {
 
 /// What the world of `game` does not have of those who speak.
 pub(crate) struct Ours {
-    blocked: Vec<Blocked>,
     papers: Vec<Option<ItemId>>,
     has_quests: bool,
 }
 
 impl Ours {
-    pub(crate) fn new(scene: &Scene, world: &mut World) -> Ours {
-        all_guilds().for_each(|guild| world.found_guild(guild));
-        let blocks = scene.blocks.iter();
-        let mut blocked: Vec<_> = blocks.map(|blocks| Blocked::from_bits(*blocks)).collect();
-        blocked.resize(scene.land.characters.len(), Blocked::default());
+    /// The scene also says what those of the land have blocked.
+    pub(crate) fn new(scene: &Scene, land: &mut land::Ours) -> Ours {
+        for (who, blocks) in land.characters.iter().zip(&scene.blocks) {
+            assert!(land.world.block(*who, Blocked::from_bits(*blocks)));
+        }
+        all_guilds().for_each(|guild| land.world.found_guild(guild));
         Ours {
-            papers: vec![None; blocked.len()],
-            blocked,
+            papers: vec![None; land.characters.len()],
             has_quests: scene.has_quests,
         }
     }
@@ -70,7 +68,7 @@ impl Ours {
         let listens = |(who, id): (usize, &CharacterId)| {
             let is = land.world.character(*id).expect("they are there");
             Listens {
-                blocks: self.blocked[who].bits().into(),
+                blocks: land.world.blocked(*id).bits().into(),
                 mana: is.energy().mana().into(),
                 paper: self.papers[who].map(|paper| land.item_number(paper)),
             }
@@ -121,19 +119,6 @@ impl Speaking for telling::Ours<'_> {
 }
 
 impl Listening for telling::Ours<'_> {
-    fn blocked(&self, who: CharacterId) -> Blocked {
-        self.voices.blocked[self.land.number(who)]
-    }
-
-    fn block(&mut self, who: CharacterId, blocked: Blocked) {
-        let who = self.land.number(who);
-        self.voices.blocked[who] = blocked;
-    }
-
-    fn title(&self, who: CharacterId) -> Text {
-        self.land.about(who).title.clone()
-    }
-
     fn has_quests(&self) -> bool {
         self.voices.has_quests
     }

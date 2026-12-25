@@ -1,0 +1,112 @@
+//! What is set for a body, by whoever acts in it or by the game: `specials.flags`, `channels` and
+//! `invis_level` of the C++ server.
+//!
+//! What a player has set is theirs, and goes along into a shape. A monster has its own, also while a
+//! god has borrowed it.
+
+use super::super::{CharacterId, World};
+use super::Who;
+use crate::channels::Blocked;
+use crate::world::flags::PlayerFlags;
+
+/// What a monster has of it. No file says anything of this, and no save keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Chosen {
+    flags: PlayerFlags,
+    blocked: Blocked,
+    unseen_below: i8,
+}
+
+impl Default for Chosen {
+    /// A monster comes with this: whoever makes it say something reads that they did.
+    fn default() -> Chosen {
+        Chosen {
+            flags: PlayerFlags::ECHO,
+            blocked: Blocked::default(),
+            unseen_below: 0,
+        }
+    }
+}
+
+impl World {
+    /// All that is set for whoever acts in this body. It goes along into another shape. A god who has
+    /// borrowed a monster has what is set for that.
+    pub fn chosen(&self, body: CharacterId) -> PlayerFlags {
+        let is = self.character(self.whose(body)).map(|is| &is.who);
+        is.map_or(PlayerFlags::default(), |who| match who {
+            Who::Player(_, player) => player.settings.flags,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.flags,
+        })
+    }
+
+    pub fn has_chosen(&self, body: CharacterId, flag: PlayerFlags) -> bool {
+        self.chosen(body).has(flag)
+    }
+
+    /// This is set for them from now on, or not any more. False if they are gone.
+    pub fn choose(&mut self, body: CharacterId, flag: PlayerFlags, on: bool) -> bool {
+        let own = self.whose(body);
+        let Some(is) = self.characters.get_mut(own) else {
+            return false;
+        };
+        let flags = match &mut is.who {
+            Who::Player(_, player) => &mut player.settings.flags,
+            Who::Monster(monster) | Who::Shape(monster) => &mut monster.chosen.flags,
+        };
+        *flags = match on {
+            true => flags.with(flag),
+            false => flags.without(flag),
+        };
+        true
+    }
+
+    /// `PLR_COLOR`
+    pub fn sees_colors(&self, who: CharacterId) -> bool {
+        self.has_chosen(who, PlayerFlags::COLOR)
+    }
+
+    /// The channels to which nobody listens in this body. A player who takes a shape listens to all
+    /// of them there, and has blocked what they had blocked when they are back.
+    pub fn blocked(&self, body: CharacterId) -> Blocked {
+        let who = self.character(body).map(|is| &is.who);
+        who.map_or(Blocked::default(), |who| match who {
+            Who::Player(_, player) => player.settings.channels,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.blocked,
+        })
+    }
+
+    /// These are the channels to which nobody listens in this body from now on. False if it is gone.
+    pub fn block(&mut self, body: CharacterId, blocked: Blocked) -> bool {
+        let Some(is) = self.characters.get_mut(body) else {
+            return false;
+        };
+        match &mut is.who {
+            Who::Player(_, player) => player.settings.channels = blocked,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.blocked = blocked,
+        }
+        true
+    }
+
+    /// Only a trust from here on sees this body: `invis_level`. A god sets it for the one in which
+    /// they are, and the game for one whose player has lost their link. Nobody takes it along into
+    /// another body.
+    pub fn unseen_below(&self, body: CharacterId) -> i8 {
+        let who = self.character(body).map(|is| &is.who);
+        who.map_or(0, |who| match who {
+            Who::Player(_, player) => player.rank.invisible,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.unseen_below,
+        })
+    }
+
+    /// Only this trust and more sees this body from now on. False if it is gone.
+    pub fn hides_below(&mut self, body: CharacterId, trust: i8) -> bool {
+        let Some(is) = self.characters.get_mut(body) else {
+            return false;
+        };
+        match &mut is.who {
+            Who::Player(_, player) => player.rank.invisible = trust,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.unseen_below = trust,
+        }
+        true
+    }
+}

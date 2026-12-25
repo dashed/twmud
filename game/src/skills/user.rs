@@ -66,7 +66,7 @@ impl<S: Played> Around for S {
         let me = self.player();
         let world = self.world();
         let power = |who: CharacterId| {
-            let rank = self.rank(who);
+            let rank = self.world().rank(who);
             let one = world.character(who);
             one.filter(|one| is_immortal(one, &rank))
                 .map(|one| trust(one, &rank))
@@ -91,7 +91,7 @@ impl<S: Played> Scene for S {
         let flags = world.flags_of(me).unwrap_or_default();
         let room = world.room_of(me).and_then(|room| world.room(room));
         let own = world.who_is(me);
-        let is_a_god = |who| is_immortal(who, &self.rank(own));
+        let is_a_god = |who| is_immortal(who, &self.world().rank(own));
         User {
             is_charmed: flags.affected.has(AffectFlags::CHARM),
             is_a_gods: own != me && world.character(own).is_some_and(is_a_god),

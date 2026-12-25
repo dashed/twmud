@@ -648,6 +648,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         search: *g.pick(&[0, 0, 60, 100]),
         ..Character::default()
     }
+    .possible()
 }
 
 /// Now and then a monster is one of several of its kind, and most of those look the same.

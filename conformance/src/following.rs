@@ -9,8 +9,8 @@ use game::effects::change::Flags;
 use game::following::{self, Manner, Obeying};
 use game::sight::View;
 use game::telling::{Act, Attention, Connections, Stage, Telling, To};
-use game::tells::{self, Manners, Talking};
-use game::world::flags::AffectFlags;
+use game::tells;
+use game::world::flags::{AffectFlags, PlayerFlags};
 use game::world::live::{CharacterId, Kind};
 
 use crate::telling::Ours;
@@ -50,18 +50,6 @@ pub(crate) fn obey(
         _ => return false,
     }
     true
-}
-
-impl Talking for Ours<'_> {
-    fn manners(&self, who: CharacterId) -> Manners {
-        let has = |flag| self.land.about(who).flags & flag != 0;
-        Manners {
-            refuses_tells: has(PLR_NOTELL),
-            is_away: has(PLR_AFK) && !self.back.contains(&who),
-            reads_own_words: has(PLR_ECHO),
-            may_not_shout: has(PLR_NOSHOUT),
-        }
-    }
 }
 
 impl Obeying for Ours<'_> {
@@ -112,7 +100,7 @@ impl commands::Scene for Body<'_, '_> {
         let is = world.character(self.who)?;
         let flags = world.flags_of(self.who)?.affected;
         let behind = world.who_is(self.who);
-        let real = self.ours.rank(behind);
+        let real = world.rank(behind);
         let groups = match real.sees_everybody {
             true => 1 << Group::High as u32,
             false => 0,
@@ -120,12 +108,12 @@ impl commands::Scene for Body<'_, '_> {
         Some(Actor {
             frozen: false,
             connected: self.ours.attention(self.who) != Attention::Away,
-            away: self.ours.manners(self.who).is_away,
+            away: world.has_chosen(self.who, PlayerFlags::AFK),
             hidden: flags.has(AffectFlags::HIDE),
             paralysed: flags.has(AffectFlags::PARALYSIS),
             position: is.life().position().known(),
             watched: match is.kind() {
-                Kind::Player if self.ours.rank(self.who).trust != 0 => Watched::AsAGod,
+                Kind::Player if world.rank(self.who).trust != 0 => Watched::AsAGod,
                 _ => Watched::No,
             },
             real: Real {
@@ -152,7 +140,7 @@ impl commands::Scene for Body<'_, '_> {
 
     fn come_back(&mut self) {
         let who = self.who;
-        self.ours.back.push(who);
+        self.ours.world_mut().choose(who, PlayerFlags::AFK, false);
         self.ours.tell(who, "You return to the keyboard.\n\r");
         let world = self.ours.world();
         let room = world.room_of(who).expect("an order reaches who is here");

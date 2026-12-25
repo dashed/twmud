@@ -11,7 +11,7 @@ use game::calendar::UnixTime;
 use game::class::ClassSet;
 use game::random::Random;
 use game::world::code::Code;
-use game::world::flags::{AffectFlags, MonsterFlags};
+use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
 use game::world::live::{self, Condition, Item, Kind, Newcomer, STORE, World};
 use game::world::making::{self, Rolled};
@@ -634,12 +634,20 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
                     let flags = made.traits.flags;
                     made.traits.flags = flags.without(MonsterFlags::POLYSELF);
                     let name = named.name.as_bytes();
-                    describe_monster(lines, name, &made, ClassSet::default(), place);
+                    describe_monster(
+                        lines,
+                        name,
+                        &made,
+                        ClassSet::default(),
+                        PlayerFlags::ECHO,
+                        place,
+                    );
                 }
                 None => {
                     let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
                     let classes = world.classes_of(made).unwrap();
                     let gold = world.money(made).unwrap();
+                    let chosen = world.chosen(made);
                     let made = world.character(made).unwrap();
                     assert_eq!(made.kind(), Kind::Monster(monster.number));
                     describe_monster(
@@ -647,6 +655,7 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
                         made.name(),
                         &made.clone().with(gold),
                         classes.set,
+                        chosen,
                         place,
                     );
                 }
@@ -696,6 +705,7 @@ fn describe_monster(
     name: &[u8],
     mob: &Newcomer,
     classes: ClassSet,
+    chosen: PlayerFlags,
     place: usize,
 ) {
     // It has just come, so nothing else changes them.
@@ -714,8 +724,7 @@ fn describe_monster(
     lines.put("nr", place);
     // The driver prints every number as one with a sign.
     lines.put("specials.mob_act", traits.flags.0 as i64);
-    // PLR_ECHO, for each monster. `Character` has no flags of players yet.
-    lines.put("specials.flags", 512);
+    lines.put("specials.flags", chosen.0);
     lines.put("specials.affected_by[0]", own_flags.affected.0 as i64);
     // Only effects set these.
     lines.put("specials.affected_by[1]", AffectFlags::default().0);

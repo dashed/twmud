@@ -105,7 +105,7 @@ pub fn wake_for(game: &mut impl Sweeps, who: CharacterId, room: RoomId) {
         return;
     };
     let zone = ground.zone;
-    if is_player(is) && !is_immortal(is, &game.rank(who)) {
+    if is_player(is) && !is_immortal(is, &game.world().rank(who)) {
         game.wake(zone);
     }
 }

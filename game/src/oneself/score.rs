@@ -57,7 +57,7 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
     let mut pieces = Pieces::default();
 
     if they.traits().flags.has(MonsterFlags::IT) {
-        pieces.plain(match game.sees_colors(who) {
+        pieces.plain(match game.world().sees_colors(who) {
             true => "\x1b[35mYou are IT!\x1b[0m  Tag someone!\n\r",
             false => "You are IT!  Tag someone!\n\r",
         });

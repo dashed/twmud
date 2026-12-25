@@ -100,6 +100,7 @@ fn some_case(g: &mut Source) -> Case {
     ];
     characters[SHAPE].body = ACT_ISNPC;
     characters[SHAPE].own = None;
+    characters[SHAPE].trust = 0;
     characters[GOD].trust = 9;
     let is_shape = g.bool();
     if is_shape {

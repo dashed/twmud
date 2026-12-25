@@ -263,6 +263,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         sex: g.int(0..=2),
         ..Character::default()
     }
+    .possible()
 }
 
 fn some_scene(g: &mut Source) -> Scene {

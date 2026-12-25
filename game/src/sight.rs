@@ -2,14 +2,15 @@
 
 use rules::position::Position;
 
-use crate::world::flags::{AffectFlags, ItemFlags};
+use crate::class::Class;
+use crate::commands::{Group, Groups};
+use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Kind, Light, RoomId, World};
 
 #[cfg(kani)]
 mod proofs;
 
-/// What the record of a player says of them. [`Character`] does not have it yet: it comes with the
-/// saves and the commands of gods.
+/// What counts, when somebody asks who sees whom, of what a player has and a god sets.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rank {
     /// How much of a god they are, or 0: `trust`.
@@ -33,7 +34,6 @@ pub struct Rank {
 /// The world, and what one needs besides to say who sees what in it.
 pub trait View {
     fn world(&self) -> &World;
-    fn rank(&self, who: CharacterId) -> Rank;
     /// Neither sun nor moon reaches the room now.
     fn night(&self, room: RoomId) -> bool;
 
@@ -45,6 +45,31 @@ pub trait View {
     /// looks into another one.
     fn stands(&self, who: CharacterId) -> Option<RoomId> {
         self.world().room_of(who)
+    }
+}
+
+impl World {
+    /// Whoever has another shape is no god in it. The settings and the classes go along. Who sees a body
+    /// and whom it sees belongs to that one alone.
+    pub fn rank(&self, who: CharacterId) -> Rank {
+        let Some(is) = self.character(who) else {
+            return Rank::default();
+        };
+        let own = is.player().map(|player| &player.rank);
+        let has = |flag| self.has_chosen(who, flag);
+        let classes = self.classes_of(who).unwrap_or_default();
+        let is_purely = |class| classes.is_pure() && classes.set.has(class);
+        Rank {
+            trust: own.map_or(0, |own| own.trust.into()),
+            sees_everybody: own.is_some_and(|own| Groups(own.god.commands.into()).has(Group::High)),
+            unseen_below: self.unseen_below(who).into(),
+            sees_unseen: is.sees_unseen(),
+            masked: has(PlayerFlags::MASK),
+            stealthy: has(PlayerFlags::STEALTH),
+            brujah: has(PlayerFlags::BRUJAH),
+            pure_thief: is_purely(Class::Thief),
+            pure_psionicist: is_purely(Class::Psionicist),
+        }
     }
 }
 
@@ -115,7 +140,7 @@ impl Looks {
         let who = view.world().character(id)?;
         let flags = view.world().flags_of(id)?.affected;
         let is = |flag| flags.has(flag);
-        let rank = view.rank(id);
+        let rank = view.world().rank(id);
         Some(Looks {
             rank: Rank {
                 trust: trust(who, &rank),

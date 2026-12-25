@@ -26,7 +26,7 @@ pub fn stop(game: &mut impl Stage, who: CharacterId) {
         is_free(game, who, leader);
     } else {
         game.act(&say("You stop following $N."), To::Actor);
-        if !game.rank(who).stealthy {
+        if !game.world().rank(who).stealthy {
             game.act(&say("$n stops following $N."), To::Room);
             game.act(&say("$n stops following you."), To::Other);
         }
@@ -116,7 +116,7 @@ fn tell_of(game: &mut impl Stage, who: CharacterId, leader: CharacterId, manner:
         Manner::Shadowing => game.act(&say("You start shadowing $N."), To::Actor),
         Manner::Openly => {
             game.act(&say("You now follow $N."), To::Actor);
-            if !game.rank(who).stealthy {
+            if !game.world().rank(who).stealthy {
                 game.act(&say("$n starts following you.").hidden(), To::Other);
                 game.act(&say("$n now follows $N.").hidden(), To::Room);
             }

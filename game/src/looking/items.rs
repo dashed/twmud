@@ -6,7 +6,7 @@ use crate::sight::can_see_item;
 use crate::skills::Skill;
 use crate::telling::Telling;
 use crate::world::code::{ItemKind, Liquid};
-use crate::world::flags::{AffectFlags, ItemFlags};
+use crate::world::flags::ItemFlags;
 use crate::world::live::{CharacterId, Item, ItemId, Place, RoomId, World};
 use crate::world::text::Text;
 
@@ -45,10 +45,10 @@ fn show_some(
     with_level: bool,
 ) {
     let world = game.world();
-    let (Some(item), Some(flags)) = (world.item(id), world.flags_of(who)) else {
+    let Some(item) = world.item(id) else {
         return;
     };
-    let sees_auras = flags.affected.has(AffectFlags::SENSE_AURA) || game.habits(who).is_paladin;
+    let sees_auras = super::sees_auras(world, who);
     let mut line = Vec::new();
     if with_level {
         // The server prints 32 bits of it.

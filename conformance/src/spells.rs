@@ -19,14 +19,16 @@ use game::effects::numbers::{Numbers, Strength};
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind, Sector};
-use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{
+    AffectFlags, Immunities, ItemFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+};
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Duels, Energy, Gone, Here, Item, ItemId, Life,
     Money, OwnFlags,
@@ -959,6 +961,7 @@ impl<'a> Ours<'a> {
                     id
                 }
             };
+            assert!(world.choose(id, PlayerFlags::COLOR, person.sees_colors));
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
@@ -1176,17 +1179,6 @@ impl View for Ours<'_> {
         &self.world
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        let person = self.person(who);
-        let is_purely = |class| person.classes.is_pure() && person.classes.set.has(class);
-        Rank {
-            trust: person.is_god.into(),
-            pure_thief: is_purely(Class::Thief),
-            pure_psionicist: is_purely(Class::Psionicist),
-            ..Rank::default()
-        }
-    }
-
     fn night(&self, room: RoomId) -> bool {
         self.scene.is_dark && Some(room) == self.world.find_room(Place::Here.room())
     }
@@ -1198,10 +1190,6 @@ impl Connections for Ours<'_> {
             true => Attention::Away,
             false => Attention::Reads,
         }
-    }
-
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.person(who).sees_colors
     }
 
     fn playing(&self) -> Vec<CharacterId> {

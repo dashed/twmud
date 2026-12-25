@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use game::class::{Class, Levels};
+use game::commands::Group;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
@@ -14,10 +14,10 @@ use game::effects::numbers::Numbers;
 use game::map::{mazes, shown};
 use game::movement::{Scene, walk};
 use game::random::{Chances, Random};
-use game::sight::{Rank, View, can_see, can_see_item, can_see_room};
+use game::sight::{View, can_see, can_see_item, can_see_room};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind};
-use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, RoomFlags};
+use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use game::world::live::player::Player;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
@@ -31,10 +31,11 @@ use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::{Map, Value, json};
 
+use crate::land::{choose, levels};
 use crate::places::{Lowest, bind, give};
 use crate::random::Prepared;
 use crate::session::login;
-use crate::shapes::a_warrior_in;
+use crate::shapes::one_with_record_in;
 use crate::shops::Goods;
 use crate::waits::Waits;
 use crate::world::{NOW, room_number, with_zones_asleep};
@@ -207,7 +208,7 @@ pub enum Leads {
 }
 
 /// The words of flags are the server's own.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Character {
     pub room: usize,
     pub body: i64,
@@ -248,7 +249,7 @@ const CAMOUFLAGE: i16 = 80;
 const CHAMELEON: i16 = 166;
 
 /// What other parts of the game answer about somebody.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Fate {
     pub special: bool,
     pub trap: bool,
@@ -312,18 +313,26 @@ impl Character {
         }
     }
 
-    /// No monster has any, and no shape of a player.
-    fn trust(&self) -> i64 {
+    /// Without what only a player has, if this is a monster. A shape has the classes of whoever is in
+    /// it, and is no god.
+    pub fn possible(self) -> Character {
         if self.body & ACT_ISNPC == 0 {
-            self.trust
-        } else {
-            0
+            return self;
+        }
+        Character {
+            trust: 0,
+            sees_everybody: false,
+            classes: match self.body & flag::ACT_POLYSELF {
+                0 => 0,
+                _ => self.classes,
+            },
+            ..self
         }
     }
 
     /// `IS_PC` and not `IS_IMMORTAL`
     fn is_mortal_player(&self) -> bool {
-        (self.body & ACT_ISNPC == 0 || self.body & ACT_POLYSELF != 0) && self.trust() == 0
+        (self.body & ACT_ISNPC == 0 || self.body & ACT_POLYSELF != 0) && self.trust == 0
     }
 }
 
@@ -405,7 +414,7 @@ impl Land {
             be("body", who.body);
             be("flags", who.flags);
             be("affected", who.affected);
-            be("trust", who.trust());
+            be("trust", who.trust);
             be("all_seeing", who.sees_everybody.into());
             be("invisible", who.invisible);
             be("sees", who.sees);
@@ -734,15 +743,18 @@ impl Character {
         assert!(!is_monster || self.drunk == 0, "no monster gets drunk");
         let id = match is_monster {
             true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
-            false => {
-                let mut player = Player::default();
-                player.rank.trust = self.trust as i8;
-                world.enter_player(login("Walker"), self.newcomer(), player)
-            }
+            false => world.enter_player(login("Walker"), self.newcomer(), self.player()),
         };
         if is_monster && self.body & flag::ACT_POLYSELF != 0 {
-            a_warrior_in(world, id, self.level as u8);
+            let theirs = levels(self.classes, self.level);
+            one_with_record_in(world, id, theirs, self.player());
         }
+        if is_monster {
+            assert_eq!(*self, self.clone().possible(), "this is for players");
+            choose(world, id, PlayerFlags(self.flags.cast_unsigned()));
+        }
+        world.lets_see(id, self.sees as i32);
+        world.hides_below(id, self.invisible as i8);
         // Before they have light or darkness, so that those who start together keep theirs.
         let _ = world.enter(id, room).unwrap();
         // Which monsters are told of as one depends on it.
@@ -800,6 +812,18 @@ impl Character {
         id
     }
 
+    /// What only a player has.
+    fn player(&self) -> Player {
+        let mut player = Player::default();
+        player.rank.trust = self.trust as i8;
+        if self.sees_everybody {
+            player.rank.god.commands = 1 << Group::High as u32;
+        }
+        player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
+        player.learned.classes = self.classes as u16;
+        player
+    }
+
     /// The body of a player.
     fn newcomer(&self) -> Newcomer {
         let nothing = Text::default;
@@ -825,7 +849,7 @@ impl Character {
                 100,
                 Coded::from_number(self.position as i8),
                 0,
-                Levels::one(Class::Warrior, self.level as u8),
+                levels(self.classes, self.level),
             ),
             feelings: Feelings::default(),
             money: Money::default(),
@@ -1002,21 +1026,6 @@ impl View for Ours<'_> {
         &self.world
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        let who = &self.land.characters[self.number(who)];
-        Rank {
-            trust: who.trust() as i32,
-            sees_everybody: who.sees_everybody,
-            unseen_below: who.invisible as i32,
-            sees_unseen: who.sees as i32,
-            masked: who.flags & PLR_MASK != 0,
-            stealthy: who.flags & PLR_STEALTH != 0,
-            brujah: who.flags & PLR_BRUJAH != 0,
-            pure_thief: who.classes == CLASS_THIEF,
-            pure_psionicist: who.classes == CLASS_PSI,
-        }
-    }
-
     fn night(&self, room: RoomId) -> bool {
         let room = self.rooms.iter().position(|id| *id == room);
         room.is_some_and(|room| self.land.rooms[room].night)
@@ -1117,10 +1126,6 @@ impl Connections for Ours<'_> {
         }
     }
 
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.land.characters[self.number(who)].flags & PLR_COLOR != 0
-    }
-
     fn playing(&self) -> Vec<CharacterId> {
         unreachable!("nobody tells all who play");
     }
@@ -1216,10 +1221,6 @@ struct Still<'a> {
 impl View for Still<'_> {
     fn world(&self) -> &World {
         self.ours.world()
-    }
-
-    fn rank(&self, who: CharacterId) -> Rank {
-        self.ours.rank(who)
     }
 
     fn night(&self, room: RoomId) -> bool {

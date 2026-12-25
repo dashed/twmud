@@ -3,15 +3,15 @@
 
 use game::calendar::SECONDS_IN_A_YEAR;
 use game::class::{Class, ClassSet, Levels};
-use game::commands::{Group, Groups};
+use game::commands::Group;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::Numbers;
 use game::random::Random;
-use game::save::Skill;
 use game::save::record::Skills;
-use game::sight::{Rank, View};
+use game::save::{LongText, Skill};
+use game::sight::View;
 use game::skills::Known;
 use game::skills::Skill::{Meditate, Search};
 use game::world::code::Coded;
@@ -28,9 +28,7 @@ use game::world::template::{self, Extra, Immunity, Sounds};
 use game::world::text::Text;
 
 use crate::commands::hex;
-use crate::movement::flag::{
-    ACT_ISNPC, ACT_POLYSELF, CLASS_PSI, CLASS_THIEF, PLR_BRUJAH, PLR_MASK, PLR_STEALTH,
-};
+use crate::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use crate::places::{Place, give, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
@@ -246,20 +244,38 @@ impl Character {
         requests
     }
 
-    /// As good in each class that they have. Who has none is a warrior, as every monster.
     fn levels(&self) -> Levels {
-        let (set, level) = (ClassSet(self.classes as u16), self.level as u8);
-        match self.classes {
-            0 => Levels::one(Class::Warrior, level),
-            _ => Levels(Class::ALL.map(|class| if set.has(class) { level } else { 0 })),
+        levels(self.classes, self.level)
+    }
+
+    /// Without what only a player has, if this is a monster. The classes and the settings of whoever is
+    /// in a shape go along into it: a scene says that afterwards.
+    pub fn possible(self) -> Character {
+        match self.is_monster() {
+            true => Character {
+                trust: 0,
+                groups: 0,
+                all_seeing: false,
+                classes: 0,
+                guild: 0,
+                ..self
+            },
+            false => self,
         }
     }
 
     fn player(&self) -> Player {
-        let mut player = Player::default();
+        let title = LongText::new(self.title.as_bytes()).expect("no longer than one of a save");
+        let mut player = Player {
+            title,
+            ..Player::default()
+        };
         player.rank.trust = self.trust as i8;
         player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
         player.rank.god.commands = self.groups;
+        if self.all_seeing {
+            player.rank.god.commands |= 1 << Group::High as u32;
+        }
         player.kills.flags = self.has_agreed.into();
         player.guild.papers.number = self.guild;
         player.learned.classes = self.classes as u16;
@@ -669,6 +685,24 @@ pub fn strike(hands: Hands) -> i64 {
     }
 }
 
+/// As good in each class that they have. Who has none is a warrior, as every monster.
+pub(crate) fn levels(classes: i64, level: i64) -> Levels {
+    let (set, level) = (ClassSet(classes as u16), level as u8);
+    match classes {
+        0 => Levels::one(Class::Warrior, level),
+        _ => Levels(Class::ALL.map(|class| if set.has(class) { level } else { 0 })),
+    }
+}
+
+/// These are set for whoever acts in a monster, and no others.
+pub(crate) fn choose(world: &mut World, monster: CharacterId, flags: PlayerFlags) {
+    for flag in (0..64).map(|bit| PlayerFlags(1 << bit)) {
+        if world.has_chosen(monster, flag) != flags.has(flag) {
+            assert!(world.choose(monster, flag, flags.has(flag)));
+        }
+    }
+}
+
 /// A spell or a skill that does nothing but last.
 fn lasting(of: i16) -> Effect {
     Effect {
@@ -796,6 +830,18 @@ impl<'a> Ours<'a> {
                 let position = Coded::from_number(position);
                 player.life = Life::new(alive, position, own.experience, is.levels());
             }
+            if is.vitals.is_none() && is.own.is_none() {
+                // Older than anybody in the game, as in the server.
+                let own = Numbers {
+                    born: 0,
+                    most_hit_points: is.most_hit_points as i32,
+                    ..*player.causes.own()
+                };
+                let own_flags = OwnFlags::OfRecord(Flags::default());
+                player.causes = Causes::new(own, own_flags, Effects::default());
+                let (alive, position) = (is.hit_points().max(1), is.position as i8);
+                player.life = Life::new(alive, Coded::from_number(position), 0, is.levels());
+            }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {
             if let Some(own) = is.shape_of.map(|own| self.characters[own]) {
@@ -811,6 +857,17 @@ impl<'a> Ours<'a> {
                 }
             }
             assert!(world.name_monster(id, is.words.clone()));
+            let of_a_god = (is.trust, is.groups, is.all_seeing);
+            assert_eq!(of_a_god, (0, 0, false), "no monster is a god: {is:?}");
+            let is_shape = is.body & ACT_POLYSELF != 0;
+            let has_none = (is.classes, is.guild) == (0, 0);
+            assert!(is_shape || has_none, "no monster has these: {is:?}");
+            choose(world, id, PlayerFlags(is.flags.cast_unsigned()));
+            if is.hit_points.is_some() && is.vitals.is_none() && is.own.is_none() {
+                let has = world.numbers_of(id).unwrap().most_hit_points;
+                let by = is.most_hit_points - i64::from(has);
+                world.effects_mut(id).unwrap().begin(changes(APPLY_HIT, by));
+            }
             if let Some(intelligence) = is.intelligence {
                 let has = world.numbers_of(id).unwrap().intelligence;
                 let by = i64::from(intelligence) - i64::from(has);
@@ -827,6 +884,8 @@ impl<'a> Ours<'a> {
                 assert_eq!(Some(own), theirs.as_ref(), "see Land::ask_monsters");
             }
         }
+        world.lets_see(id, is.sees as i32);
+        world.hides_below(id, is.invisible as i8);
         let about = world.about_mut(id).unwrap();
         about.short_description = is.name.clone();
         about.long_description = is.long.clone();
@@ -923,21 +982,6 @@ impl<'a> Ours<'a> {
 impl View for Ours<'_> {
     fn world(&self) -> &World {
         &self.world
-    }
-
-    fn rank(&self, who: CharacterId) -> Rank {
-        let who = self.about(who);
-        Rank {
-            trust: who.trust as i32,
-            sees_everybody: who.all_seeing || Groups(who.groups.into()).has(Group::High),
-            unseen_below: who.invisible as i32,
-            sees_unseen: who.sees as i32,
-            masked: who.flags & PLR_MASK != 0,
-            stealthy: who.flags & PLR_STEALTH != 0,
-            brujah: who.flags & PLR_BRUJAH != 0,
-            pure_thief: who.classes == CLASS_THIEF,
-            pure_psionicist: who.classes == CLASS_PSI,
-        }
     }
 
     fn night(&self, room: RoomId) -> bool {

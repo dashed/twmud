@@ -4,7 +4,6 @@ use game::channels::{self, Channel};
 use game::commands::{CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::sight::View;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::telling::{Act, Telling, To};
@@ -441,18 +440,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
     Some(does)
 }
 
-/// Somebody goes away from their keyboard, or is back: `do_afk`. A monster that is told to does not
-/// keep it in mind, so it only ever goes.
+/// Somebody goes away from their keyboard, or is back: `do_afk`.
 pub fn afk(play: &mut Play<'_>, who: CharacterId) {
-    let settings = play.game.world.settings_mut(who);
-    let is_away = settings.is_none_or(|settings| {
-        let was = settings.flags.has(PlayerFlags::AFK);
-        settings.flags = match was {
-            true => settings.flags.without(PlayerFlags::AFK),
-            false => settings.flags.with(PlayerFlags::AFK),
-        };
-        !was
-    });
+    let world = &mut play.game.world;
+    let is_away = !world.has_chosen(who, PlayerFlags::AFK);
+    world.choose(who, PlayerFlags::AFK, is_away);
     let (own, others) = match is_away {
         true => ("You are now AFK.\n\r", "$n steps away from the keyboard."),
         false => (
@@ -461,13 +453,13 @@ pub fn afk(play: &mut Play<'_>, who: CharacterId) {
         ),
     };
     play.tell(who, own);
-    let rank = play.rank(who);
+    let rank = play.game.world.rank(who);
     let Some(room) = play.game.world.room_of(who) else {
         return;
     };
     let people: Vec<CharacterId> = play.game.world.people(room).collect();
     for one in people {
-        let may_know = !rank.stealthy || play.rank(one).trust >= rank.unseen_below;
+        let may_know = !rank.stealthy || play.game.world.rank(one).trust >= rank.unseen_below;
         if one != who && may_know {
             play.act(&Act::new(others, who).towards(one), To::Other);
         }

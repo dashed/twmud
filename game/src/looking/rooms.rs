@@ -4,7 +4,7 @@ use super::{Eyes, items, people};
 use crate::sight::is_immortal;
 use crate::telling::{Line, NORMAL, Telling};
 use crate::world::code::Sector;
-use crate::world::flags::{DoorFlags, RoomFlags};
+use crate::world::flags::{DoorFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, RoomId};
 use crate::world::number::RoomNumber;
 
@@ -36,8 +36,9 @@ pub(super) fn show(game: &mut impl Eyes, who: CharacterId, room: RoomId, asked: 
         return;
     };
     let is = is.clone();
-    let habits = game.habits(who);
-    let is_god = game.rank(who).trust != 0;
+    let has = |flag| game.world().has_chosen(who, flag);
+    let (is_brief, lists_exits) = (has(PlayerFlags::BRIEF), has(PlayerFlags::AUTOEXIT));
+    let is_god = game.world().rank(who).trust != 0;
     tell_in(game, who, GREEN, is.name.as_bytes());
     if is_god {
         let text = format!(" [{}] {}", is.number(), names_of(is.flags));
@@ -49,10 +50,10 @@ pub(super) fn show(game: &mut impl Eyes, who: CharacterId, room: RoomId, asked: 
         }
     }
     game.tell(who, "\n\r");
-    if asked || !habits.is_brief {
+    if asked || !is_brief {
         game.tell(who, is.description.as_bytes());
     }
-    if !asked && habits.lists_exits {
+    if !asked && lists_exits {
         let open = is.exits.iter().filter(|(_, exit)| {
             let exit = exit.as_ref().filter(|exit| exit.to != RoomNumber::NOWHERE);
             exit.is_some_and(|exit| is_god || !exit.flags.has(DoorFlags::CLOSED))
@@ -70,7 +71,7 @@ pub(super) fn show(game: &mut impl Eyes, who: CharacterId, room: RoomId, asked: 
 }
 
 fn tell_in(game: &mut impl Eyes, who: CharacterId, color: &str, text: &[u8]) {
-    let sees_colors = game.sees_colors(who);
+    let sees_colors = game.world().sees_colors(who);
     if sees_colors {
         game.tell(who, color);
     }
@@ -101,7 +102,7 @@ pub fn exits(game: &mut impl Eyes, who: CharacterId) {
     let (Some(is), Some(room)) = (world.character(who), room) else {
         return;
     };
-    let rank = game.rank(who);
+    let rank = game.world().rank(who);
     let (is_god, immortal) = (rank.trust != 0, is_immortal(is, &rank));
     let here = room.number();
     let (mut lines, mut faulty) = (Vec::new(), 0);

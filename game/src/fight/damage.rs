@@ -185,7 +185,7 @@ fn of_mortals(scene: &impl Scene, who: CharacterId, points: i32) -> Option<i32> 
     if is.traits().flags.has(MonsterFlags::IMMORTAL) {
         return None;
     }
-    let is_god = is.player().is_some() && is_immortal(is, &scene.rank(who));
+    let is_god = is.player().is_some() && is_immortal(is, &scene.world().rank(who));
     Some(if is_god { 0 } else { points })
 }
 
@@ -443,7 +443,8 @@ fn tell_of(
 
     let world = scene.world();
     let is = world.character(who);
-    let is_god = is.is_some_and(|is| is.player().is_some() && is_immortal(is, &scene.rank(who)));
+    let is_god =
+        is.is_some_and(|is| is.player().is_some() && is_immortal(is, &scene.world().rank(who)));
     let texts = scene.texts().iter();
     let fitting = texts.filter(|text| text.attack == with.number());
     let fitting = fitting.map(|text| match blow {

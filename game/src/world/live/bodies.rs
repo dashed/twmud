@@ -56,7 +56,7 @@ use crate::class::Levels;
 use crate::effects::numbers::Numbers;
 use crate::effects::{EffectId, Effects};
 use crate::recovery::amounts;
-use crate::world::flags::{MonsterFlags, PlayerFlags};
+use crate::world::flags::MonsterFlags;
 use crate::world::number::{RoomNumber, ZoneNumber};
 
 use super::places::Entered;
@@ -243,13 +243,6 @@ impl World {
         self.character(self.whose(body))?.player()
     }
 
-    /// Whether the player whose body this is has set this for themselves. It goes along into another
-    /// shape. No monster has any of it.
-    pub fn has_chosen(&self, body: CharacterId, flag: PlayerFlags) -> bool {
-        let player = self.player_of(body);
-        player.is_some_and(|player| player.settings.flags.has(flag))
-    }
-
     fn is_shape(&self, body: CharacterId) -> bool {
         self.character(body).is_some_and(Character::is_shape)
     }
@@ -310,12 +303,12 @@ impl World {
     }
 
     /// The most hit points that somebody can have: `hit_limit` in limits.c.
-    fn most_hit_points(&self, who: CharacterId, now: UnixTime) -> i32 {
+    pub fn most_hit_points(&self, who: CharacterId, now: UnixTime) -> i32 {
         let (Some(is), Some(numbers)) = (self.character(who), self.numbers_of(who)) else {
             return 1;
         };
         let age = Span::between(UnixTime(numbers.born), now).years;
-        let ages = is.kind() == Kind::Player;
+        let ages = amounts::has_an_age(is.kind() == Kind::Player, is.traits().flags);
         amounts::most_hit_points(numbers.most_hit_points, ages.then_some(age))
     }
 

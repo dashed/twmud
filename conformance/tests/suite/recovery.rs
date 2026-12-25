@@ -323,6 +323,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         vitals: Some(some_vitals(g, shape != 0)),
         ..Character::default()
     }
+    .possible()
 }
 
 fn some_scene(g: &mut Source) -> Scene {

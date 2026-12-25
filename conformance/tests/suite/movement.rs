@@ -453,6 +453,7 @@ fn some_character(g: &mut Source, rooms: usize) -> Character {
             stumbles: g.int(0..=3),
         },
     }
+    .possible()
 }
 
 /// Who walks is the first or the second, who may lead, follow, ride and be ridden.
@@ -494,6 +495,9 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
     let way = g.int(0..=5);
     if g.bool_with(0.95) {
         something_seldom(g, &mut land, who, way);
+        for one in &mut land.characters {
+            *one = one.clone().possible();
+        }
     }
     (land, who, way)
 }
@@ -919,7 +923,7 @@ fn everybody_sees_whom_they_see_in_the_server() {
         ] {
             for (invisible, sees) in [(0, 0), (1, 0), (5, 0), (9, 5), (10, 10), (0, 1)] {
                 for sees_everybody in [false, true] {
-                    land.characters.push(Character {
+                    let one = Character {
                         trust,
                         body,
                         invisible,
@@ -927,7 +931,8 @@ fn everybody_sees_whom_they_see_in_the_server() {
                         sees_everybody,
                         position: possible_position(body, land.characters.len() as i64 % 11),
                         ..Character::new(0)
-                    });
+                    };
+                    land.characters.push(one.possible());
                 }
             }
         }
@@ -1082,7 +1087,8 @@ fn arrivals(server: &mut Server, cases: u64) {
         let (mut land, who, way) = some_land(g);
         // Somebody arrives more often than not.
         land.characters[who].moves = 1000;
-        land.characters[who].trust = 9;
+        let one = land.characters[who].clone();
+        land.characters[who] = Character { trust: 9, ..one }.possible();
         let then = (g.int(0..=1_000), g.int(0..=1_000), g.bool());
         (land, who, way, then)
     };

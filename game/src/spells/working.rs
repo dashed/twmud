@@ -314,7 +314,7 @@ pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
 /// `IS_IMMORTAL`
 pub(super) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
     let character = stage.world().character(who);
-    character.is_some_and(|character| is_immortal(character, &stage.rank(who)))
+    character.is_some_and(|character| is_immortal(character, &stage.world().rank(who)))
 }
 
 /// Whether somebody is under this spell: `affected_by_spell`.

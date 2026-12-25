@@ -10,7 +10,7 @@ use game::monsters::Procedure;
 use game::peace::Peace;
 use game::pulse::Tick;
 use game::random::{Chances, Random};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::Skill;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
@@ -557,10 +557,6 @@ impl View for Ours<'_> {
         self.inner.world()
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        self.inner.rank(who)
-    }
-
     fn night(&self, room: RoomId) -> bool {
         self.inner.night(room)
     }
@@ -569,10 +565,6 @@ impl View for Ours<'_> {
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
         self.inner.attention(who)
-    }
-
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.inner.sees_colors(who)
     }
 
     fn playing(&self) -> Vec<CharacterId> {

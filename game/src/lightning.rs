@@ -127,7 +127,9 @@ fn is_spared(game: &impl Scene, who: CharacterId) -> bool {
     let world = game.world();
     let (is, classes) = (world.character(who), world.classes_of(who));
     game.attention(who) == Attention::Away
-        || is.is_none_or(|is| is_immortal(is, &game.rank(who)) || is.life().level() <= SPARED)
+        || is.is_none_or(|is| {
+            is_immortal(is, &game.world().rank(who)) || is.life().level() <= SPARED
+        })
         || classes.is_some_and(|classes| classes.set.has(Class::Druid))
 }
 

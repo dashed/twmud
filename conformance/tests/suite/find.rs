@@ -202,6 +202,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         sex: 0,
         ..Character::default()
     }
+    .possible()
 }
 
 fn some_place(g: &mut Source, n: usize, characters: usize, rooms: usize) -> Place {

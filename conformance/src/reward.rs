@@ -4,10 +4,10 @@ use game::class::{Class, Levels};
 use game::learning;
 use game::random::{Chances, Random};
 use game::save::LongText;
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::{Known, Skill};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
-use game::world::flags::{AffectFlags, MonsterFlags};
+use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::{CharacterId, Charm, Item, Player, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
@@ -150,7 +150,11 @@ struct Lesson {
 }
 
 impl Lesson {
-    fn new(world: World) -> Lesson {
+    fn new(mut world: World) -> Lesson {
+        let all: Vec<_> = world.characters().map(|(who, _)| who).collect();
+        for who in all {
+            assert!(world.choose(who, PlayerFlags::COLOR, true));
+        }
         Lesson {
             world,
             read: Vec::new(),
@@ -177,10 +181,6 @@ impl View for Lesson {
         &self.world
     }
 
-    fn rank(&self, _: CharacterId) -> Rank {
-        Rank::default()
-    }
-
     fn night(&self, _: RoomId) -> bool {
         false
     }
@@ -189,10 +189,6 @@ impl View for Lesson {
 impl Connections for Lesson {
     fn attention(&self, _: CharacterId) -> Attention {
         Attention::Reads
-    }
-
-    fn sees_colors(&self, _: CharacterId) -> bool {
-        true
     }
 
     fn playing(&self) -> Vec<CharacterId> {

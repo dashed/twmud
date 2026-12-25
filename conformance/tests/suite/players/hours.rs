@@ -8,7 +8,7 @@ use game::decay::{self, Decaying, How};
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::recovery;
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::Sector;
 use game::world::flags::RoomFlags;
@@ -32,10 +32,6 @@ impl View for Street<'_> {
         self.world
     }
 
-    fn rank(&self, _: CharacterId) -> Rank {
-        Rank::default()
-    }
-
     fn night(&self, _: RoomId) -> bool {
         false
     }
@@ -44,10 +40,6 @@ impl View for Street<'_> {
 impl Connections for Street<'_> {
     fn attention(&self, _: CharacterId) -> Attention {
         Attention::Away
-    }
-
-    fn sees_colors(&self, _: CharacterId) -> bool {
-        false
     }
 
     fn playing(&self) -> Vec<CharacterId> {
