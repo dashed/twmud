@@ -16,14 +16,14 @@ use super::death::{estate, gets_what_ends};
 use super::round::beginning;
 use super::server;
 use super::whole::{
-    dies_with, no_flag_from_both, once, plain, played, setting, somebody_has_a_shape,
+    dies_with, is_in_a_shape, no_flag_from_both, once, plain, played, setting, somebody_has_a_shape,
 };
 use crate::{cover, reaches};
 
 /// Whoever kills, and whom.
 type Two = (usize, usize);
 
-/// Two players, and one kills the other, who has many things on. Now and then somebody is where a
+/// Two players, and one kills the other, who has many things on. Most often somebody is where a
 /// demon takes the corpse, and now and then the dead can lose nothing but their bow and its missile.
 fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
     for who in [killer, dead] {
@@ -38,7 +38,7 @@ fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
     }
     let many = setting.people.len();
     if let Some(other) = (0..many).find(|who| ![killer, dead].contains(who))
-        && once(g, 3)
+        && !once(g, 3)
     {
         setting.people[other].at = Where::Morgue;
     }
@@ -110,10 +110,35 @@ fn is_a_hunt(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
     }
 }
 
+/// A player takes all that is in what is left of a monster, or the gold.
+fn is_a_good_hunt(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
+    is_a_hunt(g, setting, (killer, dead));
+    setting.flags = RoomFlags(0);
+    let left_by = [
+        (5, race::UNDEAD),
+        (2, HUMAN),
+        (2, race::SHERRINPIP),
+        (2, race::GOLEM),
+    ];
+    setting.people[dead].race = *g.weighted(&left_by);
+    let hunter = &mut setting.people[killer];
+    let played = hunter.played.get_or_insert_with(|| played(g));
+    let looted = PlayerFlags::AUTOLOOT.with(PlayerFlags::AUTOGOLD);
+    let looks_for = *g.pick(&[PlayerFlags::AUTOLOOT, PlayerFlags::AUTOGOLD]);
+    played.flags = played.flags.without(looted).with(looks_for);
+    for who in [killer, dead] {
+        setting.people[who].habits.does = [Flight::Stays; 8];
+    }
+}
+
 /// One of two players is in another shape: it is that of a third one, if there is one. Whoever is in
-/// the shape is alone, and so are all here.
-fn one_has_a_shape(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
-    let body = if g.bool() { killer } else { dead };
+/// the shape is alone, and so are all here. Gives back that third one and the body.
+fn one_has_a_shape(
+    g: &mut Source,
+    setting: &mut Setting,
+    (killer, dead): Two,
+) -> Option<[usize; 2]> {
+    let body = if once(g, 4) { killer } else { dead };
     for (who, one) in setting.people.iter_mut().enumerate() {
         (one.follows, one.rides) = (None, None);
         if who == body {
@@ -122,6 +147,9 @@ fn one_has_a_shape(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
             one.played.get_or_insert_with(|| played(g));
         }
     }
+    let mut all = 0..setting.people.len();
+    let own = all.find(|who| ![killer, dead].contains(who))?;
+    Some([own, body])
 }
 
 /// Everybody but the dead is in the group of the killer, or a monster kills for its master.
@@ -176,15 +204,17 @@ fn killings(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
             played.flags = played.flags.with(PlayerFlags::AUTOLOOT);
         }
     }
-    let kind = g.int(0..12);
+    let kind = g.int(0..16);
     match kind {
         0..7 => is_a_murder(g, &mut setting, two),
-        7..11 => is_a_hunt(g, &mut setting, two),
+        7..10 => is_a_hunt(g, &mut setting, two),
+        10..14 => is_a_good_hunt(g, &mut setting, two),
         _ => (),
     }
-    if kind < 3 {
-        one_has_a_shape(g, &mut setting, two);
-    } else if once(g, 3) {
+    let mut shaped = None;
+    if kind < 4 {
+        shaped = one_has_a_shape(g, &mut setting, two);
+    } else if once(g, 2) {
         are_together(g, &mut setting, two);
     }
     // Some who were monsters are players now.
@@ -219,7 +249,16 @@ fn killings(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
         false => Step::Hurts(killer, dead, 900, means),
     };
     steps.extend([blow; 2]);
-    somebody_has_a_shape(g, &mut setting, &mut steps);
+    match shaped {
+        Some([own, body]) => {
+            // They are where their shape is.
+            setting.people[own].at = setting.people[body].at;
+            is_in_a_shape(&mut setting, &mut steps, [own, body]);
+        }
+        None => {
+            somebody_has_a_shape(g, &mut setting, &mut steps);
+        }
+    }
     let choices = (0..90).map(|_| g.int(0..100_000)).collect();
     (setting, steps, choices)
 }

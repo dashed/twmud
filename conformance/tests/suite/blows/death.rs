@@ -166,7 +166,8 @@ const OUTCOMES: [(&str, Mark); 13] = [
     ("a head falls", Mark::Text("head is severed")),
     (
         "somebody hears it next door",
-        Mark::Text("Blood splatters into the room"),
+        // Six of the thirteen cries.
+        Mark::Text("Your blood freezes as someone dies!"),
     ),
     (
         "nobody can write their file",

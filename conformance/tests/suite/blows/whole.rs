@@ -280,9 +280,15 @@ pub(super) fn somebody_has_a_shape(
     if players.is_empty() || monsters.is_empty() || !once(g, 2) {
         return None;
     }
-    let (own, body) = (*g.pick(&players), *g.pick(&monsters));
-    takes_shape(&mut setting.people, own, body);
+    let two = [*g.pick(&players), *g.pick(&monsters)];
+    is_in_a_shape(setting, steps, two);
+    Some(two)
+}
 
+/// The first of the two is in the body of the second, and does all there that they would have done.
+/// Both are alone.
+pub(super) fn is_in_a_shape(setting: &mut Setting, steps: &mut Vec<Step>, [own, body]: [usize; 2]) {
+    takes_shape(&mut setting.people, own, body);
     let mut begun = Vec::new();
     steps.retain(|step| {
         let (two, begins) = match step {
@@ -303,7 +309,6 @@ pub(super) fn somebody_has_a_shape(
     for step in steps {
         *step = step.with(|who| if who == own { body } else { who });
     }
-    Some([own, body])
 }
 
 fn takes_shape(people: &mut [Person], own: usize, body: usize) {
@@ -596,6 +601,9 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
     }
     setting.flags = RoomFlags(0);
     setting.sector = Sector::Inside;
+    // Players may do it to each other, and nobody is too tired to do all of it.
+    setting.is_free_for_all = true;
+    setting.people[0].movement = 150;
     let hit_points = g.int(5..=60);
     let one = &mut setting.people[1];
     one.hit_points = hit_points;
@@ -624,7 +632,7 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         in_another_body(g, setting);
         return vec![Step::Hurts(0, 1, hit_points, Means::Suffering)];
     }
-    let points = hit_points + *g.pick(&[-2, -1, -1, 0]);
+    let points = hit_points + *g.pick(&[-2, -1, -1, -1, 0]);
     vec![Step::Hurts(0, 1, points, Means::Suffering)]
 }
 
@@ -708,11 +716,11 @@ fn a_whole_blow_is_as_in_the_server() {
     outcomes.extend([SAVED, SHAPE, STRUCK]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
-        let steps = match g.int(0..24) {
+        let steps = match g.int(0..27) {
             0..4 => duel(g, &mut setting),
             4 | 5 => crowd(g, &mut setting),
             6 => snap(g, &mut setting),
-            7 | 8 => last_point(g, &mut setting),
+            7..12 => last_point(g, &mut setting),
             _ => {
                 let mut steps = steps(g, &setting.people);
                 somebody_has_a_shape(g, &mut setting, &mut steps);

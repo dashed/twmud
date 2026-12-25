@@ -53,6 +53,10 @@ enum About {
     Shooter,
     /// The first of them leaves as their weapon lets out a spell on somebody who is strong.
     Weapon,
+    /// The second leaves as they flee from a blow.
+    Flight,
+    /// The second leaves as a blow in an arena would have killed them.
+    Arena,
 }
 
 fn fight(g: &mut Source) -> Fight {
@@ -61,36 +65,44 @@ fn fight(g: &mut Source) -> Fight {
     const SCAVENGER: i64 = 1 << 2;
     const WIMPY_MONSTER: i64 = 1 << 7;
     const WIMPY: i64 = 1 << 7;
-    let is_about = match g.int(0..8) {
-        0 => About::Shooter,
-        1 => About::Weapon,
-        _ => About::Anything,
-    };
+    let is_about = *g.weighted(&[
+        (3, About::Shooter),
+        (5, About::Weapon),
+        (2, About::Flight),
+        (3, About::Arena),
+        (14, About::Anything),
+    ]);
     let people = g.int(2..=4_usize);
-    let arena = *g.pick(&[0, 0, ARENA]);
+    let arena = match is_about {
+        About::Arena => ARENA,
+        _ => *g.pick(&[0, 0, ARENA]),
+    };
     let mut requests: Vec<String> = vec!["new".to_owned(), format!("room {arena} 0")];
     requests.push("room 0 0".to_owned());
     let mut set = |request: String| requests.push(request);
     for who in 0..people {
         set("character 0".to_owned());
         let mut be = |what: &str, value: i64| set(format!("be {who} {what} {value}"));
-        let is_weak = is_about == About::Shooter && who == 1;
-        if g.bool() {
+        let is_weak = matches!(is_about, About::Shooter | About::Flight) && who == 1;
+        let has_lost = is_about == About::Arena && who == 1;
+        if g.bool() && !has_lost {
             let more = *g.pick(&[0, SPECIAL, SPECIAL | WIMPY_MONSTER, SCAVENGER]);
             let more = if is_weak { WIMPY_MONSTER } else { more };
             be("body", ACT_ISNPC | more);
         } else {
             be("connected", 1);
-            be("flags", *g.pick(&[if is_weak { WIMPY } else { 0 }, WIMPY]));
+            let flags = *g.pick(&[if is_weak { WIMPY } else { 0 }, WIMPY]);
+            be("flags", if has_lost { 0 } else { flags });
             be("dies", i64::from(g.int(0..3) == 0));
         }
         be("level_2", g.int(1..=60));
         be(
             "hit",
             match is_about {
-                About::Shooter => g.int(20..=30),
+                About::Shooter | About::Flight => g.int(20..=30),
                 About::Weapon => 100,
-                About::Anything => g.int(1..=30),
+                About::Arena if has_lost => 1,
+                About::Arena | About::Anything => g.int(1..=30),
             },
         );
         be("max_hit", 100);
@@ -105,7 +117,7 @@ fn fight(g: &mut Source) -> Fight {
     }
     let last = match is_about {
         About::Shooter => g.int(0..2),
-        About::Weapon => 2,
+        About::Weapon | About::Flight | About::Arena => 2,
         About::Anything => g.int(0..5),
     };
     for who in 0..people {
@@ -163,6 +175,7 @@ fn fight(g: &mut Source) -> Fight {
         gone: match is_about {
             About::Anything => g.int(0..people),
             About::Shooter | About::Weapon => 0,
+            About::Flight | About::Arena => 1,
         },
     }
 }

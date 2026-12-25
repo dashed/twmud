@@ -60,6 +60,7 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
             Some(Where::Here),
             Some(Where::Here),
             Some(Where::Near),
+            Some(Where::Near),
         ]),
         dozes: once(g, 8),
     };
@@ -122,7 +123,7 @@ pub(super) fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
         if once(g, 3) {
             steps.push(Step::Hates(who, another(g, who)));
         }
-        if once(g, 6) {
+        if once(g, 4) {
             steps.push(Step::Charges(who, another(g, who)));
         }
     }
@@ -138,6 +139,26 @@ pub(super) fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
         }
     }
     steps
+}
+
+/// Two fight, and the first of them holds the second, who has fallen asleep. That comes about on the way
+/// of a charge, and nobody charges who is held.
+fn holds_a_sleeper(setting: &mut Setting) -> Vec<Step> {
+    setting.flags = RoomFlags(0);
+    for one in &mut setting.people[..2] {
+        plain(one);
+        one.habits.does = [Flight::Stays; 8];
+        (one.habits.attacks, one.habits.more_blows) = (1, 0);
+    }
+    let sleeper = &mut setting.people[1].habits;
+    (sleeper.rushes_to, sleeper.dozes) = (Some(Where::Here), true);
+    vec![
+        Step::Begins(0, 1),
+        Step::Begins(1, 0),
+        Step::Charges(1, 0),
+        Step::Round,
+        Step::Holds(0),
+    ]
 }
 
 /// A draw of this kind and with these bounds.
@@ -224,8 +245,13 @@ fn a_whole_round_is_as_in_the_server() {
                 thing.kind = ItemKind::Light;
             }
         }
-        let mut steps = beginning(g, &setting);
-        somebody_has_a_shape(g, &mut setting, &mut steps);
+        let mut steps = if once(g, 20) {
+            holds_a_sleeper(&mut setting)
+        } else {
+            let mut steps = beginning(g, &setting);
+            somebody_has_a_shape(g, &mut setting, &mut steps);
+            steps
+        };
         steps.extend(vec![Step::Round; g.int(1..=3)]);
         // In the third nobody has it who does not fight.
         steps.push(Step::Poison(*g.pick(&[0, 55, 11, 297])));
