@@ -23,6 +23,7 @@ mod duels;
 mod fights;
 pub mod guilds;
 mod item;
+mod kept;
 mod listeners;
 pub mod money;
 mod perishing;

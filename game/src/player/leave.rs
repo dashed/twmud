@@ -12,7 +12,7 @@ use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, Sho
 use crate::session::Standing;
 use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{About, CharacterId, Condition, ItemId, Login, Place, ToSave, World};
+use crate::world::live::{About, CharacterId, Condition, Item, ItemId, Login, Place, ToSave, World};
 
 use super::{ToWrite, item, standing};
 
@@ -111,7 +111,7 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         .collect();
     left.reverse();
     while let Some((holder, id)) = left.pop() {
-        if world.item(id).is_none_or(|item| item.rent < 0) {
+        if !world.item(id).is_some_and(Item::is_kept) {
             continue;
         }
         let Some((saved, more)) = item::to_save(world, id) else {
