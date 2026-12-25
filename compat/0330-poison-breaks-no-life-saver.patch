@@ -1,0 +1,20 @@
+Poison breaks no life saver
+
+A life saver breaks when a blow would leave somebody less than one hit point.
+DamageTrivia() asked the same for poison, too. But nobody dies of that:
+drain_life_pulse() leaves them the last hit point. So whoever had fewer hit
+points than the next dose lost a life saver that they did not need yet, and was
+taken home from where they stood.
+
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1989,7 +1989,8 @@
+   /*
+    *  check if this hit will send the target over the edge to -hits
+    */
+-  if (GET_HIT(v)-dam < 1) {
++  /* nobody dies of poison */
++  if (GET_HIT(v)-dam < 1 && type != SPELL_POISON) {
+     if (IS_AFFECTED(v, AFF_LIFE_PROT)) {
+       BreakLifeSaverObj(v);
+       return 0;

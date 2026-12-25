@@ -13,7 +13,7 @@ use game::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags
 use rules::position::Position;
 
 use super::server;
-use super::whole::{Mark, once, plain, played, setting, somebody_has_a_shape};
+use super::whole::{Mark, once, plain, played, saves_a_life, setting, somebody_has_a_shape};
 use crate::{cover, reaches};
 
 const MELEE: [Skill; 11] = [
@@ -68,12 +68,8 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
     }
     if once(g, 3) && !one.own.affected.has(AffectFlags::POISON) {
         for _ in 0..g.int(1..=2) {
-            let drains = Change {
-                on: DRAINS_LIFE,
-                by: *g.pick(&[1, 20, 90, 300]),
-                flags: AffectFlags::POISON.0.cast_signed(),
-            };
-            one.under.push((Skill::Poison, drains));
+            let by = *g.pick(&[1, 20, 90, 300]);
+            one.under.push((Skill::Poison, drains(by)));
         }
     }
     for flag in [MoreAffectFlags::HASTE, MoreAffectFlags::SLOW] {
@@ -153,6 +149,15 @@ fn draws(came: &Came, bounds: [i64; 2]) -> usize {
 /// `APPLY_DRAIN_LIFE` in structs.h.
 const DRAINS_LIFE: i8 = 52;
 
+/// Each dose of this poison takes so many hit points.
+fn drains(by: i32) -> Change {
+    Change {
+        on: DRAINS_LIFE,
+        by: by.into(),
+        flags: AffectFlags::POISON.0.cast_signed(),
+    }
+}
+
 const OUTCOMES: [(&str, Mark); 13] = [
     ("somebody dies", Mark::Part("death1")),
     ("a special procedure", Mark::Part("special")),
@@ -189,16 +194,29 @@ const SHAPE: &str = "somebody fights in another shape";
 const POISONED: &str = "poison takes hit points";
 const TO_THE_LAST: &str = "poison leaves somebody the last hit point";
 const LIES: &str = "poison finds somebody who lies there wounded";
+const KEEPS: &str = "poison leaves a life saver whole";
 
 #[test]
 fn a_whole_round_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO, SHAPE]);
-    outcomes.extend([POISONED, TO_THE_LAST, LIES]);
+    outcomes.extend([POISONED, TO_THE_LAST, LIES, KEEPS]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         for one in &mut setting.people {
             gets_habits(g, one);
+        }
+        // The next dose finds somebody badly hurt, whose life saver it must not break.
+        if once(g, 4) {
+            let who = g.index(setting.people.len());
+            let one = &mut setting.people[who];
+            one.hit_points = *g.pick(&[-3, 0, 2, 15]);
+            // What somebody has of their own stays here when an item that gives the same breaks, and goes
+            // in the server: see FIXES.md. So nobody has it from both.
+            if !(setting.things.iter()).any(|thing| thing.by == who && saves_a_life(thing)) {
+                one.own.affected = one.own.affected.with(AffectFlags::LIFE_PROT);
+            }
+            one.under.push((Skill::Poison, drains(300)));
         }
         // Only a weapon strikes from the other hand.
         for thing in &mut setting.things {
@@ -263,6 +281,8 @@ fn poisons(before: &[Option<Body>], came: &Came) {
         };
         let has_lost = now.hit_points < before.hit_points;
         cover(has_lost && now.hit_points == 1, TO_THE_LAST);
+        let is_protected = now.affected[0] & AffectFlags::LIFE_PROT.0.cast_signed() != 0;
+        cover(has_lost && now.hit_points == 1 && is_protected, KEEPS);
         let is_poisoned = before.affected[0] & AffectFlags::POISON.0.cast_signed() != 0;
         cover(is_felt && is_poisoned && before.hit_points < 1, LIES);
     }

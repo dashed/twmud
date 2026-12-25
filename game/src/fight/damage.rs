@@ -252,7 +252,8 @@ pub(super) fn arrives_at(
     let hit_points = (world.character(who)).map_or(0, |is| is.life().hit_points());
     let flags = world.flags_of(who);
     let is_saved = flags.is_some_and(|flags| flags.affected.has(AffectFlags::LIFE_PROT));
-    if is_saved && hit_points.saturating_sub(left) < 1 {
+    let kills = with.number() != Means::Skill(Skill::Poison).number();
+    if is_saved && kills && hit_points.saturating_sub(left) < 1 {
         saves_their_life(scene, who);
         return 0;
     }

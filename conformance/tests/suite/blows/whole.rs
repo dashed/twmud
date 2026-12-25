@@ -334,6 +334,13 @@ pub(super) fn dies_with(g: &mut Source) -> [Flight; 8] {
     does
 }
 
+/// Whether it breaks in place of whoever wears it.
+pub(super) fn saves_a_life(thing: &Thing) -> bool {
+    let gives =
+        |effect: &Effect| effect.on == FLAGS && effect.by == AffectFlags::LIFE_PROT.0.cast_signed();
+    thing.effects.iter().any(gives)
+}
+
 fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
     let mut effects = Vec::new();
     for _ in 0..g.int(0..3) {
