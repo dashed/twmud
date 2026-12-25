@@ -45,8 +45,8 @@ parts. `capability` is the name in `evidence.tsv`.
 | B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L5 | L5 | done |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
-| B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 | L5 | L5 | done |
-| B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 | L5 | L5 | done |
+| B4 | The date follows from the time alone, so that a restart keeps it | `calendar` | `calendar` | L3 part | L5 part | L5 | 6 |
+| B5 | A random number is within its bounds, and each one can come | `random` | `random` | L3 part | L5 part | L5 | 6 |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L4 part | L4 | 6 |
@@ -475,7 +475,7 @@ player who goes on changing, and may promise this and no more:
 - **Must fail:** memory that goes back at once; a program that still holds somebody; a character who
   is used behind a command.
 
-### B1 to B3, and B7 to B11
+### B1 to B18
 
 - **B1** Only `rules::timers` says when a timer goes off and which comes first. A `Timer` cannot be
   made or changed outside, and `game::pulse::timers` only gives a pulse and a time their types.
@@ -509,6 +509,18 @@ player who goes on changing, and may promise this and no more:
   `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to `Telling`, or
   the build warns, which CI refuses.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
+- **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
+  hours since the calendar began, in each year of 16 bits; and no date is before the calendar.
+  **Not so:** that a restart keeps the date. A server that starts in the last second of an hour begins the
+  next one 75 seconds later, as it reads the clock only at the start and then counts 300 pulses. So
+  in 11,100 of 22,500 cases, one for each second of the hour at the start and each pulse of it at the
+  restart, the date moves by an hour, in both servers. `spec/calendar.spock` has whole hours and cannot
+  see it.
+- **B5** Proved (Kani), for bounds whose difference fits 32 bits: whatever is drawn, `number` stays within
+  them, and for each number between them there is a draw of 31 bits that gives it; and `number_range` looks
+  at enough bits. **Not so:** that each number can come from `number_range`. Its generator draws 24
+  bits, so of more than 2^24 numbers only the lowest 2^24 ever come, in both servers. That the generator
+  behind `number` gives each draw is not shown.
 - **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset
   that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
@@ -645,7 +657,8 @@ player who goes on changing, and may promise this and no more:
 3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
    and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.
-5. A2 with the program around the game, then B1 to B3 and B7 to B11.
+5. A2 with the program around the game.
+6. What is left of B1 to B18.
 
 Each step lands alone. If the translation cannot read a part, the part gets simpler, or it stays at
 L4 with Kani for its small rules, and this file says so.
