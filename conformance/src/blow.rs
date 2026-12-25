@@ -34,9 +34,10 @@ use game::world::live::{
     Causes, Charm, Conditions, Duels, Feeling, Life, Money, OwnFlags, Player, Unbound,
 };
 use game::world::live::{CharacterId, Gone, Here, Item, ItemId, Place, RoomId, Things, World};
-use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Deeds, Exit, Immunity};
 use game::world::text::Text;
+use game::zones::Sweeps;
 use rules::position::Position;
 
 use crate::combat::{Answer, Event, Server};
@@ -1141,6 +1142,12 @@ impl View for Ours<'_> {
 
     fn night(&self, _: RoomId) -> bool {
         false
+    }
+}
+
+impl Sweeps for Ours<'_> {
+    fn wake(&mut self, zone: ZoneNumber) {
+        assert!(self.world.is_open(zone), "nothing sweeps a zone here");
     }
 }
 

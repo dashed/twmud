@@ -693,7 +693,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
 /// They are where they were. A zone that sleeps even now is a fault of [`Sweeps::wake`]: the log says
 /// so, and nobody asks it again.
 pub fn come_into(
-    scene: &mut impl Scene,
+    scene: &mut (impl Stage + Sweeps),
     who: CharacterId,
     room: RoomId,
 ) -> Result<(), CannotEnter> {
