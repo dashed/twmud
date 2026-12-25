@@ -86,6 +86,7 @@ mod save_faults;
 mod save_trace;
 mod saved;
 mod saves;
+mod scraps;
 mod scratch;
 mod seldom;
 mod session;

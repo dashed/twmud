@@ -570,6 +570,7 @@ effects	live	suite	effects::numbers::the_own_guild_is_kept	ok	any
 effects	live	suite	effects::numbers::what_makes_better_never_makes_worse	ok	any
 skills	live	suite	feats::a_fight_teaches_a_monster_its_moves	ok	any
 blows	live	suite	feats::whoever_has_learned_something_rages	ok	any
+blows	live	suite	scraps::what_breaks_is_what_breaks_in_the_server	ok	any
 skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
 skills	live	suite	skills::a_word_means_the_same_spell	ok	any
 skills	live	suite	skills::every_spell_and_skill_is_the_servers	ok	any

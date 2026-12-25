@@ -57,7 +57,6 @@ parts! {
     SpellsOfWeapons "a spell that a weapon lets out",
     Traps "traps",
     Vote "the vote goes on",
-    Wear "what somebody wears suffers from blows, and breaks",
     Webs "a throw to get out of a web",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",

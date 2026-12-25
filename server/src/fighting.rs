@@ -2,8 +2,9 @@
 //! What a death asks is in [`dying`](crate::dying).
 
 use game::carrying::Handling;
-use game::fight::{self, AtRisk, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
+use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
 use game::program::Handled;
+use game::scraps::{self, Harm};
 use game::skills::Skill;
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Gone, Here, ItemId, Settled};
@@ -11,13 +12,12 @@ use game::world::number::Direction;
 use game::world::template;
 use game::{attacking, following, moment};
 
-use crate::game::Game;
 use crate::missing::Part;
 use crate::play::Play;
 
 impl<P> Breaks for Play<'_, P> {
-    fn breaks(&mut self, _: CharacterId, _: ItemId) {
-        self.is_missing(Part::Wear);
+    fn breaks(&mut self, who: CharacterId, item: ItemId) {
+        scraps::breaks(self, who, item, Harm::Blow);
     }
 }
 
@@ -92,15 +92,7 @@ impl<P> fight::Scene for Play<'_, P> {
     }
 
     fn wears(&mut self, who: CharacterId, with: Means, damage: i32) {
-        let Game { world, random, .. } = &mut *self.game;
-        let suffers = match fight::at_risk(world, random, who, with, damage) {
-            Some(AtRisk::One(_)) => true,
-            Some(AtRisk::All(_)) => !world.belongings(who).is_empty(),
-            None => false,
-        };
-        if suffers {
-            self.is_missing(Part::Wear);
-        }
+        scraps::falls_on(self, who, with, damage);
     }
 
     fn poisons(&mut self, _: u8, _: CharacterId, _: CharacterId) {

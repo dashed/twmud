@@ -25,6 +25,7 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
+use game::scraps;
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
@@ -32,7 +33,7 @@ use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
-use game::telling::{Attention, Connections, Noticed, Stage};
+use game::telling::{Attention, Connections, Making, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
@@ -387,6 +388,8 @@ pub struct ThingAfter {
     pub flags: ItemFlags,
     pub values: Vec<i64>,
     pub beat: i64,
+    /// After so many it is gone, if it perishes.
+    pub hours: i64,
     /// For each of five places what it changes, and by how much.
     pub effects: Vec<[i64; 2]>,
 }
@@ -803,6 +806,27 @@ impl Scene {
         }
     }
 
+    /// The first one was hurt so much by this in the C++ server, and what they have may break.
+    pub fn server_suffers(
+        &self,
+        server: &mut Program,
+        with: Means,
+        damage: i32,
+        seed: u64,
+    ) -> (Seen, Vec<String>) {
+        self.enter(server);
+        server.tell(&format!("seed {seed}"));
+        Seen::read(&server.lines(&format!("suffers 0 {} {damage}", with.number())))
+    }
+
+    /// The same with `game::scraps`.
+    pub fn ours_suffers(&self, with: Means, damage: i32, seed: u64) -> Seen {
+        let mut ours = Ours::new(self, seed);
+        let who = ours.ids[0];
+        scraps::falls_on(&mut ours, who, with, damage);
+        ours.seen()
+    }
+
     /// The hour of what a skill has made of the first one is over in the C++ server.
     pub fn server_passes(&self, server: &mut Program, skill: Skill) -> Seen {
         self.enter(server);
@@ -1008,7 +1032,8 @@ impl Seen {
                     flags: ItemFlags(words[5].parse().unwrap()),
                     values: (6..10).map(number).collect(),
                     beat: number(10),
-                    effects: (11..words.len())
+                    hours: number(11),
+                    effects: (12..words.len())
                         .step_by(2)
                         .map(|on| [number(on), number(on + 1)])
                         .collect(),
@@ -1416,6 +1441,7 @@ impl<'a> Ours<'a> {
                 .map(i64::from)
                 .to_vec(),
             beat: item.beat.into(),
+            hours: item.hours().into(),
             effects: (item.effects.iter())
                 .map(|effect| [effect.on.into(), effect.by])
                 .collect(),
@@ -1542,6 +1568,12 @@ impl Handling for Ours<'_> {
             }
             None => {}
         }
+    }
+}
+
+impl Making for Ours<'_> {
+    fn parts(&mut self) -> (&mut World, &mut impl Random) {
+        (&mut self.world, &mut self.random)
     }
 }
 

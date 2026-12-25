@@ -32,7 +32,6 @@ mod pieces;
 mod poison;
 mod round;
 mod shields;
-mod wear;
 mod whom;
 mod words;
 
@@ -45,7 +44,6 @@ pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use poison::poison;
 pub use round::{Besides, round};
-pub use wear::{AtRisk, Element, at_risk};
 pub use whom::{attacker, hated};
 
 /// What has become of somebody who was struck.

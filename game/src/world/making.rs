@@ -241,6 +241,14 @@ pub fn corpse(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
     }
 }
 
+/// What is left of something that broke: like others of the kind that the files have for it, and then of
+/// no kind. Whoever breaks it says of what it is: `MakeScrap` in scrap.c.
+pub fn scraps(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Option<Item> {
+    const SCRAPS: ItemNumber = ItemNumber(30);
+    let pile = varied_item(kinds.find(SCRAPS)?, random);
+    Some(Item::by(ItemNumber::NONE, ItemTraits::clone(&pile)))
+}
+
 /// What is torn off somebody who dies, of no kind. Whoever tears it off says what it is:
 /// `make_fun_body_pieces` in fight.c.
 pub fn torn_off() -> Item {

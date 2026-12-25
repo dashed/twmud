@@ -49,6 +49,7 @@ pub mod random;
 pub mod reading;
 pub mod recovery;
 pub mod save;
+pub mod scraps;
 pub mod session;
 pub mod settings;
 pub mod shapes;

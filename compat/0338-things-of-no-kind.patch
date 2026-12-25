@@ -1,0 +1,36 @@
+Things of no kind break as others do
+
+Whether a thing withstands fire, lightning, acid or a blow stands in the table
+ItemSaveThrows, in the row of its kind. Six things of tinyworld.obj have kind 0,
+which is none: the keys 6224 (chinese quarters), 6225 (a vault), 6226 (arab
+quarters) and 6239 (Palace), a piece of bone (16034) and a scrap of cloth
+(16036). For them ItemSave() read the row before the first one, which is no part
+of the table, so the odds were whatever lay there in memory. Zones give the bone
+and all keys but one to monsters, and the bone also lies on the ground.
+
+Now they are as ITEM_OTHER.
+
+--- a/src/scrap.c
++++ b/src/scrap.c
+@@ -228,7 +228,11 @@
+ 
+ int ItemSave( struct obj_data *i, int dam_type) 
+ {
+-  int num, j;
++  int num, j, type = GET_ITEM_TYPE(i);
++
++  /* a few things in the files are of no kind at all */
++  if (type < ITEM_LIGHT || type > ITEM_SKY)
++    type = ITEM_OTHER;
+ 
+   if (IS_OBJ_STAT(i,ITEM_BRITTLE)) {
+     return(FALSE);
+@@ -254,7 +258,7 @@
+   if (num <= 1) return(FALSE);
+   if (num >= 20) return(TRUE);
+   
+-  if (num >= ItemSaveThrows[(int)GET_ITEM_TYPE(i)-1][dam_type-1]) {
++  if (num >= ItemSaveThrows[type-1][dam_type-1]) {
+     return(TRUE);
+   } else {
+     return(FALSE);

@@ -51,7 +51,7 @@
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
  *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
- *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
+ *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          newcomers N, who are in the game now and were not before
@@ -65,6 +65,9 @@
  *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
  *                        monster. The answer is the same, and before "person" a line for each who
  *                        fights: "fights WHO WHOM"
+ *   suffers WHO TYPE DAMAGE
+ *                        they were hurt so much by this, and what they have may break. The answer is
+ *                        the same
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -416,6 +419,15 @@ void note_peace(struct char_data *ch, int room)
 #define log_msg(text) note_log(text)
 #include "act.other.c"
 #undef SaveChar
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_scraps
+#define special_affect_type special_affect_type_for_scraps
+#define specialaffects specialaffects_for_scraps
+#define attack_hit_type attack_hit_type_for_scraps
+#include "scrap.c"
 #undef log_msg
 #undef ban_list_element
 #undef special_affect_type
@@ -783,7 +795,7 @@ static void state(void)
         printf("thing %d %d %d %d %d %lu", place, where, behind, obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
-        printf(" %d", obj->obj_flags.tick);
+        printf(" %d %d", obj->obj_flags.tick, obj->obj_flags.timer);
         for (int i = 0; i < MAX_OBJ_AFFECT; i++)
             printf(" %d %ld", obj->affected[i].location, (long)obj->affected[i].modifier);
         putchar('\n');
@@ -847,6 +859,16 @@ static void returns(void)
         struct char_data *whom = person[i].ch->specials.fighting;
         if (whom) printf("fights %d %d\n", i, number_of(whom));
     }
+    state();
+}
+
+static void suffers(void)
+{
+    struct char_data *ch = person[word()].ch;
+    int type = word(), points = word();
+    drawn = 0;
+    DamageStuff(ch, type, points);
+    told();
     state();
 }
 
@@ -926,6 +948,7 @@ int main(int, char **file)
         else if (is_next("types")) types();
         else if (is_next("returns")) returns();
         else if (is_next("passes")) passes();
+        else if (is_next("suffers")) suffers();
         else if (is_next("learns")) learns();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
