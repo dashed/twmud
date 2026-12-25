@@ -353,6 +353,14 @@ impl World {
         self.live(who, |life, body| life.wounded(by, body))
     }
 
+    /// Poison takes hit points. Nobody dies of it, and nobody gets up or falls: see
+    /// [`life::Life::drained`].
+    pub fn drain_life(&mut self, who: CharacterId, by: i32) {
+        if let Some(who) = self.characters.get_mut(who) {
+            who.life.now = who.life.now.drained(by);
+        }
+    }
+
     /// Hit points come back, up to `most`, and nobody loses any by it. Says how many they got.
     pub fn heal(&mut self, who: CharacterId, by: i32, most: i32) -> i32 {
         let has = |world: &World| world.characters.get(who).map(|who| who.life.hit_points());

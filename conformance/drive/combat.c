@@ -873,8 +873,20 @@ static int told_come_back(int has, int gain, int hours, int most)
     return come_back(has, gain, hours, most);
 }
 
+/* The server's own writes past send_to_char_formatted as it is here. */
+static void told_in_color(struct char_data *ch, const char *format, ...)
+{
+    char text[MAX_STRING_LENGTH];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    send_to_char_formatted(text, ch);
+}
+
 #define hit_limit told_limit
 #define come_back told_come_back
+#define cprintf told_in_color
 #define ban_list_element ban_list_element_for_resting
 #define special_affect_type special_affect_type_for_resting
 #define specialaffects specialaffects_for_resting
@@ -882,6 +894,7 @@ static int told_come_back(int has, int gain, int hours, int most)
 #include "periodic.c"
 #undef hit_limit
 #undef come_back
+#undef cprintf
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -1590,6 +1603,7 @@ static bool plays(const char *kind)
         ch = somebody();
         n = given();
     }
+    else if (!strcmp(kind, "poison")) n = given();
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
     else if (!strcmp(kind, "trivia") || !strcmp(kind, "skin")) {
@@ -1614,6 +1628,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "shot")) range_hit(ch, other, thing, n, range);
     else if (!strcmp(kind, "shoot")) shoot(ch, other);
     else if (!strcmp(kind, "round")) perform_violence(0);
+    else if (!strcmp(kind, "poison")) drain_life_pulse(n);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
     else if (!strcmp(kind, "regenerate")) {

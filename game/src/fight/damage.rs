@@ -199,7 +199,7 @@ fn reaches(with: Means) -> bool {
 }
 
 /// What is left of it when it gets to them: `DamageTrivia`.
-fn arrives_at(
+pub(super) fn arrives_at(
     scene: &mut impl Scene,
     by: CharacterId,
     who: CharacterId,

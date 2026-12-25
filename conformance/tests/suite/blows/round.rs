@@ -66,6 +66,16 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
     if g.bool() {
         one.flags = one.flags.with(MonsterFlags::SPEC);
     }
+    if once(g, 3) && !one.own.affected.has(AffectFlags::POISON) {
+        for _ in 0..g.int(1..=2) {
+            let drains = Change {
+                on: DRAINS_LIFE,
+                by: *g.pick(&[1, 20, 90, 300]),
+                flags: AffectFlags::POISON.0.cast_signed(),
+            };
+            one.under.push((Skill::Poison, drains));
+        }
+    }
     for flag in [MoreAffectFlags::HASTE, MoreAffectFlags::SLOW] {
         if once(g, 5) {
             one.own.more = one.own.more.with(flag);
@@ -140,6 +150,9 @@ fn draws(came: &Came, bounds: [i64; 2]) -> usize {
     came.events.iter().filter(is_one).count()
 }
 
+/// `APPLY_DRAIN_LIFE` in structs.h.
+const DRAINS_LIFE: i8 = 52;
+
 const OUTCOMES: [(&str, Mark); 13] = [
     ("somebody dies", Mark::Part("death1")),
     ("a special procedure", Mark::Part("special")),
@@ -173,11 +186,15 @@ const TURNS: &str = "somebody turns to another one";
 const PARTS: &str = "two who fight are apart";
 const LETS_GO: &str = "somebody lets go whom they held";
 const SHAPE: &str = "somebody fights in another shape";
+const POISONED: &str = "poison takes hit points";
+const TO_THE_LAST: &str = "poison leaves somebody the last hit point";
+const LIES: &str = "poison finds somebody who lies there wounded";
 
 #[test]
 fn a_whole_round_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO, SHAPE]);
+    outcomes.extend([POISONED, TO_THE_LAST, LIES]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         for one in &mut setting.people {
@@ -192,6 +209,8 @@ fn a_whole_round_is_as_in_the_server() {
         let mut steps = beginning(g, &setting);
         somebody_has_a_shape(g, &mut setting, &mut steps);
         steps.extend(vec![Step::Round; g.int(1..=3)]);
+        // In the third nobody has it who does not fight.
+        steps.push(Step::Poison(*g.pick(&[0, 55, 11, 297])));
         let choices: Vec<u32> = (0..150).map(|_| g.int(0..100_000)).collect();
         (setting, steps, choices)
     };
@@ -226,10 +245,27 @@ fn a_whole_round_is_as_in_the_server() {
                 }
                 sees(&setting, &people, &then.people, &ours);
             }
+            if matches!(step, Step::Poison(_)) {
+                poisons(&people, &ours);
+            }
             people.clone_from(&then.people);
         }
     });
     println!("{rounds} rounds");
+}
+
+fn poisons(before: &[Option<Body>], came: &Came) {
+    let is_felt = Mark::Text("Poison courses through").is_in(&came.events);
+    cover(is_felt, POISONED);
+    for (before, now) in before.iter().zip(&came.then.people) {
+        let (Some(before), Some(now)) = (before, now) else {
+            continue;
+        };
+        let has_lost = now.hit_points < before.hit_points;
+        cover(has_lost && now.hit_points == 1, TO_THE_LAST);
+        let is_poisoned = before.affected[0] & AffectFlags::POISON.0.cast_signed() != 0;
+        cover(is_felt && is_poisoned && before.hit_points < 1, LIES);
+    }
 }
 
 /// What only shows in how all were before and are now.

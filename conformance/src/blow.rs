@@ -19,6 +19,7 @@ use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
 use game::monsters::prey::Prey;
+use game::pulse::Tick;
 use game::random::{Chances, Random};
 use game::sight::View;
 use game::skills::Skill;
@@ -234,6 +235,8 @@ pub enum Step {
     Hates(Who, Who),
     Charges(Who, Who),
     Round,
+    /// Poison runs through all who have it, at this pulse of the hour: `drain_life_pulse`.
+    Poison(u64),
     /// Somebody has just died, with so many hit points, and nobody gets anything for it.
     Dies {
         who: Who,
@@ -259,6 +262,7 @@ impl Step {
             Step::Hates(who, whom) => Step::Hates(other(who), other(whom)),
             Step::Charges(who, whom) => Step::Charges(other(who), other(whom)),
             Step::Round => Step::Round,
+            Step::Poison(pulse) => Step::Poison(pulse),
             Step::Dies {
                 who,
                 hit_points,
@@ -965,6 +969,10 @@ impl<'a> Ours<'a> {
                 fight::round(self);
                 None
             }
+            Step::Poison(pulse) => {
+                fight::poison(self, Tick(pulse).of_the_hour());
+                None
+            }
             Step::Dies {
                 who,
                 hit_points,
@@ -1317,6 +1325,7 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
         Step::Hates(who, whom) => (format!("hate {who} {whom}"), false),
         Step::Charges(who, whom) => (format!("charge {who} {whom}"), false),
         Step::Round => ("round".to_owned(), false),
+        Step::Poison(pulse) => (format!("poison {pulse}"), false),
         Step::Dies { who, .. } => (format!("die {who}"), false),
     }
 }
