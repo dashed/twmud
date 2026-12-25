@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{admission, judging, links, listings, places, seen, snoop, through};
+use game::gods::{admission, judging, links, listings, places, raising, seen, snoop, through};
 use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
@@ -203,6 +203,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mpkill => |play, given| by_a_program(play, given, Deed::Kill),
         Handler::Mpload => |play, given| by_a_program(play, given, Deed::Load),
         Handler::Mppurge => |play, given| by_a_program(play, given, Deed::Purge),
+        Handler::Mpquestup => |play, given| {
+            if deeds::may(play, given.who) {
+                raising::raise(play, given.who, given.argument);
+            }
+        },
         Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
         Handler::Mpset => |play, given| by_a_program(play, given, Deed::Set),
         Handler::Mpstat => |play, given| listings::of_a_monster(play, given.who, given.argument),
@@ -256,6 +261,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let text = "You have to write quit - no less, to quit!\n\r";
             play.tell(given.who, text);
         },
+        Handler::Questup => |play, given| raising::raise(play, given.who, given.argument),
         Handler::Quit => |play, given| presence::quits(play, given.who),
         Handler::ReadImotd => |play, given| {
             let texts = play.texts();
@@ -422,7 +428,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Melt
         | Handler::Mkick
         | Handler::Mount
-        | Handler::Mpquestup
         | Handler::Mysongs
         | Handler::Myspells
         | Handler::Nominate
@@ -443,7 +448,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Purge
         | Handler::Push
         | Handler::Qfunction
-        | Handler::Questup
         | Handler::QuickDraw
         | Handler::Ration
         | Handler::Read

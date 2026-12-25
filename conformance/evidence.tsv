@@ -1333,6 +1333,11 @@ world	live	suite	world::what_is_of_no_kind_has_an_entry_of_its_own	ok	any
 world	live	suite	world::a_keeper_says_only_what_they_know	ok	any
 world	live	doc-tests of game	world::template::shop::Message #1	ok	any
 world	refused	doc-tests of game	world::template::shop::Message - compile fail #1	ok	any
+world	proof	kani	equal::worth::every_beginner_is_worth_the_same	proved	linux
+world	proof	kani	equal::worth::every_level_has_the_same_factor	proved	linux
+world	proof	kani	equal::worth::a_die_too_few_here_is_noticed	refuted	linux
+world	proof	kani	equal::worth::a_level_too_few_here_is_noticed	refuted	linux
+world	proof	kani	equal::worth::another_factor_there_is_noticed	refuted	linux
 commands	live	suite	inventory::a_change_to_a_command_is_named	ok	linux
 commands	live	suite	inventory::a_row_that_claims_too_much_is_refused	ok	linux
 commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux

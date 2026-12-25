@@ -44,3 +44,5 @@ mod sight;
 mod skill;
 #[cfg(kani)]
 mod strength;
+#[cfg(all(kani, feature = "game"))]
+mod worth;

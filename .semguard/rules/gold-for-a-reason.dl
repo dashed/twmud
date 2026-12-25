@@ -13,6 +13,8 @@ may("game::world::live::World::end_character", "New").
 % A new monster has what its record says, more or less, and brings it.
 may("game::world::making::monster", "Money::new").
 may("game::world::live::World::enter_monster", "New").
+% A monster that a god or a program gives a level has as much as goes with it, and no more what it had.
+may("game::world::live::World::gets_level", "New").
 % A keeper who opens has the gold of their shop, and not that of their record.
 may("game::newcomers::opens", "New").
 % What a letter costs goes to nobody.

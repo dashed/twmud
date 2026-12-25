@@ -730,7 +730,7 @@ impl Random for Beat {
 }
 
 /// Something that changes one number of somebody, for longer than any test lasts.
-fn changes(on: i8, by: i64) -> Effect {
+pub(crate) fn changes(on: i8, by: i64) -> Effect {
     Effect {
         of: 0,
         left: 100,

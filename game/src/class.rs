@@ -56,6 +56,11 @@ impl Levels {
         Levels(levels)
     }
 
+    /// This level in each class in which there is one.
+    pub fn all_at(self, level: u8) -> Levels {
+        Levels(self.0.map(|had| if had > 0 { level } else { 0 }))
+    }
+
     /// What counts of them for who learns.
     pub fn learner(&self) -> Learner {
         let all = self.0.iter();

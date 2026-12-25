@@ -19,6 +19,7 @@ pub mod judging;
 pub mod links;
 pub mod listings;
 pub mod places;
+pub mod raising;
 pub mod seen;
 pub mod snoop;
 pub mod through;

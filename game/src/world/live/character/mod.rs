@@ -57,6 +57,7 @@ pub mod life;
 mod login;
 pub mod player;
 mod poofs;
+mod raised;
 mod reward;
 mod start;
 

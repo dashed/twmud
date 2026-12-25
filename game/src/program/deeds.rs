@@ -72,8 +72,8 @@ pub fn does(
     death: Option<&Settled>,
     argument: &[u8],
 ) {
-    if let Some(refusal) = refusal(game.world(), who) {
-        return game.tell(who, refusal);
+    if !may(game, who) {
+        return;
     }
     match deed {
         Deed::At => at(game, who, death, argument),
@@ -90,7 +90,15 @@ pub fn does(
     }
 }
 
-/// `mpcando`
+/// Whether they are somebody for whom there are these commands. Whoever is not reads why: `mpcando`.
+pub fn may(game: &mut impl Telling, who: CharacterId) -> bool {
+    let refusal = refusal(game.world(), who);
+    if let Some(refusal) = refusal {
+        game.tell(who, refusal);
+    }
+    refusal.is_none()
+}
+
 fn refusal(world: &live::World, who: CharacterId) -> Option<&'static str> {
     let is = world.character(who)?;
     if is.kind() == Kind::Player {

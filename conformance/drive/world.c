@@ -556,7 +556,29 @@ static const int piles[] = {
     2147483647
 };
 
-/* The record of a monster, which draws some of its numbers when it is read, and two copies.
+int generate_mob_by_level(struct char_data *target, int level);
+
+/* What questup makes of a monster that lies there wounded, while something changes each number that it
+ * writes. That ends afterwards, so what is left is the monster's own. ON_IT in conformance/src/world.rs. */
+static void raise_to(struct char_data *mob, int level)
+{
+    static const byte on_it[] = {
+        APPLY_MANA, APPLY_HIT, APPLY_MOVE, APPLY_ARMOR, APPLY_HITROLL, APPLY_DAMROLL, APPLY_NUM_DICE,
+        APPLY_SIZE_DICE
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof(on_it); i++)
+        affect_modify(mob, on_it[i], 7, 0, TRUE);
+    GET_HIT(mob) = -8;
+    update_pos(mob);
+    generate_mob_by_level(mob, level);
+    for (i = 0; i < sizeof(on_it); i++)
+        affect_modify(mob, on_it[i], 7, 0, FALSE);
+}
+
+/* The record of a monster, which draws some of its numbers when it is read, and two copies. The second
+ * one gets a level then: from -1 to 254, each of them for some kind (LEVELS in conformance/src/world.rs).
  * Then an item as the file has it, and a copy. Then piles of so many coins. */
 static void print_copies(uint64_t s)
 {
@@ -572,6 +594,10 @@ static void print_copies(uint64_t s)
             print_monster(j ? "second_mob" : "first_mob", mob);
             if (!mob)
                 break;
+            if (j && real_mobile(which) == i) {
+                raise_to(mob, i % 256 - 1);
+                print_monster("raised_mob", mob);
+            }
         }
         number_of("drawn", drawn);
         number_of("more", mob_index[i].number - before);

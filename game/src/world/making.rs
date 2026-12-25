@@ -17,8 +17,11 @@ use crate::effects::change::Flags;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::random::Random;
 
+mod level;
 mod property;
 
+pub(super) use level::raised;
+pub use level::{GivenLevel, Worth};
 pub(crate) use property::WEAPON_SPELL;
 pub use property::add_property;
 
@@ -61,25 +64,26 @@ impl Rolled {
     }
 }
 
-/// What a monster is worth to who kills it: `balance_exp`.
+/// What a monster of this kind is worth to who kills it. The abilities do not count: it has none yet.
 fn experience(template: &MonsterTemplate, hit_points: i32) -> i64 {
-    let level = i64::from(template.level);
-    let damage = i64::from(template.damage.count) * i64::from(template.damage.sides);
-    let sum = i64::from(template.attacks) * 10 + i64::from(hit_points / 2) + damage * 10
-        - i64::from(template.armor / 10)
-        + level * 10;
-    let factor = match level {
-        ..10 => 1.0,
-        10..30 => 1.5,
-        30..55 => 2.0,
-        55..75 => 2.33,
-        75..130 => 2.66,
-        130..170 => 3.0,
-        170..220 => 3.33,
-        220..255 => 4.0,
-        255.. => 2.0,
+    let worth = Worth {
+        attacks: template.attacks,
+        hit_points,
+        dice: template.damage.count,
+        sides: template.damage.sides,
+        armor: template.armor,
+        abilities: [0; 5],
+        level: template.level,
     };
-    ((sum * level) as f64 * factor) as i64
+    worth.experience()
+}
+
+/// By how much a monster differs from others like it, in hit points, gold and what it is worth: up to a fifth
+/// of this, more or less. `random_mob_points` in db.mobile.c.
+fn a_fifth_more_or_less(value: f64, random: &mut impl Random) -> i32 {
+    let most = (value * 0.2) as i32;
+    let by = random.number(0, most);
+    if random.number(0, 1) != 0 { by } else { -by }
 }
 
 /// `SetAbilities`. The server draws for each range of levels that a level is in, and keeps the last.
@@ -125,12 +129,7 @@ pub fn monster(
 ) -> (Monster, Newcomer) {
     let abilities = abilities(template.level, random);
     let beat = beat(random);
-    // Up to a fifth more or less.
-    let mut about = |value: f64| {
-        let most = (value * 0.2) as i32;
-        let by = random.number(0, most);
-        if random.number(0, 1) != 0 { by } else { -by }
-    };
+    let mut about = |value: f64| a_fifth_more_or_less(value, random);
     let hit_points = rolled.hit_points + about(rolled.hit_points.into());
     let gold = template.gold() + about(template.gold().into());
     let experience = rolled.experience + i64::from(about(rolled.experience as f64));

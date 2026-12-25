@@ -316,6 +316,11 @@ impl Life {
         *level
     }
 
+    /// A monster has other levels from now on, and is worth so much to whoever kills it.
+    pub(super) fn is_another(&mut self, levels: Levels, experience: i64) {
+        (self.levels, self.experience) = (levels, experience);
+    }
+
     pub(super) fn has_learned_nothing(&mut self) {
         self.experience = 0;
     }

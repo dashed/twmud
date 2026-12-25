@@ -18,8 +18,8 @@ use game::sounds::Sounding;
 use game::world::code::Code;
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
-use game::world::live::{self, Condition, Item, Kind, Newcomer, Place, World};
-use game::world::making::{self, Rolled};
+use game::world::live::{self, CharacterId, Condition, Item, Kind, Newcomer, Place, World};
+use game::world::making::{self, GivenLevel, Rolled};
 use game::world::number::{MonsterNumber, PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
     self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
@@ -27,6 +27,7 @@ use game::world::template::{
 };
 use game::world::text::Text;
 
+use crate::land::changes;
 use crate::shops::Goods;
 
 /// The time in tests that need one, and in `drive/world.c`. An hour of the game begins.
@@ -694,6 +695,24 @@ const PILES: [u32; 18] = [
     MOST,
 ];
 
+/// What the kinds of monsters are raised to, one after the other: each from -1 to 254.
+pub const LEVELS: usize = 256;
+
+/// What changes the numbers of a monster while it gets a level: `on_it` in `drive/world.c`.
+const ON_IT: [i8; 8] = [12, 13, 14, 17, 18, 19, 42, 43];
+
+/// A monster gets a level while it lies there wounded and something changes each of these numbers, and then
+/// that ends: `raise_to` in `drive/world.c`.
+fn raise(world: &mut World, monster: CharacterId, level: i32, random: &mut Seeded) {
+    let mut effects = world.effects_mut(monster).unwrap();
+    let on_it = ON_IT.map(|on| effects.begin(changes(on, 7)));
+    let has = world.character(monster).unwrap().life().hit_points();
+    assert!(world.hurt(monster, has + 8).is_none(), "nobody dies of -8");
+    assert!(world.gets_level(monster, GivenLevel::nearest(level), random));
+    let mut effects = world.effects_mut(monster).unwrap();
+    assert!(on_it.into_iter().all(|effect| effects.end(effect)));
+}
+
 fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
     let mut world = World::new(definitions.clone());
     for (place, monster) in definitions.monsters.iter().enumerate() {
@@ -723,19 +742,15 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
                 }
                 None => {
                     let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
-                    let classes = world.classes_of(made).unwrap();
-                    let gold = world.money(made).unwrap();
-                    let chosen = world.chosen(made);
-                    let made = world.character(made).unwrap();
-                    assert_eq!(made.kind(), Kind::Monster(monster.number));
-                    describe_monster(
-                        lines,
-                        made.name(),
-                        &made.clone().with(gold),
-                        classes.set,
-                        chosen,
-                        place,
-                    );
+                    let is = world.character(made).unwrap();
+                    assert_eq!(is.kind(), Kind::Monster(monster.number));
+                    describe_living(lines, &world, made, place);
+                    if kind == "second_mob" {
+                        let level = (place % LEVELS) as i32 - 1;
+                        raise(&mut world, made, level, &mut random);
+                        lines.kind = "raised_mob";
+                        describe_living(lines, &world, made, place);
+                    }
                 }
             }
         }
@@ -779,7 +794,16 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
     assert_eq!(world.check(), Vec::<String>::new());
 }
 
-/// `place` is the one in the server's table.
+/// `place` is the one in the server's table, here and below.
+fn describe_living(lines: &mut Lines, world: &World, monster: CharacterId, place: usize) {
+    let classes = world.classes_of(monster).unwrap();
+    let gold = world.money(monster).unwrap();
+    let chosen = world.chosen(monster);
+    let is = world.character(monster).unwrap();
+    let made = is.clone().with(gold);
+    describe_monster(lines, is.name(), &made, classes.set, chosen, place);
+}
+
 fn describe_monster(
     lines: &mut Lines,
     name: &[u8],

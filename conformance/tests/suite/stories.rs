@@ -641,6 +641,18 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "questup",
+        &[
+            (GOD, "questup"),
+            (GOD, "questup nobody 5"),
+            (GOD, "questup propann 5"),
+            (GOD, "questup dummy 60"),
+            (GOD, "questup dummy 0"),
+            // No number at all is 1.
+            (GOD, "questup dummy sixty"),
+        ],
+    ),
+    (
         "scatter",
         &[
             (GOD, "scatter nobody"),
@@ -2238,6 +2250,9 @@ say What is that, $n?
 >speech_prog p find him
 mptrack propbob
 ~
+>speech_prog p make it grow
+mpquestup dummy 60
+~
 @
 ",
     ),
@@ -2618,6 +2633,11 @@ fn programs(seed: u64) -> History {
             8,
         )
         .step(
+            "a monster grows",
+            &[(ANN, "say make it grow"), (ANN, "look dummy")],
+            8,
+        )
+        .step(
             "things and a spell",
             &[
                 (ANN, "drop bread"),
@@ -2821,11 +2841,17 @@ fn gods(seed: u64) -> History {
         .log_in(DEE);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
-    whoever_listens(who_may_play(a_room_for_two(in_a_monster(in_a_drunk(
-        story,
-    )))))
-    .step("time passes", &[], 20)
-    .stop()
+    // Each takes up the story where the one before it has left everybody.
+    let parts = [
+        in_a_drunk,
+        no_monsters,
+        in_a_monster,
+        a_room_for_two,
+        who_may_play,
+        whoever_listens,
+    ];
+    let story = parts.into_iter().fold(story, |story, part| part(story));
+    story.step("time passes", &[], 20).stop()
 }
 
 /// A god lends the rights that they have to a body for what they type, and for nothing that others have
@@ -2943,6 +2969,21 @@ fn gods_in_what_goes(seed: u64) -> History {
         .step("it dies", &[(ANN, "hit weakling")], 100)
         .step("the god is there again", &[(GOD, "look")], 4)
         .stop()
+}
+
+/// A player and a god type each word that is for programs. They read "Huh?!?", and nothing comes of it.
+///
+/// Not in [`programs`], where each of these words has to be typed by a program.
+fn no_monsters(story: History) -> History {
+    let words = Command::all().filter(|word| is_for_programs(&Called::Command(word.handler())));
+    let lines: Vec<_> = words
+        .map(|word| format!("{} dummy 60", word.name()))
+        .collect();
+    let both = lines
+        .iter()
+        .flat_map(|line| [(ANN, line.as_str()), (GOD, line)]);
+    let typed: Vec<_> = both.collect();
+    story.step("they are no monsters", &typed, typed.len())
 }
 
 /// Gods act in the body of a monster and come back.
@@ -3440,6 +3481,8 @@ fn commands_of_gods_do_the_same() {
         (finds_dee, GOD, "might object to that"),
         (finds_dee, GOD, "No, that's violent."),
         ("a drunk is above bob", DEE, "Unfrozen."),
+        ("they are no monsters", ANN, "Huh?!?"),
+        ("they are no monsters", GOD, "Huh?!?"),
         // The prompt of a monster.
         ("a god is a monster", GOD, "*H:"),
         ("eve listens to a monster", EVE, "is already in use"),
