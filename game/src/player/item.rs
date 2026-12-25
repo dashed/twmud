@@ -8,7 +8,7 @@ use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{Item, ItemId, World};
 use crate::world::making;
 use crate::world::number::ItemNumber;
-use crate::world::template::{Effect, ItemTemplate, Table};
+use crate::world::template::{Effect, ItemTemplate, Table, with_the_place_of_a_light};
 use crate::world::text::Text;
 
 fn number(saved: &Saved) -> ItemNumber {
@@ -25,7 +25,7 @@ pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
 
 /// The item of a save as it is in the game: `object_from_data` in db.player.c.
 ///
-/// It is as the save has it. Its price and what can be read on it come from the files of the world,
+/// It is as the save has it, but for the place of what burns. Its price and what can be read on it come from the files of the world,
 /// if they still know its kind.
 pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
     let mut item = making::saved_item(number(saved), kinds, random);
@@ -36,8 +36,8 @@ pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl R
     item.action_description = text(&saved.action_description);
     item.kind = Coded::from_number(saved.kind);
     item.flags = ItemFlags(saved.flags.into());
-    item.wear = WearFlags(saved.wear);
     item.values = saved.values;
+    item.wear = with_the_place_of_a_light(WearFlags(saved.wear), item.kind, item.values);
     item.weight = saved.weight;
     item.rent = saved.rent;
     item.level = saved.level.into();

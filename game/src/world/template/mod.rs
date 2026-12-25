@@ -25,6 +25,7 @@ mod writing;
 mod zone;
 
 pub use deed::{Blow, Deed, Deeds, Pose, Posed, Shown, Social, Towards, WithCodes};
+pub(crate) use item::with_the_place_of_a_light;
 pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
 pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger};

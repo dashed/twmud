@@ -1,0 +1,77 @@
+Let each light be used as one
+
+An item can be for the place of lights only since there is a flag for that. Five
+that burn never got it in their file: the large torch, a candelabra, a runestone,
+a pair of pixie wings and a wisp of DragonFyre. "wear torch" and "hold torch"
+sent them to the place of lights all the same, and there "That's not a light."
+was all that a player read. "wear all" put them into the hand, where they gave
+no light.
+
+Now what burns gets the flag as its kind is loaded, and as somebody comes who
+has saved one: the flags of a thing are in the save. The lines that did so for
+old saves were switched off.
+
+Two more are of the kind "light" and do not burn: the Axe of Fire and a ring.
+"wear" and "hold" refused them in the same words. They go where their other
+flags put them now.
+
+Eight things have only this flag, and are no lights: the sceptre of might, the
+Eye of the Beholder and others. "wear sceptre" said that nobody can wear it, and
+"wear all" put it on. Now its name does so, too.
+
+Whatever could be worn before goes where it went, but for the five that burn:
+"wear all" puts them into the place where they give light.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -1067,7 +1067,9 @@
+ 	if (CAN_WEAR(obj_object,ITEM_WEAR_BODY)) keyword = WEAR_BODY;
+         if (CAN_WEAR(obj_object,ITEM_WIELD)) keyword = WIELD;
+         if (CAN_WEAR(obj_object,ITEM_HOLD)) keyword = HOLD;
+-        if (obj_object->obj_flags.type_flag==ITEM_LIGHT)
++        /* What is no light goes there only if it goes nowhere else. */
++        if (CAN_WEAR(obj_object, ITEM_WEAR_LIGHT) &&
++            (obj_object->obj_flags.type_flag==ITEM_LIGHT || keyword == -2))
+             keyword=WEAR_LIGHT;
+ 	  
+ 	sprintf(buf,"%s :", OBJS(obj_object,ch));
+@@ -1149,7 +1151,8 @@
+ 	  {
+ 	    sprintf(buf,"%s :", OBJS(obj_object, ch));
+ 	    send_to_char(buf,ch);
+-	    wear(ch, obj_object, WEAR_LIGHT);
++	    wear(ch, obj_object,
++		 CAN_WEAR(obj_object, ITEM_WEAR_LIGHT) ? WEAR_LIGHT : HOLD);
+ 	  }
+ 	  else if (CAN_SEE_OBJ(ch, obj_object))
+ 	  {
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -341,6 +341,11 @@
+       obj->obj_flags.wear_flags = obj->obj_flags.wear_flags & ~(ITEM_WIELD | ITEM_HOLD);
+     }
+    
++    /* What burns can be used as a light, also where the file was written
++       before there was a flag for it. */
++    if (obj->obj_flags.type_flag == ITEM_LIGHT && obj->obj_flags.value[2])
++      obj->obj_flags.wear_flags |= ITEM_WEAR_LIGHT;
++
+     if(obj->obj_flags.type_flag == ITEM_MONEY && obj->obj_flags.value[0] > 100000) {
+        sprintf(buf, "Object #%d has %d coins.", virt, obj->obj_flags.value[0]);
+        log_msg(buf);
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2697,6 +2697,10 @@
+       obj->obj_flags.wear_flags & (ITEM_WIELD | ITEM_HOLD))
+     obj->obj_flags.wear_flags = obj->obj_flags.wear_flags & ~(ITEM_WIELD | ITEM_HOLD);
+ 
++  /* It may have been saved before its kind had this flag: see parse_object. */
++  if (obj->obj_flags.type_flag == ITEM_LIGHT && obj->obj_flags.value[2])
++    obj->obj_flags.wear_flags |= ITEM_WEAR_LIGHT;
++
+   return obj;
+ }
+ 

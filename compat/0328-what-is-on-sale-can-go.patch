@@ -110,7 +110,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
 diff --git a/src/db.object.c b/src/db.object.c
 --- a/src/db.object.c
 +++ b/src/db.object.c
-@@ -825,6 +825,7 @@
+@@ -830,6 +830,7 @@
      if (is_gone(obj, "leave it again"))
  	return;
  

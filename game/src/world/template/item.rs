@@ -12,6 +12,19 @@ use super::{Extra, Files};
 /// How many effects an item can have: `MAX_OBJ_AFFECT` in structs.h.
 pub const MOST_EFFECTS: usize = 5;
 
+/// What burns can be used as a light, also where the file or the save was written before there was a
+/// flag for that.
+pub(crate) fn with_the_place_of_a_light(
+    wear: WearFlags,
+    kind: Coded<ItemKind>,
+    values: [i32; 4],
+) -> WearFlags {
+    match kind.known() == Some(ItemKind::Light) && values[2] != 0 {
+        true => wear.with(WearFlags::WEAR_LIGHT),
+        false => wear,
+    }
+}
+
 /// A kind of item, as its file has it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemTemplate {
@@ -93,6 +106,7 @@ fn item(file: &mut Reader, number: ItemNumber) -> Result<ItemTemplate, LoadError
         file.note(Oddity::RangedInHand);
         wear = wear.without(in_hand);
     }
+    wear = with_the_place_of_a_light(wear, kind, values);
     let key = ItemNumber(values[2]);
     if kind.known() == Some(ItemKind::Container) && key.0 >= 0 {
         file.want(Reference::ContainerKey, Target::Item(key));
