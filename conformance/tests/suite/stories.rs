@@ -48,6 +48,7 @@ use server::game::Called;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
 
+/// Both servers find somebody by whole words alone: who types "look ann" does not find her.
 const ANN: &str = "propann";
 const BOB: &str = "propbob";
 const CID: &str = "propcid";
@@ -61,15 +62,15 @@ const SEEDS: [u64; 2] = [1, 2];
 /// may last for fifteen hours.
 const PLANTS_HAVE_GROWN: u64 = 3 * 75;
 
-/// What the server in Rust does not do yet and a story shows. Whoever ports it takes the line away: one
-/// that is no longer needed is a failure too.
-const KNOWN: [(&str, &str); 4] = [
-    ("PLAYERS.LOG", READINGS),
-    ("OBJECTSBYPLAYER.LOG", READINGS),
-    ("OBJECTSBYOBJECT.LOG", READINGS),
-    ("OBJECTSBYSITE.LOG", READINGS),
+/// Which files differ as long as the server in Rust does not do something yet. They do in each story that
+/// comes to that part, and in no other one.
+const KNOWN: [(&str, &str); 5] = [
+    ("PLAYERS.LOG", "Part(Readings)"),
+    ("OBJECTSBYPLAYER.LOG", "Part(Readings)"),
+    ("OBJECTSBYOBJECT.LOG", "Part(Readings)"),
+    ("OBJECTSBYSITE.LOG", "Part(Readings)"),
+    ("corpsedata.dat", "Part(CopiesOfCorpses)"),
 ];
-const READINGS: &str = "whoever is read, and what they have, goes into a log for the gods";
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 1] = ["do_insult"];
@@ -91,6 +92,7 @@ const COMMANDS: &[(&str, Lines)] = &[
             (ANN, "hey"),
         ],
     ),
+    ("assist", &[(BOB, "assist cid")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
     (
@@ -130,6 +132,8 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("hold", &[(ANN, "hold torch"), (ANN, "equipment")]),
     ("idea", &[(BOB, "idea more doors")]),
     ("kil", &[(ANN, "kil bob")]),
+    // It is another word for a god alone: see [`slayings`].
+    ("kill", &[(CID, "kill dummy")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
@@ -485,7 +489,7 @@ fn commands(seed: u64) -> History {
     let mut cid = someone(CID);
     cid.in_room = 31_999;
     // Enough to live until the story ends. The C++ server writes a copy of a player's corpse into
-    // corpsedata.dat, and the one in Rust does not yet: `Part::RentOfCorpses`.
+    // corpsedata.dat, and the one in Rust does not yet: `Part::CopiesOfCorpses`.
     (cid.points.hit, cid.points.max_hit) = (9_000, 9_000);
     let god = Save {
         trust: 9,
@@ -807,7 +811,9 @@ fn tell(history: &History) -> Told {
         let Finding::Differs { at, part, .. } = finding else {
             return None;
         };
-        let is_known = |(file, _): &(&str, &str)| at.field == FILES && part == file;
+        let is_known = |(file, why): &(&str, &str)| {
+            at.field == FILES && part == file && here.seen.missing.contains(*why)
+        };
         KNOWN.iter().position(is_known)
     };
     let all = findings(&there, &here);
@@ -830,7 +836,7 @@ fn tell(history: &History) -> Told {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     for (place, (what, why)) in KNOWN.iter().enumerate() {
-        let is_needed = is_needed.contains(&place);
+        let is_needed = is_needed.contains(&place) || !here.seen.missing.contains(*why);
         assert!(is_needed, "no longer different: {what} ({why})");
     }
     // Only there: see `interpose/asked.cc`.
@@ -1056,8 +1062,8 @@ fn city_of_fights(label: &str) -> World {
     world
 }
 
-/// One runs away, one would like to and cannot, and one strikes a monster until it is dead. That each of the
-/// three comes about does not hang on what is drawn:
+/// One runs away, one would like to and cannot, and one strikes a monster until it is dead, and then helps
+/// the second. That each of the three comes about does not hang on what is drawn:
 ///
 /// - Bob has a way out wherever he turns. Then two tries of nine fail, and he has twelve.
 /// - Cid is in a room without a way out.
@@ -1073,7 +1079,7 @@ fn fights(seed: u64) -> History {
     (ann.level, ann.max_level) = ([50; 16], [50; 16]);
     // Strength is 18/100, and dexterity 18.
     (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
-    // Something to read, as in all other stories: `READINGS`.
+    // Something to read, as in all other stories: `KNOWN`.
     ann.objects = vec![key()];
     // Whoever is wounded at all tries to run without a word, too.
     let mut cid = healthy(CAFE, CID);
@@ -1093,20 +1099,88 @@ fn fights(seed: u64) -> History {
                 (ANN, "hit"),
                 (ANN, "hit nobody"),
                 (ANN, "hit self"),
+                // All that they type is the name, and each word of it counts.
+                (ANN, "hit the dummy"),
+                (ANN, "hit dummy now"),
                 (ANN, "flee"),
             ],
-            6,
+            9,
         )
         .step(
             "bob runs away",
             &[&[(BOB, "hit dummy")][..], &tries, &[(BOB, "score")]].concat(),
             60,
         )
-        .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
         .step("ann strikes", &[(ANN, "hit weakling")], 200)
+        .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
+        .step(
+            "ann helps",
+            &[
+                (ANN, "assist"),
+                (ANN, "assist self"),
+                (ANN, "assist the propcid"),
+                (ANN, "assist propcid now"),
+                (ANN, "assist dummy"),
+                (ANN, "assist propcid"),
+                // As soon as she can type again. She has her hands full.
+                (ANN, "assist propcid"),
+            ],
+            30,
+        )
         .step("what is left", &[(ANN, "look"), (ANN, "score")], 4)
         // Not for long, as plants do not grow yet: `Part::Plants`.
         .step("time passes", &[], 150)
+        .stop()
+}
+
+/// A god ends a monster and a player with a word. Whoever it was can come back.
+fn slayings(seed: u64) -> History {
+    let mut ann = in_room(GUARDS, ANN);
+    ann.objects = vec![item(1, -1), key()];
+    ann.points.gold = 1000;
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    History::new("slayings", seed, city)
+        .player(ANN, ann, false)
+        .player(GOD, god(GOD, 9), false)
+        .player(DEE, god(DEE, 5), false)
+        .log_in(ANN)
+        .log_in(GOD)
+        .log_in(DEE)
+        // One of the lesser gods has no power over players.
+        .step(
+            "a lesser god kills",
+            &[
+                (DEE, "kill propann"),
+                (DEE, "kill the dummy"),
+                (DEE, "kill dummy now"),
+                (DEE, "kill dummy"),
+                (DEE, "look"),
+            ],
+            8,
+        )
+        .step(
+            "a god kills",
+            &[
+                (GOD, "kill"),
+                (GOD, "kill nobody"),
+                (GOD, "kill self"),
+                (GOD, "kill dummy"),
+                (GOD, "kill propann"),
+                (GOD, "look"),
+            ],
+            9,
+        )
+        .step(
+            "ann is back",
+            &[(ANN, "1"), (ANN, "inventory"), (ANN, "score")],
+            6,
+        )
+        .step("time passes", &[], 320)
         .stop()
 }
 
@@ -1521,10 +1595,25 @@ fn fights_are_the_same() {
         "You couldn't escape!",
         "You flee head over heels.",
         "is dead!",
+        "You have your hands full right now",
     ] {
         let is_read = read.values().any(|all| all.contains(text));
         assert!(is_read, "nobody ever reads: {text}");
     }
+}
+
+#[test]
+fn slayings_are_the_same() {
+    let not_yet = [
+        "Part(CopiesOfCorpses)",
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+        "Part(RentOfCorpses)",
+    ];
+    tell_all(slayings, &not_yet);
 }
 
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].

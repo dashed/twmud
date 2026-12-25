@@ -20,7 +20,7 @@ use crate::spells::dispel_all;
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{DoorFlags, ItemFlags, RoomFlags, WearFlags};
-use crate::world::live::life::{AtHome, LaidOut};
+use crate::world::live::life::{AtHome, LaidOut, Lost};
 use crate::world::live::{
     Back, Character, CharacterId, Condition, Item, ItemId, Kind, Place, Remains, RoomId, Settled,
     World,
@@ -214,7 +214,7 @@ const MAN_IN_BLACK: &str = "\n\r\
     Death says, 'Hm... you don't appear on any of my lists.  I'm afraid you will\n\r\
     just have to make another appointment.'\r\n\r\n";
 
-/// They lose what a death costs, and all that they had is in their corpse: `raw_kill`.
+/// They lose what a death costs, and leave the game.
 fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let death = comes_home(scene, death);
     let who = death.who();
@@ -222,6 +222,20 @@ fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     if lost.has_paid() {
         scene.enters_the_hall(who);
     }
+    leaves_all(scene, lost)
+}
+
+/// A god has ended them with a word. They lose nothing but what they carry, no arena and no program
+/// saves them, and what nobody can rent with is in the corpse, too.
+pub fn is_slain(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
+    let death = comes_home(scene, death);
+    let lost = scene.world_mut().loses_nothing(death);
+    leaves_all(scene, lost)
+}
+
+/// All that they had is in their corpse, and they are out of the game: `raw_kill`.
+fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
+    let who = lost.who();
     fights_no_more(scene, who);
     cries(scene, who);
     everything_ends(scene, who);

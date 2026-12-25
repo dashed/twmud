@@ -25,6 +25,7 @@ use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Kind, RoomId};
 use crate::world::number::{ItemNumber, RoomNumber};
+use crate::world::trust;
 
 pub mod rent;
 mod start;
@@ -69,10 +70,6 @@ pub trait Scene: movement::Scene + Eyes + Making {
 const WELCOME: &str = "\n\rEnjoy The Thieves World. Have fun... but watch your back!\n\r\n\r";
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
 const IN_THE_GAME: i32 = -2;
-/// `TRUST_LORD`: whoever has more comes back without a word to the others.
-const TRUST_OF_A_LORD: i8 = 8;
-/// `TRUST_GRGOD`: nobody below them sees them without a link.
-const TRUST_OF_A_GREAT_GOD: i8 = 7;
 /// Where the bodies of those wait who are in another one. Nobody is saved there.
 const STORE: RoomNumber = RoomNumber(3);
 
@@ -298,9 +295,10 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     }
     game.stops_writing(who);
     following::part(game, who);
-    let trust = trust_of(game, who);
-    let below = if trust >= TRUST_OF_A_GREAT_GOD {
-        trust
+    // Nobody below a great god sees them without a link.
+    let own = trust_of(game, who);
+    let below = if i32::from(own) >= trust::GREAT_GOD {
+        own
     } else {
         1
     };
@@ -320,7 +318,8 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<V
     if !is_god {
         game.world_mut().hides_below(who, 0);
     }
-    if trust_of(game, who) <= TRUST_OF_A_LORD {
+    // Whoever has more power than a lord comes back without a word to the others.
+    if i32::from(trust_of(game, who)) <= trust::LORD {
         let act = Act::new("$n has reconnected.", who).hidden();
         game.act(&act, To::Room);
     }

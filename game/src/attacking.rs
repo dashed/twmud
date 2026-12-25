@@ -1,4 +1,5 @@
-//! What somebody types to begin a fight and to get out of it: `hit` and `flee`. act.offensive.c.
+//! What somebody types to begin a fight, to help in one and to get out of it: `hit`, `kill`, `assist` and
+//! `flee`. act.offensive.c.
 //!
 //! Whoever is badly hurt may run away without typing anything, and so may a monster that is afraid:
 //! [`flees`].
@@ -6,7 +7,7 @@
 use rules::position::Position;
 
 use crate::class::Levels;
-use crate::commands::first_that_counts;
+use crate::commands::whole;
 use crate::fight::{self, Blow, Strikes, is_open};
 use crate::find::{People, Wanted, person};
 use crate::peace::Peace;
@@ -17,8 +18,9 @@ use crate::spells::saving::Saving;
 use crate::spells::working::saves;
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
-use crate::world::live::{CharacterId, Feeling, Gone, Here, RoomId, World};
+use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, RoomId, World};
 use crate::world::number::Direction;
+use crate::world::trust;
 use crate::{feelings, hunt, learning, movement};
 
 /// Whoever has begun a fight, or gone into one, waits so long for their next command.
@@ -40,11 +42,11 @@ pub fn hit(scene: &mut (impl Strikes + Peace), who: CharacterId, argument: &[u8]
     if scene.is_peaceful_around(who) {
         return scene.tell(who, "You feel too peaceful to contemplate violence.\n\r");
     }
-    let (name, _) = first_that_counts(argument);
+    let name = whole(argument);
     if name.is_empty() {
         return scene.tell(who, "Hit who?\n\r");
     }
-    let Some(whom) = person(scene, who, Wanted::read(&name), People::Here) else {
+    let Some(whom) = person(scene, who, Wanted::read(name), People::Here) else {
         return scene.tell(who, NOT_HERE);
     };
     if whom == who {
@@ -109,6 +111,77 @@ fn may_strike(scene: &impl Stage, who: CharacterId, whom: CharacterId) -> Result
     } else {
         Ok(())
     }
+}
+
+/// Everybody strikes with this word, but for a god who has the power: whoever they name dies at once,
+/// and nobody gets anything for it. A player loses nothing by it but what they carry: `do_kill`.
+pub fn kill(scene: &mut (impl Strikes + Peace + fight::Dying), who: CharacterId, argument: &[u8]) {
+    let own = scene.world().rank(who).trust;
+    if own < trust::LESSER_GOD {
+        return hit(scene, who, argument);
+    }
+    let name = whole(argument);
+    if name.is_empty() {
+        return scene.tell(who, "Kill who?\n\r");
+    }
+    let Some(whom) = person(scene, who, Wanted::read(name), People::Here) else {
+        return scene.tell(who, NOT_HERE);
+    };
+    if whom == who {
+        return scene.tell(who, "Your mother would be so sad.. :(\n\r");
+    }
+    let is_monster = |is: &Character| is.player().is_none();
+    let is_monster = scene.world().character(whom).is_some_and(is_monster);
+    if own < trust::LORD && !is_monster {
+        return;
+    }
+    let act = |text| Act::new(text, who).towards(whom);
+    scene.act(&act("You chop $M to pieces! Ah! The blood!"), To::Actor);
+    let felt = Act::new("$N chops you to pieces!", whom).towards(who);
+    scene.act(&felt, To::Actor);
+    scene.act(&act("$n brutally slays $N"), To::Room);
+    if let Some(death) = scene.world_mut().kill(whom) {
+        fight::is_slain(scene, death.unrewarded());
+    }
+}
+
+// ---- Helping ----
+
+/// Whoever has so many around them can be helped by nobody else.
+const MOST_AROUND: usize = 6;
+
+/// Somebody strikes whom somebody else fights: `do_assist`.
+pub fn assist(scene: &mut (impl Strikes + Peace), who: CharacterId, argument: &[u8]) {
+    if scene.is_peaceful_around(who) {
+        return scene.tell(who, "No one should need assistance here.\n\r");
+    }
+    let name = whole(argument);
+    let Some(friend) = person(scene, who, Wanted::read(name), People::Here) else {
+        return scene.tell(who, "Who do you want to assist?\n\r");
+    };
+    let world = scene.world();
+    let refusal = match world.opponent(who) {
+        _ if friend == who => Some("Oh, by all means, help yourself...\n\r"),
+        Some(whom) if whom == friend => Some("That would be counterproductive?\n\r"),
+        Some(_) => Some("You have your hands full right now\n\r"),
+        None if world.attackers(friend).count() >= MOST_AROUND => {
+            Some("You can't get close enough to them to assist!\n\r")
+        }
+        None => None,
+    };
+    if let Some(refusal) = refusal {
+        return scene.tell(who, refusal);
+    }
+    let Some(whom) = world.opponent(friend) else {
+        let act = Act::new("But $E's not fighting anyone.", who).towards(friend);
+        return scene.act(&act, To::Actor);
+    };
+    if world.may_attack(who, whom).is_err() {
+        return scene.tell(who, "You're not allowed to kill that person.\n\r");
+    }
+    let _ = scene.strikes(who, whom, Blow::Plain);
+    // It is the one who is helped who waits, as in the server.
+    scene.world_mut().holds_back(friend, TO_STRIKE);
 }
 
 // ---- Getting away ----

@@ -58,6 +58,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Afk => |play, given| afk(play, given.who),
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
+        Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
@@ -148,6 +149,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let text = "You have to type kill - no less, to kill!\n\r";
             play.tell(given.who, text);
         },
+        Handler::Kill => |play, given| attacking::kill(play, given.who, given.argument),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Levitate => uses_a_skill,
         Handler::Limb => uses_a_skill,
@@ -299,7 +301,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Allow
         | Handler::AnimalFriendship
         | Handler::Appraise
-        | Handler::Assist
         | Handler::At
         | Handler::Auction
         | Handler::Aura
@@ -367,7 +368,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Invis
         | Handler::Judge
         | Handler::Kick
-        | Handler::Kill
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Leave

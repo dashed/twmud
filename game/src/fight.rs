@@ -40,7 +40,7 @@ pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
 pub use damage::{damage, shot, strikes_back};
 pub(crate) use death::is_open;
-pub use death::{Dying, cries, dies, dies_in_a_trap};
+pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};
 pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use poison::poison;

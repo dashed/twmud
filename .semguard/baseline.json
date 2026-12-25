@@ -281,12 +281,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::movement::TRUST_OF_A_LORD"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::player::enter::NO_ARMOR"
       }
     },
@@ -300,12 +294,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::presence::STORE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::presence::TRUST_OF_A_LORD"
       }
     },
     {

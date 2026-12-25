@@ -21,6 +21,7 @@ use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
 use crate::world::live::{CannotEnter, CharacterId, Condition, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, ZoneNumber};
 use crate::world::template::{Exit, Room};
+use crate::world::trust;
 use crate::zones::{Sweeps, wake_for};
 
 #[cfg(kani)]
@@ -128,9 +129,6 @@ impl Door {
     }
 }
 
-/// `TRUST_LORD`
-const TRUST_OF_A_LORD: i32 = 8;
-
 /// What a character is like at one moment, as far as walking depends on it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Walker {
@@ -194,7 +192,7 @@ impl Walker {
             player: is_player(is),
             immortal: is_immortal(is, &rank),
             god: rank.trust != 0,
-            lord: rank.trust >= TRUST_OF_A_LORD,
+            lord: rank.trust >= trust::LORD,
             brujah: rank.brujah,
             stealthy: rank.stealthy,
             huge: flag(MonsterFlags::HUGE),

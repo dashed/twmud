@@ -76,6 +76,12 @@ pub fn first_that_counts(argument: &[u8]) -> (Vec<u8>, &[u8]) {
     }
 }
 
+/// All of an argument as it was typed, without the spaces in front: `only_argument` in util_str.c.
+/// A command that reads its argument so finds nobody by `the orc`, nor by `orc now`.
+pub fn whole(argument: &[u8]) -> &[u8] {
+    without_space(argument)
+}
+
 /// The first word of an argument as it was typed, and what follows it from its first word on:
 /// `half_chop` in util_str.c.
 pub(crate) fn halves(argument: &[u8]) -> (&[u8], &[u8]) {

@@ -2,9 +2,12 @@
 
 pub(crate) const CREATOR: i32 = 2;
 pub(crate) const SAINT: i32 = 3;
+/// `TRUST_LRGOD`
+pub(crate) const LESSER_GOD: i32 = 5;
 pub(crate) const GOD: i32 = 6;
 /// `TRUST_GRGOD`
 pub(crate) const GREAT_GOD: i32 = 7;
+pub(crate) const LORD: i32 = 8;
 /// `TRUST_IMP`, the highest that has a name.
 pub(crate) const IMPLEMENTOR: i32 = 9;
 
