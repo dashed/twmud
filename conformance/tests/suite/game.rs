@@ -737,6 +737,8 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
     // Nobody here saves themselves from fear, and they get away 7 times in 9. So they die of one of
     // these, and seldom of the last spell of it: something is left to do for the dead.
     const MANY: usize = 30;
+    // `number(1,100) < 100` is false once in 100 times, so a program of 100 percent does not always run.
+    const ALWAYS: u8 = 101;
     const SOON: Duration = Duration::from_secs(20);
     let world = quiet_world("last_drink");
     edit(&world, "tinyworld.wld", QUIET_ROOM, |room| {
@@ -747,15 +749,18 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
         (
             SLAYER,
             "slayer",
-            "50 -20 -30 30000 50d50+500",
-            ">all_greet_prog 100\nif name($n) == propseven\nmpforce $n junk cup\nelse\nkill $n\n\
-             endif\n~\n",
+            // Who has this much to hit with misses nobody of level 40 who fights nobody.
+            "50 -120 -30 30000 50d50+500",
+            format!(
+                ">all_greet_prog {ALWAYS}\nif name($n) == propseven\nmpforce $n junk cup\nelse\nkill $n\n\
+                 endif\n~\n"
+            ),
         ),
         (
             MARTYR,
             "martyr",
             "1 20 10 1 1d1+0",
-            ">death_prog 100\nmpforce slayer kill $n\n~\n",
+            format!(">death_prog {ALWAYS}\nmpforce slayer kill $n\n~\n"),
         ),
     ];
     for (number, name, fights, program) in monsters {
@@ -766,7 +771,7 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
             )
         });
         let file = world.lib().join(format!("mobprogs/{name}.prg"));
-        fs::write(file, program.to_owned() + "@\n").unwrap();
+        fs::write(file, program + "@\n").unwrap();
     }
     // The last line is read twice if it has an end.
     let list = format!("{MARTYR} martyr\n{SLAYER} slayer");
@@ -829,8 +834,8 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
             save.objects = (0..MANY).map(one).collect();
         });
     }
-    // This one is told to destroy it as soon as they run away. All five fail once in 100 million
-    // times.
+    // This one is told to destroy it as soon as they run away. That none of the 15 spells makes them run
+    // comes once in 6 billion runs.
     const CUPS: usize = 5;
     person(&world, "propseven", |save| {
         let mage = Class::Mage as usize;
@@ -862,7 +867,13 @@ fn whoever_uses_something_may_be_dead_before_it_is_gone() {
         shown(&mut god, "purge martyr");
         shown(&mut god, &format!("load mob {MARTYR}"));
         let mut one = enter(&server, name);
-        let is_dead = (0..MANY).any(|n| {
+        // The martyr never saves themselves from the fire, dies of it, and has one last wish. So the first
+        // scroll or tap of the staff is the last one, or something is wrong.
+        let tries = match *command {
+            "recite" | "use" => 1,
+            _ => MANY,
+        };
+        let is_dead = (0..tries).any(|n| {
             if *place == HOLD {
                 one.send(format!("hold thing{n}"));
             }
