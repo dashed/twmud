@@ -100,6 +100,6 @@ impl bank::Scene for Play<'_> {
     }
 
     fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
+        presence::saves_here(self, who);
     }
 }
