@@ -303,6 +303,12 @@ fn a_constant_without_a_value_is_nothing() {
         ("-", None),
         ("1 +", None),
         ("1 + ", None),
+        // The first value decides, and nobody looks at what is behind.
+        ("1 ||", Some("1")),
+        ("\"a\"||", Some("text:a")),
+        ("0 &&", Some("0")),
+        ("0 ||", None),
+        ("1 &&", None),
         ("x", None),
     ];
     let files = cases.map(|(text, _)| vec![text.to_owned()]);

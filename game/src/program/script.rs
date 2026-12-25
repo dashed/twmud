@@ -320,14 +320,16 @@ fn fixed(expression: &Expression) -> Option<Fixed> {
             };
             return Some(Value::Number(number.wrapping_neg()));
         }
-        Expression::Joined(first, operator, rest) => (fixed_part(first)?, operator, rest),
-        Expression::Empty | Expression::Unreadable(_) | Expression::Half(..) => return None,
+        Expression::Joined(first, operator, rest) => (first, operator, Some(rest)),
+        Expression::Half(first, operator) => (first, operator, None),
+        Expression::Empty | Expression::Unreadable(_) => return None,
     };
+    let first = fixed_part(first)?;
     if operator.is_decided_by(first.is_true()) {
         return Some(first);
     }
     let mut result = Value::None;
-    let joined = first.join(operator, &fixed(rest)?, &mut result);
+    let joined = first.join(operator, &fixed(rest?)?, &mut result);
     joined.is_ok().then_some(result)
 }
 
