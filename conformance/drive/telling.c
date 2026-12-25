@@ -260,9 +260,9 @@ CharTrackerForOther TrackingSystemForOther;
 #include "cmdtab.h"
 #include "shops.h"
 /* Whoever is saved: the files of players are not here. */
-static int told_save(struct char_data *ch, int, int)
+static int told_save(struct char_data *ch, int room, int)
 {
-    new_event("save", "")->who = ch;
+    new_event("save", room == AUTO_RENT ? "" : "here")->who = ch;
     return 0;
 }
 #define ban_list_element ban_list_element_for_rooms

@@ -14,9 +14,9 @@ use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
 use crate::world::number::MonsterNumber;
 
-const DEPOSIT: u16 = 219;
-const WITHDRAW: u16 = 220;
-const BALANCE: u16 = 221;
+pub(crate) const DEPOSIT: u16 = 219;
+pub(crate) const WITHDRAW: u16 = 220;
+pub(crate) const BALANCE: u16 = 221;
 
 /// What the bank needs besides telling and the world.
 pub trait Scene: Stage {

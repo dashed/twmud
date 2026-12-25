@@ -197,7 +197,7 @@ fn note(visit: &Visit, took: bool, trust: i64, events: &[Event], had: Purses, ha
     });
     let read = read.collect::<String>();
     let is_done = read.contains("Thank you");
-    let saved = events.contains(&Event::Saved(visit.who));
+    let saved = events.contains(&Event::Saved(visit.who, true));
     assert_eq!(saved, is_done && visit.command == DEPOSIT, "{visit:?}");
     cover(saved, "a deposit");
     cover(is_done && !saved, "a withdrawal");

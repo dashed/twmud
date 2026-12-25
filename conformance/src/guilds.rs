@@ -3,13 +3,16 @@
 
 use std::path::Path;
 
+use game::commands::CommandNumber;
+use game::guilds::{self, File, bank, file, log};
+use game::sight::View;
 use game::world::live::money::Purse;
-use game::world::live::{Guild, World};
+use game::world::live::{CharacterId, Guild, World};
 use game::world::text::Text;
 
 use crate::bank::Visit;
 use crate::commands::{hex, unhex};
-use crate::telling::{Event, Server};
+use crate::telling::{Event, Ours, Server};
 
 /// One of them: its `GUILD_*`, name, description, gold and experience.
 pub type About = (i32, Text, Text, i64, i64);
@@ -18,8 +21,8 @@ pub type About = (i32, Text, Text, i64, i64);
 /// their experience.
 pub type State = (Vec<About>, Vec<(i32, i32, i64)>);
 
-/// The two files.
-pub const FILES: [&str; 2] = ["guilds.dat", "guilds.log"];
+/// The two files, by what the server calls them.
+pub const FILES: [(File, &str); 2] = [(File::Guilds, "guilds.dat"), (File::Log, "guilds.log")];
 
 /// What the world has, as [`Server::state_of_guilds`] says it.
 pub fn all_of(world: &World) -> Vec<About> {
@@ -70,5 +73,58 @@ impl Server {
             (state, name, about, gold, experience)
         };
         (guilds.into_iter().map(is).collect(), people)
+    }
+}
+
+impl guilds::Scene for Ours<'_> {
+    fn saves(&mut self, who: CharacterId) {
+        self.was_saved(who, false);
+    }
+
+    fn saves_here(&mut self, who: CharacterId) {
+        self.was_saved(who, true);
+    }
+
+    fn writes(&mut self, file: File, bytes: &[u8]) -> bool {
+        if self.disk_is_full {
+            return false;
+        }
+        self.files.retain(|(other, _)| *other != file);
+        self.files.push((file, bytes.to_vec()));
+        true
+    }
+}
+
+impl Ours<'_> {
+    /// See [`Server::opens_guilds`]. These are the bytes of the files.
+    pub fn opens_guilds(&mut self, [guilds, entries]: [&[u8]; 2]) {
+        let records = file::read(guilds).unwrap_or_else(|why| panic!("{why}"));
+        let opened = self.land.world.open_guilds(records, log::read(entries));
+        opened.expect("no more gold than there can be");
+    }
+
+    pub fn visits_vault(&mut self, visit: &Visit) -> (Vec<Event>, bool) {
+        let who = self.land.characters[visit.who];
+        let command = CommandNumber(visit.command);
+        let took = bank::command(self, who, command, visit.argument.as_bytes());
+        (self.happened(), took)
+    }
+
+    /// What has been written since the start.
+    pub fn written(&self, file: File) -> Option<&[u8]> {
+        let mut all = self.files.iter();
+        all.find_map(|(other, bytes)| (*other == file).then_some(bytes.as_slice()))
+    }
+
+    pub fn state_of_guilds(&self) -> State {
+        let world = self.world();
+        let of = |who: &CharacterId| {
+            let papers = world.player_of(*who).map(|player| &player.guild.papers);
+            let (number, flags) = papers.map_or((0, 0), |papers| (papers.number, papers.flags));
+            let is = world.character(*who).expect("they are there");
+            (number, flags, is.life().experience())
+        };
+        let people = self.land.characters.iter().map(of).collect();
+        (all_of(world), people)
     }
 }

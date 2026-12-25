@@ -52,7 +52,7 @@ const ANN: &str = "propann";
 const BOB: &str = "propbob";
 const CID: &str = "propcid";
 const GOD: &str = "propgod";
-/// A god as well.
+/// A god as well, but in the bank of the guilds.
 const DEE: &str = "propdee";
 
 const SEEDS: [u64; 2] = [1, 2];
@@ -111,6 +111,18 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("gain", &[(ANN, "gain")]),
     ("grab", &[(ANN, "grab key"), (ANN, "grab nothing")]),
     ("guard", &[(ANN, "guard"), (ANN, "guard on")]),
+    (
+        // The guilds are switched off, so there is no place for one.
+        "guild",
+        &[
+            (GOD, "guild add foo"),
+            (GOD, "guild list"),
+            (GOD, "guild gm propann 2"),
+            (ANN, "guild last"),
+            (BOB, "guild help"),
+            (BOB, ENOUGH),
+        ],
+    ),
     ("hi", &[(ANN, "hi bob")]),
     // Without anything on, which would suffer from it. This fight goes on to the end of the story.
     ("hit", &[(CID, "hit dummy")]),
@@ -302,6 +314,8 @@ const KEY: i16 = 3120;
 const ROAD: i32 = 3111;
 const PARK: i32 = 3112;
 const BANK: i32 = 2638;
+/// Where the guilds have theirs. Nobody comes there but who left there.
+const VAULT: i32 = 2637;
 const GROCER: i32 = 3010;
 const CAFE: i32 = 3106;
 const DONATIONS: i32 = 2625;
@@ -862,7 +876,7 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
 /// for killing players: now and then the bank sends somebody after them, but there is nobody for level 50.
-/// Three more are in the keeps of the clans.
+/// Three more are in the keeps of the clans, and Dee is in the bank of the guilds, and in no guild.
 fn trade(seed: u64) -> History {
     const PKILLER: i32 = 1 << 3;
     let mut ann = in_room(BANK, ANN);
@@ -887,9 +901,21 @@ fn trade(seed: u64) -> History {
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
+        .player(DEE, in_room(VAULT, DEE), false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
+        .log_in(DEE)
+        .step(
+            "the bank of the guilds",
+            &[
+                (DEE, "balance"),
+                (DEE, "deposit gold 5"),
+                (DEE, "withdraw gold 5"),
+                (DEE, "look"),
+            ],
+            6,
+        )
         .step(
             "the bank",
             &[

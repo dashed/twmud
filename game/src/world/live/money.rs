@@ -31,8 +31,8 @@ pub enum Purse {
     Bank(CharacterId),
     /// An item of the kind [`ItemKind::Money`](crate::world::code::ItemKind::Money).
     Pile(ItemId),
-    /// Each has one, whether there is such a guild or not. It can have debts, but nobody can take from it
-    /// what it does not have.
+    /// Each has one, whether there is such a guild or not. It can have debts, but only a god makes
+    /// some for it: [`World::guild_owes`].
     Guild(Guild),
     /// Not in the game: whoever takes from there makes gold, and whoever pays there destroys it.
     Outside(Outside),
@@ -178,6 +178,26 @@ impl World {
             return Err(CannotPay::TooLittle);
         }
         self.gold.0.pay(from.into(), to.into(), amount)
+    }
+
+    /// A guild pays for something, also what it does not have.
+    pub(crate) fn guild_owes(&mut self, guild: Guild, amount: u32) -> Result<(), CannotPay> {
+        let (from, to) = (Purse::Guild(guild), Purse::Outside(Outside::Spent));
+        self.gold.0.pay(from.into(), to.into(), amount)
+    }
+
+    /// A god takes so much from a guild, or gives it some with a number below 0. False, and nothing
+    /// changes, if it has less.
+    pub(crate) fn charge_gold(&mut self, guild: Guild, amount: i32) -> bool {
+        let purse = Purse::Guild(guild);
+        if self.gold_in(purse).unwrap_or_default() < amount.into() {
+            return false;
+        }
+        let (from, to) = match amount {
+            ..0 => (Purse::Outside(Outside::New), purse),
+            _ => (purse, Purse::Outside(Outside::Spent)),
+        };
+        self.pay(from, to, amount.unsigned_abs()).is_ok()
     }
 
     /// A guild has this from its file, or these debts.

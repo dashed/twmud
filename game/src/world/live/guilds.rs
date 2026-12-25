@@ -189,8 +189,36 @@ impl World {
         }
     }
 
+    /// Somebody gives a guild so much of their experience. False, and nothing changes, if they have
+    /// less, or if one of the two is not there.
+    pub(crate) fn brings_experience(&mut self, who: CharacterId, to: Guild, amount: u32) -> bool {
+        let is_there = self.guilds.all.contains_key(&to);
+        let has_it = is_there && self.gives_away(who, amount);
+        if let Some(about) = self.about_guild_mut(to).filter(|_| has_it) {
+            about.experience = about.experience.saturating_add(amount.into());
+        }
+        has_it
+    }
+
+    /// A god takes so much from a guild, or gives it some with a number below 0. False, and nothing
+    /// changes, if it has less.
+    pub(crate) fn charge_experience(&mut self, guild: Guild, amount: i32) -> bool {
+        let Some(about) = self.about_guild_mut(guild) else {
+            return false;
+        };
+        let has_it = about.experience >= amount.into();
+        if has_it {
+            about.experience = about.experience.saturating_sub(amount.into());
+        }
+        has_it
+    }
+
     pub fn log_of_guilds(&self) -> &Log {
         &self.guilds.log
+    }
+
+    pub(crate) fn log_of_guilds_mut(&mut self) -> &mut Log {
+        &mut self.guilds.log
     }
 
     /// The guild that somebody is in, whatever shape they have. A monster is in none, whoever has
@@ -206,5 +234,21 @@ impl World {
         let flags = self.player_of(who)?.guild.papers.flags;
         let all = [Role::Member, Role::Master, Role::Assistant];
         all.into_iter().find(|role| *role as i32 == flags)
+    }
+
+    /// Somebody is in this guild from now on, whatever they were before. None is that of nobody.
+    /// Nothing for a monster.
+    pub(crate) fn enters_guild(&mut self, who: CharacterId, guild: Option<Guild>, role: Role) {
+        if let Some(player) = self.player_mut(who) {
+            player.guild.papers.number = guild.map_or(0, Guild::number);
+            player.guild.papers.flags = role as i32;
+        }
+    }
+
+    /// Somebody is a member like any other in whatever guild they are.
+    pub(crate) fn loses_role(&mut self, who: CharacterId) {
+        if let Some(player) = self.player_mut(who) {
+            player.guild.papers.flags = Role::Member as i32;
+        }
     }
 }

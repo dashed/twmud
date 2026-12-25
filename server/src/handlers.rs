@@ -15,8 +15,8 @@ use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill,
-    presence, reading, settings, shapes, tag, tells, wearing, who,
+    aliases, asking, attacking, carrying, fight, guilds, looking, movement, notices, oneself,
+    pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -116,6 +116,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Guard => |play, given| guard::guard(play, given.who, given.argument),
+        Handler::Guild => |play, given| guilds::commands::guild(play, given.who, given.argument),
         Handler::Help => |play, given| {
             let texts = play.texts();
             reading::help(play, given.who, given.argument, &texts.help);
@@ -348,7 +349,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Goto
         | Handler::Gouge
         | Handler::GroupAttack
-        | Handler::Guild
         | Handler::HeroicRescue
         | Handler::Herolist
         | Handler::Highfive

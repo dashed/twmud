@@ -349,6 +349,19 @@ impl Life {
 
 /// Whoever is gone is not hurt and does not die, and whoever is dead does not die again.
 impl World {
+    /// They have less experience from now on, and somebody else has it. False, and nothing changes, if
+    /// they do not have so much. No level goes with it.
+    pub(in crate::world::live) fn gives_away(&mut self, who: CharacterId, experience: u32) -> bool {
+        let Some(is) = self.characters.get_mut(who) else {
+            return false;
+        };
+        let left = is.life.experience - i64::from(experience);
+        if left >= 0 {
+            is.life.experience = left;
+        }
+        left >= 0
+    }
+
     /// Nothing is left of their experience. No level goes with it.
     pub(crate) fn has_no_experience(&mut self, who: CharacterId) {
         if let Some(is) = self.characters.get_mut(who) {

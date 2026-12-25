@@ -45,7 +45,7 @@ impl Saves for Ours<'_> {
         let waits = room.is_some_and(|room| room.number() == STORE);
         if let Some(own) = world.player_in(who).filter(|_| !waits) {
             let own = self.land.number(own);
-            self.events.push(Event::Saved(own));
+            self.events.push(Event::Saved(own, false));
         }
     }
 }

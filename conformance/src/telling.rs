@@ -15,6 +15,7 @@ use game::commands::{Command, CommandNumber, Handler};
 use game::effects::lasting::Lasts;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
+use game::guilds::{self, File};
 use game::hunt;
 use game::looking::{self, Eyes};
 use game::oneself;
@@ -171,8 +172,8 @@ pub enum Event {
     Takes,
     /// Whoever typed a command gets no other one for so many pulses: `WAIT_STATE`.
     Waits(usize, u8),
-    /// `SaveChar`
-    Saved(usize),
+    /// `SaveChar`, and whether they come back where they are now.
+    Saved(usize, bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -553,7 +554,7 @@ fn event(event: &Value) -> Option<Event> {
             let pulses = String::from_utf8_lossy(text.as_bytes()).parse();
             Event::Waits(who.expect("they play"), pulses.unwrap())
         }
-        "save" => Event::Saved(who.expect("somebody who is there")),
+        "save" => Event::Saved(who.expect("somebody who is there"), !text.is_empty()),
         "mistake" => return None,
         kind => panic!("{kind}"),
     })
@@ -578,6 +579,9 @@ pub struct Ours<'a> {
     pub writings: Option<&'a Writings>,
     /// The god who reads what the log says of a hunter: see [`bank`](crate::bank).
     pub hears: Option<usize>,
+    /// What the guilds have written, and whether they can: see [`guilds`](crate::guilds).
+    pub(crate) files: Vec<(File, Vec<u8>)>,
+    pub disk_is_full: bool,
     pub random: Generators,
 }
 
@@ -605,6 +609,8 @@ impl<'a> Ours<'a> {
             calendar: None,
             writings: None,
             hears: None,
+            files: Vec::new(),
+            disk_is_full: false,
             random: seeded(0),
         }
     }
@@ -657,6 +663,7 @@ impl<'a> Ours<'a> {
                 let has_procedure = |kind: MonsterNumber| special.contains(&(kind.0 as usize - 1));
                 fight::consider(self, who, argument, has_procedure);
             }
+            Handler::Guild => guilds::commands::guild(self, who, argument),
             Handler::Where => looking::whereabouts(self, who, argument),
             Handler::Who => {
                 let in_zone = does.command.name() == "whozone";

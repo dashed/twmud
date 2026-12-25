@@ -34,6 +34,7 @@ mod clans;
 mod consider;
 mod crowds;
 mod far;
+mod guildhall;
 mod guilds;
 mod looking;
 mod oneself;
@@ -582,7 +583,7 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
             | Event::Said(..)
             | Event::Wakes(_)
             | Event::Waits(..)
-            | Event::Saved(_)
+            | Event::Saved(..)
             | Event::Takes => continue,
         };
         let reader = &land.characters[who];

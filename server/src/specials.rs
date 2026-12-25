@@ -12,7 +12,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, ItemId, Place};
 use game::world::number::{ItemNumber, RoomNumber};
-use game::{bank, carrying, clans, newcomers, presence, shops, socials};
+use game::{bank, carrying, clans, guilds, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -30,6 +30,8 @@ const RENAMERS: [RoomNumber; 5] = [
     RoomNumber(10656),
 ];
 const FORGER: RoomNumber = RoomNumber(9);
+/// That of the guilds.
+const VAULT: RoomNumber = RoomNumber(2637);
 /// Where whoever hunts players begins.
 const GUARD_HALL: RoomNumber = RoomNumber(3007);
 
@@ -57,6 +59,8 @@ procedures! {
     Chests,
     /// Here somebody makes one weapon of two.
     Forger,
+    /// The room is the bank of the guilds.
+    GuildBank,
     /// The monster has a shop.
     Keeper,
     /// Here somebody gives a thing other words.
@@ -75,6 +79,7 @@ impl Procedure {
                     (Procedure::Bank, &BANKS),
                     (Procedure::Chests, &[carrying::DONATIONS]),
                     (Procedure::Forger, &[FORGER]),
+                    (Procedure::GuildBank, &[VAULT]),
                     (Procedure::Renamer, &RENAMERS),
                 ];
                 let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
@@ -109,6 +114,7 @@ pub fn takes<P>(
         (Procedure::Altar, _) => clans::altar(play, who, command, argument),
         (Procedure::Bank, _) => bank::command(play, who, command, argument),
         (Procedure::Forger, _) => clans::forge::command(play, who, command, argument),
+        (Procedure::GuildBank, _) => guilds::bank::command(play, who, command, argument),
         (Procedure::Renamer, _) => clans::renames(play, who, command, argument),
         (Procedure::Keeper, Owner::Character(keeper)) => {
             shops::command(play, keeper, who, command, argument)
@@ -170,5 +176,23 @@ impl<P> clans::forge::Scene for Play<'_, P> {
         let game = &mut *self.game;
         let to = Place::Carried(who);
         newcomers::item(kind, to, &mut game.world, &game.heart, &mut game.random).ok()
+    }
+}
+
+impl<P> guilds::Scene for Play<'_, P> {
+    fn saves(&mut self, who: CharacterId) {
+        presence::saves(self, who, false);
+    }
+
+    fn saves_here(&mut self, who: CharacterId) {
+        presence::saves_here(self, who);
+    }
+
+    fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
+        let written = self.game.files.write_guilds(file, bytes);
+        if let Err(why) = &written {
+            self.game.log(format!("The guilds: {why}").as_bytes());
+        }
+        written.is_ok()
     }
 }

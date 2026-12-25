@@ -57,12 +57,17 @@ impl bank::Scene for Ours<'_> {
     }
 
     fn saves(&mut self, who: CharacterId) {
-        let who = self.land.characters.iter().position(|one| *one == who);
-        self.events.push(Event::Saved(who.expect("they are there")));
+        self.was_saved(who, true);
     }
 }
 
 impl Ours<'_> {
+    pub(crate) fn was_saved(&mut self, who: CharacterId, here: bool) {
+        let who = self.land.characters.iter().position(|one| *one == who);
+        let who = who.expect("they are there");
+        self.events.push(Event::Saved(who, here));
+    }
+
     pub fn banks(&mut self, visit: &Visit) -> (Vec<Event>, bool) {
         let who = self.land.characters[visit.who];
         let command = CommandNumber(visit.command);

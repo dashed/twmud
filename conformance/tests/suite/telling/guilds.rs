@@ -51,7 +51,7 @@ fn the_guilds_stay_in_their_tables() {
     let last = "2\n2\nLAST\n\n5\n0\n0\n1\n";
     for (entries, more, end) in [(500, "", "69\n"), (501, past, "69\n"), (3, last, "")] {
         let log = "Somebody\n2\n5\n1\n".repeat(entries);
-        for (name, file) in FILES.into_iter().zip([foo.clone() + more, log]) {
+        for ((_, name), file) in FILES.into_iter().zip([foo.clone() + more, log]) {
             fs::write(dir.join(name), file + end).unwrap();
         }
         server.lay_out(&scene);
@@ -145,7 +145,7 @@ fn both_files_are_kept_as_the_server_keeps_them() {
             for what in OUTCOMES {
                 cover(has.contains(&what), what);
             }
-            for (name, file) in FILES.into_iter().zip(&files) {
+            for ((_, name), file) in FILES.into_iter().zip(&files) {
                 fs::write(dir.join(name), file).unwrap();
             }
             server.lay_out(&scene);
@@ -161,7 +161,7 @@ fn both_files_are_kept_as_the_server_keeps_them() {
             let mut all = world.log_of_guilds().clone();
             let guild = Guild::from_number(guild as i32).unwrap();
             all.add(b"Ann", deed, amount, guild);
-            for (name, ours) in FILES
+            for ((_, name), ours) in FILES
                 .into_iter()
                 .zip([file::write(world), log::write(&all)])
             {

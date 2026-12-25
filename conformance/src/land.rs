@@ -155,6 +155,8 @@ pub struct Character {
     pub search: u8,
     /// The number of the guild that they are in, or 0, and whether other players may attack them.
     pub guild: i32,
+    /// What they are in it: `GUILD_GM` and the others. Only `guilds` tells the server.
+    pub role: i32,
     pub has_agreed: bool,
     /// The number of a guild for which boards take them, whatever guild they are in: `in_guild`.
     pub seems_of_guild: i32,
@@ -296,7 +298,7 @@ impl Character {
             player.rank.god.commands |= 1 << Group::High as u32;
         }
         player.kills.flags = self.has_agreed.into();
-        player.guild.papers.number = self.guild;
+        (player.guild.papers.number, player.guild.papers.flags) = (self.guild, self.role);
         player.learned.classes = self.classes as u16;
         let mut skills = vec![Skill::default(); Skills::MOST];
         skills[usize::from(Search.number())].learned = self.search;
