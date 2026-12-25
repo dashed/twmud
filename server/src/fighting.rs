@@ -4,7 +4,7 @@ use game::fight::{self, Besides, Breaks, Dying, Flees, Killing, Loot, Means, Mom
 use game::looking;
 use game::random::Random;
 use game::skills::Skill;
-use game::world::flags::MonsterFlags;
+use game::world::flags::{Immunities, MonsterFlags};
 use game::world::live::{
     Back, Character, CharacterId, Gone, Here, ItemId, Kind, RoomId, Settled, World,
 };
@@ -164,10 +164,10 @@ impl<P> fight::Scene for Play<'_, P> {
         &self.game.texts.deeds.blows
     }
 
-    /// Nobody can hold somebody yet: `bind` is not here.
-    fn struggles_free(&mut self, _: CharacterId, _: CharacterId) -> bool {
-        self.is_missing(Part::Holding);
-        true
+    fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool {
+        let world = &self.game.world;
+        let safety = world.safety(who, captor, Skill::Bind, 0, Immunities::HOLD);
+        safety.holds(&mut self.game.random)
     }
 
     fn does(&mut self, who: CharacterId, besides: Besides, _: CharacterId) {

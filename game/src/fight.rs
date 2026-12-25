@@ -95,7 +95,6 @@ pub trait Scene: Breaks + Flees + Killing {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
-    /// TODO(#20): this comes with the skill.
     fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool;
     /// What somebody does in their turn besides blows, if they have anything of the kind.
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId);

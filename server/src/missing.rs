@@ -43,7 +43,6 @@ parts! {
     GodsSaves "`gods.d` gets a copy of each save of a god",
     GreetingPrograms "programs that greet, or run as somebody comes in",
     Hangs "a server that hangs ends itself",
-    Holding "somebody holds another one, who struggles to get free",
     Idling "players who type nothing are taken to the void, lose experience, and write no more on a board",
     ItemPrograms "programs of items that run by chance",
     Letters "the letters of a deleted player go with them",
