@@ -296,6 +296,47 @@ fn a_god_leads_a_horse_and_its_rider_to_their_end() {
     game.end();
 }
 
+/// The guardian of Alkian throws out whoever may not pass, so that they sit there. Whoever came on a
+/// mount kept it, and could not dismount any more, sitting or standing (patch 0327).
+#[test]
+fn whoever_is_thrown_out_is_on_no_mount() {
+    const GUARDIAN: i64 = 32200;
+    const BEFORE_THE_GUARDIAN: i64 = 1011;
+    const PONY: i64 = 29610;
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let [god, rider] = ["zorbane", "mirabel"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} {BEFORE_THE_GUARDIAN}"));
+        client
+    });
+    game.see("set zorbane trust 9");
+    game.see("set mirabel level 30");
+    game.see("set mirabel ride 100");
+    // Whoever the zone has there would be asked, too.
+    game.types(god, "purge");
+    game.see(&format!("comes guard {GUARDIAN} {BEFORE_THE_GUARDIAN}"));
+    game.see(&format!("comes pony {PONY} {BEFORE_THE_GUARDIAN}"));
+    let rides = (0..40).any(|_| {
+        game.types(rider, "stand");
+        let read = game.types(rider, "mount pony").text();
+        read.contains("You hop on")
+    });
+    assert!(rides);
+    let ridden = |game: &mut Game| {
+        let read = game.types(god, "look pony").text();
+        read.contains("is ridden by")
+    };
+    assert!(ridden(&mut game));
+    let read = game.types(rider, "up").text();
+    assert!(read.contains("tosses you onto the street"), "{read:?}");
+    assert!(!ridden(&mut game));
+    let read = game.types(rider, "stand").text();
+    assert!(read.contains("You stand up"), "{read:?}");
+    game.end();
+}
+
 /// The whole game, with two doors of its own world: under a tombstone is the house of the brotherhood,
 /// and over a cellar a tunnel for three. A mortal melts into a pool, which is liquid.
 #[test]

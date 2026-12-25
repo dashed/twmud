@@ -1,0 +1,62 @@
+Throw a rider out without the mount.
+
+The guardian of Alkian throws out whoever may not pass: they sit there. Whoever
+came on a mount sat and still had it. Nobody else could ride it, and "dismount"
+was refused to them, also when they stood again: "You can't do that right now."
+
+They land without the mount now, and in the way that everybody gets off one
+(Dismount). Sisyphus, before the ivory tower, has a function of his own with the
+same lines. It goes the same way now, but nobody calls it: spec_assign.c gives
+him the routine of a warrior and not the one of a guard.
+
+diff --git a/src/block.c b/src/block.c
+--- a/src/block.c
++++ b/src/block.c
+@@ -11,6 +11,8 @@
+ #include "utils.h"
+ #include "comm.h"
+ #include "db.h"
++#include "act.h"
++#include "fight.h"
+ #include "utility.h"
+ #include "multiclass.h"
+ #include "smart_mobs.h"
+@@ -121,13 +123,22 @@
+   return (FALSE);
+ }
+ 
++/* v lands on the street and sits there, without the mount that they had */
++static void throw_out(struct char_data *c, struct char_data *v)
++{
++  act("$n grabs you and easily tosses you onto the street.",TRUE,c,0,v,TO_VICT);
++  act("$n grabs $N roughly and throws $M onto the street.",TRUE,c,0,v,TO_ROOM);
++  act("You grab $N and throw him onto the street.", TRUE,c,0,v,TO_CHAR);
++  if (MOUNTED(v))
++    Dismount(v, MOUNTED(v), POSITION_SITTING);
++  else
++    bring_to(v, POSITION_SITTING);
++}
++
+ int sisyphus_block(struct char_data *c, struct char_data *v)
+ {
+   if (GetMaxLevel(v) > 9) {
+-    act("$n grabs you and easily tosses you onto the street.",TRUE,c,0,v,TO_VICT);
+-    act("$n grabs $N roughly and throws $M onto the street.",TRUE,c,0,v,TO_ROOM);
+-    act("You grab $N and throw him onto the street.", TRUE,c,0,v,TO_CHAR);
+-    GET_POS(v)=POSITION_SITTING;
++    throw_out(c, v);
+     return (TRUE);
+   }
+   return (FALSE);
+@@ -144,10 +155,7 @@
+ int guardian_block(struct char_data *c, struct char_data *v)
+ {
+  if (GetMaxLevel(v) < 75 ) {
+-  act("$n grabs you and easily tosses you onto the street.",TRUE,c,0,v,TO_VICT);
+- act("$n grabs $N roughly and throws $M onto the street.",TRUE,c,0,v,TO_ROOM);
+-    act("You grab $N and throw him onto the street.", TRUE,c,0,v,TO_CHAR);
+-    GET_POS(v)=POSITION_SITTING;
++    throw_out(c, v);
+     return (TRUE);
+   }
+   return (FALSE);

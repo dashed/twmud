@@ -1427,6 +1427,7 @@ movement	live	suite	movement::nobody_comes_into_a_zone_that_sleeps_on	ok	any
 movement	live	suite	movement::everybody_sees_whom_they_see_in_the_server	ok	any
 movement	live	suite	movement::mazes_are_those_of_the_server	ok	any
 movement	live	suite	movement::the_mazes_of_the_world_are_those_of_the_server	ok	any
+movement	live	suite	movement::whoever_is_thrown_out_is_on_no_mount	ok	any
 doors	live	suite	doors::every_door_and_container_works_as_in_the_server	ok	any
 doors	live	suite	doors::a_door_has_one_name_on_both_sides	ok	any
 doors	live	suite	doors::somebody_works_doors_as_in_the_server	ok	any
