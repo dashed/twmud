@@ -349,9 +349,11 @@ fn fitting(step: Step, now: &Rust) -> Option<Step> {
     }
 }
 
-/// What the player reads of others, which is not from here.
-fn is_of_others(line: &str) -> bool {
-    line.contains("follow") || line.contains("fog envelops the area")
+/// What the player reads of others, or when light and darkness meet: that is not from here.
+fn is_from_elsewhere(line: &str) -> bool {
+    ["follow", "fog envelops the area", "Some magic fades away"]
+        .iter()
+        .any(|part| line.contains(part))
 }
 
 /// Does one step in both and compares them. The C++ server loses a flag that was set by hand when
@@ -369,7 +371,7 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
 
     let of_effects = text
         .split_inclusive("\n\r")
-        .filter(|line| !is_of_others(line));
+        .filter(|line| !is_from_elsewhere(line));
     let (read, mana, effects) = rust.listing();
     assert_eq!(read, of_effects.collect::<String>(), "read");
     assert_eq!(rust.log(), log, "logged");
@@ -547,6 +549,99 @@ fn each_spell_and_flag_ends_as_there() {
     // Eight shields, then hiding, sneaking and invisibility for each of the others, and the end of
     // a fight ends every rage.
     assert_eq!(gone, 8 + 3 + 3 + 3);
+}
+
+/// Continual light and continual darkness take each other away when somebody comes into a room, and
+/// whoever comes back from another shape does. Flags that a program or a skill has set stay with the
+/// own body, and all that spells give is with the shape: so they meet, if one of them is of each, or
+/// both are of the body. For a login both have to be there again: from spells, or from items, which
+/// give them no more then.
+#[test]
+fn light_meets_darkness_where_somebody_comes_in() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Giver {
+        Nobody,
+        Hand,
+        Spell,
+        Item,
+    }
+    const ALL: [Giver; 4] = [Giver::Nobody, Giver::Hand, Giver::Spell, Giver::Item];
+    let (mut server, beginning) = begin();
+    let gives = |giver, slot, AffectFlags(flag)| {
+        let change = Change {
+            flags: flag.cast_signed(),
+            ..Change::default()
+        };
+        match giver {
+            Giver::Nobody => None,
+            Giver::Hand => Some(Step::On(flag, 0)),
+            Giver::Spell => Some(Step::Begin(Cast {
+                of: 45,
+                left: 5,
+                change,
+                mana: 0,
+                bonus: 0,
+                by_the_other: true,
+                form: false,
+            })),
+            Giver::Item => Some(Step::Wear(
+                slot,
+                Worn {
+                    kind: 9,
+                    value: 0,
+                    changes: vec![(29, flag.cast_signed())],
+                },
+            )),
+        }
+    };
+    let both_flags = AffectFlags::CONTINUAL_LIGHT.with(AffectFlags::CONTINUAL_DARK);
+    let mut fewer = Vec::new();
+    for comes in [Step::Shape, Step::Login] {
+        for light in ALL {
+            for dark in ALL {
+                let mut rust = beginning.clone();
+                both(&mut server, &mut rust, &Step::Player(0));
+                let first = gives(light, 1, AffectFlags::CONTINUAL_LIGHT);
+                let second = gives(dark, 2, AffectFlags::CONTINUAL_DARK);
+                for step in first.iter().chain(&second) {
+                    both(&mut server, &mut rust, step);
+                }
+                // A login reads the 32 bits of a saved effect as a number with a sign, so light, which
+                // is the last of them, comes back with all 32 behind it. Those mean nothing.
+                let seen = |rust: &Rust| AffectFlags(rust.flags().affected.0 & both_flags.0);
+                let had = seen(&rust);
+                both(&mut server, &mut rust, &comes);
+                let has = seen(&rust);
+                if had == both_flags && has != both_flags {
+                    fewer.push((comes.clone(), light, dark, has));
+                }
+                // It is the same with what a save puts back.
+                both(&mut server, &mut rust, &Step::Save);
+            }
+        }
+    }
+    use Giver::{Hand, Item, Spell};
+    let none = AffectFlags::default();
+    let (lit, unlit) = (AffectFlags::CONTINUAL_LIGHT, AffectFlags::CONTINUAL_DARK);
+    let of_shape = [
+        (Step::Shape, Hand, Hand, none),
+        (Step::Shape, Hand, Spell, unlit),
+        (Step::Shape, Spell, Hand, lit),
+    ];
+    assert_eq!(fewer[..3], of_shape);
+    // What was set by hand is over with the login.
+    let of_login = [
+        (Step::Login, Hand, Hand, none),
+        (Step::Login, Hand, Spell, unlit),
+        (Step::Login, Hand, Item, unlit),
+        (Step::Login, Spell, Hand, lit),
+        (Step::Login, Spell, Spell, none),
+        (Step::Login, Spell, Item, none),
+        (Step::Login, Item, Hand, lit),
+        (Step::Login, Item, Spell, none),
+        (Step::Login, Item, Item, none),
+    ];
+    assert_eq!(fewer[3..], of_login);
 }
 
 /// Whoever led a group and follows somebody now is not in the group of that one, before they are

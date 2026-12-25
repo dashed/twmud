@@ -36,8 +36,8 @@
  *   dispel LEVEL         the other one casts dispel magic at this level. From their own level on
  *                        nothing of theirs is saved, and below it that is luck
  *   start                do_start, as for a new character
- *   shape                they go into another body (SwitchStuff) and back again, as a save in
- *                        another shape does
+ *   shape                they go into another body, as polymorph does it, and back again
+ *                        (do_return), and put on again what they wore
  *   save                 write_player
  *   login                write_player, read_player as in the two steps of a login, and raw_equip
  *                        of what was worn
@@ -399,20 +399,34 @@ static void save_and_read(bool login)
     fclose(file);
 }
 
+/* As polymorph does it. Their own body waits in the other room meanwhile. */
+static void goes_into(struct char_data *shape)
+{
+    shape->specials.mob_act = ACT_ISNPC;
+    shape->nr = 1;
+    mob_index[1].number = 1;
+    char_to_room(shape, HERE);
+    SwitchStuff(hero, shape);
+    char_from_room(hero);
+    char_to_room(hero, ELSEWHERE);
+    push_character(hero, shape);
+    becomes_a_shape(shape);
+}
+
 static void other_shape(void)
 {
+    char nothing[] = "";
     struct char_data *shape = somebody("Shape");
     struct obj_data *worn[MAX_WEAR];
 
     for (int i = 0; i < MAX_WEAR; i++) worn[i] = hero->equipment[i];
-    SwitchStuff(hero, shape);
-    SwitchStuff(shape, hero);
+    goes_into(shape);
+    do_return(shape, nothing, -1);
     for (int i = 0; i < MAX_WEAR; i++)
         if (worn[i]) {
             obj_from_char(worn[i]);
             raw_equip(hero, worn[i], i);
         }
-    array_delete(&character_list, shape);
 }
 
 /* ---- The answers ---- */
@@ -547,9 +561,6 @@ static void another_body(void)
     char nothing[] = "";
     struct char_data *shape = somebody("Shape");
 
-    shape->specials.mob_act = ACT_ISNPC;
-    shape->nr = 1;
-    mob_index[1].number = 1;
     GET_HIT(hero) = word();
     hero->points.max_hit = word();
     shape->points.max_hit = word();
@@ -562,12 +573,7 @@ static void another_body(void)
     GET_COND(hero, THIRST) = word();
     GET_GOLD(hero) = word();
 
-    char_to_room(shape, HERE);
-    SwitchStuff(hero, shape);
-    char_from_room(hero);
-    char_to_room(hero, ELSEWHERE);
-    push_character(hero, shape);
-    becomes_a_shape(shape);
+    goes_into(shape);
     theirs(shape);
 
     GET_HIT(shape) -= GET_HIT(shape) * word() / 100;

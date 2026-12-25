@@ -106,7 +106,7 @@ pub enum Step {
     Fog,
     /// By a caster of this level.
     Dispel(u8),
-    /// A save in another shape.
+    /// Into another shape and back, with the same things on.
     Shape,
     Save,
     Login,
@@ -314,7 +314,7 @@ impl Rust {
         let new = self.world.new_monster(MONSTER, NOW, &mut Lowest);
         let shape = new.expect("a kind");
         let room = self.world.room_of(self.who).expect("they are somewhere");
-        // The room is as it was before when they are back in it, and what is read is not of here.
+        // What is read is not of here.
         let _ = self.world.enter(shape, room).expect("both are there");
         self.world.stop_following(self.who);
         let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
