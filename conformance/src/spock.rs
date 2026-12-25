@@ -242,6 +242,14 @@ impl Test {
                 .collect::<Result<Vec<_>, _>>()
         })?;
 
+        // One for each block, and no other.
+        for reports in &parts {
+            if reports.len() != blocks.len() {
+                let (said, has) = (reports.len(), blocks.len());
+                return Err(format!("it reports {said} tests, and not {has}"));
+            }
+        }
+
         let mut all = Walks::default();
         let ended = folders.iter().try_for_each(|folder| all.add(folder));
         println!("{all}");

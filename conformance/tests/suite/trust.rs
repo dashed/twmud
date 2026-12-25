@@ -64,6 +64,10 @@ fn a_good_report_is_not_enough() {
             r#"spock "$@" | sed 's/"seeds_run": 3/"seeds_run": 2/'"#,
             "it ran 2 seeds, not 3",
         ),
+        (
+            r#"all=$(spock "$@"); echo "${all%]},${all#[}""#,
+            "it reports 2 tests, and not 1",
+        ),
         // It says three, and has done two.
         (
             r#"all="$*"; spock ${all/--seeds 3/--seeds 2} | sed 's/"seeds_run": 2/"seeds_run": 3/'"#,
