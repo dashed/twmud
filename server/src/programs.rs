@@ -38,6 +38,7 @@ use rules::position::Position;
 
 use crate::acting::Acting;
 use crate::game::Game;
+use crate::missing::Part;
 use crate::play::Play;
 
 type Here<'moment, T> = moment::Here<'moment, T>;
@@ -184,7 +185,7 @@ impl<P> program::World for Play<'_, P> {
                 .numbers_of(who)
                 .map_or(0, |numbers| numbers.sex.into()),
             CharacterNumber::Trust => is.player().map_or(0, |player| player.rank.trust.into()),
-            // Only `mpset` and `mpquestup` change them, and nothing does either yet.
+            // Only `mpset` changes them, and that is missing: `Part::ProgramNumbers`.
             CharacterNumber::State | CharacterNumber::Quest => 0,
         }
     }
@@ -703,5 +704,9 @@ impl<P> deeds::Scene for Play<'_, P> {
         if let Some(who) = moment.acting(self, who, death) {
             Acting::by(self, &who).does(line);
         }
+    }
+
+    fn keeps_no_number(&mut self) {
+        self.is_missing(Part::ProgramNumbers);
     }
 }

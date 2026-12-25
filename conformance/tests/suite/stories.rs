@@ -2253,6 +2253,9 @@ mptrack propbob
 >speech_prog p make it grow
 mpquestup dummy 60
 ~
+>speech_prog p keep it in mind
+mpset state dummy 3
+~
 @
 ",
     ),
@@ -2635,6 +2638,12 @@ fn programs(seed: u64) -> History {
         .step(
             "a monster grows",
             &[(ANN, "say make it grow"), (ANN, "look dummy")],
+            8,
+        )
+        // Nobody reads anything of it, and the log says that it is not ported.
+        .step(
+            "a monster keeps a number",
+            &[(ANN, "say keep it in mind")],
             8,
         )
         .step(
@@ -3453,7 +3462,12 @@ fn programs_of_fights_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(ProgramNumbers)",
+        "Part(Readings)",
+    ];
     let told = tell_all(programs, &not_yet);
     let never = never_done(&told.seen, Called::all().filter(is_for_programs));
     assert!(

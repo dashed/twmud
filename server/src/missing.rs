@@ -45,6 +45,7 @@ parts! {
     Messages "gods read what others have left for them",
     Pirates "the pirates land and leave",
     PoisonedBlows "a blow that poisons",
+    ProgramNumbers "a program sets a state, the number of a quest or a variable of somebody (`mpset`)",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",
     Riding "whether a rider stays on their mount",
     SpecialProcedures "special procedures, but for those of boards and banks",

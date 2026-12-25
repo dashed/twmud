@@ -56,6 +56,9 @@ pub trait Scene: movement::Scene + Obeying + Strikes {
 
     /// They do what this line says. If they die, it is one of their last words.
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
+
+    /// A program wants a number or a text to be kept with somebody, and that is not ported.
+    fn keeps_no_number(&mut self);
 }
 
 /// The home of a monster that has none.
@@ -491,8 +494,10 @@ fn send_around(game: &mut impl Scene, who: CharacterId, text: &[u8]) {
     }
 }
 
-/// Of what the server has here, programs only use `fighting`. The number that `state` sets is never
-/// asked for, `qnum` is of the quests, and `var` keeps nothing in the server either.
+/// Of what the server has here, the programs that come with the game only use `fighting`. Whoever writes one
+/// with something else finds in the log that it is not ported: the number that `state` sets is never asked for,
+/// `qnum` is of the quests, and `var` keeps nothing in the C++ server either. It takes any other word, and
+/// does nothing.
 fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if argument.trim_ascii_start().is_empty() {
         return complain(game, who, "had no argument in mpset");
@@ -502,8 +507,13 @@ fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let Some(whom) = find::person(game, who, Wanted::read(&name), People::HereOrInTheWorld) else {
         return complain(game, who, "couldn't find anybody in mpset");
     };
-    if what != b"fighting" {
-        return complain(game, who, "mpset: not ported yet");
+    match &what[..] {
+        b"fighting" => {}
+        b"state" | b"qnum" | b"var" => {
+            game.keeps_no_number();
+            return complain(game, who, "mpset: not ported yet");
+        }
+        _ => return,
     }
     let enemy = game.world().opponent(whom);
     game.world_mut().nobody_feels(Feeling::Hate, whom);
