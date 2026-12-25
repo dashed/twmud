@@ -368,6 +368,10 @@ committed; with the patches applied some of them move by a few lines.
   `make_corpse`), scraps (30) and what else procedures and the weather make
   (things 3052 and 18510, monsters 529, 21124, 21138 and 21139). The shipped
   files have each of them. Only the hunter of 0304 was missing.
+- **Nobody can count among what is worn.** `remove 2.ring` does not find the
+  second ring (`get_object_in_equip_vis`, `handler.c`), and no other command
+  that looks there does. And `remove all` says nothing to whoever does it: only
+  the others in the room read of it (`do_remove`, `act.obj2.c`).
 - **What comes into a zone that sleeps lies there until its next sweep**
   (`obj_to_room`, `handler.c`). Only a player who walks in wakes a zone, and a
   sweep takes everything in it. So it would take the corpse that a demon

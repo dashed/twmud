@@ -1,0 +1,23 @@
+Do not take a count for a place on the body
+
+"remove 5,6" takes off what is worn at these places, by their numbers. Any word
+that begins with a digit was taken for such a list, so "remove 2.ring" took off
+what was on the left finger, whatever the player wanted to keep there.
+
+A list has only digits and commas now. Everything else is a name. Nobody finds
+the second ring among what is worn by "2.ring": the answer is that they aren't
+wearing it, as with every other command that looks there.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -1191,7 +1191,8 @@
+ 	remove_equip(ch, j, FALSE);
+     act("$n stops using $s equipment.",TRUE,ch,obj_object,0,TO_ROOM);
+   }
+-  else if (isdigit(arg1[0]))
++  /* A list of places, as "5,6". "2.ring" is none: it does not mean place 2. */
++  else if (isdigit(arg1[0]) && !arg1[strspn(arg1, "0123456789,")])
+   {
+     T = arg1;
+       
