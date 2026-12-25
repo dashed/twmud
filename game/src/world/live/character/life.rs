@@ -637,6 +637,26 @@ impl World {
         })
     }
 
+    /// The dead leave no corpse. All that they had lies where they died, and they have the hit points
+    /// that they had. None if they are gone.
+    pub fn lay_down(&mut self, AtHome(death): AtHome) -> Option<LaidOut> {
+        let who = death.who;
+        let had = self.character(who)?.life.hit_points();
+        self.revive(death);
+        self.give_hit_points(who, Living::nearest(had.into(), had));
+        if let Some(floor) = self.room_of(who).map(Place::Room) {
+            for item in self.belongings(who) {
+                let put = self.put(item, floor);
+                debug_assert!(put.is_ok(), "the room is there");
+            }
+        }
+        Some(LaidOut {
+            who,
+            corpse: None,
+            taken_to: None,
+        })
+    }
+
     /// Whoever died is out of the game, with whatever they got since. None if they are gone already.
     pub fn let_go(&mut self, laid: LaidOut) -> Option<(Character, Left)> {
         // Should something have killed them once more by now, that death finds nobody.

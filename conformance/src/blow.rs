@@ -244,6 +244,8 @@ pub enum Step {
         /// Another player has done it.
         is_murdered: bool,
     },
+    /// The room kills somebody: `do_death_trap`.
+    IsTrapped(Who),
 }
 
 impl Step {
@@ -263,6 +265,7 @@ impl Step {
             Step::Charges(who, whom) => Step::Charges(other(who), other(whom)),
             Step::Round => Step::Round,
             Step::Poison(pulse) => Step::Poison(pulse),
+            Step::IsTrapped(who) => Step::IsTrapped(other(who)),
             Step::Dies {
                 who,
                 hit_points,
@@ -971,6 +974,10 @@ impl<'a> Ours<'a> {
                 fight::round(self);
                 None
             }
+            Step::IsTrapped(who) => {
+                fight::dies_in_a_trap(self, ids[who]);
+                None
+            }
             Step::Poison(pulse) => {
                 fight::poison(self, Tick(pulse).of_the_hour());
                 None
@@ -1328,6 +1335,7 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
         Step::Charges(who, whom) => (format!("charge {who} {whom}"), false),
         Step::Round => ("round".to_owned(), false),
         Step::Poison(pulse) => (format!("poison {pulse}"), false),
+        Step::IsTrapped(who) => (format!("trap {who}"), false),
         Step::Dies { who, .. } => (format!("die {who}"), false),
     }
 }

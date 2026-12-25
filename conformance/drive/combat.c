@@ -951,6 +951,15 @@ static void noted_of(const char *what, const char *name);
 void stops_fighting(struct char_data *ch);
 #define stop_fighting stops_fighting
 #include "fight.c"
+#undef ban_list_element
+#define ban_list_element ban_list_element_for_traps
+#undef special_affect_type
+#define special_affect_type special_affect_type_for_traps
+#undef specialaffects
+#define specialaffects specialaffects_for_traps
+#undef attack_hit_type
+#define attack_hit_type attack_hit_type_for_traps
+#include "Trap.c"
 #undef stop_fighting
 #undef ban_list_element
 #undef special_affect_type
@@ -1596,7 +1605,7 @@ static bool plays(const char *kind)
     } else if (!strcmp(kind, "resist") || !strcmp(kind, "ward")) {
         ch = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "attacks")) ch = somebody();
-    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "leave")
+    else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "trap") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
              || !strcmp(kind, "stun") || !strcmp(kind, "unseat")) ch = somebody();
@@ -1622,6 +1631,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "charge")) start_charging(ch, other, 0);
     else if (!strcmp(kind, "halt")) stop_charging(ch);
     else if (!strcmp(kind, "die")) die(ch);
+    else if (!strcmp(kind, "trap")) do_death_trap(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "gain")) gain_exp(ch, n);
     else if (!strcmp(kind, "heals")) gain_exp_heal(ch, n);

@@ -36,7 +36,6 @@ parts! {
     CommandPrograms "programs that hear a command",
     CopiesOfCorpses "the corpse of a player outlives a crash",
     CrashSaves "everybody is saved in a crash",
-    DeathTraps "a room that kills whoever comes in",
     Disasters "a disaster strikes",
     EffectsEnd "what a spell or a skill has begun ends by itself",
     Gmcp "the map and the health of the client (GMCP)",

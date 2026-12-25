@@ -539,8 +539,8 @@ impl<P> movement::Scene for Play<'_, P> {
         looking::look(self, who, b"");
     }
 
-    fn die(&mut self, _: CharacterId) {
-        self.is_missing(Part::DeathTraps);
+    fn die(&mut self, who: CharacterId) {
+        fight::dies_in_a_trap(self, who);
     }
 
     fn run_entry(&mut self, who: CharacterId) {

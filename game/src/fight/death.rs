@@ -7,6 +7,7 @@
 use rules::life::Living;
 use rules::position::Position;
 
+use super::damage::name_of;
 use super::{Most, SENSES, begin, calms_down, stop, stop_all};
 use crate::decay::How;
 use crate::effects::race;
@@ -222,6 +223,37 @@ pub fn is_slain(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let death = comes_home(scene, death);
     let lost = scene.world_mut().loses_nothing(death);
     leaves_all(scene, lost)
+}
+
+/// A room has killed somebody with whoever they ride and whoever rides them: `do_death_trap`. Nothing
+/// comes of it but the loss of all that they had, which lies there now. They are out of the game, and
+/// come back with as many hit points as they had.
+pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId) {
+    let world = scene.world();
+    let Some(room) = world.room_of(who).and_then(|room| world.room(room)) else {
+        return;
+    };
+    let mut text = name_of(world, who);
+    text.extend(format!(" hit a death trap: {}", room.number().0).as_bytes());
+    scene.log(&text);
+    let world = scene.world_mut();
+    let mount = world.dismount(who, Position::Standing);
+    let rider = world.rider(who);
+    if let Some(rider) = rider {
+        world.dismount(rider, Position::Standing);
+    }
+    for other in [mount, rider].into_iter().flatten() {
+        dies_in_a_trap(scene, other);
+    }
+
+    cries(scene, who);
+    let Some(death) = scene.world_mut().kill(who) else {
+        return;
+    };
+    let death = comes_home(scene, death.unrewarded());
+    if let Some(laid) = scene.world_mut().lay_down(death) {
+        leaves(scene, laid);
+    }
 }
 
 /// All that they had is in their corpse, and they are out of the game: `raw_kill`.
