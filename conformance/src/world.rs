@@ -18,7 +18,7 @@ use game::sounds::Sounding;
 use game::world::code::Code;
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
-use game::world::live::{self, Condition, Item, Kind, Newcomer, Place, STORE, World};
+use game::world::live::{self, Condition, Item, Kind, Newcomer, Place, World};
 use game::world::making::{self, Rolled};
 use game::world::number::{MonsterNumber, PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
@@ -121,7 +121,10 @@ pub(crate) fn with_zones_asleep(
     for zone in asleep {
         small.zones[*zone].can_swap = true;
     }
-    let store = small.rooms.get_mut(&STORE).expect("a small world has it");
+    let store = small
+        .rooms
+        .get_mut(&RoomNumber::STORAGE)
+        .expect("a small world has it");
     store.zone = ZoneNumber(small.zones.len() as u16);
     small.zones.push(small.zones[0].clone());
     small.zones.last_mut().unwrap().can_swap = false;

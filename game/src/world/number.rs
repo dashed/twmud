@@ -19,6 +19,9 @@ impl RoomNumber {
 
     /// Whoever is in the way of a sweep, or is sent to a room that is not there. No zone cleans it.
     pub const VOID: RoomNumber = RoomNumber(0);
+    /// "Storage", where the own body of a player waits while they have another shape. Nobody can be
+    /// there by themselves, so nobody is saved there, and nobody comes into the game there.
+    pub const STORAGE: RoomNumber = RoomNumber(3);
     /// "The Phoenix", where whoever plays for the first time begins. It is their town, too.
     pub const PHOENIX: RoomNumber = RoomNumber(1800);
     /// "Portal of Creation", for whoever has no other home, and in place of a room that is not there.

@@ -10,7 +10,7 @@ use crate::player::saving::save;
 use crate::presence;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, RoomId, STORE, World};
+use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::RoomNumber;
 
 /// So many hours nothing happens.
@@ -91,7 +91,7 @@ pub fn hour(game: &mut impl Scene, who: CharacterId) {
     let idle = game.absent().0.entry(who).or_default();
     idle.hours += 1;
     // Whoever is in another shape waits in the store, and is not idle.
-    if idle.hours <= PATIENCE || number_of_room(game.world(), who) == Some(STORE) {
+    if idle.hours <= PATIENCE || number_of_room(game.world(), who) == Some(RoomNumber::STORAGE) {
         return;
     }
     if !game.world().has_chosen(who, PlayerFlags::AFK) {

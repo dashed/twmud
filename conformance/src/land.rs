@@ -24,7 +24,7 @@ use game::world::flags::{
 use game::world::live::player::Player;
 use game::world::live::{
     self, Causes, CharacterId, Condition, Conditions, Energy, ItemId, Life, Money, Newcomer,
-    OwnFlags, Remains, RoomId, STORE, Slot, Things, Weight, World,
+    OwnFlags, Remains, RoomId, Slot, Things, Weight, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra, Immunity, Sounds};
@@ -619,7 +619,7 @@ impl Land {
             .filter(|(_, room)| room.is_swept);
         swept.map(|(n, _)| n).filter(|n| {
             let mut mortals = self.characters.iter().filter(|who| who.is_mortal_player());
-            let is_store = self.number_of(*n) == STORE.0;
+            let is_store = self.number_of(*n) == RoomNumber::STORAGE.0;
             !is_store && !mortals.any(|who| who.room == Some(*n))
         })
     }

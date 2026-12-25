@@ -66,9 +66,6 @@ use super::{
     World,
 };
 
-/// Where the own body of a player waits while they have another shape.
-pub const STORE: RoomNumber = RoomNumber(3);
-
 /// See the head of this module.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Bodies {
@@ -95,7 +92,7 @@ pub enum CannotChange {
     InCompany,
     /// Nobody is in this body who has another one to go back into.
     AtHome,
-    /// Their own body cannot wait in the [`STORE`] before this zone has woken: see
+    /// Their own body cannot wait in the [store](RoomNumber::STORAGE) before this zone has woken: see
     /// [`World::sleeps_for`].
     // TODO(#20): polymorph and `shift` wake it first, as char_to_room does.
     Asleep(ZoneNumber),
@@ -105,7 +102,8 @@ pub enum CannotChange {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Debug)]
 pub struct Shaped {
-    /// The own body has come into the [`STORE`]. None if there is no such room: then it is in none.
+    /// The own body has come into the [store](RoomNumber::STORAGE). None if there is no such room: then
+    /// it is in none.
     pub entered: Option<Entered>,
 }
 
@@ -246,12 +244,12 @@ impl World {
     /// Whether a save of this body is one of a player: `has_a_save` in act.other.c. It is for the body in
     /// which they act, and also for their own one while they have borrowed a monster. Whoever is in a shape
     /// has all things there, and a save by the own body that waits would lose them. Nobody in the
-    /// [`STORE`] is saved, not even a god who only stands there.
+    /// [store](RoomNumber::STORAGE) is saved, not even a god who only stands there.
     pub fn has_a_save(&self, body: CharacterId) -> bool {
         let acts = self.body_of(body);
         let owns = acts == body || !self.is_shape(acts);
         let room = self.room_of(body).and_then(|room| self.room(room));
-        let is_stored = room.is_some_and(|room| room.number() == STORE);
+        let is_stored = room.is_some_and(|room| room.number() == RoomNumber::STORAGE);
         self.player_in(acts).is_some() && owns && !is_stored
     }
 
@@ -363,7 +361,7 @@ impl World {
 
     /// A player takes the shape of a monster, which stands with them and has nobody in it. All that is
     /// theirs is with the shape from now on: `SwitchStuff` in magicutils.c. Their own body waits in the
-    /// [`STORE`] until they [come back](World::come_back).
+    /// [store](RoomNumber::STORAGE) until they [come back](World::come_back).
     ///
     /// Nobody follows them by then, and they nobody: [`CannotChange::InCompany`]. A mount or a rider
     /// stays with the own body. Who sees it has to be told now.
@@ -377,7 +375,7 @@ impl World {
         if self.is_in_company(own) {
             return Err(CannotChange::InCompany);
         }
-        let store = self.find_room(STORE);
+        let store = self.find_room(RoomNumber::STORAGE);
         let sleeps = store.and_then(|store| self.sleeps_for(own, store));
         if let Some(zone) = sleeps {
             return Err(CannotChange::Asleep(zone));

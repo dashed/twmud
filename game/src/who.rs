@@ -8,7 +8,8 @@ use crate::find::unseen::real_names;
 use crate::sight::{can_see, is_immortal};
 use crate::telling::{Attention, Pages, Telling, padded};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, Kind, STORE};
+use crate::world::live::{CharacterId, Kind};
+use crate::world::number::RoomNumber;
 use crate::world::trust::{GREAT_GOD, Trust};
 
 /// `MAX_TRUST`
@@ -244,7 +245,7 @@ impl Found {
         for (person, is) in world.characters() {
             let room = world.room_of(person).and_then(|room| world.room(room));
             // Whoever is in another shape is where that is, and not where their own body waits.
-            let waits = room.is_some_and(|room| room.number() == STORE);
+            let waits = room.is_some_and(|room| room.number() == RoomNumber::STORAGE);
             if !is.is_player() && !is.is_shape() || waits {
                 continue;
             }

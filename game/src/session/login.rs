@@ -14,6 +14,7 @@ use crate::color::colored;
 use crate::commands::{only_a_number, without_space};
 use crate::random::Random;
 use crate::save::InFile;
+use crate::world::number::RoomNumber;
 
 /// Somebody who has a name and a password, and no character yet.
 #[derive(Clone, Debug)]
@@ -70,7 +71,7 @@ const LONGEST_DESCRIPTION: usize = 240;
 /// The places of choice 6, and above which level somebody can go there. It lists the last two
 /// only from a higher level on than it takes them.
 const CITIES: [(Room, i32, i32, &str); 5] = [
-    (Room(3001), -1, -1, "1.    Sanctuary\n\r"),
+    (Room::of(RoomNumber::PORTAL), -1, -1, "1.    Sanctuary\n\r"),
     (Room(1102), -1, -1, "2.    Shire\n\r"),
     (Room(18221), 5, 5, "3.    Mordilnia\n\r"),
     (Room(3606), 5, 10, "4.    New  Thalos\n\r"),
@@ -78,10 +79,10 @@ const CITIES: [(Room, i32, i32, &str); 5] = [
 ];
 
 /// Where somebody starts who has no other place.
-const START: Room = Room(3001);
+const START: Room = Room::of(RoomNumber::PORTAL);
 const START_OF_GODS: Room = Room(1000);
 /// Nobody starts here either.
-const LIMBO: Room = Room(3);
+const STORAGE: Room = Room::of(RoomNumber::STORAGE);
 
 /// What a connection is sent for one line.
 pub(super) struct Answer {
@@ -740,7 +741,7 @@ impl<O: Outside> Step<'_, O> {
             return self.answer.turn_away(texts::DENIED);
         }
         let room = match room {
-            room if room.is_one() && room != LIMBO && self.outside.is_room(room) => room,
+            room if room.is_one() && room != STORAGE && self.outside.is_room(room) => room,
             _ if account.trust != 0 => START_OF_GODS,
             _ => START,
         };

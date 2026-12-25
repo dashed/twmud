@@ -120,13 +120,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::world::live::World::reform"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::world::live::World::take_shape"
       }
     },
@@ -293,12 +286,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::presence::STORE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::program::script::LONGEST_NAME"
       }
     },
@@ -330,12 +317,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::spells::gives::on::HIT_AND_DAMAGE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::world::live::bodies::STORE"
       }
     },
     {

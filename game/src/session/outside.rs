@@ -10,6 +10,7 @@ use crate::boards::Ended;
 use crate::calendar::UnixTime;
 use crate::random::Chances;
 use crate::save::InFile;
+use crate::world::number::RoomNumber;
 use crate::world::template::Notice;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
@@ -84,6 +85,10 @@ impl Room {
     pub const NOWHERE: Room = Room(-1);
     /// It was saved while it was in the world, and not when it rented a room.
     pub const AUTO_SAVED: Room = Room(-2);
+
+    pub const fn of(number: RoomNumber) -> Room {
+        Room(number.0)
+    }
 
     /// Whether this can be a room where somebody was. Some old saves have 0, which is the Void and
     /// means none. The world says whether there is one with this number.

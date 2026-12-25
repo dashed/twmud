@@ -47,7 +47,7 @@ pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use begun::{Lasting, Timer};
 use bodies::Moved;
-pub use bodies::{Back, CannotChange, Reformed, STORE, Shaped, ToSave};
+pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};
 pub(crate) use character::MORGUE;
 pub use character::{
     About, Aliases, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm, Condition,

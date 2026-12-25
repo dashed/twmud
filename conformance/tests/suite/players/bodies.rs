@@ -5,9 +5,9 @@ use game::calendar::UnixTime;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
 use game::world::live::money::{Outside, Purse};
-use game::world::live::{Condition, Place, STORE, Things};
+use game::world::live::{Condition, Place, Things};
 use game::world::making::exact_item;
-use game::world::number::MonsterNumber;
+use game::world::number::{MonsterNumber, RoomNumber};
 
 use super::*;
 
@@ -117,7 +117,7 @@ fn whatever_the_body(save: &Save) -> (Save, Vec<conformance::save::Item>) {
 /// A world with all kinds of things, and those of monsters that can be in it. No zone sleeps, so
 /// everybody can come as they are.
 fn all_kinds() -> (World, Vec<MonsterNumber>) {
-    let mut world = shipped_items(&[STORE]);
+    let mut world = shipped_items(&[RoomNumber::STORAGE]);
     for zone in &mut world.zones {
         zone.can_swap = false;
     }
@@ -245,7 +245,7 @@ fn a_body_has_a_save_unless_all_is_with_the_shape() {
     assert_eq!(have_saves(&world), [false, true], "it is a shape");
     let _ = world.come_back(other, AT).unwrap();
 
-    let store = world.find_room(STORE).unwrap();
+    let store = world.find_room(RoomNumber::STORAGE).unwrap();
     let _ = world.enter(own, store).unwrap();
     assert!(!world.has_a_save(own), "a god stands in the store");
 }
