@@ -432,12 +432,15 @@ player who goes on changing, and may promise this and no more:
 
 - **B1** Only `rules::timers` says when a timer goes off and which comes first. A `Timer` cannot be
   made or changed outside, and `game::pulse::timers` only gives a pulse and a time their types.
-  Lean proves on the code, for any number of timers and any order of the steps: each goes off at most
-  once, not before it is due, not after it was taken back, and not for what is gone; whoever is told
-  that nothing more is due has heard of all that are; of two that are due together, the newest comes
-  first; and nobody gets a timer that somebody had before. Two wrong versions are refuted: one that
-  lets the oldest go first, and one that gives a number again once its timer was taken back. Shown on
-  both servers: `spec/timers.spock` drives them, and generated histories are the same.
+  Lean proves on the code, for any number of timers and any fewer than `usize::MAX` steps in any order:
+  it always answers, and as a book would that is kept by the rules (`Claims/Timers.lean`). So each goes
+  off at most once, not before it is due, not after it was taken back, and not for what is gone.
+  Whoever is told that nothing more is due can rely on it: what was due has gone off, was taken back,
+  or was for what is gone. Those for a pulse come before those for a time, then what was due first, and
+  of two that are due together the newest. Nobody gets a timer that somebody had before. Two wrong
+  versions are refuted: one that lets the oldest go first, and one that gives a number again once its
+  timer was taken back. Shown on both servers: `spec/timers.spock` drives them, and generated histories
+  are the same.
   Not proved: that the pulse asks until nothing more is due, and with the right pulse and time
   (`Heart` in `game`), which the drivers show; and that whoever needs a timer asks for one.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
@@ -472,8 +475,9 @@ player who goes on changing, and may promise this and no more:
   zone that sleeps would be there, which nothing does yet; `World::new_monster` and
   `making::varied_item` make somebody or something without asking for a limit, beside `newcomers`;
   and whoever gets a `Waiting` from the heart and drops it takes the zone its timer. Missing for L5:
-  that a zone has one timer or grows, for all zones and any history, on the code. `rules::timers` is
-  proved now, but `Zones` and its use of the heart are in `game`.
+  that a zone has one timer or grows, for all zones and any history, on the code. What is proved of
+  `rules::timers` (B1) is about timers that somebody has asked for: each goes off once and none late.
+  That `Zones` asks for one when a zone has none, and never for a second one, is in `game` and only shown.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
   special procedures.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
