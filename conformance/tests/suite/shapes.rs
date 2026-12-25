@@ -288,6 +288,39 @@ fn nobody_gets_into_the_shape_of_a_player() {
     play.end();
 }
 
+/// What somebody learns in another shape is theirs from then on, and is in the save that is written
+/// meanwhile. It was the shape alone that learned it, and that was gone after the way back. What the
+/// shape holds to be better at it is not learned.
+#[test]
+fn what_a_shape_learns_its_player_knows() {
+    let mut play = Play::new(0);
+    let knows = |play: &mut Play| {
+        play.does(OTHER, "save");
+        let save = Save::decode(&fs::read(play.save()).unwrap()).expect("a whole save");
+        i32::from(save.skills[usize::from(Skill::DoorBash.number())].0)
+    };
+    play.see(&format!("set {OTHER} doorbash 10"));
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    assert_eq!(knows(&mut play), 10);
+    let mut learned = 10;
+    for held in [None, Some(30)] {
+        if let Some(better) = held {
+            play.see(&format!("set {OTHER} ram {better}"));
+        }
+        let before = learned;
+        for _ in 0..10 {
+            // They read it with the next pulse.
+            let read = play.see(&format!("fails {OTHER}")) + &play.see("pulse");
+            learned += 2 * i32::from(read.contains("You learn from your mistake."));
+        }
+        assert!(learned > before, "{held:?}");
+        assert_eq!(knows(&mut play), learned, "in the shape, {held:?}");
+    }
+    play.does(OTHER, "return");
+    assert_eq!(knows(&mut play), learned, "back again");
+    play.end();
+}
+
 /// A shifter without a link is made to take another shape, and leaves the one that they had.
 #[test]
 fn a_shifter_without_a_link_has_one_shape() {

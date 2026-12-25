@@ -2,7 +2,7 @@
 //! and the `World` of `game` do the same, and what spec/life.spock says.
 
 use rules::position::Position;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -234,6 +234,39 @@ fn hit_points_come_from_one_place() {
     gives.sort_unstable();
     assert_eq!(gives, owner);
     assert!(calls > 15, "only {calls} places heal");
+}
+
+/// Whoever gets better at a skill does so in `learns` alone, which knows whose it is. All others that
+/// write how well somebody knows one do something else: a god or a file says how it is, things that are
+/// worn come and go, a shape takes over what its player knows, and monsters begin to know something.
+#[test]
+fn a_skill_gets_better_in_one_place() {
+    let mut writes = BTreeMap::new();
+    for (file, line) in compile::lines(Build::Normal) {
+        let line: String = line.split_whitespace().collect();
+        let of = [".learned", "->learned"];
+        let of = of.iter().flat_map(|of| line.split(of).skip(1));
+        let sets = of.filter(|after| {
+            let after = after.trim_start_matches(['+', '-']);
+            after.starts_with('=') && !after.starts_with("==")
+        });
+        let sets = sets.count();
+        if sets > 0 {
+            *writes.entry(file).or_insert(0) += sets;
+        }
+    }
+    let all = [
+        ("act.wizard.c", 3),
+        ("db.player.c", 5),
+        ("enginit.c", 1),
+        ("englogic.c", 1),
+        ("handler.c", 36),
+        ("magicutils.c", 1),
+        ("spec_mobs.c", 5),
+        ("utility.c", 1),
+    ];
+    let all = all.map(|(file, many)| (file.to_owned(), many));
+    assert_eq!(writes, BTreeMap::from(all));
 }
 
 /// What somebody does moves their alignment in `lean` alone, which keeps it between -1000 and 1000.

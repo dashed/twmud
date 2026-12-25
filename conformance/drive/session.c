@@ -34,6 +34,8 @@
  *   shape NAME KIND        they take the shape of a new monster of this kind (spell_poly_self), as
  *                          cast_poly_self lets them once it has found one for their word
  *   place NAME ROOM        they are in this room now
+ *   fails NAME             they fail to break a door, in the body in which they act, and may learn
+ *                          from it (LearnFromMistake)
  *
  *   charmed NAME MONSTER   a monster with a name has charmed them, as the spell does it
  *
@@ -577,6 +579,15 @@ static int set(const char *name, const char *what, long value)
     }
     else if (!strcmp(what, "ride"))
         ch->skills[SKILL_RIDE].learned = value;
+    else if (!strcmp(what, "doorbash"))
+        ch->skills[SKILL_DOORBASH].learned = value;
+    else if (!strcmp(what, "ram")) {    /* what they hold makes them so much better at breaking doors */
+        struct obj_data *ram = make_object(3022, VIRTUAL | NORAND);
+
+        ram->affected[0].location = APPLY_DOORBASH;
+        ram->affected[0].modifier = value;
+        equip_char(curr_character(ch), ram, HOLD);
+    }
     else
         return 0;
     return 1;
@@ -976,6 +987,8 @@ static void answer(char *request)
     else if (IS("shape", 2))
         spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL,
                         make_mobile(atoi(word[2]), VIRTUAL), 0, SPELL_POLY_SELF);
+    else if (IS("fails", 1))
+        LearnFromMistake(curr_character(ch), SKILL_DOORBASH, 0, 90);
     else if (IS("charmed", 2)) {
         struct char_data *acts = curr_character(ch), *by = body(word[2]);
 
