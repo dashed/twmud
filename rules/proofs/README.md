@@ -11,6 +11,9 @@ are built from to Lean, and Lean checks the proofs.
 | `Proofs/` | Why the claims hold | nobody: Lean does |
 | `Refuted/` | A defect in the Rust code (`.patch`), and a proof that the claim is **false** of that code (`.lean`); what only helps there is `private` | whoever doubts that a claim says anything |
 
+A theorem has the name of its claim: `new_is_empty` proves `NewIsEmpty`. Which claim a refutation is
+about stands beside it in `conformance/evidence.tsv`: `refuted(rules::table::new_is_empty)`.
+
 That a proof stops working on wrong code shows little: it may stop on a harmless change too. So a
 wrong version counts only when Lean proves that the claim is false of it.
 

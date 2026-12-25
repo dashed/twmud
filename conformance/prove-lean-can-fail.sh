@@ -22,6 +22,9 @@ new() {
   find "$work/$1/proofs"/{Claims,Proofs,Refuted} -type f ! -name 'Position.*' -delete
   awk -F'\t' '$3 == "lean" && $4 ~ /^rules::position::/' conformance/evidence.tsv > "$work/$1/evidence.tsv"
 }
+# claim CASE DEFINITION: one more in Claims/Position.lean.
+claim() { swap "$work/$1/proofs/Claims/Position.lean" "end rules.position" "$2
+end rules.position"; }
 # swap FILE OLD NEW: the first OLD becomes NEW, and it has to be there.
 swap() {
   OLD=$2 NEW=$3 perl -0pi -e '$n = s/\Q$ENV{OLD}\E/$ENV{NEW}/; END { exit($n ? 0 : 1) }' "$1"
@@ -53,11 +56,22 @@ theorem another : UpdatedIsTheRule := by"
 new condition
 swap "$work/condition/proofs/$position" "$statement" "theorem updated_is_the_rule (never : False) : UpdatedIsTheRule := never.elim
 theorem another : UpdatedIsTheRule := by"
-new special-case
-swap "$work/special-case/proofs/Claims/Position.lean" "end rules.position" "def AllAreTheSame (T : Type) : Prop := ∀ a b : T, a = b
-end rules.position"
-swap "$work/special-case/proofs/$position" "$statement" "theorem updated_is_the_rule : AllAreTheSame Unit := fun _ _ => rfl
+# Claims that do hold, or do not, but not the ones that are meant.
+new another-claim
+claim another-claim "def OneIsOne : Prop := 1 = 1"
+swap "$work/another-claim/proofs/$position" "$statement" "theorem updated_is_the_rule : OneIsOne := rfl
 theorem another : UpdatedIsTheRule := by"
+new refutes-another-claim
+claim refutes-another-claim "def OneIsTwo : Prop := 1 = 2"
+swap "$work/refutes-another-claim/proofs/Refuted/Position.lean" "$refutation" "theorem one_wrong_number_is_noticed : ¬ OneIsTwo := by unfold OneIsTwo; decide
+private theorem another : ¬ UpdatedIsTheRule := by"
+new refutes-what-nobody-proves
+swap "$work/refutes-what-nobody-proves/evidence.tsv" "refuted($theorem)" "refuted(rules::position::one_is_two)"
+new special-case
+claim special-case "def AllAreTheSame (T : Type) : Prop := ∀ a b : T, a = b"
+swap "$work/special-case/proofs/$position" "$statement" "theorem all_are_the_same : AllAreTheSame Unit := fun _ _ => rfl
+$statement"
+printf 'position\tproof\tlean\trules::position::all_are_the_same\tproved\tany\n' >> "$work/special-case/evidence.tsv"
 new refuted-with-a-condition
 swap "$work/refuted-with-a-condition/proofs/Refuted/Position.lean" "$refutation" "theorem one_wrong_number_is_noticed (never : False) : ¬ UpdatedIsTheRule := never.elim
 private theorem another : ¬ UpdatedIsTheRule := by"
@@ -80,7 +94,10 @@ declare -A why=(
   [unchecked]="prove-lean: the checker does not accept Proofs/Position"
   [other-statement]="$theorem: what it says is not a claim of Claims/"
   [condition]="$theorem: there is a condition in front of it"
-  [special-case]="$theorem: it is only about a special case"
+  [another-claim]="$theorem: it is about rules.position.OneIsOne, and not about rules.position.UpdatedIsTheRule"
+  [refutes-another-claim]="rules::position::one_wrong_number_is_noticed: it is about rules.position.OneIsTwo, and not about rules.position.UpdatedIsTheRule"
+  [refutes-what-nobody-proves]="one_wrong_number_is_noticed: refuted(rules::position::one_is_two), and nothing says that this is proved"
+  [special-case]="rules::position::all_are_the_same: it is only about a special case"
   [refuted-with-a-condition]="rules::position::one_wrong_number_is_noticed: there is a condition in front of it"
   [stale]="prove-lean: Rules/Funs.lean is not what the Rust code says now"
   [missing]="rules::position::it_was_here: there is no such theorem"

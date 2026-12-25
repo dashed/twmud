@@ -119,11 +119,11 @@ saves	proof	lean	savefile::read::gives_a_whole_save	proved	any
 saves	proof	lean	savefile::write::comes_back_as_it_was	proved	any
 saves	proof	lean	savefile::write::has_a_file	proved	any
 saves	proof	lean	savefile::made_whole	proved	any
-saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted	any
-saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted	any
-saves	proof	lean	savefile::write::a_part_that_is_forgotten_is_noticed	refuted	any
-saves	proof	lean	savefile::write::a_length_that_is_forgotten_is_noticed	refuted	any
-saves	proof	lean	savefile::a_zero_in_a_text_is_noticed	refuted	any
+saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted(savefile::read::always_answers)	any
+saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted(savefile::read::always_answers)	any
+saves	proof	lean	savefile::write::a_part_that_is_forgotten_is_noticed	refuted(savefile::write::comes_back_as_it_was)	any
+saves	proof	lean	savefile::write::a_length_that_is_forgotten_is_noticed	refuted(savefile::write::has_a_file)	any
+saves	proof	lean	savefile::a_zero_in_a_text_is_noticed	refuted(savefile::made_whole)	any
 saves	live	lean	Option::clone	ok	any
 saves	live	lean	Option::default	ok	any
 saves	live	lean	Vec::default	ok	any
@@ -142,9 +142,9 @@ saves	proof	lean	rules::install::failed_says_how_far	proved	any
 saves	proof	lean	rules::install::the_rest_is_finished	proved	any
 saves	proof	lean	rules::install::always_answers	proved	any
 saves	proof	lean	rules::install::what_is_read_stays	proved	any
-saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted	any
-saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	any
-saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted	any
+saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	any
+saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	any
+saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted(rules::install::the_rest_is_finished)	any
 saves	live	suite	save_faults::a_damaged_save_does_no_harm	ok	any
 saves	live	suite	save_faults::a_key_opens_its_door_after_a_login	ok	any
 saves	live	suite	save_faults::a_file_that_is_no_save_does_not_stop_the_start	ok	any
@@ -395,7 +395,7 @@ position	model	spec/position.spock	limit_the_dead_get_up	step_property(State::de
 position	proof	kani	rules::position::proofs::the_rule_is_that_of_the_spec	proved	any
 position	proof	kani	rules::position::proofs::one_wrong_number_is_noticed	refuted	any
 position	proof	lean	rules::position::updated_is_the_rule	proved	any
-position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted	any
+position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted(rules::position::updated_is_the_rule)	any
 position	proof	kani	equal::position::every_position_is_the_same	proved	linux
 position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	linux
 position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
@@ -479,7 +479,7 @@ fights	proof	lean	rules::aims::all_wait_in_a_new_round	proved	any
 fights	proof	lean	rules::aims::the_last_who_waits_is_next	proved	any
 fights	proof	lean	rules::aims::one_turn_each	proved	any
 fights	proof	lean	rules::aims::whoever_does_not_wait_has_no_turn	proved	any
-fights	proof	lean	rules::aims::whoever_stops_and_still_waits_is_noticed	refuted	any
+fights	proof	lean	rules::aims::whoever_stops_and_still_waits_is_noticed	refuted(rules::aims::whoever_stops_is_gone)	any
 fights	live	doc-tests of rules	aims::Aims #1	ok	any
 fights	refused	doc-tests of rules	aims::Aims - compile fail #1	ok	any
 fights	live	suite	fights::both_do_what_the_spec_says	ok	any
@@ -664,8 +664,8 @@ effects	proof	lean	rules::effects::no_order_matters	proved	any
 effects	proof	lean	rules::effects::ending_leaves_nothing	proved	any
 effects	proof	lean	rules::effects::begin_and_end_leave_nothing	proved	any
 effects	proof	lean	rules::effects::changed_answers	proved	any
-effects	proof	lean	rules::effects::whoever_takes_it_along_is_noticed	refuted	any
-effects	proof	lean	rules::effects::whoever_brings_it_back_is_noticed	refuted	any
+effects	proof	lean	rules::effects::whoever_takes_it_along_is_noticed	refuted(rules::effects::whoever_goes_takes_only_their_own)	any
+effects	proof	lean	rules::effects::whoever_brings_it_back_is_noticed	refuted(rules::effects::whoever_goes_takes_only_their_own)	any
 effects	model	spec/flags.spock	small	ok	any
 effects	model	spec/flags.spock	any_number	proved	any
 effects	model	spec/flags.spock	without_hands	ok	any
@@ -794,9 +794,9 @@ pulse	proof	lean	rules::timers::none_is_early_or_for_the_gone	proved	any
 pulse	proof	lean	rules::timers::none_is_late	proved	any
 pulse	proof	lean	rules::timers::the_newest_goes_first	proved	any
 pulse	proof	lean	rules::timers::anybody_may_ask	proved	any
-pulse	proof	lean	rules::timers::the_oldest_first_is_noticed	refuted	any
-pulse	proof	lean	rules::timers::a_timer_that_is_given_again_is_noticed	refuted	any
-pulse	proof	lean	rules::timers::one_look_only_is_noticed	refuted	any
+pulse	proof	lean	rules::timers::the_oldest_first_is_noticed	refuted(rules::timers::the_newest_goes_first)	any
+pulse	proof	lean	rules::timers::a_timer_that_is_given_again_is_noticed	refuted(rules::timers::each_timer_is_new)	any
+pulse	proof	lean	rules::timers::one_look_only_is_noticed	refuted(rules::timers::none_is_late)	any
 pulse	model	pulse	Pulse.cfg	ok	any
 pulse	model	pulse	BrokenAllWaitForOne.cfg	invariant(NobodyWaitsForAnother)	any
 pulse	model	pulse	BrokenBehindMayAct.cfg	invariant(NobodyActsBlind)	any
@@ -965,7 +965,7 @@ world	proof	lean	rules::table::get_mut_changes_one_key	proved	any
 world	proof	lean	rules::table::at_goes_through_all	proved	any
 world	proof	lean	rules::table::before_is_next_to_it	proved	any
 world	proof	lean	rules::table::len_counts_all	proved	any
-world	proof	lean	rules::table::what_comes_after_is_not_found	refuted	any
+world	proof	lean	rules::table::what_comes_after_is_not_found	refuted(rules::table::get_gives_what_is_there)	any
 world	proof	lean	rules::handles::every_step_is_done	proved	any
 world	proof	lean	rules::handles::what_is_there_is_found	proved	any
 world	proof	lean	rules::handles::nothing_else_is_reached	proved	any
@@ -975,7 +975,7 @@ world	proof	lean	rules::handles::handles_are_in_order	proved	any
 world	proof	lean	rules::handles::only_what_is_meant_goes	proved	any
 world	proof	lean	rules::handles::only_the_end_refuses	proved	any
 world	proof	lean	rules::handles::all_are_gone_through	proved	any
-world	proof	lean	rules::handles::a_number_that_is_given_again_is_noticed	refuted	any
+world	proof	lean	rules::handles::a_number_that_is_given_again_is_noticed	refuted(rules::handles::what_is_gone_stays_gone)	any
 world	live	lean	Vec::remove	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #1	ok	any
 world	refused	doc-tests of game	world::live::arena::Id - compile fail #2	ok	any
@@ -1227,8 +1227,8 @@ places	proof	lean	rules::within::one_thing_moves	proved	any
 places	proof	lean	rules::within::what_is_taken_is_nowhere	proved	any
 places	proof	lean	rules::within::clear_takes_all	proved	any
 places	proof	lean	rules::within::every_answer_fits	proved	any
-places	proof	lean	rules::within::who_stays_with_the_old_holder_is_noticed	refuted	any
-places	proof	lean	rules::within::whoever_goes_into_themselves_is_noticed	refuted	any
+places	proof	lean	rules::within::who_stays_with_the_old_holder_is_noticed	refuted(rules::within::both_ends_agree)	any
+places	proof	lean	rules::within::whoever_goes_into_themselves_is_noticed	refuted(rules::within::one_thing_moves)	any
 places	proof	kani	game::world::live::within::proofs::every_holder_is_read_as_it_was	proved	any
 places	proof	kani	game::world::live::within::proofs::two_places_with_one_number_are_noticed	refuted	any
 places	live	suite	places::a_torch_gives_light_where_it_is_lit	ok	any
@@ -1348,8 +1348,8 @@ gold	proof	lean	rules::gold::the_sum_is_nothing	proved	any
 gold	proof	lean	rules::gold::a_new_purse_is_empty	proved	any
 gold	proof	lean	rules::gold::only_an_empty_purse_goes	proved	any
 gold	proof	lean	rules::gold::purses_are_counted	proved	any
-gold	proof	lean	rules::gold::a_purse_too_small_is_noticed	refuted	any
-gold	proof	lean	rules::gold::whoever_pays_themselves_is_noticed	refuted	any
+gold	proof	lean	rules::gold::a_purse_too_small_is_noticed	refuted(rules::gold::nobody_has_less_than_nothing)	any
+gold	proof	lean	rules::gold::whoever_pays_themselves_is_noticed	refuted(rules::gold::the_sum_is_nothing)	any
 shops	live	suite	shops::a_keeper_names_the_price_of_all	ok	any
 shops	live	suite	shops::a_keeper_speaks_to_the_customer	ok	any
 shops	live	suite	shops::a_keeper_pays_what_they_promised	ok	any
@@ -1659,6 +1659,7 @@ checkers	tool	tool	everystate	0.4.6	any
 checkers	tool	tool	kani	0.69.0	any
 checkers	tool	tool	slean	4.36.0-slean.1.12.0	any
 checkers	tool	tool	aeneas	nightly-2026.12.24-e70d34e	any
+checkers	live	prove-lean.sh	another-claim	ok	any
 checkers	live	prove-lean.sh	axiom	ok	any
 checkers	live	prove-lean.sh	condition	ok	any
 checkers	live	prove-lean.sh	foreign	ok	any
@@ -1666,6 +1667,8 @@ checkers	live	prove-lean.sh	harmless	ok	any
 checkers	live	prove-lean.sh	missing	ok	any
 checkers	live	prove-lean.sh	other-statement	ok	any
 checkers	live	prove-lean.sh	refuted-with-a-condition	ok	any
+checkers	live	prove-lean.sh	refutes-another-claim	ok	any
+checkers	live	prove-lean.sh	refutes-what-nobody-proves	ok	any
 checkers	live	prove-lean.sh	right	ok	any
 checkers	live	prove-lean.sh	special-case	ok	any
 checkers	live	prove-lean.sh	sorry	ok	any

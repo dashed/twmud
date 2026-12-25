@@ -491,8 +491,8 @@ must have run, and the job Evidence compares it with the logs of the other jobs 
 |---|---|
 | `capability` | What it is evidence for. |
 | `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `proof`: Kani or Lean showed something of the Rust code itself, for every input. `refused`: an example that goes around the owner of something does not compile, for the reason that it names. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
-| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login`, `midnight`, `pulse` or `group` and a configuration; `kani`, with the crate and its harness; `lean`, with the theorem; `prove-lean.sh`, with what it has to notice; `page.test.mjs`; `doc-tests of` a crate, with the thing that is documented and the how manieth example of it this is. |
-| `outcome` | `ok`; `proved`; `refuted` for a wrong rule that a proof has to notice; or the rule that a broken model breaks, as the spec writes it. |
+| `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login`, `midnight`, `pulse` or `group` and a configuration; `kani`, with the crate and its harness; `lean`, with the theorem, which has the name of its claim (`new_is_empty` proves `NewIsEmpty`); `prove-lean.sh`, with what it has to notice; `page.test.mjs`; `doc-tests of` a crate, with the thing that is documented and the how manieth example of it this is. |
+| `outcome` | `ok`; `proved`; `refuted` for a wrong rule that a proof has to notice, and for Lean `refuted(NAME)` with the theorem whose claim is false of it; or the rule that a broken model breaks, as the spec writes it. |
 | `on` | `linux`, `macos`, or `any` for both. What needs the other system is named in the report as not shown. |
 
 The tests that `inventory.tsv` gives as evidence must have run as well, and need no line here.

@@ -53,6 +53,15 @@ fn rows(text: &str) -> Vec<Row<'_>> {
     lines(text).into_iter().map(row).collect()
 }
 
+/// `refuted(NAME)` is `refuted`, and the theorem whose claim it is about. Any other outcome is itself.
+fn refuted_claim(outcome: &str) -> (&str, Option<&str>) {
+    let of = outcome.strip_prefix("refuted(");
+    match of.and_then(|of| of.strip_suffix(')')) {
+        Some(of) => ("refuted", Some(of)),
+        None => (outcome, None),
+    }
+}
+
 /// What is wrong with the line of the second table that says what carries L5 for `row`.
 fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
     let lines = lines::<4>(text);
@@ -77,8 +86,11 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
         }
         for name in names {
             let is_it = |n: &Need| {
+                let (found, of) = refuted_claim(&n.outcome);
                 (n.id.name.as_str(), n.capability.as_str()) == (name.as_str(), row.capability)
-                    && (n.kind, n.outcome.as_str()) == (kind, outcome)
+                    && (n.kind, found) == (kind, outcome)
+                    // That something else is false of wrong code says nothing about what is proved here.
+                    && of.is_none_or(|of| proved.contains(&format!("`{of}`")))
             };
             if !evidence.iter().any(is_it) {
                 wrong.push(format!("{name} is not there as {outcome}"));
@@ -187,6 +199,12 @@ fn a_claim_too_many_is_noticed() {
             "| B6 | `game::calendar::proofs::a_date_adds_up` |",
             "B6: game::calendar::proofs::a_date_adds_up is not there as proved",
         ),
+        // It is there, and refutes a claim that this line does not name.
+        (
+            ", `rules::gold::the_sum_is_nothing`",
+            "",
+            "A5: rules::gold::whoever_pays_themselves_is_noticed is not there as refuted",
+        ),
         (
             "| B6 | `game::commands::actor::proofs::who_may_use_a_command` |",
             "| B6 | by reading |",
@@ -220,7 +238,7 @@ fn a_claim_too_many_is_noticed() {
     }
     let without: Vec<Need> = evidence
         .into_iter()
-        .filter(|n| n.outcome != "refuted")
+        .filter(|n| refuted_claim(&n.outcome).0 != "refuted")
         .collect();
     let found = problems(&text, &without);
     assert!(

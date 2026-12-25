@@ -6,11 +6,12 @@
 # - the Rust code of this commit, translated again, is what is in Rules/ (or Savefile/);
 # - slean accepts every file, by its exit code;
 # - its checker accepts each finished file once more, those with a defect too;
-# - every listed theorem is there, proves a claim of Claims/, and rests on Lean's three axioms and
-#   nothing else (Check.lean);
+# - every listed theorem is there, proves the claim of Claims/ that has its name, and rests on Lean's
+#   three axioms and nothing else (Check.lean);
 # - what Rules/FunsExternal.lean says of Rust's own functions is what they do, in small cases;
-# - for each defect in Refuted/, the claim is proved to be false of the Rust code with that defect,
-#   and the same proof is refused for the code as it is.
+# - for each defect in Refuted/, the claim that evidence.tsv names, and that is proved of the code as it
+#   is, is proved to be false of the Rust code with that defect, and the same proof is refused for the
+#   code as it is.
 #
 # prove-lean-can-fail.sh shows that it notices when one of these does not hold. It needs charon and
 # aeneas on the PATH, and
@@ -36,23 +37,27 @@ trap 'rm -rf "$work"' EXIT
 say() { echo "prove-lean: $*" >&2; }
 fail() { say "$*"; exit 1; }
 
-# What has to be there: the names of the theorems with this outcome.
+# What has to be there: name and outcome of each theorem.
 listed() {
-  awk -F'\t' -v outcome="$1" -v crate="$crate::" \
-    '$2 == "proof" && $3 == "lean" && $5 == outcome && index($4, crate) == 1 { print $4 }' "$evidence"
+  awk -F'\t' -v crate="$crate::" '$2 == "proof" && $3 == "lean" && index($4, crate) == 1 { print $4 "\t" $5 }' "$evidence"
 }
-mapfile -t proved < <(listed proved)
+mapfile -t proved < <(listed | awk -F'\t' '$2 == "proved"')
+declare -A refuting=()
+while IFS=$'\t' read -r name outcome; do
+  refuting[$name]=$name$'\t'$outcome
+  of=${outcome#refuted(}
+  grep -qxF "${of%)}"$'\tproved' <(printf '%s\n' "${proved[@]}") || fail "$name: $outcome, and nothing says that this is proved"
+done < <(listed | awk -F'\t' '$2 != "proved"')
 theorems_of() {
   # What only helps there is `private`.
   sed -nE 's/^namespace (.*)$/n \1/p; s/^theorem ([^ :]+).*$/t \1/p' "$proofs/Refuted/$1.lean" |
     awk '$1 == "n" { space = $2 } $1 == "t" { name = space "." $2; gsub(/\./, "::", name); print name }'
 }
 mapfile -t defects < <(cd "$proofs/Refuted" && find . -name '*.patch' | sed -E 's/^\.\/(.*)\.patch$/\1/' | LC_ALL=C sort)
-diff <(listed refuted | LC_ALL=C sort) <(for name in "${defects[@]}"; do theorems_of "$name"; done | LC_ALL=C sort) >&2 ||
+diff <(printf '%s\n' "${!refuting[@]}" | LC_ALL=C sort) <(for name in "${defects[@]}"; do theorems_of "$name"; done | LC_ALL=C sort) >&2 ||
   fail "$evidence does not list what is in Refuted/"
 # From here on, only the defects of this part.
 mapfile -t defects < <(printf '%s\n' "${defects[@]}" | awk -v part="$part" -v parts="$parts" 'NF && NR % parts == part % parts')
-mapfile -t refuted < <(for name in "${defects[@]}"; do theorems_of "$name"; done)
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
 
 # slean OUT COMMAND..: runs a command of slean, for which the files in OUT are there. It would else take
@@ -152,18 +157,18 @@ for function in "${external[@]}"; do
   [ "$(grep -c "^$function " "$work/external.rust.txt")" -ge 2 ] || fail "external.rs says too little of $function"
 done
 
-# look OUT OUTCOME MODULES NAME..: a line for each theorem.
+# look OUT MODULES LINE..: a line for each theorem, with its name and its outcome.
 look() {
-  local out=$1 outcome=$2 modules=$3
-  shift 3
-  slean "$out" lean --run "$root/conformance/Check.lean" "$outcome" "$modules" "$@"
+  local out=$1
+  shift
+  slean "$out" lean --run "$root/conformance/Check.lean" "$@"
 }
-look "$built" proved "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
+look "$built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
   fail "not every listed theorem is proved"
 
 # refute NAME: what it proves goes to a file of its own.
 refute() {
-  local name=$1 defect=$proofs/Refuted/$1.patch needed names file
+  local name=$1 defect=$proofs/Refuted/$1.patch needed theorem lines=() file
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
@@ -178,8 +183,8 @@ refute() {
     fail "it is not proved that $name makes a claim false"
   for file in "${needed[@]}"; do check_again "$work/$name/out" "$file"; done
   # A theorem there says that a claim is false.
-  mapfile -t names < <(theorems_of "$name")
-  look "$work/$name/out" refuted "Refuted.$name" "${names[@]}" > "$work/$name/lines" || fail "$name refutes no claim"
+  while read -r theorem; do lines+=("${refuting[$theorem]}"); done < <(theorems_of "$name")
+  look "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
   # The files are there, so what it is refused for is the proof.
   if build "$proofs" "$built" "Refuted/$name" 2> "$work/$name/refused"; then
     fail "$name is also refuted for the code as it is"
@@ -190,7 +195,10 @@ side_by_side refute "${defects[@]}"
 for name in "${defects[@]}"; do cat "$work/$name/lines"; done >> "$work/lines"
 
 # What was asked for, and nothing less.
-wanted=$({ printf 'lean\t%s\tproved\n' "${proved[@]}"; [ "${#refuted[@]}" = 0 ] || printf 'lean\t%s\trefuted\n' "${refuted[@]}"; } | LC_ALL=C sort)
+wanted=$({
+  printf 'lean\t%s\n' "${proved[@]}"
+  for name in "${defects[@]}"; do theorems_of "$name"; done | while read -r name; do printf 'lean\t%s\n' "${refuting[$name]}"; done
+} | LC_ALL=C sort)
 diff <(echo "$wanted") <(LC_ALL=C sort "$work/lines") >&2 || fail "what evidence.tsv lists is not what was shown"
 cat "$work/lines"
 printf 'lean\t%s\tok\n' "${external[@]}"
