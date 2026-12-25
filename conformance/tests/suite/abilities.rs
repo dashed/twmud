@@ -50,7 +50,7 @@ fn both_take_their_turns_as_the_model_does() {
 #[test]
 fn a_monster_can_do_what_the_servers_lists_say() {
     let mut server = Server::new(program());
-    for (n, (name, is)) in ALL.into_iter().enumerate() {
+    for (n, (name, is)) in ALL.iter().enumerate() {
         let ours = [is.in_fight, is.in_peace].map(numbers);
         // What nothing judges leaves an empty set behind.
         let theirs = server.lists(n).map(|sets| {
@@ -161,9 +161,6 @@ const KINDS: [Immunities; 11] = [
     Immunities::SLEEP,
     Immunities::HOLD,
 ];
-
-/// Judged as well, for kinds of monsters that are not in [`ALL`] yet.
-const FOR_OTHERS: [Skill; 3] = [Skill::VampyricTouch, Skill::Invisibility, Skill::ManaShield];
 
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
@@ -375,6 +372,11 @@ fn some_occasion(g: &mut Source) -> Occasion {
         }
     } else {
         before.push(Before::Able(Happens::Begins { who, with }));
+        // All that is judged comes up as often as when there were eight procedures.
+        for what in some_of(g, &judged(), 0.3) {
+            let known = *g.pick(&[1, 95, 95]);
+            before.push(Before::Able(Happens::Learns { who, what, known }));
+        }
     }
     let energy = |g: &mut Source| *g.pick(&[2_000, 200, 45, 29, 17, 16, 5, 0]);
     before.push(Before::Able(Happens::Left {
@@ -434,8 +436,7 @@ fn named_by(with: &Abilities) -> Vec<Skill> {
 /// Everything that some monster uses. The server also knows when twelve others are of use, such as
 /// `blur` and `turn`, and no monster has them.
 fn judged() -> Vec<Skill> {
-    let mut all: Vec<_> = ALL.into_iter().flat_map(|(_, is)| named_by(is)).collect();
-    all.extend(FOR_OTHERS);
+    let mut all: Vec<_> = ALL.iter().flat_map(|(_, is)| named_by(is)).collect();
     all.sort_unstable();
     all.dedup();
     all
@@ -468,7 +469,7 @@ fn one_turn(scene: &Scene, before: &[Before], turn: Happens) -> (Vec<String>, Ab
 }
 
 fn place_of(name: &str) -> usize {
-    let place = ALL.iter().position(|(is, _)| *is == name);
+    let place = ALL.iter().position(|(is, _)| is == name);
     place.expect("there is one")
 }
 

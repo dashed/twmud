@@ -22,8 +22,13 @@
 #include "spell_util.h"
 
 #define PROCEDURES(X) \
-    X(generic_mage) X(old_generic_cleric) X(generic_warrior) X(generic_thief) \
-    X(generic_paladin) X(generic_druid) X(generic_psi) X(generic_ranger)
+    X(generic_mage) X(old_generic_cleric) X(generic_warrior) X(generic_thief) X(generic_paladin) \
+    X(generic_druid) X(generic_psi) X(generic_ranger) X(rivendell_gandalf) X(nightmare) \
+    X(mage_guildmasters) X(cleric_guildmasters) X(thief_guildmasters) X(bard_guildmasters) \
+    X(warrior_guildmasters) X(paladin_guildmasters) X(druid_guildmasters) X(psi_guildmasters) \
+    X(ranger_guildmasters) X(githyanki_knight) X(githyanki_mage) X(astral_beholder) \
+    X(astral_spy) X(astral_ranger) X(alkian_warrior) X(alkian_fetch) X(alkian_holly) \
+    X(alkian_demonspawn) X(alkian_undertaker) X(generic_alkian) X(alkian_master) X(deep_warrior)
 
 #define DECLARED(name) SPECIAL(name);
 PROCEDURES(DECLARED)

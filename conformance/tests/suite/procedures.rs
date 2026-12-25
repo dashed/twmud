@@ -12,6 +12,8 @@ use game::world::number::MonsterNumber;
 
 use super::world::{copy_of_shipped, delete, load, run};
 
+mod turns;
+
 /// `3 7-9` are four kinds.
 fn kinds(place: &str) -> impl Iterator<Item = i32> {
     let number = |text: &str| text.parse::<i32>().unwrap();

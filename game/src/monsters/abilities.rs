@@ -13,6 +13,7 @@ use crate::fight::{Most, gets_up};
 use crate::peace::Peace;
 use crate::random::Random;
 use crate::recovery::amounts::{most_mana, most_movement};
+use crate::sight::View;
 use crate::skills::{Known, NOBODY, Skill, Targets};
 use crate::sounds::is_deaf;
 use crate::spells::working::{Magic, is_god};
@@ -118,7 +119,7 @@ fn does_something(scene: &mut impl Scene, who: CharacterId, with: &Abilities) ->
 }
 
 /// Whom it fights, or would attack if it could: `FindVictim`.
-pub fn enemy_of(scene: &impl Scene, who: CharacterId) -> Option<CharacterId> {
+pub fn enemy_of(scene: &impl View, who: CharacterId) -> Option<CharacterId> {
     let opponent = scene.world().opponent(who);
     opponent.or_else(|| Prey::Players.find(scene, who))
 }
@@ -183,8 +184,8 @@ fn is_able(scene: &impl Scene, who: CharacterId, what: Skill) -> bool {
         && !(is.is_player() && known(world, who, what) == 0)
 }
 
-/// The lowest level at which any class learns it.
-fn least_level(what: Skill) -> u8 {
+/// The lowest level at which any class learns it: `bestlevel` in engine.c.
+pub(super) fn least_level(what: Skill) -> u8 {
     let levels = what.terms().levels.0;
     levels.into_iter().fold(NOBODY, u8::min)
 }

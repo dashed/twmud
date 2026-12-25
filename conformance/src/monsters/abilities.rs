@@ -1,12 +1,15 @@
 //! What monsters can do besides walking and blows, in the engine that many procedures of the C++ server
 //! share (`drive/abilities.h`) and in `game::monsters::abilities`.
 
+use std::sync::LazyLock;
+
 use game::calendar::UnixTime;
 use game::class::Class;
 use game::fight::{Breaks, Means, Most};
 use game::learning;
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, Abilities, table};
+use game::monsters::procedures::Compiled;
 use game::recovery;
 use game::skills::{Known, Skill};
 use game::spells::working::{Fate, Magic};
@@ -17,17 +20,23 @@ use super::{Deed, Ours, Server};
 use crate::drive::numbers;
 use crate::world::NOW;
 
-/// The procedures that are here, by the names that the server has for them.
-pub const ALL: [(&str, &Abilities); 8] = [
-    ("generic_mage", &table::MAGE),
-    ("old_generic_cleric", &table::CLERIC),
-    ("generic_warrior", &table::WARRIOR),
-    ("generic_thief", &table::THIEF),
-    ("generic_paladin", &table::PALADIN),
-    ("generic_druid", &table::DRUID),
-    ("generic_psi", &table::PSIONICIST),
-    ("generic_ranger", &table::RANGER),
-];
+/// The procedures that are such a table and nothing else, by the names that the server has for them.
+pub static ALL: LazyLock<Vec<(String, &Abilities)>> = LazyLock::new(|| {
+    let all = Compiled::ALL.iter();
+    all.filter_map(|one| Some((snake_case(&format!("{one:?}")), table::of(*one)?)))
+        .collect()
+});
+
+fn snake_case(name: &str) -> String {
+    let mut words = String::new();
+    for letter in name.chars() {
+        if letter.is_uppercase() && !words.is_empty() {
+            words.push('_');
+        }
+        words.push(letter.to_ascii_lowercase());
+    }
+    words
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Weather {

@@ -1,0 +1,284 @@
+//! Monsters that do the same in each round of a fight: they let out a spell, and those around see something
+//! before it. Each of these procedures in spec_mobs.c is a row of [`of`].
+
+use crate::fight::gets_up;
+use crate::random::Random;
+use crate::skills::Skill;
+use crate::spells::monster_casts;
+use crate::spells::working::{Fate, Magic};
+use crate::telling::{Act, Telling, To};
+use crate::world::flags::AffectFlags;
+use crate::world::live::{CharacterId, Gone};
+use rules::position::Position;
+
+use super::Procedure;
+use super::abilities::{enemy_of, least_level};
+use super::procedures::Compiled;
+
+/// What one of these does in each round.
+pub(super) struct Habit {
+    against: Against,
+    /// Whoever sits or rests gets up instead.
+    gets_up: GetsUp,
+    does: Does,
+}
+
+enum Against {
+    /// Whom it fights.
+    Opponent,
+    /// Whom it would attack, too.
+    Anybody,
+}
+
+enum GetsUp {
+    Everybody,
+    /// A player in this shape stays down, and does nothing.
+    Monsters,
+    /// The same, and it does not need an enemy for that.
+    MonstersInPeace,
+}
+
+enum Does {
+    /// The best of these spells for its level, or another one if it has more than one enemy and the level for
+    /// that. Everybody else sees this, the enemy as well.
+    Best(&'static str, Spells, Option<Skill>),
+    /// Everybody else sees the first, and the enemy the second.
+    Touches([&'static str; 2], Skill),
+    /// It draws a number up to its level, and this has the text and the spell for it.
+    Draws(fn(u8, HasSanctuary) -> (&'static str, Skill)),
+}
+
+/// The first one it casts even without the level for it.
+struct Spells(Skill, &'static [Skill]);
+
+struct HasSanctuary(bool);
+
+const TOUCH: [&str; 2] = ["$n touches $N!", "$n touches you!"];
+
+impl Habit {
+    const fn new(does: Does) -> Habit {
+        Habit {
+            against: Against::Opponent,
+            gets_up: GetsUp::Monsters,
+            does,
+        }
+    }
+
+    /// An elemental knows one spell, and a player in such a shape gets up like a monster.
+    const fn of_an_elemental(says: &'static str, spell: Skill) -> Habit {
+        Habit {
+            gets_up: GetsUp::Everybody,
+            ..Habit::new(Does::Best(says, Spells(spell, &[]), None))
+        }
+    }
+}
+
+/// None if this procedure is no such thing, or needs a spell that nothing here can do yet.
+pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
+    Some(match procedure {
+        Compiled::Acidcaster => Habit::new(Does::Best(
+            "$n calls upon $s acidic abilities!",
+            Spells(Skill::AcidBlast, &[]),
+            Some(Skill::AcidRain),
+        )),
+        Compiled::Poisoncaster => Habit::new(Does::Best(
+            "$n calls upon $s toxic abilities!",
+            Spells(Skill::Poison, &[Skill::Paralyze]),
+            Some(Skill::PoisonGas),
+        )),
+        Compiled::Coldcaster => Habit::new(Does::Best(
+            "$n calls upon $s cold abilities!",
+            Spells(Skill::ChillTouch, &[Skill::FrostCloud]),
+            Some(Skill::IceStorm),
+        )),
+        Compiled::Firecaster => Habit::new(Does::Best(
+            "$n draws upon $s fiery powers!",
+            Spells(
+                Skill::BurningHands,
+                &[Skill::FireWind, Skill::Flamestrike, Skill::Fireball],
+            ),
+            Some(Skill::LavaStorm),
+        )),
+        Compiled::Eleccaster => Habit::new(Does::Best(
+            "$n calls upon $s electric abilities!",
+            Spells(
+                Skill::ShockingGrasp,
+                &[Skill::Electrocute, Skill::ElectricFire],
+            ),
+            Some(Skill::ChainElectrocution),
+        )),
+        Compiled::FireElemental => Habit::of_an_elemental(
+            "$n draws upon its abilities and unleashes a lava storm!",
+            Skill::LavaStorm,
+        ),
+        Compiled::WaterElemental => Habit::of_an_elemental(
+            "$n draws upon its abilities and unleashes a geyser!",
+            Skill::Geyser,
+        ),
+        Compiled::AirElemental => Habit::of_an_elemental(
+            "$n draws upon its abilities and unleashes a windstorm!",
+            Skill::WindStorm,
+        ),
+        Compiled::EarthElemental => Habit::of_an_elemental(
+            "$n draws upon its abilities and ulneashes and earthquake!",
+            Skill::Earthquake,
+        ),
+        Compiled::Ghoul => Habit::new(Does::Touches(TOUCH, Skill::Paralyze)),
+        Compiled::Shadow => Habit::new(Does::Touches(TOUCH, Skill::ChillTouch)),
+        Compiled::CarrionCrawler => Habit {
+            against: Against::Anybody,
+            ..Habit::new(Does::Touches(TOUCH, Skill::Paralyze))
+        },
+        Compiled::Snake => Habit {
+            gets_up: GetsUp::MonstersInPeace,
+            ..Habit::new(Does::Touches(
+                ["$n strikes at $N!", "$n strikes at you!"],
+                Skill::Poison,
+            ))
+        },
+        Compiled::MagicUser2 => Habit {
+            gets_up: GetsUp::Everybody,
+            ..Habit::new(Does::Draws(drawn_by_a_mage))
+        },
+        _ => return None,
+    })
+}
+
+fn drawn_by_a_mage(drawn: u8, HasSanctuary(is_safe): HasSanctuary) -> (&'static str, Skill) {
+    match drawn {
+        0..=1 => ("$n utters the words 'Chill Touch'.", Skill::ChillTouch),
+        2 => (
+            "$n utters the words 'Shocking Grasp'.",
+            Skill::ShockingGrasp,
+        ),
+        3..=4 => ("$n utters the words 'Frost Cloud'.", Skill::FrostCloud),
+        5 => ("$n utters the words 'Burning Hands'.", Skill::BurningHands),
+        6 if is_safe => ("$n utters the words 'Acid Blast'.", Skill::AcidBlast),
+        6 => ("$n utters the words 'Dispel Magic'.", Skill::DispelMagic),
+        7 => ("$n utters the words 'electrocute'.", Skill::Electrocute),
+        8 => ("$n utters the words 'Fire Wind'.", Skill::FireWind),
+        9 => ("$n utters the words 'Electric Fire'.", Skill::ElectricFire),
+        10..=17 => ("$n utters the words 'Flamestrike'.", Skill::Flamestrike),
+        18..=26 => ("$n utters the words 'Fireball'.", Skill::Fireball),
+        _ => ("$n utters the words 'Lava Storm'.", Skill::LavaStorm),
+    }
+}
+
+/// The one of the highest level that it may cast, and the first one if it may cast none: `choose_best`.
+fn best_of(Spells(first, others): &Spells, level: u8) -> Skill {
+    others.iter().fold(*first, |best, spell| {
+        let least = least_level(*spell);
+        match least <= level && least > least_level(best) {
+            true => *spell,
+            false => best,
+        }
+    })
+}
+
+/// It has a turn, or a round of its fight. None if nothing here can cast its spell yet.
+pub(super) fn turn(
+    scene: &mut impl Magic,
+    who: CharacterId,
+    habit: Habit,
+) -> Option<Result<Procedure, Gone>> {
+    let (enemy, spell) = match prepares(scene, who, habit) {
+        Ok(Prepared::Casts(spell, enemy)) => (enemy, spell),
+        Ok(Prepared::Ends(turn)) => return Some(Ok(turn)),
+        Err(gone) => return Some(Err(gone)),
+    };
+    let _: Fate = monster_casts(scene, who, spell, enemy).ok()?;
+    Some(scene.world().still_there(who).map(Procedure::Everything))
+}
+
+enum Prepared {
+    /// This at that one, and it has been seen to.
+    Casts(Skill, CharacterId),
+    Ends(Procedure),
+}
+
+fn prepares(scene: &mut impl Magic, who: CharacterId, habit: Habit) -> Result<Prepared, Gone> {
+    let world = scene.world();
+    let here = world.still_there(who)?;
+    if !world.is_awake(who) {
+        return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+    }
+    let enemy = match habit.against {
+        Against::Opponent => world.opponent(who),
+        Against::Anybody => enemy_of(scene, who),
+    };
+    if enemy.is_none() && !matches!(habit.gets_up, GetsUp::MonstersInPeace) {
+        return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+    }
+    let is = scene.world().character(who).ok_or(Gone)?;
+    let level = is.life().level();
+    if is.life().position().number() < Position::Fighting as i8 {
+        if is.is_player() && !matches!(habit.gets_up, GetsUp::Everybody) {
+            return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+        }
+        gets_up(scene, who);
+        return Ok(Prepared::Ends(Procedure::Everything(here)));
+    }
+    let Some(enemy) = enemy else {
+        return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+    };
+    let spell = match habit.does {
+        Does::Best(says, spells, against_many) => {
+            scene.act(&Act::new(says, who).hidden(), To::Room);
+            let has_many = scene.world().attackers(who).count() > 1;
+            let suits = |spell: &Skill| has_many && level >= least_level(*spell);
+            against_many
+                .filter(suits)
+                .unwrap_or_else(|| best_of(&spells, level))
+        }
+        Does::Touches([others, theirs], spell) => {
+            scene.act(&Act::new(others, who).towards(enemy).hidden(), To::Room);
+            scene.act(&Act::new(theirs, who).towards(enemy).hidden(), To::Other);
+            spell
+        }
+        Does::Draws(has) => {
+            let drawn = scene.random().number(0, level.into());
+            let flags = scene.world().flags_of(enemy).unwrap_or_default();
+            let is_safe = HasSanctuary(flags.affected.has(AffectFlags::SANCTUARY));
+            let (says, spell) = has(u8::try_from(drawn).unwrap_or(level), is_safe);
+            scene.act(&Act::new(says, who).hidden(), To::Room);
+            spell
+        }
+    };
+    Ok(Prepared::Casts(spell, enemy))
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// Whatever its level is: only the first spell of a table is cast without the level for it, and nothing
+    /// that it may cast is harder to learn than what it casts.
+    #[kani::proof]
+    #[kani::unwind(13)]
+    fn nothing_better_is_left_for_its_level() {
+        let level: u8 = kani::any();
+        for procedure in [
+            Compiled::Acidcaster,
+            Compiled::Poisoncaster,
+            Compiled::Coldcaster,
+            Compiled::Firecaster,
+            Compiled::Eleccaster,
+        ] {
+            let Some(Habit {
+                does: Does::Best(_, spells, _),
+                ..
+            }) = of(procedure)
+            else {
+                unreachable!("it has a table of spells");
+            };
+            let casts = best_of(&spells, level);
+            let Spells(first, others) = spells;
+            kani::cover!(casts == first, "the first one");
+            kani::cover!(casts != first, "a better one");
+            assert!(casts == first || least_level(casts) <= level);
+            for spell in others {
+                assert!(least_level(*spell) > level || least_level(*spell) <= least_level(casts));
+            }
+        }
+    }
+}

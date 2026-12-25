@@ -20,9 +20,13 @@ use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::learning;
-use game::monsters::abilities::goes_off;
+use game::monsters::Procedure;
+use game::monsters::abilities::{self, goes_off};
+use game::monsters::procedures;
+use game::peace::Peace;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
+use game::recovery;
 use game::save::record::Skill as Learned;
 use game::sight::View;
 use game::skills::feats::use_skill;
@@ -173,6 +177,8 @@ pub struct Person {
     pub rides: Option<usize>,
     /// Whom they fight already.
     pub fights: Option<usize>,
+    /// How they sit or rest since then.
+    pub falls: Option<Position>,
     /// Effects that they are under already, the oldest first.
     pub under: Vec<(Skill, u8, Change)>,
     /// And then what they have made of their own body, for as long as they have the mana.
@@ -389,7 +395,7 @@ const DEAD: After = After {
     effects: Vec::new(),
 };
 
-/// The kinds of monsters that are here, by their levels and their race.
+/// The kinds of monsters that are here, by their levels and their race. The devils attack whomever they meet.
 pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
     (MonsterNumber(1), 1, 0),
     (MonsterNumber(2), 20, DRAGON),
@@ -457,8 +463,12 @@ impl Kinds {
 
 fn with_items(items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
+        let ways = match race {
+            PLANAR => MonsterFlags::AGGRESSIVE.0,
+            _ => 0,
+        };
         format!(
-            "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
+            "#{number}\nbody~\na body~\nA body.\n~\n~\n{ways} 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
                  -1 10 50 {race}\n8 8 0\n"
         )
     };
@@ -695,6 +705,9 @@ impl Scene {
                     all.push(format!("{what} {who} {whom}"));
                 }
             }
+            if let Some(position) = person.falls {
+                all.push(format!("falls {who} {}", position as i64));
+            }
         }
         for thing in &self.things {
             let (place, whose) = match thing.at {
@@ -814,6 +827,40 @@ impl Scene {
         let whom = ours.ids[whom];
         goes_off(&mut ours, what, whom)?;
         Ok(ours.seen())
+    }
+
+    /// The first one, who is a monster or a player in the shape of one, has the turn that the procedure of
+    /// this kind has in the C++ server. Whether that is all of its turn comes second.
+    pub fn server_turns(
+        &self,
+        server: &mut Program,
+        MonsterNumber(kind): MonsterNumber,
+        seed: u64,
+    ) -> (Seen, bool) {
+        self.enter(server);
+        server.tell(&format!("seed {seed}"));
+        let lines = server.lines(&format!("turns {kind}"));
+        let (last, lines) = lines.split_last().expect("an answer");
+        let is_all = match last.as_str() {
+            "all 1" => true,
+            "all 0" => false,
+            _ => panic!("what is {last}?"),
+        };
+        (Seen::read(lines).0, is_all)
+    }
+
+    /// The same with `game::monsters`. None if nothing there can do yet what this procedure does, or what
+    /// comes of it.
+    pub fn ours_turns(&self, kind: MonsterNumber, seed: u64) -> Option<(Seen, bool)> {
+        let mut ours = Ours::new(self, seed);
+        let who = ours.ids[0];
+        // Whoever is gone by then had a turn.
+        let is_all = match procedures::turn(&mut ours, who, kind)? {
+            Ok(Procedure::Everything(_)) | Err(Gone) => true,
+            Ok(Procedure::GoesOn(_)) => false,
+            Ok(Procedure::Missing) => unreachable!("it has one"),
+        };
+        ours.can_all.then(|| (ours.seen(), is_all))
     }
 
     /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same
@@ -1016,6 +1063,8 @@ struct Ours<'a> {
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
+    /// Nothing has been missing so far of what a monster has chosen.
+    can_all: bool,
 }
 
 /// Somebody has to be in a monster that types something: a god of this trust, whose own body is nowhere.
@@ -1165,6 +1214,9 @@ impl<'a> Ours<'a> {
             if let Some(whom) = person.fights {
                 let _ = world.start_fight(*who, ids[whom]);
             }
+            if let Some(position) = person.falls {
+                let _ = world.take_position(*who, position);
+            }
         }
         let mut things = Vec::new();
         for thing in &scene.things {
@@ -1201,6 +1253,7 @@ impl<'a> Ours<'a> {
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
+            can_all: true,
         }
     }
 
@@ -1471,6 +1524,33 @@ impl learning::Scene for Ours<'_> {
         self.happens(Some(Event::Saved {
             who: self.number(who),
         }));
+    }
+}
+
+impl Peace for Ours<'_> {
+    fn has_peace(&self) -> bool {
+        true
+    }
+}
+
+impl recovery::Scene for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+
+    fn idles(&mut self, _: CharacterId) {
+        unreachable!("no hour passes");
+    }
+}
+
+impl abilities::Scene for Ours<'_> {
+    fn most(&self, who: CharacterId) -> game::fight::Most {
+        recovery::most(self, who)
+    }
+
+    fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId) {
+        assert_eq!(who, self.player());
+        self.can_all &= goes_off(self, what, on).is_ok();
     }
 }
 
