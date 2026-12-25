@@ -92,13 +92,7 @@ fn marked_monster(world: &World, who: CharacterId, flag: MonsterFlags) -> bool {
 }
 
 pub fn is_paladin(world: &World, who: CharacterId) -> bool {
-    has_class(world, who, Class::Paladin)
-}
-
-/// `HasClass`
-fn has_class(world: &World, who: CharacterId, class: Class) -> bool {
-    let classes = world.classes_of(who);
-    classes.is_some_and(|classes| classes.set.has(class))
+    world.has_class(who, Class::Paladin)
 }
 
 /// How much it cares for whoever fights, heals, casts and steals. The cleverer it is, the more it cares
@@ -130,7 +124,7 @@ impl Taste {
     }
 
     fn value(self, prey: Prey, world: &World, whom: CharacterId) -> i32 {
-        let has = |class| has_class(world, whom, class);
+        let has = |class| world.has_class(whom, class);
         let fights = if has(Class::Warrior) || has(Class::Paladin) {
             2
         } else {

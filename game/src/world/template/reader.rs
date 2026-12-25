@@ -446,12 +446,13 @@ macro_rules! narrow {
 }
 narrow!(i8 u8 i16 u32 i32 i64 u64);
 
-/// `isspace` in the C library.
-pub(super) fn is_space(byte: u8) -> bool {
+/// `isspace` in the C library, which also takes a vertical tab for one.
+pub(crate) fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t'..=b'\r')
 }
 
-pub(super) fn without_space(bytes: &[u8]) -> &[u8] {
+/// What is there from the first byte on that is no space.
+pub(crate) fn without_space(bytes: &[u8]) -> &[u8] {
     let start = bytes.iter().position(|byte| !is_space(*byte));
     &bytes[start.unwrap_or(bytes.len())..]
 }

@@ -1,9 +1,9 @@
 //! Who gets a line first, and what becomes of it.
 
 use super::actor::{Actor, Refusal, Watched};
-use super::line::{Alias, Line, Words, loggable, without_space};
+use super::line::{Alias, Line, Words, loggable};
 use super::table::{Command, CommandNumber};
-use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN};
+use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, without_space};
 
 /// `afk`: whoever is away comes back with any command, and with this one does nothing else.
 const AFK: CommandNumber = CommandNumber(420);

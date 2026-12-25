@@ -1,10 +1,11 @@
 //! What somebody tells one other, wherever that one is, or their group: `tell`, `reply` and `gtell`
 //! of act.comm.c.
 
+use crate::color::{GREEN, NORMAL, RED};
 use crate::commands::{halves, without_space};
 use crate::find::{self, People, Wanted, unseen};
 use crate::sounds::{is_deaf, silence};
-use crate::telling::{Act, Attention, GREEN, NORMAL, Other, RED, Stage, Telling, To};
+use crate::telling::{Act, Attention, Other, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::text::Text;

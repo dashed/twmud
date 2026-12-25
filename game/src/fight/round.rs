@@ -133,7 +133,7 @@ fn struggles(scene: &mut impl Scene, who: CharacterId, captor: CharacterId) {
     }
     let text = "$N thrashes violently to free $Mself from $n...";
     scene.act(&act(text).hidden(), To::Room);
-    let level = level_of(scene.world(), who);
+    let level = i32::from(scene.world().level_of(who));
     let points = scene.random().dice(3, level);
     let _ = damage(scene, who, captor, points, Means::Struggle);
 }
@@ -305,10 +305,4 @@ fn can_charge(world: &World, who: CharacterId) -> bool {
 /// A player, in whatever shape: `IS_PC`.
 fn is_played(world: &World, who: CharacterId) -> bool {
     world.character(who).is_some_and(|is| is.is_player())
-}
-
-fn level_of(world: &World, who: CharacterId) -> i32 {
-    world
-        .character(who)
-        .map_or(0, |is| is.life().level().into())
 }

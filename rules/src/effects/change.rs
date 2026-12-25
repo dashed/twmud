@@ -64,7 +64,7 @@ impl Flags {
     }
 
     /// Those of the first word, and no other.
-    pub fn affected(flags: AffectFlags) -> Flags {
+    pub const fn affected(flags: AffectFlags) -> Flags {
         Flags {
             affected: flags,
             ..Flags::NONE
@@ -72,7 +72,7 @@ impl Flags {
     }
 
     /// Those of the second word, and no other.
-    pub fn more(flags: MoreAffectFlags) -> Flags {
+    pub const fn more(flags: MoreAffectFlags) -> Flags {
         Flags {
             more: flags,
             ..Flags::NONE

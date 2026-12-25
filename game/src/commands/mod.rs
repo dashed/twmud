@@ -20,15 +20,17 @@ mod programs;
 mod table;
 mod typing;
 
+pub(crate) use crate::world::template::{is_space, without_space};
 pub use actor::{Actor, Real, Refusal, Watched};
 pub use dispatch::{
     Audience, Call, Hearers, Holder, Log, Outcome, Scene, Speaker, Taker, answer, ask_specials,
     interpret,
 };
 pub use line::{Alias, Words, first_that_counts, says_nothing};
-pub(crate) use line::{halves, is_space, number, without_space};
+pub(crate) use line::{halves, number, only_a_number, whole_number, without_blanks};
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
+pub(crate) use typing::is_line_end;
 pub use typing::{LONGEST_LINE, Typed, Typing};
 
 /// What the character is told when nobody took the line and no command begins with its word, or

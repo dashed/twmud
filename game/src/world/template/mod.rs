@@ -35,7 +35,7 @@ pub use table::{Numbered, Table};
 pub use writing::{Guide, Notice, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
-pub(crate) use reader::number;
+pub(crate) use reader::{is_space, number, without_space};
 
 use reader::{Findings, Reader};
 

@@ -18,7 +18,7 @@ mod proofs;
 pub mod unseen;
 
 pub use each::Each;
-pub use name::{Asked, Wanted, first_letters, is_named, whole_number};
+pub use name::{Asked, Wanted, first_letters, is_named};
 
 /// Among whom somebody is looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

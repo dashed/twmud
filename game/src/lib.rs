@@ -11,6 +11,7 @@ pub mod carrying;
 pub mod channels;
 pub mod class;
 pub mod client;
+pub mod color;
 pub mod commands;
 pub mod decay;
 pub mod doors;

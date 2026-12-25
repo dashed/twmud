@@ -3,6 +3,9 @@
 
 use std::num::NonZeroU32;
 
+use crate::commands::whole_number;
+use crate::world::template::without_space;
+
 /// One of those that a name means: `sword`, or `2.sword` for the second one.
 ///
 /// ```
@@ -132,28 +135,12 @@ fn some(word: &[u8]) -> Option<(u8, &[u8])> {
         b"" => return None,
         digits => whole_number(digits)?,
     };
-    let is_space = |byte: &u8| matches!(byte, b' ' | b'\t'..=b'\r');
-    let start = name.iter().position(|byte| !is_space(byte));
-    let name = &name[start.unwrap_or(name.len())..];
+    let name = without_space(name);
     match name {
         b"" => None,
         _ if count < 1 => None,
         _ => Some((count.min(9) as u8, name)),
     }
-}
-
-/// `atoi` for what is nothing but digits, and 0 for no digit at all. What does not fit keeps its low
-/// 32 bits, and what does not fit into 64 bits is the most that does before.
-pub fn whole_number(digits: &[u8]) -> Option<i32> {
-    let mut value: i64 = 0;
-    for byte in digits {
-        if !byte.is_ascii_digit() {
-            return None;
-        }
-        value = value.saturating_mul(10);
-        value = value.saturating_add((byte - b'0').into());
-    }
-    Some(value as i32)
 }
 
 /// Whether somebody or something with these names is meant by `name`: each of its words is one

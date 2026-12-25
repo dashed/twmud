@@ -1,10 +1,11 @@
 //! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, and
 //! `write` on something that they carry.
 
+use crate::color::{GREEN, NORMAL, RED};
 use crate::commands::{first_that_counts, halves, without_space};
 use crate::find::{self, People, Things, Wanted};
 use crate::sounds::{is_deaf, silence};
-use crate::telling::{Act, Attention, GREEN, Line, NORMAL, Phrase, RED, Stage, Telling, To};
+use crate::telling::{Act, Attention, Line, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, ItemId};

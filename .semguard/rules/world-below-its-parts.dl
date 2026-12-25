@@ -6,7 +6,7 @@
 %
 % What the state is made of: who and what there is, and when.
 state("world"). state("effects"). state("class"). state("random"). state("pulse"). state("moment").
-state("save"). state("session"). state("commands"). state("calendar").
+state("save"). state("session"). state("commands"). state("calendar"). state("color").
 % What looks at it and tells people of it, but changes nothing.
 looks("sight"). looks("find"). looks("telling").
 % Numbers, names and words that the state is reckoned with, though they stand in the module of a part.

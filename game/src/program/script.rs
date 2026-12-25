@@ -12,7 +12,7 @@ use super::head::{Trigger, wrong_head};
 use super::text::{is_word, number};
 use super::value::{Assignment, Operator, Text, Value};
 use super::wrong::{Problem, Wrong};
-use crate::commands::{is_space, without_space};
+use crate::commands::{is_line_end, is_space, without_space};
 use crate::world::template;
 
 /// The most arguments that a call has. Those after them are left out.
@@ -469,10 +469,6 @@ impl<'a> Part<'a> {
         let end = end.ok_or(Cut::Silent)?;
         Ok(self.before(end - self.start))
     }
-}
-
-fn is_line_end(byte: u8) -> bool {
-    matches!(byte, b'\n' | b'\r')
 }
 
 /// Those that end what a `!` is about, and that a value can go on after.

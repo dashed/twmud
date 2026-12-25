@@ -36,7 +36,7 @@ use super::super::number::{Direction, MonsterNumber};
 use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, Money, World};
-use crate::class::{ClassSet, Classes};
+use crate::class::{Class, ClassSet, Classes};
 use crate::effects::change::Flags;
 use crate::save::record::Skills;
 
@@ -431,11 +431,21 @@ impl World {
         })
     }
 
+    /// `HasClass`
+    pub fn has_class(&self, who: CharacterId, class: Class) -> bool {
+        self.classes_of(who).is_some_and(|is| is.set.has(class))
+    }
+
     /// A god lets somebody see gods who do not want to be seen, up to this trust, until they leave the
     /// game or are in another body. False if they are gone.
     pub fn lets_see(&mut self, who: CharacterId, up_to: i32) -> bool {
         let is = self.characters.get_mut(who);
         is.map(|is| is.sees_unseen = up_to).is_some()
+    }
+
+    /// The highest of all their classes: `GetMaxLevel`. Whoever is gone has 0, and nobody else.
+    pub fn level_of(&self, who: CharacterId) -> u8 {
+        self.character(who).map_or(0, |is| is.life.level())
     }
 
     /// What anybody may write.

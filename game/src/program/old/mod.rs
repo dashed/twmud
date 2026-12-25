@@ -12,7 +12,7 @@ use std::sync::Arc;
 use super::MOST_LEVELS;
 use super::text::small_number;
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
-use crate::commands::{first_that_counts, without_space};
+use crate::commands::{first_that_counts, without_blanks, without_space};
 use crate::spells::casting;
 use crate::world::number::MonsterNumber;
 use crate::world::template::{self, Trigger};
@@ -593,7 +593,7 @@ fn no_spell(line: &[u8]) -> Option<Vec<u8>> {
     if command != b"cast" {
         return None;
     }
-    let (name, _) = casting::quoted(without_spaces(rest))?;
+    let (name, _) = casting::quoted(without_blanks(rest))?;
     let is_known = name.contains(&b'$') || casting::spell_named(&name).is_some();
     (!is_known).then_some(name)
 }
@@ -667,7 +667,7 @@ fn check(text: &[u8]) -> Result<(Check, Option<Wrong>), Wrong> {
     let (name, behind) = up_to(text, b'(')?;
     let text = &text[behind..];
     let (argument, behind) = up_to(text, b')')?;
-    let rest = without_spaces(&text[behind..]);
+    let rest = without_blanks(&text[behind..]);
     let ends = |byte: &u8| *byte == b' ' || byte.is_ascii_alphanumeric();
     let comparison = if rest.is_empty() {
         Comparison {
@@ -678,15 +678,10 @@ fn check(text: &[u8]) -> Result<(Check, Option<Wrong>), Wrong> {
         let end = rest.iter().position(ends).ok_or(Wrong::NoValue)?;
         Comparison {
             operator: rest[..end].to_vec(),
-            value: without_spaces(&rest[end..]).to_vec(),
+            value: without_blanks(&rest[end..]).to_vec(),
         }
     };
     Ok(meaning(&name, argument, comparison))
-}
-
-fn without_spaces(text: &[u8]) -> &[u8] {
-    let start = text.iter().position(|byte| *byte != b' ');
-    &text[start.unwrap_or(text.len())..]
 }
 
 /// The letter of `$n`. The server does not look whether there is a `$` before it.

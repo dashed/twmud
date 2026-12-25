@@ -3,6 +3,7 @@
 
 use super::table::{Command, Handler};
 use super::typing::LONGEST_LINE;
+use crate::world::template::{is_space, without_space};
 
 /// The most of a first word that is looked at. What follows is left out, and is not part of the
 /// argument either.
@@ -81,6 +82,32 @@ pub(crate) fn halves(argument: &[u8]) -> (&[u8], &[u8]) {
     let end = argument.iter().position(|b| is_space(*b));
     let (word, rest) = argument.split_at(end.unwrap_or(argument.len()));
     (word, without_space(rest))
+}
+
+/// `atoi` for what is nothing but digits, and 0 for no digit at all. What does not fit keeps its low
+/// 32 bits, and what does not fit into 64 bits is the most that does before.
+pub(crate) fn whole_number(digits: &[u8]) -> Option<i32> {
+    let mut value: i64 = 0;
+    for byte in digits {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value.saturating_mul(10);
+        value = value.saturating_add((byte - b'0').into());
+    }
+    Some(value as i32)
+}
+
+/// A digit or more, or none for 0, and maybe a dot with more of them, which say nothing: what
+/// `is_number` lets through to `atoi`.
+pub(crate) fn only_a_number(word: &[u8]) -> Option<i32> {
+    let mut parts = word.split(|byte| *byte == b'.');
+    let whole = whole_number(parts.next()?);
+    let behind = parts.next().unwrap_or_default();
+    match parts.next() {
+        Some(_) => None,
+        None => whole_number(behind).and(whole),
+    }
 }
 
 /// The number that an argument begins with, as `sscanf` reads it with `%d`: `12abc` has 12. None if
@@ -165,15 +192,10 @@ fn is_shorthand(byte: u8) -> bool {
     matches!(byte, b'\'' | b':' | b';')
 }
 
-/// `isspace`, which also takes a vertical tab for one.
-pub(crate) fn is_space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t'..=b'\r')
-}
-
-/// The line from its first word on.
-pub(crate) fn without_space(line: &[u8]) -> &[u8] {
-    let start = line.iter().position(|b| !is_space(*b));
-    &line[start.unwrap_or(line.len())..]
+/// The text after any blanks. A tab is none here, as where the server skips `' '` alone.
+pub(crate) fn without_blanks(text: &[u8]) -> &[u8] {
+    let start = text.iter().position(|byte| *byte != b' ');
+    &text[start.unwrap_or(text.len())..]
 }
 
 /// The word that a line begins with, in small letters, and what follows it.

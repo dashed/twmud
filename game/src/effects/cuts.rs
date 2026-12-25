@@ -19,20 +19,6 @@ const SANCTUARY: i16 = 36;
 const FIRESHIELD: i16 = 81;
 const SLEEP: i16 = 38;
 
-const fn first(flags: AffectFlags) -> Flags {
-    Flags {
-        affected: flags,
-        ..Flags::NONE
-    }
-}
-
-const fn second(flags: MoreAffectFlags) -> Flags {
-    Flags {
-        more: flags,
-        ..Flags::NONE
-    }
-}
-
 /// The spells that dispel magic ends. Each has a text for that.
 const DISPELLED: [i16; 42] = [
     1, 3, 4, 17, 19, 29, 33, 36, 39, 44, 54, 56, 59, 62, 68, 69, 73, 81, 222, 225, 231, 223, 224,
@@ -43,42 +29,42 @@ const DISPELLED: [i16; 42] = [
 /// the others in the room.
 const DISPELLED_FLAGS: [(Flags, &str, &str); 8] = [
     (
-        first(AffectFlags::SANCTUARY),
+        Flags::affected(AffectFlags::SANCTUARY),
         "You don't feel so invulnerable anymore.",
         "The white glow around $n's body fades.",
     ),
     (
-        first(AffectFlags::FIRESHIELD),
+        Flags::affected(AffectFlags::FIRESHIELD),
         "You don't feel so fiery anymore.",
         "The red glow around $n's body fades.",
     ),
     (
-        second(MoreAffectFlags::HASTE),
+        Flags::more(MoreAffectFlags::HASTE),
         "You don't feel so fast anymore.",
         "$n does not appear to be moving so fast.",
     ),
     (
-        second(MoreAffectFlags::ELECSHIELD),
+        Flags::more(MoreAffectFlags::ELECSHIELD),
         "You are not crackling anymore.",
         "$n does not appear to be crackling anymore.",
     ),
     (
-        second(MoreAffectFlags::POISONSHIELD),
+        Flags::more(MoreAffectFlags::POISONSHIELD),
         "You are not shielded in poison anymore.",
         "$n does not appear to be shielded with poison anymore.",
     ),
     (
-        second(MoreAffectFlags::ENERGYSHIELD),
+        Flags::more(MoreAffectFlags::ENERGYSHIELD),
         "You are not energized anymore.",
         "$n does not appear to be energized anymore.",
     ),
     (
-        second(MoreAffectFlags::COLDSHIELD),
+        Flags::more(MoreAffectFlags::COLDSHIELD),
         "You are not freezing anymore.",
         "$n does not appear to be freezing anymore.",
     ),
     (
-        second(MoreAffectFlags::ACIDSHIELD),
+        Flags::more(MoreAffectFlags::ACIDSHIELD),
         "You are not acidic anymore.",
         "$n does not appear to be acidic anymore.",
     ),
@@ -147,7 +133,7 @@ pub struct Fades {
 /// spell, and gives it no more until it is put on again.
 pub fn appear(effects: &mut Effects) {
     effects.end_all_of(INVISIBILITY);
-    effects.clear(first(AffectFlags::INVISIBLE));
+    effects.clear(Flags::affected(AffectFlags::INVISIBLE));
 }
 
 /// How somebody keeps from being seen until a fight begins. Whoever strikes throws all of them off,
@@ -186,8 +172,12 @@ pub fn throw_off(effects: &mut Effects, besides: Besides, disguise: Disguise) ->
     let spell = match disguise {
         Disguise::Chameleon => CHAMELEON,
         Disguise::Camouflage => CAMOUFLAGE,
-        Disguise::Hiding => return takes_away(effects, first(AffectFlags::HIDE), besides),
-        Disguise::Sneaking => return takes_away(effects, first(AffectFlags::SNEAK), besides),
+        Disguise::Hiding => {
+            return takes_away(effects, Flags::affected(AffectFlags::HIDE), besides);
+        }
+        Disguise::Sneaking => {
+            return takes_away(effects, Flags::affected(AffectFlags::SNEAK), besides);
+        }
     };
     let is_under = effects.any_of(spell);
     effects.end_all_of(spell);
@@ -203,7 +193,7 @@ pub fn wake_up(effects: &mut Effects, besides: Besides) {
 
 /// A fight is over: `stop_fighting` in fight.c. True if they were berserk.
 pub fn calm_down(effects: &mut Effects, besides: Besides) -> bool {
-    takes_away(effects, first(AffectFlags::BERSERK), besides)
+    takes_away(effects, Flags::affected(AffectFlags::BERSERK), besides)
 }
 
 /// Caught in a faerie fog: `spell_faerie_fog` in magic.c. True if it reveals them.
@@ -216,7 +206,7 @@ pub fn reveal(effects: &mut Effects, besides: Besides) -> bool {
     ] {
         found |= effects.any_of(spell);
         effects.end_all_of(spell);
-        found |= takes_away(effects, first(flag), besides);
+        found |= takes_away(effects, Flags::affected(flag), besides);
     }
     found
 }

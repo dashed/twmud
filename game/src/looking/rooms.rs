@@ -1,8 +1,9 @@
 //! How a room is shown, and where one can go from it.
 
 use super::{Eyes, items, people};
+use crate::color::NORMAL;
 use crate::sight::is_immortal;
-use crate::telling::{Line, NORMAL, Telling};
+use crate::telling::{Line, Telling};
 use crate::world::code::Sector;
 use crate::world::flags::{DoorFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, RoomId};

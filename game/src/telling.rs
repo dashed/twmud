@@ -9,20 +9,15 @@
 //! else it takes is asked of [`Connections`]. A part of the game that tells somebody something
 //! asks for that, and has all of [`Telling`].
 
+pub use crate::color::colored;
+use crate::color::sign::{Sign, sign};
+use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
 use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
 use crate::world::template::WithCodes;
-
-mod color;
-mod sign;
-
-use color::code_in_act;
-pub use color::colored;
-pub(crate) use color::{GREEN, NORMAL, RED};
-use sign::{Sign, sign};
 
 /// Whether somebody is connected to a character, and reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

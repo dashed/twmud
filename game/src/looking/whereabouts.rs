@@ -3,9 +3,10 @@
 use std::io::Write;
 
 use super::TRUST_LORD;
+use crate::commands::whole_number;
 use crate::commands::without_space;
 use crate::find::unseen::{number_of, real_names};
-use crate::find::{Wanted, first_letters, is_named, whole_number};
+use crate::find::{Wanted, first_letters, is_named};
 use crate::sight::{can_see, can_see_item};
 use crate::telling::{Pages, Telling, name};
 use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};

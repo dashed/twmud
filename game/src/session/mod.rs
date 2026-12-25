@@ -32,7 +32,6 @@
 //! about logins comes with the log.
 
 mod addresses;
-mod color;
 mod decide;
 mod editor;
 mod login;
@@ -45,8 +44,8 @@ mod texts;
 
 use std::collections::BTreeMap;
 
+pub use crate::color::colored;
 pub use addresses::{Addresses, Standing, Unsaved};
-pub use color::colored;
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
 pub use outside::{

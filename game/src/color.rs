@@ -1,6 +1,10 @@
 //! Colors in a text: `$CR` and so on, `format_string` in `comm.c`.
+//!
+//! It knows bytes only, and nobody who reads them: the menu needs it as well as the game.
 
-use super::sign::{Sign, sign};
+pub(crate) mod sign;
+
+use sign::{Sign, sign};
 
 pub(crate) const NORMAL: &str = "\x1b[0m";
 pub(crate) const RED: &str = "\x1b[31m";
@@ -66,8 +70,8 @@ fn code(plane: u8, letter: u8) -> Option<&'static str> {
     })
 }
 
-/// The same for the text of an [`Act`](super::Act), which knows three letters more.
-pub(super) fn code_in_act(plane: u8, letter: u8) -> Option<&'static str> {
+/// The same for the text of an [`Act`](crate::telling::Act), which knows three letters more.
+pub(crate) fn code_in_act(plane: u8, letter: u8) -> Option<&'static str> {
     match (plane, letter) {
         (b'C', b'O') => Some("\x1b[33;1m"),
         (b'C', b'o') => Some("\x1b[33m"),

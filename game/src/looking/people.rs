@@ -1,6 +1,6 @@
 //! How people are shown: at a glance, closely, and all who are in a room.
 
-use super::{Eyes, has_class, items, sees_auras};
+use super::{Eyes, items, sees_auras};
 use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::effects::lasting::Hands;
@@ -378,7 +378,7 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
     let mut found = false;
     if is_god {
         game.tell(who, "Inventory:\n\r");
-    } else if has_class(game.world(), who, Class::Thief) && who != other {
+    } else if game.world().has_class(who, Class::Thief) && who != other {
         game.tell(who, "\n\rYou attempt to peek at the inventory:\n\r");
     } else {
         return;

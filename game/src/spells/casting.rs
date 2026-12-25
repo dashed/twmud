@@ -30,7 +30,7 @@
 use rules::position::Position;
 
 use crate::class::Class;
-use crate::commands::first_that_counts;
+use crate::commands::{first_that_counts, without_blanks};
 use crate::random::Random;
 use crate::skills::{Learner, Skill, Targets, UserScene};
 pub use crate::sounds::Silence;
@@ -213,11 +213,6 @@ pub(crate) fn spell_named(name: &[u8]) -> Option<Skill> {
     Skill::named(name).filter(|spell| spell.terms().is_cast)
 }
 
-fn without_spaces(line: &[u8]) -> &[u8] {
-    let start = line.iter().position(|byte| *byte != b' ');
-    &line[start.unwrap_or(line.len())..]
-}
-
 /// Somebody can cast this spell, if there is something to cast it on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
@@ -243,7 +238,7 @@ impl<'a> Wish<'a> {
         if let Some(refusal) = caster.refusal(art) {
             return Err(refusal);
         }
-        let line = without_spaces(line);
+        let line = without_blanks(line);
         if art == Art::Magic && line.is_empty() {
             return Err(Refusal::NoSpell);
         }
@@ -269,7 +264,7 @@ impl<'a> Wish<'a> {
         } else if terms.targets.has(Targets::VIOLENT) && caster.in_peace {
             Err(Refusal::InPeace)
         } else {
-            let rest = without_spaces(rest);
+            let rest = without_blanks(rest);
             Ok(Wish { art, spell, rest })
         }
     }

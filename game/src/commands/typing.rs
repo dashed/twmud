@@ -70,9 +70,11 @@ impl Typing {
 
     /// Take the first line that waits, if its end is there.
     fn next(&mut self) -> Option<Typed> {
-        let end = self.waiting.iter().position(|byte| is_end(*byte))?;
+        let end = self.waiting.iter().position(|byte| is_line_end(*byte))?;
         let (line, more) = typed_out(&self.waiting[..end]);
-        let ends = self.waiting[end..].iter().take_while(|byte| is_end(**byte));
+        let ends = self.waiting[end..]
+            .iter()
+            .take_while(|byte| is_line_end(**byte));
         let used = end + ends.count();
         self.waiting.drain(..used);
         let Some(line) = self.meant(line) else {
@@ -118,6 +120,7 @@ fn typed_out(bytes: &[u8]) -> (Vec<u8>, Option<u8>) {
     (line, None)
 }
 
-fn is_end(byte: u8) -> bool {
+/// Either byte ends a line.
+pub(crate) fn is_line_end(byte: u8) -> bool {
     matches!(byte, b'\n' | b'\r')
 }

@@ -14,7 +14,7 @@ use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Sector;
-use crate::world::live::{CharacterId, World};
+use crate::world::live::CharacterId;
 
 /// One of these shields.
 struct Shield {
@@ -55,24 +55,10 @@ enum Does {
     TakesMovement,
 }
 
-const fn first(affected: AffectFlags) -> Flags {
-    Flags {
-        affected,
-        ..Flags::NONE
-    }
-}
-
-const fn second(more: MoreAffectFlags) -> Flags {
-    Flags {
-        more,
-        ..Flags::NONE
-    }
-}
-
 /// In the order in which they act.
 const SHIELDS: [Shield; 9] = [
     Shield {
-        flag: first(AffectFlags::FIRESHIELD),
+        flag: Flags::affected(AffectFlags::FIRESHIELD),
         harm: Immunities::FIRE,
         in_water: Some(InWater {
             how: Water::Weakens,
@@ -90,7 +76,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Hurts(Skill::FireShield),
     },
     Shield {
-        flag: second(MoreAffectFlags::ELECSHIELD),
+        flag: Flags::more(MoreAffectFlags::ELECSHIELD),
         harm: Immunities::ELEC,
         in_water: Some(InWater {
             how: Water::Doubles,
@@ -108,7 +94,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Hurts(Skill::ElectricShield),
     },
     Shield {
-        flag: second(MoreAffectFlags::COLDSHIELD),
+        flag: Flags::more(MoreAffectFlags::COLDSHIELD),
         harm: Immunities::COLD,
         in_water: Some(InWater {
             how: Water::Doubles,
@@ -126,7 +112,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Hurts(Skill::ColdShield),
     },
     Shield {
-        flag: second(MoreAffectFlags::POISONSHIELD),
+        flag: Flags::more(MoreAffectFlags::POISONSHIELD),
         harm: Immunities::POISON,
         in_water: None,
         said: Said {
@@ -137,7 +123,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Poisons,
     },
     Shield {
-        flag: second(MoreAffectFlags::ENERGYSHIELD),
+        flag: Flags::more(MoreAffectFlags::ENERGYSHIELD),
         harm: Immunities::ENERGY,
         in_water: None,
         said: Said {
@@ -148,7 +134,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Hurts(Skill::EnergyShield),
     },
     Shield {
-        flag: second(MoreAffectFlags::ACIDSHIELD),
+        flag: Flags::more(MoreAffectFlags::ACIDSHIELD),
         harm: Immunities::ACID,
         in_water: Some(InWater {
             how: Water::Thins,
@@ -166,7 +152,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::Hurts(Skill::AcidShield),
     },
     Shield {
-        flag: second(MoreAffectFlags::VAMPSHIELD),
+        flag: Flags::more(MoreAffectFlags::VAMPSHIELD),
         harm: Immunities::DRAIN,
         in_water: None,
         said: Said {
@@ -177,7 +163,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::TakesLife,
     },
     Shield {
-        flag: second(MoreAffectFlags::MANASHIELD),
+        flag: Flags::more(MoreAffectFlags::MANASHIELD),
         harm: Immunities::DRAIN,
         in_water: None,
         said: Said {
@@ -188,7 +174,7 @@ const SHIELDS: [Shield; 9] = [
         does: Does::TakesMana,
     },
     Shield {
-        flag: second(MoreAffectFlags::MOVESHIELD),
+        flag: Flags::more(MoreAffectFlags::MOVESHIELD),
         harm: Immunities::HOLD,
         in_water: None,
         said: Said {
@@ -238,7 +224,7 @@ impl Shield {
             Does::Poisons => {
                 if scene.random().number(1, 10) == 4 {
                     // As strong as whoever is struck, and not as whoever has the shield.
-                    let level = level_of(scene.world(), who);
+                    let level = scene.world().level_of(who);
                     scene.poisons(level, by, who);
                 }
                 Some(Skill::PoisonShield)
@@ -305,7 +291,7 @@ impl Shield {
         who: CharacterId,
         water: Option<Water>,
     ) -> i32 {
-        let level = level_of(scene.world(), by);
+        let level = scene.world().level_of(by);
         let sides = match self.does {
             Does::TakesMovement => 1,
             _ => 3,
@@ -327,8 +313,4 @@ impl Shield {
             Some(Water::Weakens) | None => power,
         }
     }
-}
-
-fn level_of(world: &World, who: CharacterId) -> u8 {
-    (world.character(who)).map_or(0, |is| is.life().level())
 }

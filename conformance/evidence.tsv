@@ -1459,9 +1459,9 @@ effects	live	suite	telling::magic::the_last_light_goes_before_its_owner_reads	ok
 effects	live	suite	telling::magic::everybody_reads_what_fades	ok	any
 effects	live	doc-tests of game	world::live::places::Entered #1	ok	any
 effects	refused	doc-tests of game	world::live::places::Entered - compile fail #1	ok	any
-telling	proof	kani	game::telling::sign::proofs::a_sign_goes_on_and_stays_inside	proved	any
-telling	proof	kani	game::telling::sign::proofs::only_a_dollar_means_something	proved	any
-telling	proof	kani	game::telling::sign::proofs::a_dollar_takes_two_bytes	refuted	any
+telling	proof	kani	game::color::sign::proofs::a_sign_goes_on_and_stays_inside	proved	any
+telling	proof	kani	game::color::sign::proofs::only_a_dollar_means_something	proved	any
+telling	proof	kani	game::color::sign::proofs::a_dollar_takes_two_bytes	refuted	any
 telling	live	doc-tests of game	telling::Phrase #1	ok	any
 telling	refused	doc-tests of game	telling::Phrase - compile fail #1	ok	any
 telling	refused	doc-tests of game	telling::Phrase - compile fail #2	ok	any

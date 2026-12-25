@@ -1,6 +1,5 @@
 //! What a line does that is typed before the game or at the menu: `nanny` in `interpreter.c`.
 
-use super::color::colored;
 use super::editor::{Edited, Editor};
 use super::making::{self, BEHAVIOR, Choice, Classes, Race, STRENGTH, Scores};
 use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room};
@@ -9,7 +8,8 @@ use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
 use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage, Then, decide};
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
-use crate::commands::without_space;
+use crate::color::colored;
+use crate::commands::{only_a_number, without_space};
 use crate::random::Random;
 
 /// Somebody who has a name and a password, and no character yet.
@@ -474,7 +474,7 @@ impl<O: Outside> Step<'_, O> {
 
     fn race(&mut self, rolled: Rolled, line: &[u8]) -> Stage {
         let races = Race::choices(&rolled.scores);
-        let Some(race) = number(line).and_then(|n| chosen(&races, n)) else {
+        let Some(race) = only_a_number(line).and_then(|n| chosen(&races, n)) else {
             self.answer.say(if first(line) == b'?' {
                 texts::NO_HELP
             } else {
@@ -549,7 +549,7 @@ impl<O: Outside> Step<'_, O> {
 
     fn class(&mut self, sized: Sized, line: &[u8]) -> Stage {
         let careers = sized.raced.race.careers(&sized.raced.rolled.scores);
-        let refusal = match number(line).map(|n| chosen(&careers, n)) {
+        let refusal = match only_a_number(line).map(|n| chosen(&careers, n)) {
             Some(Some(Choice(_, classes))) => {
                 return self.ask_behavior(WithClass { sized, classes });
             }
@@ -581,7 +581,7 @@ impl<O: Outside> Step<'_, O> {
 
     fn behavior(&mut self, classed: WithClass, line: &[u8]) -> Stage {
         let choices = classed.classes.behavior(classed.sized.raced.race);
-        let refusal = match (number(line), &choices[..]) {
+        let refusal = match (only_a_number(line), &choices[..]) {
             (None, _) => "\n\rThat's not a valid choice, try again.\n\r",
             // Where there is one choice, any number is good.
             (Some(_), [only]) => return self.made(classed, BEHAVIOR[*only].1),
@@ -806,24 +806,6 @@ impl<O: Outside> Step<'_, O> {
 /// The letter that a line begins with, as a small one, or 0.
 fn first(line: &[u8]) -> u8 {
     line.first().map_or(0, u8::to_ascii_lowercase)
-}
-
-/// The number on a line, as `atoi` has it, or nothing if there is something else on it. There may
-/// be one point, and nothing at all is 0.
-fn number(line: &[u8]) -> Option<i32> {
-    let points = line.iter().filter(|b| **b == b'.').count();
-    if points > 1 || !line.iter().all(|b| b.is_ascii_digit() || *b == b'.') {
-        return None;
-    }
-    let digits = line.iter().take_while(|b| **b != b'.');
-    let add = |number: i64, digit: &u8| {
-        number
-            .saturating_mul(10)
-            .saturating_add((digit - b'0').into())
-    };
-    // The C library cuts what is too large in two steps: to 64 bits, and those to 32.
-    #[allow(clippy::cast_possible_truncation)]
-    Some(digits.fold(0, add) as i32)
 }
 
 /// The choice with this number, which counts from 1.

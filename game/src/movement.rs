@@ -512,7 +512,9 @@ fn lead(
         if kinds.len() >= MOST_IN_A_GROUP {
             show(scene, one, direction, from);
         } else if scene.world().character(one).is_some()
-            && !kinds.iter().any(|kind| is_like(scene.world(), one, *kind))
+            && !kinds
+                .iter()
+                .any(|kind| is_one_of_the_kind(scene.world(), one, *kind))
         {
             kinds.push(one);
         }
@@ -559,7 +561,7 @@ fn end_spell(scene: &mut impl Scene, who: CharacterId, spell: Skill) {
 }
 
 /// Whether both are monsters of the same kind and with the same keywords.
-fn is_like(world: &World, one: CharacterId, other: CharacterId) -> bool {
+fn is_one_of_the_kind(world: &World, one: CharacterId, other: CharacterId) -> bool {
     let (Some(one), Some(other)) = (world.character(one), world.character(other)) else {
         return false;
     };

@@ -1,8 +1,8 @@
 //! A long text, page by page: `page_string` and `show_string` in `modify.c`.
 
-use super::color::colored;
 use super::login::Answer;
 use super::outside::Reader;
+use crate::color::colored;
 use crate::commands::{first_that_counts, is_space};
 
 const LINES: usize = 22;

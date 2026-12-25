@@ -4,8 +4,8 @@
 
 use std::fmt::Display;
 
-use crate::commands::{first_that_counts, says_nothing, without_space};
-use crate::find::{is_named, whole_number};
+use crate::commands::{first_that_counts, only_a_number, says_nothing, without_space};
+use crate::find::is_named;
 use crate::telling::{Pages, Telling};
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Guide, Topic};
@@ -165,11 +165,11 @@ pub fn zones(game: &mut impl Pages, who: CharacterId, argument: &[u8], guides: &
         return list(game, who, guides, |_| true);
     }
     // "l" alone is for level 0.
-    if let Some(level) = asked.strip_prefix(b"l").and_then(number) {
+    if let Some(level) = asked.strip_prefix(b"l").and_then(only_a_number) {
         let is_for_it = |guide: &Guide| (guide.lowest..=guide.highest).contains(&level);
         return list(game, who, guides, is_for_it);
     }
-    let found = match number(&asked) {
+    let found = match only_a_number(&asked) {
         Some(place) => usize::try_from(place)
             .ok()
             .and_then(|place| guides.get(place)),
@@ -198,18 +198,6 @@ pub fn zones(game: &mut impl Pages, who: CharacterId, argument: &[u8], guides: &
         b"\n\r",
     ];
     game.page(who, &text.concat());
-}
-
-/// A digit or more, or none for 0, and maybe a dot with more of them, which say nothing: what
-/// `is_number` lets through to `atoi`.
-fn number(word: &[u8]) -> Option<i32> {
-    let mut parts = word.split(|byte| *byte == b'.');
-    let whole = whole_number(parts.next()?);
-    let behind = parts.next().unwrap_or_default();
-    match parts.next() {
-        Some(_) => None,
-        None => whole_number(behind).and(whole),
-    }
 }
 
 /// Those that are shown, with the number by which one asks for more.

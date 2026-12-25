@@ -98,17 +98,12 @@ fn sees_a_room(game: &mut impl Eyes, who: CharacterId, room: RoomId) -> bool {
     true
 }
 
-fn has_class(world: &World, who: CharacterId, class: Class) -> bool {
-    let classes = world.classes_of(who);
-    classes.is_some_and(|classes| classes.set.has(class))
-}
-
 /// Whether somebody sees if others are good or evil, and what is on a thing. A paladin needs no spell
 /// for it.
 fn sees_auras(world: &World, who: CharacterId) -> bool {
     let flags = world.flags_of(who);
     let spell = flags.is_some_and(|flags| flags.affected.has(AffectFlags::SENSE_AURA));
-    spell || has_class(world, who, Class::Paladin)
+    spell || world.has_class(who, Class::Paladin)
 }
 
 /// What somebody wants to see.
