@@ -729,9 +729,8 @@ impl<O: Outside> Step<'_, O> {
     }
 
     fn enter(&mut self, player: Player, room: Room) -> Option<Stage> {
-        // Only what is in the save now comes in. But where they slept is known: after a quit or
-        // rent in this connection it is nowhere, so that the time at the menu heals nothing.
-        let rested = player.account().room.is_one();
+        // Only what is in the save now comes in, but for where they were.
+        let from = player.account().room;
         let Load::Found(account) = self.load(player.name()) else {
             return self.answer.turn_away(texts::UNREADABLE);
         };
@@ -747,7 +746,7 @@ impl<O: Outside> Step<'_, O> {
         let entry = Entry {
             arrival,
             room,
-            rested,
+            from,
             host: self.host,
         };
         let Ok(text) = self.outside.enter(self.sessions, entry) else {

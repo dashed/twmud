@@ -207,7 +207,7 @@ impl Walker {
             flies: affected(AffectFlags::FLYING),
             breathes_water: affected(AffectFlags::WATERBREATH),
             sneaks: affected(AffectFlags::SNEAK),
-            hidden: affected(AffectFlags::HIDE) && !under(Skill::ChameleonSkin),
+            hidden: hides(world, who),
             webbed: under(Skill::Web),
             shielded: under(Skill::SpellShield),
             camouflaged: under(Skill::Camouflage),
@@ -532,8 +532,18 @@ fn arrive(scene: &mut impl Scene, who: CharacterId) {
     }
 }
 
+/// Whether they hide, and what they do can betray them. Nothing betrays whoever looks like what is
+/// around them.
+pub fn hides(world: &World, who: CharacterId) -> bool {
+    let (Some(is), Some(has)) = (world.character(who), world.flags_of(who)) else {
+        return false;
+    };
+    let effects = is.causes().effects();
+    has.affected.has(AffectFlags::HIDE) && !effects.any_of(Skill::ChameleonSkin as i16)
+}
+
 /// They hide no longer, which they and the room are told: `hide_test`.
-fn betray(scene: &mut impl Scene, who: CharacterId) {
+pub fn betray(scene: &mut impl Stage, who: CharacterId) {
     if let Some(mut effects) = scene.world_mut().effects_mut(who) {
         effects.clear(Flags::affected(AffectFlags::HIDE));
     }

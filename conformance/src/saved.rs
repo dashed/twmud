@@ -10,6 +10,7 @@ use game::class::Class;
 use game::decay::How;
 use game::player::{ToWrite, away};
 use game::save::{Holder, ItemIndex, Writable, record};
+use game::session::Room;
 
 use crate::compile::{Build, driver};
 use crate::fileops::{self, Fault};
@@ -106,6 +107,11 @@ impl Server {
     /// the number that would be drawn next.
     pub fn rise(&mut self, class: Class, seed: u32) -> Answer {
         self.ask(&format!("rise {} {seed}", class as i32))
+    }
+
+    /// They come into the game now, were in this room until then, and pay for the time since they left.
+    pub fn rent(&mut self, from: Room, now: i64) -> Answer {
+        self.ask(&format!("rent {} {now}", from.0))
     }
 
     /// These flags of `affected_by` are taken away from the character, whatever gives them.

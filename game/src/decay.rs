@@ -64,21 +64,20 @@ pub fn begin<T: From<Decaying>>(
     true
 }
 
-/// Its timer has gone off. It is asked for again here, if there is still something left.
-pub fn due<T: From<Decaying>>(timer: Decaying, game: &mut impl Stage, heart: &mut Heart<T>) {
+/// Its timer has gone off. If there is still something left it comes back, for the timer of another
+/// hour: [`Heart::in_pulses`] with 0.
+#[must_use = "it would stay for ever"]
+pub fn due(timer: Decaying, game: &mut impl Stage) -> Option<Decaying> {
     let (item, how) = (timer.item(), timer.how);
     // The original counts what the gods gave twice in each hour.
     let hours = if how == How::Fades { 2 } else { 1 };
-    let Some(left) = game.world_mut().lets_perish(&timer.what, hours) else {
-        return;
-    };
+    let left = game.world_mut().lets_perish(&timer.what, hours)?;
     // It means to say so an hour before, and does in the last one.
     if how == How::Fades && left == 0 {
         say(game, item, "$p begins to fade.", "$p begins to fade.");
     }
     if left > 0 {
-        heart.in_pulses(0, timer.into());
-        return;
+        return Some(timer);
     }
     let (in_your_hands, there) = match how {
         How::Rots | How::RotsAsPlayer => ("$p dissolves.", "$p dissolves."),
@@ -87,6 +86,7 @@ pub fn due<T: From<Decaying>>(timer: Decaying, game: &mut impl Stage, heart: &mu
     };
     say(game, item, in_your_hands, there);
     ends(game.world_mut(), item, how);
+    None
 }
 
 /// Whoever has it reads the one, and everybody in the room where it lies the other.

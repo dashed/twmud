@@ -17,6 +17,8 @@
 
 use std::collections::VecDeque;
 
+use crate::session::{Sent, Waiting};
+
 /// Whether the connection goes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use]
@@ -37,7 +39,7 @@ pub struct Client {
     /// How many pulses until the next command, `wait` in the C++ server. It goes on below 0.
     wait: i32,
     /// What the player is to read, and is not sent yet.
-    told: Vec<u8>,
+    waits: Waiting,
     /// What was sent, and the client has not taken it yet.
     unread: Vec<u8>,
     /// For how many pulses in a row it has been behind.
@@ -95,17 +97,38 @@ impl Client {
     /// The player is to read this. It waits with the game until it is sent, at whatever time in
     /// the pulse this happens, and costs the player no turn.
     pub fn tell(&mut self, text: &[u8]) {
-        self.told.extend_from_slice(text);
+        self.waits.tell(text);
     }
 
-    /// Send what the player is to read, in the parts of a pulse that are for this. If the client
-    /// is behind, it is kept until it is not. Says whether anything was sent.
-    pub fn send(&mut self) -> bool {
-        if self.is_behind() || self.told.is_empty() {
+    /// The same for what [`Sessions`](crate::session::Sessions) have to say, which can be the last.
+    pub fn add(&mut self, sent: Sent) {
+        self.waits.add(sent);
+    }
+
+    /// Nothing more comes after what waits now.
+    pub fn has_ended(&self) -> bool {
+        self.waits.has_ended()
+    }
+
+    /// Send what the player is to read, in the parts of a pulse that are for this, in this `frame`.
+    /// If the client is behind, it is kept until it is not. Says whether there was a text, which can
+    /// be an empty one.
+    pub fn send(&mut self, frame: impl FnOnce(Vec<u8>) -> Vec<u8>) -> bool {
+        if self.is_behind() {
             return false;
         }
-        std::mem::swap(&mut self.told, &mut self.unread);
-        true
+        let (at_once, text) = self.waits.take();
+        self.unread.extend(at_once);
+        let is_told = text.is_some();
+        self.unread.extend(text.map(frame).unwrap_or_default());
+        is_told
+    }
+
+    /// Something that is not told but shown at once, as a prompt is, if the client is not behind.
+    pub fn show(&mut self, text: &[u8]) {
+        if !self.is_behind() {
+            self.unread.extend_from_slice(text);
+        }
     }
 
     /// All that was sent and waits for the client, in order.
@@ -131,7 +154,7 @@ impl Client {
             return Standing::UpToDate;
         }
         self.behind = self.behind.saturating_add(1);
-        let waits = self.told.len() + self.unread.len();
+        let waits = self.waits.len() + self.unread.len();
         if self.behind >= Client::PATIENCE || waits > Client::MOST_UNREAD {
             Standing::GivenUp
         } else {
@@ -141,6 +164,6 @@ impl Client {
 
     /// How many bytes are kept for this player.
     pub fn backlog(&self) -> usize {
-        self.typed_bytes + self.told.len() + self.unread.len()
+        self.typed_bytes + self.waits.len() + self.unread.len()
     }
 }

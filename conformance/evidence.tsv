@@ -1581,4 +1581,5 @@ gods	live	suite	gods::a_god_of_level_0_explodes	ok	any
 gods	live	suite	gods::a_program_does_not_divide_by_nothing	ok	any
 gods	refused	doc-tests of game	gods - compile fail #1	ok	any
 players	live	suite	players::levels::a_level_brings_the_same_in_both_servers	ok	any
+players	live	suite	players::rent::the_time_away_costs_the_same	ok	any
 players	live	suite	players::nobody_comes_with_more_hit_points_than_a_god_can_set	ok	any

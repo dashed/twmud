@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use super::{Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
+use super::{Effects, Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
 use crate::session::{Change, Name};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
@@ -64,6 +64,24 @@ impl Writable {
     #[must_use = "nobody else has these items"]
     pub fn take_items(&mut self) -> Items {
         mem::take(&mut self.0.items)
+    }
+
+    /// So much is left of their money when the rent is paid.
+    pub(crate) fn has_money(&mut self, gold: i32, bank: i32) {
+        let points = &mut self.0.character.points;
+        (points.gold, points.bank) = (gold, bank);
+    }
+
+    /// Their player is back. A mortal is unseen only while nobody plays them. After a long time
+    /// the effects are over.
+    pub(crate) fn is_back(&mut self, effects_are_over: bool) {
+        let is = &mut self.0.character;
+        if is.trust == 0 {
+            is.invisible = 0;
+        }
+        if effects_are_over {
+            is.effects = Effects::default();
+        }
     }
 
     /// What somebody has changed at the menu.

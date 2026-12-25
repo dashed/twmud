@@ -78,8 +78,19 @@ impl Group {
 pub struct Addresses {
     groups: Vec<Group>,
     next: u64,
-    /// Something has changed since the file was written.
-    changed: bool,
+    /// How often something has changed, and how much of that is in the file.
+    changes: u64,
+    written: u64,
+}
+
+/// `trackchar.list` as it is to be written. It is asked for again until it comes back by
+/// [`Sessions::addresses_were_saved`](super::Sessions::addresses_were_saved), which is for whoever has
+/// written it.
+#[must_use]
+pub struct Unsaved {
+    pub file: Vec<u8>,
+    /// Whatever changes meanwhile is not in it.
+    changes: u64,
 }
 
 impl Addresses {
@@ -119,7 +130,7 @@ impl Addresses {
                 group.ignores.insert(0, other);
             }
         }
-        all.changed = false;
+        all.changes = 0;
         for name in all.names() {
             let standing = all.standing(&name);
             if standing.is_some_and(|it| it.last_on.is_none() || it.host.is_empty()) {
@@ -129,9 +140,16 @@ impl Addresses {
         all
     }
 
-    /// The file as it should be, if it has changed since the last time.
-    pub fn unsaved(&mut self) -> Option<Vec<u8>> {
-        std::mem::take(&mut self.changed).then(|| self.file())
+    /// The file as it should be, if it is not so.
+    pub fn unsaved(&self) -> Option<Unsaved> {
+        (self.changes != self.written).then(|| Unsaved {
+            file: self.file(),
+            changes: self.changes,
+        })
+    }
+
+    pub fn were_saved(&mut self, file: Unsaved) {
+        self.written = file.changes;
     }
 
     fn file(&self) -> Vec<u8> {
@@ -188,7 +206,7 @@ impl Addresses {
     pub(super) fn is_now(&mut self, player: &Name, standing: Standing) {
         if let Some(member) = self.member(player) {
             member.standing = standing;
-            self.changed = true;
+            self.changes += 1;
         }
     }
 
@@ -206,7 +224,7 @@ impl Addresses {
         }
         if let Some(member) = self.member(old) {
             member.name = new.clone();
-            self.changed = true;
+            self.changes += 1;
         }
     }
 
@@ -266,7 +284,7 @@ impl Addresses {
             ignores: Vec::new(),
         };
         self.groups.insert(0, group);
-        self.changed = true;
+        self.changes += 1;
         id
     }
 
@@ -278,7 +296,7 @@ impl Addresses {
         };
         if let Some(group) = self.group(group) {
             group.takes([member]);
-            self.changed = true;
+            self.changes += 1;
         }
     }
 
@@ -291,7 +309,7 @@ impl Addresses {
         if group.members.is_empty() {
             self.ends(of, None);
         }
-        self.changed = true;
+        self.changes += 1;
         Some(member)
     }
 
@@ -324,7 +342,7 @@ impl Addresses {
                 }
             }
         }
-        self.changed = true;
+        self.changes += 1;
     }
 
     // ---- find ----
@@ -407,7 +425,7 @@ impl Addresses {
             } else {
                 "'s group is no longer ignoring everyone\n"
             };
-            self.changed = true;
+            self.changes += 1;
             return says("", name.as_bytes(), now);
         }
         let (Some(one), Some(two)) = (one, two) else {
@@ -421,7 +439,7 @@ impl Addresses {
                 None => {}
             }
         }
-        self.changed = true;
+        self.changes += 1;
         let now = if did {
             "'s groups are no longer ignoring each other.\n"
         } else {

@@ -84,35 +84,58 @@ fn next_word(line: &[u8]) -> (Vec<u8>, &[u8]) {
     (word.to_ascii_lowercase(), rest)
 }
 
-/// The help on what the argument says, or on what begins like that.
+/// What there is on something.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    /// To be read page by page.
+    Long(Vec<u8>),
+    Short(&'static str),
+    /// Nothing is on it, which somebody should write: this is for the log.
+    Unknown(&'static str, Vec<u8>),
+}
+
+/// Somebody types `help` and this behind it.
 pub fn help(game: &mut impl Pages, who: CharacterId, argument: &[u8], help: &Help) {
-    let asked = without_space(argument);
-    if asked.is_empty() {
-        return game.page(who, help.page.as_bytes());
-    }
-    // The file ends the topics with a #.
-    if asked == b"#" || help.entries.is_empty() {
-        return game.tell(who, "No help available.\n\r");
-    }
-    let found = help.on(asked);
-    let (Some(first), Some(last)) = (found.first(), found.last()) else {
-        let missing = [b"No help on: ", asked].concat();
-        game.log(&missing);
-        return game.tell(who, "\r\nNo help on that topic.\r\n");
-    };
-    let mut text = Vec::new();
-    if first.word == last.word {
-        for entry in found {
-            text.extend_from_slice(entry.text.as_bytes());
-        }
-    } else {
-        text.extend_from_slice(b"\r\nThe help topics matching that string are:\r\n");
-        for entry in found {
-            text.extend_from_slice(&entry.word);
-            text.extend_from_slice(b"\r\n");
+    match help.answer(argument) {
+        Answer::Long(text) => game.page(who, &text),
+        Answer::Short(text) => game.tell(who, text),
+        Answer::Unknown(text, line) => {
+            game.log(&line);
+            game.tell(who, text);
         }
     }
-    game.page(who, &text);
+}
+
+impl Help {
+    /// The help on what the argument says, or on what begins like that.
+    pub fn answer(&self, argument: &[u8]) -> Answer {
+        let asked = without_space(argument);
+        if asked.is_empty() {
+            return Answer::Long(self.page.as_bytes().to_vec());
+        }
+        // The file ends the topics with a #.
+        if asked == b"#" || self.entries.is_empty() {
+            return Answer::Short("No help available.\n\r");
+        }
+        let found = self.on(asked);
+        let (Some(first), Some(last)) = (found.first(), found.last()) else {
+            let line = [b"No help on: ", asked].concat();
+            return Answer::Unknown("\r\nNo help on that topic.\r\n", line);
+        };
+        let mut text = Vec::new();
+        if first.word == last.word {
+            for entry in found {
+                text.extend_from_slice(entry.text.as_bytes());
+            }
+        } else {
+            text.extend_from_slice(b"\r\nThe help topics matching that string are:\r\n");
+            for entry in found {
+                text.extend_from_slice(&entry.word);
+                text.extend_from_slice(b"\r\n");
+            }
+        }
+        Answer::Long(text)
+    }
 }
 
 /// All that there is help on. Whoever is in the body of a monster reads nothing.

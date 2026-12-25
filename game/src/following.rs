@@ -23,9 +23,7 @@ pub fn stop(game: &mut impl Stage, who: CharacterId) {
     let say = |text: &'static str| Act::new(text, who).towards(leader);
     let flags = game.world().flags_of(who).unwrap_or_default().affected;
     if flags.has(AffectFlags::CHARM) {
-        game.act(&say("You no longer follow $N!"), To::Actor);
-        game.act(&say("$n no longer follows $N!"), To::Room);
-        game.act(&say("$n no longer follows you!"), To::Other);
+        is_free(game, who, leader);
     } else {
         game.act(&say("You stop following $N."), To::Actor);
         if !game.rank(who).stealthy {
@@ -34,6 +32,14 @@ pub fn stop(game: &mut impl Stage, who: CharacterId) {
         }
     }
     game.world_mut().stop_following(who);
+}
+
+/// What the three sides read when a charm is over by which somebody has followed this leader.
+pub fn is_free(game: &mut impl Stage, who: CharacterId, leader: CharacterId) {
+    let say = |text: &'static str| Act::new(text, who).towards(leader);
+    game.act(&say("You no longer follow $N!"), To::Actor);
+    game.act(&say("$n no longer follows $N!"), To::Room);
+    game.act(&say("$n no longer follows you!"), To::Other);
 }
 
 /// How somebody begins to follow.
@@ -96,6 +102,12 @@ fn leave_group(game: &mut impl Stage, who: CharacterId, leader: CharacterId) {
     let text = "$N is no longer in your group!";
     game.act(&say(text, leader, who), To::Actor);
     game.world_mut().put_out(who);
+}
+
+/// What everybody reads of a monster that belongs to another one and has just come into the game: it
+/// follows that one already.
+pub fn is_seen_to_follow(game: &mut impl Stage, who: CharacterId, leader: CharacterId) {
+    tell_of(game, who, leader, Manner::Openly);
 }
 
 fn tell_of(game: &mut impl Stage, who: CharacterId, leader: CharacterId, manner: Manner) {

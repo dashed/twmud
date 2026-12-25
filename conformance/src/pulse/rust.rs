@@ -169,7 +169,7 @@ impl Rust {
                 String::from_utf8(line).unwrap()
             }
             // There is always something to read here, and whoever is behind gets no more for now.
-            (Phase::Output, _) if client.send() => {
+            (Phase::Output, _) if client.send(|text| text) => {
                 client.took(client.unread().len());
                 player.prompt = true;
                 "0".to_owned()
@@ -276,7 +276,7 @@ impl Heart for Rust {
         } else {
             // This is on its way, and there is more to read as always.
             client.tell(b"?");
-            client.send();
+            client.send(|text| text);
             client.tell(b"text");
         }
     }

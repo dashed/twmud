@@ -14,10 +14,11 @@ const TODAY: &str = "motd";
 const TODAY_FOR_GODS: &str = "imotd";
 const INFO: &str = "info";
 const STORY: &str = "twstory";
+const BACKGROUND: &str = "story";
 const HELP: &str = "help";
 const TOPICS: &str = "help_table";
 const GUIDES: &str = "tinyworld.hlp";
-pub(super) const FILES: [&str; 10] = [
+const FILES: [&str; 11] = [
     NEWS,
     POLICY,
     CREDITS,
@@ -25,10 +26,23 @@ pub(super) const FILES: [&str; 10] = [
     TODAY_FOR_GODS,
     INFO,
     STORY,
+    BACKGROUND,
     HELP,
     TOPICS,
     GUIDES,
 ];
+
+pub(super) fn is_wanted(name: &str) -> bool {
+    let number = name
+        .strip_prefix("greeting/")
+        .and_then(|number| number.parse().ok());
+    FILES.contains(&name) || number.is_some_and(|number| greeting(number) == name)
+}
+
+/// There can be any number of them, from 1 on, up to the first that is missing.
+fn greeting(number: usize) -> String {
+    format!("greeting/{number}")
+}
 
 /// Texts that are shown as they stand in their files, with a `\r` behind each line.
 ///
@@ -44,8 +58,13 @@ pub struct Writings {
     pub today_for_gods: Text,
     pub info: Text,
     pub story: Text,
+    /// The story that the menu offers before the game: `story` in db.c.
+    pub background: Text,
     /// What `help` shows to whoever asks for nothing.
     pub help: Text,
+    /// What somebody reads who connects, one after the other: `load_next_greet` in db.c. There can be
+    /// none.
+    pub greetings: Vec<Text>,
     /// In the order of the file.
     pub topics: Vec<Topic>,
     /// What there is to say about the zones, in the order of the file.
@@ -57,7 +76,7 @@ impl Writings {
     /// Reads all of the files, or says where one is wrong.
     pub fn load(files: &Files) -> Result<Writings, LoadError> {
         let mut findings = Findings::default();
-        let mut whole = |name| {
+        let mut whole = |name: &str| {
             let mut file = Reader::open(files, name, &mut findings)?;
             let mut text = Vec::new();
             while let Some(line) = file.next_line(usize::MAX) {
@@ -72,7 +91,12 @@ impl Writings {
         let today_for_gods = whole(TODAY_FOR_GODS)?;
         let info = whole(INFO)?;
         let story = whole(STORY)?;
+        let background = whole(BACKGROUND)?;
         let help = whole(HELP)?;
+        let mut greetings = Vec::new();
+        while files.get(&greeting(greetings.len() + 1)).is_some() {
+            greetings.push(whole(&greeting(greetings.len() + 1))?);
+        }
         let topics = topics(&mut Reader::open(files, TOPICS, &mut findings)?)?;
         let guides = guides(&mut Reader::open(files, GUIDES, &mut findings)?)?;
         Ok(Writings {
@@ -83,7 +107,9 @@ impl Writings {
             today_for_gods,
             info,
             story,
+            background,
             help,
+            greetings,
             topics,
             guides,
             notes: findings.notes,

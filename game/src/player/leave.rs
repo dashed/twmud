@@ -8,13 +8,14 @@ use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
 use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
+use crate::session::Standing;
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
     About, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
 };
 
-use super::{ToWrite, item};
+use super::{ToWrite, item, standing};
 
 /// What is written down of somebody.
 #[derive(Debug, PartialEq)]
@@ -87,6 +88,13 @@ pub fn leave(
         rider,
         attackers,
     })
+}
+
+/// What the lists of the gods have of somebody who is in the world, as they are now.
+pub fn standing_of(world: &World, who: CharacterId) -> Option<Standing> {
+    let logon = world.player_of(who)?.account.logon;
+    let (save, _) = written(world, who, 0, logon).ok()?;
+    Some(standing(save.save()))
 }
 
 /// The save, and how much of it is lost.

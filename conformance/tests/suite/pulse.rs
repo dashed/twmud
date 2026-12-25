@@ -840,7 +840,7 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
                         } else {
                             assert!(was_behind || done == typed.len(), "a line that waits");
                         }
-                        client.send();
+                        client.send(|text| text);
                         let waits = told.len() - taken.len();
                         behind = if client.is_behind() { behind + 1 } else { 0 };
                         let too_long = behind >= u32::from(Client::PATIENCE);
@@ -883,7 +883,7 @@ fn a_million_bytes_at_once_are_lost_only_in_the_cpp_server() {
 
     let mut client = Client::new();
     (0..1_000).for_each(|_| client.tell(&[b'.'; 1_000]));
-    assert!(client.send());
+    assert!(client.send(|text| text));
     assert_eq!(client.standing(), Standing::Behind(1));
     assert_eq!(client.unread().len(), 1_000_000);
 }
@@ -937,7 +937,7 @@ fn one_slow_client_among_a_hundred_costs_little() {
                             client.tell(&[b'.'; 1_000]);
                         }
                         Event::Phase(Phase::Output) => {
-                            client.send();
+                            client.send(|text| text);
                             if slow != Some(who) {
                                 client.took(client.unread().len());
                             }

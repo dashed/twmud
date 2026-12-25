@@ -175,7 +175,7 @@ fn the_help_on_every_zone_is_the_servers() {
 fn a_long_line_stays_a_line() {
     let long = "x".repeat(300);
     let mut lib = Files::default();
-    for name in TEXTS.iter().chain(&["help"]) {
+    for name in TEXTS.iter().chain(&["help", "story"]) {
         lib.insert(*name, format!("{long}\n").into_bytes());
     }
     let topics = format!("\"LONG\"\n{long}\n#\n");
@@ -200,7 +200,7 @@ fn a_long_line_stays_a_line() {
     fs::remove_dir_all(dir).unwrap();
 }
 
-const FILES: [&str; 10] = [
+const FILES: [&str; 11] = [
     "news",
     "policy",
     "credits",
@@ -208,6 +208,7 @@ const FILES: [&str; 10] = [
     "motd",
     "imotd",
     "twstory",
+    "story",
     "help",
     "help_table",
     "tinyworld.hlp",

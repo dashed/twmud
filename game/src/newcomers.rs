@@ -4,6 +4,7 @@
 //! A monster is nowhere yet, and an item comes to a place at once. What a special procedure does at
 //! the start (`SPEC_INIT`) is left to the caller.
 
+use crate::effects::EffectId;
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::sounds::{self, Sounding, Source};
@@ -22,6 +23,29 @@ pub fn monster<T: From<Sounding>>(
     let first = sounds::first(source.pulses(world), heart, random);
     sounds::wait(source, first, heart);
     Ok(who)
+}
+
+/// Somebody comes back into the game from their save: what wears off with the time begins to do so,
+/// and what they own is heard.
+///
+/// The server draws for the first sound of each thing as it makes it, and here all are made before. That
+/// is another order only in the first pulse of an hour, and only if something of theirs makes sounds.
+pub fn player<T>(who: CharacterId, world: &World, heart: &mut Heart<T>, random: &mut impl Random)
+where
+    T: From<Sounding> + From<(CharacterId, EffectId)>,
+{
+    let effects = world.character(who).map(|is| is.causes().effects());
+    let effects = effects.into_iter().flat_map(|effects| effects.list());
+    for (id, effect) in effects.rev() {
+        heart.in_pulses(effect.due().pulses(), (who, *id).into());
+    }
+    for item in world.belongings(who) {
+        for item in world.with_all_inside(item) {
+            let pulses = world.item(item).and_then(sounds::of_item);
+            let first = sounds::first(pulses, heart, random);
+            sounds::wait(Source::Item(item), first, heart);
+        }
+    }
 }
 
 /// Why there is no new item.

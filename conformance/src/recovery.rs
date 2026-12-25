@@ -140,7 +140,11 @@ pub fn an_hour(game: &mut impl recovery::Scene, heart: &mut Heart<Decaying>) {
             let there = |timer: &Decaying| game.world().item(timer.item()).is_some();
             match heart.advance(there) {
                 Some(Beat::Phase(Phase::Regeneration)) => recovery::hour(game),
-                Some(Beat::Timer { what, .. }) => decay::due(what, game, heart),
+                Some(Beat::Timer { what, .. }) => {
+                    if let Some(left) = decay::due(what, game) {
+                        heart.in_pulses(0, left);
+                    }
+                }
                 Some(Beat::Phase(_)) => {}
                 None => break,
             }

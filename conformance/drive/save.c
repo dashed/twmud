@@ -19,6 +19,9 @@
  *   rise CLASS SEED      advance_level in the class with this number, with the C library's numbers from
  *                        this seed. Answers "rose" with the number that it would give next, and what
  *                        the server holds
+ *   rent ROOM TIME       ChargeRent, as they come into the game at this time and were in ROOM until then.
+ *                        Answers "broke" or "paid", what they have then, what they read, and each line
+ *                        for the log
  *   count NUMBER         how many items of this number the server believes to exist
  *   found NUMBER         there is a guild with this number from now on. Until then there is none
  *   excluded NUMBER      excluded_item: whether an inn does not count such an item. 1 if so
@@ -486,7 +489,34 @@ static struct obj_data *lies_about(int kind, int *how_many)
     return found;
 }
 
-bool excluded_item(struct obj_data *); /* recept.c */
+/* recept.c */
+bool excluded_item(struct obj_data *);
+int ChargeRent(struct char_data *);
+
+static void rent(struct char_data *ch)
+{
+    static char lines[4096];
+    struct descriptor_data *d;
+    char *line, *said;
+    FILE *log = stderr;
+    int is_broke;
+
+    CREATE(d, struct descriptor_data, 1);
+    ch->desc = d;
+    if (!(stderr = fmemopen(lines, sizeof(lines), "w"))) exit(3);
+    is_broke = ChargeRent(ch);
+    fclose(stderr);
+    stderr = log;
+    ch->desc = 0;
+
+    puts(is_broke ? "broke" : "paid");
+    number_of("gold", GET_GOLD(ch));
+    number_of("bank", GET_BANK(ch));
+    for (struct txt_block *block = d->output.head; block; block = block->next) text("read", block->text);
+    /* slog writes the time before each. */
+    for (line = strtok(lines, "\n"); line; line = strtok(0, "\n"))
+        if ((said = strstr(line, " :: "))) text("log", said + 4);
+}
 
 /* A god, who is nowhere. */
 static struct char_data god;
@@ -607,6 +637,10 @@ int main(void)
             advance_level(ch, i);
             printf("rose %ld\n", random());
             print(ch);
+        } else if (ch && sscanf(line, "rent %ld %ld", &room, &at) == 2) {
+            now = at;
+            ch->in_room = room;
+            rent(ch);
         } else if (sscanf(line, "count %ld", &number) == 1) {
             i = real_object(number);
             printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);

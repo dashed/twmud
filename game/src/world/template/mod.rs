@@ -69,7 +69,7 @@ impl Files {
         let is_program = name.ends_with(".prg") || name.ends_with(".ini");
         let of_programs = name.starts_with("mobprogs/") || name.starts_with("progs/");
         let of_the_world = [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name);
-        let of_texts = deed::FILES.contains(&name) || writing::FILES.contains(&name);
+        let of_texts = deed::FILES.contains(&name) || writing::is_wanted(name);
         of_the_world || of_texts || is_program && of_programs
     }
 }

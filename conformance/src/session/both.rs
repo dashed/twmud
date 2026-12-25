@@ -35,6 +35,8 @@ const HOUR: i64 = 75;
 
 /// What two texts of the world say of what the login has told it.
 const RECOVERED: &str = "You recovered while you rested.";
+/// What somebody reads whose save was made in the game, and not as they left it.
+const AUTO_RENT: &str = "Char reconnecting after auto-rent";
 const LINK_LOST: [&str; 2] = [" has lost his link.", " has lost her link."];
 const TAKEN_OVER: &str = "'s body has been taken over by a new spirit!";
 
@@ -89,9 +91,9 @@ struct Facts {
     bodies: BTreeMap<Name, Body>,
     /// How long it is since the server started.
     later: i64,
-    /// Who has come into the world in this pulse, and whether they have recovered on the way, if
-    /// that is known.
-    entered: Vec<(Name, Option<bool>)>,
+    /// Who has come into the world in this pulse, where they were before, and whether they have
+    /// recovered on the way, if that is known.
+    entered: Vec<(Name, Room, Option<bool>)>,
     /// Whose body nobody controls any more since this pulse or the last, and whether somebody has
     /// taken it over.
     left_alone: [Vec<(Name, bool)>; 2],
@@ -242,18 +244,21 @@ impl Outside for World<'_> {
         if save.copied {
             account.name = name.clone();
         }
+        let rested = entry.from.0 > 0;
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
             if could {
-                self.facts.events.push(if entry.rested {
+                self.facts.events.push(if rested {
                     "recovers in a rented room"
                 } else {
                     "does not recover at the menu"
                 });
             }
-            could && entry.rested
+            could && rested
         });
-        self.facts.entered.push((name.clone(), recovers));
+        self.facts
+            .entered
+            .push((name.clone(), entry.from, recovers));
         account.host = Some(entry.host.to_vec());
         // do_start in act.wizard.c moves them.
         let beginner = account.level == 0;
@@ -297,10 +302,7 @@ impl Outside for World<'_> {
     }
 
     fn ctime(&mut self, time: UnixTime) -> Vec<u8> {
-        let mut text = [0; 26];
-        // SAFETY: the library writes 26 bytes at most, and there is a 0 behind the text.
-        unsafe { libc::ctime_r(&raw const time.0, text.as_mut_ptr().cast()) };
-        text.split(|byte| *byte == b'\n').next().unwrap().to_vec()
+        machine::ctime(time.0)
     }
 
     fn standing(&mut self, body: &Name) -> Standing {
@@ -601,7 +603,8 @@ impl Both {
         }
         self.facts.listed = now;
         if let Some(file) = self.sessions.unsaved_addresses() {
-            self.addresses = file;
+            self.addresses.clone_from(&file.file);
+            self.sessions.addresses_were_saved(file);
         }
         let [theirs, ours] = [&theirs, &self.addresses].map(|file| String::from_utf8_lossy(file));
         assert_eq!(
@@ -1329,11 +1332,15 @@ impl Both {
     /// What the world has said of what the login tells it: whether somebody has rested, and why
     /// nobody controls a body any more.
     fn compare_told(&mut self, seen: &Seen) {
-        for (name, recovers) in std::mem::take(&mut self.facts.entered) {
+        for (name, from, recovers) in std::mem::take(&mut self.facts.entered) {
             let theirs = self.controller(&name).map(|client| &seen.clients[&client]);
-            let Some((theirs, recovers)) = theirs.zip(recovers) else {
-                continue;
-            };
+            let Some(theirs) = theirs else { continue };
+            assert!(
+                from == Room::AUTO_SAVED || !theirs.text().contains(AUTO_RENT),
+                "{}\n\n{name:?} came from {from:?} in Rust, and out of the game in C++",
+                self.story()
+            );
+            let Some(recovers) = recovers else { continue };
             let read = theirs.text().contains(RECOVERED);
             let story = self.story();
             assert!(

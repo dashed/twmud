@@ -6,19 +6,21 @@
 
 use rules::position::Position;
 
-use crate::calendar::{Span, UnixTime};
+use crate::calendar::{GameHours, Span, UnixTime};
 use crate::following;
 use crate::sight::{self, View};
 use crate::skills::Skill;
 use crate::telling::{Stage, Telling};
 use crate::world::code::{Coded, ItemKind, Sector};
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, Slot, Wear, World};
+use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, RoomId, Slot, Wear, World};
 use crate::world::number::ZoneNumber;
 
 use amounts::Body;
 
 pub mod amounts;
+
+const AT_HOME: &str = "Being in your natural environment causes you to feel stronger.\n\r";
 
 /// `TRUST_DEMIGOD`: from here on nobody minds how long somebody does nothing.
 const DEMIGOD: i32 = 4;
@@ -51,10 +53,7 @@ fn one(game: &mut impl Scene, who: CharacterId) {
     if body.position.number() >= Coded::from(Position::Stunned).number() {
         let gain = body.hit_gain(game.random());
         if gain.feels_at_home {
-            game.tell(
-                who,
-                "Being in your natural environment causes you to feel stronger.\n\r",
-            );
+            game.tell(who, AT_HOME);
         }
         let mana = body.mana_gain(game.random());
         let movement = body.movement_gain(game.random());
@@ -88,6 +87,66 @@ pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
     body(game, who, game.now()).map_or(0, |body| body.most_hit_points())
 }
 
+/// They have all hit points, mana and movement that they can have where they are. Whoever is gone,
+/// nowhere or down gets nothing.
+pub fn is_well(game: &mut impl Stage, who: CharacterId, now: UnixTime) {
+    let Some(body) = body(game, who, now) else {
+        return;
+    };
+    let world = game.world_mut();
+    let most = body.most_hit_points();
+    world.recover(who, most, most);
+    let most = body.most_mana();
+    world.mana_comes_back(who, most.unsigned_abs().into(), most);
+    let most = body.most_movement();
+    world.movement_comes_back(who, most.unsigned_abs().into(), most);
+}
+
+/// They have slept for so long in this room, where they are not any more, and recover twice as fast
+/// as in the game: `enter_game` in interpreter.c.
+pub fn rests(
+    game: &mut impl Stage,
+    who: CharacterId,
+    room: RoomId,
+    (from, to): (UnixTime, UnixTime),
+) {
+    let hours = GameHours::between(from, to).0;
+    let body = body_in(game.world(), who, room, to).filter(|_| hours > 0);
+    let Some(body) = body else {
+        return;
+    };
+    let body = Body {
+        position: Position::Sleeping.into(),
+        ..body
+    };
+    let has = |world: &World| {
+        let is = world.character(who)?;
+        let (life, energy) = (is.life(), is.energy());
+        Some((life.hit_points(), energy.mana(), energy.movement()))
+    };
+    let before = has(game.world());
+    let in_all = |gain: u32| u32::try_from(i64::from(gain) * hours * 2).unwrap_or(u32::MAX);
+
+    let mana = in_all(body.mana_gain(game.random()));
+    let most = body.most_mana();
+    game.world_mut().mana_comes_back(who, mana, most);
+    let gain = body.hit_gain(game.random());
+    if gain.feels_at_home {
+        game.tell(who, AT_HOME);
+    }
+    let points = i64::from(gain.points) * hours * 2;
+    let points = points.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+    let most = body.most_hit_points();
+    game.world_mut().recover(who, points, most);
+    let movement = in_all(body.movement_gain(game.random()));
+    let most = body.most_movement();
+    game.world_mut().movement_comes_back(who, movement, most);
+
+    if has(game.world()) != before {
+        game.tell(who, "You recovered while you rested.\n\r");
+    }
+}
+
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
     Some(world.room(world.room_of(who)?)?.zone)
 }
@@ -96,9 +155,14 @@ fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
 /// nowhere.
 pub fn body(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Body> {
     let world = game.world();
+    body_in(world, who, world.room_of(who)?, now)
+}
+
+/// As if they were in this room.
+fn body_in(world: &World, who: CharacterId, room: RoomId, now: UnixTime) -> Option<Body> {
     let is = world.character(who)?;
     let (affected, numbers) = (world.flags_of(who)?.affected, world.numbers_of(who)?);
-    let room = world.room(world.room_of(who)?)?;
+    let room = world.room(room)?;
     let has = |which| is.conditions().of(which);
     Some(Body {
         is_player: is.kind() == Kind::Player,

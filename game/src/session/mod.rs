@@ -45,7 +45,7 @@ mod texts;
 
 use std::collections::BTreeMap;
 
-pub use addresses::{Addresses, Standing};
+pub use addresses::{Addresses, Standing, Unsaved};
 pub use color::colored;
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
@@ -277,6 +277,16 @@ impl Waiting {
 
     pub fn has_ended(&self) -> bool {
         self.ended
+    }
+
+    /// Both, to be sent now.
+    pub(crate) fn take(&mut self) -> (Vec<u8>, Option<Vec<u8>>) {
+        (std::mem::take(&mut self.at_once), self.text.take())
+    }
+
+    /// In bytes.
+    pub(crate) fn len(&self) -> usize {
+        self.at_once.len() + self.text.as_ref().map_or(0, Vec::len)
     }
 }
 
@@ -555,9 +565,14 @@ impl Sessions {
         self.addresses.find(line, &there, outside)
     }
 
-    /// `trackchar.list` as it is to be written, if it has changed since the last time.
-    pub fn unsaved_addresses(&mut self) -> Option<Vec<u8>> {
+    /// `trackchar.list` as it is to be written, if something is not in it.
+    pub fn unsaved_addresses(&self) -> Option<Unsaved> {
         self.addresses.unsaved()
+    }
+
+    /// This is in the file now.
+    pub fn addresses_were_saved(&mut self, file: Unsaved) {
+        self.addresses.were_saved(file);
     }
 
     /// The connections that are using this name, the newest first.
@@ -609,6 +624,14 @@ impl Sessions {
         let to = self.controller(body)?;
         self.busy(to)?.writing.take()?;
         Some(Sent::text(to, texts::NOTHING_TO_WRITE_ON))
+    }
+
+    /// Whether whoever controls this body writes a text, and does not read what others are told.
+    pub fn is_writing(&self, body: &Name) -> bool {
+        self.all.values().any(|session| match &session.stage {
+            Stage::Playing(seat, busy) => seat.body() == body && busy.writing.is_some(),
+            _ => false,
+        })
     }
 
     fn busy(&mut self, id: Id) -> Option<&mut Busy> {

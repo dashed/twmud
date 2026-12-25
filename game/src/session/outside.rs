@@ -184,8 +184,9 @@ pub enum Change<'a> {
 pub struct Entry<'a> {
     pub arrival: Arrival,
     pub room: Room,
-    /// They have rented a room, and heal for the time that they were away.
-    pub rested: bool,
+    /// Where they were until now: the room of their save as they logged in, and nowhere for somebody
+    /// new, and after a quit or rent in this connection. So the time at the menu heals nothing.
+    pub from: Room,
     pub host: &'a [u8],
 }
 
