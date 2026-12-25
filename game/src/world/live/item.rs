@@ -7,6 +7,7 @@ use super::super::number::{ItemNumber, MonsterNumber};
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
 use super::perishing::Hours;
+use crate::find::is_named;
 use std::ops::{Deref, DerefMut};
 
 /// One item in the game. It has everything of its own: two of the same number may differ.
@@ -109,6 +110,16 @@ pub struct Remains {
     pub level: u8,
 }
 
+/// Whose corpse a thing is: `whose_corpse`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Corpse<'a> {
+    /// A thing that is only called so, as one from a file of the world.
+    OfNobody,
+    OfMonster(MonsterNumber),
+    /// By their own name.
+    OfPlayer(&'a Text),
+}
+
 impl Item {
     /// An item with nothing but a number: [`ItemNumber::NONE`] for one that is made in the game,
     /// and for one from a save the number there, whether any file has it or not.
@@ -164,6 +175,21 @@ impl ItemTraits {
     pub fn known_liquid(&self) -> Option<Liquid> {
         let number = i8::try_from(self.values[2]).ok();
         number.and_then(|number| Coded::from_number(number).known())
+    }
+
+    /// None if it is no corpse. Nobody but this decides that: `IS_CORPSE` asks for a container that is called
+    /// so, and for a value that is the number of its key in any other container. So what is left of a golem is
+    /// none, nor a pile of dust.
+    pub fn corpse(&self) -> Option<Corpse<'_>> {
+        let is_corpse = self.kind == ItemKind::Container.into()
+            && self.values[2] != 0
+            && is_named(b"corpse", self.name.as_bytes());
+        let remains = self.remains.as_ref();
+        is_corpse.then_some(match remains.map(|of| (of.kind, &of.name)) {
+            Some((Some(kind), _)) => Corpse::OfMonster(kind),
+            Some((None, Some(name))) => Corpse::OfPlayer(name),
+            _ => Corpse::OfNobody,
+        })
     }
 
     /// How a weapon hurts. Everything has a number for it, whether it is one or not.

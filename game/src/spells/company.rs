@@ -77,7 +77,8 @@ pub const POSSESS: Raises = Raises {
 
 pub(super) fn raise(stage: &mut impl Magic, working: &Working, corpse: ItemId, raises: &Raises) {
     let caster = working.caster;
-    if !is_corpse(stage.world(), corpse) {
+    let is_corpse = { stage.world().item(corpse) }.is_some_and(|item| item.corpse().is_some());
+    if !is_corpse {
         return reads(stage, caster, "That is not a corpse!\n\r");
     }
     if !has_place(stage, caster) {
@@ -128,15 +129,6 @@ pub(super) fn raise(stage: &mut impl Magic, working: &Working, corpse: ItemId, r
     empties(stage.world_mut(), corpse, who);
     stage.world_mut().leans(caster, -raises.leans);
     stage.world_mut().remove_item(corpse);
-}
-
-/// `IS_CORPSE`: also a piece of one, if it is called so.
-fn is_corpse(world: &World, item: ItemId) -> bool {
-    world.item(item).is_some_and(|item| {
-        item.kind == ItemKind::Container.into()
-            && item.values[2] != 0
-            && is_named(b"corpse", item.name.as_bytes())
-    })
 }
 
 /// All that is in a corpse is with somebody now.

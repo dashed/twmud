@@ -13,6 +13,8 @@ looks("sight"). looks("find"). looks("telling").
 known(To) :- table(M), within(To, M).
 table("game::skills::chance"). table("game::recovery::amounts"). table("game::channels::blocked").
 known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_GONE").
+% What words mean, as a thing is a corpse only if it is called so.
+known("game::find::name::is_named").
 % What a part gives the world to keep until its time comes: the list of all that waits is one, and in the world.
 known("game::zones::Waiting"). known("game::sounds::Sounding"). known("game::decay::Decaying").
 % What somebody writes for a board is with their connection until it ends, and only then a message there.
@@ -27,5 +29,5 @@ of(S, Name) :- symbol(M, module, Name), parent(M, "game"), within(S, M).
 up(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "method", of(From, A), low(A),
   of(To, B), !low(B), !known(To).
 up(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "method", of(From, A), state(A),
-  of(To, B), looks(B).
+  of(To, B), looks(B), !known(To).
 up(From, File, Line), runs(From, _), !teller(From)

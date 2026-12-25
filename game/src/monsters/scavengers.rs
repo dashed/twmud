@@ -1,12 +1,10 @@
 //! Monsters that live from the dead: `fido` in spec_mobs.c.
 
 use crate::decay;
-use crate::find::is_named;
 use crate::sight::View;
 use crate::sight::can_see;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::code::ItemKind;
-use crate::world::live::{CharacterId, Gone, Item, ItemId, Kind, Place};
+use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place};
 use crate::world::number::MonsterNumber;
 
 use super::Procedure;
@@ -36,7 +34,11 @@ pub(super) fn turn(
     if world.people(room).any(is_zombie) {
         return None;
     }
-    let is_one = |item: &ItemId| world.item(*item).is_some_and(is_corpse);
+    let is_one = |item: &ItemId| {
+        world
+            .item(*item)
+            .is_some_and(|item| item.corpse().is_some())
+    };
     let corpse = world.items_in(Place::Room(room)).find(is_one);
     let Some(corpse) = corpse else {
         return goes_on;
@@ -44,11 +46,4 @@ pub(super) fn turn(
     scene.act(&Act::new("$n savagely devours a corpse.", who), To::Room);
     decay::leaves_what_is_inside(scene.world_mut(), corpse);
     Some(Ok(Procedure::Everything(here)))
-}
-
-/// `IS_CORPSE`
-fn is_corpse(item: &Item) -> bool {
-    item.kind.known() == Some(ItemKind::Container)
-        && item.values[2] != 0
-        && is_named(b"corpse", item.name.as_bytes())
 }

@@ -6,7 +6,7 @@
 //! Here is what stops somebody, and what everybody reads.
 
 use crate::commands::{CommandNumber, first_that_counts, number, without_space};
-use crate::find::{self, Asked, Each, Things, Wanted, first_letters, is_named};
+use crate::find::{self, Asked, Each, Things, Wanted, first_letters};
 use crate::following;
 use crate::gold;
 use crate::looking::{self, Eyes};
@@ -17,7 +17,7 @@ use crate::telling::{Act, Making, Other, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags, WearFlags};
 use crate::world::live::money::{Coins, Purse};
-use crate::world::live::{CharacterId, ItemId, Place, RoomId, World};
+use crate::world::live::{CharacterId, Corpse, ItemId, Place, RoomId, World};
 use crate::world::number::RoomNumber;
 use crate::world::trust;
 
@@ -235,10 +235,9 @@ fn gets(game: &mut impl Scene, who: CharacterId, item: ItemId, holder: Option<It
 
 /// The own name of this one and of the player whose corpse this is, if that is another one. The log has it.
 fn robber_and_robbed(world: &World, who: CharacterId, corpse: ItemId) -> Option<[&[u8]; 2]> {
-    let is = world.item(corpse)?;
-    let is_corpse = is.values[2] != 0 && is_named(b"corpse", is.name.as_bytes());
-    let remains = is.remains.as_ref().filter(|_| is_corpse)?;
-    let of = remains.name.as_ref().filter(|_| remains.kind.is_none())?;
+    let Some(Corpse::OfPlayer(of)) = world.item(corpse)?.corpse() else {
+        return None;
+    };
     let names = [world.name_of(world.who_is(who))?, of.as_bytes()];
     (names[0] != names[1]).then_some(names)
 }
