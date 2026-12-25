@@ -321,7 +321,7 @@ fn attacks(scene: &mut impl Scene, who: CharacterId, prey: Prey) -> Result<bool,
         return Ok(true);
     }
     let world = scene.world();
-    let is_first = prey::is_marked(world, whom, PlayerFlags::AGGR)
+    let is_first = world.has_chosen(whom, PlayerFlags::AGGR)
         && world.opponent(whom).is_none()
         && (prey == Prey::OtherRaces || can_see(scene, whom, who));
     if is_first {

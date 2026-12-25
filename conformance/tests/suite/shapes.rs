@@ -56,7 +56,8 @@ pub fn some_in_another_body(
 }
 
 /// One of them has the shape of another, who is a monster, and waits in this room or nowhere. They are
-/// under nothing. The shape has what goes along from one body into the other.
+/// under nothing. The scene says of the shape what goes along from one body into the other. Both servers
+/// make the shape themselves, so a scene that says something else of it is noticed.
 pub fn takes_shape(characters: &mut [Character], own: usize, body: usize, store: Option<usize>) {
     let waits = Character {
         room: store,
@@ -73,6 +74,7 @@ pub fn takes_shape(characters: &mut [Character], own: usize, body: usize, store:
     shape.body |= ACT_POLYSELF;
     (shape.classes, shape.level) = (waits.classes, waits.level);
     (shape.alignment, shape.search) = (waits.alignment, waits.search);
+    shape.flags = waits.flags;
     if let (Some(of), Some(their)) = (&mut shape.vitals, &waits.vitals) {
         (of.mana, of.movement) = (their.mana, their.movement);
         (of.drunk, of.full, of.quenched) = (their.drunk, their.full, their.quenched);

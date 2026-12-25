@@ -56,7 +56,7 @@ use crate::class::Levels;
 use crate::effects::numbers::Numbers;
 use crate::effects::{EffectId, Effects};
 use crate::recovery::amounts;
-use crate::world::flags::MonsterFlags;
+use crate::world::flags::{MonsterFlags, PlayerFlags};
 use crate::world::number::{RoomNumber, ZoneNumber};
 
 use super::places::Entered;
@@ -240,6 +240,13 @@ impl World {
     /// it.
     pub fn player_of(&self, body: CharacterId) -> Option<&Player> {
         self.character(self.whose(body))?.player()
+    }
+
+    /// Whether the player whose body this is has set this for themselves. It goes along into another
+    /// shape. No monster has any of it.
+    pub fn has_chosen(&self, body: CharacterId, flag: PlayerFlags) -> bool {
+        let player = self.player_of(body);
+        player.is_some_and(|player| player.settings.flags.has(flag))
     }
 
     fn is_shape(&self, body: CharacterId) -> bool {
