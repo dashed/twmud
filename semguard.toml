@@ -6,5 +6,13 @@ exclude = ["src/**", "lib/**", "compat/**", "target/**", "run/**", "sandbox/**",
   ".semguard/planted/**", ".semguard/cpp/**"]
 
 [rules]
-# None of the ready-made packs: their rules are mostly about style, which clippy and rustfmt decide here.
+# None of the ready-made packs (0.11.0). Most of their rules are about style, which clippy and rustfmt decide
+# here. The others were each tried:
+# - spock/no-hole, no-empty-model, no-trivially-true-invariant: semguard cannot read a spec with a `test`
+#   block, so they see 9 of our 38. `spock check` refuses the first two in all of them.
+# - structure/scratch-files looks at the top folder and at `src/` alone, where we have no Rust.
+# - structure/no-test-code-in-production: rustc refuses it, and Cargo that anything depends on `conformance`.
+# - structure/duplicate-helpers: 8 of 11 were not the same rule, and it leaves out names of one word. Ours is
+#   `written-once`.
+# - structure/no-module-cycles goes by the names of methods, which many types share.
 packs = []
