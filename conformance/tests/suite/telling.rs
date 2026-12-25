@@ -517,7 +517,8 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
             | Event::Said(..)
             | Event::Wakes(_)
             | Event::Waits(..)
-            | Event::Saved(_) => continue,
+            | Event::Saved(_)
+            | Event::Takes => continue,
         };
         let reader = &land.characters[who];
         let together = reader.room == land.characters[act.actor].room;

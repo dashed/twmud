@@ -49,9 +49,15 @@
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
+ *   shelf DIR                    the files of boards are in DIR from now on
+ *   is_board N NUMBER            item N is a board, of the kind with this number
+ *   board CMD C TEXT             C types the command with this number and TEXT behind it, for the first
+ *                                board on the floor. "takes" is among the events if it takes it
+ *   posts C TEXT                 C has written all of this on a board, and ends it
+ *
  * and those of shops.h and bank.h.
  *
- * "follow", "seed" and those that make the land answer "done". All others answer with a line of
+ * "shelf", "is_board", "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
  * what everybody read and what else happened, in order, or the text. Last is for how many pulses
  * whoever typed a command has to wait (WAIT_STATE), if at all. Of what happens when somebody
@@ -63,6 +69,7 @@
 #undef main
 
 #include "act.h"
+#include "board.h"
 #include "constants.h"
 #include "events.h"
 #include "magicutils.h"
@@ -316,6 +323,7 @@ static int nothing(void *me, struct char_data *ch, int cmd, char *arg, int type)
 
 static void forget(void)
 {
+    InitBoards();
     list_init(&descriptor_list, 0);
     connections = events = 0;
     MOBTrigger = TRUE;
@@ -730,6 +738,37 @@ static void voices(void)
     printf("]]\n");
 }
 
+/* The kind with this number: 0 is that of all other things, and each board has the next one. */
+static void is_board(void)
+{
+    struct obj_data *obj = what[number()];
+    int virt = number(), kind = 1;
+    while (obj_index[kind].virt && obj_index[kind].virt != virt) kind++;
+    obj_index[kind].virt = virt;
+    obj_index[kind].func = board;
+    obj->item_number = kind;
+}
+
+static void use_board(void)
+{
+    int command = number();
+    struct char_data *ch = who[number()];
+    if (board(0, ch, command, text(), SPEC_CMD)) new_event("takes", "");
+    tell_events();
+}
+
+static void posts(void)
+{
+    struct char_data *ch = who[number()];
+    if (!ch->desc || !is_for_a_board(ch->desc->str)) {
+        fprintf(stderr, "they write on no board\n");
+        exit(2);
+    }
+    *ch->desc->str = strdup(text());
+    end_text(ch->desc);
+    tell_events();
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "act")) do_act();
@@ -749,6 +788,15 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "colored")) do_colored();
     else if (!strcmp(kind, "fits")) fits();
     else if (!strcmp(kind, "do")) do_command();
+    else if (!strcmp(kind, "board")) use_board();
+    else if (!strcmp(kind, "posts")) posts();
+    else if (!strcmp(kind, "shelf")) {
+        if (chdir(word())) exit(2);
+        puts("done");
+    } else if (!strcmp(kind, "is_board")) {
+        is_board();
+        puts("done");
+    }
     else if (!strcmp(kind, "next")) {
         struct descriptor_data *d = who[number()]->desc;
         if (d->showstr_point) show_string(d, "");

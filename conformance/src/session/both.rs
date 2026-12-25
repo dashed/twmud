@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use game::boards::Ended;
 use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
 use game::player;
@@ -282,6 +283,10 @@ impl Outside for World<'_> {
         let body = seat.body();
         self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
+    }
+
+    fn posted(&mut self, _: Ended) -> Option<Vec<u8>> {
+        panic!("nobody writes on a board here")
     }
 
     fn back(&mut self, _: &mut Sessions, seat: &Seat, host: &[u8]) -> Back {
@@ -761,7 +766,8 @@ impl Both {
                 account.room = save.account.room;
             }
         }
-        let sent = self.sessions.left_the_world(account);
+        let mut world = World::new(&mut self.game, &mut self.facts);
+        let sent = self.sessions.left_the_world(account, &mut world);
         self.sent(sent);
     }
 
@@ -848,7 +854,9 @@ impl Both {
         self.log
             .push(format!("{} writes up to {most} bytes", plain(name)));
         self.game.ask(&format!("write {} {most}", plain(name)));
-        self.sessions.write(name, Vec::new(), most);
+        let mut world = World::new(&mut self.game, &mut self.facts);
+        let sent = self.sessions.write(name, Vec::new(), most, &mut world);
+        self.sent(sent);
     }
 
     /// This is in their save as what is kept of the password.

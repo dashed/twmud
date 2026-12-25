@@ -350,6 +350,7 @@ static void be(void)
     else if (!strcmp(what, "int")) ch->abilities.intel = value;
     else if (!strcmp(what, "beat")) ch->specials.tick = value;
     else if (!strcmp(what, "guild")) ch->player.guildinfo.guildnumber = value;
+    else if (!strcmp(what, "seems_of_guild")) ch->in_guild = value;
     else if (!strcmp(what, "agreed")) ch->player.pkillinfo.flags = value ? CAN_PKILL : 0;
     else if (!strcmp(what, "kills")) ch->player.pkillinfo.count = value;
     else if (!strcmp(what, "killed")) ch->player.pkillinfo.killed = value;
@@ -467,7 +468,7 @@ static int land_serve(bool (*obey)(char *kind))
     array_init(&object_list, 1, 1);
     /* In front is that of whoever and whatever is of no kind, as in the server. */
     CREATE(mob_index, struct index_data, 3 + MOST);
-    CREATE(obj_index, struct index_data, 2);
+    CREATE(obj_index, struct index_data, 2 + MOST);
     mob_index++;
     obj_index++;
     obj_index[0].virt = 1;

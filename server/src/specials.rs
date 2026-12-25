@@ -1,11 +1,12 @@
-//! The procedures that are compiled in for a kind of monster or for a room: what they begin with, and the
-//! commands that they take before the game looks what these do for everybody. A keeper sells, and the bank
-//! keeps gold.
+//! The procedures that are compiled in for a kind of monster or item, or for a room: what they begin with,
+//! and the commands that they take before the game looks what these do for everybody. A keeper sells, the
+//! bank keeps gold, and a board has messages.
 //!
 //! Those of monsters that are not here yet count as [`Part::SpecialProcedures`] when they begin and in each
 //! of their turns. A keeper counts too: in the C++ server they are a warrior besides, who fights like one.
 //! Those of rooms and of items that are not here take nothing, and nobody counts that.
 
+use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
 use game::movement::come_into;
 use game::telling::{Act, Telling, To};
@@ -41,7 +42,11 @@ pub fn takes(
         Owner::Monster(keeper) => {
             has_one(play, keeper) && shops::command(play, keeper, who, command, argument)
         }
-        Owner::Item(_) => false,
+        Owner::Item(item) => {
+            let item = play.game.world.item(item);
+            let board = item.and_then(|item| BoardNumber::of(item.number()));
+            board.is_some() && boards::hears(play, who, command, argument)
+        }
     }
 }
 

@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 
 use conformance::session::{Game, PASSWORD, state, unhex};
+use game::boards::Ended;
 use game::calendar::UnixTime;
 use game::random::{Chances, Random};
 use game::session::{
@@ -252,6 +253,10 @@ impl Outside for Saves {
 
     fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
 
+    fn posted(&mut self, _: Ended) -> Option<Vec<u8>> {
+        panic!("nobody writes on a board here")
+    }
+
     fn back(&mut self, _: &mut Sessions, _: &Seat, _: &[u8]) -> Back {
         Back::default()
     }
@@ -379,7 +384,8 @@ impl Server for Rust {
 
     fn leave(&mut self, name: &str) {
         let name = Name::saved(name.as_bytes().to_vec());
-        self.sessions.left_the_world(account(&name, Room::NOWHERE));
+        let account = account(&name, Room::NOWHERE);
+        self.sessions.left_the_world(account, &mut self.saves);
     }
 
     fn load(&mut self, name: &str) {

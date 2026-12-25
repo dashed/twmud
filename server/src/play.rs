@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::UnixTime;
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
@@ -379,6 +380,36 @@ impl following::Obeying for Play<'_> {
     }
 }
 
+impl Boarding for Play<'_> {
+    fn boards(&mut self) -> (&mut Boards, impl Shelf) {
+        let Game {
+            boards,
+            files,
+            heart,
+            ..
+        } = &mut *self.game;
+        (boards, files.boards(heart.now()))
+    }
+
+    fn is_written_on(&self, board: BoardNumber) -> bool {
+        self.sessions.writes_on(board)
+    }
+
+    fn begins(&mut self, who: CharacterId, draft: Draft) {
+        let Some(name) = self.player_in(who).cloned() else {
+            return;
+        };
+        // The board has asked whether somebody else writes on it.
+        if let Ok(Some(sent)) = self.sessions.write_on_board(&name, draft, self.game) {
+            self.game.sends(sent);
+        }
+    }
+
+    fn clock(&mut self) -> Vec<u8> {
+        machine::ctime(self.game.heart.now().0)
+    }
+}
+
 // ---- Going ----
 
 impl movement::Scene for Play<'_> {
@@ -522,7 +553,7 @@ impl presence::Scene for Play<'_> {
     }
 
     fn has_left(&mut self, account: Account) {
-        if let Some(sent) = self.sessions.left_the_world(account) {
+        if let Some(sent) = self.sessions.left_the_world(account, self.game) {
             self.game.sends(sent);
         }
     }

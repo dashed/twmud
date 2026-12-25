@@ -56,6 +56,7 @@ pub use pager::Pager;
 pub use password::{Hash, Password, Salt};
 pub use player::{Arrival, NewName, Seat};
 
+use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
 use player::{Adrift, Player};
 use texts::{MENU, MORE};
@@ -104,10 +105,45 @@ enum Stage {
 }
 
 /// What somebody in the game reads or writes. As long as they do, their lines are no commands.
+///
+/// A text for a board is nowhere else, so whoever has one of these that is not wanted any more gives it
+/// to [`Busy::ends`].
 #[derive(Debug, Default)]
 struct Busy {
     reading: Option<Pager>,
-    writing: Option<Editor>,
+    writing: Option<Writing>,
+}
+
+#[derive(Debug)]
+struct Writing {
+    editor: Editor,
+    on: On,
+}
+
+/// What somebody writes on.
+#[derive(Debug)]
+enum On {
+    /// Something that they carry. Each line is on it at once.
+    Paper,
+    /// A board. It is a message there when it ends, and nothing before.
+    Board(Draft),
+}
+
+impl Busy {
+    /// They write no more, whatever the reason: `end_text` in comm.c. They may have to be told
+    /// something.
+    fn ends(self, outside: &mut impl Outside) -> Option<Vec<u8>> {
+        self.writing?.ends(outside)
+    }
+}
+
+impl Writing {
+    fn ends(self, outside: &mut impl Outside) -> Option<Vec<u8>> {
+        match self.on {
+            On::Paper => None,
+            On::Board(draft) => outside.posted(draft.ends(self.editor.into_text())),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -298,8 +334,8 @@ pub enum Heard<'a> {
     Done(Vec<Sent>),
     /// It is a command for this body.
     Command(Name, &'a [u8]),
-    /// It was a line of a text that somebody in the game writes: this is the text so far, and
-    /// whether that was the end of it.
+    /// It was a line of a text that somebody in the game writes on something that they carry: this is
+    /// the text so far, and whether that was the end of it.
     Written {
         body: Name,
         text: Vec<u8>,
@@ -476,7 +512,9 @@ impl Sessions {
         let Some(session) = self.all.remove(&id) else {
             return;
         };
-        if let Stage::Playing(seat, _) = session.stage {
+        if let Stage::Playing(seat, busy) = session.stage {
+            // Nobody reads any more what there is to say of it.
+            busy.ends(outside);
             outside.lost_link(self, &seat, taken_over);
             self.adrift.add(seat);
         }
@@ -585,18 +623,20 @@ impl Sessions {
     /// A body has left the world: its player has quit, rented a room or died, or a god has taken it
     /// out. Whoever controls it is at the menu again, with the character as it is now, but in no
     /// room.
-    pub fn left_the_world(&mut self, account: Account) -> Option<Sent> {
+    pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
         if self.adrift.gone(&account.name) {
             return None;
         }
         let to = self.controller(&account.name)?;
         let session = self.all.remove(&to)?;
-        let Stage::Playing(seat, _) = session.stage else {
+        let Stage::Playing(seat, busy) = session.stage else {
             return None;
         };
+        let mut text = busy.ends(outside).unwrap_or_default();
+        text.extend(MENU.bytes());
         let stage = Stage::Menu(seat.left(account));
         self.all.insert(to, Session { stage, ..session });
-        Some(Sent::text(to, MENU))
+        Some(Sent::text(to, text))
     }
 
     /// Whoever controls this body reads a long text. This is the first page.
@@ -611,18 +651,59 @@ impl Sessions {
         Some(Sent::text(to, text))
     }
 
-    /// Whoever controls this body goes on with this text, of at most so many bytes.
-    pub fn write(&mut self, body: &Name, text: Vec<u8>, most: usize) {
-        let busy = self.controller(body).and_then(|id| self.busy(id));
-        if let Some(busy) = busy {
-            busy.writing = Some(Editor::new(text, most));
-        }
+    /// Whoever controls this body goes on with this text on something that they carry, of at most so
+    /// many bytes.
+    pub fn write(
+        &mut self,
+        body: &Name,
+        text: Vec<u8>,
+        most: usize,
+        outside: &mut impl Outside,
+    ) -> Option<Sent> {
+        let editor = Editor::new(text, most);
+        let on = On::Paper;
+        self.begin(body, Writing { editor, on }, outside)
     }
 
-    /// What they write on is gone, and they are told, if they were writing.
+    /// Whoever controls this body writes a message for a board from now on. Only one can write on a
+    /// board at a time, so if somebody does already, the draft comes back.
+    pub fn write_on_board(
+        &mut self,
+        body: &Name,
+        draft: Draft,
+        outside: &mut impl Outside,
+    ) -> Result<Option<Sent>, Draft> {
+        if self.writes_on(draft.board()) {
+            return Err(draft);
+        }
+        let editor = Editor::new(Vec::new(), LONGEST_TEXT);
+        let on = On::Board(draft);
+        Ok(self.begin(body, Writing { editor, on }, outside))
+    }
+
+    /// If they are writing something else, because somebody has made them do this, that ends.
+    fn begin(&mut self, body: &Name, writing: Writing, outside: &mut impl Outside) -> Option<Sent> {
+        let to = self.controller(body)?;
+        let told = self.busy(to)?.writing.replace(writing)?.ends(outside)?;
+        Some(Sent::text(to, told))
+    }
+
+    /// Whether anybody has a text for this board that has not ended.
+    pub fn writes_on(&self, board: BoardNumber) -> bool {
+        self.all.values().any(|session| match &session.stage {
+            Stage::Playing(_, busy) => match &busy.writing {
+                Some(Writing { on, .. }) => matches!(on, On::Board(is) if is.board() == board),
+                None => false,
+            },
+            _ => false,
+        })
+    }
+
+    /// The thing that they carry and write on is gone, and they are told, if they were writing on it.
     pub fn stop_writing(&mut self, body: &Name) -> Option<Sent> {
         let to = self.controller(body)?;
-        self.busy(to)?.writing.take()?;
+        let writing = &mut self.busy(to)?.writing;
+        writing.take_if(|writing| matches!(writing.on, On::Paper))?;
         Some(Sent::text(to, texts::NOTHING_TO_WRITE_ON))
     }
 
@@ -632,6 +713,17 @@ impl Sessions {
             Stage::Playing(seat, busy) => seat.body() == body && busy.writing.is_some(),
             _ => false,
         })
+    }
+
+    /// They have not typed anything for so long that they are pulled into the void. If they write on a
+    /// board, that ends, so that others can.
+    pub fn leaves_the_board(&mut self, body: &Name, outside: &mut impl Outside) -> Option<Sent> {
+        let to = self.controller(body)?;
+        let writing = &mut self.busy(to)?.writing;
+        let writing = writing.take_if(|writing| matches!(writing.on, On::Board(_)))?;
+        let mut told = texts::OTHERS_NEED_THE_PEN.as_bytes().to_vec();
+        told.extend(writing.ends(outside).unwrap_or_default());
+        Some(Sent::text(to, told))
     }
 
     fn busy(&mut self, id: Id) -> Option<&mut Busy> {
@@ -757,7 +849,7 @@ impl Sessions {
             Some(Stage::Playing(seat, busy)) => match (&busy.reading, &busy.writing) {
                 (None, None) => return Prompt::Game(seat.body().clone()),
                 (Some(_), _) => return Prompt::Text(MORE.into()),
-                (None, Some(editor)) => (Some(editor), false),
+                (None, Some(writing)) => (Some(&writing.editor), false),
             },
             Some(Stage::Describing(_, editor, pager)) => (Some(editor), pager.is_some()),
             _ => (None, false),
@@ -793,23 +885,31 @@ fn playing(
         busy.reading = pager.line(line, reader, answer);
         return (busy, None);
     }
-    let Some(editor) = &mut busy.writing else {
-        return (busy, Some(During::Command(seat.body().clone())));
+    let body = seat.body().clone();
+    let Some(mut writing) = busy.writing.take() else {
+        return (busy, Some(During::Command(body)));
     };
-    let written = login::write(editor, None, line, reader, answer, outside);
-    let text = editor.text().to_vec();
-    let ends = match written {
+    let written = login::write(&mut writing.editor, None, line, reader, answer, outside);
+    let ends = matches!(written, Written::Ends);
+    let heard = match writing.on {
+        On::Paper => {
+            let text = writing.editor.text().to_vec();
+            Some(During::Writing { body, text, ends })
+        }
+        On::Board(_) => None,
+    };
+    match written {
         Written::On(reading) => {
             busy.reading = reading;
-            false
+            busy.writing = Some(writing);
         }
         Written::Ends => {
-            busy.writing = None;
-            true
+            if let Some(told) = writing.ends(outside) {
+                answer.say(told);
+            }
         }
-    };
-    let body = seat.body().clone();
-    (busy, Some(During::Writing { body, text, ends }))
+    }
+    (busy, heard)
 }
 
 impl Stage {

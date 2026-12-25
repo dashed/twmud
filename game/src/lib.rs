@@ -5,6 +5,7 @@
 
 pub mod asking;
 pub mod bank;
+pub mod boards;
 pub mod calendar;
 pub mod carrying;
 pub mod channels;

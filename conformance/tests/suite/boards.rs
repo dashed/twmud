@@ -10,6 +10,8 @@ use conformance::session::{Game, hex};
 use crate::spock_walks;
 use crate::sweep::KNOWN_UNDEFINED;
 
+mod said;
+
 const ROOM: i64 = 373;
 const FILE: &str = "3096.messages";
 /// A shape in which somebody can write.
@@ -436,7 +438,7 @@ fn a_long_message_can_be_read() {
     play.end();
 }
 
-/// The server does what spec/boards.spock says, whatever two people do at a board, whether or not the
+/// Both servers do what spec/boards.spock says, whatever two people do at a board, whether or not the
 /// file can be written, and whenever the server is killed.
 #[test]
 fn a_board_conforms_to_its_model() {
@@ -446,7 +448,8 @@ fn a_board_conforms_to_its_model() {
             .args(["--entry-bin", driver])
             .env("SESSION", compile::driver("session", Build::Normal));
     });
-    assert_eq!(results, [("board_cpp".to_owned(), "ok".to_owned())]);
+    let ok = |test: &str| (test.to_owned(), "ok".to_owned());
+    assert_eq!(results, ["board_cpp", "board_rust"].map(ok));
     let steps = [
         "takes_shape",
         "is_back",
@@ -458,5 +461,7 @@ fn a_board_conforms_to_its_model() {
         "stops",
         "stops_while_it_saves",
     ];
-    walks.assert_often("", 20, &steps);
+    for server in ["--cpp", "--rust"] {
+        walks.assert_often(server, 20, &steps);
+    }
 }

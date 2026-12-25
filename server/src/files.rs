@@ -2,9 +2,11 @@
 //! opens a file.
 
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use game::boards::{BoardNumber, Shelf};
+use game::calendar::UnixTime;
 use game::player::{ToWrite, away::ToDelete};
 use game::save::FileName;
 use game::session::Name;
@@ -104,10 +106,66 @@ impl Files {
         place.install(list).map(drop)
     }
 
+    /// Those of the boards. What goes wrong with one is in the log, at this time.
+    pub fn boards(&self, now: UnixTime) -> impl Shelf {
+        OnTheShelf { files: self, now }
+    }
+
     pub fn bans(&self) -> io::Result<Bans> {
         let file = there(fs::read(self.lib.join(BANS)))?.unwrap_or_default();
         Ok(Bans::read(&file))
     }
+}
+
+struct OnTheShelf<'a> {
+    files: &'a Files,
+    now: UnixTime,
+}
+
+impl OnTheShelf<'_> {
+    /// The file of a board, or another one with this behind its name: `board_file`.
+    fn name(&self, board: BoardNumber, behind: &str) -> PathBuf {
+        self.files.lib.join(format!("{board}.messages{behind}"))
+    }
+}
+
+impl Shelf for OnTheShelf<'_> {
+    type Error = io::Error;
+    type Disk<'a>
+        = Place
+    where
+        Self: 'a;
+
+    fn read(&mut self, board: BoardNumber) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.name(board, "")))
+    }
+
+    fn also_call(&mut self, board: BoardNumber, behind: &str) -> io::Result<bool> {
+        match fs::hard_link(self.name(board, ""), self.name(board, behind)) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(false),
+            done => done.map(|()| true),
+        }
+    }
+
+    fn disk(&mut self, board: BoardNumber) -> Place {
+        Place {
+            name: self.name(board, ""),
+            new: self.name(board, ".tmp"),
+            from: None,
+        }
+    }
+
+    fn log(&mut self, line: &str) {
+        log(self.now, line.as_bytes());
+    }
+}
+
+/// A line that cannot be written is lost, as in the C++ server: a full disk is no reason to end the
+/// game.
+pub fn log(now: UnixTime, text: &[u8]) {
+    let now = machine::ctime(now.0);
+    let line = [&now[..], b" :: ", text, b"\n"].concat();
+    let _ = io::stderr().write_all(&line);
 }
 
 /// None if there is no such file.

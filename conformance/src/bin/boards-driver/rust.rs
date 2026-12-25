@@ -1,0 +1,478 @@
+//! The boards and the connections of `game`, with a world of one room and files in memory.
+//!
+//! What only the rest of the server does is done here at once: who comes is in the world before they
+//! log in, and whoever leaves is out of it.
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use conformance::boards::Files;
+use conformance::land::{Character, Land, Ours, Room as LandRoom};
+use conformance::movement::flag::ACT_ISNPC;
+use conformance::shapes::{in_shape, somebody};
+use conformance::telling::seeded;
+use conformance::world::NOW;
+use game::boards::{self, BoardNumber, Boarding, Boards, Draft, Ended, NotSaved, Shelf};
+use game::calendar::UnixTime;
+use game::class::{Class, Levels};
+use game::commands::CommandNumber;
+use game::random::generators::Generators;
+use game::random::{Chances, Random};
+use game::session::{
+    Account, Addresses, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
+    Newcomers, News, Outside, Pager, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions,
+    Site, Standing, Then, Unreadable,
+};
+use game::sight::View;
+use game::telling::{Attention, Connections, Noticed, Pages, Stage};
+use game::world::live::{CharacterId, Item, Place, Player, RoomId, Things, World};
+use game::world::number::{ItemNumber, MonsterNumber};
+
+use super::{FILE, GOD, Server, Way};
+
+const BOARD: ItemNumber = ItemNumber(3096);
+/// Whoever removes a message has to be trusted that much. All others need nothing.
+const NEEDS: [i32; 4] = [0, 0, 1, 0];
+const READER: Reader = Reader {
+    colors: false,
+    pages: true,
+    compact: false,
+};
+
+struct Plays {
+    id: Id,
+    name: Name,
+    who: CharacterId,
+}
+
+/// All but the connections.
+struct Rest {
+    world: World,
+    room: RoomId,
+    boards: Boards,
+    files: Files,
+    people: BTreeMap<String, Plays>,
+    /// What each has read since they typed something.
+    read: BTreeMap<CharacterId, Vec<u8>>,
+    random: Generators,
+}
+
+pub struct Rust {
+    sessions: Sessions,
+    rest: Rest,
+}
+
+/// A room, and a wolf that is nowhere.
+fn land() -> &'static Land {
+    static LAND: OnceLock<Land> = OnceLock::new();
+    LAND.get_or_init(|| Land {
+        rooms: vec![LandRoom::default()],
+        characters: vec![Character {
+            words: "wolf".into(),
+            name: "a wolf".into(),
+            body: ACT_ISNPC,
+            level: 1,
+            position: 8,
+            ..Character::default()
+        }],
+        ..Land::default()
+    })
+}
+
+const WOLF: MonsterNumber = MonsterNumber(1);
+
+impl Rest {
+    fn new(files: Files) -> Rest {
+        let Ours {
+            mut world, rooms, ..
+        } = Ours::new(land());
+        let mut board = Item::new(BOARD);
+        board.name = "board bulletin".into();
+        board.values = NEEDS;
+        world.add_item(board, Place::Room(rooms[0])).unwrap();
+        Rest {
+            world,
+            room: rooms[0],
+            boards: Boards::default(),
+            files,
+            people: BTreeMap::new(),
+            read: BTreeMap::new(),
+            random: seeded(0),
+        }
+    }
+
+    fn reads(&mut self, who: CharacterId, text: &[u8]) {
+        let who = self.world.who_is(who);
+        self.read.entry(who).or_default().extend_from_slice(text);
+    }
+
+    fn sent(&mut self, sent: impl IntoIterator<Item = Sent>) {
+        for sent in sent {
+            let mut people = self.people.values();
+            let to = people.find(|one| one.id == sent.to).map(|one| one.who);
+            if let (Some(who), Then::Reads(text)) = (to, sent.then) {
+                self.reads(who, &text);
+            }
+        }
+    }
+}
+
+impl Rust {
+    pub fn new() -> Rust {
+        Rust {
+            sessions: nobody(),
+            rest: Rest::new(Files::default()),
+        }
+    }
+
+    fn name(&self, who: CharacterId) -> Option<&Name> {
+        let who = self.rest.world.who_is(who);
+        let mut people = self.rest.people.values();
+        people.find(|one| one.who == who).map(|one| &one.name)
+    }
+
+    fn prompt(&self, id: Id) -> Option<usize> {
+        match self.sessions.prompt(id) {
+            Prompt::Text(text) => {
+                let text = String::from_utf8(text).unwrap();
+                let number = text.strip_suffix("] ")?.trim();
+                Some(number.parse().unwrap())
+            }
+            _ => None,
+        }
+    }
+}
+
+fn nobody() -> Sessions {
+    let door = Door {
+        locked: false,
+        newcomers: Newcomers::Welcome,
+        nobody_yet: false,
+        passwords: true,
+    };
+    Sessions::new(door, News::default(), Addresses::default())
+}
+
+impl Server for Rust {
+    fn starts(&mut self) {
+        let files = std::mem::take(&mut self.rest.files);
+        self.sessions = nobody();
+        self.rest = Rest::new(files);
+        self.comes(GOD, "zorbane");
+    }
+
+    fn set_disk(&mut self, can_save: bool) {
+        self.rest.files.is_full = !can_save;
+    }
+
+    fn file(&self) -> Option<Vec<u8>> {
+        self.rest.files.all.get(FILE).cloned()
+    }
+
+    fn remove_file(&mut self) {
+        self.rest.files.all.clear();
+    }
+
+    fn comes(&mut self, person: &str, name: &str) {
+        let rest = &mut self.rest;
+        let traits = {
+            let wolf = rest.world.new_monster(WOLF, NOW, &mut rest.random).unwrap();
+            let traits = rest.world.character(wolf).unwrap().traits().clone();
+            let _ = rest.world.extract_character(wolf, Things::Go).unwrap();
+            traits
+        };
+        let mut trusted = Player::default();
+        trusted.rank.trust = NEEDS[2] as i8;
+        let who = somebody(
+            &mut rest.world,
+            name,
+            traits,
+            Levels::one(Class::Warrior, 1),
+            trusted,
+        );
+        let _ = rest.world.enter(who, rest.room).unwrap();
+        let name = Name::saved(name.as_bytes().to_vec());
+        let id = self.sessions.connect(b"10.0.0.1".to_vec(), b"").to;
+        let plays = Plays { id, name, who };
+        rest.people.insert(person.to_owned(), plays);
+        let typed = rest.people[person].name.as_bytes().to_vec();
+        for line in [&typed[..], b"secret", b"", b"1"] {
+            let heard = self.sessions.line(id, line, Site::Open, rest);
+            assert!(matches!(heard, Heard::Done(_)), "{heard:?}");
+        }
+        assert!(self.plays_now(person));
+    }
+
+    fn plays_now(&mut self, person: &str) -> bool {
+        let one = self.rest.people.get(person);
+        one.is_some_and(|one| self.sessions.controller(&one.name) == Some(one.id))
+    }
+
+    fn is_shaped(&mut self, person: &str) -> bool {
+        let who = self.rest.people[person].who;
+        self.rest.world.body_of(who) != who
+    }
+
+    fn takes_shape(&mut self, person: &str) {
+        let Rest {
+            world,
+            room,
+            people,
+            random,
+            ..
+        } = &mut self.rest;
+        let wolf = world.new_monster(WOLF, NOW, random).unwrap();
+        in_shape(world, people[person].who, wolf);
+        let _ = world.enter(wolf, *room).unwrap();
+    }
+
+    fn is_back(&mut self, person: &str) {
+        let world = &mut self.rest.world;
+        let body = world.body_of(self.rest.people[person].who);
+        let _ = world.come_back(body, NOW).expect("a shape");
+    }
+
+    fn says(&mut self, person: &str, line: &str) -> String {
+        let Plays { id, who, .. } = self.rest.people[person];
+        self.rest.read.clear();
+        let heard = self
+            .sessions
+            .line(id, line.as_bytes(), Site::Open, &mut self.rest);
+        match heard {
+            Heard::Done(sent) => self.rest.sent(sent),
+            Heard::Command(_, line) => {
+                let line = std::str::from_utf8(line).unwrap();
+                let (command, argument) = line.split_once(' ').unwrap_or((line, ""));
+                let number = CommandNumber(match command {
+                    "look" => 15,
+                    "read" => 63,
+                    "remove" => 66,
+                    "write" => 149,
+                    _ => panic!("nobody does {command} here"),
+                });
+                let body = self.rest.world.body_of(who);
+                let argument = format!(" {argument}");
+                assert!(boards::hears(self, body, number, argument.as_bytes()));
+            }
+            heard @ Heard::Written { .. } => panic!("nobody has paper: {heard:?}"),
+        }
+        let read = self.rest.read.remove(&who).unwrap_or_default();
+        String::from_utf8(read).unwrap()
+    }
+
+    /// They read it themselves, with a command of the editor.
+    fn text(&mut self, person: &str) -> Option<String> {
+        self.prompt(self.rest.people[person].id)?;
+        Some(self.says(person, ".p"))
+    }
+
+    fn idles(&mut self, person: &str) -> String {
+        let Plays { who, .. } = self.rest.people[person];
+        self.rest.read.clear();
+        let name = self.rest.people[person].name.clone();
+        let sent = self.sessions.leaves_the_board(&name, &mut self.rest);
+        self.rest.sent(sent);
+        let read = self.rest.read.remove(&who).unwrap_or_default();
+        String::from_utf8(read).unwrap()
+    }
+
+    fn leaves(&mut self, person: &str, way: Way) -> bool {
+        let Plays { id, name, who } = self.rest.people.remove(person).unwrap();
+        let logged = self.rest.files.log.len();
+        if way == Way::HangsUp {
+            self.sessions.lost(id, &mut self.rest);
+        } else {
+            let left = self.sessions.left_the_world(account(&name), &mut self.rest);
+            assert_eq!(left.map(|sent| sent.to), Some(id));
+        }
+        let world = &mut self.rest.world;
+        let body = world.body_of(who);
+        let _ = world.extract_character(body, Things::Go).unwrap();
+        self.rest.files.log.len() > logged
+    }
+
+    fn end(self: Box<Self>) {}
+}
+
+fn account(name: &Name) -> Account {
+    Account {
+        name: name.clone(),
+        password: Password::Hash(hash()),
+        trust: 0,
+        level: 1,
+        denied: false,
+        protected: false,
+        reader: READER,
+        room: Room::AUTO_SAVED,
+        home: Room(0),
+        host: None,
+        description: None,
+    }
+}
+
+/// As good as any other.
+fn hash() -> Hash {
+    Hash::of(b"abcdefghijklm").unwrap()
+}
+
+impl Chances for Rest {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
+    }
+}
+
+/// Everybody who comes has a save, and all have the same password.
+impl Outside for Rest {
+    fn load(&mut self, name: &Name) -> Load {
+        Load::Found(account(name))
+    }
+
+    fn create(&mut self, newcomer: &Newcomer, _: &[u8]) {
+        panic!("nobody makes {:?}", newcomer.name);
+    }
+
+    fn change(&mut self, name: &Name, _: Change<'_>) -> bool {
+        panic!("nobody changes {name:?}");
+    }
+
+    fn delete(&mut self, account: &Account) {
+        panic!("nobody deletes {:?}", account.name);
+    }
+
+    fn crypt(&mut self, _: &[u8], _: Salt) -> Option<Hash> {
+        Some(hash())
+    }
+
+    fn now(&mut self) -> UnixTime {
+        NOW
+    }
+
+    fn is_monster(&mut self, _: &Name) -> bool {
+        false
+    }
+
+    fn is_room(&mut self, _: Room) -> bool {
+        true
+    }
+
+    fn help(&mut self, _: &[u8]) -> Help {
+        Help::Short(Vec::new())
+    }
+
+    fn reader(&mut self, _: &Name) -> Reader {
+        READER
+    }
+
+    fn enter(&mut self, _: &mut Sessions, _: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+        Ok(Vec::new())
+    }
+
+    fn is_denied(&mut self, _: &Name) -> bool {
+        false
+    }
+
+    fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
+
+    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
+        let saved = self.boards.add(ended, &mut self.files);
+        (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
+    }
+
+    fn back(&mut self, _: &mut Sessions, _: &Seat, _: &[u8]) -> Back {
+        Back::default()
+    }
+
+    fn saved_standing(&mut self, _: &Name) -> Option<Standing> {
+        None
+    }
+
+    fn ctime(&mut self, _: UnixTime) -> Vec<u8> {
+        Vec::new()
+    }
+
+    fn standing(&mut self, _: &Name) -> Standing {
+        Standing::default()
+    }
+
+    fn newest_first(&mut self, _: &mut Vec<Name>) {}
+}
+
+impl View for Rust {
+    fn world(&self) -> &World {
+        &self.rest.world
+    }
+
+    fn night(&self, _: RoomId) -> bool {
+        false
+    }
+}
+
+impl Connections for Rust {
+    fn attention(&self, who: CharacterId) -> Attention {
+        let id = self
+            .name(who)
+            .and_then(|name| self.sessions.controller(name));
+        match id.map(|id| self.prompt(id)) {
+            None => Attention::Away,
+            Some(None) => Attention::Reads,
+            Some(Some(_)) => Attention::Writes,
+        }
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        let people = self.rest.people.values();
+        people.map(|one| self.rest.world.body_of(one.who)).collect()
+    }
+
+    fn send(&mut self, who: CharacterId, text: &[u8]) {
+        self.rest.reads(who, text);
+    }
+
+    fn watches(&self, _: CharacterId) -> bool {
+        false
+    }
+
+    fn noticed(&mut self, _: CharacterId, _: Noticed) {}
+
+    fn log(&mut self, _: &[u8]) {}
+}
+
+impl Pages for Rust {
+    fn page(&mut self, who: CharacterId, text: &[u8]) {
+        let (page, more) = Pager::show(text.into(), READER);
+        assert!(more.is_none(), "one page is enough");
+        self.send(who, &page);
+    }
+}
+
+impl Chances for Rust {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.rest.random
+    }
+}
+
+impl Stage for Rust {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.rest.world
+    }
+}
+
+impl Boarding for Rust {
+    fn boards(&mut self) -> (&mut Boards, impl Shelf) {
+        (&mut self.rest.boards, &mut self.rest.files)
+    }
+
+    fn is_written_on(&self, board: BoardNumber) -> bool {
+        self.sessions.writes_on(board)
+    }
+
+    fn begins(&mut self, who: CharacterId, draft: Draft) {
+        let name = self.name(who).expect("somebody typed it").clone();
+        let sent = self.sessions.write_on_board(&name, draft, &mut self.rest);
+        self.rest.sent(sent.expect("nobody writes on it"));
+    }
+
+    fn clock(&mut self) -> Vec<u8> {
+        b"Thu Dec 25 03:00:00 2026".to_vec()
+    }
+}

@@ -2,6 +2,7 @@
 
 pub mod bank;
 pub mod blow;
+pub mod boards;
 pub mod calendar;
 pub mod casting;
 pub mod combat;

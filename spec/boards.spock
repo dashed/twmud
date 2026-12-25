@@ -472,9 +472,16 @@ test board_cpp {
     mode = drive;
     runtime = exec;
     entry = "boards-driver";
+    args = ["--cpp"];
     seeds = 20;
     steps = 40;
     disabled_every = 5;
+}
+
+test board_rust {
+    ..board_cpp;
+    args = ["--rust"];
+    seeds = 200;
 }
 
 // ---- Deliberate mistakes. All but the last are what the original did ----

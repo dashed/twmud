@@ -6,6 +6,7 @@ use super::addresses::Standing;
 use super::making::{Classes, Race, Scores};
 use super::password::{Hash, Password, Salt};
 use super::player::{Arrival, Seat};
+use crate::boards::Ended;
 use crate::calendar::UnixTime;
 use crate::random::Chances;
 
@@ -256,6 +257,9 @@ pub trait Outside: Chances {
     /// Nobody controls this body now. The world saves it and tells the others: that it has lost
     /// its link, or that somebody takes it over.
     fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool);
+    /// What somebody has written on a board has ended, in whatever way, and is a message from now on:
+    /// [`Boards::add`](crate::boards::Boards::add). They may have to be told something.
+    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>>;
     /// Somebody from this host controls it again.
     fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back;
     /// What `find` says of the player of this body, as it is now.

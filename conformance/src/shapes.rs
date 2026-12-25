@@ -30,6 +30,25 @@ pub fn one_with_record_in(
     levels: Levels,
     player: Player,
 ) -> CharacterId {
+    let traits = world.character(monster).expect("it is there").traits();
+    let traits = Traits {
+        attacks: 1,
+        default_position: Position::Standing.into(),
+        ..traits.clone()
+    };
+    let own = somebody(world, "Somebody", traits, levels, player);
+    in_shape(world, own, monster);
+    own
+}
+
+/// A player with this record, who has nothing and is in no room.
+pub fn somebody(
+    world: &mut World,
+    name: &str,
+    traits: Traits,
+    levels: Levels,
+    player: Player,
+) -> CharacterId {
     let nothing = Text::default;
     let somebody = Newcomer {
         about: About {
@@ -39,24 +58,14 @@ pub fn one_with_record_in(
             sounds: None,
         },
         conditions: Conditions::new(0, 0, 0),
-        traits: Traits {
-            attacks: 1,
-            default_position: Position::Standing.into(),
-            ..world
-                .character(monster)
-                .expect("it is there")
-                .traits()
-                .clone()
-        },
+        traits,
         causes: Causes::new(Numbers::default(), OwnFlags::OfRace, Effects::default()),
         energy: Energy::new(RESTED, RESTED),
         life: Life::new(100, Position::Standing.into(), 0, levels),
         feelings: Feelings::default(),
         money: Money::default(),
     };
-    let own = world.enter_player(login("Somebody"), somebody, player);
-    in_shape(world, own, monster);
-    own
+    world.enter_player(login(name), somebody, player)
 }
 
 /// The same of a warrior, who is what most tests want.

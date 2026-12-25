@@ -247,6 +247,7 @@ login	live	suite	port::a_body_waits_for_its_player	ok	any
 login	live	suite	port::people_ask_and_show	ok	any
 login	live	suite	port::the_game_goes_on_without_a_log	ok	any
 login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
+boards	live	suite	port::a_message_stays_on_the_board	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
@@ -850,6 +851,10 @@ boards	model	spec/boards.spock	original_nobody_is_told	invariant(Board::it_is_in
 boards	model	spec/boards.spock	original_in_place	step_property(Board::no_message_is_lost)	any
 boards	model	spec/boards.spock	bug_goes_with_the_writer	step_property(Board::no_text_is_lost)	any
 boards	trace	suite	boards::a_board_conforms_to_its_model	ok	any
+boards	proof	kani	game::boards::file::proofs::a_part_is_what_its_bytes_say	proved	any
+boards	refused	doc-tests of game	boards::Draft - compile fail #1	ok	any
+boards	refused	doc-tests of game	boards::Draft - compile fail #2	ok	any
+boards	live	suite	boards::said::everybody_reads_the_same_of_a_board	ok	any
 boards	live	suite	boards::a_text_is_a_message_when_it_ends	ok	any
 boards	live	suite	boards::a_text_is_apart_from_the_messages	ok	any
 boards	live	suite	boards::a_damaged_file_costs_what_is_damaged	ok	any

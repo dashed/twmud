@@ -150,6 +150,8 @@ fn a_body_waits_for_its_player() {
 /// From the room where a newcomer begins to the bank of the first city, and from there to the general store.
 const TO_THE_BANK: [&str; 6] = ["down", "down", "south", "south", "up", "west"];
 const TO_THE_STORE: [&str; 4] = ["east", "down", "down", "south"];
+/// From the room where a newcomer begins to the board that is for everybody.
+const TO_THE_BOARD: [&str; 5] = ["down", "down", "north", "north", "north"];
 
 fn walks(client: &mut Client, way: &[&str], to: &str) {
     for step in way {
@@ -271,6 +273,63 @@ fn people_ask_and_show() {
         ann.expect("Propbob bows");
         ann.leave();
         bob.leave();
+    });
+}
+
+/// Comes into the game, new or not, and walks to the board that is for everybody.
+fn at_the_board(server: &Server, name: &str, is_new: bool) -> Client {
+    let mut client = server.connect();
+    if is_new {
+        client.create(name, PASSWORD);
+    } else {
+        types(&mut client, name, "Password: ");
+        types(&mut client, PASSWORD, "PRESS RETURN: ");
+        types(&mut client, "", "Pick one: ");
+    }
+    client.enter_game();
+    walks(&mut client, &TO_THE_BOARD, "The Writing Room");
+    client
+}
+
+/// What somebody writes on a board is there for others when it ends, also when they lose the link in the
+/// middle, and when the server has started again.
+#[test]
+fn a_message_stays_on_the_board() {
+    both("board", |world, build| {
+        let server = ready(world, build, |_| ());
+        let mut ann = at_the_board(&server, "propann", true);
+        let mut bob = at_the_board(&server, "propbob", true);
+        let list = types(&mut bob, "look at board", " messages on the board.");
+        let count = list.split("There are ").nth(1).unwrap();
+        let count: usize = count.split(' ').next().unwrap().parse().unwrap();
+        // The rest of a long list.
+        bob.send("q");
+        for (n, ends) in [(1, true), (2, false)] {
+            let write = format!("write for {n} friends");
+            types(&mut ann, &write, "Write your message.");
+            types(&mut bob, "write another", "someone has stolen the pen");
+            ann.send(format!("The text of {n}."));
+            if ends {
+                ann.send("@");
+                types(&mut ann, "save", "Saving.");
+            } else {
+                ann.hang_up();
+                bob.expect("Propann has lost ");
+            }
+            let read = format!("read {}", count + n);
+            let text = types(&mut bob, &read, &format!("The text of {n}."));
+            assert!(
+                text.contains(&format!("Propann/  for {n} friends")),
+                "{text}"
+            );
+        }
+        bob.leave();
+        server.stop();
+        let server = ready(world, build, |_| ());
+        let mut bob = at_the_board(&server, "propbob", false);
+        types(&mut bob, &format!("read {}", count + 2), "The text of 2.");
+        bob.leave();
+        server.stop();
     });
 }
 

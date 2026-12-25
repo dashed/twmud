@@ -9,7 +9,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
 use game::channels::{self, Announced};
-use game::commands::{Command, Handler};
+use game::commands::{Command, CommandNumber, Handler};
 use game::effects::lasting::Lasts;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
@@ -39,6 +39,7 @@ use game::zones::{Sweeps, wake_for};
 use rules::position::Position;
 use serde_json::Value;
 
+use crate::boards;
 use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::following;
@@ -162,6 +163,8 @@ pub enum Event {
     Said(usize, Text),
     /// What belongs into this zone comes back.
     Wakes(usize),
+    /// A board takes the command, so that nothing else does.
+    Takes,
     /// Whoever typed a command gets no other one for so many pulses: `WAIT_STATE`.
     Waits(usize, u8),
     /// `SaveChar`
@@ -242,6 +245,9 @@ impl Server {
         let of_guilds = people.filter(|(_, who)| who.guild != 0);
         requests.extend(of_guilds.map(|(n, who)| format!("guild {n} {}", who.guild)));
         requests.push(format!("quests {}", i64::from(scene.has_quests)));
+        for (n, item) in scene.land.items.iter().enumerate() {
+            requests.extend(item.board.map(|number| format!("is_board {n} {number}")));
+        }
         self.0.tell_all(&requests);
     }
 
@@ -281,6 +287,21 @@ impl Server {
             Way::Summon => "summon",
         };
         self.events(&format!("come {way} {who} {room}"))
+    }
+
+    /// In this folder are the files of boards.
+    pub fn has_boards_in(&mut self, folder: &Path) {
+        self.0.tell(&format!("shelf {}", folder.display()));
+    }
+
+    /// Somebody types this command and argument in front of a board.
+    pub fn at_board(&mut self, who: usize, command: CommandNumber, argument: &[u8]) -> Vec<Event> {
+        self.events(&format!("board {} {who} {}", command.0, hex(argument)))
+    }
+
+    /// They have written this on a board, and end it.
+    pub fn posts(&mut self, who: usize, text: &[u8]) -> Vec<Event> {
+        self.events(&format!("posts {who} {}", hex(text)))
     }
 
     pub(crate) fn events(&mut self, request: &str) -> Vec<Event> {
@@ -517,6 +538,7 @@ fn event(event: &Value) -> Option<Event> {
             Event::Saw(who.unwrap(), seen)
         }
         "log" => Event::Log(text),
+        "takes" => Event::Takes,
         "said" => Event::Said(number(&event[3]).expect("somebody said it"), text),
         "wake" => Event::Wakes(String::from_utf8_lossy(text.as_bytes()).parse().unwrap()),
         "waits" => {
@@ -543,6 +565,7 @@ pub struct Ours<'a> {
     pub land: land::Ours<'a>,
     pub(crate) events: Vec<Event>,
     pub(crate) voices: speech::Ours,
+    pub boards: boards::Ours,
     zones: EmptyZones,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
@@ -572,6 +595,7 @@ impl<'a> Ours<'a> {
             voices: speech::Ours::new(scene, &mut land),
             land,
             events: Vec::new(),
+            boards: boards::Ours::default(),
             deeds: None,
             calendar: None,
             writings: None,
@@ -897,7 +921,8 @@ impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
         let who = self.land.number(who);
         let connected = self.scene.connections.contains(&Some(who));
-        match (connected, self.scene.writing.contains(&who)) {
+        let writes = self.scene.writing.contains(&who) || self.boards.writes(who);
+        match (connected, writes) {
             (false, _) => Attention::Away,
             (true, false) => Attention::Reads,
             (true, true) => Attention::Writes,

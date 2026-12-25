@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Display;
 use std::rc::Rc;
 
+use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
@@ -102,6 +103,7 @@ impl<H: Host> Server<H> {
             lightning: Lightning::default(),
             texts: Rc::new(texts),
             bans,
+            boards: Boards::default(),
             clients: BTreeMap::new(),
             arrives: None,
             idle: BTreeMap::new(),

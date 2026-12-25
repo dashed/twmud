@@ -58,7 +58,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L5 part | L5 | 6 |
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
 | B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
-| B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | - | `boards` | L3 | - | L4 | 6 |
+| B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | `game::session`, `game::boards` | `boards` | L3 | L4 part | L4 | 6 |
 | B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | - | `letters` | L3 | - | L4 | 6 |
 | B19 | What a monster does with its spells and skills is of use when it does it, the best of its set, and paid for once, and each of its turns ends | `monsters::abilities` | `abilities` | L3 | L3 | L5 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
@@ -628,14 +628,20 @@ player who goes on changing, and may promise this and no more:
   they are the same. Shown for the server: every field with what is next to its bounds and with what is
   no number, and then somebody with the least and the most of it who fights, is saved and lives on.
   Missing: `@set` itself in Rust, which has to take a `Number` (#22).
-- **B17** So far for the C++ server: `end_text` in `comm.c` is the one place where a text ends (0255), and
+- **B17** In the C++ server `end_text` in `comm.c` is the one place where a text ends (0255), and
   `board_save_board` the one that writes the file, by the steps of A2 (0256). Shown: `spec/boards.spock`,
   proved for any number of people, texts and lines. It drives the server through the ways in which a text
   can end, with a file that cannot be written and a kill at any time. Five of its mistakes are what the
   server did.
   Not in the model: how many messages there can be, and the order of them, which `boards::` tests.
-  In Rust a board is to be written on exactly as long as there is a text for it, so that no pen can be
-  forgotten.
+  In Rust there is no pen: a board is written on exactly as long as a connection has a text for it, and
+  only `boards::hears` makes a `Draft`, for somebody who may write. `Sessions` has one way out of a text,
+  `Busy::ends`, for all the ways in which it can end, and what comes out is an `Ended`, which only
+  `Boards::add` takes. The same model drives it, on 200 walks, and generated commands, texts and files
+  give the same texts and the same bytes as `board.c`. Kani proves that a part of a file is there exactly
+  if its bytes say so. Ways around it: `Draft` and `Ended` can be dropped, which only the model and a
+  warning of the compiler notice, and so can a `Busy`. Whoever pulls somebody into the void has to call
+  `Sessions::leaves_the_board`; nothing in Rust does that yet.
 - **B18** So far for the C++ server: `do_mail_receive` and `save_what_was_given` save whoever has it now
   first (0257), and `delete_mail` goes with the player (0258). Shown: `spec/letters.spock`, proved for
   any number of people and things, and the server driven by it, with either of two files failing and a

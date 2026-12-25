@@ -152,6 +152,8 @@ pub struct Character {
     /// The number of the guild that they are in, or 0, and whether other players may attack them.
     pub guild: i32,
     pub has_agreed: bool,
+    /// The number of a guild for which boards take them, whatever guild they are in: `in_guild`.
+    pub seems_of_guild: i32,
     /// Those whom they ride, and fight.
     pub mount: Option<usize>,
     pub opponent: Option<usize>,
@@ -186,6 +188,7 @@ impl Character {
             ("searching", self.search.into()),
             ("beat", self.beat.into()),
             ("guild", self.guild.into()),
+            ("seems_of_guild", self.seems_of_guild.into()),
             ("agreed", self.has_agreed.into()),
         ] {
             if value != 0 {
@@ -514,6 +517,8 @@ pub struct Thing {
     pub effects: Vec<(i64, i64)>,
     /// It is of the only kind there is, which has the number 1. All others are of none.
     pub of_a_kind: bool,
+    /// It is a board, of the kind with this number. Only [`telling`](crate::telling) has boards.
+    pub board: Option<i32>,
     /// Besides [`Thing::invisible`].
     pub flags: i64,
     pub kind: i64,
@@ -532,6 +537,7 @@ impl Default for Thing {
             place: Place::Room(0),
             invisible: false,
             of_a_kind: false,
+            board: None,
             words: Text::default(),
             name: Text::default(),
             flags: 0,
@@ -857,6 +863,14 @@ impl<'a> Ours<'a> {
                 let (alive, position) = (is.hit_points().max(1), is.position as i8);
                 player.life = Life::new(alive, Coded::from_number(position), 0, is.levels());
             }
+            if is.seems_of_guild != 0 {
+                let own = Numbers {
+                    guild: is.seems_of_guild,
+                    ..*player.causes.own()
+                };
+                let own_flags = OwnFlags::OfRecord(Flags::default());
+                player.causes = Causes::new(own, own_flags, Effects::default());
+            }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {
             if let Some(own) = is.shape_of.map(|own| self.characters[own]) {
@@ -942,9 +956,10 @@ impl<'a> Ours<'a> {
     }
 
     fn enter_item(&mut self, thing: &Thing) {
-        let mut item = Item::new(match thing.of_a_kind {
-            true => ItemNumber(1),
-            false => ItemNumber::NONE,
+        let mut item = Item::new(match (thing.board, thing.of_a_kind) {
+            (Some(number), _) => ItemNumber(number),
+            (None, true) => ItemNumber(1),
+            (None, false) => ItemNumber::NONE,
         });
         item.name = thing.words.clone();
         item.short_description = thing.name.clone();

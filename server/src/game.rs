@@ -2,9 +2,9 @@
 //! here but in [`Sessions`]; both together are a [`Play`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Write};
 use std::rc::Rc;
 
+use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::client::Client;
@@ -29,7 +29,7 @@ use game::world::template::Trigger;
 use game::zones::{Waiting, Zones};
 use game::{find, newcomers, presence};
 
-use crate::files::{Bans, Files};
+use crate::files::{self, Bans, Files};
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;
 use crate::texts::Texts;
@@ -91,6 +91,7 @@ pub struct Game {
     pub lightning: Lightning,
     pub texts: Rc<Texts>,
     pub bans: Bans,
+    pub boards: Boards,
     /// What waits for each connection and comes from it.
     pub clients: BTreeMap<game::session::Id, Client>,
     /// Somebody who comes in or comes back, and what they have read since. No connection controls
@@ -105,12 +106,8 @@ pub struct Game {
 }
 
 impl Game {
-    /// A line that cannot be written is lost, as in the C++ server: a full disk is no reason to end
-    /// the game.
     pub fn log(&self, text: &[u8]) {
-        let now = machine::ctime(self.heart.now().0);
-        let line = [&now[..], b" :: ", text, b"\n"].concat();
-        let _ = io::stderr().write_all(&line);
+        files::log(self.heart.now(), text);
     }
 
     pub fn is_missing(&mut self, part: Part) {
@@ -314,6 +311,12 @@ impl Outside for Game {
             game: self,
         };
         presence::loses_the_link(&mut play, who, why);
+    }
+
+    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
+        let mut shelf = self.files.boards(self.heart.now());
+        let saved = self.boards.add(ended, &mut shelf);
+        (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
     fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back {
