@@ -807,7 +807,7 @@ impl Both {
             // They look around there. The server shows each thing on the floor as a text of one page,
             // and whatever they were reading has no next page any more.
             let reader = reader(self.facts.bodies[name].flags);
-            self.sessions.read(name, Vec::new(), reader);
+            let _ = self.sessions.read(name, Vec::new(), reader);
         }
     }
 

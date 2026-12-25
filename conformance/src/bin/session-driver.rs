@@ -389,7 +389,8 @@ impl Server for Rust {
     fn leave(&mut self, name: &str) {
         let name = Name::saved(name.as_bytes().to_vec());
         let account = account(&name, Room::NOWHERE);
-        self.sessions.left_the_world(account, &mut self.saves);
+        // The spec knows who is at the menu again, and not what they read there.
+        let _ = self.sessions.left_the_world(account, &mut self.saves);
     }
 
     fn load(&mut self, name: &str) {

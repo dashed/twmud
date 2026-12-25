@@ -493,6 +493,7 @@ impl Sessions {
 
     /// A god closes the connection that controls this body, if there is one, with a last word. The
     /// body stays.
+    #[must_use]
     pub fn turn_out(
         &mut self,
         body: &Name,
@@ -620,6 +621,7 @@ impl Sessions {
     /// A body has left the world: its player has quit, rented a room or died, or a god has taken it
     /// out. Whoever controls it is at the menu again, with the character as it is now, but in no
     /// room.
+    #[must_use]
     pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
         if self.adrift.gone(&account.name) {
             return None;
@@ -637,6 +639,7 @@ impl Sessions {
     }
 
     /// Whoever controls this body reads a long text. This is the first page.
+    #[must_use]
     pub fn read(&mut self, body: &Name, text: Vec<u8>, reader: Reader) -> Option<Sent> {
         let to = self.controller(body)?;
         let (text, more) = Pager::show(text, reader);
@@ -650,6 +653,7 @@ impl Sessions {
 
     /// Whoever controls this body goes on with this text on something that they carry, of at most so
     /// many bytes.
+    #[must_use]
     pub fn write(
         &mut self,
         body: &Name,
@@ -680,6 +684,7 @@ impl Sessions {
 
     /// Whoever controls this body writes one of the texts for everybody from now on. No other god may
     /// write one.
+    #[must_use]
     pub fn write_notice(
         &mut self,
         body: &Name,
@@ -716,6 +721,7 @@ impl Sessions {
     }
 
     /// The thing that they carry and write on is gone, and they are told, if they were writing on it.
+    #[must_use]
     pub fn stop_writing(&mut self, body: &Name) -> Option<Sent> {
         let to = self.controller(body)?;
         let writing = &mut self.busy(to)?.writing;
@@ -733,6 +739,7 @@ impl Sessions {
 
     /// They have not typed anything for so long that they are pulled into the void. If they write on a
     /// board, that ends, so that others can.
+    #[must_use]
     pub fn leaves_the_board(&mut self, body: &Name, outside: &mut impl Outside) -> Option<Sent> {
         let to = self.controller(body)?;
         let writing = &mut self.busy(to)?.writing;
@@ -760,6 +767,7 @@ impl Sessions {
 
     /// `authorize all`, which is for the world to refuse to anybody but a god. Those who wait
     /// already are let in or turned away with it.
+    #[must_use]
     pub fn authorize_all(&mut self, newcomers: Newcomers) -> Vec<Sent> {
         self.door.newcomers = newcomers;
         match newcomers {
@@ -770,6 +778,7 @@ impl Sessions {
     }
 
     /// `authorize` with a name: a god has decided about somebody who waits to be let in.
+    #[must_use]
     pub fn authorize(&mut self, name: &Name, verdict: Verdict<'_>) -> Option<Sent> {
         self.tell_waiting(Some(name), verdict).pop()
     }
