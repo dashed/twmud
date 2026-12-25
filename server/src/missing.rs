@@ -37,6 +37,7 @@ parts! {
     Death "somebody dies",
     Disasters "a disaster strikes",
     DrainedLife "poison drains life",
+    EffectsEnd "what a spell or a skill has begun ends by itself",
     Fights "a round of fighting",
     Gmcp "the map and the health of the client (GMCP)",
     GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",

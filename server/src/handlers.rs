@@ -459,6 +459,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
 }
 
 fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+    // Nobody asks for the timer of an effect that begins here.
+    play.is_missing(Part::EffectsEnd);
     let is_known = use_magic(play, &given.call);
     debug_assert!(is_known, "a command that lets out no magic");
 }
