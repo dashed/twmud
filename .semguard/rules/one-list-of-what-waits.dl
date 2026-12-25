@@ -1,0 +1,8 @@
+% Only the list in the world asks the `Heart` for a timer.
+%
+% An effect without a timer never ends (B1). So nobody who lets something begin has to think of one: `World`
+% notes it in the order in which it began, and `Heart::hears` asks for all of them before anything else happens.
+% That order counts, as of two that are due together the one that began last comes first. Whoever makes something
+% that waits gives it to `World::waits`.
+asks("game::pulse::Heart::in_pulses"). asks("game::pulse::Heart::in_seconds").
+ref(From, To, _, File, Line), asks(To), runs(From, _), From != "game::pulse::Heart::hears"

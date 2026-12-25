@@ -1,0 +1,176 @@
+//! What has begun in the world and waits for its time, until the heart of the game has it: an effect, a
+//! corpse that rots, a sound, a zone that is due.
+//!
+//! An effect begins in a spell, a skill, a program or a login, and none of them has to think of its timer:
+//! [`World`] notes it here. All that begins is in one list, in the order in which it began, and
+//! [`Heart::next`] takes it from there before anything else happens. That order matters: of two that are due
+//! together, the one that began last comes first.
+
+use super::{CharacterId, Moved, World};
+use crate::decay::Decaying;
+use crate::effects::EffectId;
+use crate::pulse::{Event, Heart};
+use crate::sounds::Sounding;
+use crate::zones::Waiting;
+
+/// What waits for its time.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Timer {
+    Zone(Waiting),
+    Sound(Sounding),
+    Decay(Decaying),
+    Effect(Lasting),
+}
+
+/// The timer of an effect. There is one for each: only the world makes one, when the effect begins, and
+/// nobody can copy it.
+///
+/// ```compile_fail,E0451
+/// use game::{effects::EffectId, world::live::{CharacterId, Lasting}};
+/// fn another(who: CharacterId, effect: EffectId) -> Lasting {
+///     Lasting { who, effect }
+/// }
+/// ```
+/// ```compile_fail,E0382
+/// use game::world::live::Lasting;
+/// fn twice(one: Lasting) -> [Lasting; 2] {
+///     [one, one]
+/// }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "the effect would never end"]
+pub struct Lasting {
+    who: CharacterId,
+    effect: EffectId,
+}
+
+impl Lasting {
+    /// Whom the effect is on.
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
+
+    pub fn effect(&self) -> EffectId {
+        self.effect
+    }
+}
+
+impl Timer {
+    /// Whether what it is for is still in the game.
+    pub fn is_there(&self, world: &World) -> bool {
+        match self {
+            Timer::Zone(_) => true,
+            Timer::Sound(sound) => sound.source().is_there(world),
+            Timer::Decay(item) => world.item(item.item()).is_some(),
+            Timer::Effect(lasting) => {
+                let who = world.character(lasting.who);
+                who.is_some_and(|who| who.causes().effects().get(lasting.effect).is_some())
+            }
+        }
+    }
+}
+
+impl Timer {
+    fn is_of(&self, who: CharacterId, effect: EffectId) -> bool {
+        matches!(self, Timer::Effect(one) if one.who == who && one.effect == effect)
+    }
+}
+
+impl From<Waiting> for Timer {
+    fn from(zone: Waiting) -> Timer {
+        Timer::Zone(zone)
+    }
+}
+
+impl From<Sounding> for Timer {
+    fn from(sound: Sounding) -> Timer {
+        Timer::Sound(sound)
+    }
+}
+
+impl From<Decaying> for Timer {
+    fn from(item: Decaying) -> Timer {
+        Timer::Decay(item)
+    }
+}
+
+#[derive(Debug)]
+enum News {
+    /// This goes off after so many pulses.
+    Begun(i32, Timer),
+    /// Effects have other names, and their timers go on.
+    Moved(Moved),
+}
+
+/// The news for the heart, the oldest first.
+#[derive(Debug, Default)]
+pub(super) struct Begun(Vec<News>);
+
+/// What waits belongs to one world. In a copy of that, which is only looked at, nothing does.
+impl Clone for Begun {
+    fn clone(&self) -> Begun {
+        Begun::default()
+    }
+}
+
+impl Begun {
+    pub(super) fn effect(&mut self, who: CharacterId, effect: EffectId, pulses: i32) {
+        let lasting = Timer::Effect(Lasting { who, effect });
+        self.0.push(News::Begun(pulses, lasting));
+    }
+
+    pub(super) fn moved(&mut self, moved: Moved) {
+        self.0.push(News::Moved(moved));
+    }
+}
+
+impl World {
+    /// This goes off after so many pulses: see [`Heart::in_pulses`]. Whoever makes a timer gives it to the
+    /// world, and to nobody else.
+    pub(crate) fn waits(&mut self, pulses: i32, what: impl Into<Timer>) {
+        self.begun.0.push(News::Begun(pulses, what.into()));
+    }
+}
+
+impl Heart<Timer> {
+    /// The next thing to do in this pulse, or `None` when it is over: [`Heart::advance`] for a game. All that
+    /// has begun since the last one has its timer now.
+    pub fn next(&mut self, world: &mut World) -> Option<Event<Timer>> {
+        self.hears(world);
+        self.advance(|timer| timer.is_there(world))
+    }
+
+    /// All that has begun has its timer now, as before each [next](Heart::next) thing to do.
+    pub fn hears(&mut self, world: &mut World) {
+        for news in std::mem::take(&mut world.begun.0) {
+            match news {
+                News::Begun(pulses, what) => {
+                    self.in_pulses(pulses, what);
+                }
+                News::Moved(moved) => self.rename(|timer| {
+                    if let Timer::Effect(Lasting { who, effect }) = timer {
+                        (*who, *effect) = moved.now((*who, *effect));
+                    }
+                }),
+            }
+        }
+    }
+
+    /// Whether each effect that is there has one timer, and no more: what does not fit, for tests, and for a
+    /// god who wants to know. The rest is in [`World::check`].
+    pub fn check(&mut self, world: &mut World) -> Vec<String> {
+        self.hears(world);
+        let mut wrong = Vec::new();
+        for (who, is) in world.characters() {
+            for (effect, _) in is.causes().effects().list() {
+                let timers = self.timers().waiting();
+                let timers = timers.filter(|(_, what)| what.is_of(who, *effect));
+                let timers = timers.count();
+                if timers != 1 {
+                    wrong.push(format!("{effect:?} on {who:?} has {timers} timers"));
+                }
+            }
+        }
+        wrong
+    }
+}

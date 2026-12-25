@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 
 use conformance::effects::rust::{CHARMS, Cast, DECIDE, Rust, Step, Throws, Worn};
-use conformance::effects::{Listed, Server, State, counted};
+use conformance::effects::{Server, State, counted};
 use ephyra::Source;
 use game::effects::change::{Change, Flags, On};
-use game::effects::lasting::Joining;
+use game::effects::lasting::{Effect, Joining, Lasts};
 use game::effects::race;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::template::Immunity;
@@ -775,22 +775,22 @@ fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &
         cover(some(missing), "the race's flag stays away after a save");
     }
     cover(time && count(after) < count(before), "one is over");
-    let paid = before.listing().1 > after.listing().1;
+    let paid = before.mana_of_the_other() > after.mana_of_the_other();
     cover(time && paid, "one was paid for");
+    let count_of = |of: &Rust, which: fn(&Effect) -> bool| {
+        let all = of.effects().list().iter();
+        all.filter(|(_, effect)| which(effect)).count()
+    };
     let costs = |of: &Rust| {
-        of.listing()
-            .2
-            .iter()
-            .filter(|effect| effect.mana > 0)
-            .count()
+        count_of(
+            of,
+            |one| matches!(one.lasts, Lasts::Mana { cost, .. } if cost > 0),
+        )
     };
     cover(time && costs(after) < costs(before), "nobody pays");
-    let charms = |of: &Rust| {
-        let charms = |one: &&Listed| AffectFlags(one.flags as u64).has(AffectFlags::CHARM);
-        of.listing().2.iter().filter(charms).count()
-    };
+    let charms = |of: &Rust| count_of(of, Effect::charms);
     cover(time && charms(after) < charms(before), "a charm is over");
-    let sleep = |of: &Rust| of.listing().2.iter().any(|one| one.of == SLEEP);
+    let sleep = |of: &Rust| of.effects().any_of(SLEEP);
     cover(
         matches!(step, Step::Attack) && sleep(before) && !sleep(after),
         "woken by a fight",

@@ -93,6 +93,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
+| `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 
 Ten more rules hold for the C++ server that players are on, with all patches of `compat/`: that nobody goes
 around the owners which these made, as with `install_save` for a save. See
@@ -167,7 +168,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1` |
-| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed` | `timers::Timer - compile fail #1` |
+| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed` | `timers::Timer - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
@@ -519,9 +520,16 @@ player who goes on changing, and may promise this and no more:
   lets the oldest go first, one that gives a number again once its timer was taken back, and one that
   stops at the first timer for the gone. Shown on both servers: `spec/timers.spock` drives them, and
   generated histories are the same.
+  What begins has its timer without anybody asking for it: `game::world::live` notes each in one list, in
+  the order in which all began, and `Heart::next`, which is how the loop of the game goes on, takes them
+  from there first. The timer of an effect, a zone, a sound or a corpse is a value that nobody else can
+  make or copy, so nothing has two.
   Not proved: that each pulse asks until nothing more is due, with the right pulse and time
-  (`Heart::advance` in `game`), which the drivers show; that whoever is gone is said to be gone
-  (`Timer::is_there` in `server`), which is only read; and that whoever needs a timer asks for one.
+  (`Heart` in `game`), which the drivers show; that whoever is gone is said to be gone
+  (`Timer::is_there`), which is only read; and that each effect has its timer, whether it has just begun,
+  goes on, comes out of a save or goes along into another body. `Heart::check` looks at that after each
+  step of the histories that both servers play. Inside `game::world::live` somebody could still drop
+  the timer of one that goes on.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
   `live/character/causes.rs` writes them and what is somebody's own. Closed: writing the effects, the
   flags or the own numbers from anywhere else; examples that do so do not compile. Shown:

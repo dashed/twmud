@@ -206,7 +206,8 @@ impl<T> Heart<T> {
         self.done == PULSE.len()
     }
 
-    /// The next thing to do in this pulse, or `None` when it is over.
+    /// The next thing to do in this pulse, or `None` when it is over. For the loop of a game it is
+    /// [`Heart::next`], which gives everything that has begun meanwhile its timer.
     ///
     /// `is_there` says whether what a timer is for is still in the game. If not, the timer is
     /// forgotten when it is due, and the game does not hear of it.
@@ -242,6 +243,8 @@ impl<T> Heart<T> {
 
     /// Ask for a timer that goes off so many pulses from now: `event_queue_pulse`, for the pulse
     /// of the hour that `next_pulse` gives.
+    ///
+    /// Whatever begins in the world is noted there, and comes here by itself: [`Heart::next`].
     ///
     /// None waits for an hour or more. The C++ server keeps only the pulse of the hour, so what is
     /// asked for 301 pulses ahead comes in 1. What is asked for this very pulse, 0 or 300 ahead,

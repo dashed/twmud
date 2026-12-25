@@ -6,7 +6,6 @@
 //! has too. Whoever carries or wears it makes them fewer as well: [`crate::recovery`]. After a login
 //! they do so alone, and it is never over: the server starts no timer for what comes out of a save.
 
-use crate::pulse::Heart;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::{ItemId, MORGUE, Perishing, Place, World};
 
@@ -50,34 +49,29 @@ impl Decaying {
 /// From now on it has so many hours left, and is gone after them. False, and nothing changes, if it
 /// perishes already or is not there.
 #[must_use]
-pub fn begin<T: From<Decaying>>(
-    item: ItemId,
-    how: How,
-    hours: i32,
-    world: &mut World,
-    heart: &mut Heart<T>,
-) -> bool {
+pub fn begin(item: ItemId, how: How, hours: i32, world: &mut World) -> bool {
     let Some(what) = world.perishes_in(item, hours) else {
         return false;
     };
-    heart.in_pulses(0, Decaying { what, how }.into());
+    world.waits(0, Decaying { what, how });
     true
 }
 
-/// Its timer has gone off. If there is still something left it comes back, for the timer of another
-/// hour: [`Heart::in_pulses`] with 0.
-#[must_use = "it would stay for ever"]
-pub fn due(timer: Decaying, game: &mut impl Stage) -> Option<Decaying> {
+/// Its timer has gone off. If there is still something left it waits for another hour.
+pub fn due(timer: Decaying, game: &mut impl Stage) {
     let (item, how) = (timer.item(), timer.how);
     // The original counts what the gods gave twice in each hour.
     let hours = if how == How::Fades { 2 } else { 1 };
-    let left = game.world_mut().lets_perish(&timer.what, hours)?;
+    let Some(left) = game.world_mut().lets_perish(&timer.what, hours) else {
+        return;
+    };
     // It means to say so an hour before, and does in the last one.
     if how == How::Fades && left == 0 {
         say(game, item, "$p begins to fade.", "$p begins to fade.");
     }
     if left > 0 {
-        return Some(timer);
+        game.world_mut().waits(0, timer);
+        return;
     }
     let (in_your_hands, there) = match how {
         How::Rots | How::RotsAsPlayer => ("$p dissolves.", "$p dissolves."),
@@ -86,7 +80,6 @@ pub fn due(timer: Decaying, game: &mut impl Stage) -> Option<Decaying> {
     };
     say(game, item, in_your_hands, there);
     ends(game.world_mut(), item, how);
-    None
 }
 
 /// Whoever has it reads the one, and everybody in the room where it lies the other.

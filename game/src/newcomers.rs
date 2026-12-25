@@ -4,46 +4,36 @@
 //! A monster is nowhere yet, and an item comes to a place at once. What a special procedure does at
 //! the start (`SPEC_INIT`) is left to the caller.
 
-use crate::effects::EffectId;
 use crate::pulse::Heart;
 use crate::random::Random;
-use crate::sounds::{self, Sounding, Source};
+use crate::sounds::{self, Source};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
 
-pub fn monster<T: From<Sounding>>(
+pub fn monster<T>(
     number: MonsterNumber,
     world: &mut World,
-    heart: &mut Heart<T>,
+    heart: &Heart<T>,
     random: &mut impl Random,
 ) -> Result<CharacterId, Missing> {
     let who = world.new_monster(number, heart.now(), random)?;
     let source = Source::Monster(who);
     let first = sounds::first(source.pulses(world), heart, random);
-    sounds::wait(source, first, heart);
+    sounds::wait(source, first, world);
     Ok(who)
 }
 
-/// Somebody comes back into the game from their save: what wears off with the time begins to do so,
-/// and what they own is heard.
+/// Somebody has come back into the game from their save, with all that they own: it is heard.
 ///
 /// The server draws for the first sound of each thing as it makes it, and here all are made before. That
 /// is another order only in the first pulse of an hour, and only if something of theirs makes sounds.
-pub fn player<T>(who: CharacterId, world: &World, heart: &mut Heart<T>, random: &mut impl Random)
-where
-    T: From<Sounding> + From<(CharacterId, EffectId)>,
-{
-    let effects = world.character(who).map(|is| is.causes().effects());
-    let effects = effects.into_iter().flat_map(|effects| effects.list());
-    for (id, effect) in effects.rev() {
-        heart.in_pulses(effect.due().pulses(), (who, *id).into());
-    }
+pub fn player<T>(who: CharacterId, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
     for item in world.belongings(who) {
         for item in world.with_all_inside(item) {
             let pulses = world.item(item).and_then(sounds::of_item);
             let first = sounds::first(pulses, heart, random);
-            sounds::wait(Source::Item(item), first, heart);
+            sounds::wait(Source::Item(item), first, world);
         }
     }
 }
@@ -59,17 +49,17 @@ pub enum CannotMake {
 
 /// One that differs a little from others of its kind, and comes to this place: `make_object`
 /// without `NORAND`.
-pub fn item<T: From<Sounding>>(
+pub fn item<T>(
     number: ItemNumber,
     place: Place,
     world: &mut World,
-    heart: &mut Heart<T>,
+    heart: &Heart<T>,
     random: &mut impl Random,
 ) -> Result<ItemId, CannotMake> {
     let rolled = roll(number, world, heart, random).map_err(CannotMake::Missing)?;
     let added = world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
-    sounds::wait(Source::Item(id), rolled.first_sound, heart);
+    sounds::wait(Source::Item(id), rolled.first_sound, world);
     Ok(id)
 }
 

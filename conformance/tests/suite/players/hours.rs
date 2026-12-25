@@ -4,7 +4,7 @@
 use conformance::playable::character;
 use conformance::recovery::an_hour;
 use game::calendar::UnixTime;
-use game::decay::{self, Decaying, How};
+use game::decay::{self, How};
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::recovery;
@@ -12,7 +12,7 @@ use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::Sector;
 use game::world::flags::RoomFlags;
-use game::world::live::{ItemId, RoomId};
+use game::world::live::{ItemId, RoomId, Timer};
 
 use super::*;
 
@@ -157,7 +157,7 @@ impl Both {
         found.map(|(id, _)| id)
     }
 
-    fn days_go_by(&mut self, days: &Days, street: RoomId, heart: &mut Heart<Decaying>) {
+    fn days_go_by(&mut self, days: &Days, street: RoomId, heart: &mut Heart<Timer>) {
         let mut bytes = days.save.encode();
         fs::write(self.files.save_path(NAME), &bytes).unwrap();
         let mut at = LEFT.1;
@@ -172,9 +172,9 @@ impl Both {
                 let name = format!("thing{n}");
                 let there = self.server.rots(&name, *how, *left).unwrap();
                 let item = self.item(&name).unwrap();
-                assert!(decay::begin(item, *how, *left, &mut self.world, heart));
+                assert!(decay::begin(item, *how, *left, &mut self.world));
                 // It has one timer already, and nothing else may get in its way.
-                assert!(!decay::begin(item, How::Rots, 1, &mut self.world, heart));
+                assert!(!decay::begin(item, How::Rots, 1, &mut self.world));
                 self.is_same(there, (who, room), &format!("{name} rots"));
             }
             for hour in 0..hours {

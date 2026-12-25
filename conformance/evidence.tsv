@@ -785,6 +785,8 @@ pulse	proof	kani	game::pulse::proofs::a_timer_is_less_than_an_hour_ahead	proved	
 pulse	proof	kani	game::pulse::proofs::an_hour_is_300_pulses	proved	any
 pulse	proof	kani	game::pulse::proofs::one_for_this_pulse_is_noticed	refuted	any
 pulse	refused	doc-tests of rules	timers::Timer - compile fail #1	ok	any
+pulse	refused	doc-tests of game	world::live::begun::Lasting - compile fail #1	ok	any
+pulse	refused	doc-tests of game	world::live::begun::Lasting - compile fail #2	ok	any
 pulse	proof	lean	rules::timers::every_step_is_done	proved	any
 pulse	proof	lean	rules::timers::the_book_is_kept	proved	any
 pulse	proof	lean	rules::timers::each_goes_off_once	proved	any

@@ -14,7 +14,6 @@ use crate::newcomers;
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::slot::Slot;
-use crate::sounds::Sounding;
 use crate::world::flags::{DoorFlags, MonsterFlags};
 use crate::world::live::{CharacterId, Charm, Entered, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
@@ -162,10 +161,10 @@ impl Reset {
     }
 
     /// The next step, and what is to be done about it. None: the reset is over.
-    pub(super) fn advance<T: From<Sounding>>(
+    pub(super) fn advance<T>(
         &mut self,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> Option<Event> {
         loop {
@@ -203,11 +202,11 @@ impl Reset {
     }
 
     /// Does a command, or the first step of it, and says whether it did something.
-    fn carry_out<T: From<Sounding>>(
+    fn carry_out<T>(
         &mut self,
         command: Command,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> (bool, Option<Event>) {
         let complain = |complaint| (false, Some(Event::Complaint(complaint)));
@@ -352,11 +351,11 @@ impl Reset {
     }
 
     /// A new monster, who gets what the next commands have for one.
-    fn make<T: From<Sounding>>(
+    fn make<T>(
         &mut self,
         monster: MonsterNumber,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> Option<Event> {
         let who = newcomers::monster(monster, world, heart, random).ok()?;
@@ -391,13 +390,13 @@ impl Reset {
     }
 
     /// A new item at this place, if there are not too many of its kind with it.
-    fn item<T: From<Sounding>>(
+    fn item<T>(
         &self,
         number: ItemNumber,
         limit: i32,
         place: Place,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> Option<ItemId> {
         let id = newcomers::item(number, place, world, heart, random).ok()?;

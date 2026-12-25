@@ -7,18 +7,21 @@
 
 use std::fs;
 
+use game::calendar::UnixTime;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
 use game::player::{self, Entered, ToWrite};
+use game::pulse::Heart;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
-use game::world::live::{CharacterId, Item, ItemId, Place, World};
+use game::world::live::{CharacterId, Item, ItemId, Place, Timer, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
 use serde_json::{Value, json};
 
+use crate::effects::rust::timer_of;
 use crate::places::{Lowest, definitions};
 use crate::playable::plain_character;
 use crate::players::lines;
@@ -237,6 +240,7 @@ pub enum Plays {
 
 struct Ours {
     world: World,
+    heart: Heart<Timer>,
     came: Option<Entered>,
 }
 
@@ -244,6 +248,7 @@ impl Ours {
     fn empty() -> Ours {
         Ours {
             world: World::new(definitions().clone()),
+            heart: Heart::start(UnixTime(NOW.into())),
             came: None,
         }
     }
@@ -502,8 +507,12 @@ impl Logins {
         }
         let id = self.spell(number);
         let who = self.ours.who();
-        let now = self.ours.world.effect_is_due(who, id, |_, _| false);
-        now.is_some() && self.looks()
+        let Ours { world, heart, .. } = &mut self.ours;
+        let Some(timer) = timer_of(who, id, heart, world) else {
+            return false;
+        };
+        world.effect_is_due(timer, |_, _| false);
+        self.looks()
     }
 
     fn spell(&self, number: i16) -> game::effects::EffectId {

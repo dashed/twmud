@@ -8,8 +8,8 @@ use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::UnixTime;
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
+use game::effects::lasting::Due;
 use game::effects::texts;
-use game::effects::{EffectId, lasting::Due};
 use game::fight::{Blow, Flees, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
@@ -23,8 +23,9 @@ use game::sight::View;
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
 use game::who::Crowd;
 use game::world::flags::MonsterFlags;
-use game::world::live::due::Now;
-use game::world::live::{CharacterId, Gone, Here, Place, RoomId, Settled, Things, World};
+use game::world::live::{
+    CharacterId, Gone, Here, Lasting, Place, RoomId, Settled, Things, Timer, World,
+};
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
@@ -34,7 +35,7 @@ use game::{
 use rules::install::Disk;
 
 use crate::acting::Acting;
-use crate::game::{Game, Timer};
+use crate::game::Game;
 use crate::missing::Part;
 use crate::specials;
 use crate::texts::Texts;
@@ -181,44 +182,30 @@ impl Play<'_> {
                 self.go_on(going);
             }
             Timer::Sound(sounding) => {
-                let Game {
-                    world,
-                    heart,
-                    random,
-                    ..
-                } = &mut *self.game;
-                for heard in sounds::due(sounding, world, heart, random) {
+                let Game { world, random, .. } = &mut *self.game;
+                for heard in sounds::due(sounding, world, random) {
                     self.tell(heard.by, heard.text.as_slice());
                 }
             }
-            Timer::Decay(item) => {
-                if let Some(left) = game::decay::due(item, self) {
-                    self.game.heart.in_pulses(0, left.into());
-                }
-            }
-            Timer::Effect(who, effect) => self.effect_is_due(who, effect),
+            Timer::Decay(item) => game::decay::due(item, self),
+            Timer::Effect(timer) => self.effect_is_due(timer),
         }
     }
 
-    fn effect_is_due(&mut self, who: CharacterId, id: EffectId) {
+    fn effect_is_due(&mut self, timer: Lasting) {
+        let who = timer.who();
         let mut asked = false;
-        let now = self.game.world.effect_is_due(who, id, |_, _| {
+        let ended = self.game.world.effect_is_due(timer, |_, _| {
             asked = true;
             false
         });
         if asked {
             self.is_missing(Part::CharmHolds);
         }
-        match now {
-            None => {}
-            Some(Now::GoesOn(due)) => {
-                self.game.heart.in_pulses(due.pulses(), (who, id).into());
-            }
-            Some(Now::Ended(ended)) => {
-                texts::tell(self, who, &ended);
-                if ended.effect.due() == Due::InARound {
-                    self.is_missing(Part::Fights);
-                }
+        if let Some(ended) = ended {
+            texts::tell(self, who, &ended);
+            if ended.effect.due() == Due::InARound {
+                self.is_missing(Part::Fights);
             }
         }
     }

@@ -4,6 +4,7 @@
 
 use rules::abilities::CutAbilities;
 
+use super::super::begun::Begun;
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Disguise, Dispelling, Dispels};
@@ -149,10 +150,12 @@ impl Unbound {
     }
 }
 
-/// Changes what somebody is under.
+/// Changes what somebody is under. Whatever begins has its timer: the world sees to that.
 #[derive(Debug)]
 pub struct EffectsMut<'a> {
+    who: CharacterId,
     causes: &'a mut Causes,
+    begun: &'a mut Begun,
     own: Flags,
     worn: Vec<Change>,
     /// Every shape, and whose it is.
@@ -220,9 +223,10 @@ impl World {
         let (worn, shapes) = (self.worn_changes(character), self.shapes());
         let who = self.characters.get_mut(character)?;
         let own = who.own_flags();
-        let causes = &mut who.causes;
         Some(EffectsMut {
-            causes,
+            who: character,
+            causes: &mut who.causes,
+            begun: &mut self.begun,
             own,
             worn,
             shapes,
@@ -334,12 +338,22 @@ impl World {
 impl EffectsMut<'_> {
     pub fn begin(&mut self, effect: Effect) -> EffectId {
         let effect = self.of_its_caster(effect);
-        self.causes.effects.begin(effect)
+        let id = self.causes.effects.begin(effect);
+        self.waits(id)
     }
 
     pub fn join(&mut self, effect: Effect, joining: Joining) -> EffectId {
         let effect = self.of_its_caster(effect);
-        self.causes.effects.join(effect, joining)
+        let id = self.causes.effects.join(effect, joining);
+        self.waits(id)
+    }
+
+    /// Its hour or its round begins now.
+    fn waits(&mut self, id: EffectId) -> EffectId {
+        if let Some(effect) = self.causes.effects.get(id) {
+            self.begun.effect(self.who, id, effect.due().pulses());
+        }
+        id
     }
 
     /// Whoever casts in another shape has cast it themselves, and still has when that shape is gone.

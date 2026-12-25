@@ -13,6 +13,7 @@ use crate::random::Random;
 mod arena;
 mod asleep;
 mod away;
+mod begun;
 mod bodies;
 mod character;
 pub mod due;
@@ -29,6 +30,7 @@ mod within;
 
 use asleep::Asleep;
 use away::Away;
+use begun::Begun;
 use bodies::Bodies;
 use character::Who;
 use duels::Decrees;
@@ -39,7 +41,9 @@ use places::Places;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
-pub use bodies::{Back, CannotChange, Moved, Reformed, STORE, Shaped, ToSave};
+pub use begun::{Lasting, Timer};
+use bodies::Moved;
+pub use bodies::{Back, CannotChange, Reformed, STORE, Shaped, ToSave};
 pub(crate) use character::MORGUE;
 pub use character::{
     About, Beginner, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions, Death,
@@ -91,6 +95,7 @@ pub struct World {
     gold: Gold,
     decrees: Decrees,
     guilds: Guilds,
+    begun: Begun,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -202,6 +207,7 @@ impl World {
             gold: Gold::default(),
             decrees: Decrees::default(),
             guilds: Guilds::default(),
+            begun: Begun::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -335,6 +341,12 @@ impl World {
     fn enter_character(&mut self, who: Who, new: Newcomer, from: Outside) -> CharacterId {
         let (character, money) = Character::new(who, new);
         let id = enter(&mut self.characters, character);
+        // Whoever comes out of a save has effects, and each begins its hour now, the newest last.
+        if let Some(who) = self.characters.get(id) {
+            for (effect, is) in who.causes().effects().list().iter().rev() {
+                self.begun.effect(id, *effect, is.due().pulses());
+            }
+        }
         self.brings(id, money, from);
         id
     }

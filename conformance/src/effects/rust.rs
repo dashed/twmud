@@ -18,11 +18,11 @@ use game::save::Effect as Saved;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
-use game::world::live::due::{Ended, Now};
+use game::world::live::due::Ended;
 use game::world::live::player::Player;
 use game::world::live::{
-    Causes, Character, CharacterId, Charm, EffectsMut, Energy, Item, Newcomer, OwnFlags, Place,
-    Things, Unbound, World,
+    Causes, Character, CharacterId, Charm, EffectsMut, Energy, Item, Lasting, Newcomer, OwnFlags,
+    Place, Things, Timer, Unbound, World,
 };
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Immunity};
@@ -184,14 +184,34 @@ impl fmt::Display for Step {
     }
 }
 
+/// Takes the timer of an effect out of a heart, so that it goes off now. None if there is none.
+pub fn timer_of(
+    who: CharacterId,
+    effect: EffectId,
+    heart: &mut Heart<Timer>,
+    world: &mut World,
+) -> Option<Lasting> {
+    heart.hears(world);
+    let timer = heart
+        .timers()
+        .waiting()
+        .find_map(|(timer, what)| match what {
+            Timer::Effect(one) if (one.who(), one.effect()) == (who, effect) => Some(timer),
+            _ => None,
+        });
+    match heart.cancel(timer?) {
+        Some(Timer::Effect(one)) => Some(one),
+        _ => None,
+    }
+}
+
 /// The character in a world of its own, with what `game::effects` does not know.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Rust {
     world: World,
     who: CharacterId,
-    /// The loop of the game, which stands before the timers of a pulse. A timer has to say of whom an
-    /// effect is, for somebody who logs in is a new character.
-    heart: Heart<(CharacterId, EffectId)>,
+    /// The loop of the game, which stands before the timers of a pulse.
+    heart: Heart<Timer>,
     /// The other one.
     other: CharacterId,
     is_monster: bool,
@@ -201,6 +221,27 @@ pub struct Rust {
     text: String,
     log: Vec<String>,
     decided: BTreeSet<&'static str>,
+}
+
+/// To begin with one whom nothing has changed yet, or to look at one later: no timer is in a copy.
+impl Clone for Rust {
+    fn clone(&self) -> Rust {
+        let mut copy = Rust {
+            world: self.world.clone(),
+            who: self.who,
+            heart: Heart::start(NOW),
+            other: self.other,
+            is_monster: self.is_monster,
+            luck: self.luck,
+            fights: self.fights,
+            throws: self.throws.clone(),
+            text: self.text.clone(),
+            log: self.log.clone(),
+            decided: self.decided.clone(),
+        };
+        copy.until_timers();
+        copy
+    }
 }
 
 /// What luck alone did not decide, once or more: see [`Rust::decided`].
@@ -319,11 +360,9 @@ impl Rust {
         self.world.stop_following(self.who);
         let worn = Slot::ALL.map(|slot| self.world.worn(self.who, slot));
         let into = self.world.take_shape(self.who, shape, NOW);
-        let into = into.expect("both are free").effects;
-        self.heart.rename(|effect| *effect = into.now(*effect));
+        let _ = into.expect("both are free");
         let back = self.world.come_back(shape, NOW).expect("they are in it");
-        let back = back.from.expect("the shape has gone").effects;
-        self.heart.rename(|effect| *effect = back.now(*effect));
+        let _ = back.from.expect("the shape has gone");
         for (slot, item) in Slot::ALL.into_iter().zip(worn) {
             if let Some(item) = item {
                 let put = self.world.put(item, Place::Worn(self.who, slot));
@@ -378,18 +417,19 @@ impl Rust {
             }
         }
         self.goes_to(self.who, HERE);
-        // From the oldest on, as they came.
-        let ids: Vec<_> = self.effects().list().iter().map(|(id, _)| *id).collect();
-        ids.into_iter().rev().for_each(|id| self.wait(id));
+        self.heart.hears(&mut self.world);
     }
 
     pub fn who(&self) -> CharacterId {
         self.who
     }
 
-    /// A timer goes off that nobody has taken back. False if there is no such effect any more.
-    pub fn late(&mut self, who: CharacterId, id: EffectId) -> bool {
-        self.world.effect_is_due(who, id, |_, _| true).is_some()
+    /// The timer of an effect goes off, whether there still is one or not.
+    pub fn late(&mut self, who: CharacterId, id: EffectId) {
+        if let Some(timer) = timer_of(who, id, &mut self.heart, &mut self.world) {
+            self.world.effect_is_due(timer, |_, _| true);
+            self.heart.hears(&mut self.world);
+        }
     }
 
     fn goes_to(&mut self, who: CharacterId, room: RoomNumber) {
@@ -457,8 +497,7 @@ impl Rust {
     }
 
     fn begin(&mut self, effect: Effect) {
-        let id = self.effects_mut().begin(effect);
-        self.wait(id);
+        self.effects_mut().begin(effect);
     }
 
     /// They follow the other one and obey them.
@@ -482,12 +521,6 @@ impl Rust {
             bonus: cast.bonus,
             caster: cast.by_the_other.then_some(self.other),
         }
-    }
-
-    fn wait(&mut self, id: EffectId) {
-        let effect = self.effects().get(id).expect("it has just begun");
-        let pulses = effect.due().pulses();
-        self.heart.in_pulses(pulses, (self.who, id));
     }
 
     /// Ends those, and each only once.
@@ -533,10 +566,10 @@ impl Rust {
         self.luck < row[usize::try_from(bonus).expect("only more")]
     }
 
-    fn goes_off(&mut self, who: CharacterId, id: EffectId) {
+    fn goes_off(&mut self, timer: Lasting) {
         let this = self.clone();
         let mut decided = None;
-        let now = self.world.effect_is_due(who, id, |_, effect| {
+        let ended = self.world.effect_is_due(timer, |_, effect| {
             let saves = |bonus| match effect.lasts {
                 Lasts::Rounds => this.saves(0, bonus, &this.changes()),
                 Lasts::Hours | Lasts::Mana { .. } => this.draw_frees(effect.of, bonus),
@@ -550,26 +583,23 @@ impl Rust {
             is_asked && saves(effect.bonus)
         });
         self.decided.extend(decided);
-        match now.expect("the loop asks whether it is there") {
-            Now::GoesOn(due) => {
-                self.heart.in_pulses(due.pulses(), (who, id));
-            }
-            Now::Ended(Ended {
-                effect,
-                first,
-                text,
-                ..
-            }) => {
-                self.text.push_str(first.unwrap_or_default());
-                match text {
-                    Some(Ok(text)) => self.says(text),
-                    Some(Err(no_text)) => self.log.push(no_text.to_string()),
-                    None => {}
-                }
-                if effect.lasts == Lasts::Rounds && self.fights {
-                    self.fight();
-                }
-            }
+        let Some(ended) = ended else {
+            return;
+        };
+        let Ended {
+            effect,
+            first,
+            text,
+            ..
+        } = ended;
+        self.text.push_str(first.unwrap_or_default());
+        match text {
+            Some(Ok(text)) => self.says(text),
+            Some(Err(no_text)) => self.log.push(no_text.to_string()),
+            None => {}
+        }
+        if effect.lasts == Lasts::Rounds && self.fights {
+            self.fight();
         }
     }
 
@@ -587,19 +617,14 @@ impl Rust {
     }
 
     fn pulse(&mut self) {
-        loop {
-            let world = &self.world;
-            let is_there = |(who, id): &(CharacterId, EffectId)| {
-                world
-                    .character(*who)
-                    .is_some_and(|one| one.causes().effects().get(*id).is_some())
-            };
-            match self.heart.advance(is_there) {
-                Some(Event::Timer {
-                    what: (who, id), ..
-                }) => self.goes_off(who, id),
-                Some(Event::Phase(_)) => {}
-                None => break,
+        while let Some(event) = self.heart.next(&mut self.world) {
+            match event {
+                Event::Timer {
+                    what: Timer::Effect(timer),
+                    ..
+                } => self.goes_off(timer),
+                Event::Timer { what, .. } => unreachable!("nothing else begins here: {what:?}"),
+                Event::Phase(_) => {}
             }
         }
         self.until_timers();
@@ -608,12 +633,18 @@ impl Rust {
     /// A pulse begins, up to what comes just before the timers.
     fn until_timers(&mut self) {
         self.heart.begin(NOW);
-        while self.heart.advance(|_| true) != Some(Event::Phase(Phase::MonstersRecover)) {}
+        let last = Some(Event::Phase(Phase::MonstersRecover));
+        while self.heart.next(&mut self.world) != last {}
     }
 
     /// Does it. `theirs` is what the C++ server has afterwards: only how long a new stun or charm
-    /// lasts, and what it costs, is taken from there.
+    /// lasts, and what it costs, is taken from there. Then each effect has one timer.
     pub fn take(&mut self, step: &Step, theirs: &State) {
+        self.does(step, theirs);
+        assert_eq!(self.heart.check(&mut self.world), Vec::<String>::new());
+    }
+
+    fn does(&mut self, step: &Step, theirs: &State) {
         self.text.clear();
         self.log.clear();
         match step {
@@ -666,8 +697,7 @@ impl Rust {
             Step::Begin(cast) => self.begin(self.effect(*cast)),
             Step::Join(joining, cast) => {
                 let effect = self.effect(*cast);
-                let id = self.effects_mut().join(effect, *joining);
-                self.wait(id);
+                self.effects_mut().join(effect, *joining);
             }
             Step::Stun(of) => {
                 if self.flags().affected.has(AffectFlags::PARALYSIS) {
@@ -702,7 +732,6 @@ impl Rust {
                     bonus: 0,
                     caster: Some(self.other),
                 }));
-                self.wait(self.effects().list()[0].0);
             }
             Step::Free => {
                 self.world.stop_following(self.who);
@@ -807,7 +836,7 @@ impl Rust {
         &self.log
     }
 
-    fn mana_of_the_other(&self) -> i16 {
+    pub fn mana_of_the_other(&self) -> i16 {
         let other = self.world.character(self.other).expect("they stay");
         other.energy().mana()
     }
@@ -832,7 +861,9 @@ impl Rust {
 
     fn listed(&self, id: EffectId, effect: &Effect) -> Listed {
         let mut timers = self.heart.timers().waiting();
-        let timer = timers.find(|(_, what)| **what == (self.who, id));
+        let timer = timers.find(|(_, what)| {
+            matches!(what, Timer::Effect(one) if (one.who(), one.effect()) == (self.who, id))
+        });
         let Some(Due::Pulse(due)) = timer.map(|(timer, _)| timer.due()) else {
             panic!("each has a timer")
         };

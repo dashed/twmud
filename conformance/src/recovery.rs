@@ -5,7 +5,7 @@ use std::path::Path;
 
 use game::calendar::UnixTime;
 use game::calendar::weather::Sky;
-use game::decay::{self, Decaying, How};
+use game::decay::{self, How};
 use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
 use game::peace::Peace;
@@ -15,7 +15,7 @@ use game::recovery;
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::Coded;
-use game::world::live::{CharacterId, Condition, Place, RoomId, Settled, World};
+use game::world::live::{CharacterId, Condition, Place, RoomId, Settled, Timer, World};
 use game::world::number::ZoneNumber;
 use rules::flags::{Immunities, Immunity};
 
@@ -132,21 +132,19 @@ impl Server {
     }
 }
 
-/// 300 pulses: what comes back and goes on in the first of an hour, and what decays when it is due.
-pub fn an_hour(game: &mut impl recovery::Scene, heart: &mut Heart<Decaying>) {
+/// 300 pulses: what comes back and goes on in the first of an hour, and what decays when it is due. No
+/// effect gets older.
+pub fn an_hour(game: &mut impl recovery::Scene, heart: &mut Heart<Timer>) {
     for _ in 0..PULSES_IN_AN_HOUR {
         heart.begin(game.now());
-        loop {
-            let there = |timer: &Decaying| game.world().item(timer.item()).is_some();
-            match heart.advance(there) {
-                Some(Beat::Phase(Phase::Regeneration)) => recovery::hour(game),
-                Some(Beat::Timer { what, .. }) => {
-                    if let Some(left) = decay::due(what, game) {
-                        heart.in_pulses(0, left);
-                    }
-                }
-                Some(Beat::Phase(_)) => {}
-                None => break,
+        while let Some(event) = heart.next(game.world_mut()) {
+            match event {
+                Beat::Phase(Phase::Regeneration) => recovery::hour(game),
+                Beat::Timer {
+                    what: Timer::Decay(what),
+                    ..
+                } => decay::due(what, game),
+                Beat::Timer { .. } | Beat::Phase(_) => {}
             }
         }
     }
@@ -157,7 +155,7 @@ pub struct Ours<'a> {
     scene: &'a Scene,
     inner: telling::Ours<'a>,
     random: Seeded,
-    heart: Heart<Decaying>,
+    heart: Heart<Timer>,
     lightning: Lightning,
     peace: bool,
     /// Who idles or dies.
@@ -173,13 +171,12 @@ impl<'a> Ours<'a> {
             room.zone = ZoneNumber(zone);
             room.sector = Coded::from_number(sector);
         }
-        let mut heart = Heart::start(NOW);
         for (&id, is) in land.items.iter().zip(&scene.things) {
             let item = land.world.item_mut(id).unwrap();
             item.kind = Coded::from_number(is.kind);
             item.values[2] = is.light;
             match is.decays {
-                Some(how) => assert!(decay::begin(id, how, is.timer, &mut land.world, &mut heart)),
+                Some(how) => assert!(decay::begin(id, how, is.timer, &mut land.world)),
                 // It only has the hours, as something out of a save.
                 None => drop(land.world.perishes_in(id, is.timer)),
             }
@@ -203,7 +200,7 @@ impl<'a> Ours<'a> {
             scene,
             inner,
             random: Seeded::new(scene.seed),
-            heart,
+            heart: Heart::start(NOW),
             lightning: Lightning::default(),
             peace: true,
             noted: Vec::new(),

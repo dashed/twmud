@@ -256,7 +256,7 @@ impl Dying for Ours<'_> {
     fn rots(&mut self, item: ItemId, how: How, hours: i32) {
         let of_a_player = i64::from(how == How::RotsAsPlayer);
         self.part("timer", vec![of_a_player, hours.into()]);
-        let begins = decay::begin(item, how, hours, &mut self.world, &mut self.heart);
+        let begins = decay::begin(item, how, hours, &mut self.world);
         assert!(begins, "it is new");
     }
 

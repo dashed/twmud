@@ -104,7 +104,6 @@ pub enum CannotChange {
 pub struct Shaped {
     /// The own body has come into the [`STORE`]. None if there is no such room: then it is in none.
     pub entered: Option<Entered>,
-    pub effects: Moved,
 }
 
 /// Somebody is back in the body in which they were before.
@@ -127,23 +126,11 @@ pub struct Reformed {
     pub left: Left,
     /// They are where the shape was.
     pub entered: Option<Entered>,
-    pub effects: Moved,
 }
 
-/// These effects are on another body now, where each has another name. Their timers go on: see
-/// [`Heart::rename`](crate::pulse::Heart::rename).
-///
-/// ```
-/// use game::effects::EffectId;
-/// use game::pulse::Heart;
-/// use game::world::live::{CharacterId, Moved};
-/// fn follow(heart: &mut Heart<(CharacterId, EffectId)>, moved: &Moved) {
-///     heart.rename(|effect| *effect = moved.now(*effect));
-/// }
-/// ```
-#[must_use = "their timers have to know"]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Moved {
+/// These effects are on another body now, where each has another name. Their timers go on.
+#[derive(Debug)]
+pub(super) struct Moved {
     from: CharacterId,
     to: CharacterId,
     names: Vec<(EffectId, EffectId)>,
@@ -151,7 +138,7 @@ pub struct Moved {
 
 impl Moved {
     /// What an effect is called now that was called this. All others keep their name.
-    pub fn now(&self, (who, effect): (CharacterId, EffectId)) -> (CharacterId, EffectId) {
+    pub(super) fn now(&self, (who, effect): (CharacterId, EffectId)) -> (CharacterId, EffectId) {
         let mut names = self.names.iter();
         match names.find(|(before, _)| who == self.from && effect == *before) {
             Some((_, now)) => (self.to, *now),
@@ -360,7 +347,7 @@ impl World {
             return Err(CannotChange::Asleep(zone));
         }
         self.goes_into(own, monster)?;
-        let effects = self.hand_on(own, monster, Coming::Alive(now));
+        self.hand_on(own, monster, Coming::Alive(now));
         if let Some(shape) = self.characters.get_mut(monster) {
             shape.becomes_a_shape_of(&name);
         }
@@ -371,7 +358,7 @@ impl World {
                 None
             }
         };
-        Ok(Shaped { entered, effects })
+        Ok(Shaped { entered })
     }
 
     /// Whoever acts in this body, which is not their own, goes back into that. None, and nothing
@@ -426,7 +413,7 @@ impl World {
             }
         };
         self.stop_following(shape);
-        let effects = self.hand_on(shape, own, coming);
+        self.hand_on(shape, own, coming);
         if let Coming::Alive(_) = coming {
             self.fights_go_along(shape, own);
         }
@@ -437,13 +424,12 @@ impl World {
             shape,
             left,
             entered,
-            effects,
         }
     }
 
     /// All that is theirs goes from one body to another: `SwitchStuff` in magicutils.c. What they wear
     /// is carried then.
-    fn hand_on(&mut self, from: CharacterId, to: CharacterId, coming: Coming) -> Moved {
+    fn hand_on(&mut self, from: CharacterId, to: CharacterId, coming: Coming) {
         let handed = self.hand_over(from, Place::Carried(to));
         handed.expect("the other body is there, and nobody carries somebody");
         // By now it has nothing on, but all effects.
@@ -457,7 +443,7 @@ impl World {
         self.traits_go_along(from, to);
         self.gold_goes_along(from, to);
         let names = self.effects_go_along(from, to);
-        Moved { from, to, names }
+        self.begun.moved(Moved { from, to, names });
     }
 }
 

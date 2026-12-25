@@ -127,9 +127,9 @@ pub(crate) fn first<T>(
 }
 
 /// Something new makes its [`first`] sound after so many pulses.
-pub(crate) fn wait<T: From<Sounding>>(what: Source, first: Option<i32>, heart: &mut Heart<T>) {
+pub(crate) fn wait(what: Source, first: Option<i32>, world: &mut World) {
     if let Some(first) = first {
-        heart.in_pulses(first, Sounding(what).into());
+        world.waits(first, Sounding(what));
     }
 }
 
@@ -140,13 +140,8 @@ pub struct Heard {
     pub text: Vec<u8>,
 }
 
-/// The timer has gone off: `mob_sound_proc` and `obj_sound_timer`. It is asked for again here.
-pub fn due<T: From<Sounding>>(
-    timer: Sounding,
-    world: &World,
-    heart: &mut Heart<T>,
-    random: &mut impl Random,
-) -> Vec<Heard> {
+/// The timer has gone off: `mob_sound_proc` and `obj_sound_timer`. It waits for the next time here.
+pub fn due(timer: Sounding, world: &mut World, random: &mut impl Random) -> Vec<Heard> {
     let Some(pulses) = timer.0.pulses(world) else {
         return Vec::new();
     };
@@ -154,7 +149,7 @@ pub fn due<T: From<Sounding>>(
         0 => heard(timer.0, world),
         _ => Vec::new(),
     };
-    heart.in_pulses(pulses, timer.into());
+    world.waits(pulses, timer);
     heard
 }
 

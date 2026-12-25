@@ -11,12 +11,12 @@ use game::effects::change::Flags;
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::random::Random;
-use game::sounds::{self, Heard, Sounding, Source};
+use game::sounds::{self, Heard, Source};
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, DoorFlags};
 use game::world::live::player::Player as Saved;
 use game::world::live::{
-    CannotEnter, CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, World,
+    CannotEnter, CharacterId, Dislikes, Item, Kind, Life, Place, RoomId, Slot, Things, Timer, World,
 };
 use game::world::making::{self, Rolled};
 use game::world::number::{Direction, MonsterNumber, RoomNumber, ZoneNumber};
@@ -137,31 +137,6 @@ struct Player {
     connected: bool,
 }
 
-/// What a timer is for here.
-pub enum Timer {
-    Zone(Waiting),
-    Sound(Sounding),
-}
-
-impl From<Waiting> for Timer {
-    fn from(waiting: Waiting) -> Timer {
-        Timer::Zone(waiting)
-    }
-}
-
-impl From<Sounding> for Timer {
-    fn from(sounding: Sounding) -> Timer {
-        Timer::Sound(sounding)
-    }
-}
-
-fn is_there(world: &World, timer: &Timer) -> bool {
-    match timer {
-        Timer::Zone(_) => true,
-        Timer::Sound(sounding) => sounding.source().is_there(world),
-    }
-}
-
 /// The zones of a small world, which bring nothing, for whoever asks only which of them wake.
 pub struct EmptyZones {
     zones: Zones,
@@ -193,7 +168,7 @@ impl EmptyZones {
     }
 
     fn goes_on(&mut self, going: Going, world: &mut World) {
-        let (heart, random) = (&mut self.heart, &mut self.random);
+        let (heart, random) = (&self.heart, &mut self.random);
         while let Some(event) = self.zones.advance(&going, world, heart, random) {
             drop(event);
         }
@@ -274,6 +249,7 @@ impl Game {
             Step::Fire(zone) => {
                 let its = |what: &Timer| matches!(what, Timer::Zone(of) if of.zone() == zone);
                 let timer = {
+                    self.heart.hears(&mut self.world);
                     let mut all = self.heart.timers().waiting();
                     all.find(|(_, what)| its(what)).map(|(timer, _)| timer)
                 };
@@ -356,15 +332,15 @@ impl Game {
 
     fn beat(&mut self) {
         self.heart.begin(self.now);
-        while let Some(event) = self.heart.advance(|timer| is_there(&self.world, timer)) {
-            let (world, heart, random) = (&self.world, &mut self.heart, &mut self.random);
+        while let Some(event) = self.heart.next(&mut self.world) {
             match event {
                 Event::Timer { what, .. } => match what {
                     Timer::Zone(waiting) => self.due(waiting),
                     Timer::Sound(sounding) => {
-                        let heard = sounds::due(sounding, world, heart, random);
+                        let heard = sounds::due(sounding, &mut self.world, &mut self.random);
                         self.hear(heard);
                     }
+                    Timer::Decay(_) | Timer::Effect(_) => unreachable!("a zone brings neither"),
                 },
                 Event::Phase(Phase::Zones) => self.hour(),
                 Event::Phase(_) => {}
@@ -373,8 +349,8 @@ impl Game {
     }
 
     fn hour(&mut self) {
-        let (world, random) = (&self.world, &mut self.random);
-        self.zones.hour(world, &mut self.heart, random);
+        let (world, random) = (&mut self.world, &mut self.random);
+        self.zones.hour(world, &self.heart, random);
     }
 
     fn hear(&mut self, heard: Vec<Heard>) {
@@ -394,7 +370,7 @@ impl Game {
         let plays = |who| self.players.values().any(|p| p.is == who && p.connected);
         let empty = !self.world.players_in(zone).any(plays);
         let empty = empty || self.mistake == Mistake::LooksForNobody;
-        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
+        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
         let going = self.zones.due(waiting, empty, world, heart, random);
         self.goes_on(going);
     }
@@ -443,7 +419,7 @@ impl Game {
 
     fn goes_on(&mut self, going: Going) {
         loop {
-            let (world, heart) = (&mut self.world, &mut self.heart);
+            let (world, heart) = (&mut self.world, &self.heart);
             match self.zones.advance(&going, world, heart, &mut self.random) {
                 None => return,
                 Some(zones::Event::Reset(reset::Event::Begins(zone, start))) => {
@@ -519,7 +495,8 @@ impl Game {
         self.zones.show(&self.world).map(line).collect()
     }
 
-    fn state(&self) -> Vec<String> {
+    fn state(&mut self) -> Vec<String> {
+        self.heart.hears(&mut self.world);
         let mut lines = Vec::new();
         for (id, room) in self.world.rooms() {
             let exits = Direction::ALL.into_iter().filter_map(|exit| {
@@ -540,7 +517,7 @@ impl Game {
             let Due::Pulse(tick) = timer.due() else {
                 continue;
             };
-            if !is_there(&self.world, what) {
+            if !what.is_there(&self.world) {
                 continue;
             }
             let what = match what {
@@ -551,6 +528,7 @@ impl Game {
                         format!("item {}", self.world.item(item).unwrap().number())
                     }
                 },
+                Timer::Decay(_) | Timer::Effect(_) => unreachable!("a zone brings neither"),
             };
             lines.push(format!("timer {} {what}", tick.of_the_hour().number()));
         }

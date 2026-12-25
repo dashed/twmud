@@ -86,7 +86,7 @@ impl bank::Scene for Play<'_> {
         let Some(hall) = game.world.find_room(GUARD_HALL) else {
             return self.game.log(b"No guard hall for bounty hunters");
         };
-        let made = newcomers::monster(kind, &mut game.world, &mut game.heart, &mut game.random);
+        let made = newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random);
         let Ok(hunter) = made else {
             let text = format!("Problem loading bounty hunter: {kind}");
             return self.game.log(text.as_bytes());

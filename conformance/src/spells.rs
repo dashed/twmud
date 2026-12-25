@@ -20,6 +20,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::learning;
+use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
 use game::sight::View;
@@ -33,7 +34,6 @@ use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
     AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
-use game::world::live::due::Now;
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item, ItemId,
     Life, Money, Monster, OwnFlags,
@@ -45,6 +45,7 @@ use game::world::template::{Definitions, Effect as Property, Immunity, MOST_EFFE
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
+use crate::effects::rust::timer_of;
 use crate::land::strike;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind};
 use crate::repo;
@@ -752,8 +753,9 @@ impl Scene {
         let mut of_it = (effects.list().iter())
             .filter(|(_, effect)| usize::try_from(effect.of) == Ok(skill.number().into()));
         let id = of_it.next().expect("they are under it").0;
-        let now = ours.world.effect_is_due(me, id, |_, _| unreachable!());
-        if let Some(Now::Ended(ended)) = now {
+        let timer = timer_of(me, id, &mut Heart::start(NOW), &mut ours.world);
+        let timer = timer.expect("each effect has one");
+        if let Some(ended) = ours.world.effect_is_due(timer, |_, _| unreachable!()) {
             texts::tell(&mut ours, me, &ended);
         }
         ours.seen()

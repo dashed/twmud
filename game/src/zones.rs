@@ -17,7 +17,6 @@ use crate::calendar::UnixTime;
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::sight::{View, is_immortal, is_player};
-use crate::sounds::Sounding;
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::ZoneNumber;
 use crate::world::template::Zone;
@@ -160,11 +159,11 @@ impl Zones {
 
     /// The next step of what is `going`, and what is to be done about it. None: it is over.
     #[expect(clippy::disallowed_methods, reason = "this is who says it")]
-    pub fn advance<T: From<Sounding>>(
+    pub fn advance<T>(
         &mut self,
         going: &Going,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> Option<Event> {
         loop {
@@ -211,20 +210,15 @@ impl Zones {
 
     /// An hour begins, with `Phase::Zones`: `zone_update`. Each zone that is too old now is due at
     /// some pulse of it.
-    pub fn hour<T: From<Waiting>>(
-        &mut self,
-        world: &World,
-        heart: &mut Heart<T>,
-        random: &mut impl Random,
-    ) {
+    pub fn hour<T>(&mut self, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
         // The server draws a pulse of the hour, and not how long to wait.
         debug_assert_eq!(heart.tick().of_the_hour().number(), 0, "not a new hour");
-        for (which, (state, zone)) in self.states.iter_mut().zip(world.zones()).enumerate() {
-            let (next, is_due) = state.after_an_hour(rules(zone));
+        for (which, state) in self.states.iter_mut().enumerate() {
+            let (next, is_due) = state.after_an_hour(rules(&world.zones()[which]));
             *state = next;
             if is_due {
                 let waiting = Waiting(ZoneNumber(which as u16));
-                heart.in_pulses(random.number(0, 300), waiting.into());
+                world.waits(random.number(0, 300), waiting);
             }
         }
     }
@@ -235,12 +229,12 @@ impl Zones {
     /// No timer goes off while something else is going on. So what somebody has left halfway comes
     /// now, too.
     #[expect(clippy::disallowed_methods, reason = "this is who says it")]
-    pub fn due<T: From<Waiting>>(
+    pub fn due<T>(
         &mut self,
         waiting: Waiting,
         empty: bool,
         world: &mut World,
-        heart: &mut Heart<T>,
+        heart: &Heart<T>,
         random: &mut impl Random,
     ) -> Going {
         let zone = waiting.0;
@@ -257,7 +251,7 @@ impl Zones {
             }
             // Somebody plays there. It is due again at the same pulse of the next hour.
             Due::Later => {
-                heart.in_pulses(0, waiting.into());
+                world.waits(0, waiting);
             }
         }
         Going { from: 0 }

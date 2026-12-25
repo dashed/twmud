@@ -3,7 +3,7 @@
 
 use game::calendar::UnixTime;
 use game::pulse::Heart;
-use game::world::live::{CannotEnter, CharacterId, RoomId, Things, World};
+use game::world::live::{CannotEnter, CharacterId, RoomId, Things, Timer, World};
 use game::world::number::{RoomNumber, ZoneNumber};
 use game::world::template::{self, Files};
 use game::zones::reset::Event as Resets;
@@ -13,8 +13,8 @@ use rules::position::Position;
 use serde_json::{Value, json};
 
 use crate::world::Seeded;
+use crate::zones::new_player;
 use crate::zones::small;
-use crate::zones::{Timer, new_player};
 
 /// The last is a god at the start.
 const PLAYERS: [&str; 3] = ["anna", "ben", "zeus"];
@@ -59,10 +59,10 @@ impl Waking {
             let _ = world.enter(who, outside).unwrap();
         }
         let mut zones = Zones::new(&world);
-        let mut heart = Heart::start(UnixTime(1));
+        let heart = Heart::start(UnixTime(1));
         let mut random = Seeded::new(1);
         let start = zones.start();
-        while let Some(event) = zones.advance(&start, &mut world, &mut heart, &mut random) {
+        while let Some(event) = zones.advance(&start, &mut world, &heart, &mut random) {
             drop(event);
         }
         Waking {
@@ -234,7 +234,7 @@ impl Waking {
     }
 
     fn advance(&mut self) -> Option<Event> {
-        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
+        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
         self.zones
             .advance(self.going.as_ref()?, world, heart, random)
     }
@@ -278,12 +278,13 @@ impl Waking {
         }
         let its = |what: &Timer| matches!(what, Timer::Zone(of) if of.zone().0 == STAGE as u16);
         let timer = (0..9).find_map(|_| {
+            self.heart.hears(&mut self.world);
             let mut all = self.heart.timers().waiting();
             let timer = all.find(|(_, what)| its(what)).map(|(timer, _)| timer);
             drop(all);
             if timer.is_none() {
                 self.zones
-                    .hour(&self.world, &mut self.heart, &mut self.random);
+                    .hour(&mut self.world, &self.heart, &mut self.random);
             }
             timer
         });
@@ -291,7 +292,7 @@ impl Waking {
         let Some(Timer::Zone(waiting)) = what else {
             unreachable!("it is the timer of the zone")
         };
-        let (world, heart, random) = (&mut self.world, &mut self.heart, &mut self.random);
+        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
         self.going = Some(self.zones.due(waiting, true, world, heart, random));
         true
     }

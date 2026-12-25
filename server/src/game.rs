@@ -8,8 +8,6 @@ use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::client::Client;
-use game::decay::Decaying;
-use game::effects::EffectId;
 use game::lightning::Lightning;
 use game::notices::Ready;
 use game::player::{self, away};
@@ -22,66 +20,17 @@ use game::session::{
     Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Room, Salt,
     Seat, Sent, Sessions, Standing, Unreadable,
 };
-use game::sounds::Sounding;
 use game::world::flags::PlayerFlags;
-use game::world::live::{CharacterId, Kind, World};
+use game::world::live::{CharacterId, Kind, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template::{Notice, Trigger};
-use game::zones::{Waiting, Zones};
+use game::zones::Zones;
 use game::{find, newcomers, presence};
 
 use crate::files::{self, Bans, Files};
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;
 use crate::texts::Texts;
-
-/// What waits for its time.
-#[derive(Debug)]
-pub enum Timer {
-    Zone(Waiting),
-    Sound(Sounding),
-    Decay(Decaying),
-    Effect(CharacterId, EffectId),
-}
-
-impl From<Waiting> for Timer {
-    fn from(zone: Waiting) -> Timer {
-        Timer::Zone(zone)
-    }
-}
-
-impl From<Sounding> for Timer {
-    fn from(sound: Sounding) -> Timer {
-        Timer::Sound(sound)
-    }
-}
-
-impl From<Decaying> for Timer {
-    fn from(item: Decaying) -> Timer {
-        Timer::Decay(item)
-    }
-}
-
-impl From<(CharacterId, EffectId)> for Timer {
-    fn from((who, effect): (CharacterId, EffectId)) -> Timer {
-        Timer::Effect(who, effect)
-    }
-}
-
-impl Timer {
-    /// Whether what it is for is still in the game.
-    pub fn is_there(&self, world: &World) -> bool {
-        match self {
-            Timer::Zone(_) => true,
-            Timer::Sound(sound) => sound.source().is_there(world),
-            Timer::Decay(item) => world.item(item.item()).is_some(),
-            Timer::Effect(who, effect) => {
-                let is = world.character(*who);
-                is.is_some_and(|is| is.causes().effects().get(*effect).is_some())
-            }
-        }
-    }
-}
 
 pub struct Game {
     pub world: World,
@@ -292,7 +241,7 @@ impl Outside for Game {
         for adjustment in adjustments {
             self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
         }
-        newcomers::player(who, &self.world, &mut self.heart, &mut self.random);
+        newcomers::player(who, &mut self.world, &self.heart, &mut self.random);
         Ok(self.has_read())
     }
 

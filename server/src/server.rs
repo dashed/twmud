@@ -161,7 +161,7 @@ impl<H: Host> Server<H> {
         self.game.heart.begin(now);
         loop {
             let Game { heart, world, .. } = &mut self.game;
-            match heart.advance(|timer| timer.is_there(world)) {
+            match heart.next(world) {
                 None => return,
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),

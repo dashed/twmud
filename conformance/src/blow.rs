@@ -13,14 +13,12 @@ use std::fmt::Write;
 use std::sync::OnceLock;
 
 use game::class::{Class, Levels};
-use game::decay::Decaying;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
 use game::monsters::prey::Prey;
-use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::sight::View;
 use game::skills::Skill;
@@ -444,7 +442,6 @@ pub struct Ours<'a> {
     waits: Waits,
     log: Vec<String>,
     random: Drawn,
-    heart: Heart<Decaying>,
     is_killed: bool,
 }
 
@@ -696,7 +693,6 @@ impl<'a> Ours<'a> {
                 more: 1,
                 events: Vec::new(),
             },
-            heart: Heart::start(NOW),
             is_killed: false,
         }
     }
