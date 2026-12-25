@@ -142,9 +142,20 @@ impl Programs {
     }
 
     /// Whoever carries out a command, of a program or of a player, keeps this until that is done.
-    /// Without one, the command is left out: too much is inside each other already.
-    pub fn room_for_a_command(&self) -> Option<Level<'_>> {
-        self.running.commands()
+    /// Without one, the command is left out, and the log has it: too much is inside each other
+    /// already.
+    pub fn room_for_a_command<W: World + ?Sized>(&self, world: &mut W) -> Option<Level<'_>> {
+        let level = self.running.commands();
+        if level.is_none() {
+            let nobody = From {
+                owner: None,
+                actor: None,
+                function: None,
+                line: 0,
+            };
+            world.log(&nobody, Entry::Wrong(&Wrong::TooManyLevels));
+        }
+        level
     }
 
     /// Those in the older language.

@@ -1136,9 +1136,7 @@ impl World for Host<'_> {
         let who = who.id();
         self.skip_pure();
         let programs = self.programs;
-        let Some(_level) = programs.room_for_a_command() else {
-            let says = "Parts of programs are 100 deep inside each other: no more";
-            self.expect(&format!("log {}", Hex(says.as_bytes())));
+        let Some(_level) = programs.room_for_a_command(self) else {
             return;
         };
         self.expect(&format!("? command {} 1 {}", who.0, Hex(line)));
