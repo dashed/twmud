@@ -18,6 +18,8 @@ owner("begins_to_hunt", "game::hunt"). owner("hunts_on", "game::hunt").
 owner("looks_for_the_trail", "game::hunt").
 % Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
 owner("new_monster", "game::newcomers").
+% What rots (B1): its timer is asked for with it, and in its last hour it leaves the world.
+owner("perishes_in", "game::decay"). owner("lets_perish", "game::decay").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 owned(Op) :- owner(Op, _).

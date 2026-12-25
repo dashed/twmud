@@ -12,6 +12,7 @@ does(To) :- commands(D), ref(D, To, call, _, _), rust:param(To, _, _, "&[u8]").
 around(From, File, Line) :- does(To), ref(From, To, call, File, Line), !commands(From), !same_part(From, To),
   !by_itself(To).
 same_part(From, To) :- does(To), ref(From, To, call, _, _), module_of(From, M), module_of(To, M).
-% Somebody who comes somewhere sees it, and a keeper answers.
+% Somebody who comes somewhere sees it, a keeper answers, and whoever wants to shares each coin they get.
 by_itself("game::looking::look"). by_itself("game::speech::say"). by_itself("game::socials::act_out").
+by_itself("game::following::commands::split").
 around(From, File, Line), runs(From, _)

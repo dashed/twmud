@@ -1,0 +1,15 @@
+% Whoever tells something to all who play asks `game::channels` who hears it.
+%
+% `who_hears` knows who has blocked a channel, and whom it can reach (B14). A part that goes through all who play
+% by itself knows nothing of that. What is on no channel, as the weather, thunder and the welcome of a newcomer,
+% goes to everybody with `tell_all`; whoever does so has a line here.
+asks(From, File, Line) :- ref(From, To, _, File, Line), endsWith(To, "::playing"), startsWith(To, "game::telling").
+asks(From, File, Line) :- ref(From, "game::telling::Telling::tell_all", _, File, Line).
+may(From) :- all(M), within(From, M).
+all("game::telling"). all("game::channels").
+% `who` and `where` list them, and lightning looks for whom it may strike.
+all("game::looking::whereabouts"). all("game::looking::afar"). all("game::lightning").
+all("game::presence::start"). all("server::server::Server::an_hour_begins").
+% A monster boasts of whom it killed, and a program forces all who are there.
+all("game::fight::killed::is_told"). all("game::program::deeds::force").
+asks(From, File, Line), runs(From, _), !may(From)
