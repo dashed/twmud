@@ -23,7 +23,8 @@
  *                        Answers "broke" or "paid", what they have then, what they read, and each line
  *                        for the log
  *   count NUMBER         how many items of this number the server believes to exist
- *   found NUMBER         there is a guild with this number from now on. Until then there is none
+ *   found NUMBER         there is a guild with this number from now on. Until then there is none.
+ *                        Answers "done", or "refused" for a number that no guild can have
  *   excluded NUMBER      excluded_item: whether an inn does not count such an item. 1 if so
  *
  * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
@@ -645,8 +646,9 @@ int main(void)
             i = real_object(number);
             printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);
         } else if (sscanf(line, "found %ld", &number) == 1) {
-            guilds[number].guildflags = GUILD_ACTIVE;
-            puts("done");
+            bool can_be = number > 0 && number < MAXGUILDS;
+            if (can_be) guilds[number].guildflags = GUILD_ACTIVE;
+            puts(can_be ? "done" : "refused");
         } else if (sscanf(line, "excluded %ld", &number) == 1) {
             struct obj_data *o = make_object(number, VIRTUAL | NORAND);
             printf("excluded\t%d\n", excluded_item(o));

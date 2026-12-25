@@ -59,7 +59,7 @@ impl Both {
         let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
         let mut world = World::new(loaded.definitions);
         for guild in GUILDS {
-            server.found(guild);
+            assert!(server.found(guild));
             world.found_guild(Guild::from_number(guild).unwrap());
         }
         Both {
@@ -406,6 +406,10 @@ fn whoever_comes_is_in_the_guild_of_their_papers() {
         are_in_one += usize::from(GUILDS.contains(&number));
     }
     assert_eq!(are_in_one, 4 * OLDER.len());
+    for number in -1..=300 {
+        let can_be = both.server.found(number);
+        assert_eq!(Guild::from_number(number).is_some(), can_be, "{number}");
+    }
     both.stop();
 }
 
