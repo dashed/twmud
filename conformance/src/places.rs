@@ -58,6 +58,8 @@ pub enum Step {
     },
     Item(Item, Place),
     Flags(usize, i64),
+    /// A player is a god now, who may have more gold than a mortal, and gives it without losing any.
+    God(usize),
     Go(usize, Option<usize>),
     Put(usize, Place),
     Weigh(usize, i64),
@@ -126,6 +128,7 @@ impl fmt::Display for Step {
                 effects.try_for_each(|(which, by)| write!(f, " {which} {by}"))
             }
             Step::Flags(who, flags) => write!(f, "flags {who} {flags}"),
+            Step::God(who) => write!(f, "god {who}"),
             Step::Go(who, room) => write!(f, "go {who} {}", number(room)),
             Step::Put(what, place) => write!(f, "put {what} {place}"),
             Step::Weigh(what, by) => write!(f, "weigh {what} {by}"),
@@ -597,6 +600,8 @@ impl Ours {
                 let flags = AffectFlags(flags.cast_unsigned());
                 set_flags(&mut self.world, who(one), flags);
             }
+            // How much a mortal may have is no rule of the `World` yet.
+            Step::God(_) => {}
             Step::Go(one, room) => {
                 let one = who(one);
                 let before = self.world.room_of(one);

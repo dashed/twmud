@@ -458,7 +458,7 @@ fn pick_other(ours: &Ours, who: usize, n: u16) -> usize {
 }
 
 /// What the places have nothing to do with: see [`Ours::seen`].
-fn without_what_is_given(mut seen: Seen) -> Seen {
+pub fn without_what_is_given(mut seen: Seen) -> Seen {
     for character in seen.characters.values_mut() {
         character.armor = 0;
         character.hitroll = 0;

@@ -287,8 +287,10 @@ player who goes on changing, and may promise this and no more:
 - **Shown, both servers:** `spec/gold.spock`, proved for any number of purses, with what goes wrong
   when somebody pays themselves, when a payment does not fit, and when a split loses the rest;
   `spec/purses.spock`, which drives both servers through gifts, the bank, piles, programs and
-  splits; and histories in which every purse is compared after each step, also through a death.
-  Whatever is refused changes nothing in the whole world.
+  splits; and histories in which every purse is compared after each step, also through the death of
+  a monster, and near the end of the number. Of a player who dies both servers leave the same in
+  hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
+  refused changes nothing in the whole world.
 - **Missing:** shops, rent, loot, mail, the auction and all else that is not ported yet: each of the
   84 lines becomes a payment then, or gets its reason. How much a mortal may carry or have in the
   bank is not a rule of its owner yet.

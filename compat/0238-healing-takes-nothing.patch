@@ -49,7 +49,7 @@ diff --git a/src/fight.c b/src/fight.c
  }
  
  /* A spell, a blow or a fall leaves them in this position. Whoever has no hit points left lies as
-@@ -1013,6 +1015,12 @@
+@@ -1005,6 +1007,12 @@
  }
  
  
@@ -62,7 +62,7 @@ diff --git a/src/fight.c b/src/fight.c
  #define ALIGN_MODIFIER 5
  
  /* When ch kills victim */
-@@ -1047,11 +1055,7 @@
+@@ -1039,11 +1047,7 @@
        if(align < 0)
           align *= 3;
  
@@ -248,7 +248,7 @@ diff --git a/src/spec_rooms.c b/src/spec_rooms.c
  #include "find.h"
  #include "utils.h"
  #include "comm.h"
-@@ -1067,10 +1068,7 @@
+@@ -1069,10 +1070,7 @@
     }
     GET_GOLD(ch) -= (IS_SET(ch->player.clss, CLASS_PALADIN)?500000:2000000);
  

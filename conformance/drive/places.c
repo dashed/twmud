@@ -25,6 +25,7 @@
  *   stop C                  stop_follower
  *   mount C MOUNT           what do_mount does when it works
  *   dismount C              Dismount
+ *   god C                   they may have more gold than a mortal, and their bank holds 360,000,000
  *   astral C ROOM           spell_astral_group, which leads to this room and has ten seconds
  *   gold C BY               do_mpgold, as the program of a monster gives gold; or somebody drops
  *                           so much, and extract_obj, as when a god purges the room
@@ -421,6 +422,11 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "flags")) {
         struct char_data *ch = who[number()];
         AFF_FLAGS(ch) = number();
+    } else if (!strcmp(kind, "god")) {
+        struct char_data *ch = who[number()];
+        ch->player.trust = TRUST_IMP;
+        GET_LEVEL(ch, WARRIOR_LEVEL_IND) = 200;
+        UpdateMaxLevel(ch);
     } else if (!strcmp(kind, "go")) {
         struct char_data *ch = who[number()];
         long where = number();

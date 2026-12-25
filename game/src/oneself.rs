@@ -215,11 +215,11 @@ fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32>
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
     let money = world.money(who)?;
-    let gold = money.in_hand().wrapping_add(money.in_bank()).cast_signed();
-    let rich = match gold.max(1) {
+    let rich = match u64::from(money.in_hand()) + u64::from(money.in_bank()) {
         gold @ ..600_000_000 => gold / 200_000_000,
         gold => 2 + gold / 500_000_000,
     };
+    let rich = rich as i32;
     let given = they.player().map_or(0, |player| player.learned.hero);
     let behind = world.character(world.who_is(who))?;
     let since = match behind.player() {

@@ -1,0 +1,598 @@
+Let gold come to an end before its number does
+
+What somebody has in hand or in the bank is an int, and nobody asked whether
+more would fit. Whoever got more than 2,147,483,647 coins had a debt of as
+many: a god who gives somebody that many need not have them, and a pile of
+coins can hold as many. Who brought as much to a bank where they had something
+passed the question for the most that it takes, because the sum had gone round
+its end, and had a debt there. And whoever had more than that in hand and in
+the bank together was taken for poor: at their next login they could not pay
+the rent of a day, and lost all of it.
+
+gold_room() says how much more fits. Of the lines that add to somebody's gold
+
+- these ask first now, and nothing moves if it does not fit, with the words
+  that were there for whoever has too much: a gift, a pile that is taken, both
+  banks, and what a shop pays. A shop with no more room for gold sells nothing.
+- in these the rest stays where it was: a share of a group stays with whoever
+  splits, for the leader too, a thief takes no more than they can carry, and
+  what a bank cannot keep of too much stays in it. The gold of the dead goes
+  to their bank, and the rest is a pile in the corpse. An auction that ends has
+  nowhere to keep it: the rest is a pile that they carry.
+- in these it comes out of nowhere, so what does not fit is not made, and the
+  log has it, in add_gold(): the casino, the fountain, the pawn shop, the dump,
+  the program of a monster, and a new monster.
+- these give back what was paid a moment before, which fits: what is left of a
+  split, and a resurrection that fails.
+
+Hand and bank were added up in five places: by the receptionist who asks
+whether somebody can pay (OfferChar), for the rent that they do pay and for the
+line in the log about whoever is very rich (ChargeRent), for the log about
+whoever the server rents, and for the points of a hero. ALL_GOLD() does it for
+all of them now, in a number that holds twice as much as either. No other
+command, no guild and no shop adds the two.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -73,7 +73,7 @@
+       sprintf(buffer, "There was %d coins.\n\r",
+ 	      obj_object->obj_flags.value[0]);
+       send_to_char(buffer,ch);
+-      GET_GOLD(ch) += obj_object->obj_flags.value[0];
++      add_gold(ch, obj_object->obj_flags.value[0]);
+       if (GET_GOLD(ch) > 500000 && obj_object->obj_flags.value[0] > 100000 &&
+ 	  (TRUST(ch) < TRUST_IMP))
+       {
+@@ -138,8 +138,9 @@
+       return FALSE;
+   }
+ 
+-  if (((obj->obj_flags.type_flag == ITEM_MONEY) && (GET_GOLD(ch)>= 2000000))
+-      && (TRUST(ch) < TRUST_SAINT))
++  if ((obj->obj_flags.type_flag == ITEM_MONEY) &&
++      (((GET_GOLD(ch)>= 2000000) && (TRUST(ch) < TRUST_SAINT)) ||
++       (obj->obj_flags.value[0] > gold_room(ch))))
+   {
+     send_to_char("You can't possible carry any more coins!  Visit the bank.\n\r",ch);
+     return FALSE;
+@@ -866,9 +867,9 @@
+           return;
+         }
+ 
+-	if((GET_GOLD(vict)<2000000) ||
+-	   (TRUST(vict)>TRUST_SAINT) ||
+-	   (TRUST(ch)>TRUST_SAINT))
++	if(((GET_GOLD(vict)<2000000) ||
++	    (TRUST(vict)>TRUST_SAINT) ||
++	    (TRUST(ch)>TRUST_SAINT)) && (amount <= gold_room(vict)))
+ 	{
+ 	    send_to_char("Ok.\n\r",ch);
+ 	    sprintf(buf,"%s gives you %d gold coins.\n\r",
+@@ -877,7 +878,7 @@
+ 	    act("$n gives some gold to $N.", 1, ch, 0, vict, TO_NOTVICT);
+ 	    if (IS_NPC(ch) || (TRUST(ch) < TRUST_DEMIGOD))
+ 		GET_GOLD(ch)-=amount;
+-	    GET_GOLD(vict)+=amount;
++	    add_gold(vict, amount);
+ 
+ 	    SaveChar(ch, AUTO_RENT, 0);
+ 
+@@ -1202,6 +1203,7 @@
+ 			      struct obj_data* item)
+ {
+   struct char_data* counts;
++  int fits;
+ 
+   ch = curr_character(ch);
+   counts = copy_that_counts(ch);
+@@ -1210,7 +1212,10 @@
+       extract_obj(item);
+     return;
+   }
+-  GET_GOLD(counts) += gold;
++  fits = MIN(gold, gold_room(counts));
++  add_gold(counts, fits);
++  if (fits < gold)
++    obj_to_char(create_money(gold - fits), counts);
+   if (item != NULL)
+     obj_to_char(item, counts);
+   keep_change(ch, counts);
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -906,17 +906,27 @@
+ 
+   if(IS_AFFECTED(leader, AFF_GROUP) && leader->in_room == ch->in_room)
+   {
+-    GET_GOLD(leader) += share;
+-    if(ch != leader)
+-      send_to_char(buf, leader);
++    if(share <= gold_room(leader)) {
++      add_gold(leader, share);
++      if(ch != leader)
++	send_to_char(buf, leader);
++    } else {
++      send_to_char("You can not possibly carry any more coins!  Visit a bank.\n\r", leader);
++
++      sprintf(full,"%s can not possibly carry any more coins!\n\r",
++	      GET_NAME(leader));
++      send_to_char(full, ch);
++      add_gold(ch, share);
++    }
+   }
+   for(f = leader->followers; f; f = f->next)
+     if(IS_AFFECTED(f->follower, AFF_GROUP) &&
+        f->follower->in_room == ch->in_room)
+     {
+-      if((GET_GOLD(f->follower)<2000000) || (TRUST(ch) > TRUST_SAINT) ||
+-	 (TRUST(f->follower) > TRUST_SAINT)) {
+-        GET_GOLD(f->follower) += share;
++      if(((GET_GOLD(f->follower)<2000000) || (TRUST(ch) > TRUST_SAINT) ||
++	  (TRUST(f->follower) > TRUST_SAINT)) &&
++	 (share <= gold_room(f->follower))) {
++        add_gold(f->follower, share);
+         if(ch != f->follower)
+ 	  send_to_char(buf, f->follower);
+       } else {
+@@ -925,7 +935,7 @@
+ 	sprintf(full,"%s can not possibly carry any more coins!\n\r",
+ 		GET_NAME(f->follower));
+ 	send_to_char(ch != f->follower ? full : buf,ch);
+-	GET_GOLD(ch) += share;
++	add_gold(ch, share);
+       }
+     }
+ }
+diff --git a/src/casino.c b/src/casino.c
+--- a/src/casino.c
++++ b/src/casino.c
+@@ -251,7 +251,7 @@
+ 	 ((bj_data[inx].hand[0] & 0x0f)>= 10) ))
+     {
+       send_to_char ( "You get a blackjack! Look at that money roll in!\n\r", ch );
+-      GET_GOLD(ch) += (int) ((double) bj_data[inx].bet * 2.5);
++      add_gold(ch, (int) ((double) bj_data[inx].bet * 2.5));
+       CASINO_BANK -= (int) ((double) bj_data[inx].bet * 2.5);
+       bj_data[inx].bet = 0;
+     }
+@@ -316,7 +316,7 @@
+       {
+ 	send_to_char ( "The dealer cries loudly as he busts.\n\r", ch );
+ 	send_to_char ( "You win!!\n\r", ch );
+-	GET_GOLD(ch) += bj_data[inx].bet * 2;
++	add_gold(ch, bj_data[inx].bet * 2);
+ 	CASINO_BANK -= bj_data[inx].bet *2;
+ 	bj_data[inx].bet = 0;
+ 	return;
+@@ -347,12 +347,12 @@
+     if ( pbest > dbest )
+     {
+       send_to_char ( "You win!!\n\r", ch );
+-      GET_GOLD(ch) += bj_data[inx].bet * 2;
++      add_gold(ch, bj_data[inx].bet * 2);
+       CASINO_BANK -= bj_data[inx].bet * 2;
+     } else if ( pbest == dbest )
+     {
+       send_to_char ( "You tie.\n\r", ch );
+-      GET_GOLD(ch) += bj_data[inx].bet;
++      add_gold(ch, bj_data[inx].bet);
+       CASINO_BANK -= bj_data[inx].bet;
+     } else
+     {
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -1598,12 +1598,12 @@
+ 		    break;
+ 
+ 		case 1:
+-		    sprintf(buf, "autorent: %s  offer: %d  gold: %d",
++		    sprintf(buf, "autorent: %s  offer: %d  gold: %lld",
+ 			    GET_REAL_NAME(ch), cost.total_cost,
+ #if PLUNDER_BANK
+-			    GET_BANK(ch) + GET_GOLD(ch)
++			    ALL_GOLD(ch)
+ #else
+-			    GET_GOLD(ch)
++			    (longlong) GET_GOLD(ch)
+ #endif
+ 			    );
+ 		    break;
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -864,7 +864,7 @@
+   random = (int)((double)(mob->points.gold) * 0.2);
+   random = number(0, random);
+   random = (number(0, 1) ? random : -random);
+-  mob->points.gold += random;
++  add_gold(mob, random);
+   random = (int)((double)(GET_EXP(mob)) * 0.2);
+   random = number(0, random);
+   random = (number(0, 1) ? random : -random);
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -893,22 +893,14 @@
+   }
+ 
+ #ifdef MORGUE_ON
+-  if (!IS_PC(ch) || GetMaxLevel(ch) > 125)
+-  {
++  if (IS_PC(ch) && GetMaxLevel(ch) <= 125)
++    bank_gold(ch, GET_GOLD(ch));
+ #endif
+-    if(GET_GOLD(ch)>0) {
+-      money = create_money(GET_GOLD(ch));
+-      GET_GOLD(ch)=0;
+-      obj_to_obj(money,corpse);
+-    }
+-#ifdef MORGUE_ON
+-  }
+-  else
+-  {
+-    (GET_BANK(ch))+=(GET_GOLD(ch));
+-    (GET_GOLD(ch))=0;
++  if(GET_GOLD(ch)>0) {
++    money = create_money(GET_GOLD(ch));
++    GET_GOLD(ch)=0;
++    obj_to_obj(money,corpse);
+   }
+-#endif
+ 
+   corpse->obj_flags.type_flag = ITEM_CONTAINER;
+   corpse->obj_flags.wear_flags = ITEM_TAKE;
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -856,9 +856,10 @@
+             send_to_char("Go away, you bother me.\n\r", ch);
+             return(TRUE);
+         } else {
+-            if((GET_GOLD(ch)<2000000) || (TRUST(ch)>TRUST_SAINT)) {
++            if(((GET_GOLD(ch)<2000000) || (TRUST(ch)>TRUST_SAINT)) &&
++               (amount <= gold_room(ch))) {
+                 send_to_char("Thank you.\n\r",ch);
+-                GET_GOLD(ch) = GET_GOLD(ch) + amount;
++                add_gold(ch, amount);
+                 GET_GGOLD(gnum) = GET_GGOLD(gnum) - amount;
+                 sprintf(buf,"Your balance is %lld.\n\r", GET_GGOLD(gnum));
+                 send_to_char(buf, ch);
+diff --git a/src/hero.c b/src/hero.c
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -56,7 +56,7 @@
+ int assign_hero_status(struct char_data *ch) {
+   int ret_val = 0;
+   int j, max_level;
+-  int gold = 0;
++  longlong gold = 0;
+   char buf[255];
+   struct tm *timenow, *timelogin;
+   int days_without_login = 0;
+@@ -79,7 +79,7 @@
+   //  log_msg(buf);
+ 
+   // Gold
+-  gold = MAX( 1, (int)ch->points.gold + (int)ch->points.bankgold);
++  gold = MAX( 1, ALL_GOLD(ch));
+   if (gold < 600000000) {
+     ret_val += gold / 200000000;
+   } else { // Players should not gain a large amount of points based solely on their money
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2193,7 +2193,7 @@
+       else if(SaveUnplayedChar(tmp_ch))
+       {
+ 	send_to_char("The gods cannot give this soul back now.\n\r", ch);
+-	GET_GOLD(ch) += cost;
++	add_gold(ch, cost);
+ 	goto done;
+       }
+ 
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -670,7 +670,9 @@
+   }  
+   
+   if (is_number(amount)) {
+-	 GET_GOLD(victim) = MAX(GET_GOLD(victim) + atoi(amount), 0);
++	 GET_GOLD(victim) = MAX(GET_GOLD(victim), 0);
++	 add_gold(victim, atoi(amount));
++	 GET_GOLD(victim) = MAX(GET_GOLD(victim), 0);
+   } else {
+     mob_log(ch, "mgold: amount is not a number");
+     return;
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -875,7 +875,8 @@
+ {
+   char buf[256];
+   struct char_data*	recep;
+-  int i, everything;
++  int i;
++  longlong everything;
+   rent_info_t* ri;
+   rent_info_t* ri2;  /* Added for AutoRent calculation if noisy -- PAC */
+   struct obj_cost* autocost;
+@@ -943,7 +944,7 @@
+   ch->rent_cost = cost->total_cost;
+     
+ #if PLUNDER_BANK
+-  everything = GET_GOLD(ch) + GET_BANK(ch);
++  everything = ALL_GOLD(ch);
+ #else
+   everything = GET_GOLD(ch);
+ #endif
+@@ -1242,7 +1243,7 @@
+     double		hours_off;
+     double		days_off;
+     char		buf[256];
+-    int			gold;
++    longlong		gold;
+     
+     time_off = time(0) - ch->player.time.logon;
+     hours_off = ((double) time_off) / (60. * 60.);
+@@ -1270,15 +1271,14 @@
+     send_to_char(buf, ch);
+ 
+ #if PLUNDER_BANK
+-    gold = GET_GOLD(ch) + GET_BANK(ch);
++    gold = ALL_GOLD(ch);
+ #else
+     gold = GET_GOLD(ch);
+ #endif
+ 
+-    if((GET_GOLD(ch) + GET_BANK(ch)) > 10000000)
++    if(ALL_GOLD(ch) > 10000000)
+     {
+-	sprintf(buf, "Char has more than 10 mil coins (%d)",
+-		GET_GOLD(ch) + GET_BANK(ch));
++	sprintf(buf, "Char has more than 10 mil coins (%lld)", ALL_GOLD(ch));
+ 
+ 	slog(buf);
+ 	WriteToImmort(buf, ch->invis_level, LOG_PLAYER);
+@@ -1300,10 +1300,11 @@
+ #if PLUNDER_BANK
+     if(total_rent > GET_GOLD(ch))
+     {
+-	GET_GOLD(ch) += GET_BANK(ch);
+-	GET_BANK(ch) = 0;
++	GET_GOLD(ch) = (int) MIN(gold - total_rent, MOST_GOLD);
++	GET_BANK(ch) = (int) (gold - total_rent - GET_GOLD(ch));
+ 	send_to_char("Your bank account has been emptied to pay your rent\n\r",
+ 		     ch);
++	return FALSE;
+     }
+ #endif
+ 
+diff --git a/src/shop.c b/src/shop.c
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -213,6 +213,15 @@
+ 	    break;
+ 	}
+ 
++	total = (int) ((double) it->obj_flags.cost * the_shop->profit_buy);
++	if (total > gold_room(keeper))
++	{
++	    sprintf(buf, "%s I have no room for any more gold.",
++		    GET_REAL_NAME(ch));
++	    do_tell(keeper, buf, 19);
++	    break;
++	}
++
+ 	if(shop_producing(it, shop_nr))
+ 	{
+ 	    if((it = make_object(it->item_number, NORAND)) == NULL)
+@@ -226,7 +235,7 @@
+ 	act("You buy $p.", FALSE, ch, it, 0, TO_CHAR);
+ 
+ 	total = (int) ((double) it->obj_flags.cost * the_shop->profit_buy);
+-	GET_GOLD(keeper) += total;
++	add_gold(keeper, total);
+ 	GET_GOLD(ch) -= total;
+     
+ 
+@@ -284,7 +293,9 @@
+     return;
+   }
+ 
+-  if (GET_GOLD(ch)>2000000) {
++  if ((GET_GOLD(ch)>2000000) ||
++      ((int) (temp1->obj_flags.cost*
++	      shop_index[shop_nr].profit_sell) > gold_room(ch))) {
+     send_to_char("You can not possibly carry any more coins!  Visit the bank.\n\r", ch);
+     return;
+   }
+@@ -340,8 +351,8 @@
+     return;
+   }
+   
+-  GET_GOLD(ch) += (int) (temp1->obj_flags.cost*
+-			 shop_index[shop_nr].profit_sell);
++  add_gold(ch, (int) (temp1->obj_flags.cost*
++		      shop_index[shop_nr].profit_sell));
+   GET_GOLD(keeper) -= (int) (temp1->obj_flags.cost*
+ 			     shop_index[shop_nr].profit_sell);
+   
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1384,8 +1384,9 @@
+       {
+ 	/* Steal some gold coins */
+ 	gold = (int) ((GET_GOLD(victim)*number(1,50))/100);
++	gold = MIN(gold, gold_room(ch));
+ 	if (gold > 0) {
+-	  GET_GOLD(ch) += gold;
++	  add_gold(ch, gold);
+ 	  GET_GOLD(victim) -= gold;
+ 	  sprintf(buf, "Bingo! You got %d gold coins.\n\r", gold);
+ 	  send_to_char(buf, ch);
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -524,7 +524,7 @@
+ 	max_exp = total_exp(FOUNTAIN_LEVEL);
+ 
+ 	GET_EXP(ch) = max_exp;
+-	GET_GOLD(ch) += FOUNTAIN_GOLD;
++	add_gold(ch, FOUNTAIN_GOLD);
+ 	if (CheckColor(ch)) {
+ 	    sprintf(buf, "%sThe gods take pity and answer your plea.\n\r\
+ 		Please visit your guild(s).%s\n\r",
+@@ -650,7 +650,7 @@
+ 
+ 	act("$n pawns $p.", FALSE, ch, temp1, 0, TO_ROOM);
+ 
+-	GET_GOLD(ch) += cost;
++	add_gold(ch, cost);
+ 	PAWN_SHOP += cost;	/* keep track of all this money,
+ 				   make sure nothing goes out of control */
+ 	obj_from_char(temp1);
+@@ -721,7 +721,7 @@
+ 	if (GetMaxLevel(ch) < 3)
+ 	    gain_exp(ch, MIN(100,value));
+ 	else
+-	    GET_GOLD(ch) += value;
++	    add_gold(ch, value);
+     }
+     return TRUE;
+ }
+@@ -912,8 +912,10 @@
+ 
+     if (GET_BANK(ch) > GetMaxLevel(ch)*1800000) {
+ 	send_to_char("I'm sorry, but we can no longer hold more than 1800000 coins per level.\n\r", ch);
+-	GET_GOLD(ch) += GET_BANK(ch)-GetMaxLevel(ch)*1800000;
+-	GET_BANK(ch) = GetMaxLevel(ch)*1800000;
++	money = MIN(GET_BANK(ch)-GetMaxLevel(ch)*1800000, gold_room(ch));
++	add_gold(ch, money);
++	GET_BANK(ch) -= money;
++	money = atoi(arg);
+     }
+ 
+     /*deposit*/
+@@ -924,13 +926,12 @@
+ 	} else if (money <= 0) {
+ 	    send_to_char("Go away, you bother me.\n\r", ch);
+ 	    return(TRUE);
+-	} else if (money + GET_BANK(ch) > GetMaxLevel(ch)*1800000) {
++	} else if (money > GetMaxLevel(ch)*1800000 - GET_BANK(ch)) {
+ 	    send_to_char("I'm sorry, Regulations only allow us to ensure 1800000 coins per level.\n\r",ch);
+ 	    return(TRUE);
+ 	} else {
+ 	    send_to_char("Thank you.\n\r",ch);
+-	    GET_GOLD(ch) = GET_GOLD(ch) - money;
+-	    GET_BANK(ch) = GET_BANK(ch) + money;
++	    bank_gold(ch, money);
+ 	    sprintf(buf,"Your balance is %d.\n\r", GET_BANK(ch));
+ 	    send_to_char(buf, ch);
+ 	    SaveChar(ch, ch->in_room, FALSE);
+@@ -953,9 +954,10 @@
+ 	    send_to_char("Go away, you bother me.\n\r", ch);
+ 	    return(TRUE);
+ 	} else {
+-	    if((GET_GOLD(ch)<2000000) || (TRUST(ch)>TRUST_SAINT)) {
++	    if(((GET_GOLD(ch)<2000000) || (TRUST(ch)>TRUST_SAINT)) &&
++	       (money <= gold_room(ch))) {
+ 		send_to_char("Thank you.\n\r",ch);
+-		GET_GOLD(ch) = GET_GOLD(ch) + money;
++		add_gold(ch, money);
+ 		GET_BANK(ch) = GET_BANK(ch) - money;
+ 		sprintf(buf,"Your balance is %d.\n\r", GET_BANK(ch));
+ 		send_to_char(buf, ch);
+diff --git a/src/spec_utils.c b/src/spec_utils.c
+--- a/src/spec_utils.c
++++ b/src/spec_utils.c
+@@ -15,6 +15,7 @@
+ #include "multiclass.h"
+ #include "act.h"
+ #include "util_num.h"
++#include "utility.h"
+ 
+ char *how_good(int percent)
+ {
+@@ -220,8 +221,9 @@
+   } else {
+     /* Steal some gold coins */
+     gold = (int) ((GET_GOLD(victim)*number(1,10))/100);
++    gold = MIN(gold, gold_room(ch));
+     if (gold > 0) {
+-      GET_GOLD(ch) += gold;
++      add_gold(ch, gold);
+       GET_GOLD(victim) -= gold;
+     }
+   }
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -75,6 +75,37 @@
+ }
+ */
+ 
++/* How much more gold somebody can have in hand. */
++int gold_room(struct char_data *ch)
++{
++    return MOST_GOLD - MAX(GET_GOLD(ch), 0);
++}
++
++/* The one line that adds to what somebody has in hand. It adds no more than
++   fits, and whoever takes this from somebody else asks gold_room() before. So
++   what is cut here came out of nowhere, and is not made. */
++void add_gold(struct char_data *ch, int amount)
++{
++    int fits = MIN(amount, gold_room(ch));
++
++    GET_GOLD(ch) += fits;
++    if (fits < amount)
++	dlog("%d of %d coins do not fit into the purse of %s",
++	     amount - fits, amount, GET_REAL_NAME(ch));
++}
++
++/* The one line that adds to what somebody has in the bank. It takes the coins
++   out of their hand, as many as the bank has room for, and says how many. */
++int bank_gold(struct char_data *ch, int amount)
++{
++    int fits = MIN(amount, MOST_GOLD - MAX(GET_BANK(ch), 0));
++
++    fits = MAX(0, MIN(fits, GET_GOLD(ch)));
++    GET_GOLD(ch) -= fits;
++    GET_BANK(ch) += fits;
++    return fits;
++}
++
+ int GetItemClassRestrictions(struct obj_data *obj)
+ {
+     int total=0;
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -19,6 +19,9 @@
+ int CheckColor(struct char_data* s);
+ int number(int from, int to);
+ int dice(int number, int size);
++int gold_room(struct char_data* ch);
++void add_gold(struct char_data* ch, int amount);
++int bank_gold(struct char_data* ch, int amount);
+ int apply_soundproof(struct char_data* ch);
+ int check_soundproof(struct char_data* ch);
+ int check_nomagic(struct char_data* ch);
+diff --git a/src/utils.h b/src/utils.h
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -216,6 +216,10 @@
+ 
+ #define GET_BANK(ch)    ((ch)->points.bankgold)
+ 
++/* So much each of the two can hold, and both together twice as much. */
++#define MOST_GOLD       2147483647
++#define ALL_GOLD(ch)    ((longlong) GET_GOLD(ch) + GET_BANK(ch))
++
+ #define GET_EXP(ch)     ((ch)->points.exp)
+ 
+ #define GET_HEIGHT(ch)  ((ch)->player.height)

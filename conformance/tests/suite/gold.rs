@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::Path;
 
-use conformance::compile::Build;
+use conformance::compile::{Build, lines};
 use conformance::effects::rust::somebody;
-use conformance::places::{Lowest, MONSTER, definitions};
+use conformance::places::{GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, definitions};
 use conformance::repo;
 use conformance::save::Save;
 use conformance::session::{Game, hex, login};
@@ -19,6 +19,7 @@ use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::position::Position;
 
+use crate::sweep::KNOWN_UNDEFINED;
 use crate::{cover, places, reaches, spock_test};
 
 /// Whoever is given gold has a program for it, and the server made a pile of coins for that. It ended
@@ -99,6 +100,97 @@ fn coins_can_be_dropped() {
     game.end();
 }
 
+/// So many coins an `int` of the C++ server can hold: `MOST_GOLD` in utils.h.
+const FULL: i64 = i32::MAX as i64;
+
+/// Whoever got more than that had a debt of as many.
+#[test]
+fn what_does_not_fit_is_no_debt() {
+    let mut game = Game::start(Build::Sanitize);
+    game.start_again(1);
+    let [god, player] = ["zorbane", "mirabel"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} 373"));
+        client
+    });
+    game.see("set zorbane trust 9");
+    let step = |game: &mut Game, has: i64, who: u32, line: &str, answer: &str, then: [i64; 2]| {
+        game.see(&format!("set mirabel gold {has}"));
+        let read = game.types(who, line).text();
+        assert!(read.contains(answer), "{line}: {read:?}");
+        let read = game.types(player, "gold").text();
+        let [hand, bank] = then;
+        let gold = format!("You carry {hand} gold and have {bank} in the bank.");
+        assert!(read.contains(&gold), "{line}: {read:?}");
+    };
+    let gift = |coins: i64| format!("give {coins} coins mirabel");
+    let refused = "That person cant carry any more coins.";
+    step(&mut game, 5, god, &gift(FULL), refused, [5, 0]);
+    step(&mut game, 5, god, &gift(FULL - 4), refused, [5, 0]);
+    step(&mut game, 5, god, &gift(FULL - 5), "Ok.", [FULL, 0]);
+
+    step(
+        &mut game,
+        FULL,
+        player,
+        &format!("drop {FULL} coins"),
+        "OK.",
+        [0, 0],
+    );
+    let refused = "You can't possible carry any more coins!";
+    step(&mut game, 1, player, "get coins", refused, [1, 0]);
+    let all = format!("There was {FULL} coins.");
+    step(&mut game, 0, player, "get coins", &all, [FULL, 0]);
+
+    game.see("place mirabel 2638");
+    step(&mut game, 5, player, "deposit 5", "Thank you.", [0, 5]);
+    let refused = "Regulations only allow";
+    step(
+        &mut game,
+        FULL,
+        player,
+        &format!("deposit {FULL}"),
+        refused,
+        [FULL, 5],
+    );
+    let reports = game.sanitizer_reports();
+    let known = |report: &&String| !KNOWN_UNDEFINED.iter().any(|file| report.starts_with(file));
+    let new: Vec<_> = reports.iter().filter(known).collect();
+    assert!(new.is_empty(), "{new:?}");
+    game.end();
+}
+
+/// The rent was asked of the sum of what they have in hand and in the bank, which had gone round its
+/// end. So they were taken for poor, and lost all of it, with everything else that they had.
+#[test]
+fn nobody_is_too_rich_for_the_rent() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let player = game.make("mirabel");
+    game.types(player, "1");
+    game.see("place mirabel 2638");
+    game.see("set mirabel gold 5");
+    assert!(
+        game.types(player, "deposit 5")
+            .text()
+            .contains("Thank you.")
+    );
+    game.see(&format!("set mirabel gold {FULL}"));
+    let all = format!("You carry {FULL} gold and have 5 in the bank.");
+    game.see("give mirabel 3013");
+    let has = |game: &mut Game, line: &str| {
+        let [gold, things] = ["gold", "inventory"].map(|line| game.types(player, line).text());
+        let is_there = [gold.contains(&all), things.contains("biscuit")];
+        assert_eq!(is_there, [true; 2], "{line}: {gold:?} {things:?}");
+    };
+    has(&mut game, "before");
+    game.types(player, "quit");
+    let back = game.types(player, "1").text();
+    has(&mut game, &back);
+    game.end();
+}
+
 /// A bend in a hallway, where nobody lives, and a room of an arena.
 const HALLWAY: i64 = 1531;
 const ARENA: i64 = 452;
@@ -128,7 +220,8 @@ struct Left {
 
 /// The gold of a player who dies goes to their bank up to level 125, and their corpse to room 3032 up to
 /// level 90 or if somebody has murdered them. Without that room it goes to room 3001, and without that
-/// to the void. The Rust server left all of it where they died.
+/// to the void. The Rust server left all of it where they died. The C++ server had a debt in the bank
+/// when the sum went round its end: what the bank has no room for lies in the corpse now.
 #[test]
 fn both_leave_the_same_of_the_dead() {
     use How::{Alone, InAShape, InTheArena, Murdered};
@@ -144,6 +237,11 @@ fn both_leave_the_same_of_the_dead() {
         (20, InAShape, 777, 5, 0),
         (91, InAShape, 777, 5, 0),
         (20, InTheArena, 777, 5, 0),
+        (20, Alone, FULL, 5, 0),
+        (20, Alone, 5, FULL - 5, 0),
+        (20, Alone, 7, FULL - 5, 0),
+        (20, Alone, FULL, FULL, 0),
+        (20, Alone, 0, FULL, 0),
         // The rooms are gone for good, so these come last.
         (20, Alone, 777, 5, 1),
         (91, Murdered, 777, 5, 1),
@@ -727,4 +825,159 @@ fn whoever_makes_gold_is_on_the_list() {
     found.sort();
     known.sort();
     assert_eq!(found, known, "MAKES_GOLD says who makes gold, and why");
+}
+
+/// Two gods and a mortal who leads them, near the end of what a purse holds. Only what a mortal has
+/// from a program is above the 2,000,000 that they may take.
+#[derive(Clone, Debug)]
+struct Rich {
+    has: [i32; 3],
+    /// What happens, to whom, with whom, and how much above or below what just fits.
+    steps: Vec<(u8, usize, usize, i64)>,
+}
+
+fn rich(g: &mut Source) -> Rich {
+    let has = |g: &mut Source| {
+        let some = g.int(0..=5);
+        *g.pick(&[i32::MAX - some, i32::MAX / 2 + some, some])
+    };
+    let has = [has(g), has(g), has(g)];
+    let step = |g: &mut Source| {
+        let (just, less) = (g.int(-2..=2), g.int(-i64::from(i32::MAX)..=0));
+        let near = *g.weighted(&[(4, just), (1, less)]);
+        (g.int(0u8..=5), g.int(0..=2), g.int(1..=2), near)
+    };
+    let steps = (0..8).map(|_| step(g)).collect();
+    Rich { has, steps }
+}
+
+/// The step, if the C++ server has no other reason to refuse it.
+fn at_the_edge(now: &Seen, (kind, who, god, near): (u8, usize, usize, i64)) -> Option<Step> {
+    /// 1,800,000 for each level of a god in `drive/places.c`.
+    const BANK: i64 = 360_000_000;
+    let [has, room] = [who, god].map(|who| now.characters[&who].in_hand);
+    let room = FULL - room;
+    let coins = |most: i64, near: i64| (1..=most).contains(&near).then_some(near);
+    let pile = now.items.keys().next_back().copied();
+    let bank = now.characters[&god].in_bank;
+    let to_god = |by: i64| i32::try_from(by).unwrap();
+    Some(match kind {
+        // A god who gives has not less.
+        0 => Step::Gives(
+            0,
+            god,
+            coins(now.characters[&0].in_hand, room + near)? as u32,
+        ),
+        1 => Step::Splits(who, coins(has, room.saturating_mul(3) + near)? as u32),
+        2 => Step::Splits(who, coins(has, has + near.min(0))? as u32),
+        3 => Step::Drops(who, coins(has, room + near)? as u32),
+        4 if near < 0 && pile.is_some() => Step::Gets(god, pile?),
+        4 => Step::Banks(
+            god,
+            to_god(coins((FULL - room).min(BANK - bank), BANK - bank)?),
+        ),
+        _ => Step::Banks(god, -to_god(coins(bank, room + near)?)),
+    })
+}
+
+/// What does not fit stays where it was, in both servers: a gift, a pile, what is in the bank, and
+/// the share of whoever has no room for it.
+#[test]
+fn both_refuse_what_does_not_fit() {
+    let outcomes = [
+        "a gift does not fit",
+        "a share does not fit",
+        "a pile does not fit",
+        "what is in the bank does not fit",
+        "somebody has as much as can be",
+    ];
+    let mut server = Server::new(places::program());
+    reaches(&outcomes, 1_000, rich, |case| {
+        let rooms = [(false, false)];
+        server.begin(&rooms);
+        let mut ours = Ours::begin(&rooms);
+        let mut both = |step: &Step| {
+            let done = ours.step(step);
+            let (theirs, ours) = (server.step(step), ours.seen());
+            let theirs = places::without_what_is_given(theirs);
+            assert_eq!(ours, theirs, "{step:?} {done:?}");
+            (done, ours)
+        };
+        for _ in case.has {
+            let (monster, room) = (false, Some(0));
+            both(&Step::Character { monster, room }).0.unwrap();
+        }
+        for god in [1, 2] {
+            both(&Step::God(god)).0.unwrap();
+            both(&Step::Follow(god, 0)).0.unwrap();
+        }
+        let mut now = both(&Step::Flags(0, GROUP)).1;
+        for (who, has) in case.has.into_iter().enumerate() {
+            both(&Step::Flags(who, GROUP)).0.unwrap();
+            now = both(&Step::Gold(who, has)).1;
+        }
+        for step in case.steps {
+            let Some(step) = at_the_edge(&now, step) else {
+                continue;
+            };
+            let before = now;
+            let done;
+            (done, now) = both(&step);
+            let is_full = Err(Refused::Pay(CannotPay::TooMuch));
+            if done.is_err() {
+                assert_eq!((done, &now), (is_full, &before), "{step:?}");
+            }
+            let gold = |seen: &Seen, who: usize| seen.characters[&who].in_hand;
+            match step {
+                Step::Gives(..) => cover(done.is_err(), outcomes[0]),
+                Step::Splits(one, coins) => {
+                    let mut others = (0..3).filter(|other| *other != one);
+                    let got_none = |other| gold(&now, other) == gold(&before, other);
+                    cover(coins >= 3 && others.any(got_none), outcomes[1]);
+                }
+                Step::Gets(..) => cover(done.is_err(), outcomes[2]),
+                Step::Banks(..) => cover(done.is_err(), outcomes[3]),
+                _ => {}
+            }
+            cover((0..3).any(|who| gold(&now, who) == FULL), outcomes[4]);
+        }
+    });
+}
+
+/// What adds to somebody's gold in the C++ server asks first whether it fits: `add_gold` in
+/// utility.c. In the bank there is a limit for each level, and `bank` in spec_rooms.c has asked.
+#[test]
+fn nobody_adds_gold_without_a_question() {
+    let adds = |line: &str| {
+        let line: String = line.split_whitespace().collect();
+        let gold = ["GET_GOLD(", "GET_BANK(", "points.gold", "points.bankgold"];
+        let end = |purse: &str| Some(line.find(purse)? + purse.len());
+        gold.into_iter().filter_map(end).any(|at| {
+            let (purse, rest) = (&line[..at], &line[at..]);
+            let rest = match purse.ends_with('(') {
+                true => rest.split_once(')').map_or("", |(_, rest)| rest),
+                false => rest,
+            };
+            let rest = rest.trim_start_matches(')');
+            let set = rest.strip_prefix('=').filter(|rest| !rest.starts_with('='));
+            rest.starts_with("+=") || set.is_some_and(|value| value.contains('+'))
+        })
+    };
+    assert!(adds("(GET_BANK(ch))+=(GET_GOLD(ch));"));
+    assert!(adds("  GET_GOLD(ch) += 5;") && adds("mob->points.gold = GET_GOLD(ch) + 5;"));
+    assert!(!adds("if (GET_GOLD(ch) == a + b)") && !adds("GET_GOLD(ch) -= 5;"));
+    let lines = lines(Build::Normal).into_iter();
+    let mut found: Vec<_> = lines
+        .filter(|(_, line)| adds(line))
+        .map(|(file, line)| (file, line.trim().to_owned()))
+        .collect();
+    found.sort();
+    let known = [
+        ("utility.c", "GET_BANK(ch) += fits;"),
+        ("utility.c", "GET_GOLD(ch) += fits;"),
+    ];
+    assert_eq!(
+        found,
+        known.map(|(file, line)| (file.to_owned(), line.to_owned()))
+    );
 }
