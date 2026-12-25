@@ -321,14 +321,14 @@ fn relieves<S: Played>(stage: &mut S, call: Call<'_>, how: &Relief) {
 }
 
 /// Whomever the two fight now, they fight each other from now on.
-fn turn_on_each_other(stage: &mut impl Stage, one: CharacterId, other: CharacterId) {
+fn turn_on_each_other(stage: &mut impl Magic, one: CharacterId, other: CharacterId) {
     for who in [other, one] {
         if stage.world().opponent(who).is_some() {
             fight::stop(stage, who);
         }
     }
-    fight::begin(stage, one, other);
-    fight::begin(stage, other, one);
+    stage.faces(one, other);
+    stage.faces(other, one);
 }
 
 /// Somebody leaps to the front, and all who fight somebody of their group fight them instead:
@@ -371,7 +371,7 @@ pub fn heroic_rescue<S: Played>(stage: &mut S, call: Call<'_>) {
 }
 
 /// This one fights somebody else of the group of whoever rescues, if they do, and no longer.
-fn takes_over(stage: &mut impl Stage, me: CharacterId, enemy: CharacterId) {
+fn takes_over(stage: &mut impl Magic, me: CharacterId, enemy: CharacterId) {
     let world = stage.world();
     let Some(friend) = world.opponent(enemy) else {
         return;
@@ -387,7 +387,7 @@ fn takes_over(stage: &mut impl Stage, me: CharacterId, enemy: CharacterId) {
     stage.act(&act("$n rescues $N!"), To::Room);
     fight::stop(stage, friend);
     fight::stop(stage, enemy);
-    fight::begin(stage, enemy, me);
+    stage.faces(enemy, me);
 
     let world = stage.world_mut();
     let alignment = |who| world.character(who).map_or(0, |is| is.traits().alignment);
@@ -456,8 +456,8 @@ pub fn divert<S: Played>(stage: &mut S, call: Call<'_>) {
             fight::stop(stage, enemy);
         }
         fight::stop(stage, me);
-        fight::begin(stage, monster, enemy);
-        fight::begin(stage, enemy, monster);
+        stage.faces(monster, enemy);
+        stage.faces(enemy, monster);
     } else {
         stage.world_mut().pay_movement(me, 10);
         let mine = act("$CYYou try to divert the fight to $N but fail utterly.");
@@ -573,7 +573,7 @@ pub(crate) fn stabs_in_the_back<S: Magic>(
     if world.opponent(me).is_some() {
         fight::stop(stage, me);
     }
-    fight::begin(stage, me, whom);
+    stage.faces(me, whom);
     let is_safe = |stage: &mut S, by: Skill, bonus: i32| {
         let safety = stage.world().safety(whom, me, by, bonus, Immunities(0));
         safety.holds(stage.random())
@@ -612,7 +612,7 @@ fn is_noticed(stage: &mut impl Magic, me: CharacterId, whom: CharacterId) {
         if stage.world().opponent(whom).is_some() {
             fight::stop(stage, whom);
         }
-        fight::begin(stage, whom, me);
+        stage.faces(whom, me);
     }
     feelings::begin(stage, Feeling::Hate, whom, me);
 }

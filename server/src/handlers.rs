@@ -5,7 +5,6 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::skills::feats::use_skill;
-use game::skills::{Skill, around};
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -58,13 +57,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::attributes(play, given.who, now);
         },
         Handler::Awe => uses_a_skill,
-        Handler::Backstab => |play, given| match Skill::of(given.call.command()) {
-            Some(Skill::Circle) => attacking::circle(play, given.call),
-            _ => attacking::backstab(play, given.call),
-        },
+        Handler::Backstab => uses_a_skill,
         Handler::Berserk => uses_a_skill,
         Handler::Bind => uses_a_skill,
-        Handler::Brainstorm => |play, given| around::brainstorm(play, given.call),
+        Handler::Brainstorm => uses_a_skill,
         Handler::Cast => lets_out_magic,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
@@ -87,17 +83,17 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
-        Handler::Divert => |play, given| attacking::divert(play, given.call),
+        Handler::Divert => uses_a_skill,
         Handler::EgoWhip => uses_a_skill,
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
-        Handler::Explode => |play, given| around::explode(play, given.call),
+        Handler::Explode => uses_a_skill,
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
-        Handler::Flail => |play, given| around::flail(play, given.call),
+        Handler::Flail => uses_a_skill,
         Handler::Flee => |play, given| attacking::flee(play, given.who),
         Handler::Follow => |play, given| {
             let manner = match given.number {
@@ -120,7 +116,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
-        Handler::HeroicRescue => |play, given| attacking::heroic_rescue(play, given.call),
+        Handler::HeroicRescue => uses_a_skill,
         Handler::Hide => uses_a_skill,
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
         Handler::IllusionaryShroud => uses_a_skill,
@@ -189,7 +185,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Recite => lets_out_magic,
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
-        Handler::Rescue => |play, given| attacking::rescue(play, given.call),
+        Handler::Rescue => uses_a_skill,
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
@@ -211,7 +207,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
-        Handler::Taunt => |play, given| attacking::taunt(play, given.call),
+        Handler::Taunt => uses_a_skill,
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),

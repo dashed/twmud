@@ -22,6 +22,7 @@
  *                        they have made this of their body, and it costs so much each hour. HANDS
  *                        is how they strike with them by it, a TYPE_*, or 0
  *   fights WHO WHOM      they fight somebody already
+ *   holds WHO            they hold whom they fight
  *   rides WHO WHOM       they ride somebody
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
  *                        there is something: thing 0, 1 and so on. It is as the file has this
@@ -48,7 +49,7 @@
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED FIGHTS HOLDS BLOWS (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
@@ -325,6 +326,24 @@ void note_strike(struct char_data *ch, struct char_data *victim)
     if (GET_POS(victim) > POSITION_STUNNED && ch->attackers < 6) fights(victim, ch);
 }
 
+/* Whoever explodes is hurt by what their body and their things leave of it, and may die of it: these
+ * two belong to the fight. The server leaves somebody with 0 hit points on their feet until something
+ * else happens to them. The game does not. */
+int note_own_hurt(struct char_data *ch, struct char_data *victim, int points, int type)
+{
+    told();
+    printf("hurt %d %d %d %d\n", number_of(ch), number_of(victim), points, type);
+    return points;
+}
+
+int note_own_end(struct char_data *, struct char_data *victim, int)
+{
+    if (GET_POS(victim) != POSITION_DEAD) update_pos(victim);
+    if (GET_POS(victim) != POSITION_DEAD) return FALSE;
+    dies(victim);
+    return TRUE;
+}
+
 void note_hate(struct char_data *ch, struct char_data *whom)
 {
     told();
@@ -366,7 +385,20 @@ void note_peace(struct char_data *ch, int room)
 #define special_affect_type special_affect_type_for_skills
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
+#define DamageTrivia note_own_hurt
+#define DamageEpilog note_own_end
 #include "skills.c"
+#undef DamageTrivia
+#undef DamageEpilog
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_attacks
+#define special_affect_type special_affect_type_for_attacks
+#define specialaffects specialaffects_for_attacks
+#define attack_hit_type attack_hit_type_for_attacks
+#include "act.offensive.c"
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
@@ -676,14 +708,19 @@ static void state(void)
 {
     for (int i = 0; i < persons; i++) {
         struct char_data *ch = person[i].ch;
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d",
+        /* Of the dead nothing is asked. */
+        bool is_there = ch->in_room != NOWHERE;
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
                ch->specials.conditions[0], ch->specials.conditions[1],
-               ch->specials.conditions[2]);
+               ch->specials.conditions[2],
+               is_there ? number_of(ch->specials.fighting) : -1,
+               is_there ? number_of(ch->specials.binding) : -1,
+               is_there ? (int)BLOWS(ch) : 0);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
@@ -849,6 +886,10 @@ int main(int, char **file)
             else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
                 fights(ch, person[word()].ch);
+            } else if (is_next("holds")) {
+                struct char_data *ch = person[word()].ch;
+                ch->specials.binding = ch->specials.fighting;
+                ch->specials.fighting->specials.binded_by = ch;
             } else if (is_next("rides")) {
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;

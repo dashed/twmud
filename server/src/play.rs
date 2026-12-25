@@ -608,10 +608,8 @@ impl<P> Magic for Play<'_, P> {
         self.game.calendar.shows().sunlight() == Sunlight::Dark
     }
 
-    fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
-        if self.game.world.opponent(who).is_none() {
-            fight::begin(self, who, whom);
-        }
+    fn faces(&mut self, who: CharacterId, whom: CharacterId) {
+        fight::begin(self, who, whom);
     }
 
     fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {
@@ -628,6 +626,10 @@ impl<P> Magic for Play<'_, P> {
 
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate {
         fight::damage(self, by, who, points, with)
+    }
+
+    fn hurts_oneself(&mut self, who: CharacterId, points: i32, with: Means) {
+        fight::hurts_oneself(self, who, points, with);
     }
 
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {

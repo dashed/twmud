@@ -239,7 +239,7 @@ impl Magic for Ours<'_> {
         self.weather.sun == 0
     }
 
-    fn attacks(&mut self, _: CharacterId, _: CharacterId) {
+    fn faces(&mut self, _: CharacterId, _: CharacterId) {
         unreachable!("nothing goes off");
     }
 
@@ -256,6 +256,10 @@ impl Magic for Ours<'_> {
     }
 
     fn hurt(&mut self, _: CharacterId, _: CharacterId, _: i32, _: Means) -> Fate {
+        unreachable!("nothing goes off");
+    }
+
+    fn hurts_oneself(&mut self, _: CharacterId, _: i32, _: Means) {
         unreachable!("nothing goes off");
     }
 

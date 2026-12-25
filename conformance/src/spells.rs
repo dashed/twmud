@@ -345,6 +345,10 @@ pub struct After {
     pub alignment: i64,
     /// Drunk, full and quenched.
     pub conditions: [i64; 3],
+    pub fights: Option<i64>,
+    pub holds: Option<i64>,
+    /// How many more blows they have in their next turn.
+    pub more_blows: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -384,6 +388,9 @@ const DEAD: After = After {
     experience: 0,
     alignment: 0,
     conditions: [0; 3],
+    fights: None,
+    holds: None,
+    more_blows: 0,
     effects: Vec::new(),
 };
 
@@ -686,6 +693,10 @@ impl Scene {
                 }
             }
         }
+        // As nobody can hold whom they do not fight.
+        for (who, _) in self.people.iter().enumerate().filter(|(_, is)| is.holds) {
+            all.push(format!("holds {who}"));
+        }
         for thing in &self.things {
             let (place, whose) = match thing.at {
                 At::Worn(who, slot) => (slot.number() as i64, who as i64),
@@ -951,7 +962,10 @@ impl Seen {
                     experience: number(10),
                     alignment: number(11),
                     conditions: [12, 13, 14].map(number),
-                    effects: numbers(&words[15..].join(" "))
+                    fights: Some(number(15)).filter(|whom| *whom >= 0),
+                    holds: Some(number(16)).filter(|whom| *whom >= 0),
+                    more_blows: number(17),
+                    effects: numbers(&words[18..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1126,6 +1140,9 @@ impl<'a> Ours<'a> {
                 let _ = world.start_fight(*who, ids[whom]);
             }
         }
+        for (who, _) in ids.iter().zip(&scene.people).filter(|(_, is)| is.holds) {
+            assert!(world.hold(*who), "they fight each other");
+        }
         let mut things = Vec::new();
         for thing in &scene.things {
             let place = match thing.at {
@@ -1271,6 +1288,9 @@ impl<'a> Ours<'a> {
                 alignment: character.traits().alignment.into(),
                 conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
                     .map(|which| character.conditions().of(which).into()),
+                fights: self.world.opponent(*id).map(|whom| self.number(whom)),
+                holds: self.world.captive(*id).map(|whom| self.number(whom)),
+                more_blows: self.world.more_blows(*id).into(),
                 effects: effects.collect(),
             }
         };
@@ -1444,15 +1464,14 @@ impl Magic for Ours<'_> {
         self.scene.sun == 0
     }
 
-    fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
-        if self.world.opponent(who).is_none() {
-            // Whether it comes to it is for the fight: nobody fights themselves, or while they die.
-            let _ = self.world.start_fight(who, whom);
-            self.happens(Some(Event::Attacked {
-                who: self.number(who),
-                whom: self.number(whom),
-            }));
-        }
+    fn faces(&mut self, who: CharacterId, whom: CharacterId) {
+        // Whether it comes to it is for the fight: nobody fights themselves, or while they die, or a
+        // second one.
+        let _ = self.world.start_fight(who, whom);
+        self.happens(Some(Event::Attacked {
+            who: self.number(who),
+            whom: self.number(whom),
+        }));
     }
 
     fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {
@@ -1532,6 +1551,22 @@ impl Magic for Ours<'_> {
             let _ = self.world.enter(who, near).unwrap();
         }
         Fate::Lives
+    }
+
+    fn hurts_oneself(&mut self, who: CharacterId, points: i32, with: Means) {
+        self.happens(Some(Event::Hurt {
+            by: self.number(who),
+            who: self.number(who),
+            points: points.into(),
+            with: with.number().into(),
+        }));
+        let death = match points > self.world.character(who).unwrap().life().hit_points() {
+            true => self.world.kill(who),
+            false => self.world.hurt(who, points),
+        };
+        if let Some(death) = death {
+            self.bury(death);
+        }
     }
 
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill) {

@@ -7,7 +7,8 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
-use super::{attacks, shifter};
+use super::{around, attacks, shifter};
+use crate::attacking;
 use crate::class::Class;
 use crate::commands::{Call, without_space};
 use crate::spells::gives::{
@@ -735,9 +736,30 @@ fn choose(
     kind.map(|(_, feat)| *feat)
 }
 
+/// The skills of a fight that are for more than one other, or for whom somebody else fights: they are no
+/// entries of the table.
+fn by_itself<S: Played>(skill: Skill) -> Option<fn(&mut S, Call<'_>)> {
+    Some(match skill {
+        Skill::Backstab => attacking::backstab,
+        Skill::Brainstorm => around::brainstorm,
+        Skill::Circle => attacking::circle,
+        Skill::Divert => attacking::divert,
+        Skill::Explode => around::explode,
+        Skill::Flail => around::flail,
+        Skill::HeroicRescue => attacking::heroic_rescue,
+        Skill::Rescue => attacking::rescue,
+        Skill::Taunt => attacking::taunt,
+        _ => return None,
+    })
+}
+
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
+    if let Some(does) = by_itself(skill) {
+        does(stage, call);
+        return Ok(());
+    }
     let mut feat = feat(skill).ok_or(NotHere)?;
     let me = stage.player();
     let drawn = feat.draws.map_or(0, |dice| dice.draw(stage, me));

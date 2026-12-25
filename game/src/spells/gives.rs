@@ -140,7 +140,7 @@ pub enum Step {
     All(&'static [Step]),
     /// One of the two turns on the other. If they fight already, they go on with that.
     Attacks(Who),
-    /// The same, but if they fight already, neither of the two hides any more: [`fight::begin`].
+    /// The same, but if they fight already, neither of the two hides any more: [`Magic::faces`].
     Faces(Who),
     /// They fight nobody any more, whoever fights them.
     StopsFighting(Who),
@@ -1903,7 +1903,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Gift(gift) => give(stage, both, potion, &gift),
         Step::Attacks(who) => stage.attacks(both.who(who), both.other(who)),
-        Step::Faces(who) => fight::begin(stage, both.who(who), both.other(who)),
+        Step::Faces(who) => stage.faces(both.who(who), both.other(who)),
         Step::StopsFighting(who) => fight::stop(stage, both.who(who)),
         Step::Holds => {
             stage.world_mut().hold(caster);

@@ -1,7 +1,7 @@
 //! What a character can learn, spells and skills alike: which there are and what each takes, how
 //! likely somebody is to succeed, alone or against somebody else, and how they get better.
 
-pub mod around;
+mod around;
 pub(crate) mod attacks;
 mod chance;
 mod command;

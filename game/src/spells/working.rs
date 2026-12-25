@@ -97,8 +97,15 @@ pub trait Magic: learning::Scene + Breaks + Strikes {
 
     // The fight.
 
-    /// Whoever does not fight yet turns on somebody: `set_fighting`.
-    fn attacks(&mut self, who: CharacterId, whom: CharacterId);
+    /// Somebody turns on somebody. Whoever fights already goes on with that, and neither of the two hides
+    /// any more: `set_fighting`.
+    fn faces(&mut self, who: CharacterId, whom: CharacterId);
+    /// The same, but nothing at all comes of it for whoever fights already.
+    fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
+        if self.world().opponent(who).is_none() {
+            self.faces(who, whom);
+        }
+    }
     /// The same, if they are no worse than asleep and fewer than six attack that one:
     /// `SetVictFighting`.
     fn strikes_back(&mut self, who: CharacterId, whom: CharacterId);
@@ -109,6 +116,8 @@ pub trait Magic: learning::Scene + Breaks + Strikes {
     fn hates(&mut self, who: CharacterId, whom: CharacterId);
     /// Somebody hurts somebody. A fight comes of it, and death may: [`fight::damage`](crate::fight::damage).
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate;
+    /// They hurt themselves, and die of it if less than 0 hit points are left: the end of `do_explode`.
+    fn hurts_oneself(&mut self, who: CharacterId, points: i32, with: Means);
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 

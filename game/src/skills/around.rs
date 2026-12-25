@@ -5,7 +5,7 @@ use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
 use crate::commands::Call;
-use crate::fight::{self, Means, Power, Strike};
+use crate::fight::{Means, Power, Strike};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::slot::Slot;
@@ -178,7 +178,7 @@ const EXPLODE: Burst = Burst {
 
 /// Whoever explodes is hurt as well, the more the more they have hurt, and may die of it:
 /// `do_explode`. It costs as much mana as [`brainstorm`], though the table of the skills asks for less.
-pub fn explode<S: Played + fight::Scene>(stage: &mut S, call: Call<'_>) {
+pub fn explode<S: Played>(stage: &mut S, call: Call<'_>) {
     let me = stage.player();
     let Some(able) = ask(stage, call) else { return };
     let level = level_of(stage, me);
@@ -199,7 +199,7 @@ pub fn explode<S: Played + fight::Scene>(stage: &mut S, call: Call<'_>) {
         let own = levels.saturating_mul(50) / level_of(stage, me).max(1);
         let text = "\n\rYou are hurt from the effort of exploding yourself.\n\r";
         stage.tell(me, text);
-        fight::hurts_oneself(stage, me, own, with);
+        stage.hurts_oneself(me, own, with);
     }
     stage.world_mut().holds_back(me, WAITS);
 }
