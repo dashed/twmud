@@ -502,6 +502,7 @@ blows	live	suite	blows::a_skin_lets_through_as_much_as_in_the_server	ok	any
 blows	live	suite	blows::tables::strength_and_backstabs_count_as_in_the_server	ok	any
 blows	live	suite	blows::tables::everybody_dodges_as_often_as_in_the_server	ok	any
 blows	live	suite	blows::whole::a_whole_blow_is_as_in_the_server	ok	any
+blows	live	suite	blows::whole::whoever_avoids_a_blow_fights_back_if_there_is_room	ok	any
 blows	live	suite	blows::round::a_whole_round_is_as_in_the_server	ok	any
 blows	live	suite	blows::round::whoever_cannot_run_forgets_the_charge	ok	any
 blows	live	suite	blows::round::whoever_has_lost_their_opponent_turns_to_another_one	ok	any
