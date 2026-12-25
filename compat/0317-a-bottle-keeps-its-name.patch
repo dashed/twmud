@@ -15,7 +15,7 @@ drink.
 diff --git a/src/act.obj2.c b/src/act.obj2.c
 --- a/src/act.obj2.c
 +++ b/src/act.obj2.c
-@@ -55,15 +55,21 @@
+@@ -78,15 +78,21 @@
  
  
  

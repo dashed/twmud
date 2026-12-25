@@ -250,7 +250,7 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
     item.description = piece.long.of(name).as_slice().into();
     item.kind = ItemKind::Trash.into();
     item.values[2] = OF_A_MONSTER;
-    item.weight = 10;
+    item.weight = 10.into();
     item.rent = NO_RENT;
     if piece.can_be_taken {
         item.wear = WearFlags::TAKE;

@@ -41,7 +41,7 @@ impl Lines {
 /// has such weights.
 fn weight(world: &World, items: impl Iterator<Item = ItemId>, here: i32) -> i32 {
     let all = items.flat_map(|item| world.with_all_inside(item));
-    let weights = all.map(|item| i64::from(world.item(item).unwrap().weight));
+    let weights = all.map(|item| i64::from(world.item(item).unwrap().weight()));
     let (sum, most) = weights.fold((0, 0), |(sum, most), w| (sum + w, most + w.abs()));
     if most <= i32::MAX.into() {
         assert_eq!(i64::from(here), sum);
@@ -235,9 +235,9 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
             l.number("value", value);
         }
         l.number("flags", item.flags.0 as i64);
-        l.number("weight", item.weight);
+        l.number("weight", item.weight());
         let all = weight(world, [id].into_iter(), world.weight(id));
-        l.number("weight inside", all.wrapping_sub(item.weight));
+        l.number("weight inside", all.wrapping_sub(item.weight()));
         l.number("timer", item.hours());
         l.number("cost", item.cost);
         l.number("rent", item.rent);

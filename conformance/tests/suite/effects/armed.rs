@@ -110,7 +110,7 @@ fn does(world: &mut World, who: CharacterId, step: Step) -> Option<String> {
             }
             let mut item = blank(ItemNumber(0));
             item.kind = kind.into();
-            item.weight = weight;
+            item.weight = weight.into();
             item.effects[0] = template::Effect { on: on.into(), by };
             world.add_item(item, Place::Worn(who, slot)).unwrap();
             format!("wear {place} {} 0 {weight} {on} {by}", kind as i8)

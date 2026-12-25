@@ -439,7 +439,7 @@ impl Logins {
                 item.description = text;
                 item.kind = Coded::from_number(kind);
                 item.wear = WearFlags(1 | 2); // to take, and for a finger
-                item.weight = 1;
+                item.weight = 1.into();
                 item.rent = rent;
                 item.effects[0] = template::Effect {
                     on: HIT,

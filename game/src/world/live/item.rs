@@ -64,7 +64,7 @@ pub struct ItemTraits {
     pub flags: ItemFlags,
     pub wear: WearFlags,
     pub values: [i32; 4],
-    pub weight: i32,
+    pub weight: Weight,
     pub cost: i32,
     pub rent: i32,
     pub level: i64,
@@ -79,6 +79,23 @@ pub struct ItemTraits {
     pub no_loot: i32,
     /// Drawn for each: `tick`, below 200.
     pub beat: u8,
+}
+
+/// What an item weighs by itself. What is in a container for drinks counts, and is no part of what is written
+/// down here: so nobody who fills, drinks or pours can forget it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    /// Whatever happens to it.
+    Always(i32),
+    /// Of a container for drinks, without what is in it. For most cups in the files this is less than
+    /// nothing, as they hold more than they weigh.
+    Empty(i64),
+}
+
+impl From<i32> for Weight {
+    fn from(weight: i32) -> Weight {
+        Weight::Always(weight)
+    }
 }
 
 /// Whose a corpse is: `char_name`, `char_vnum` and `sample_level`.
@@ -128,6 +145,17 @@ impl Item {
 }
 
 impl ItemTraits {
+    /// What it weighs by itself, with what somebody can drink of it: `weigh_drinkcon` in act.obj2.c.
+    pub fn weight(&self) -> i32 {
+        match self.weight {
+            Weight::Always(weight) => weight,
+            Weight::Empty(weight) => {
+                let weight = weight + i64::from(self.values[1]);
+                weight.clamp(1, i32::MAX.into()) as i32
+            }
+        }
+    }
+
     /// What a drink container has in it: water, if its file has a number that is on no list.
     pub fn liquid(&self) -> Liquid {
         let number = i8::try_from(self.values[2]).ok();
@@ -163,7 +191,7 @@ impl Default for ItemTraits {
             flags: ItemFlags::default(),
             wear: WearFlags::default(),
             values: [0; 4],
-            weight: 0,
+            weight: Weight::Always(0),
             cost: 0,
             rent: 0,
             level: 0,

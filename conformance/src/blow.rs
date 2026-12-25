@@ -622,7 +622,7 @@ impl<'a> Ours<'a> {
             let mut item = nothing_much(what);
             item.kind = thing.kind.into();
             item.values = thing.values;
-            item.weight = thing.weight;
+            item.weight = thing.weight.into();
             item.flags = thing.flags;
             item.rent = thing.rent;
             item.no_loot = thing.is_kept.into();
@@ -1135,7 +1135,7 @@ fn nothing_much(what: usize) -> Item {
     let name = format!("thing{what}");
     item.name = name.as_str().into();
     item.short_description = name.as_str().into();
-    item.weight = 1;
+    item.weight = 1.into();
     item
 }
 

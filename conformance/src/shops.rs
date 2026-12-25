@@ -173,7 +173,7 @@ impl Ours<'_> {
         let kind = kind.expect("one of the goods").clone();
         let mut item = exact_item(&kind, &mut self.random);
         item.cost = ware.cost;
-        item.weight = ware.weight;
+        item.weight = ware.weight.into();
         item.kind = Coded::from_number(ware.kind);
         item.level = ware.level;
         item.flags = ItemFlags(ware.flags);
@@ -209,7 +209,7 @@ impl Ours<'_> {
             let wares = wares.filter_map(|item| world.item(item)).map(|item| Ware {
                 number: item.number().0,
                 cost: item.cost,
-                weight: item.weight,
+                weight: item.weight(),
                 kind: item.kind.number(),
                 level: item.level,
                 flags: item.flags.0,

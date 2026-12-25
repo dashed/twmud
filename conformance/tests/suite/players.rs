@@ -482,6 +482,32 @@ fn an_item_keeps_any_number() {
     both.stop();
 }
 
+/// A container for drinks weighs what its kind does and what is in it, however heavy it had got when it was
+/// saved. What is no such container, or of a kind that is none, weighs what the save says.
+#[test]
+fn a_cup_from_an_old_save_is_light_again() {
+    let mut both = Both::start();
+    // Two bottles and two barrels, and something that holds nothing.
+    for number in [3_001, 3_675, 505, 6_013, 3_022] {
+        let mut save = plain_character(NAME);
+        for type_flag in [17, 9] {
+            for contents in [-20, 0, 1, 8, 50, 30_000] {
+                for weight in [1, 400] {
+                    save.objects.push(Object {
+                        vnum: number,
+                        type_flag,
+                        value: [50, contents, 0, 0],
+                        weight,
+                        ..item(1, -1)
+                    });
+                }
+            }
+        }
+        both.compare(&save.encode()).unwrap();
+    }
+    both.stop();
+}
+
 /// What needs two hands, what shoots, and what is in neither hand.
 #[test]
 fn hands_hold_what_they_can() {

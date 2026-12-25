@@ -1,0 +1,186 @@
+Let what is in a cup have its weight, and no more.
+
+Whoever filled a container at a fountain carried the weight of the water, and
+whoever drank from it got rid of that only if the container holds more than
+20. So a "water cup" got heavier each time that somebody drank from it and
+filled it again, by as much as they had drunk. What was poured from one into
+another stayed where it was in weight. And a barrel that a spell makes was as
+heavy as one of 50 units, whatever was in it.
+
+The weight is worked out now, from what the container is made of and what is
+in it, and nothing is lighter than 1. What it is made of weighs what its kind
+does, without what is in that. So it does not matter in which order somebody
+fills, drinks and pours. A cup in an old save that has got heavy is light
+again when its owner comes. One whose kind is not in the files any more, or is
+no container for drinks there, keeps its weight.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -356,6 +356,7 @@
+ void name_from_drinkcon(struct obj_data* obj);
+ void name_to_drinkcon(struct obj_data* obj, int type);
+ void weight_change_object(struct obj_data* obj, int weight);
++void weigh_drinkcon(struct obj_data* obj);
+ 
+ 
+ /* For BAN code added by Min 1996 */
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -55,6 +55,29 @@
+ 
+ 
+ 
++/* To be called whenever there is more or less in a container for drinks. */
++void weigh_drinkcon(struct obj_data *obj)
++{
++    struct obj_data *kind;
++    long weight;
++
++    if(obj->obj_flags.type_flag != ITEM_DRINKCON || obj->item_number < 0 ||
++       !(kind = (struct obj_data*) obj_index[obj->item_number].proto) ||
++       kind->obj_flags.type_flag != ITEM_DRINKCON)
++	return;
++
++    weight = (long) kind->obj_flags.weight - kind->obj_flags.value[1] +
++	obj->obj_flags.value[1];
++    if(weight < 1)
++	weight = 1;
++    if(weight > INT_MAX)
++	weight = INT_MAX;
++
++    weight_change_object(obj, (int) weight - obj->obj_flags.weight);
++}
++
++
++
+ void name_from_drinkcon(struct obj_data *obj)
+ {
+   int i;
+@@ -131,11 +154,6 @@
+ 	amount = number(3,10);
+       
+       amount = MIN(amount,temp->obj_flags.value[1]);
+-      /* Subtract amount, if not a never-emptying container */
+-      if (!IS_SET(temp->obj_flags.value[3],DRINK_PERM) &&
+-	  (temp->obj_flags.value[0] > 20))
+-	weight_change_object(temp, -amount);
+-      
+       gain_condition(ch,DRUNK,(int)((int)drink_aff
+ 				    [liquid_in(temp)][DRUNK]*amount)/4
+ );
+@@ -175,8 +193,10 @@
+ 	}
+       
+       /* empty the container, and no longer poison. */
+-      if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM))
++      if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM)) {
+ 	temp->obj_flags.value[1]-= amount;
++	weigh_drinkcon(temp);
++      }
+       if(!temp->obj_flags.value[1]) {  /* The last bit */
+ 	temp->obj_flags.value[2]=0;
+ 	temp->obj_flags.value[3]=0;
+@@ -316,9 +336,8 @@
+ 	act("$n empties $p", TRUE, ch,from_obj,0,TO_ROOM);
+ 	act("You empty the $p.", FALSE, ch,from_obj,0,TO_CHAR);
+     
+-	weight_change_object(from_obj, -from_obj->obj_flags.value[1]);
+-    
+ 	from_obj->obj_flags.value[1]=0;
++	weigh_drinkcon(from_obj);
+ 	from_obj->obj_flags.value[2]=0;
+ 	from_obj->obj_flags.value[3]=0;
+ 	name_from_drinkcon(from_obj);
+@@ -382,6 +401,9 @@
+   
+     if (from_obj->obj_flags.value[1] > from_obj->obj_flags.value[0])
+ 	from_obj->obj_flags.value[1] = from_obj->obj_flags.value[0];
++
++    weigh_drinkcon(from_obj);
++    weigh_drinkcon(to_obj);
+   
+     /* Then the poison boogie */
+     to_obj->obj_flags.value[3]=
+@@ -436,10 +458,6 @@
+   if (GET_COND(ch,THIRST) != -1)
+     gain_condition(ch,THIRST,(int)(drink_aff[liquid_in(temp)][THIRST]/4));
+   
+-  if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM) ||
+-     (temp->obj_flags.value[0] > 19))
+-    weight_change_object(temp, -1);  /* Subtract one unit, unless permanent */
+-  
+   if(GET_COND(ch,DRUNK)>10)
+     act("You feel drunk.",FALSE,ch,0,0,TO_CHAR);
+   
+@@ -465,8 +483,10 @@
+       affect_to_char(ch,&af);
+     }
+   
+-  if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM))
++  if(!IS_SET(temp->obj_flags.value[3],DRINK_PERM)) {
+     temp->obj_flags.value[1]--;
++    weigh_drinkcon(temp);
++  }
+   
+   if(!temp->obj_flags.value[1])  /* The last bit */
+     {
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -253,8 +253,10 @@
+     obj = read_object(rl);
+ #endif
+ 
+-    if(obj)
++    if(obj) {
++	weigh_drinkcon(obj);
+ 	enter_object(obj);
++    }
+ 
+     return obj;
+ }
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -37,6 +37,7 @@
+ #include "varfunc.h"
+ #include "char_create.h"
+ #include "recept.h"
++#include "act.h"
+ 
+ #define UCHAR_MAX 255
+ 
+@@ -2701,6 +2702,8 @@
+   if (obj->obj_flags.type_flag == ITEM_LIGHT && obj->obj_flags.value[2])
+     obj->obj_flags.wear_flags |= ITEM_WEAR_LIGHT;
+ 
++  weigh_drinkcon(obj);
++
+   return obj;
+ }
+ 
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -574,6 +574,7 @@
+ 
+   tmp_obj->obj_flags.value[0]=tmp_obj->obj_flags.value[1]=MAX(10,level);
+   tmp_obj->obj_flags.value[2]=0; /* water */
++  weigh_drinkcon(tmp_obj);
+   obj_to_char(tmp_obj,ch);
+ 
+   act("$n waves $s hands and $p suddenly appears.",TRUE,ch,tmp_obj,0,TO_ROOM);
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -444,7 +444,7 @@
+ 	    if (water > 0) {
+ 		obj->obj_flags.value[2] = LIQ_WATER;
+ 		obj->obj_flags.value[1] += water;
+-		weight_change_object(obj, water);
++		weigh_drinkcon(obj);
+ 		name_from_drinkcon(obj);
+ 		name_to_drinkcon(obj, LIQ_WATER);
+ 		act("$p is filled.", FALSE, ch,obj,0,TO_CHAR);

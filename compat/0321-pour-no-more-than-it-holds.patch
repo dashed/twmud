@@ -10,7 +10,7 @@ its line, too: the prompt was behind it.
 diff --git a/src/act.obj2.c b/src/act.obj2.c
 --- a/src/act.obj2.c
 +++ b/src/act.obj2.c
-@@ -361,7 +361,7 @@
+@@ -380,7 +380,7 @@
  	return;
      }
      
@@ -19,7 +19,7 @@ diff --git a/src/act.obj2.c b/src/act.obj2.c
  	    drinks[liquid_in(from_obj)],arg2);
      send_to_char(buf,ch);
    
-@@ -382,6 +382,7 @@
+@@ -401,6 +401,7 @@
    
      if (temp>0) {
  	from_obj->obj_flags.value[1] = temp;

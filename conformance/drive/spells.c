@@ -690,11 +690,13 @@ static void new_thing(void)
         clear_object(obj);
         obj->name = obj->short_description = name;
         obj->item_number = -1;
-    } else obj = read_object(real_object(number));
-    enter_object(obj);
+        enter_object(obj);
+    } else obj = make_object(number, VIRTUAL | NORAND | NO_TURN);
     thing[things++] = obj;
     obj->obj_flags.extra_flags = word();
     for (int i = 0; i < 4; i++) obj->obj_flags.value[i] = word();
+    /* Nothing in the game writes what is in a cup without this. */
+    weigh_drinkcon(obj);
     for (int i = 0; i < MAX_OBJ_AFFECT; i++) {
         obj->affected[i].location = word();
         obj->affected[i].modifier = word();

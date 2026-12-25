@@ -15,8 +15,14 @@ const CUP: i32 = 3102;
 const BOTTLE: i32 = 3675;
 /// It weighs 65 pounds and holds 50 units of water.
 const BARREL: i32 = 505;
+/// The same, as `create water` makes it.
+const MADE: i32 = 6013;
+/// What both barrels weigh with nothing in them.
+const EMPTY: i32 = 15;
 /// A "horn drinking".
 const HORN: i32 = 9459;
+/// `SPELL_CREATE_WATER`
+const CREATE_WATER: i32 = 13;
 
 /// Somebody at the fountain, with one of these and nothing else.
 fn starts(game: &mut Game, kind: i32) -> u32 {
@@ -37,6 +43,60 @@ fn saved(game: &mut Game, who: u32, kind: i32) -> Object {
     let mut all = save.objects.into_iter();
     let it = all.find(|it| i32::from(it.vnum) == kind);
     it.expect("they have it")
+}
+
+#[test]
+fn a_cup_weighs_what_is_in_it() {
+    let mut game = Game::start(Build::Normal);
+    let who = starts(&mut game, CUP);
+    let new = saved(&mut game, who, CUP).weight;
+    for _ in 0..5 {
+        for condition in ["thirst", "hunger", "drunk"] {
+            game.see(&format!("set {NAME} {condition} 0"));
+        }
+        for (line, reads) in [("drink cup", "You drink the "), ("fill cup", "is filled.")] {
+            let read = game.types(who, line).text();
+            assert!(read.contains(reads), "{line}: {read}");
+        }
+    }
+    let used = saved(&mut game, who, CUP).weight;
+    assert_eq!(used, new, "it is as full as it was");
+    game.end();
+}
+
+/// The cup of the other test weighs a pound, whatever is in it. A barrel gets lighter with all that goes.
+#[test]
+fn a_barrel_weighs_what_is_left_in_it() {
+    let mut game = Game::start(Build::Normal);
+    let who = starts(&mut game, BARREL);
+    game.see(&format!("give {NAME} {CUP}"));
+    game.types(who, "pour cup out");
+    let mut had = 50;
+    for line in [
+        "drink barrel",
+        "sip barrel",
+        "pour barrel cup",
+        "pour barrel out",
+    ] {
+        for condition in ["thirst", "hunger", "drunk"] {
+            game.see(&format!("set {NAME} {condition} 0"));
+        }
+        let read = game.types(who, line).text();
+        let barrel = saved(&mut game, who, BARREL);
+        assert!(barrel.value[1] < had, "{line}: {read}");
+        had = barrel.value[1];
+        assert_eq!(barrel.weight, EMPTY + had, "{line}: {read}");
+    }
+    assert_eq!(had, 0);
+
+    game.see(&format!("set {NAME} healing 20"));
+    game.see(&format!("learns {NAME} {CREATE_WATER} 101"));
+    game.see(&format!("set {NAME} mana 100"));
+    let read = game.types(who, "cast 'create water'").text();
+    game.see("run 50");
+    let made = saved(&mut game, who, MADE);
+    assert_eq!((made.value[1], made.weight), (20, EMPTY + 20), "{read}");
+    game.end();
 }
 
 #[test]

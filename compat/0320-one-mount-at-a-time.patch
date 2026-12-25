@@ -10,7 +10,7 @@ They get off the old one first.
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -2496,6 +2496,8 @@
+@@ -2497,6 +2497,8 @@
    act("In a flash of light, $n appears.", FALSE, m, 0, 0, TO_ROOM);
    send_to_char("You hop on your mount's back.\n\r", ch);
  

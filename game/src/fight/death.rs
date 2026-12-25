@@ -565,12 +565,12 @@ fn corpse_of(
         corpse.description = [&with(long, called)[..], b" is lying here."]
             .concat()
             .into();
-        corpse.weight = world.numbers_of(who)?.weight;
+        corpse.weight = world.numbers_of(who)?.weight.into();
     } else {
         corpse.name = "dust pile".into();
         corpse.short_description = "a pile of dust".into();
         corpse.description = "A pile of dust is here.".into();
-        corpse.weight = 1;
+        corpse.weight = 1.into();
     }
     corpse.kind = ItemKind::Container.into();
     corpse.wear = WearFlags::TAKE;

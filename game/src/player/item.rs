@@ -3,9 +3,9 @@
 use crate::random::Random;
 use crate::save::record::{Item as Saved, ItemEffect};
 use crate::save::{Items, LongText};
-use crate::world::code::Coded;
+use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, WearFlags};
-use crate::world::live::{Item, ItemId, World};
+use crate::world::live::{Item, ItemId, Weight, World};
 use crate::world::making;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, ItemTemplate, Table, with_the_place_of_a_light};
@@ -38,7 +38,12 @@ pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl R
     item.flags = ItemFlags(saved.flags.into());
     item.values = saved.values;
     item.wear = with_the_place_of_a_light(WearFlags(saved.wear), item.kind, item.values);
-    item.weight = saved.weight;
+    // A container for drinks weighs what its kind does without anything in it. In an old save it can be
+    // heavier, by all that has ever been filled into it.
+    let is_known = matches!(item.weight, Weight::Empty(_));
+    if !is_known || item.kind.known() != Some(ItemKind::DrinkContainer) {
+        item.weight = saved.weight.into();
+    }
     item.rent = saved.rent;
     item.level = saved.level.into();
     item.durability = saved.durability.into();
@@ -69,7 +74,7 @@ pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
         wear: item.wear.0,
         values: world.values_as_saved(id)?,
         flags: item.flags.0 as u32,
-        weight: item.weight,
+        weight: item.weight(),
         timer: item.hours(),
         rent: item.rent,
         level: item.level as i32,

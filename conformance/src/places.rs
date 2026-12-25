@@ -615,7 +615,7 @@ impl Ours {
             }
             Step::Item(ref item, place) => {
                 let mut new = blank(ItemNumber::NONE);
-                new.weight = i32::try_from(item.weight).unwrap();
+                new.weight = i32::try_from(item.weight).unwrap().into();
                 new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
                 new.values[2] = i32::try_from(item.burns).unwrap();
                 give(&mut new, &item.effects);
@@ -645,7 +645,7 @@ impl Ours {
             }
             Step::Weigh(what, by) => {
                 let item = self.world.item_mut(self.items[&what]).unwrap();
-                item.weight += i32::try_from(by).unwrap();
+                item.weight = (item.weight() + i32::try_from(by).unwrap()).into();
             }
             Step::Used(what) => self.used(self.items[&what]),
             // What is in it goes to where it is, or falls at the feet of whoever carries it.
@@ -849,7 +849,7 @@ impl Ours {
                 place,
                 around: world.room_around(id).map(room),
                 items: items(live::Place::Inside(id)),
-                own_weight: world.item(id).unwrap().weight.into(),
+                own_weight: world.item(id).unwrap().weight().into(),
                 weight: world.weight(id).into(),
                 effects: effects_of(&world.item(id).unwrap().effects),
                 coins: world.gold_in(Purse::Pile(id)),

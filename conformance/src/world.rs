@@ -836,7 +836,7 @@ fn describe_item(lines: &mut Lines, item: &Item, values: [i32; 4], place: i64) {
     for value in values {
         lines.put("obj_flags.value[i]", value);
     }
-    lines.put("obj_flags.weight", item.weight);
+    lines.put("obj_flags.weight", item.weight());
     lines.put("obj_flags.cost", item.cost);
     lines.put("obj_flags.cost_per_day", item.rent);
     lines.put("obj_flags.level", item.level);

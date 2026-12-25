@@ -10,7 +10,7 @@ It asks before they leave now.
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -3585,8 +3585,10 @@
+@@ -3588,8 +3588,10 @@
  
    act("Nature comes to the assistance of $n and whisks them away!",
        TRUE,ch,0,0,TO_ROOM);

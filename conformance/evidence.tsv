@@ -161,6 +161,7 @@ saves	live	suite	players::whoever_comes_in_is_called_after_the_file	ok	any
 saves	live	suite	players::an_alias_has_a_word_and_a_line	ok	any
 saves	live	suite	players::an_effect_that_no_table_knows_is_lost	ok	any
 saves	live	suite	players::an_item_keeps_any_number	ok	any
+saves	live	suite	players::a_cup_from_an_old_save_is_light_again	ok	any
 saves	live	suite	players::an_item_without_a_name_gets_none	ok	any
 saves	live	suite	players::each_table_is_that_of_the_cpp_server	ok	any
 saves	live	suite	players::hands_hold_what_they_can	ok	any
@@ -942,6 +943,8 @@ letters	live	suite	letters::a_kill_on_the_way_loses_nothing	ok	any
 letters	live	suite	handing::what_is_handed_on_is_in_one_save	ok	any
 items	live	suite	drinking::a_bottle_is_still_a_bottle	ok	any
 items	live	suite	drinking::pouring_makes_no_more_than_there_was	ok	any
+items	live	suite	drinking::a_cup_weighs_what_is_in_it	ok	any
+items	live	suite	drinking::a_barrel_weighs_what_is_left_in_it	ok	any
 letters	live	suite	letters::a_thing_is_in_the_letter_or_with_its_sender	ok	linux
 letters	live	suite	letters::a_borrowed_monster_receives_nothing	ok	any
 letters	live	suite	letters::letters_go_with_their_player	ok	any

@@ -529,12 +529,12 @@ impl World {
 
 /// What follows from where everything is.
 impl World {
-    /// What an item weighs with all that is in it. [`Item::weight`](super::Item::weight) is what it
+    /// What an item weighs with all that is in it. [`ItemTraits::weight`](super::ItemTraits::weight) is what it
     /// weighs by itself.
     pub fn weight(&self, item: ItemId) -> i32 {
         let all = self.with_all_inside(item).into_iter();
         all.filter_map(|item| self.item(item))
-            .fold(0, |sum, item| sum.saturating_add(item.weight))
+            .fold(0, |sum, item| sum.saturating_add(item.weight()))
     }
 
     /// How much the character carries. What they wear does not count.

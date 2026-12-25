@@ -787,6 +787,12 @@ static int set(const char *name, const char *what, long value)
         learns(ch, SKILL_EXPLODE, value);
     else if (!strcmp(what, "exp"))
         GET_EXP(ch) = value;
+    else if (!strcmp(what, "thirst"))
+        curr_character(ch)->specials.conditions[THIRST] = value;
+    else if (!strcmp(what, "hunger"))
+        curr_character(ch)->specials.conditions[FULL] = value;
+    else if (!strcmp(what, "drunk"))
+        curr_character(ch)->specials.conditions[DRUNK] = value;
     else
         return 0;
     return 1;

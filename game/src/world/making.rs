@@ -6,7 +6,7 @@ use super::flags::WearFlags;
 use super::live::money::Coins;
 use super::live::{
     About, Causes, Conditions, Energy, Feelings, Item, ItemTraits, Life, Money, Monster, Newcomer,
-    OwnFlags, Traits,
+    OwnFlags, Traits, Weight,
 };
 use super::number::ItemNumber;
 use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate, Table};
@@ -198,7 +198,12 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
         flags: template.flags,
         wear: template.wear,
         values: template.values,
-        weight: template.weight,
+        weight: match template.kind.known() {
+            Some(ItemKind::DrinkContainer) => {
+                Weight::Empty(i64::from(template.weight) - i64::from(template.values[1]))
+            }
+            _ => Weight::Always(template.weight),
+        },
         cost: template.cost,
         rent: template.rent,
         level: template.level,

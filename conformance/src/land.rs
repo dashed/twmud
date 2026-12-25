@@ -996,7 +996,7 @@ impl<'a> Ours<'a> {
         item.extras = thing.extras.clone();
         item.kind = Coded::from_number(thing.kind as i8);
         (item.level, item.values) = (thing.level, thing.values);
-        (item.weight, item.cost) = (thing.weight, thing.cost);
+        (item.weight, item.cost) = (thing.weight.into(), thing.cost);
         if thing.can_be_taken {
             item.wear = WearFlags::TAKE;
         }

@@ -413,9 +413,9 @@ fn puts(game: &mut impl Scene, who: CharacterId, item: ItemId, into: &[u8]) -> R
     }
     // Neither what is in the bag nor what the thing weighs by itself counts. That is the owner's to change,
     // too.
-    let own = world.item(item).map_or(0, |is| is.weight);
+    let own = world.item(item).map_or(0, |is| is.weight());
     let inside = world.weight(item).saturating_sub(own);
-    if is.weight.saturating_add(inside) >= is.values[0] {
+    if is.weight().saturating_add(inside) >= is.values[0] {
         return because("It won't fit.\n\r");
     }
     let act = |text| Act::new(text, who).with(item).other(Other::Item(bag));
