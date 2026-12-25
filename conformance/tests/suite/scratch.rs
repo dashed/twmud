@@ -48,11 +48,18 @@ fn a_build_stays_when_another_process_has_made_it_too() {
         assert_eq!(fs::read_to_string(&server).unwrap(), "first");
     }
 
-    // What is no build is not taken for one.
+    // A folder without a server is no build, and makes room for one.
     fs::remove_file(&server).unwrap();
     let staging = dir.join("third");
-    fs::create_dir(&staging).unwrap();
+    fs::create_dir_all(staging.join("src")).unwrap();
+    fs::write(staging.join("src/thievesworld"), "third").unwrap();
+    compile::keep(&staging, &done);
+    assert_eq!(fs::read_to_string(&server).unwrap(), "third");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+
+    // Whatever else is in the way is said.
+    fs::remove_dir_all(&done).unwrap();
     let kept = std::panic::catch_unwind(|| compile::keep(&staging, &done));
-    assert!(kept.is_err() && staging.exists());
+    assert!(kept.is_err());
     fs::remove_dir_all(dir).unwrap();
 }

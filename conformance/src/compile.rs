@@ -294,10 +294,22 @@ fn finish(build: Build, staging: &Path, done: &Path) {
 /// Gives a build the name under which it is found, and never half of one. The name says what it was
 /// made from, so another process that was faster has made the same. Then that one stays, since
 /// somebody may use it already, and this one goes.
+///
+/// A folder of that name without a server goes instead: the cache of GitHub Actions keeps the folders
+/// under `target/` and drops their files. A machine that got the cache of another one which had built
+/// the same sources could keep no build, and each of its tests built the server again and failed.
 pub fn keep(staging: &Path, done: &Path) {
+    let is_build = || done.join("src/thievesworld").is_file();
+    if fs::rename(staging, done).is_ok() {
+        return;
+    }
+    if !is_build() {
+        let emptied = staging.with_extension("emptied");
+        let _ = fs::rename(done, &emptied);
+        let _ = fs::remove_dir_all(&emptied);
+    }
     if let Err(e) = fs::rename(staging, done) {
-        let there = done.join("src/thievesworld").is_file();
-        assert!(there, "{}: {e}, and it is no build", done.display());
+        assert!(is_build(), "{}: {e}, and it is no build", done.display());
         fs::remove_dir_all(staging).unwrap();
     }
 }
