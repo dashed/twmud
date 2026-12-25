@@ -399,6 +399,7 @@ position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted	any
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	any
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	any
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	any
+life	proof	kani	rules::life::proofs::what_drains_kills_nobody_and_lifts_nobody	proved	any
 life	proof	kani	rules::life::proofs::whatever_is_set_kills_once	proved	any
 life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
 life	proof	kani	rules::life::proofs::what_a_program_gives_ends_nobody	proved	any

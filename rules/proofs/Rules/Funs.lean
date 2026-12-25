@@ -9894,6 +9894,22 @@ def life.Life.wounded
   let i ← lift (core.num.I32.saturating_sub self.hit_points by1)
   life.Life.with self i body
 
+/-- [rules::life::{rules::life::Life}::drained]:
+
+    Visibility: public -/
+def life.Life.drained
+  (self : life.Life) («by» : Std.I32) : Result life.Life := do
+  if «by» < 1#i32
+  then ok self
+  else
+    if self.hit_points < 2#i32
+    then ok self
+    else
+      let left ← lift (core.num.I32.saturating_sub self.hit_points «by»)
+      if left < 1#i32
+      then ok { self with hit_points := 1#i32 }
+      else ok { self with hit_points := left }
+
 /-- [rules::life::{rules::life::Life}::healed]:
 
     Visibility: public -/

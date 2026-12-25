@@ -210,7 +210,10 @@ impl<H: Host> Server<H> {
                 } = &mut self.game;
                 zones.hour(world, heart, random);
             }
-            Phase::DrainedLife => self.misses(Part::DrainedLife, |_| false),
+            Phase::DrainedLife => {
+                let now = self.game.heart.tick().of_the_hour();
+                fight::poison(&mut self.play(), now);
+            }
             Phase::ItemPrograms => {
                 self.misses(Part::ItemPrograms, |game| {
                     let programs = &game.world.programs().items;

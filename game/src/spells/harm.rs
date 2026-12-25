@@ -839,7 +839,7 @@ fn for_hours(of: Skill, hours: u8, change: Change) -> Effect {
 /// `APPLY_*` in structs.h.
 const NOTHING: i8 = 0;
 const STRENGTH: i8 = 1;
-const DRAINS_LIFE: i8 = 52;
+pub(crate) const DRAINS_LIFE: i8 = 52;
 
 /// They are under something from now on. With `joining` it is made one with what they are under
 /// already.

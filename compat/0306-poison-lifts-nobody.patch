@@ -1,0 +1,19 @@
+Poison gives the wounded no hit points
+
+drain_life_pulse() left everybody at least one hit point, so that nobody dies of
+poison. But whoever lay there wounded, with fewer than none, had one after it.
+They got up with the next change of their hit points.
+
+--- a/src/periodic.c
++++ b/src/periodic.c
+@@ -384,7 +384,9 @@
+ 	       dam = DamageTrivia(ch,ch,aff->modifier, SPELL_POISON);
+ 	       if(dam) {
+ 		  cprintf(ch, "$CrPoison courses through your veins!$CN\n\r");
+-		  GET_HIT(ch) = MAX(GET_HIT(ch)-dam, 1);
++		  /* Nobody dies of it, and nobody is the better for it. */
++		  if (GET_HIT(ch) > 1)
++		     GET_HIT(ch) = MAX(GET_HIT(ch)-dam, 1);
+ 	       }
+ 	    }
+ 	 }

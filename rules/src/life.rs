@@ -101,6 +101,21 @@ impl Life {
         self.with(self.hit_points.saturating_sub(by), body)
     }
 
+    /// Something that kills nobody takes hit points from them, such as poison. Nobody loses their
+    /// last one by it, and whoever has none keeps what they have. Nobody gets any, either, and they
+    /// lie or stand as before. A number below 0 takes none.
+    #[must_use]
+    pub fn drained(self, by: i32) -> Life {
+        if by < 1 || self.hit_points < 2 {
+            return self;
+        }
+        let left = self.hit_points.saturating_sub(by);
+        Life {
+            hit_points: if left < 1 { 1 } else { left },
+            position: self.position,
+        }
+    }
+
     /// Hit points come back, up to `most`, or to one if that is less. Nobody loses any by it:
     /// whoever has more than that keeps them, until [`Life::recovered`].
     pub fn healed(self, by: i32, most: i32, body: Body) -> (Life, Outcome) {
@@ -315,6 +330,24 @@ mod proofs {
         is_a_change(before, after, outcome);
         assert!(after.hit_points() <= before.hit_points());
         kani::cover!(by == i32::MAX, "the worst wound");
+        kani::cover!(by < 0, "less than none");
+    }
+
+    #[kani::proof]
+    fn what_drains_kills_nobody_and_lifts_nobody() {
+        let (before, by): (Life, i32) = (any_life(), kani::any());
+        let after = before.drained(by);
+        assert!(is_sound(after) && after.position() == before.position());
+        assert!(after.hit_points() <= before.hit_points());
+        assert!(after.hit_points() >= before.hit_points().min(1));
+        // They lose all of it, as long as one is left.
+        let left = i64::from(before.hit_points()) - i64::from(by.max(0));
+        assert!(left < 1 || i64::from(after.hit_points()) == left);
+        kani::cover!(before.hit_points() < 0 && by > 0, "the wounded keep it");
+        kani::cover!(
+            after.hit_points() == 1 && before.hit_points() > 1,
+            "the last one"
+        );
         kani::cover!(by < 0, "less than none");
     }
 

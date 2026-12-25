@@ -28,6 +28,7 @@ mod death;
 mod killed;
 mod means;
 mod pieces;
+mod poison;
 mod round;
 mod shields;
 mod whom;
@@ -39,6 +40,7 @@ pub use damage::{damage, shot, strikes_back};
 pub use death::{Dying, cries, dies, is_slain};
 pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
+pub use poison::poison;
 pub use round::{Besides, round};
 pub use whom::{attacker, hated};
 
