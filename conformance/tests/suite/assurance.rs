@@ -300,9 +300,13 @@ fn split(text: &str) -> (Vec<&str>, &str) {
 }
 
 /// The public functions of `rules` that no proof names, as `effects::was_away`. A proof counts if it is
-/// about their module, or names that too. `rust` are the files of `rules/src`, and `lean` those of
-/// `rules/proofs/Claims`.
-fn unproved(rust: &[(PathBuf, String)], lean: &[(PathBuf, String)]) -> BTreeSet<String> {
+/// about their module, or names that too. `rust` are the files of `rules/src`, `lean` those of
+/// `rules/proofs/Claims`, and `pairs` those that `equal.sh` proves, which are about no module.
+fn unproved(
+    rust: &[(PathBuf, String)],
+    lean: &[(PathBuf, String)],
+    pairs: &[(PathBuf, String)],
+) -> BTreeSet<String> {
     let module = |file: &PathBuf| {
         let file = file.with_extension("");
         file.iter().next().unwrap().to_str().unwrap().to_owned()
@@ -318,7 +322,8 @@ fn unproved(rust: &[(PathBuf, String)], lean: &[(PathBuf, String)]) -> BTreeSet<
             .filter_map(|line| line.strip_prefix("namespace rules."));
         about.map(|module| (module.to_owned(), names(text)))
     });
-    let proofs: Vec<(String, BTreeSet<&str>)> = kani.chain(lean).collect();
+    let pairs = pairs.iter().map(|(_, text)| (String::new(), names(text)));
+    let proofs: Vec<(String, BTreeSet<&str>)> = kani.chain(lean).chain(pairs).collect();
     let mut bare = BTreeSet::new();
     for (file, text) in rust.iter().filter(|(file, _)| !is_proofs(file)) {
         let module = module(file);
@@ -337,20 +342,34 @@ fn unproved(rust: &[(PathBuf, String)], lean: &[(PathBuf, String)]) -> BTreeSet<
 /// with the reason, and a new one needs a proof. Whoever proves one of them takes it off the list.
 #[test]
 fn whatever_is_in_rules_has_a_proof() {
-    let list = fs::read_to_string(repo().join("conformance/unproved.tsv")).unwrap();
+    let read = |name| fs::read_to_string(repo().join("conformance").join(name)).unwrap();
+    let (list, evidence) = (read("unproved.tsv"), read("evidence.tsv"));
     let mut lines = list.lines();
     assert_eq!(lines.next(), Some("function\twhy"));
     let listed: BTreeSet<String> = lines
         .map(|line| match line.split_once('\t') {
-            Some((name, why)) if !why.is_empty() => name.to_owned(),
+            Some((name, why)) if !why.is_empty() => {
+                // A reason goes with the test or the proof that it names.
+                let named = why.split('`').skip(1).step_by(2);
+                for other in named.filter(|name| name.contains("::")) {
+                    assert!(
+                        evidence.contains(&format!("\t{other}\t")),
+                        "{other} is gone: {line:?}"
+                    );
+                }
+                name.to_owned()
+            }
             _ => panic!("{line:?} has no reason"),
         })
         .collect();
-    let (rust, lean) = (
+    let (rust, lean, mut pairs) = (
         files("rules/src", ".rs"),
         files("rules/proofs/Claims", ".lean"),
+        files("conformance/equal/src", ".rs"),
     );
-    let bare = unproved(&rust, &lean);
+    // The tool that cuts the C++ text out is there too.
+    pairs.retain(|(_, text)| text.contains("#[kani::proof]"));
+    let bare = unproved(&rust, &lean, &pairs);
     let new: Vec<_> = bare.difference(&listed).collect();
     assert!(new.is_empty(), "no proof names these: {new:?}");
     let done: Vec<_> = listed.difference(&bare).collect();
@@ -369,7 +388,7 @@ fn whatever_is_in_rules_has_a_proof() {
         ),
         file(
             "b/mod.rs",
-            "pub fn four() {}\npub fn five() {}\npub fn one() {}\n",
+            "pub fn four() {}\npub fn five() {}\npub fn one() {}\npub fn seven() {}\n",
         ),
         file("b/more.rs", "pub fn six() {}\n"),
         file("b/proofs.rs", "fn p() { more::six(); a::three(); }\n"),
@@ -378,7 +397,12 @@ fn whatever_is_in_rules_has_a_proof() {
         "B.lean",
         "namespace rules.b\n-- five\ntheorem of_four : b.four = 4\n",
     )];
-    let bare = unproved(&rust, &lean);
+    // The second is about another `one`.
+    let pairs = [
+        file("seven.rs", "use rules::b::seven;\nfn p() { seven(); }\n"),
+        file("one.rs", "use game::one;\nfn p() { one(); }\n"),
+    ];
+    let bare = unproved(&rust, &lean, &pairs);
     assert_eq!(
         bare.into_iter().collect::<Vec<_>>(),
         ["a::two", "b::five", "b::one"]
