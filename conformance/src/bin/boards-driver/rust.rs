@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 use conformance::boards::Files;
 use conformance::land::{Character, Land, Ours, Room as LandRoom};
 use conformance::movement::flag::ACT_ISNPC;
+use conformance::places::blank;
 use conformance::shapes::{in_shape, somebody};
 use conformance::telling::seeded;
 use conformance::world::NOW;
@@ -25,7 +26,7 @@ use game::session::{
 };
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Pages, Stage};
-use game::world::live::{CharacterId, Item, Place, Player, RoomId, Things, World};
+use game::world::live::{CharacterId, Place, Player, RoomId, Things, World};
 use game::world::number::{ItemNumber, MonsterNumber};
 use game::world::template::Notice;
 
@@ -91,7 +92,7 @@ impl Rest {
             mut world, rooms, ..
         } = Ours::new(land());
         for (board, room) in BOARDS.into_iter().zip(&rooms) {
-            let mut board = Item::new(board);
+            let mut board = blank(board);
             board.name = "board bulletin".into();
             board.values = NEEDS;
             world.add_item(board, Place::Room(*room)).unwrap();

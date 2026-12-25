@@ -9,7 +9,7 @@ use super::live::{
     OwnFlags, Traits,
 };
 use super::number::ItemNumber;
-use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate};
+use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate, Table};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::Effects;
@@ -213,11 +213,39 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     Item::by(template.number, about)
 }
 
+/// What a save says is of this kind, before the rest of it is read. It has only its number if the files
+/// do not know the kind any more.
+pub fn saved_item(
+    number: ItemNumber,
+    kinds: &Table<ItemTemplate>,
+    random: &mut impl Random,
+) -> Item {
+    match kinds.find(number) {
+        Some(kind) => exact_item(kind, random),
+        None => Item::new(number),
+    }
+}
+
+/// What becomes a corpse: of the kind that the files have for it or, if they have none, of no kind.
+pub fn corpse(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
+    const CORPSE: ItemNumber = ItemNumber(21);
+    match kinds.find(CORPSE) {
+        Some(kind) => exact_item(kind, random),
+        None => Item::new(ItemNumber::NONE),
+    }
+}
+
+/// What is torn off somebody who dies, of no kind. Whoever tears it off says what it is:
+/// `make_fun_body_pieces` in fight.c.
+pub fn torn_off() -> Item {
+    Item::new(ItemNumber::NONE)
+}
+
 /// A pile of so many coins, of no kind: `create_money` in db.object.c. Whoever looks at it reads
 /// about how many they are, and for some amounts chance has a say in that.
 ///
 /// The coins themselves are not in it: see [`World::new_pile`](super::live::World::new_pile).
-pub fn coins(amount: Coins, random: &mut impl Random) -> Item {
+pub(super) fn coins(amount: Coins, random: &mut impl Random) -> Item {
     let amount = amount.get();
     let (keywords, short, long, looks) = match amount {
         1 => (

@@ -15,14 +15,14 @@ use game::pulse::Heart;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
-use game::world::live::{CharacterId, Item, ItemId, Place, Timer, World};
+use game::world::live::{CharacterId, ItemId, Place, Timer, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
 use serde_json::{Value, json};
 
 use crate::effects::rust::timer_of;
-use crate::places::{Lowest, definitions};
+use crate::places::{Lowest, blank, definitions};
 use crate::playable::plain_character;
 use crate::players::lines;
 use crate::save::Save;
@@ -432,7 +432,7 @@ impl Logins {
         let who = self.ours.who();
         match is {
             Is::Item { kind, rent } => {
-                let mut item = Item::new(ItemNumber::NONE);
+                let mut item = blank(ItemNumber::NONE);
                 let text = Text::from(name.as_bytes());
                 item.name = text.clone();
                 item.short_description = text.clone();

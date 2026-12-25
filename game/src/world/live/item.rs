@@ -16,7 +16,38 @@ use std::ops::{Deref, DerefMut};
 ///
 /// Where it is is not here: that is between things, and the [`World`](super::World) has it once. It
 /// reads and is written like its [`ItemTraits`], but for its [`hours`](Item::hours).
-#[derive(Clone, Debug, PartialEq)]
+///
+/// Whoever has an `Item`, and not only a look at one, has something that is not in the world. It is
+/// [made](crate::world::making) of its kind or read from a save, or was
+/// [taken out](super::World::remove_item), and comes in once:
+///
+/// ```compile_fail,E0382
+/// use game::world::live::{Item, Place, World};
+/// fn twice(world: &mut World, item: Item, place: Place) {
+///     let _ = world.add_item(item, place);
+///     let _ = world.add_item(item, place);
+/// }
+/// ```
+///
+/// Nobody can make a second one of what there is,
+///
+/// ```compile_fail,E0308
+/// use game::world::live::{Item, ItemId, World};
+/// fn another(world: &World, item: ItemId) -> Option<Item> {
+///     world.item(item).map(|item| item.clone())
+/// }
+/// ```
+///
+/// nor one with the number of a kind and nothing else of it:
+///
+/// ```compile_fail,E0624
+/// use game::world::live::Item;
+/// use game::world::number::ItemNumber;
+/// fn blank() -> Item {
+///     Item::new(ItemNumber(3022))
+/// }
+/// ```
+#[derive(Debug, PartialEq)]
 pub struct Item {
     known: Known<ItemNumber, ItemTraits>,
     pub(super) hours: Hours,
@@ -64,7 +95,7 @@ pub struct Remains {
 impl Item {
     /// An item with nothing but a number: [`ItemNumber::NONE`] for one that is made in the game,
     /// and for one from a save the number there, whether any file has it or not.
-    pub fn new(number: ItemNumber) -> Item {
+    pub(in crate::world) fn new(number: ItemNumber) -> Item {
         Item::by(number, ItemTraits::default())
     }
 

@@ -8,14 +8,14 @@ use game::sight::View;
 use game::skills::{Known, Skill};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
-use game::world::live::{CharacterId, Charm, Item, Player, RoomId, World};
+use game::world::live::{CharacterId, Charm, Player, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
 
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Event, Server};
 use crate::life::{of_sex, player, with_body, with_record};
-use crate::places::{Lowest, set_flags};
+use crate::places::{Lowest, blank, set_flags};
 use crate::session::login;
 use crate::shapes::one_with_record_in;
 use crate::waits::Waits;
@@ -558,7 +558,7 @@ pub fn dies_in_rust(who: &Mortal) -> Remains {
     assert_eq!(is.traits().race, race);
     assert_eq!(world.numbers_of(one).unwrap().sex, who.sex);
     let death = world.kill(one).expect("they lived").unrewarded();
-    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
+    let buried = world.bury(death, blank(ItemNumber::NONE), &mut Lowest);
     let dead = buried.expect("they were there").character;
     let player = dead.player().expect("they play");
     let title = String::from_utf8(player.title.as_bytes().to_vec());

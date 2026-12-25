@@ -47,7 +47,7 @@ use rules::position::Position;
 use crate::drive::{Program, numbers};
 use crate::effects::rust::timer_of;
 use crate::land::strike;
-use crate::places::{Lowest, MONSTER, NO_SKILL, bind};
+use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
 use crate::repo;
 use crate::session::login;
 use crate::shapes::in_shape;
@@ -1142,7 +1142,7 @@ impl<'a> Ours<'a> {
             let kind = Kinds::All.known().items.find(thing.number);
             let mut item = match kind {
                 Some(kind) => making::exact_item(kind, &mut Lowest),
-                None => Item::new(ItemNumber::NONE),
+                None => blank(ItemNumber::NONE),
             };
             if kind.is_none() {
                 item.name = "something".into();
@@ -1182,7 +1182,7 @@ impl<'a> Ours<'a> {
     }
 
     fn bury(&mut self, death: Death) {
-        let corpse = Item::new(ItemNumber::NONE);
+        let corpse = blank(ItemNumber::NONE);
         let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
         // The server makes no corpse here, and so no pile of their gold.
         if let Some(corpse) = buried.expect("they die once").corpse {
@@ -1304,9 +1304,8 @@ impl<'a> Ours<'a> {
             // With the coins of a pile.
             values: self
                 .world
-                .item_as_saved(id)
+                .values_as_saved(id)
                 .unwrap()
-                .values
                 .map(i64::from)
                 .to_vec(),
             beat: item.beat.into(),

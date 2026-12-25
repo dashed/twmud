@@ -11,8 +11,8 @@ use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::player::Rank;
 use game::world::live::{
-    Causes, CharacterId, Item, ItemId, Life, Newcomer, OwnFlags, Place, Player, RoomId, Settled,
-    Slot, Things, World,
+    Causes, CharacterId, ItemId, Life, Newcomer, OwnFlags, Place, Player, RoomId, Settled, Slot,
+    Things, World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -20,7 +20,7 @@ use rules::position::Position;
 
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
-use crate::places::{Lowest, set_flags};
+use crate::places::{Lowest, blank, set_flags};
 use crate::session::login;
 use crate::world::{NOW, small};
 
@@ -469,7 +469,7 @@ impl Rust {
                 if !self.is_alive(who) {
                     return (false, 0);
                 }
-                let thing = Item::new(ItemNumber::NONE);
+                let thing = blank(ItemNumber::NONE);
                 let one = self.people[who];
                 let place = slot.map_or(Place::Carried(one), |slot| {
                     Place::Worn(one, Slot::from_number(slot).expect("a slot"))
@@ -539,7 +539,7 @@ impl Rust {
                 };
                 let vanished = self.world.vanish(&death, WITH_ALL);
                 assert!(vanished.is_ok(), "a monster can do this");
-                let corpse = Item::new(ItemNumber::NONE);
+                let corpse = blank(ItemNumber::NONE);
                 let buried = self.world.bury(death, corpse, &mut Lowest);
                 assert!(buried.is_none(), "nobody is there to bury");
                 (true, 0)
@@ -646,7 +646,7 @@ impl Rust {
     }
 
     fn bury(&mut self, who: Who, death: Settled) {
-        let corpse = Item::new(ItemNumber::NONE);
+        let corpse = blank(ItemNumber::NONE);
         let buried = self.world.bury(death, corpse, &mut Lowest);
         let buried = buried.expect("they are there");
         let corpse = buried.corpse.expect("they died in a room");

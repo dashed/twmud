@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use conformance::compile::Build;
+use conformance::places::blank;
 use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::{GenExt, Source};
@@ -283,7 +284,7 @@ impl Rust {
                     self.comes(Who::Item(id));
                 }
                 Step::Coins => {
-                    let coins = Item::new(ItemNumber::NONE);
+                    let coins = blank(ItemNumber::NONE);
                     let id = add(&mut self.world, coins);
                     self.comes(Who::Item(id));
                 }

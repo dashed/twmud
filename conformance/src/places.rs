@@ -12,13 +12,15 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::{self, Lasts};
 use game::random::Random;
 use game::world::code::{Coded, ItemKind};
-use game::world::flags::{AffectFlags, RoomFlags};
+use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
 use game::world::live::money::{CannotHeap, CannotPay, Coins, Money, Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things, Unbound};
+use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, ZoneNumber};
-use game::world::template::{Definitions, Effect};
+use game::world::template::{Definitions, Effect, ItemTemplate};
+use game::world::text::Text;
 use rules::position::Position;
 use serde_json::Value;
 
@@ -475,6 +477,30 @@ impl Random for Lowest {
     }
 }
 
+/// An item with nothing but a number, as of a kind about which its file says nothing.
+pub fn blank(number: ItemNumber) -> live::Item {
+    let kind = ItemTemplate {
+        number,
+        name: Text::default(),
+        short_description: Text::default(),
+        description: Text::default(),
+        action_description: Text::default(),
+        kind: Coded::from_number(0),
+        flags: ItemFlags::default(),
+        wear: WearFlags::default(),
+        values: [0; 4],
+        weight: 0,
+        cost: 0,
+        rent: 0,
+        level: 0,
+        durability: 0,
+        encumbrance: 0,
+        effects: Vec::new(),
+        extras: Vec::new(),
+    };
+    making::exact_item(&kind, &mut Lowest)
+}
+
 /// Of an effect that [`bind`] gives somebody. No other one has it.
 pub(crate) const NO_SKILL: i16 = -1;
 
@@ -588,7 +614,7 @@ impl Ours {
                 self.came.0 += 1;
             }
             Step::Item(ref item, place) => {
-                let mut new = live::Item::new(ItemNumber::NONE);
+                let mut new = blank(ItemNumber::NONE);
                 new.weight = i32::try_from(item.weight).unwrap();
                 new.kind = Coded::from_number(i8::try_from(item.kind).unwrap());
                 new.values[2] = i32::try_from(item.burns).unwrap();
@@ -647,7 +673,7 @@ impl Ours {
             Step::Dies(one) => {
                 let id = self.characters.remove(&one).unwrap();
                 let death = self.world.kill(id).expect("they lived").unrewarded();
-                let mut corpse = live::Item::new(ItemNumber::NONE);
+                let mut corpse = blank(ItemNumber::NONE);
                 corpse.kind = ItemKind::Container.into();
                 let buried = self.world.bury(death, corpse, &mut Lowest);
                 let buried = buried.expect("they were there");

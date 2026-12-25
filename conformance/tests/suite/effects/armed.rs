@@ -3,7 +3,7 @@
 
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
-use conformance::places::{Lowest, MONSTER};
+use conformance::places::{Lowest, MONSTER, blank};
 use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::{Source, gens};
@@ -14,7 +14,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::slot::Slot;
 use game::world::code::ItemKind;
 use game::world::live::player::Player;
-use game::world::live::{Causes, CharacterId, Item, Newcomer, OwnFlags, Place, World};
+use game::world::live::{Causes, CharacterId, Newcomer, OwnFlags, Place, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 
@@ -108,7 +108,7 @@ fn does(world: &mut World, who: CharacterId, step: Step) -> Option<String> {
                 world.put(worn, Place::Carried(who)).unwrap();
                 return Some(format!("take {place}"));
             }
-            let mut item = Item::new(ItemNumber(0));
+            let mut item = blank(ItemNumber(0));
             item.kind = kind.into();
             item.weight = weight;
             item.effects[0] = template::Effect { on: on.into(), by };

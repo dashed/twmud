@@ -3,13 +3,14 @@
 
 use conformance::effects::Server;
 use conformance::effects::rust::{Step, Worn, somebody, world};
+use conformance::places::blank;
 use conformance::session::login;
 use game::effects::change::{Change, Flags};
 use game::effects::numbers::Numbers;
 use game::effects::{Besides, Effects, race, texts, worn};
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, MoreAffectFlags};
-use game::world::live::{Causes, Item, Money, Newcomer, OwnFlags, Player, Things};
+use game::world::live::{Causes, Money, Newcomer, OwnFlags, Player, Things};
 use game::world::number::ItemNumber;
 
 use super::steps::program;
@@ -90,7 +91,7 @@ fn armor_counts_where_it_is_worn() {
                     },
                 );
                 let theirs = server.ask(&step.to_string()).as_numbers();
-                let mut item = Item::new(ItemNumber(0));
+                let mut item = blank(ItemNumber(0));
                 item.kind = Coded::from_number(kind);
                 item.values[0] = value;
                 // A weapon can make a monster stronger, so that they can hold it, but no player.

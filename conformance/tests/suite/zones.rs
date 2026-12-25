@@ -7,11 +7,12 @@ use std::sync::OnceLock;
 
 use conformance::compile::{self, Build};
 use conformance::drive::Program;
+use conformance::places::blank;
 use conformance::random::Prepared;
 use conformance::world::Seeded;
 use conformance::zones;
 use game::world::code::{Code, Coded, ItemKind};
-use game::world::live::Item;
+
 use game::world::making;
 use game::world::number::ItemNumber;
 use game::world::template::Effect;
@@ -55,7 +56,7 @@ impl Case {
 
     /// What `game` makes of it, and which numbers it asked for.
     fn rust(&self) -> (String, Vec<(i32, i32)>) {
-        let mut item = Item::new(ItemNumber::NONE);
+        let mut item = blank(ItemNumber::NONE);
         item.kind = Coded::from_number(self.kind);
         item.level = self.level;
         item.short_description = Text::from(&vec![b'x'; self.length][..]);
@@ -71,7 +72,7 @@ impl Case {
             random = random.then(0);
         }
         making::add_property(&mut item, &mut random);
-        (zones::item(&item), random.asked)
+        (zones::item(&item, item.values), random.asked)
     }
 
     fn prepare(&self, driver: &mut Program) {

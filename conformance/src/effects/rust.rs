@@ -29,7 +29,7 @@ use game::world::template::{self, Immunity};
 use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
-use crate::places::{Lowest, MONSTER, definitions};
+use crate::places::{Lowest, MONSTER, blank, definitions};
 use crate::session::login;
 use crate::world::NOW;
 
@@ -305,7 +305,7 @@ impl Luck {
 }
 
 /// Who is not in the game, with what is in their save.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Left {
     who: Newcomer,
     worn: [Option<Item>; 19],
@@ -395,7 +395,7 @@ impl Rust {
     pub fn leave(&mut self) -> Left {
         let worn = Slot::ALL.map(|slot| {
             let item = self.world.worn(self.who, slot)?;
-            self.world.item(item).cloned()
+            self.world.remove_item(item)
         });
         let things = Things::Go;
         let gone = self.world.extract_character(self.who, things);
@@ -673,7 +673,7 @@ impl Rust {
             Step::Away(away) => self.goes_to(self.other, if *away { ELSEWHERE } else { HERE }),
             Step::Luck(drawn) => self.luck = *drawn,
             Step::Wear(place, new) => {
-                let mut item = Item::new(ItemNumber(0));
+                let mut item = blank(ItemNumber(0));
                 item.kind = Coded::from_number(new.kind);
                 item.values[0] = new.value;
                 for (effect, (on, by)) in item.effects.iter_mut().zip(&new.changes) {

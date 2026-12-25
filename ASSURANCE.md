@@ -172,7 +172,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 |---|---|---|---|
 | A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
 | A2 | `rules::install::there_is_always_a_whole_save`, `rules::install::installed_is_true`, `rules::install::failed_says_how_far`, `rules::install::the_rest_is_finished`, `rules::install::what_is_read_stays`, `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::a_name_before_the_bytes_is_noticed`, `rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::a_cut_save_that_is_taken_is_noticed`, `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
-| A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3` |
+| A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3`, `world::live::item::Item - compile fail #1`, `world::live::item::Item - compile fail #2`, `world::live::item::Item - compile fail #3` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
@@ -313,19 +313,20 @@ player who goes on changing, and may promise this and no more:
 
 ### A3 Each item is in one place
 
-- **Ways around it:** an `Item` can be copied, so whoever has the world can bring in a second one with
-  `World::add_item`. Otherwise none from outside: `World` has the only `Places`, and none of its functions
-  leaves an item without one. Inside `game::world::live`, whoever takes an item out of the lists has to
-  end it: `World::remove_item` alone does.
+- **Ways around it:** none from outside: `World` has the only `Places`, and none of its functions leaves an
+  item without one. Inside `game::world::live`, whoever takes an item out of the lists has to end it:
+  `World::remove_item` alone does.
 - **In the C++ server:** one item is in no place for as long as an auction of it lasts
   (`auction->item` in `act.obj1.c`). When the auction is ported (#22), it needs a `Place` of its own.
   And whoever kills the server just when an item is given, sent or received has it in two saves, or in
   a letter and in a save: two files cannot change at once, and patch 0257 has the one first that loses
   nothing. `spec/letters.spock` is proved for any people and things, and drives the server.
 - **Closed:** writing one end alone: `rules::within` owns both, and nobody else can write either.
-  Replacing an item by another. `World::add_item` brings an item to a place, `World::put` takes it
-  from place to place, `World::remove_item` ends it, and `World::extract_character` has to be told
-  where the things of somebody go who goes: to the floor, into a corpse, out of the world with them.
+  Copying an item, or a whole world: an `Item` that is not in the world was made of its kind, read from
+  a save or taken out, and `World::add_item` uses it up. Replacing an item by another. `World::add_item`
+  brings an item to a place, `World::put` takes it from place to place, `World::remove_item` ends it,
+  and `World::extract_character` has to be told where the things of somebody go who goes: to the floor,
+  into a corpse, out of the world with them.
   A character may be in no room, as in the C++ server; this is about items.
 - **Shown, the lists (L5):** Lean proves on the code of `rules::within`, for any fewer than `usize::MAX` steps
   by any members: each is with one holder or none, both ends agree, nobody is in themselves, whoever

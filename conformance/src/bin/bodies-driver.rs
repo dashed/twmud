@@ -12,11 +12,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use conformance::effects::rust::somebody;
-use conformance::places::{Lowest, MONSTER, definitions};
+use conformance::places::{Lowest, MONSTER, blank, definitions};
 use conformance::session::{Game, PASSWORD, hex, login, state};
 use conformance::steps;
 use conformance::world::NOW;
-use game::world::live::{CharacterId, Item, Place, Player, Things, World};
+use game::world::live::{CharacterId, Place, Player, Things, World};
 use game::world::number::{ItemNumber, RoomNumber};
 use serde_json::{Value, json};
 
@@ -284,7 +284,7 @@ impl Server for Rust {
         let who = self.world.enter_player(login(full(name)), new, player);
         self.enters(name, who);
         self.linked.insert(who);
-        let mut thing = Item::new(ItemNumber::NONE);
+        let mut thing = blank(ItemNumber::NONE);
         thing.short_description = name.into();
         let given = self.world.add_item(thing, Place::Carried(who));
         given.expect("they are there");
@@ -317,7 +317,7 @@ impl Server for Rust {
         if way.is_multiple_of(2) {
             let _ = self.world.extract_character(body, Things::Go);
         } else if let Some(death) = self.world.kill(body) {
-            let corpse = Item::new(ItemNumber::NONE);
+            let corpse = blank(ItemNumber::NONE);
             let _ = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
         }
     }

@@ -18,16 +18,14 @@ use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed};
 use game::world::code::Sex;
 use game::world::flags::{MonsterFlags, RoomFlags};
-use game::world::live::{
-    CharacterId, Item, ItemId, Life, Place, Player, RoomId, Slot, Things, World,
-};
+use game::world::live::{CharacterId, ItemId, Life, Place, Player, RoomId, Slot, Things, World};
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 use serde_json::Value;
 
 use crate::drive::Program;
-use crate::places::{Lowest, MONSTER, definitions};
+use crate::places::{Lowest, MONSTER, blank, definitions};
 use crate::session::login;
 use crate::world::NOW;
 use crate::world::Seeded;
@@ -497,7 +495,7 @@ impl<'a> Ours<'a> {
         let is = &scene.hero;
         let floor = world.find_room(RoomNumber(1)).unwrap();
         let mut thing = |name: Option<&str>, place| {
-            let item = name.map(|_| Item::new(ItemNumber::NONE))?;
+            let item = name.map(|_| blank(ItemNumber::NONE))?;
             Some(world.add_item(item, place).unwrap())
         };
         let [carried, lies, worn] = scene.things;

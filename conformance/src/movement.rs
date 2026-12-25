@@ -21,8 +21,8 @@ use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, Player
 use game::world::live::player::Player;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
-    About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, Item, ItemId, Life,
-    Light, Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, Unbound, World,
+    About, CannotLeave, Causes, CharacterId, Conditions, Energy, Feelings, ItemId, Life, Light,
+    Money, Newcomer, OwnFlags, Place, RoomId, Slot, Things, Traits, Unbound, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::Exit;
@@ -32,7 +32,7 @@ use rules::position::Position;
 use serde_json::{Map, Value, json};
 
 use crate::land::{choose, levels};
-use crate::places::{Lowest, bind, give};
+use crate::places::{Lowest, bind, blank, give};
 use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::one_with_record_in;
@@ -796,14 +796,14 @@ impl Character {
             (self.has_lift, ItemKind::Sky),
         ] {
             if has {
-                let mut item = Item::new(ItemNumber::NONE);
+                let mut item = blank(ItemNumber::NONE);
                 item.kind = kind.into();
                 let theirs = Place::Carried(id);
                 world.add_item(item, theirs).unwrap();
             }
         }
         if self.ring != 0 {
-            let mut ring = Item::new(ItemNumber::NONE);
+            let mut ring = blank(ItemNumber::NONE);
             ring.short_description = "a ring".into();
             give(&mut ring, &[(29, self.ring)]); // APPLY_SPELL
             let finger = Place::Worn(id, Slot::RightFinger);
@@ -889,7 +889,7 @@ impl<'a> Ours<'a> {
             }
         }
         let things = land.things.iter().map(|thing| {
-            let mut item = Item::new(ItemNumber(thing.number as i32));
+            let mut item = blank(ItemNumber(thing.number as i32));
             item.kind = thing.kind.into();
             (item.values[1], item.values[2]) = (thing.flags as i32, thing.key as i32);
             item.name = thing.names.as_str().into();
@@ -1187,7 +1187,7 @@ pub fn walked_to_a_zone_that_sleeps_on(
 pub fn sights(land: &Land) -> Sights {
     let mut ours = Ours::new(land, 0);
     let things = [ItemFlags(0), ItemFlags::INVISIBLE].map(|flags| {
-        let mut thing = Item::new(ItemNumber::NONE);
+        let mut thing = blank(ItemNumber::NONE);
         thing.flags = flags;
         let floor = Place::Room(ours.rooms[0]);
         ours.world.add_item(thing, floor).unwrap()

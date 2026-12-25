@@ -5,7 +5,9 @@ use std::path::Path;
 
 use conformance::compile::{Build, lines};
 use conformance::effects::rust::somebody;
-use conformance::places::{GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, definitions};
+use conformance::places::{
+    GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, blank, definitions,
+};
 use conformance::repo;
 use conformance::save::Save;
 use conformance::session::{Body, Game, hex, login};
@@ -13,10 +15,10 @@ use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
+use game::world::code::ItemKind;
 use game::world::live::money::{CannotHeap, CannotPay, Coins, MOST, Money, Outside, Purse};
 use game::world::live::player::Player;
-use game::world::live::{CharacterId, Item, ItemId, Life, Place, Things, World};
-use game::world::making;
+use game::world::live::{CharacterId, ItemId, Life, Place, Things, World};
 use game::world::number::{ItemNumber, RoomNumber};
 use rules::position::Position;
 
@@ -384,7 +386,7 @@ fn dies(level: i64, how: How, [hand, bank]: [i64; 2], without: usize) -> Left {
             is_brought: false,
         };
     }
-    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
+    let buried = world.bury(death, blank(ItemNumber::NONE), &mut Lowest);
     let buried = buried.unwrap();
     let corpse = buried.corpse.unwrap();
     let mut inside = world.items_in(Place::Inside(corpse));
@@ -639,15 +641,17 @@ fn gold_comes_and_goes_for_a_reason() {
     let (body, _) = world.extract_character(monster, all).unwrap();
     assert_eq!(outside(&world), [0; 3]);
 
-    // A player comes out of a save with theirs, and with a pile of coins, and goes back with both.
+    // A player comes out of a save with theirs, and with a pile of coins, and goes back with both. An
+    // item that is not in the world has its coins with it, as in a save.
     let body = body.with(Money::new(5, 9));
     let player = world.enter_player(login("Somebody"), body, Player::default());
-    let mut pile = making::coins(Coins::new(3).unwrap(), &mut Lowest);
+    let mut pile = blank(ItemNumber::NONE);
+    pile.kind = ItemKind::Money.into();
     pile.values[0] = 3;
     let pile = world.add_item(pile, Place::Carried(player)).unwrap();
     assert_eq!(outside(&world), [-14, 0, -3]);
     assert_eq!(world.item(pile).unwrap().values[0], 0);
-    assert_eq!(world.item_as_saved(pile).unwrap().values[0], 3);
+    assert_eq!(world.values_as_saved(pile).unwrap()[0], 3);
     // Whoever takes a pile out of the world has its coins, and they are in the world no more.
     let taken = world.remove_item(pile).unwrap();
     assert_eq!(taken.values[0], 3);

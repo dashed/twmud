@@ -42,7 +42,7 @@ use rules::position::Position;
 
 use crate::combat::{Answer, Event, Server};
 use crate::land::strike;
-use crate::places::Lowest;
+use crate::places::{Lowest, blank};
 use crate::repo;
 use crate::session::login;
 use crate::waits::Waits;
@@ -1124,7 +1124,7 @@ fn in_the_driver(RoomNumber(room): RoomNumber) -> usize {
 
 /// The item with this number in the driver.
 fn nothing_much(what: usize) -> Item {
-    let mut item = Item::new(ItemNumber::NONE);
+    let mut item = blank(ItemNumber::NONE);
     let name = format!("thing{what}");
     item.name = name.as_str().into();
     item.short_description = name.as_str().into();

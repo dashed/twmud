@@ -5,6 +5,7 @@ use conformance::world::NOW;
 use std::collections::BTreeMap;
 
 use conformance::life::with_record;
+use conformance::places::blank;
 use conformance::session::login;
 use conformance::shapes::somebody_in;
 use ephyra::Source;
@@ -165,9 +166,9 @@ fn an_old_handle_does_not_find_the_replacement() {
     assert_eq!(world.place(another), Some(Place::Room(town)));
     assert_eq!(world.people(town).next(), None);
     // Nor does anything new come to them, and what cannot come is not counted.
-    let coin = make(&world, COIN);
     for place in [Place::Carried(old), Place::Inside(old_sword)] {
-        let added = world.add_item(coin.clone(), place);
+        let coin = make(&world, COIN);
+        let added = world.add_item(coin, place);
         assert_eq!(added, Err(CannotPut::Gone));
     }
     assert_eq!(world.newest_item(COIN), Err(Missing::NoneInGame));
@@ -234,7 +235,7 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
     let town = world.find_room(RoomNumber(1)).unwrap();
     for (enters, leaves) in [(false, false), (true, true), (true, false)] {
         let wolf = world.new_monster(WOLF, NOW, &mut Lowest).unwrap();
-        let bag = add(&mut world, Item::new(ItemNumber::NONE));
+        let bag = add(&mut world, blank(ItemNumber::NONE));
         let sword = make(&world, SWORD);
         world.put(bag, Place::Carried(wolf)).unwrap();
         let sword = world.add_item(sword, Place::Inside(bag));
@@ -254,7 +255,7 @@ fn whoever_dies_in_no_room_leaves_no_corpse() {
         assert_eq!(gone.err(), Some(CannotLeave::Dead));
         assert_eq!(world.belongings(wolf), [bag]);
 
-        let corpse = Item::new(ItemNumber::NONE);
+        let corpse = blank(ItemNumber::NONE);
         let buried = world.bury(death.unrewarded(), corpse, &mut Lowest).unwrap();
         assert!(world.character(wolf).is_none());
         if enters && !leaves {
@@ -294,7 +295,7 @@ fn only_a_monster_vanishes_while_it_dies() {
     let player = with_record(&mut world, WOLF, 0, levels, Player::default());
     for body in [wolf, shape, player] {
         let _ = world.enter(body, town).unwrap();
-        let bag = add(&mut world, Item::new(ItemNumber::NONE));
+        let bag = add(&mut world, blank(ItemNumber::NONE));
         world.put(bag, Place::Carried(body)).unwrap();
         let death = world.kill(body).expect("they live").unrewarded();
         let vanished = world.vanish(&death, Things::Go).err();
@@ -303,7 +304,7 @@ fn only_a_monster_vanishes_while_it_dies() {
 
         let again = world.vanish(&death, Things::Go).err();
         assert_eq!(again == Some(CannotLeave::Gone), body == wolf);
-        let corpse = Item::new(ItemNumber::NONE);
+        let corpse = blank(ItemNumber::NONE);
         let buried = world.bury(death, corpse, &mut Lowest);
         assert_eq!(buried.is_none(), body == wolf);
         assert_eq!(world.item(bag).is_none(), body == wolf);
@@ -325,7 +326,7 @@ fn a_monster_that_vanishes_lets_go_of_everybody() {
     world.follow(follower, wolf).unwrap();
     world.ride(rider, wolf).unwrap();
     world.start_fight(attacker, wolf).unwrap();
-    let bag = add(&mut world, Item::new(ItemNumber::NONE));
+    let bag = add(&mut world, blank(ItemNumber::NONE));
     world.put(bag, Place::Carried(wolf)).unwrap();
     let mut god = Player::default();
     god.rank.trust = 1;
@@ -349,16 +350,18 @@ fn a_monster_that_vanishes_lets_go_of_everybody() {
 #[test]
 fn a_number_that_names_nothing_is_kept() {
     let mut world = world();
-    let mut legacy = Item::new(ItemNumber(4711));
+    let mut legacy = blank(ItemNumber(4711));
     legacy.name = "relic".into();
-    let id = add(&mut world, legacy.clone());
+    let id = add(&mut world, legacy);
     // It gets no kind, and nobody else's count.
     assert_eq!(world.item_count(ItemNumber(4711)), None);
     assert_eq!(world.newest_item(ItemNumber(4711)), Err(Missing::Unknown));
     assert_eq!(world.item_count(COIN).unwrap().all(), 0);
     fits(&world);
     assert_eq!(world.item(id).unwrap().number(), ItemNumber(4711));
-    assert_eq!(world.remove_item(id), Some(legacy));
+    let legacy = world.remove_item(id).unwrap();
+    assert_eq!(legacy.number(), ItemNumber(4711));
+    assert_eq!(legacy.name, "relic".into());
     fits(&world);
 }
 
@@ -480,7 +483,7 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                         let item = match back {
                             0..5 => make(&world, SWORD),
                             5..10 => make(&world, COIN),
-                            _ => Item::new(ItemNumber(back as i32 * 100)),
+                            _ => blank(ItemNumber(back as i32 * 100)),
                         };
                         items.push(add(&mut world, item));
                     }

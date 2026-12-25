@@ -23,7 +23,7 @@ use game::world::flags::{
 };
 use game::world::live::player::Player;
 use game::world::live::{
-    self, Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, Newcomer,
+    self, Causes, CharacterId, Condition, Conditions, Energy, ItemId, Life, Money, Newcomer,
     OwnFlags, Remains, RoomId, STORE, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
@@ -32,7 +32,7 @@ use game::world::text::Text;
 
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
-use crate::places::{Place, give, set_flags, unbound};
+use crate::places::{Place, blank, give, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
 use crate::shops::Goods;
@@ -984,7 +984,7 @@ impl<'a> Ours<'a> {
     }
 
     fn enter_item(&mut self, thing: &Thing) {
-        let mut item = Item::new(match (thing.board, thing.of_a_kind) {
+        let mut item = blank(match (thing.board, thing.of_a_kind) {
             (Some(number), _) => ItemNumber(number),
             (None, true) => ItemNumber(1),
             (None, false) => ItemNumber::NONE,

@@ -219,7 +219,7 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
     left.reverse();
     for index in 0.. {
         let Some((at, id)) = left.pop() else { break };
-        let item = world.item_as_saved(id).unwrap();
+        let item = world.item(id).unwrap();
         l.line(&format!("item {index}"), at);
         l.number(
             "number",
@@ -231,9 +231,9 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
         );
         l.number("kind", item.kind.number());
         l.number("wear", item.wear.0);
-        item.values
-            .iter()
-            .for_each(|value| l.number("value", *value));
+        for value in world.values_as_saved(id).unwrap() {
+            l.number("value", value);
+        }
         l.number("flags", item.flags.0 as i64);
         l.number("weight", item.weight);
         let all = weight(world, [id].into_iter(), world.weight(id));

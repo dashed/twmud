@@ -23,7 +23,7 @@ use crate::world::live::{
     Back, Character, CharacterId, Condition, Item, ItemId, Kind, Place, Remains, RoomId, Settled,
     World,
 };
-use crate::world::making::exact_item;
+use crate::world::making::{self, exact_item};
 use crate::world::number::{Direction, ItemNumber, RoomNumber};
 use crate::zones::Sweeps;
 
@@ -79,7 +79,6 @@ const SHAPES_GO_ON: std::ops::RangeInclusive<i64> = 33300..=33399;
 pub(super) const TEMPLE: RoomNumber = RoomNumber(3001);
 
 const HEAD: ItemNumber = ItemNumber(15);
-const CORPSE: ItemNumber = ItemNumber(21);
 
 /// The third value of a corpse and of a piece of one: `NPC_CORPSE` and `PC_CORPSE`.
 pub(super) const OF_A_MONSTER: i32 = 1;
@@ -501,10 +500,7 @@ fn corpse_of(
     rent: Option<i32>,
     random: &mut impl Random,
 ) -> Option<Item> {
-    let mut corpse = match world.item_kinds().find(CORPSE) {
-        Some(kind) => exact_item(kind, random),
-        None => Item::new(ItemNumber::NONE),
-    };
+    let mut corpse = making::corpse(world.item_kinds(), random);
     let is = world.character(who)?;
     let looks = looks_of(is);
     corpse.remains = Some(Remains {

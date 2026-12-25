@@ -1,12 +1,12 @@
 //! Who fights and who charges whom, in the C++ server (`drive/combat.c`) and in the `World` of
 //! `game`: what somebody does, and what is so afterwards.
 
-use game::world::live::{CharacterId, Item, RoomId, Settled, Things, Turn, World};
+use game::world::live::{CharacterId, RoomId, Settled, Things, Turn, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 
 use crate::combat::number::ACT_ISNPC;
 use crate::combat::{Answer, Event, Server};
-use crate::places::Lowest;
+use crate::places::{Lowest, blank};
 use crate::world::{NOW, small};
 
 /// The first who came is 0.
@@ -347,7 +347,7 @@ impl Rust {
                     Some(place) => {
                         let death = self.deaths.remove(place);
                         world
-                            .bury(death, Item::new(ItemNumber::NONE), &mut Lowest)
+                            .bury(death, blank(ItemNumber::NONE), &mut Lowest)
                             .is_some()
                     }
                     None => world.extract_character(who, Things::Go).is_ok(),

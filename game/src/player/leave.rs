@@ -155,10 +155,12 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         .collect();
     left.reverse();
     while let Some((holder, id)) = left.pop() {
-        let Some(item) = world.item_as_saved(id).filter(|item| item.rent >= 0) else {
+        if world.item(id).is_none_or(|item| item.rent < 0) {
+            continue;
+        }
+        let Some((saved, more)) = item::to_save(world, id) else {
             continue;
         };
-        let (saved, more) = item::to_save(&item);
         *lost += more;
         let index = items.add(holder, saved)?;
         let at = left.len();

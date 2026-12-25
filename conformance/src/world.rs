@@ -722,12 +722,12 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         lines.kind = "exact_obj";
         let exact = making::exact_item(item, &mut random);
         assert_eq!(exact.number(), item.number);
-        describe_item(lines, &exact, place as i64);
+        describe_item(lines, &exact, exact.values, place as i64);
         world.add_item(exact, floor).unwrap();
         lines.kind = "varied_obj";
         let varied = making::varied_item(item, &mut random);
         assert_eq!(varied.number(), item.number);
-        describe_item(lines, &varied, place as i64);
+        describe_item(lines, &varied, varied.values, place as i64);
         lines.put("drawn", random.drawn);
         world.add_item(varied, floor).unwrap();
         let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
@@ -739,7 +739,9 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         let made = Coins::new(coins).expect("a pile");
         let new = Purse::Outside(Outside::New);
         let pile = world.new_pile(new, made, floor, &mut random);
-        describe_item(lines, &world.item_as_saved(pile.unwrap()).unwrap(), -1);
+        let pile = pile.unwrap();
+        let values = world.values_as_saved(pile).unwrap();
+        describe_item(lines, world.item(pile).unwrap(), values, -1);
         lines.put("drawn", random.drawn);
     }
     assert_eq!(world.check(), Vec::<String>::new());
@@ -823,7 +825,7 @@ fn describe_monster(
     lines.put("nothing_else", 1);
 }
 
-fn describe_item(lines: &mut Lines, item: &Item, place: i64) {
+fn describe_item(lines: &mut Lines, item: &Item, values: [i32; 4], place: i64) {
     lines.text("name", &item.name);
     lines.text("short_description", &item.short_description);
     lines.text("description", &item.description);
@@ -832,7 +834,7 @@ fn describe_item(lines: &mut Lines, item: &Item, place: i64) {
     lines.put("obj_flags.type_flag", item.kind.number());
     lines.put("obj_flags.extra_flags", item.flags.0 as i64);
     lines.put("obj_flags.wear_flags", item.wear.0);
-    for value in item.values {
+    for value in values {
         lines.put("obj_flags.value[i]", value);
     }
     lines.put("obj_flags.weight", item.weight);

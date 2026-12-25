@@ -40,8 +40,8 @@ fn text(text: &Text) -> Cow<'_, str> {
 }
 
 /// `print_item` in the driver.
-pub fn item(item: &Item) -> String {
-    let values: String = item.values.iter().map(|v| format!("{v} ")).collect();
+pub fn item(item: &Item, values: [i32; 4]) -> String {
+    let values: String = values.iter().map(|v| format!("{v} ")).collect();
     let effects = item.effects.iter();
     let effects: String = effects.map(|e| format!("{}:{} ", e.on, e.by)).collect();
     format!(
@@ -567,10 +567,9 @@ impl Game {
 
     fn print_items(&self, place_name: &str, place: Place, lines: &mut Vec<String>) {
         for id in self.world.items_in(place) {
-            lines.push(format!(
-                "{place_name} {}",
-                item(&self.world.item_as_saved(id).unwrap())
-            ));
+            let values = self.world.values_as_saved(id).unwrap();
+            let is = item(self.world.item(id).unwrap(), values);
+            lines.push(format!("{place_name} {is}"));
             let before = lines.len();
             self.print_items("in it", Place::Inside(id), lines);
             if lines.len() > before {

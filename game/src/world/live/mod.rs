@@ -523,13 +523,14 @@ impl World {
         Ok(id)
     }
 
-    /// What a save has to have of an item, with the coins if it is a pile of them. It stays.
-    pub fn item_as_saved(&self, id: ItemId) -> Option<Item> {
-        let mut item = self.item(id)?.clone();
+    /// The [`values`](ItemTraits::values) of an item as a save has them: with the coins, if it is a pile
+    /// of them.
+    pub fn values_as_saved(&self, id: ItemId) -> Option<[i32; 4]> {
+        let mut values = self.item(id)?.values;
         if let Some(coins) = self.gold_in(Purse::Pile(id)) {
-            item.values[COINS] = coins as i32;
+            values[COINS] = coins as i32;
         }
-        Some(item)
+        Some(values)
     }
 
     /// Takes an item out of the world, and with it all that is in it. They count no more. What

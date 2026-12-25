@@ -5,7 +5,7 @@ use crate::save::record::{Item as Saved, ItemEffect};
 use crate::save::{Items, LongText};
 use crate::world::code::Coded;
 use crate::world::flags::{ItemFlags, WearFlags};
-use crate::world::live::Item;
+use crate::world::live::{Item, ItemId, World};
 use crate::world::making;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, ItemTemplate, Table};
@@ -28,11 +28,7 @@ pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
 /// It is as the save has it. Its price and what can be read on it come from the files of the world,
 /// if they still know its kind.
 pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
-    let number = number(saved);
-    let mut item = match kinds.find(number) {
-        Some(kind) => making::exact_item(kind, random),
-        None => Item::new(number),
-    };
+    let mut item = making::saved_item(number(saved), kinds, random);
     let text = |text: &LongText| Text::from(text.as_bytes());
     item.name = text(&saved.name);
     item.short_description = text(&saved.short_description);
@@ -57,8 +53,9 @@ pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl R
 }
 
 /// What a save can hold of an item, and how many bytes of its texts it cannot. Where the game has
-/// 64 bits for a number and the save 32, the others are lost: `putobject`.
-pub fn to_save(item: &Item) -> (Saved, usize) {
+/// 64 bits for a number and the save 32, the others are lost: `putobject`. None if it is gone.
+pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
+    let item = world.item(id)?;
     let mut lost = 0;
     let mut text = |text: &Text| {
         let (kept, more) = LongText::cut(text.as_bytes());
@@ -70,7 +67,7 @@ pub fn to_save(item: &Item) -> (Saved, usize) {
         number: item.number().0 as u16,
         kind: item.kind.number(),
         wear: item.wear.0,
-        values: item.values,
+        values: world.values_as_saved(id)?,
         flags: item.flags.0 as u32,
         weight: item.weight,
         timer: item.hours(),
@@ -88,5 +85,5 @@ pub fn to_save(item: &Item) -> (Saved, usize) {
             modifier: effect.by as i32,
         }),
     };
-    (saved, lost)
+    Some((saved, lost))
 }
