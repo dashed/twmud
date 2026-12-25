@@ -720,7 +720,7 @@ static void state(void)
                ch->specials.conditions[2],
                is_there ? number_of(ch->specials.fighting) : -1,
                is_there ? number_of(ch->specials.binding) : -1,
-               is_there ? (int)BLOWS(ch) : 0);
+               is_there ? ch->specials.bonus_attks : 0);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,

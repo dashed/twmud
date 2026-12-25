@@ -676,6 +676,10 @@ fn can_run(
     let (Some(is), Some(has)) = (world.character(who), world.flags_of(who)) else {
         return false;
     };
+    // Fear lifts nobody from their wounds.
+    if is.life().hit_points() < 1 {
+        return false;
+    }
     let is_up = is.life().position().number() >= Position::Fighting as i8;
     let is_webbed = is.causes().effects().any_of(Skill::Web as i16);
     if has.affected.has(AffectFlags::BERSERK) {
