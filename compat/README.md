@@ -359,6 +359,11 @@ committed; with the patches applied some of them move by a few lines.
   (`fight.c:3489`). A miss is to cost the next blow, too. If there is none, the
   count goes below 0, and the off hand is asked after each blow for the rest of
   the turn. Mended, two weapons would be weaker for whoever has many blows.
+- **The second best level is the third** (`GetSecMaxLev` and `GetThirdMaxLev`,
+  `multiclass.c:239`). They ask for number 2 and 3 of a sorted list that
+  begins at 0, so they give the third and the fourth. Only `do_flee` asks, for
+  the experience that running away costs: somebody of two classes loses as much
+  as if they had one, unless whom they flee from has three.
 - **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
   draws how patient it is, and an `if` that has only an `assert` behind it
   forgets what came of that. Mended, some would forgive.

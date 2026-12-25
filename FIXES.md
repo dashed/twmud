@@ -125,6 +125,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A monk who rose in another class forgot what their hands had learned, as is meant, but kept the dice of it until they left the game. The next time they struck with less, and nothing said why. | They forget it as they rise. | [0293](compat/0293-a-monk-forgets-at-once.patch) |
 | A god who gave somebody another password with `chpwd` read nothing when it could not be written. The old one went on, and the reason was only in the log. | They read that it could not be changed. | [0297](compat/0297-a-password-that-was-not-saved.patch) |
 | The save of a god is copied to `gods.d`, so that no god is lost with it. A god in another shape got no copy. And reading a save, as at each login, wrote the copy as well, so one that had gone wrong went over the good copy at once. | Whenever the save of a god is written, it is copied, whatever shape they have, and never when it is only read. | [0310](compat/0310-a-copy-of-each-save-of-a-god.patch) |
+| Each flight out of a fight by somebody above level 3 left 44 lines in the log that begin with "DEBUG:: GetALevel". | None. | [0302](compat/0302-no-debugging-of-flights.patch) |
 
 ## Characters and items that could be lost
 

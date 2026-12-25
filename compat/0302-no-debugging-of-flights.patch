@@ -1,0 +1,26 @@
+Whoever flees leaves no debugging lines in the log
+
+GetALevel() wrote a line for each class that there is: eleven for each time that
+somebody asked. Only do_flee() asks, four times for each flight out of a fight
+by somebody above level 3. So each of them left 44 lines that begin with
+"DEBUG:: GetALevel" in the log, among what the owner looks for there.
+
+--- a/src/multiclass.c
++++ b/src/multiclass.c
+@@ -243,16 +243,11 @@
+ 
+ int GetALevel(struct char_data *ch, int which)
+ {
+-
+-	// jan-debug
+-	char buf[256];
+     ubyte ind[MAX_LEVEL_IND + 1];
+     int j, k, i;
+ 
+     for (i=0; i<= MAX_LEVEL_IND; i++) {
+ 	ind[i] = GET_LEVEL(ch,i);
+-	sprintf(buf,"DEBUG:: GetALevel(multiclass.c): name: [%s], which=%d, i=%d, level=%d\n",GET_NAME(ch),which, i, ind[i]);
+-	slog(buf);
+     }
+ 
+     /*
