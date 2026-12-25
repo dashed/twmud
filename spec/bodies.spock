@@ -181,8 +181,8 @@ impl Bodies {
         )
     }
 
-    // die and extract_char, for the body `b`. Whoever this is leaves with all their bodies, and a god
-    // who is in a borrowed monster is back in their own.
+    // die and extract_char, for the body `b`; World::comes_home and leaving::leaves in Rust. Whoever
+    // this is leaves with all their bodies, and a god who is in a borrowed monster is back in their own.
     action ends(self, b: Body) -> Bodies {
         require b in self.there;
         let goes = {x for x: Body if x == b || self.goes_with(x, b)};

@@ -512,7 +512,8 @@ player who goes on changing, and may promise this and no more:
   body. Each way out of the game had steps of its own for the way back, or none: see patch 0217.
 - **Closed:** `World` has written down once who is in which body, and nobody else can write it. A
   shape is made by `World::take_shape` alone, and there is no way to set its flag by hand. Whoever dies
-  or leaves comes back first, whichever body was named, and with them comes all that is theirs. What a
+  or leaves comes back first, whichever body was named, and with them comes all that is theirs. A god who
+  is in a monster that goes reads that they are back, and `game::leaving` sees to it for all of them. What a
   save is made of, only `World::to_save` puts together, and it gives the parts and no body: whoever
   writes the save cannot ask the wrong one. Nobody goes from another body on into a third, or into a
   shape while they follow somebody or lead.

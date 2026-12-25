@@ -384,6 +384,16 @@ impl World {
         self.goes_into(own, monster)
     }
 
+    /// The god who is in this monster is in their own body again, whether the monster lives or not. None if
+    /// nobody is in it. A shape is not borrowed: its player is in it until it [ends](World::come_back).
+    pub(crate) fn give_back(&mut self, monster: CharacterId) -> Option<CharacterId> {
+        if self.is_shape(monster) {
+            return None;
+        }
+        let returned = self.step_back(monster, Coming::Leaving)?;
+        Some(returned.body)
+    }
+
     /// A player takes the shape of a monster, which stands with them and has nobody in it. All that is
     /// theirs is with the shape from now on: `SwitchStuff` in magicutils.c. Their own body waits in the
     /// [store](RoomNumber::STORAGE) until they [come back](World::come_back).

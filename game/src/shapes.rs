@@ -163,6 +163,18 @@ fn better_of_both(
     })
 }
 
+/// A god who is in this monster is themselves again, and reads it: `do_return` in purge_char. The monster is
+/// about to go, and may be dying.
+pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
+    let Some(is) = game.world().character(monster) else {
+        return;
+    };
+    let words = words(is.kind());
+    if let Some(god) = game.world_mut().give_back(monster) {
+        game.tell(god, words.own);
+    }
+}
+
 /// Whoever acts in a body that is not their own goes back into that: `do_return`. A shape is gone
 /// then, and nobody follows it, or it somebody, any more. Nothing happens in a monster that nobody
 /// is in.

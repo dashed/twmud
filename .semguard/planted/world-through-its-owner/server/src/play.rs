@@ -20,6 +20,11 @@ impl Play<'_> {
             game::fight::stop_all(self, left.attackers);
         }
     }
+    // The god is out of it, and nobody has told them.
+    fn planted_lets_them_out(&mut self, who: CharacterId) {
+        let _god = self.game.world.give_back(who); //~ world-through-its-owner
+        let _ = game::leaving::leaves(self, Leaver::Monster(who));
+    }
     fn planted_takes_out(&mut self, who: CharacterId, death: &Settled, laid: LaidOut, saved: Installed) {
         let _ = self.game.world.vanish(death, Things::Go); //~ world-through-its-owner
         let _ = self.game.world.let_go(laid, None); //~ world-through-its-owner

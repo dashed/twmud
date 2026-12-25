@@ -1526,6 +1526,22 @@ impl Told {
         });
     }
 
+    /// Who reads in which step what more depends on than that both servers say the same, and who does not.
+    fn are_read_in(&self, reads: &[(&str, &str, &str)], reads_not: &[(&str, &str, &str)]) {
+        let mut wrong = Vec::new();
+        for one in &self.tellings {
+            for (all, is_wanted) in [(reads, true), (reads_not, false)] {
+                for (step, who, text) in all {
+                    let read = &one.read[&(step.to_string(), who.to_string())];
+                    if read.contains(text) != is_wanted {
+                        wrong.push((one.seed, step, who, is_wanted, text, read));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     fn has_each(&self, texts: &[&str], or: &str, has: impl Fn(&Telling, &str) -> bool) {
         let mut never = Vec::new();
         for one in &self.tellings {
@@ -2729,6 +2745,77 @@ fn in_a_drunk(story: History) -> History {
     (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
 }
 
+/// A god is in a monster when it goes, and its zone has given it a follower. A program of another one takes
+/// the first away. The second dies, and its own program takes it away.
+fn gods_in_what_goes(seed: u64) -> History {
+    const FOLLOWER: i32 = 549;
+    const WEAKLING: i32 = 550;
+    const PROGRAMS: [(&str, &str); 3] = [
+        ("mobprogs/mobprog.ini", "546 walker\n550 weakling\n"),
+        (
+            "mobprogs/walker.prg",
+            ">speech_prog p away with it\nmppurge dummy\n~\n@\n",
+        ),
+        (
+            "mobprogs/weakling.prg",
+            ">death_prog 100\nsay I go by myself.\nmppurge weakling\n~\n@\n",
+        ),
+    ];
+    fn world(label: &str) -> World {
+        let comes = |kind| format!("M 0 {kind} 1 {GUARDS}");
+        let follows = || format!("C 1 {FOLLOWER} 2 0");
+        let resets = [
+            comes(DUMMY),
+            follows(),
+            comes(WEAKLING),
+            follows(),
+            comes(WALKER),
+        ];
+        let world = world_with(label, &resets.each_ref().map(String::as_str));
+        for (kind, name) in [
+            (DUMMY, "dummy~"),
+            (FOLLOWER, "follower~"),
+            (WALKER, "walker~"),
+            (WEAKLING, "weakling~"),
+        ] {
+            edit(&world, "tinyworld.mob", kind, |monster| {
+                // See `city_of_gods`.
+                let monster = toughen(monster).replace("\n6 6 5 ", "\n8 8 5 ");
+                let monster = monster.replace("dummy~", name);
+                match kind == WEAKLING {
+                    true => monster.replace("50 20 -30 30000 1d1+0", "2 20 20 10 1d1+0"),
+                    false => monster,
+                }
+            });
+        }
+        for (file, text) in PROGRAMS {
+            fs::write(world.lib().join(file), text).unwrap();
+        }
+        world
+    }
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, GOD)
+    };
+    let mut ann = in_room(GUARDS, ANN);
+    // So that it is in the logs of what everybody has: see `KNOWN`.
+    ann.objects = vec![key()];
+    History::new("gods-in-what-goes", seed, world)
+        .player(ANN, ann, false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(GOD)
+        .step("a god is a monster", &[(GOD, "switch dummy")], 4)
+        .step("it is purged", &[(ANN, "say away with it")], 4)
+        .step("the god is back", &[(GOD, "look")], 4)
+        .step("a god is a weakling", &[(GOD, "switch weakling")], 4)
+        .step("it dies", &[(ANN, "hit weakling")], 100)
+        .step("the god is there again", &[(GOD, "look")], 4)
+        .stop()
+}
+
 /// Gods act in the body of a monster and come back.
 fn in_a_monster(story: History) -> History {
     let steps: &[(&str, Lines)] = &[
@@ -3126,6 +3213,28 @@ fn programs_of_fights(seed: u64) -> History {
 }
 
 #[test]
+fn gods_in_what_goes_come_back_first() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Messages)",
+        "Part(Readings)",
+    ];
+    let back = "You return to your original form.";
+    // The follower has followed the monster, and not them.
+    let (free, of_them) = ("no longer follows", "no longer follows you");
+    tell_all(gods_in_what_goes, &not_yet).are_read_in(
+        &[
+            ("it is purged", GOD, back),
+            ("it is purged", ANN, free),
+            ("it dies", GOD, back),
+            ("it dies", ANN, free),
+        ],
+        &[("it is purged", GOD, of_them), ("it dies", GOD, of_them)],
+    );
+}
+
+#[test]
 fn programs_of_fights_do_the_same() {
     let not_yet = [
         "Part(CopiesOfCorpses)",
@@ -3182,7 +3291,7 @@ fn commands_of_gods_do_the_same() {
     let told = tell_all(gods, &NOT_YET_IN_GODS);
     // The steps on which more depends than that both servers say the same.
     let finds_dee = "a lesser god finds dee in the drunk";
-    let shows = [
+    let reads = [
         // Each command finds her there, or it would not have asked whom it may touch.
         (finds_dee, GOD, "I think "),
         (finds_dee, GOD, "Maybe you shouldn't do that."),
@@ -3201,16 +3310,7 @@ fn commands_of_gods_do_the_same() {
         ("nobody is there", EVE, "Trying to send a mortal"),
         ("two are there", EVE, "There's a private conversation"),
     ];
-    let mut wrong = Vec::new();
-    for one in &told.tellings {
-        for (step, who, text) in shows {
-            let read = &one.read[&(step.to_owned(), who.to_owned())];
-            if !read.contains(text) {
-                wrong.push((one.seed, step, text, read));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong:#?}");
+    told.are_read_in(&reads, &[]);
     let never = never_done(&told.seen, of_gods().into_iter());
     assert!(
         never.is_empty(),

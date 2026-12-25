@@ -418,16 +418,7 @@ fn purge(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argum
 /// A monster leaves the game with all that it has: `purge_char`. One that dies does so only by itself:
 /// somebody else who is dead has a corpse.
 fn goes(game: &mut impl Scene, one: CharacterId, death: Option<&Settled>) {
-    let is_dead = |world: &live::World| world.character(one).is_some_and(|is| is.life().is_dead());
-    if death.is_none() && is_dead(game.world()) {
-        return;
-    }
-    // A god can be in there, who is back in their own body then.
-    let god = game.world().who_is(one);
-    if god != one {
-        game.tell(god, "You return to your original form.\n\r");
-    }
-    // A player stays, and the program is not told.
+    // Whoever may not go stays, and the program is not told.
     let _ = leaving::leaves(game, death.map_or(Leaver::Monster(one), Leaver::Dying));
 }
 
