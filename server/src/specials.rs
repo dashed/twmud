@@ -1,6 +1,7 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
 //! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, a board
-//! has messages, nobody gets all that is donated at once, and a portal leads to another room.
+//! has messages, a fountain has water, nobody gets all that is donated at once, and a portal leads to another
+//! room.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
@@ -13,7 +14,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, ItemId, Place};
 use game::world::number::{ItemNumber, RoomNumber};
-use game::{bank, carrying, clans, guilds, newcomers, shops, socials};
+use game::{bank, carrying, clans, drinking, guilds, newcomers, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -58,6 +59,8 @@ procedures! {
     Board,
     /// The room has the chests for what somebody donates.
     Chests,
+    /// The room has a fountain.
+    Fountain,
     /// Here somebody makes one weapon of two.
     Forger,
     /// The item or the monster leads to another room.
@@ -89,6 +92,7 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
                 (Procedure::Bank, &BANKS),
                 (Procedure::Chests, &[carrying::DONATIONS]),
                 (Procedure::Forger, &[FORGER]),
+                (Procedure::Fountain, &drinking::FOUNTAINS),
                 (Procedure::GuildBank, &[VAULT]),
                 (Procedure::Renamer, &RENAMERS),
             ];
@@ -138,6 +142,7 @@ pub fn takes<P>(
                 Procedure::Board => boards::hears(play, who, command, argument),
                 Procedure::Chests => carrying::is_too_much(play, who, command, argument),
                 Procedure::Forger => clans::forge::command(play, who, command, argument),
+                Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
                 Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
                 Procedure::Renamer => clans::renames(play, who, command, argument),
                 Procedure::Gateway | Procedure::Keeper => false,

@@ -9,6 +9,7 @@
 //! What a keeper does in a fight is that of any citizen, and not here.
 
 use crate::commands::{CommandNumber, without_space};
+use crate::drinks::Drink;
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
 use crate::player::saving::{Saving, save};
@@ -22,6 +23,7 @@ use crate::world::live::{CharacterId, Item, ItemId, Kind, Place, World};
 use crate::world::making::exact_item;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
+use crate::world::trust;
 
 const BUY: u16 = 56;
 const SELL: u16 = 57;
@@ -33,29 +35,8 @@ const THREATS: [u16; 2] = [25, 70];
 const MAGIC: [u16; 3] = [84, 207, 172];
 const PUKE: CommandNumber = CommandNumber(30);
 
-/// `TRUST_DEMIGOD`: from here on somebody buys also without the gold.
-const TRUST_DEMIGOD: i32 = 4;
 /// Scrolls that everybody makes, which no keeper wants: `IDSCROLL1` and `IDSCROLL2`.
 const NOT_WANTED: [ItemNumber; 2] = [ItemNumber(3050), ItemNumber(4102)];
-
-const DRINKS: [&str; 16] = [
-    "water",
-    "beer",
-    "wine",
-    "ale",
-    "dark ale",
-    "whisky",
-    "lemonade",
-    "firebreather",
-    "local speciality",
-    "slime mold juice",
-    "milk",
-    "tea",
-    "coffee",
-    "blood",
-    "salt water",
-    "coca cola",
-];
 
 /// What a keeper needs besides speech, the world and the files of players.
 pub trait Scene: Speaking + Saving {
@@ -407,9 +388,8 @@ impl<S: Scene> Deal<'_, S> {
             }
             let mut line = is.short_description.as_bytes().to_vec();
             if is.kind.known() == Some(ItemKind::DrinkContainer) && is.values[1] != 0 {
-                let drink = usize::try_from(is.values[2]).ok();
-                let drink = drink.and_then(|drink| DRINKS.get(drink));
-                line.extend([" of ", drink.unwrap_or(&"UNDEFINED")].concat().bytes());
+                let drink = is.known_liquid().map(|liquid| Drink::of(liquid).called);
+                line.extend([" of ", drink.unwrap_or("UNDEFINED")].concat().bytes());
             }
             let price = asked(&self.shop, has, is.cost);
             line.extend(format!(" for {price} gold coins.\n\r").bytes());
@@ -434,7 +414,7 @@ impl<S: Scene> Deal<'_, S> {
     }
 
     fn is_a_demigod(&self) -> bool {
-        self.scene.world().rank(self.who).trust >= TRUST_DEMIGOD
+        self.scene.world().rank(self.who).trust >= trust::DEMIGOD
     }
 
     /// `lamp : You can't carry that much weight.`

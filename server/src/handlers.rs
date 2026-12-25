@@ -18,8 +18,8 @@ use game::telling::Telling;
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, carrying, fight, guilds, idle, looking, mail, movement, notices,
-    oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
+    aliases, asking, attacking, carrying, drinking, fight, guilds, idle, looking, mail, movement,
+    notices, oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -100,7 +100,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
+        Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
+        Handler::Eat => |play, given| drinking::eat(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
@@ -228,6 +230,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             socials::pose(play, &texts.deeds, given.who);
         },
+        Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
         Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
@@ -279,6 +282,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::score(play, given.who, now);
         },
         Handler::Sing => lets_out_magic,
+        Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
         Handler::Sneak => uses_a_skill,
         Handler::Snoop => |play, given| snoop::snoop(play, given.who, given.argument),
         Handler::SpellShield => uses_a_skill,
@@ -289,6 +293,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
+        Handler::Taste => |play, given| drinking::taste(play, given.who, given.argument),
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
@@ -364,9 +369,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Divert
         | Handler::Doorbash
         | Handler::DrainMana
-        | Handler::Drink
         | Handler::Dup
-        | Handler::Eat
         | Handler::Echo
         | Handler::Edit
         | Handler::EgoWhip
@@ -418,7 +421,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Pick
         | Handler::Pinch
         | Handler::Player
-        | Handler::Pour
         | Handler::Practice
         | Handler::Probe
         | Handler::PsiAttack
@@ -453,7 +455,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Show
         | Handler::Shutdow
         | Handler::Shutdown
-        | Handler::Sip
         | Handler::Sit
         | Handler::Sleep
         | Handler::Slownames
@@ -468,7 +469,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Swapzone
         | Handler::System
         | Handler::Tan
-        | Handler::Taste
         | Handler::Taunt
         | Handler::Throw
         | Handler::Thrust

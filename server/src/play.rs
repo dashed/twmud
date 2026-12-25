@@ -51,8 +51,8 @@ use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, Zone
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, feelings, following, hunt, lightning, monsters, movement, newcomers, presence,
-    recovery, sounds, speech,
+    carrying, drinking, feelings, following, hunt, lightning, monsters, movement, newcomers,
+    presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
 
@@ -614,6 +614,16 @@ impl<P> Handling for Play<'_, P> {
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
         let programs = self.programs();
         programs.handled(self, &mut Moment::begins(), how, item, who);
+    }
+}
+
+impl<P> drinking::Scene for Play<'_, P> {
+    fn begins(&mut self, _: CharacterId, _: i64, _: ItemId) {
+        self.is_missing(Part::FoodSpells);
+    }
+
+    fn lends(&mut self, _: CharacterId, _: u8) {
+        self.is_missing(Part::LentThings);
     }
 }
 

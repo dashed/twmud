@@ -20,12 +20,12 @@ const CONTAINER: i64 = 15;
 const MONEY: i64 = 20;
 const CLOSED: i32 = 1 << 2;
 
-const FULL: i32 = i32::MAX;
+pub(super) const FULL: i32 = i32::MAX;
 const HANDS: i32 = 2_000_000;
 
 /// Both play their own bodies, or the second one has a shape and their body waits.
 const PLAYERS: [usize; 2] = [0, 1];
-const SHAPE: usize = 2;
+pub(super) const SHAPE: usize = 2;
 const BAGS: usize = 3;
 
 #[derive(Clone, Debug)]
@@ -173,7 +173,7 @@ const DONATIONS: [&str; 10] = [
     "",
 ];
 
-fn some_player(g: &mut Source, name: &str) -> Character {
+pub(super) fn some_player(g: &mut Source, name: &str) -> Character {
     Character {
         words: name.to_lowercase().as_str().into(),
         flags: some_of(g, &[PLR_COLOR, PLR_AUTOSPLIT], 0.5),
@@ -237,8 +237,13 @@ fn some_thing(g: &mut Source, n: usize, holders: [usize; 4]) -> Thing {
     }
 }
 
-fn some_case(g: &mut Source) -> Case {
-    let mut characters = vec![some_player(g, "Ann"), some_player(g, "Ben")];
+/// Two such players, the second one in the shape of a cat now and then, and somebody who watches. And
+/// which bodies those two have.
+pub(super) fn some_scene(
+    g: &mut Source,
+    player: impl Fn(&mut Source, &str) -> Character,
+) -> (Scene, [usize; 2]) {
+    let mut characters = vec![player(g, "Ann"), player(g, "Ben")];
     characters.push(Character {
         words: "cat".into(),
         body: ACT_ISNPC,
@@ -269,6 +274,11 @@ fn some_case(g: &mut Source) -> Case {
     if !is_shape {
         scene.watching = vec![SHAPE];
     }
+    (scene, plays)
+}
+
+fn some_case(g: &mut Source) -> Case {
+    let (mut scene, plays) = some_scene(g, some_player);
     // The second one is where the chests are.
     scene.land.rooms.push(Room::default());
     scene.land.rooms_before = 2623;

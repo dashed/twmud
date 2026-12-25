@@ -2,6 +2,7 @@
 
 pub(crate) const CREATOR: i32 = 2;
 pub(crate) const SAINT: i32 = 3;
+pub(crate) const DEMIGOD: i32 = 4;
 /// `TRUST_LRGOD`
 pub(crate) const LESSER_GOD: i32 = 5;
 pub(crate) const GOD: i32 = 6;

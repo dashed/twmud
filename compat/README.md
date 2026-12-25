@@ -377,6 +377,17 @@ committed; with the patches applied some of them move by a few lines.
   sweep takes everything in it. So it would take the corpse that a demon
   brings to the morgue, room 3032, if its zone were swept. The files of the
   zone do not allow that, so nobody loses anything in the shipped world.
+- **Water on top of another drink makes slime, and nobody reads so**
+  (`SPECIAL(Fountain)`, `spec_rooms.c`). Whoever fills a cup at a fountain that
+  is not empty and has no water in it reads nothing, and so does whoever fills
+  a full one. The Rust server does the same.
+- **A newcomer can beg for ever if a god has set it so** (`SPECIAL(Fountain)`,
+  `spec_rooms.c`). With `set fountlev` at 0 or 1 nobody learns enough by
+  begging to be no newcomer any more, and gets the gold of `set fountgold` each
+  time. As shipped it is level 3 and no gold. The Rust server does the same.
+- **Whoever tastes food without any strength can do so for ever** (`do_taste`,
+  `act.obj2.c`). A taste takes 1, and the food is gone when 0 is left. Some
+  begins with 0 and goes below it. The Rust server does the same.
 - **A web gives movement** (`spell_web`, `magic.c`). Its help says that it
   lowers the movement points of its victim as long as it lasts. But its effect
   adds the level of the spell to the most that they can have, and for a

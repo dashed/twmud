@@ -12,6 +12,7 @@ use game::calendar::{Clock, UnixTime};
 use game::carrying;
 use game::channels::{self, Announced};
 use game::commands::{Command, CommandNumber, Handler};
+use game::drinking;
 use game::effects::lasting::Lasts;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
@@ -654,6 +655,11 @@ impl<'a> Ours<'a> {
             Handler::Put => carrying::put(self, who, argument),
             Handler::Junk => carrying::junk(self, who, argument),
             Handler::Donate => carrying::donate(self, who, argument),
+            Handler::Eat => drinking::eat(self, who, argument),
+            Handler::Drink => drinking::drink(self, who, argument),
+            Handler::Pour => drinking::pour(self, who, argument),
+            Handler::Sip => drinking::sip(self, who, argument),
+            Handler::Taste => drinking::taste(self, who, argument),
             Handler::Look => looking::look(self, who, argument),
             Handler::Examine => looking::examine(self, who, argument),
             Handler::Exits => looking::exits(self, who),

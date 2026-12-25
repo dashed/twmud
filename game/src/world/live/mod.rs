@@ -56,7 +56,7 @@ pub use character::{
     Traits, Unbound,
 };
 pub use character::{life, player};
-pub use duels::{Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
+pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Edge, Item, ItemTraits, Remains, Weight};

@@ -24,7 +24,7 @@ use game::world::flags::{
 use game::world::live::player::Player;
 use game::world::live::{
     self, Causes, CharacterId, Condition, Conditions, Energy, ItemId, Life, Money, Newcomer,
-    OwnFlags, Remains, RoomId, STORE, Slot, Things, World,
+    OwnFlags, Remains, RoomId, STORE, Slot, Things, Weight, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra, Immunity, Sounds};
@@ -540,6 +540,8 @@ pub struct Thing {
     pub can_be_taken: bool,
     pub weight: i32,
     pub cost: i32,
+    /// It is of a kind of its own, of containers for drinks that weigh this much without what is in them.
+    pub empty: Option<i32>,
     /// The name of a player whose corpse it is.
     pub remains: Option<Text>,
     /// Where it lies.
@@ -565,6 +567,7 @@ impl Default for Thing {
             can_be_taken: false,
             weight: 0,
             cost: 0,
+            empty: None,
             remains: None,
             description: Text::default(),
             action: Text::default(),
@@ -684,6 +687,9 @@ impl Land {
                 let taken = i32::from(item.can_be_taken);
                 let (weight, cost) = (item.weight, item.cost);
                 ask(format!("handle {n} {taken} {weight} {cost}"));
+            }
+            if let Some(weight) = item.empty {
+                ask(format!("cup {n} {weight}"));
             }
             if let Some(name) = &item.remains {
                 ask(format!("remains {n} {}", hex(name.as_bytes())));
@@ -998,7 +1004,11 @@ impl<'a> Ours<'a> {
         item.extras = thing.extras.clone();
         item.kind = Coded::from_number(thing.kind as i8);
         (item.level, item.values) = (thing.level, thing.values);
-        (item.weight, item.cost) = (thing.weight.into(), thing.cost);
+        item.weight = match thing.empty {
+            Some(weight) => Weight::Empty(weight.into()),
+            None => Weight::Always(thing.weight),
+        };
+        item.cost = thing.cost;
         if thing.can_be_taken {
             item.wear = WearFlags::TAKE;
         }

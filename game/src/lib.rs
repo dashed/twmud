@@ -19,6 +19,8 @@ pub mod color;
 pub mod commands;
 pub mod decay;
 pub mod doors;
+pub mod drinking;
+pub mod drinks;
 pub mod effects;
 pub mod feelings;
 pub mod fight;

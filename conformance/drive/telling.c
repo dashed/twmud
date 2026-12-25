@@ -952,8 +952,8 @@ static bool obey(char *kind)
     }
     else
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
-               keeps_obey(kind, tell_events) || things_obey(kind) || guilds_obey(kind, tell_events) ||
-               mail_obey(kind, tell_events);
+               keeps_obey(kind, tell_events) || things_obey(kind, tell_events) ||
+               guilds_obey(kind, tell_events) || mail_obey(kind, tell_events);
     return true;
 }
 

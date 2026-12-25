@@ -686,6 +686,7 @@ const GROCER: i32 = 3010;
 const CAFE: i32 = 3106;
 const RING: i16 = 1597;
 const DONATIONS: i32 = 2625;
+const FOUNTAIN: i32 = 3005;
 
 /// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
 /// and what they type there. Nobody else comes there.
@@ -716,7 +717,7 @@ const ENOUGH: &str = "look";
 const CHESTS: [i32; 3] = [553, 554, 555];
 
 /// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer, and
-/// from there down to the chests.
+/// from there down to the chests and to the fountain.
 /// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
 /// themselves is not in the server in Rust yet.
 fn city(label: &str) -> World {
@@ -745,7 +746,8 @@ fn city_with(label: &str, more: &[&str]) -> World {
     leads(PARK, "012345", &park);
     leads(BANK, "012345", &[('5', PARK)]);
     leads(GROCER, "012345", &[('4', PARK), ('5', DONATIONS)]);
-    leads(DONATIONS, "012345", &[('4', GROCER)]);
+    leads(DONATIONS, "012345", &[('4', GROCER), ('5', FOUNTAIN)]);
+    leads(FOUNTAIN, "012345", &[('4', DONATIONS)]);
     world
 }
 
@@ -826,6 +828,27 @@ fn torch() -> Object {
     }
 }
 
+fn bread(number: i16) -> Object {
+    Object {
+        vnum: 3_010,
+        type_flag: 19,
+        name: b"bread loaf".to_vec(),
+        value: [8, 0, 0, 0],
+        ..item(number, -1)
+    }
+}
+
+/// It has room for 16 units, and has so many of this liquid.
+fn cup(number: i16, name: &str, has: i32, liquid: i32) -> Object {
+    Object {
+        vnum: 3_102,
+        type_flag: 17,
+        name: name.into(),
+        value: [16, has, liquid, 0],
+        ..item(number, -1)
+    }
+}
+
 /// Three mortals and a god who slept in these rooms for an hour. One has the key of the guards, and one
 /// had more of everything than they can have.
 fn people(rooms: [i32; 4]) -> [Save; 4] {
@@ -881,7 +904,14 @@ fn commands(seed: u64) -> History {
     ]
     .concat();
     let mut bob = knows(bob, Class::Bard, &[Skill::Blur]);
-    bob.objects = vec![saxophone()];
+    bob.objects = vec![
+        saxophone(),
+        bread(1),
+        bread(2),
+        cup(3, "water cup", 9, 0),
+        cup(4, "jug", 0, 0),
+    ];
+    bob.conditions = [0, 5, 5];
     let story = History::new("commands", seed, city);
     let story = with(story, [ann, bob, cid, god])
         .player(DEE, dee, false)
@@ -966,7 +996,7 @@ fn commands(seed: u64) -> History {
         )
         .step(
             "bob has them",
-            &[(BOB, "take thing"), (BOB, "get coins"), (BOB, "drop all")],
+            &[(BOB, "take thing"), (BOB, "get coins"), (BOB, "drop thing")],
             5,
         )
         .step(
@@ -988,6 +1018,21 @@ fn commands(seed: u64) -> History {
                 (ANN, "junk thing"),
             ],
             6,
+        )
+        .step(
+            "bob has a meal",
+            &[
+                (BOB, "taste bread"),
+                (BOB, "eat bread"),
+                (BOB, "eat bread"),
+                (BOB, "eat bread"),
+                (BOB, "sip water"),
+                (BOB, "pour water jug"),
+                (BOB, "drink jug"),
+                (BOB, "drink jug"),
+                (BOB, "drink cup"),
+            ],
+            11,
         )
         .step(
             "they talk",
@@ -1277,7 +1322,8 @@ fn trade(seed: u64) -> History {
     const PKILLER: i32 = 1 << 3;
     let mut ann = in_room(BANK, ANN);
     ann.points.gold = 1000;
-    ann.objects = vec![key()];
+    ann.objects = vec![key(), cup(1, "beer cup", 3, 1), cup(2, "jug", 0, 0)];
+    ann.conditions = [0, 5, 5];
     let wanted = |name, level| {
         let mut save = in_room(BANK, name);
         save.flags |= PKILLER;
@@ -1398,8 +1444,22 @@ fn trade(seed: u64) -> History {
                 (ANN, "get all misc"),
                 (ANN, "donate thing"),
                 (ANN, "get thing misc"),
+                (ANN, "down"),
             ],
-            5,
+            6,
+        )
+        .step(
+            "the fountain",
+            &[
+                (ANN, "fill jug"),
+                (ANN, "fill beer"),
+                (ANN, "fill sword"),
+                (ANN, "drink beer"),
+                (ANN, "drink water"),
+                (ANN, "drink fountain"),
+                (ANN, "beg"),
+            ],
+            8,
         )
         .step("time passes", &[], 320)
         .stop()

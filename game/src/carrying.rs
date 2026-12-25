@@ -19,11 +19,8 @@ use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags, WearFlags};
 use crate::world::live::money::{Coins, Purse};
 use crate::world::live::{CharacterId, ItemId, Place, RoomId, World};
 use crate::world::number::RoomNumber;
+use crate::world::trust;
 
-/// `TRUST_SAINT`: from here on somebody takes what stays where it is, and any amount of gold.
-const TRUST_SAINT: i32 = 3;
-/// `TRUST_IMP`: the log does not say what they get.
-const TRUST_IMP: i32 = 9;
 /// The bit of the second value of a container that says that it is closed: `CONT_CLOSED`.
 const CLOSED: i32 = 1 << 2;
 /// Where the chests are for what somebody donates: `DONATION_ROOM`.
@@ -239,7 +236,7 @@ fn why_not(game: &impl Scene, who: CharacterId, item: ItemId) -> Option<Vec<u8>>
     if holder != Some(Place::Carried(who)) && !world.can_lift(who, item) {
         return of_it(b" : You can't carry that much weight.\n\r");
     }
-    let is_saint = world.rank(who).trust >= TRUST_SAINT;
+    let is_saint = world.rank(who).trust >= trust::SAINT;
     if !thing.wear.has(WearFlags::TAKE) && !is_saint {
         return Some(b"You can't take that!\n\r".to_vec());
     }
@@ -257,7 +254,7 @@ fn has_found(game: &mut impl Scene, who: CharacterId, coins: u32) {
     game.tell(who, &format!("There was {coins} coins.\n\r"));
     let world = game.world();
     let has = world.gold_in(Purse::Hand(who)).unwrap_or_default();
-    let is_watched = world.rank(who).trust < TRUST_IMP;
+    let is_watched = world.rank(who).trust < trust::IMPLEMENTOR;
     if has > 500_000 && coins > 100_000 && is_watched {
         let name = world.name_of(world.who_is(who)).unwrap_or_default();
         let text = [name, format!(" just got {coins} coins").as_bytes()].concat();

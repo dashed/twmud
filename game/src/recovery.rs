@@ -16,15 +16,13 @@ use crate::world::code::{Coded, ItemKind, Sector};
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, RoomId, Slot, Wear, World};
 use crate::world::number::ZoneNumber;
+use crate::world::trust;
 
 use amounts::Body;
 
 pub mod amounts;
 
 const AT_HOME: &str = "Being in your natural environment causes you to feel stronger.\n\r";
-
-/// `TRUST_DEMIGOD`: from here on nobody minds how long somebody does nothing.
-const DEMIGOD: i32 = 4;
 
 pub trait Scene: Stage + Clock {
     /// One more hour in which this player has not typed anything, as far as this goes: whoever does
@@ -66,7 +64,7 @@ fn one(game: &mut impl Scene, who: CharacterId) {
         return;
     }
     wear_down(game.world_mut(), who);
-    if game.world().rank(who).trust < DEMIGOD {
+    if game.world().rank(who).trust < trust::DEMIGOD {
         game.idles(who);
     }
     let world = game.world();

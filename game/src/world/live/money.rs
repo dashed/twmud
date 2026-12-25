@@ -249,6 +249,16 @@ impl World {
         }
     }
 
+    /// Somebody gets so much of it as their hand has room for: `add_gold` in utility.c. How much they may
+    /// carry, whoever calls this has to ask before. The C++ server logs what has no room.
+    pub(crate) fn pay_what_fits(&mut self, from: Purse, who: CharacterId, amount: u32) {
+        if let Some(money) = self.money(who) {
+            let fits = amount.min(MOST - money.in_hand());
+            let paid = self.pay(from, Purse::Hand(who), fits);
+            debug_assert_eq!(paid, Ok(()), "there is room for it");
+        }
+    }
+
     /// So many coins of somebody become a pile, in a place.
     pub fn new_pile(
         &mut self,

@@ -69,6 +69,22 @@ pub(super) struct Decrees {
     duels: Duels,
     /// `CHAOS`
     chaos: bool,
+    alms: Alms,
+}
+
+/// What a fountain gives whoever begs there and has learned nothing yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Alms {
+    /// As much experience as all levels before this one ask for: `FOUNTAIN_LEVEL`.
+    pub level: u8,
+    /// `FOUNTAIN_GOLD`
+    pub gold: u32,
+}
+
+impl Default for Alms {
+    fn default() -> Alms {
+        Alms { level: 3, gold: 0 }
+    }
 }
 
 /// Why nobody comes to harm here.
@@ -190,6 +206,15 @@ impl World {
     /// A night of chaos begins or ends: `set chaos`.
     pub fn set_chaos(&mut self, is_on: bool) {
         self.decrees.chaos = is_on;
+    }
+
+    /// `set fountlev` and `set fountgold`
+    pub fn set_alms(&mut self, alms: Alms) {
+        self.decrees.alms = alms;
+    }
+
+    pub fn alms(&self) -> Alms {
+        self.decrees.alms
     }
 
     /// Whoever dies comes back with all their strength, and not with one hit point.

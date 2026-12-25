@@ -6,8 +6,17 @@
  *                          the ITEM_* of where the item can be worn, with whether it can be taken, what
  *                          it weighs and what it costs. It is nowhere yet
  *   remains I NAME         the item is the corpse of a player with this name, if it looks like one
+ *   cup I WEIGHT           the item is of a kind of its own, of containers for drinks that weigh this much
+ *                          with nothing in them. It has its values, and is nowhere yet
  *   disk WORKS             all who play have what is theirs, and can be saved, or with 0 nobody can. Who
  *                          is saved has the event "save"
+ *   fountain C COMMAND TEXT
+ *                          C types the command with this number and TEXT after it where a fountain is
+ *   alms LEVEL GOLD        this is what a god has set for whoever begs at a fountain
+ *   learned C              prints the experience of the character
+ *   meals                  for each item its words, its four values and what it weighs, or null when it is
+ *                          gone, and for each character how drunk, full and quenched they are, and what
+ *                          they are under: the spell, the hours, what it changes, by how much and its flags
  *   stores                 what lies in each room, what each character carries, what they wear from the
  *                          first slot to the last, and what is in each item, each from the first to the
  *                          last. An item that is new is -1 minus the first of its values: the coins of
@@ -25,6 +34,27 @@ static void remains(void)
 {
     struct obj_data *obj = what[number()];
     obj->char_name = ss_make(text());
+}
+
+static void cup(void)
+{
+    int n = number();
+    struct index_data *is = &obj_index[MOST - n];
+    if (!is->proto) is->proto = calloc(1, sizeof(struct obj_data));
+    struct obj_data *kind = (struct obj_data *)is->proto;
+    kind->obj_flags.type_flag = ITEM_DRINKCON;
+    kind->obj_flags.weight = number();
+    kind->obj_flags.value[1] = 0;
+    what[n]->item_number = MOST - n;
+    /* As one is made, which weighs what its kind does and is nowhere. */
+    what[n]->obj_flags.weight = kind->obj_flags.weight;
+    weigh_drinkcon(what[n]);
+}
+
+static void alms(void)
+{
+    FOUNTAIN_LEVEL = number();
+    FOUNTAIN_GOLD = number();
 }
 
 static void disk(void)
@@ -77,15 +107,57 @@ static void stores(void)
     printf("]]\n");
 }
 
-/* Whether it was one of these requests. */
-static bool things_obey(char *kind)
+static void meals(void)
+{
+    printf("[[");
+    for (int i = 0; i < items; i++) {
+        const struct obj_data *obj = what[i];
+        if (i) putchar(',');
+        if (obj->gone) {
+            printf("null");
+            continue;
+        }
+        putchar('[');
+        put_text(OBJ_NAME(obj));
+        printf(",[%d,%d,%d,%d],%d]", obj->obj_flags.value[0], obj->obj_flags.value[1],
+               obj->obj_flags.value[2], obj->obj_flags.value[3], obj->obj_flags.weight);
+    }
+    printf("],[");
+    for (int c = 0; c < characters; c++) {
+        printf("%s[[%d,%d,%d],[", c ? "," : "", GET_COND(who[c], DRUNK), GET_COND(who[c], FULL),
+               GET_COND(who[c], THIRST));
+        for (const struct affected_type *af = who[c]->affected; af; af = af->next)
+            printf("%s[%d,%d,%d,%ld,%ld]", af == who[c]->affected ? "" : ",", af->type, af->duration,
+                   af->location, (long)af->modifier, (long)af->bitvector);
+        printf("]]");
+    }
+    printf("]]\n");
+}
+
+/* Whether it was one of these requests. `tell` writes what has happened. */
+static bool things_obey(char *kind, void (*tell)(void))
 {
     if (!strcmp(kind, "stores")) {
         stores();
         return true;
+    } else if (!strcmp(kind, "meals")) {
+        meals();
+        return true;
+    } else if (!strcmp(kind, "learned")) {
+        printf("%lld\n", (long long)GET_EXP(who[number()]));
+        return true;
+    } else if (!strcmp(kind, "fountain")) {
+        struct char_data *ch = who[number()];
+        int command = number();
+        char *argument = text();
+        served = Fountain(0, ch, command, argument, SPEC_CMD) != 0;
+        tell();
+        return true;
     } else if (!strcmp(kind, "handle")) handle();
     else if (!strcmp(kind, "remains")) remains();
+    else if (!strcmp(kind, "cup")) cup();
     else if (!strcmp(kind, "disk")) disk();
+    else if (!strcmp(kind, "alms")) alms();
     else return false;
     puts("done");
     return true;

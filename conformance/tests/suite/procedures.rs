@@ -4,11 +4,13 @@
 use std::collections::BTreeMap;
 
 use conformance::compile::Build;
-use conformance::inventory::list;
+use conformance::inventory::{Row, list};
 use conformance::world::{NOW, Seeded, beginners};
+use game::carrying::DONATIONS;
+use game::drinking::FOUNTAINS;
 use game::monsters::procedures::{Compiled, of};
 use game::world::live::World;
-use game::world::number::MonsterNumber;
+use game::world::number::{MonsterNumber, RoomNumber};
 
 use super::world::{copy_of_shipped, delete, load, run};
 
@@ -55,6 +57,20 @@ fn each_kind_has_the_procedure_of_the_server() {
     assert_eq!(hidden, [MonsterNumber(17001)]);
     assert_eq!(theirs, BTreeMap::new());
     assert_eq!((have, keep), (1503, 65));
+}
+
+/// So has each room with a fountain, and the one with the chests.
+#[test]
+fn fountains_and_chests_are_in_the_rooms_of_the_server() {
+    let rooms = |name: &str| -> Vec<i64> {
+        let rows = list();
+        let of_it = |row: &&Row| row.kind == "room special" && row.name == name;
+        let row = rows.iter().find(of_it).expect(name);
+        kinds(row.place()).map(i64::from).collect()
+    };
+    let ours = |rooms: &[RoomNumber]| rooms.iter().map(|room| room.0).collect::<Vec<_>>();
+    assert_eq!(ours(&FOUNTAINS), rooms("Fountain"));
+    assert_eq!(ours(&[DONATIONS]), rooms("Donation"));
 }
 
 /// One of each kind of the shipped world: its classes and levels, mana and movement, what it knows, and

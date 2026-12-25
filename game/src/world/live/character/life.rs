@@ -499,6 +499,19 @@ impl World {
         Some(learned)
     }
 
+    /// Whoever has learned nothing yet, in any class, has this experience from now on. False for everybody
+    /// else, who keeps theirs.
+    #[must_use = "whoever has learned something gets nothing"]
+    pub(crate) fn begins_with(&mut self, who: CharacterId, experience: i64) -> bool {
+        let is_new = |life: &&mut Life| life.level() <= 1 && life.experience <= 1;
+        let life = self.characters.get_mut(who).map(|who| &mut who.life);
+        let Some(life) = life.filter(is_new) else {
+            return false;
+        };
+        life.experience = experience;
+        true
+    }
+
     /// Somebody loses experience, as for running away. False for monsters and gods, who keep theirs,
     /// and for whoever is gone.
     #[must_use = "their file has to be written"]

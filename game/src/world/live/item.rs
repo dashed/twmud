@@ -158,9 +158,12 @@ impl ItemTraits {
 
     /// What a drink container has in it: water, if its file has a number that is on no list.
     pub fn liquid(&self) -> Liquid {
+        self.known_liquid().unwrap_or(Liquid::Water)
+    }
+
+    pub fn known_liquid(&self) -> Option<Liquid> {
         let number = i8::try_from(self.values[2]).ok();
-        let known = number.and_then(|number| Coded::from_number(number).known());
-        known.unwrap_or(Liquid::Water)
+        number.and_then(|number| Coded::from_number(number).known())
     }
 
     /// How a weapon hurts. Everything has a number for it, whether it is one or not.
