@@ -1,0 +1,21 @@
+Let a monk forget at once what their hands knew
+
+A monk who rises in another class loses what their hands had learned as a
+monk. The save forgot it at once, and the dice of their bare hands stayed as
+they were until the next login. So they struck as before as long as they did
+not leave, and with less when they came back.
+
+Both go together now.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2385,6 +2385,8 @@
+             ch->specials.damsizedice++;
+         }
+     } else {
++        ch->specials.damnodice -= ch->points.bhnum_mod;
++        ch->specials.damsizedice -= ch->points.bhsize_mod;
+         ch->points.bhnum_mod = 0;
+         ch->points.bhsize_mod = 0;
+     }
