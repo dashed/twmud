@@ -86,6 +86,7 @@ mod shops;
 mod skills;
 mod speech;
 mod spells;
+mod stories;
 mod supervisor;
 mod sweep;
 mod telling;

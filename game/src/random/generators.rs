@@ -12,14 +12,55 @@ use crate::calendar::UnixTime;
 pub struct Generators {
     pub library: Library,
     pub second: MitchellMoore,
+    asked: Option<Vec<Asked>>,
+}
+
+/// A number that somebody has asked for, between these two, and what they got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked {
+    pub between: (i32, i32),
+    pub given: Given,
+}
+
+/// What a generator gave.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Given {
+    /// Bits of the library, of which one number between the bounds is made.
+    Bits(u32),
+    /// A number of the second one between the bounds.
+    Number(i32),
 }
 
 impl Generators {
+    pub fn new(library: Library, second: MitchellMoore) -> Generators {
+        Generators {
+            library,
+            second,
+            asked: None,
+        }
+    }
+
     /// What a server that starts at this time has: `main` in main.c.
     pub fn at(start: UnixTime) -> Generators {
+        Generators::new(Library::seeded(start.0 as u32), MitchellMoore::at(start))
+    }
+
+    /// They keep all that is asked of them from now on, for whoever compares two servers.
+    pub fn keeping_all(self) -> Generators {
         Generators {
-            library: Library::seeded(start.0 as u32),
-            second: MitchellMoore::at(start),
+            asked: Some(Vec::new()),
+            ..self
+        }
+    }
+
+    /// All that was asked, if they keep it.
+    pub fn asked(&self) -> &[Asked] {
+        self.asked.as_deref().unwrap_or_default()
+    }
+
+    fn keeps(&mut self, between: (i32, i32), given: Given) {
+        if let Some(asked) = &mut self.asked {
+            asked.push(Asked { between, given });
         }
     }
 }
@@ -28,10 +69,12 @@ impl Random for Generators {
     /// If `to` is below `from`, it does what the C++ server does: nothing is drawn if it is just
     /// below, and the numbers go up from `from` if it is further down.
     fn number(&mut self, from: i32, to: i32) -> i32 {
-        match span(from, to) {
-            Some(span) => within(from, span, self.library.draw()),
-            None => from,
-        }
+        let Some(span) = span(from, to) else {
+            return from;
+        };
+        let drawn = self.library.draw();
+        self.keeps((from, to), Given::Bits(drawn));
+        within(from, span, drawn)
     }
 
     fn number_range(&mut self, from: i32, to: i32) -> i32 {
@@ -41,7 +84,9 @@ impl Random for Generators {
         loop {
             let number = self.second.draw() & mask;
             if number < size {
-                return from.wrapping_add(number as i32);
+                let number = from.wrapping_add(number as i32);
+                self.keeps((from, to), Given::Number(number));
+                return number;
             }
         }
     }
@@ -143,10 +188,19 @@ impl MitchellMoore {
         MitchellMoore { last, at: 0 }
     }
 
+    /// All that it is, in the order in which xrand.c keeps it (`rgiState`), for whoever compares the two.
+    pub fn state(&self) -> impl Iterator<Item = u32> {
+        let places = [self.at, self.nearer()].map(|place| place as u32);
+        places.into_iter().chain(self.last)
+    }
+
+    fn nearer(&self) -> usize {
+        (self.at + MitchellMoore::KEPT - MitchellMoore::NEARER) % MitchellMoore::KEPT
+    }
+
     /// The next number, of 24 bits: `number_mm`.
     pub fn draw(&mut self) -> u32 {
-        let before = (self.at + MitchellMoore::KEPT - MitchellMoore::NEARER) % MitchellMoore::KEPT;
-        let next = (self.last[self.at] + self.last[before]) & MitchellMoore::BITS;
+        let next = (self.last[self.at] + self.last[self.nearer()]) & MitchellMoore::BITS;
         self.last[self.at] = next;
         self.at = (self.at + 1) % MitchellMoore::KEPT;
         next >> 6

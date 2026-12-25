@@ -1,18 +1,12 @@
-//! What the server takes from the machine while it runs: the time, the beat of its pulses, and the
-//! connections. Nothing else here asks the machine for any of it, so a test can hold the server by
-//! this alone.
+//! The connections, as the server sees them. The clock is not here: whoever runs the server says when
+//! a pulse begins, and what time it is then. So a test can hold it by these two alone.
 
 use std::io;
-
-use game::calendar::UnixTime;
 
 pub mod machine;
 
 pub trait Host {
     type Line: Line;
-
-    /// Waits until the next pulse begins, and says when that is. None: the server is to end.
-    fn pulse(&mut self) -> Option<UnixTime>;
 
     /// Somebody who has connected, and from where. The server lets in one in each pulse.
     ///

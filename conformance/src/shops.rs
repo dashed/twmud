@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use game::commands::CommandNumber;
-use game::random::generators::{Generators, Library};
+use game::random::generators::{Generators, Library, MitchellMoore};
 use game::shops;
 use game::sight::View;
 use game::socials;
@@ -158,10 +158,7 @@ impl shops::Scene for Ours<'_> {
 
 impl Ours<'_> {
     pub fn chances(&mut self, seed: u32) {
-        self.random = Generators {
-            library: Library::seeded(seed),
-            ..Generators::at(NOW)
-        };
+        self.random = Generators::new(Library::seeded(seed), MitchellMoore::at(NOW));
     }
 
     pub fn opens(&mut self, keeper: usize) {

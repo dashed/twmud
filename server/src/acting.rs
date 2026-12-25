@@ -13,6 +13,7 @@ use game::world::live::{CharacterId, ItemId, Kind, Place, RoomId};
 use game::world::number::RoomNumber;
 use rules::position::Position;
 
+use crate::game::Called;
 use crate::handlers::{self, Given};
 use crate::missing::{Missing, Part};
 use crate::play::Play;
@@ -236,7 +237,10 @@ impl Scene for Acting<'_> {
         };
         let handler = call.command().handler();
         match handlers::doing(handler) {
-            Some(does) => does(&mut self.play, &given),
+            Some(does) => {
+                self.play.game.called.insert(Called::Command(handler));
+                does(&mut self.play, &given);
+            }
             None => {
                 self.play.game.missing.asks(Missing::Commands(handler));
                 self.play.tell(self.who, handlers::MISSING);

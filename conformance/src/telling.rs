@@ -17,7 +17,7 @@ use game::hunt;
 use game::looking::{self, Eyes};
 use game::oneself;
 use game::pkill;
-use game::random::generators::{Generators, Library};
+use game::random::generators::{Generators, Library, MitchellMoore};
 use game::random::{Chances, Random};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
@@ -554,10 +554,7 @@ fn event(event: &Value) -> Option<Event> {
 
 /// Both generators, the first as `srandom` leaves it.
 pub fn seeded(seed: u32) -> Generators {
-    Generators {
-        library: Library::seeded(seed),
-        ..Generators::at(UnixTime(0))
-    }
+    Generators::new(Library::seeded(seed), MitchellMoore::at(UnixTime(0)))
 }
 
 /// The same scene in the world of `game`.

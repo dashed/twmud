@@ -16,6 +16,7 @@ use game::world::number::RoomNumber;
 use game::{bank, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
+use crate::game::Called;
 use crate::missing::Part;
 use crate::play::Play;
 
@@ -23,6 +24,48 @@ use crate::play::Play;
 const BANKS: [RoomNumber; 2] = [RoomNumber(2638), RoomNumber(13521)];
 /// Where whoever hunts players begins.
 const GUARD_HALL: RoomNumber = RoomNumber(3007);
+
+macro_rules! procedures {
+    ($($(#[$doc:meta])* $name:ident,)*) => {
+        /// A procedure that takes commands. Whoever brings one here also tells of it in a story, or
+        /// `stories` in conformance fails.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub enum Procedure { $($(#[$doc])* $name),* }
+
+        impl Procedure {
+            pub const ALL: &[Procedure] = &[$(Procedure::$name),*];
+        }
+    };
+}
+
+procedures! {
+    /// The room is a bank.
+    Bank,
+    /// The item is a board.
+    Board,
+    /// The monster has a shop.
+    Keeper,
+}
+
+impl Procedure {
+    /// What this one has.
+    fn of(play: &Play<'_>, owner: Owner) -> Option<Procedure> {
+        let world = &play.game.world;
+        match owner {
+            Owner::Room(room) => {
+                let is_a_bank = BANKS.contains(&world.room(room)?.number());
+                is_a_bank.then_some(Procedure::Bank)
+            }
+            Owner::Monster(who) => {
+                let keeps = has_one(play, who) && shops::kept_by(world, who).is_some();
+                keeps.then_some(Procedure::Keeper)
+            }
+            Owner::Item(item) => {
+                BoardNumber::of(world.item(item)?.number()).map(|_| Procedure::Board)
+            }
+        }
+    }
+}
 
 /// Somebody has typed a command where this one is. Whether it takes it, and nobody else hears of it:
 /// `SPEC_CMD`.
@@ -33,21 +76,21 @@ pub fn takes(
     command: CommandNumber,
     argument: &[u8],
 ) -> bool {
-    match owner {
-        Owner::Room(room) => {
-            let number = play.game.world.room(room).map(|room| room.number());
-            let is_a_bank = number.is_some_and(|number| BANKS.contains(&number));
-            is_a_bank && bank::command(play, who, command, argument)
+    let Some(procedure) = Procedure::of(play, owner) else {
+        return false;
+    };
+    let takes = match (procedure, owner) {
+        (Procedure::Bank, _) => bank::command(play, who, command, argument),
+        (Procedure::Keeper, Owner::Monster(keeper)) => {
+            shops::command(play, keeper, who, command, argument)
         }
-        Owner::Monster(keeper) => {
-            has_one(play, keeper) && shops::command(play, keeper, who, command, argument)
-        }
-        Owner::Item(item) => {
-            let item = play.game.world.item(item);
-            let board = item.and_then(|item| BoardNumber::of(item.number()));
-            board.is_some() && boards::hears(play, who, command, argument)
-        }
+        (Procedure::Board, _) => boards::hears(play, who, command, argument),
+        (Procedure::Keeper, Owner::Room(_) | Owner::Item(_)) => false,
+    };
+    if takes {
+        play.game.called.insert(Called::Procedure(procedure));
     }
+    takes
 }
 
 /// A monster has just been made: `SPEC_INIT`.

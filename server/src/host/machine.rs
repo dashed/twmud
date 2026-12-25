@@ -14,36 +14,61 @@ use crate::options::Options;
 /// `OPT_USEC`
 pub const PULSE: Duration = Duration::from_millis(250);
 
-pub struct Machine {
-    port: TcpListener,
+/// Where the clients of a server connect.
+pub struct Port(TcpListener);
+
+impl Port {
+    /// # Errors
+    ///
+    /// Somebody else has the port.
+    pub fn listen(options: &Options) -> Result<Port, String> {
+        let at = (options.address, options.port);
+        let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
+        let port = TcpListener::bind(at).map_err(failed)?;
+        port.set_nonblocking(true).map_err(failed)?;
+        Ok(Port(port))
+    }
+}
+
+/// From now on the machine can ask this program to end, by SIGTERM and the like.
+///
+/// # Errors
+///
+/// It cannot hear of it.
+pub fn hears_signals() -> Result<(), String> {
+    let ends = [
+        signals::SIGINT,
+        signals::SIGTERM,
+        signals::SIGHUP,
+        signals::SIGUSR2,
+    ];
+    signals::install(&ends).map_err(|why| format!("Cannot hear of signals: {why}"))
+}
+
+pub fn is_to_end() -> bool {
+    signals::received() > 0
+}
+
+pub struct Clock {
     pulse: Duration,
     /// When the next pulse is to begin. Pulses that are late follow each other without a pause.
     next: Instant,
 }
 
-impl Machine {
-    /// Listens, and ends when the machine asks it to. A test can have shorter pulses.
-    ///
-    /// # Errors
-    ///
-    /// Somebody else has the port.
-    pub fn new(options: &Options, pulse: Duration) -> Result<Machine, String> {
-        let at = (options.address, options.port);
-        let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
-        let port = TcpListener::bind(at).map_err(failed)?;
-        port.set_nonblocking(true).map_err(failed)?;
-        let ends = [
-            signals::SIGINT,
-            signals::SIGTERM,
-            signals::SIGHUP,
-            signals::SIGUSR2,
-        ];
-        signals::install(&ends).map_err(failed)?;
-        Ok(Machine {
-            port,
+impl Clock {
+    /// [`PULSE`] for players. A test can have shorter ones.
+    pub fn new(pulse: Duration) -> Clock {
+        Clock {
             pulse,
             next: Instant::now(),
-        })
+        }
+    }
+
+    /// Waits until the next pulse begins, and says when that is.
+    pub fn next_pulse(&mut self) -> UnixTime {
+        self.next += self.pulse;
+        thread::sleep(self.next.saturating_duration_since(Instant::now()));
+        now()
     }
 }
 
@@ -53,17 +78,11 @@ pub fn now() -> UnixTime {
     UnixTime(since.map_or(0, |since| since.as_secs().cast_signed()))
 }
 
-impl Host for Machine {
+impl Host for Port {
     type Line = TcpStream;
 
-    fn pulse(&mut self) -> Option<UnixTime> {
-        self.next += self.pulse;
-        thread::sleep(self.next.saturating_duration_since(Instant::now()));
-        (signals::received() == 0).then(now)
-    }
-
     fn accept(&mut self) -> io::Result<Option<(TcpStream, Vec<u8>)>> {
-        let (line, from) = match self.port.accept() {
+        let (line, from) = match self.0.accept() {
             // Whoever is gone again before they were let in was never here.
             Err(e) if waits(&e) || e.kind() == ErrorKind::ConnectionAborted => return Ok(None),
             accepted => accepted?,

@@ -14,13 +14,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::{self, Write};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
+use game::random::generators::Given;
+
 use crate::compile::{self, Build};
 use crate::lockstep::{
-    Calls, Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, places,
+    Calls, Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, Seen, places,
 };
 use crate::playable::PASSWORD;
 use crate::save::Save;
@@ -28,12 +31,15 @@ use crate::server::World;
 
 /// The Unix time at which histories start, plus the seed: 15 June 2025.
 const START: u64 = 1_750_000_000;
+/// Ends the name of each step in which somebody logs in.
+const ANSWERS: &str = "answers";
 /// The time between the end of a server and the start of the next, in seconds.
 const DOWN: u64 = 60;
 
 pub struct Player {
     pub name: String,
-    pub save: Save,
+    /// None for somebody new, who has none before they are made.
+    pub save: Option<Save>,
     /// Whether their client takes GMCP.
     pub gmcp: bool,
 }
@@ -41,6 +47,10 @@ pub struct Player {
 pub enum Act {
     Start,
     Connect(String),
+    /// The connection that they made last is gone.
+    HangUp(String),
+    /// So is the one before it, from which they have taken their body over.
+    HangUpOlder(String),
     /// Each line is typed by the player named: the first line of each player at once, and the
     /// next one a pulse later, as the server takes one line of each player in a pulse.
     Type(Vec<(String, String)>),
@@ -72,6 +82,14 @@ impl Step {
     }
 }
 
+fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
+    let pulses = steps.into_iter().map(|step| match step.act {
+        Act::Stop => 1,
+        _ => step.pulses as u64,
+    });
+    pulses.sum::<u64>() + 1
+}
+
 /// What happens, on either server.
 pub struct History {
     pub name: &'static str,
@@ -100,10 +118,44 @@ impl History {
         save.birth = save.logon - 25_000_000;
         self.players.push(Player {
             name: name.to_owned(),
-            save: crate::playable::named(save, name),
+            save: Some(crate::playable::named(save, name)),
             gmcp,
         });
         self
+    }
+
+    /// Somebody who has never played. [`History::makes`] is how they begin.
+    pub fn newcomer(mut self, name: &str) -> History {
+        self.players.push(Player {
+            name: name.to_owned(),
+            save: None,
+            gmcp: false,
+        });
+        self
+    }
+
+    /// The first race, class and behaviour on offer, up to the menu.
+    pub fn makes(self, who: &str) -> History {
+        let lines = [who, "y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""];
+        self.connects(who, &lines)
+    }
+
+    /// Somebody connects and answers with these lines, which are not for the game.
+    pub fn connects(self, who: &str, lines: &[&str]) -> History {
+        let pulses = lines.len() + 4;
+        let lines: Vec<_> = lines.iter().map(|line| (who, *line)).collect();
+        self.then(&format!("{who} connects"), Act::Connect(who.to_owned()), 2)
+            .step(&format!("{who} {ANSWERS}"), &lines, pulses)
+    }
+
+    pub fn hangs_up(self, who: &str, pulses: usize) -> History {
+        let name = format!("{who} loses the link");
+        self.then(&name, Act::HangUp(who.to_owned()), pulses)
+    }
+
+    pub fn older_hangs_up(self, who: &str, pulses: usize) -> History {
+        let name = format!("{who} loses the older link");
+        self.then(&name, Act::HangUpOlder(who.to_owned()), pulses)
     }
 
     fn then(mut self, name: &str, act: Act, pulses: usize) -> History {
@@ -132,9 +184,18 @@ impl History {
     }
 
     pub fn log_in(self, who: &str) -> History {
-        let lines = [who, PASSWORD, "", "1"].map(|line| (who, line));
-        self.then(&format!("{who} connects"), Act::Connect(who.to_owned()), 2)
-            .step(&format!("{who} logs in"), &lines, 8)
+        self.connects(who, &[who, PASSWORD, "", "1"])
+    }
+
+    /// All that is typed but the answers at a login.
+    pub fn commands(&self) -> impl Iterator<Item = &str> {
+        let steps = self.steps.iter();
+        let played = steps.filter(|step| !step.name.ends_with(ANSWERS));
+        let typed = played.filter_map(|step| match &step.act {
+            Act::Type(lines) => Some(lines),
+            _ => None,
+        });
+        typed.flatten().map(|(_, line)| line.as_str())
     }
 
     /// The server is asked to stop, saves everyone, and starts again.
@@ -149,11 +210,25 @@ impl History {
     /// The first pulse of the step with this name.
     pub fn pulse_of(&self, name: &str) -> u64 {
         let before = self.steps.iter().take_while(|step| step.name != name);
-        let pulses = before.map(|step| match step.act {
-            Act::Stop => 1,
-            _ => step.pulses as u64,
+        first_pulse_after(before)
+    }
+
+    /// What was typed last when this was observed, each line with who typed it, and in which pulse.
+    pub fn typed_before(&self, at: &At) -> Option<(u64, String)> {
+        let steps = self.steps.iter().enumerate().take(at.step + 1).rev();
+        let pulses = steps.flat_map(|(n, step)| {
+            let first = first_pulse_after(&self.steps[..n]);
+            let pulses = (0..step.pulses).rev();
+            pulses.map(move |n| (first + n as u64, step.typed_at(n)))
         });
-        pulses.sum::<u64>() + 1
+        let mut typed = pulses.filter(|(pulse, lines)| *pulse <= at.pulse && !lines.is_empty());
+        typed.next().map(|(pulse, lines)| {
+            let lines = lines.iter();
+            let lines: Vec<_> = lines
+                .map(|(who, line)| format!("{who} types {line:?}"))
+                .collect();
+            (pulse, lines.join(", "))
+        })
     }
 }
 
@@ -198,24 +273,35 @@ pub enum Value {
     Files(BTreeMap<String, u64>),
 }
 
-/// A random number, and where it was drawn.
+/// A random number, between which bounds it was wanted, and where it was drawn.
 #[derive(Clone, Debug)]
 pub struct Drawn {
-    pub value: u64,
+    pub given: Given,
+    pub between: Option<(i32, i32)>,
     pub place: Arc<Place>,
 }
 
-/// The line is there to be read. It is not compared, because any change above it moves it.
+/// The bits and the bounds together say which number came of it.
 impl PartialEq for Drawn {
     fn eq(&self, other: &Drawn) -> bool {
-        self.value == other.value && self.place.function == other.place.function
+        let bounds = self.between.zip(other.between);
+        self.given == other.given
+            && bounds.is_none_or(|(here, there)| here == there)
+            && self.place.may_be(&other.place)
     }
 }
 
 impl fmt::Display for Drawn {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let Place { function, line } = &*self.place;
-        write!(f, "{} in {function} ({line})", self.value)
+        match self.given {
+            Given::Bits(bits) => write!(f, "{bits}")?,
+            Given::Number(number) => write!(f, "{number} of the second")?,
+        }
+        if let Some((from, to)) = self.between {
+            write!(f, " for {from} to {to}")?;
+        }
+        write!(f, " in {function} ({line})")
     }
 }
 
@@ -260,6 +346,7 @@ pub struct Record {
     /// Who decided the positions, up to each time that a server stopped between two pulses. It
     /// is not compared, because two servers may differ in this. The tests look at it.
     pub calls: Vec<Calls>,
+    pub seen: Seen,
     /// Where the server ran, for whoever has the record to delete.
     pub world: World,
 }
@@ -321,6 +408,7 @@ struct Recorder<'h> {
     /// looked up at the end.
     draws: Vec<(usize, Build, Vec<Draw>)>,
     calls: Vec<Calls>,
+    seen: Seen,
 }
 
 impl Recorder<'_> {
@@ -343,6 +431,8 @@ impl Recorder<'_> {
         self.draws
             .push((self.observed.len(), self.build, report.draws));
         self.calls.push(report.calls);
+        self.seen.called.extend(report.seen.called);
+        self.seen.missing.extend(report.seen.missing);
         self.see(SERVER, DRAWS, Ok(Value::Draws(Vec::new())));
         self.see(SERVER, SECOND, report.second.map(Value::Said));
         for (who, heard) in self.connected.clone().iter().zip(report.heard) {
@@ -367,14 +457,14 @@ impl Recorder<'_> {
 
     fn read_saves(&mut self, world: &World) {
         for player in &self.history.players {
-            let save = fs::read(world.save_path(&player.name))
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| Save::decode(&bytes));
-            self.see(
-                &player.name,
-                SAVE,
-                save.map(|save| Value::Save(Box::new(save))),
-            );
+            let save = match fs::read(world.save_path(&player.name)) {
+                Ok(bytes) => Save::decode(&bytes).map(|save| Value::Save(Box::new(save))),
+                Err(e) if e.kind() == ErrorKind::NotFound && player.save.is_none() => {
+                    Ok(Value::Said("none yet".to_owned()))
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            self.see(&player.name, SAVE, save);
         }
     }
 }
@@ -383,7 +473,9 @@ impl Recorder<'_> {
 pub fn record(history: &History, side: &Side) -> Record {
     let world = (history.world)(history.name);
     for player in &history.players {
-        fs::write(world.save_path(&player.name), player.save.encode()).unwrap();
+        if let Some(save) = &player.save {
+            fs::write(world.save_path(&player.name), save.encode()).unwrap();
+        }
     }
     let bound = bound(history, side, &world);
     let mut r = Recorder {
@@ -395,6 +487,7 @@ pub fn record(history: &History, side: &Side) -> Record {
         build: side.build,
         draws: Vec::new(),
         calls: Vec::new(),
+        seen: Seen::default(),
     };
     let mut outside = Outside {
         time: START + history.seed,
@@ -424,6 +517,13 @@ pub fn record(history: &History, side: &Side) -> Record {
                 let player = history.players.iter().find(|p| p.name == *who).unwrap();
                 held.as_mut().unwrap().connect(player.gmcp);
                 r.connected.push(who.clone());
+            }
+            Act::HangUp(who) | Act::HangUpOlder(who) => {
+                let connections = r.connected.iter().enumerate().rev();
+                let mut theirs = connections.filter(|(_, one)| *one == who);
+                let place = usize::from(matches!(step.act, Act::HangUpOlder(_)));
+                let (connection, _) = theirs.nth(place).expect("they have such a connection");
+                held.as_mut().unwrap().hang_up(connection);
             }
             Act::Type(_) => {}
             Act::Stop => {
@@ -465,6 +565,7 @@ pub fn record(history: &History, side: &Side) -> Record {
         bound,
         observed: r.observed,
         calls: r.calls,
+        seen: r.seen,
         world,
     }
 }
@@ -475,7 +576,8 @@ fn name_places(build: Build, r: &mut Recorder) {
     let places = places(build, &all);
     for (at, _, draws) in here() {
         let drawn = draws.iter().map(|draw| Drawn {
-            value: draw.value,
+            given: draw.given,
+            between: draw.between,
             place: draw.place(&places),
         });
         r.observed[*at].1 = Ok(Value::Draws(drawn.collect()));
@@ -522,7 +624,13 @@ fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, St
     let players: Vec<_> = history
         .players
         .iter()
-        .map(|p| (&p.name, p.gmcp, hash(p.save.encode())))
+        .map(|p| {
+            (
+                &p.name,
+                p.gmcp,
+                p.save.as_ref().map(|save| hash(save.encode())),
+            )
+        })
         .collect();
     let steps: String = history
         .steps
@@ -575,6 +683,14 @@ pub enum Finding {
         side: &'static str,
         why: String,
     },
+}
+
+impl Finding {
+    pub fn at(&self) -> &At {
+        match self {
+            Finding::Differs { at, .. } | Finding::Incomplete { at, .. } => at,
+        }
+    }
 }
 
 impl fmt::Display for Finding {

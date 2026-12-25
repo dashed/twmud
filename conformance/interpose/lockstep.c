@@ -15,8 +15,12 @@
  * before it looks, so everything that the harness sends while the server is stopped belongs to
  * the pulse that follows. The server says what has happened since the last stop:
  *
- *   draw VALUE CALLER...        a number from random() or rand(), and the addresses in the
- *                               program that it was drawn from, the innermost first
+ *   between FROM TO             the bounds of the next number, if asked.cc is loaded, too, and
+ *                               the server names any
+ *   draw VALUE CALLER...        a number from random() or rand(), as it was before the bounds,
+ *                               and the addresses in the program that it was drawn from, the
+ *                               innermost first
+ *   drew VALUE CALLER...        the same for the other generator, between its bounds
  *   connection WRITTEN READ OPEN   for each one, in the order in which the harness made them:
  *                               how much the server has written there and read from there in
  *                               all, and whether it is open
@@ -293,14 +297,28 @@ static void my_srandom(unsigned wanted) { REAL(srandom)(to_harness ? seed : want
 
 static void my_srand(unsigned wanted) { REAL(srand)(to_harness ? seed : wanted); }
 
-static long drawn(long value)
+/* What asked.cc knows of the numbers that random() gives next. */
+static struct {
+    int known, from, to;
+} bounds;
+
+void draws_between(int from, int to)
 {
-    /* Two frames are of this library, and ASan's own `backtrace` adds more. */
-    void *frames[CALLERS + 4];
+    bounds.known = 1;
+    bounds.from = from;
+    bounds.to = to;
+}
+
+void draws_anything(void) { bounds.known = 0; }
+
+static void say_drawn(const char *how, long value)
+{
+    /* Two frames are of this library, two of asked.cc, and ASan's own `backtrace` adds more. */
+    void *frames[CALLERS + 6];
     int count, callers = 0;
-    if (!to_harness) return value;
-    count = backtrace(frames, CALLERS + 4);
-    fprintf(to_harness, "draw %lx", value);
+    count = backtrace(frames, CALLERS + 6);
+    if (bounds.known) fprintf(to_harness, "between %d %d\n", bounds.from, bounds.to);
+    fprintf(to_harness, "%s %lx", how, value);
     for (int i = 0; i < count && callers < CALLERS; i++) {
         ElfW(Addr) address = (ElfW(Addr))frames[i];
         if (address < program || address >= program_end) continue;
@@ -309,6 +327,19 @@ static long drawn(long value)
         callers++;
     }
     fprintf(to_harness, "\n");
+}
+
+void drew_second(int value, int from, int to)
+{
+    if (!to_harness) return;
+    draws_between(from, to);
+    say_drawn("drew", value);
+    draws_anything();
+}
+
+static long drawn(long value)
+{
+    if (to_harness) say_drawn("draw", value);
     return value;
 }
 
