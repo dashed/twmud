@@ -10,7 +10,9 @@
 # the same compiler has to make the same of each function in the cut and in the whole file.
 #
 # Prints a line for each proof, as evidence.tsv has them. Each `// WRONG name: SED` in NAME.c is a fault
-# that sed puts into the C++ text, and that the proof has to notice.
+# that sed puts into the C++ text, and that a proof has to notice: one that passes without it.
+#
+# PROVE_PART="2 3" does the second of three parts, so that several machines can share the work.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 here=$PWD/conformance/equal
@@ -45,13 +47,28 @@ code() {
 
 prove() { # NAME FILE.c [ARGUMENTS OF KANI...]
   if grep -q '^use game::' "$here/src/$1.rs"; then set -- "$@" --features game; fi
-  conformance/kani.sh equal -Z c-ffi --c-lib "$2" --harness "$1::" "${@:3}"
+  conformance/kani.sh equal -Z c-ffi --c-lib "$2" "${@:3}"
+}
+
+# The arguments of Kani for the proofs of NAME.rs without those that are wrong on purpose: these fail with
+# a fault and without it, so what they say of one is nothing.
+sound() {
+  awk -v name="$1" '
+    /^#\[kani::proof\]/ { proof = 1; wrong = 0 }
+    /^#\[kani::should_panic\]/ { wrong = 1 }
+    /^fn / && proof { sub(/\(.*/, "", $2); if (!wrong) print "--harness\n" name "::" $2; proof = 0 }
+  ' "$here/src/$1.rs"
 }
 
 bad=0
 if [ $# = 0 ]; then
   for file in "$here"/src/*.c; do set -- "$@" "$(basename "$file" .c)"; done
 fi
+read -r part parts <<< "${PROVE_PART:-1 1}"
+((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
+names=("$@")
+set --
+for ((i = part - 1; i < ${#names[@]}; i += parts)); do set -- "$@" "${names[i]}"; done
 for name; do
   own=$here/src/$name.c
   whole=$out/$name.whole
@@ -72,12 +89,12 @@ for name; do
     exit 1
   fi
 
-  if ! prove "$name" "$out/$name.c" 2> "$out/$name.log"; then
+  if ! prove "$name" "$out/$name.c" --harness "$name::" 2> "$out/$name.log"; then
     bad=1
     cat "$out/$name.log" >&2
     grep -q '^Verification failed for' "$out/$name.log" || continue
     # Kani writes each value as a comment above its bytes.
-    prove "$name" "$out/$name.c" -Z concrete-playback --concrete-playback=print 2>&1 |
+    prove "$name" "$out/$name.c" --harness "$name::" -Z concrete-playback --concrete-playback=print 2>&1 |
       awk '/^\/\/\/ Test generated for harness/ { harness = $NF }
         # It also gives an input for each `cover!`.
         /^\/\/\/ Check for/ { fails = !/`cover`/; if (fails) print "NOT EQUAL in " harness ", for:" }
@@ -86,13 +103,14 @@ for name; do
     continue
   fi
 
+  mapfile -t sound < <(sound "$name")
   while IFS= read -r wrong; do
     fault=${wrong%%:*}
     sed -E "${wrong#*: }" "$out/$name.c" > "$out/$fault.c"
     if cmp -s "$out/$name.c" "$out/$fault.c"; then
       echo "$name: $fault changes nothing in the C++ text" >&2
       bad=1
-    elif prove "$name" "$out/$fault.c" > /dev/null 2> "$out/$fault.log" ||
+    elif prove "$name" "$out/$fault.c" --exact "${sound[@]}" > /dev/null 2> "$out/$fault.log" ||
       ! grep -q '^Failed Checks: assertion failed' "$out/$fault.log"; then
       cat "$out/$fault.log" >&2
       echo "$name: $fault is not noticed" >&2

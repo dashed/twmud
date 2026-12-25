@@ -28,7 +28,8 @@ comparison goes, in the same commit, unless it reaches what the proof takes for 
    cases that must be reached. `src/lib.rs` names the file. For a rule in `game/`, write there
    `#[cfg(all(kani, feature = "game"))]`; the rule has to be `pub`.
 3. **A fault on each side.** `// WRONG name: SED` in NAME.c changes the C++ text; a proof with
-   `#[kani::should_panic]` in NAME.rs gets a wrong rule. Both have to be noticed.
+   `#[kani::should_panic]` in NAME.rs gets a wrong rule. Both have to be noticed: a fault in the C++ text
+   by an assertion that fails in a proof which passes without it.
 4. `conformance/equal.sh NAME`. Then a line for each in `../evidence.tsv`, and the comparison goes.
 
 When it says

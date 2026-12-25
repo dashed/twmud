@@ -197,8 +197,19 @@ jobs:
   # What the harnesses in the Rust code say, for every input: see conformance/prove.sh. And that rules
   # in Rust are those of the C++ server: see conformance/equal.sh.
   proofs:
-    name: Proofs (Kani)
+    name: Proofs (Kani), ${{ matrix.of }}
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    # One machine would take too long for all of it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - of: the rules
+            run: conformance/prove.sh
+          - of: both servers (1 of 2)
+            run: PROVE_PART="1 2" conformance/equal.sh
+          - of: both servers (2 of 2)
+            run: PROVE_PART="2 2" conformance/equal.sh
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -213,8 +224,7 @@ jobs:
         run: |
           cargo kani --version | awk '/^Kani/ { print "tool\tkani\t" $4 }' |
             tee "$RUNNER_TEMP/evidence/tools.tsv"
-      - run: conformance/prove.sh | tee "$RUNNER_TEMP/evidence/proofs.tsv"
-      - run: conformance/equal.sh | tee "$RUNNER_TEMP/evidence/equal.tsv"
+      - run: ${{ matrix.run }} | tee "$RUNNER_TEMP/evidence/proofs.tsv"
       - *keep_logs
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
