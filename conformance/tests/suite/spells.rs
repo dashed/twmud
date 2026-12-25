@@ -1,6 +1,5 @@
 //! What each spell does: `game::spells::working` and the C++ server, through `drive/spells.c`.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
@@ -9,7 +8,7 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, Body, Cast, Event, KINDS, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD,
+    At, Body, Cast, Event, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD,
     against_poison, start,
 };
 use conformance::spells::{BARE, Shield};
@@ -21,17 +20,16 @@ use game::random::Random as _;
 use game::skills::{Skill, Targets};
 use game::slot::Slot;
 use game::spells::gives::Step;
-use game::spells::harm::{self, Harm, InWater, Misses, Seen as Sight};
+use game::spells::harm::{Harm, InWater, Misses, Seen as Sight};
 use game::spells::working::{self, Doing};
 use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
-use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{AffectFlags, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::Conditions;
 use game::world::number::ItemNumber;
-use game::world::template::{Effect as Property, Immunity, MOST_EFFECTS};
-use rules::experience::for_next;
+use game::world::template::{Effect as Property, MOST_EFFECTS};
 use rules::position::Position;
 
-use crate::{cover, reaches};
+mod families;
 
 pub(super) fn rig() -> Program {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
@@ -633,40 +631,6 @@ fn read_of_harm(harm: &'static Harm) -> Vec<&'static str> {
     texts
 }
 
-/// Those that hurt: who is hurt, how much and in which order, who reads what, and what is drawn for
-/// it. Each text of each spell comes up: the rarest once in about 800 cases.
-#[test]
-fn spells_hurt_as_in_the_server() {
-    const CASES: usize = 8_000;
-    let spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| harm::of(*spell).is_some())
-        .collect();
-    agree(CASES, &spells, &["dies", "lies dying"], |_, _| ());
-}
-
-/// Whom a storm hits gets cold, is thrown down or poisoned, and the poison may paralyse them. It
-/// lifts nobody who lies there dying of the same storm: before compat/0175 the wind did.
-#[test]
-fn a_storm_leaves_what_it_leaves_in_the_server() {
-    let spells = [Skill::IceStorm, Skill::WindStorm, Skill::PoisonGas];
-    let outcomes = [
-        "cold",
-        "thrown down",
-        "thrown down, dying",
-        "poisoned",
-        "stiff",
-    ];
-    agree(4_000, &spells, &outcomes, |g, scene| {
-        for person in &mut scene.people {
-            if rarely(g, 2) {
-                person.saving_throws = [20; 5];
-                person.immunity = against_poison(0);
-                person.constitution = 3;
-            }
-        }
-    });
-}
-
 /// A strong gust throws down everybody around, by the function that a wind storm uses: whoever has
 /// hit points sits, and whoever is dying stays as they lay.
 #[test]
@@ -703,73 +667,6 @@ fn a_gust_lifts_nobody() {
     );
 }
 
-/// Those that put somebody under something, for one or for a whole group: what it changes, how
-/// long it lasts and who pays, whether it comes to what is there already, who saves themselves,
-/// who begins a fight, and what is read.
-#[test]
-fn spells_give_what_they_give_in_the_server() {
-    let spells = those(|doing| match doing {
-        Doing::ForTheGroup(spell) => !matches!(spell, Skill::Heal | Skill::CureLight),
-        _ => matches!(doing, Doing::Gives(_) | Doing::Wards(_)),
-    });
-    let outcomes = ["given", "a fight", "nothing read"];
-    agree(12_000, &spells, &outcomes, |_, _| ());
-}
-
-/// The spells that do something to things: who reads what of it, and what the thing is like then.
-#[test]
-fn spells_do_to_things_what_they_do_in_the_server() {
-    let spells = for_things(false);
-    let outcomes = [
-        "is cursed",
-        "is not cursed",
-        "glows blue",
-        "turns invisible",
-        "is poisoned",
-        "cannot be poisoned",
-        "steams",
-        "poison is found",
-        "none is found",
-    ];
-    agree(8_000, &spells, &outcomes, |_, _| ());
-}
-
-/// The spells that can be cast on things, and only on them or not.
-fn for_things(only: bool) -> Vec<Skill> {
-    (Skill::ALL.iter().copied())
-        .filter(|spell| takes_things(*spell) && is_only_for_things(*spell) == only)
-        .filter(|spell| working::doing(*spell).is_some())
-        .collect()
-}
-
-/// Those that are for nothing but things: what a thing is like then, and what is said of it, also
-/// if it has a spell already, or no place left for one.
-#[test]
-fn spells_change_things_as_in_the_server() {
-    let outcomes = [
-        "shines",
-        "goes black",
-        "takes no spell",
-        "enchanted by somebody good",
-        "enchanted by somebody evil",
-        "enchanted",
-        "no weapon",
-        "enchanted before",
-        "does too much",
-        "hardened",
-        "hard before",
-        "nothing to harden",
-        "informed",
-    ];
-    let mut spells = for_things(true);
-    spells.push(Skill::EnchantWeapon);
-    agree(12_000, &spells, &outcomes, |g, scene| {
-        if rarely(g, 2) {
-            scene.people[0].alignment = *g.pick(&[-1000, -350, -349, 349, 350, 1000]);
-        }
-    });
-}
-
 /// Whether a weapon hardens depends on a throw and a little on the level of a ranger: around each
 /// level that counts, with each throw that could decide it.
 #[test]
@@ -798,47 +695,6 @@ fn a_weapon_hardens_as_in_the_server() {
             assert_eq!(ours, seen, "level {level}, thrown {throw}");
         }
     }
-}
-
-/// Those that make something, and the one that says where things are: what there is then, whose it
-/// is and what it is like, also where the game does not know the kind.
-#[test]
-fn spells_make_and_find_things_as_in_the_server() {
-    let mut spells: Vec<Skill> = (Skill::ALL.iter().copied())
-        .filter(|spell| {
-            matches!(
-                working::doing(*spell),
-                Some(Doing::Makes(_) | Doing::Creates | Doing::Locates)
-            )
-        })
-        .collect();
-    // There are many places where a thing can be, and many reasons why there is no light.
-    spells.extend([Skill::LocateObject; 6]);
-    spells.extend([Skill::CreateLight, Skill::CreateLight, Skill::Moonbeam]);
-    let outcomes = [
-        "appears",
-        "appears by a song",
-        "a berry",
-        "no berry",
-        "a lantern",
-        "indoors",
-        "by day",
-        "beyond their powers",
-        "no such kind",
-        "no instrument",
-        "not an instrument",
-        "carried",
-        "worn",
-        "inside",
-        "on a floor",
-        "confused",
-        "no such object",
-    ];
-    agree(10_000, &spells, &outcomes, |g, scene| {
-        if rarely(g, 2) {
-            sings(&mut scene.people[0]);
-        }
-    });
 }
 
 /// What they do is a song now, whatever their level is.
@@ -909,18 +765,6 @@ fn everything_is_identified_as_in_the_server() {
     }
 }
 
-/// A song, on everything that somebody could think of as an instrument.
-#[test]
-fn songs_need_an_instrument_as_in_the_server() {
-    let spells = [Skill::Fly, Skill::Blur, Skill::Silence, Skill::Unweave];
-    let outcomes = ["no instrument", "not an instrument", "given"];
-    agree(3_000, &spells, &outcomes, |g, scene| {
-        if rarely(g, 2) {
-            sings(&mut scene.people[0]);
-        }
-    });
-}
-
 /// Any song can be played on any instrument in both servers, also the best one, `unweave`, on the
 /// first of the list and on the last. Before compat/0207 nobody could play these two.
 #[test]
@@ -944,306 +788,6 @@ fn every_instrument_can_be_played() {
             assert_eq!(scene.ours(&cast), seen, "{number}");
         }
     }
-}
-
-/// Those after which somebody can do nothing, or is faster, slower, sad or inspired: how well the
-/// caster has to do it, who begins a fight for it or stops fighting, and how long it lasts.
-#[test]
-fn songs_sleep_and_paralysis_take_hold_as_in_the_server() {
-    // Twice those that end a fight.
-    let spells = [
-        Skill::Paralyze,
-        Skill::Paralyze,
-        Skill::Sleep,
-        Skill::Sleep,
-        Skill::Lullabye,
-        Skill::Inspire,
-        Skill::Slow,
-        Skill::Haste,
-        Skill::Despair,
-    ];
-    let outcomes = [
-        "paralysed",
-        "asleep",
-        "inspired",
-        "given",
-        "a fight",
-        "strikes back",
-        "hates",
-        "peace",
-        "not now",
-        "in vain",
-        "under it",
-    ];
-    agree(12_000, &spells, &outcomes, |g, scene| {
-        let (singer, others) = scene.people.split_first_mut().unwrap();
-        // With something that they can play, most of the time.
-        if rarely(g, 2) {
-            sings(singer);
-        }
-        for thing in &mut scene.things {
-            if thing.at == At::Worn(0, Slot::Held) && !rarely(g, 4) {
-                thing.number = ItemNumber(32312);
-            }
-        }
-        for other in others {
-            if rarely(g, 2) {
-                other.immunity = Immunity {
-                    immune: Immunities(g.int(0..2) * Immunities::BARD.0),
-                    resistant: Immunities(g.int(0..2) * Immunities::BARD.0),
-                    susceptible: Immunities(g.int(0..2) * Immunities::BARD.0),
-                };
-            }
-        }
-    });
-}
-
-/// What the gods do to the undead for a caster, and how a gust of wind goes round.
-#[test]
-fn the_undead_are_turned_and_the_wind_blows_as_in_the_server() {
-    let spells = [Skill::Turn, Skill::Gust];
-    let outcomes = [
-        "a bolt",
-        "not turned",
-        "hurt",
-        "a fight",
-        "waits",
-        "thrown down",
-        "wind nearby",
-        "a god",
-        "dies",
-        "lies dying",
-    ];
-    agree(8_000, &spells, &outcomes, |g, scene| {
-        for person in &mut scene.people {
-            person.race = if rarely(g, 3) { 0 } else { UNDEAD };
-        }
-    });
-}
-
-/// A caster who may be a cleric, for whom healing is worth something, and people who miss much or
-/// little, or have more than they can have.
-fn who_heals(g: &mut Source, scene: &mut Scene) {
-    let caster = &mut scene.people[0];
-    if !rarely(g, 3) {
-        let level = *g.pick(&[1, 4, 5, 13, 14, 23, 50, 124]);
-        caster.is_also(Class::Cleric, level);
-        if rarely(g, 2) {
-            // A little more, and they can be something better, or two things at once.
-            caster.classes = Classes::default();
-            for class in [Class::Cleric, Class::Mage] {
-                caster.is_also(class, level);
-            }
-            caster.experience = for_next(level) - g.int(1..40);
-        }
-    }
-    let has_company = scene
-        .people
-        .iter()
-        .any(|other| [other.follows, other.rides].contains(&Some(0)));
-    let caster = &mut scene.people[0];
-    if rarely(g, 2) && !has_company {
-        // Healing somebody else can be too much for them.
-        caster.is_god = false;
-        caster.hit_points = *g.pick(&[5, 10, 11, 150, 250]);
-    }
-    caster.alignment = *g.weighted(&[(3, 1000), (1, 990), (2, 500), (1, 350), (1, 0), (1, -1000)]);
-    let hurts = rarely(g, 3);
-    if hurts {
-        // Whom healing hurts.
-        for person in scene.people.iter_mut().skip(1) {
-            person.body = Body::Monster;
-            person.is_away = !rarely(g, 3);
-            person.race = UNDEAD;
-            person.classes = Classes {
-                levels: Levels::one(Class::Warrior, person.level()),
-                ..Classes::default()
-            };
-        }
-    }
-    let has_friend = rarely(g, 4) && scene.people.len() > 1;
-    if has_friend {
-        let friend = g.int(1..scene.people.len());
-        a_friend_leaves(g, &mut scene.people, friend);
-    }
-    let of_no_kind = |person: &&mut Person| matches!(person.body, Body::Player | Body::Monster);
-    for person in scene.people.iter_mut().filter(of_no_kind) {
-        let missing = *g.weighted(&[(1, 0), (2, 7), (3, 60), (3, 5_000), (1, -40)]);
-        person.most.hit_points = person.hit_points.max(1) + missing;
-        if rarely(g, 8) {
-            // More than they can have, as after taking off something that gives some.
-            (person.mana, person.moves) = (900, 900);
-        }
-    }
-    if rarely(g, if hurts { 2 } else { 3 }) && !has_friend {
-        scene.flags = scene.flags.with(RoomFlags::PEACEFUL);
-    }
-}
-
-/// Healing hurts one of the group of the caster, who runs from it or dies of it.
-fn a_friend_leaves(g: &mut Source, people: &mut [Person], friend: usize) {
-    for person in &mut *people {
-        // Nobody follows them, rides them or is ridden by them.
-        person.follows = person.follows.filter(|leader| *leader != friend);
-        person.rides = person.rides.filter(|mount| *mount != friend);
-    }
-    let caster = &mut people[0];
-    (caster.follows, caster.hit_points) = (None, 100_000);
-    caster.affected = caster.affected.with(AffectFlags::GROUP);
-    let place = caster.place;
-    let one = &mut people[friend];
-    *one = Person {
-        body: Body::Monster,
-        place,
-        // Healing hurts nobody in whom a god is.
-        is_away: true,
-        race: UNDEAD,
-        classes: Classes {
-            levels: Levels::one(Class::Warrior, one.level()),
-            ..Classes::default()
-        },
-        follows: Some(0),
-        rides: None,
-        affected: one.affected.with(AffectFlags::GROUP),
-        flees: g.bool(),
-        ..one.clone()
-    };
-    one.hit_points = if one.flees { 100_000 } else { 5 };
-}
-
-/// Healing, for one and for a group, and what hurts the undead by it. What a cleric learns, with the
-/// words for it and the next levels, and that their file is written. Refreshing, a feast, mana for
-/// another, taking the wounds or half of the life of somebody, and a web.
-#[test]
-fn spells_heal_as_in_the_server() {
-    let spells = those(|doing| {
-        matches!(
-            doing,
-            Doing::Heals(_)
-                | Doing::ForTheGroup(Skill::Heal | Skill::CureLight)
-                | Doing::Refreshes
-                | Doing::GivesMana
-                | Doing::TakesWounds
-                | Doing::Drains
-                | Doing::Feasts
-                | Doing::Webs
-        )
-    });
-    assert_eq!(spells.len(), 12, "{spells:?}");
-    let outcomes = [
-        "healed",
-        "pain",
-        "no pain in peace",
-        "refreshed",
-        "mana",
-        "too weak to help",
-        "collapsed",
-        "a feast",
-        "healed behind one who left",
-        "webbed",
-        "not webbed",
-        "learns",
-        "wasted",
-        "full",
-        "a level",
-        "or another",
-        "saved",
-        "hurt",
-        "dies",
-        "a fight",
-        "waits",
-    ];
-    agree(6_000, &spells, &outcomes, who_heals);
-}
-
-/// The blessing of a paladin, which only a potion has: all that it gives at once, by the level of the
-/// potion and by how good whoever drinks it is.
-#[test]
-fn a_potion_blesses_as_in_the_server() {
-    let outcomes = [
-        "blessed",
-        "holy power",
-        "healed",
-        "learns",
-        "logged",
-        "waits",
-    ];
-    agree(6_000, &[Skill::Blessing], &outcomes, who_heals);
-}
-
-/// What dispel magic, the song that does the same and the fog take away, from players and from
-/// monsters, and which of these begin to fight.
-#[test]
-fn what_others_have_put_up_ends_as_in_the_server() {
-    let spells = [Skill::DispelMagic, Skill::Unweave, Skill::FaerieFog];
-    let outcomes = [
-        "a spell ends",
-        "a shield ends",
-        "revealed",
-        "a fight",
-        "far away",
-        "waits",
-    ];
-    agree(8_000, &spells, &outcomes, |g, scene| {
-        for person in &mut scene.people {
-            person.body = Body::Player;
-            if rarely(g, 2) {
-                let (kind, ..) = *g.pick(&KINDS);
-                *person = person.clone().of_kind(kind);
-            }
-            for _ in 0..g.int(0..6) {
-                // Some of these no dispel ends.
-                let spell = *g.pick(&[
-                    Skill::Armor,
-                    Skill::Bless,
-                    Skill::Blindness,
-                    Skill::Invisibility,
-                    Skill::Poison,
-                    Skill::Sanctuary,
-                    Skill::FireShield,
-                    Skill::Sleep,
-                    Skill::Haste,
-                    Skill::Paralyze,
-                    Skill::ChameleonSkin,
-                    Skill::Sneak,
-                    Skill::MinorTrack,
-                ]);
-                let what = *g.pick(&[
-                    change(0, 0, 0),
-                    change(0, 0, AffectFlags::INVISIBLE.0),
-                    change(0, 0, AffectFlags::SANCTUARY.0),
-                    change(0, 0, AffectFlags::SNEAK.0),
-                    // Without it they save themselves less often, or more.
-                    change(24, -5, 0),
-                    change(24, 5, 0),
-                    change(49, 0, MoreAffectFlags::HASTE.0),
-                ]);
-                person.under.push((spell, g.int(0..9), what));
-            }
-            for flag in [
-                AffectFlags::SANCTUARY,
-                AffectFlags::FIRESHIELD,
-                AffectFlags::HIDE,
-                AffectFlags::SNEAK,
-            ] {
-                if rarely(g, 5) {
-                    person.affected = person.affected.with(flag);
-                }
-            }
-            for flag in [
-                MoreAffectFlags::HASTE,
-                MoreAffectFlags::ELECSHIELD,
-                MoreAffectFlags::POISONSHIELD,
-                MoreAffectFlags::ENERGYSHIELD,
-                MoreAffectFlags::COLDSHIELD,
-                MoreAffectFlags::ACIDSHIELD,
-            ] {
-                if rarely(g, 5) {
-                    person.more = person.more.with(flag);
-                }
-            }
-        }
-    });
 }
 
 /// Every spell comes out of a potion, a weapon, a staff and a scroll that is read for nobody,
@@ -1332,88 +876,6 @@ pub(super) fn in_a_field(people: Vec<Person>) -> Scene {
         things: Vec::new(),
         kinds: Kinds::Some,
     }
-}
-
-/// All spells that do something like this.
-fn those(is_one: impl Fn(Doing) -> bool) -> Vec<Skill> {
-    let all = Skill::ALL.iter().copied();
-    all.filter(|spell| working::doing(*spell).is_some_and(&is_one))
-        .collect()
-}
-
-/// Each of the spells does the same on both sides in scenes that are changed like this, and somebody
-/// reads each of its texts. Among many spells a text of one comes up seldom, so those with a text
-/// that nobody has read by then are cast again.
-fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Source, &mut Scene)) {
-    let mut server = rig();
-    let mut texts = BTreeMap::new();
-    for spell in spells {
-        texts.extend(
-            all_that_is_read(*spell)
-                .into_iter()
-                .map(|text| ((*spell, text), 0)),
-        );
-    }
-    let done = Cell::new(0);
-    let scenes = |spells: Vec<Skill>| {
-        move |g: &mut Source| {
-            let (mut scene, cast) = scene(g, &spells);
-            change(g, &mut scene);
-            for person in &mut scene.people {
-                // The server forgets that a skill gave somebody a flag when an effect ends that gave it
-                // as well. `game` does not (compat/README.md).
-                for (_, _, Change { on, flags, .. }) in &person.under {
-                    let flags = flags.cast_unsigned();
-                    match on {
-                        49 => person.more = person.more.without(MoreAffectFlags(flags)),
-                        _ => person.affected = person.affected.without(AffectFlags(flags)),
-                    }
-                }
-            }
-            (scene, cast, rarely(g, 4).then(|| g.int(0..11)))
-        }
-    };
-    let mut compare = |outcomes: &[&str], texts: &mut BTreeMap<_, _>, case| {
-        let (mut scene, cast, wound): (Scene, Cast, Option<i32>) = case;
-        let (mut theirs, mut said) = scene.server(&mut server, &cast);
-        if let Some(wound) = wound
-            && let Some((who, points)) = first_hurt(&theirs)
-            && scene.people.iter().all(|other| other.rides != Some(who))
-        {
-            // The same once more, and now the first blow leaves them dying: what comes after it has
-            // to do with somebody who is down.
-            scene.people[who].hit_points = points - wound;
-            (theirs, said) = scene.server(&mut server, &cast);
-        }
-        for outcome in noted(&theirs, &said, &cast, texts) {
-            if outcomes.contains(&outcome) {
-                cover(true, outcome);
-            }
-        }
-        done.set(done.get() + 1);
-        scene.enter(&mut server);
-        assert_eq!(scene.ours(&cast), theirs);
-    };
-    reaches(outcomes, cases as u64, scenes(spells.to_vec()), |case| {
-        compare(outcomes, &mut texts, case);
-    });
-    for _ in 0..10 {
-        let unread = texts.iter().filter(|(_, times)| **times == 0);
-        let mut again: Vec<Skill> = unread.map(|((spell, _), _)| *spell).collect();
-        again.dedup();
-        // Whoever asked for fewer cases, or for one again, gets no others.
-        if again.is_empty() || done.get() < cases {
-            break;
-        }
-        reaches(&[], 1_000, scenes(again), |case| {
-            compare(&[], &mut texts, case)
-        });
-    }
-    let rare: Vec<_> = texts.iter().filter(|(_, times)| **times == 0).collect();
-    assert!(
-        done.get() < cases || rare.is_empty(),
-        "nobody read {rare:?}"
-    );
 }
 
 /// Who is hurt first, and how badly.
