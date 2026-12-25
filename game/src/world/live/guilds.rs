@@ -48,8 +48,7 @@ impl World {
     }
 
     /// There is no such guild any more, and whoever was in it is in none. Their save still has its
-    /// number, and they are in it again if it is opened again. The server takes the number away from
-    /// whoever happens to be asked for their guild while it is closed, and from nobody else.
+    /// number, and they are in it again if it is opened again.
     pub fn close_guild(&mut self, guild: Guild) {
         self.guilds.0.remove(&guild);
     }

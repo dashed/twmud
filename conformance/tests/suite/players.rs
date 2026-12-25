@@ -400,7 +400,7 @@ fn whoever_comes_is_in_the_guild_of_their_papers() {
         (save.guild, save.guild_info) = (older, [number, 1, 0]);
         // It compares the guild after each login.
         both.compare(&save.encode()).unwrap();
-        // Whoever is not asked keeps the number, also that of a guild that there is not.
+        // They keep the number, also that of a guild that there is not.
         let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
         assert_eq!(there.unwrap().guild_info[0], number);
         are_in_one += usize::from(GUILDS.contains(&number));

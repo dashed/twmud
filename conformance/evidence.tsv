@@ -1347,6 +1347,7 @@ ends	live	suite	ends::a_word_of_any_length_stays_where_it_belongs	ok	any
 ends	live	suite	ends::a_hunter_who_does_not_exist_ends_no_server	ok	any
 ends	live	suite	ends::a_god_reads_every_mark_behind_a_name	ok	any
 ends	live	suite	ends::no_file_writes_a_text_without_asking_for_room	ok	any
+guilds	live	suite	guilds::a_closed_guild_keeps_its_members	ok	any
 ends	live	suite	telling::bounded::a_text_ends_where_its_array_ends	ok	any
 way-out	live	suite	way_out::all_at_once_is_as_much_as_page_by_page	ok	any
 way-out	live	suite	way_out::a_text_of_any_length_gets_its_colors	ok	any

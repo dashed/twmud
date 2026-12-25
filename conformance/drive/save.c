@@ -266,8 +266,7 @@ static void print(struct char_data *ch)
     N("guild number", player.guildinfo.guildnumber);
     N("guild flags", player.guildinfo.guildflags);
     N("guild spare", player.guildinfo.spare);
-    GuildInfo asked = ch->player.guildinfo; /* which takes a number away from it */
-    printf("in guild\t%d\n", asked.inguild());
+    printf("in guild\t%d\n", ch->player.guildinfo.inguild());
     N("god position", player.godinfo.position);
     N("god commands", player.godinfo.cmdset);
     N("log", log_flags);

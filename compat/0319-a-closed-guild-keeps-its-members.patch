@@ -1,0 +1,47 @@
+Leave the members of a closed guild their number.
+
+Whoever is asked for their guild lost it for good if that was closed at the
+moment: inguild() wrote 0 over their number, and the next save kept the 0. All
+guilds are closed at present, as the authors have switched them off
+(bootguilds in db.c), and "who", the channels and "pkill" ask for it all the
+time. So whoever plays was in no guild any more, whatever happened to the
+guilds later. It was the same when a god deleted a guild and restored it.
+
+It answers now and writes nothing. Nobody is in a closed guild, and whoever
+was is again when it is opened.
+
+diff --git a/src/guilds.c b/src/guilds.c
+--- a/src/guilds.c
++++ b/src/guilds.c
+@@ -1092,17 +1092,9 @@
+ int inguildfix(int guildnumber) {
+ 	/* It comes from a save, or from a god: there may be no such guild. */
+ 	if (guildnumber < 0 || guildnumber >= MAXGUILDS) {
+-		log_msg("Guildnumber Reset to 0");
+ 		return 0;
+ 	}
+-	if ((guilds[guildnumber].guildflags == GUILD_ACTIVE) || 
+-		(guildnumber==0)) {
+-    	return guildnumber; 
+-    } else {
+-    	guildnumber=0;
+-    	log_msg("Guildnumber Reset to 0");
+-    	return guildnumber;
+-    }
++	return guilds[guildnumber].guildflags == GUILD_ACTIVE ? guildnumber : 0;
+ }
+ 
+ 
+diff --git a/src/guilds.h b/src/guilds.h
+--- a/src/guilds.h
++++ b/src/guilds.h
+@@ -67,7 +67,8 @@
+ 
+     bool isassist() { return (guildflags == GUILD_ASSISTANT); };
+ 
+-    int inguild() {guildnumber=inguildfix(guildnumber); return guildnumber; };
++    /* The number stays: a guild that is closed can be opened again. */
++    int inguild() { return inguildfix(guildnumber); };
+     
+ 
+ };
