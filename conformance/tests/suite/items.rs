@@ -1,4 +1,5 @@
-//! Every item in the game is in the server's list of all items once, and counts as one of its kind.
+//! Every item in the game is in the server's list of all items once, and counts as one of its kind. It
+//! weighs what it weighs itself, and what is in it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -10,6 +11,8 @@ const ROOM: i64 = 373;
 /// "A pair of tin sleeves", of which a zone brings one and the limit is 999, so that two in three spells
 /// that clone it succeed.
 const SLEEVES: i64 = 1821;
+/// A bag, which can hold them.
+const BAG: i64 = 3032;
 
 /// A god who may do everything, alone in the room, in a game where all fits.
 fn begin() -> (Game, u32) {
@@ -29,7 +32,8 @@ fn all_fit(game: &mut Game, when: &str) {
 }
 
 /// A copy comes from the "clone" spell, or from the shop of a clan, which sells copies of what was given
-/// to the clan. For who is in no clan, that lies in the void.
+/// to the clan. For who is in no clan, that lies in the void. A copy of a bag weighed as much as the bag
+/// with all that was in it, and nothing is in a copy.
 #[test]
 fn a_copy_is_an_item_like_any_other() {
     let (mut game, god) = begin();
@@ -49,6 +53,25 @@ fn a_copy_is_an_item_like_any_other() {
         all_fit(&mut game, &read);
     }
     assert!(copies > 0);
+    for tries in 0.. {
+        assert!(tries < 40, "no copy of a bag");
+        for line in [
+            "purge",
+            "junk all",
+            "@set con zorbane 18", // each spell takes one
+            "restore zorbane",
+            &format!("load obj {SLEEVES}"),
+            &format!("load obj {BAG}"),
+            "put sleeves bag",
+        ] {
+            game.types(god, line);
+        }
+        let read = game.types(god, "cast 'clone' bag").text();
+        all_fit(&mut game, &read);
+        if read.contains("You clone") {
+            break;
+        }
+    }
     game.types(god, "junk all");
     game.types(god, "purge");
     all_fit(&mut game, "when the copies are gone");

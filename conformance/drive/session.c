@@ -917,6 +917,7 @@ static void there_is(struct obj_data *obj)
  *   listed N NAME          it is somewhere, and so many times in the list
  *   nowhere NAME           it is in the list, and nowhere
  *   counted N of M NUMBER  the server counts N of a kind, and M are somewhere
+ *   holds N of M NAME      the server takes what is in it to weigh N, and that weighs M
  *   monster N NAME         it is no corpse, and has the monster N of one: what is behind its effects */
 static void items(void)
 {
@@ -948,6 +949,13 @@ static void items(void)
     for (i = listed.begin(); i != listed.end(); ++i)
         if (i->second && i->first->char_vnum && !IS_CORPSE(i->first))
             fprintf(answers, "monster %d %s\n", i->first->char_vnum, OBJ_NAME(i->first));
+    for (i = somewhere.begin(); i != somewhere.end(); ++i) {
+        int weigh = 0;
+        for (obj = i->first->contains; obj; obj = obj->next_content) weigh += GET_OBJ_WEIGHT(obj);
+        if (i->first->obj_flags.cont_weight != weigh)
+            fprintf(answers, "holds %d of %d %s\n", i->first->obj_flags.cont_weight, weigh,
+                    OBJ_NAME(i->first));
+    }
     for (int kind = 0; kind <= top_of_objt; kind++)
         if (obj_index[kind].number != kinds[kind])
             fprintf(answers, "counted %ld of %d %d\n", (long)obj_index[kind].number, kinds[kind],

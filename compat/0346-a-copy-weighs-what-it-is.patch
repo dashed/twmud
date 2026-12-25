@@ -1,0 +1,22 @@
+Let a copy of a bag weigh what the bag weighs
+
+Nothing is in a copy, but it weighed as much as the bag with all that was in
+it, and so did whoever carried it. What is in a thing adds to its weight when it
+goes in, and that sum was copied with the rest.
+
+Two ways lead here with something that can be full: the spell clone, and what
+somebody buys in the donation shop of their clan. What a zone brings, or a
+shop, or a program, is made after the pattern of its kind, and nothing is in
+that.
+
+diff --git a/src/db.object.c b/src/db.object.c
+--- a/src/db.object.c
++++ b/src/db.object.c
+@@ -483,6 +483,7 @@
+     clone->eq_pos = -1;
+     clone->in_obj = 0;
+     clone->contains = 0;
++    clone->obj_flags.cont_weight = 0;
+     clone->next_content = 0;
+     
+     /* copy strings */
