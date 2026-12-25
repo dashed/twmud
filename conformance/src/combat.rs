@@ -15,6 +15,7 @@ use crate::repo;
 
 /// Numbers of structs.h, spells.h and comm.h, each with its name there.
 pub mod number {
+    pub const ACT_SCAVENGER: i64 = 1 << 2;
     pub const ACT_ISNPC: i64 = 1 << 3;
     pub const ACT_POLYSELF: i64 = 1 << 14;
     pub const AFF_GROUP: i64 = 1 << 8;
@@ -25,6 +26,7 @@ pub mod number {
     pub const AFF2_HASTE: i64 = 1 << 0;
     pub const AFF2_SLOW: i64 = 1 << 1;
     pub const AFF2_TOLERANCE: i64 = 1 << 3;
+    pub const PLR_AUTOLOOT: i64 = 1 << 21;
     pub const ITEM_NODROP: i64 = 1 << 7;
     pub const ITEM_TAKE: i64 = 1 << 0;
     pub const ITEM_THROW: i64 = 1 << 15;
@@ -44,6 +46,8 @@ pub mod number {
     /// Whatever they strike with.
     pub const TYPE_UNDEFINED: i64 = -1;
     pub const TYPE_HIT: i64 = 497;
+    /// The only one that comes from another room.
+    pub const TYPE_RANGEWEAPON: i64 = 510;
 }
 
 /// Somebody, by the order in which they came.
@@ -227,8 +231,17 @@ pub struct Body {
     pub more_blows: i64,
     /// So many pulses pass until a player's next command, and a monster only strikes for so many.
     pub waits: i64,
+    /// In hand and in the bank.
+    pub gold: [i64; 2],
+    /// How drunk, full and quenched they are.
+    pub conditions: Vec<i64>,
     pub experience: i64,
     pub alignment: i64,
+    /// How many points they have for players whom they have killed, how often one has killed them, and
+    /// whether whoever has just killed them was one.
+    pub kills: [i64; 3],
+    /// `PLR_*`
+    pub chosen: i64,
     /// By slot.
     pub worn: Vec<Option<What>>,
     pub carried: Vec<What>,
@@ -236,7 +249,20 @@ pub struct Body {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Thing {
+    /// Of a kind with this number, or -1 of none.
+    pub kind: i64,
+    /// `ITEM_*`
+    pub is: i64,
+    pub values: Vec<i64>,
+    pub wear: i64,
+    pub flags: i64,
+    pub weight: i64,
+    pub beat: i64,
+    /// How many hours are left of it, for some.
+    pub hours: i64,
+    pub name: String,
     pub short: String,
+    pub long: String,
     pub room: Option<usize>,
     pub by: Option<Who>,
     pub on: Option<Who>,
@@ -244,8 +270,9 @@ pub struct Thing {
     pub items: Vec<What>,
     /// What it costs for a day to keep it, or less than 0 for what cannot be kept.
     pub rent: i64,
-    /// Whose corpse it is.
+    /// Whose corpse it is: their name, their kind and their level.
     pub of: String,
+    pub remains: [i64; 2],
 }
 
 impl Seen {
@@ -380,8 +407,12 @@ impl Body {
             holds: one(&body["holds"]),
             more_blows: int(&body["bonus"]),
             waits: int(&body["waits"]),
+            gold: [int(&body["gold"]), int(&body["bank"])],
+            conditions: all(&body["conditions"], int),
             experience: int(&body["experience"]),
             alignment: int(&body["alignment"]),
+            kills: [0, 1, 2].map(|which| int(&body["kills"][which])),
+            chosen: int(&body["flags"]),
             worn: all(&body["worn"], one),
             carried: all(&body["carried"], known),
         }
@@ -391,7 +422,17 @@ impl Body {
 impl Thing {
     fn read(thing: &Value) -> Thing {
         Thing {
+            kind: int(&thing["kind"]),
+            is: int(&thing["type"]),
+            values: all(&thing["values"], int),
+            wear: int(&thing["wear"]),
+            flags: int(&thing["extra"]),
+            weight: int(&thing["weight"]),
+            beat: int(&thing["beat"]),
+            hours: int(&thing["timer"]),
+            name: text(&thing["name"]),
             short: text(&thing["short"]),
+            long: text(&thing["long"]),
             room: one(&thing["room"]),
             by: one(&thing["by"]),
             on: one(&thing["on"]),
@@ -399,6 +440,7 @@ impl Thing {
             items: all(&thing["items"], known),
             rent: int(&thing["rent"]),
             of: text(&thing["of"]),
+            remains: [int(&thing["remains"][0]), int(&thing["remains"][1])],
         }
     }
 }

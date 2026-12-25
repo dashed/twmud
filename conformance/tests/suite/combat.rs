@@ -3,6 +3,7 @@
 
 mod corpse;
 mod gone;
+mod loot;
 mod played;
 mod shields;
 
@@ -149,8 +150,8 @@ fn kill_and_loot(cursed: bool, slots: [i64; 2]) -> Answer {
     server.set(format_args!("wear 0 1 {WEAR_BODY}"));
     server.set(format_args!("wear 1 1 {WEAR_HEAD}"));
     server.set("carry 2 1");
-    // What is drawn before it: tired, the wound and the shields, and the announcement.
-    let before = "0 ".repeat(12);
+    // What is drawn before it: tired, the wound and the shields, the announcement and the cry.
+    let before = "0 ".repeat(13);
     server.set(format_args!("choices {before} {} {}", slots[0], slots[1]));
     let killed = server.does(format_args!("damage 0 1 60 {TYPE_HIT}"));
     assert_eq!(killed.answer, 1, "1 is dead");
@@ -242,9 +243,9 @@ fn a_killer_who_has_left_is_not_taken_for_the_dead() {
     // A piece and the corpse.
     assert_eq!(
         kill_and_tear_off(false),
-        (vec![dies, tears, tears, cries], 2)
+        (vec![cries, dies, tears, tears, cries], 2)
     );
-    assert_eq!(kill_and_tear_off(true), (vec![dies, cries], 2));
+    assert_eq!(kill_and_tear_off(true), (vec![cries, dies, cries], 2));
 }
 
 /// A player, 0, kills another, 1, and leaves the game as they do. What 1 wore is in the corpse, as

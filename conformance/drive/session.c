@@ -162,7 +162,7 @@ extern const char *RaceName[];
 void nanny(struct descriptor_data *d, const char *line);
 void gmcp_boot(void);
 void load_next_greet(void);
-void die(struct char_data *ch);
+struct obj_data *die(struct char_data *ch);
 void purge_one_room(room_num rnum, struct room_data *rp, int *range);
 int isbanned(char *host);
 extern struct Guild guilds[];

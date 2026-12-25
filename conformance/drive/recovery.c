@@ -73,11 +73,12 @@ static void noted_check_idling(struct char_data *ch)
 #undef send_to_char
 
 /* The same for a death, after which they are there again with one hit point. */
-static void noted_die(struct char_data *ch)
+static struct obj_data *noted_die(struct char_data *ch)
 {
     printf("dies %d\n", character(ch));
     GET_HIT(ch) = 1;
     update_pos(ch);
+    return 0;
 }
 
 #undef ban_list_element

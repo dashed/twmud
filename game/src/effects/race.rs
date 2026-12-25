@@ -69,6 +69,13 @@ const NAMES: [&str; 60] = [
     "Sherrinpip",
 ];
 
+/// Some of the numbers in race.h, for those of whom the game asks by race.
+pub const ELEMENTAL: i16 = 17;
+pub const UNDEAD: i16 = 25;
+pub const HEAVEN: i16 = 27;
+pub const GOLEM: i16 = 30;
+pub const SHERRINPIP: i16 = 59;
+
 /// What a race is called, by its number in race.h.
 pub fn name(race: i16) -> &'static str {
     let name = usize::try_from(race).ok().and_then(|race| NAMES.get(race));

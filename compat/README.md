@@ -83,6 +83,13 @@ committed; with the patches applied some of them move by a few lines.
   another social between the two, changes `beg`. A number in the file would
   mend it, and `lib/` stays as it was found. The Rust server reads the same,
   and has a note about it (`Oddity::PositionOfTheLast`).
+- **What a monster boasts fits its buffer, though nothing says so.** `brag`
+  (`comm.c`) writes two names into 256 letters with `sprintf`, and
+  `DamageEpilog` (`fight.c`) two into 256 each. `string` cuts a short
+  description at 60, so the longest boast is 60 + 60 + 89 letters, and the
+  longest name in the world files has 41. Only another monster file, or
+  `SetShort` in a program, which no shipped one calls, could make a longer
+  one. The Rust server has no such buffer.
 - **`GCMD_WIZSET`** (`structs.h:942`) is `(1 << 31)`, a negative `int`. In the
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no

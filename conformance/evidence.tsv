@@ -680,6 +680,10 @@ combat	live	suite	combat::a_killer_draws_among_the_slots_there_are	ok	any
 combat	live	suite	combat::a_killer_does_not_get_what_is_cursed	ok	any
 combat	live	suite	combat::a_killer_who_has_left_is_not_taken_for_the_dead	ok	any
 combat	live	suite	combat::a_killer_who_has_left_takes_nothing	ok	any
+combat	live	suite	combat::loot::whoever_loots_takes_what_this_death_has_left	ok	any
+combat	live	suite	combat::loot::a_monster_that_gathers_gold_finds_it_in_dust	ok	any
+combat	live	suite	combat::loot::nobody_loots_from_the_next_room	ok	any
+combat	live	suite	combat::loot::an_ear_is_the_ear_of_somebody	ok	any
 combat	live	suite	combat::played::a_killer_leaves_what_is_cursed_in_the_corpse	ok	any
 combat	live	suite	combat::many_things_that_cannot_be_rented_fall	ok	any
 combat	live	suite	combat::played::who_carries_many_heads_can_die	ok	any

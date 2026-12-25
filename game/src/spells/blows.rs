@@ -3,6 +3,7 @@
 use super::harm::{Near, how_near, throw_down};
 use super::saving::Saving;
 use super::working::{Fate, Magic, Working, is_god, level_of, reads, saves, show};
+use crate::effects::race;
 use crate::fight::Means;
 use crate::pulse::ROUND;
 use crate::random::Random;
@@ -10,9 +11,6 @@ use crate::skills::{Ability, Contest, Skill};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::Immunities;
 use crate::world::live::CharacterId;
-
-/// `RACE_UNDEAD` in race.h.
-const UNDEAD: i16 = 25;
 
 /// `spell_turn`. Everybody turns on the caster for it, and only the undead are hurt: the more, the
 /// further the two are apart in how good they are.
@@ -24,7 +22,7 @@ pub(super) fn turn(stage: &mut impl Magic, working: &Working, target: CharacterI
     let (Some(own), Some(theirs)) = (traits(caster), traits(target)) else {
         return;
     };
-    if theirs.race != UNDEAD {
+    if theirs.race != race::UNDEAD {
         return;
     }
     let (own, theirs) = (own.alignment, theirs.alignment);

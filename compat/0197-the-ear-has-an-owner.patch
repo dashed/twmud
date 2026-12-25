@@ -1,0 +1,17 @@
+The ear on the ground is the ear of somebody
+
+One of the 21 parts that a death can tear off is an ear. Its text had "%'s" for
+"%s's". The library takes the ' for a sign that asks for groups of digits, so
+the name stood there without its "'s": "Odif bloody severed ear is here."
+
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -594,7 +594,7 @@
+ {17,"nose",1,"%s's nose","$Cm%s lost his nose here.$CN",
+  1,"$Cm$n cackles gleefuly as $s attack removes $N's nose!$CN",
+    "$CmYou cackle as you sever $N's nose!$CN"},
+-{18,"ear",1,"%s's ear","$Cm%'s bloody severed ear is here.$CN",
++{18,"ear",1,"%s's ear","$Cm%s's bloody severed ear is here.$CN",
+  1,"$Cm$n's grabs $N's ear and rips it off!$CN",
+    "$CmYou rip off $N's ear!$CN"},
+ {19,"brain",1,"the jiggly brain of %s","$CmThe squishy brain of %s is here.$CN",

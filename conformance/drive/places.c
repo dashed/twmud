@@ -63,7 +63,7 @@ void assign_max_race_attributes(void);
 struct obj_data *create_object(void);
 void ObjFromCorpse(struct obj_data *c);
 void StuffToRoom(struct char_data *ch, room_num in_room);
-void make_corpse(struct char_data *ch);
+struct obj_data *make_corpse(struct char_data *ch);
 void weight_change_object(struct obj_data *obj, int weight);
 int is_empty(int zone);
 void spell_astral_group(ubyte level, struct char_data *ch, int type, struct char_data *victim,
