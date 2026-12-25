@@ -4,6 +4,7 @@
 use std::io;
 use std::rc::Rc;
 
+use game::bans::Bans;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Sunlight, UnixTime};
@@ -434,6 +435,29 @@ impl<P> Doorkeeping for Play<'_, P> {
         if let Some(sent) = self.sessions.turn_out(&name, word, self.game) {
             self.game.sends(sent);
         }
+    }
+
+    fn bans(&self) -> &Bans {
+        &self.game.bans
+    }
+
+    fn keeps(&mut self, bans: Bans) -> bool {
+        if let Err(not) = self.game.files.write_bans(&bans) {
+            self.game.log(not.why.as_bytes());
+            if !not.is_there {
+                return false;
+            }
+        }
+        self.game.bans = bans;
+        true
+    }
+
+    fn now(&self) -> UnixTime {
+        self.game.heart.now()
+    }
+
+    fn ctime(&self, time: UnixTime) -> Vec<u8> {
+        machine::ctime(time.0)
     }
 }
 

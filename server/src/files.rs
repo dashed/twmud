@@ -5,6 +5,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::guilds;
@@ -14,7 +15,7 @@ use game::save::{FileName, Installed, Why};
 use game::session::Name;
 use game::world::template::{self, Notice};
 use machine::install::Place;
-use rules::install::Step;
+use rules::install::{Step, install};
 
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
@@ -179,6 +180,14 @@ impl Files {
         let file = there(fs::read(self.lib.join(BANS)))?;
         Ok(file.map(|file| Bans::read(&file)))
     }
+
+    pub fn write_bans(&self, bans: &Bans) -> Result<(), NotSure> {
+        let installed = install(&mut self.place_of(BANS), &bans.write());
+        installed.map(drop).map_err(|failed| NotSure {
+            is_there: failed.step == Step::FlushFolder,
+            why: format!("Cannot write {BANS}: {failed:?}"),
+        })
+    }
 }
 
 struct OnTheShelf<'a> {
@@ -253,45 +262,4 @@ fn add_names(names: &mut Vec<String>, folder: &Path, prefix: &str) -> io::Result
         }
     }
     Ok(())
-}
-
-/// From where somebody may not connect, or make no character.
-#[derive(Clone, Debug, Default)]
-pub struct Bans(Vec<(Vec<u8>, Banned)>);
-
-/// What a ban is for: `BAN_NEW` and those after it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Banned {
-    No,
-    Newcomers,
-    /// Whoever a god has let in may still play. The C++ server does not ask who that is.
-    Select,
-    Everybody,
-}
-
-impl Bans {
-    /// `load_banned` in ban.c: the kind, the site, when it was, and by whom, up to what is none.
-    fn read(file: &[u8]) -> Bans {
-        let words = file.split(u8::is_ascii_whitespace);
-        let words: Vec<&[u8]> = words.filter(|word| !word.is_empty()).collect();
-        let mut bans = Vec::new();
-        for ban in words.as_chunks::<4>().0 {
-            let kind = match ban[0] {
-                b"new" => Banned::Newcomers,
-                b"select" => Banned::Select,
-                b"all" => Banned::Everybody,
-                _ => Banned::No,
-            };
-            bans.push((ban[1].to_vec(), kind));
-        }
-        Bans(bans)
-    }
-
-    /// The worst that there is for a part of this host's name: `isbanned`.
-    pub fn of(&self, host: &[u8]) -> Banned {
-        let host = host.to_ascii_lowercase();
-        let meant = |site: &[u8]| host.windows(site.len()).any(|part| part == site);
-        let bans = self.0.iter().filter(|(site, _)| meant(site));
-        bans.map(|(_, kind)| *kind).max().unwrap_or(Banned::No)
-    }
 }

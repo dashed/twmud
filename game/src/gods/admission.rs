@@ -1,12 +1,14 @@
 //! Who may be here, and what they may do: `auth`, `wizlock`, `deny`, `freeze`, `logall` and `allow`, all of
-//! them in act.wizard.c.
+//! them in act.wizard.c, and `ban` and `unban` of ban.c.
 
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
+use crate::bans::{Ban, Banned, Bans, IsBanned};
+use crate::calendar::UnixTime;
 use crate::commands::{begins, first_that_counts, without_space};
-use crate::find::{self, People, Wanted, unseen};
+use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
 use crate::session::{Newcomers, Sent, Sessions, Verdict};
-use crate::telling::{Act, Phrase, Stage, Telling, To};
+use crate::telling::{Act, Phrase, Stage, Telling, To, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, World};
 use crate::world::trust::GOD;
@@ -18,6 +20,14 @@ pub trait Doorkeeping: Obeying + Stage {
     fn sends(&mut self, sent: Vec<Sent>);
     /// Whoever plays in this body reads nothing more than this, and is gone. The body stays.
     fn turns_out(&mut self, who: CharacterId, word: &[u8]);
+    fn bans(&self) -> &Bans;
+    /// These count from now on, also when the server starts again. False if they cannot be written, and
+    /// then the others still count.
+    #[must_use]
+    fn keeps(&mut self, bans: Bans) -> bool;
+    fn now(&self) -> UnixTime;
+    /// A time as `ctime` writes it where the server is.
+    fn ctime(&self, time: UnixTime) -> Vec<u8>;
 }
 
 /// A god decides about newcomers who wait to be let in: `do_auth`.
@@ -127,6 +137,86 @@ pub fn wizlock(game: &mut impl Doorkeeping, who: CharacterId) {
     game.tell(who, text);
     game.log(logged);
 }
+
+/// Nobody comes from a site any more, or nobody new: `do_ban`. Without a word it shows them all.
+pub fn ban(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
+    if argument.is_empty() {
+        let list = list_of_bans(game);
+        return game.tell(who, &list);
+    }
+    let (kind, behind) = first_that_counts(argument);
+    let (site, _) = first_that_counts(behind);
+    if site.is_empty() {
+        let usage = "Usage: ban {all | select | new} site_name\r\n";
+        return game.tell(who, usage);
+    }
+    let Some(kind) = Banned::called(&kind) else {
+        return game.tell(who, "Flag must be ALL, SELECT, or NEW.\r\n");
+    };
+    let god = real_names(game.world(), who);
+    let ban = Ban::new(&site, kind, game.now(), god);
+    let site = ban.site().to_vec();
+    let mut bans = game.bans().clone();
+    if let Err(IsBanned) = bans.add(ban) {
+        let text = "That site has already been banned -- unban it to change the ban type.\r\n";
+        return game.tell(who, text);
+    }
+    if !game.keeps(bans) {
+        return game.tell(who, NOT_WRITTEN);
+    }
+    let name = game.world().name_of(who).unwrap_or_default();
+    let kind = format!(" for {} players.", kind.name());
+    game.log(&[name, b" has banned ", &site, kind.as_bytes()].concat());
+    game.tell(who, "Site banned.\r\n");
+}
+
+fn list_of_bans(game: &impl Doorkeeping) -> Vec<u8> {
+    let bans = game.bans().all();
+    if bans.is_empty() {
+        return b"No sites are banned.\r\n".to_vec();
+    }
+    let mut list = Vec::new();
+    let mut line = |columns: [&[u8]; 4]| {
+        for (column, width) in columns.into_iter().zip([25, 8, 10, 16]) {
+            if width != 25 {
+                list.extend(b"  ");
+            }
+            padded(&mut list, &column[..column.len().min(width)], width);
+        }
+        list.extend(b"\r\n");
+    };
+    line([b"Banned Site Name", b"Ban Type", b"Banned On", b"Banned By"]);
+    line([&[b'-'; 33]; 4]);
+    for ban in bans {
+        let since = match ban.since {
+            UnixTime(0) => b"Unknown".to_vec(),
+            since => game.ctime(since),
+        };
+        line([ban.site(), ban.kind.name().as_bytes(), &since, ban.by()]);
+    }
+    list
+}
+
+/// They may come from there again: `do_unban`.
+pub fn unban(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
+    let (site, _) = first_that_counts(argument);
+    if site.is_empty() {
+        return game.tell(who, "A site to unban might help.\r\n");
+    }
+    let mut bans = game.bans().clone();
+    let Some(ban) = bans.remove(&site) else {
+        return game.tell(who, "That site is not currently banned.\r\n");
+    };
+    if !game.keeps(bans) {
+        return game.tell(who, NOT_WRITTEN);
+    }
+    game.tell(who, "Site unbanned.\r\n");
+    let name = game.world().name_of(who).unwrap_or_default();
+    let kind = format!(" removed the {}-player ban on ", ban.kind.name());
+    game.log(&[name, kind.as_bytes(), ban.site(), b"."].concat());
+}
+
+const NOT_WRITTEN: &str = "The list of bans cannot be written, so nothing has changed.\r\n";
 
 /// Somebody may not play any more, or may again: `do_deny`.
 pub fn deny(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {

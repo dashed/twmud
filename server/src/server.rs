@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
 use std::rc::Rc;
 
+use game::bans::Banned;
 use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
@@ -30,7 +31,7 @@ use game::zones::Zones;
 use game::{fight, monsters, plants, recovery};
 
 use crate::acting::Acting;
-use crate::files::{Banned, Files};
+use crate::files::Files;
 use crate::game::{Called, Game};
 use crate::host::{Host, Line, Read};
 use crate::missing::{Asked, Part};

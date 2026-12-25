@@ -7,6 +7,7 @@ pub mod aliases;
 pub mod asking;
 pub mod attacking;
 pub mod bank;
+pub mod bans;
 pub mod boards;
 pub mod calendar;
 pub mod carrying;

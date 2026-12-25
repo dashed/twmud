@@ -26,15 +26,17 @@ index 58bce57..4ed8e42 100755
  
  struct ban_list_element *ban_list = NULL;
  
-@@ -109,17 +110,17 @@ void _write_one_node(FILE * fp, struct ban_list_element * node)
+@@ -109,19 +110,19 @@
  
  
  
--void write_ban_list(void)
+-/* Whether the file has the list now. */
+-static int write_ban_list(void)
 +/* For install_save, which looks whether all of it could be written. */
 +static int write_bans(FILE * fl, void *bans)
  {
 -  FILE *fl;
+-  int failed;
 +  /* recursively write from end to start */
 +  _write_one_node(fl, (struct ban_list_element *) bans);
 +  return 0;
@@ -42,17 +44,19 @@ index 58bce57..4ed8e42 100755
  
 -  if (!(fl = fopen(BAN_FILE, "w"))) {
 -    perror("write_ban_list");
--    return;
+-    return 0;
 -  }
 -  _write_one_node(fl, ban_list);/* recursively write from end to start */
--  fclose(fl);
--  return;
-+void write_ban_list(void)
+-  failed = ferror(fl);
+-  return !fclose(fl) && !failed;
++/* Whether the file has the list now, also if only its folder could not be
++   flushed. */
++static int write_ban_list(void)
 +{
-+  install_save(BAN_FILE, write_bans, ban_list, FLUSH_SAVE);
++  return install_save(BAN_FILE, write_bans, ban_list, FLUSH_SAVE) >= 0;
  }
  
- 
+ static const char not_written[] =
 diff --git a/src/db.player.c b/src/db.player.c
 index b23f395..e38d0c7 100755
 --- a/src/db.player.c

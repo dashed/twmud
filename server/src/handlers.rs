@@ -68,6 +68,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::attributes(play, given.who, now);
         },
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
+        Handler::Ban => |play, given| admission::ban(play, given.who, given.argument),
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
@@ -297,8 +298,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
         },
-        Handler::Unalias => |play, given| aliases::unalias(play, given.who, given.argument),
         Handler::Typo => |play, given| notes::note(play, given.who, given.argument, Note::Typo),
+        Handler::Unalias => |play, given| aliases::unalias(play, given.who, given.argument),
+        Handler::Unban => |play, given| admission::unban(play, given.who, given.argument),
         Handler::Unlock => {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
@@ -333,7 +335,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Aura
         | Handler::Awe
         | Handler::Backstab
-        | Handler::Ban
         | Handler::Bash
         | Handler::Berserk
         | Handler::Bet
@@ -472,7 +473,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Thrust
         | Handler::Track
         | Handler::Trip
-        | Handler::Unban
         | Handler::Users
         | Handler::Viewfile
         | Handler::Vote

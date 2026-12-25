@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use game::bans::Bans;
 use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
@@ -30,7 +31,7 @@ use game::world::template::Notice;
 use game::zones::Zones;
 use game::{find, guilds, newcomers, presence};
 
-use crate::files::{self, Bans, Files, NotSure};
+use crate::files::{self, Files, NotSure};
 use crate::handlers;
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;

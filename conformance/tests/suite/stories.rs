@@ -290,6 +290,30 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "ban",
+        &[
+            (GOD, "ban"),
+            (GOD, "ban all"),
+            (GOD, "ban no evil.example.org"),
+            (GOD, "ban ALL Evil.Example.org"),
+            (GOD, "ban new evil.example.org"),
+            (GOD, "ban"),
+            // The list has 50 letters of it.
+            (
+                GOD,
+                "ban new a-host-with-a-name-that-goes-on-and-on.and-on.example.org",
+            ),
+            (
+                GOD,
+                "ban new a-host-with-a-name-that-goes-on-and-on.and-on.example.org",
+            ),
+            (
+                GOD,
+                "unban a-host-with-a-name-that-goes-on-and-on.and-on.example.org",
+            ),
+        ],
+    ),
+    (
         "deny",
         &[
             (GOD, "deny nobody"),
@@ -499,6 +523,15 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "goto 2638"),
             // Of these, too, Dee is the first.
             (GOD, "transfer all"),
+        ],
+    ),
+    (
+        "unban",
+        &[
+            (GOD, "unban"),
+            (GOD, "unban good.example.org"),
+            (GOD, "unban evil.example.org"),
+            (GOD, "ban"),
         ],
     ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
@@ -2113,7 +2146,32 @@ fn who_may_play(story: History) -> History {
     // Bob is turned out, cannot come back, and then can again.
     let story = decides(story, &[(GOD, "deny propbob"), (EVE, "look")]);
     let story = story.connects(BOB, &[BOB, PASSWORD]);
-    decides(story, &[(GOD, "deny propbob")]).log_in(BOB)
+    let story = decides(story, &[(GOD, "deny propbob")]).log_in(BOB);
+    // It is the god who has done this, and not the monster.
+    let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
+    let story = story.step("a monster bans", &lines, 5);
+    decides(story, &[(DEE, "return"), (GOD, "ban")])
+}
+
+/// A god bans sites, and nothing can be written where the list goes.
+fn banning(seed: u64) -> History {
+    let no_place = |label: &str| {
+        let world = city(label);
+        let list = "all evil.example.org 800000000 Zorbane\n";
+        fs::write(world.lib().join("ban.list"), list).unwrap();
+        fs::create_dir_all(world.lib().join("ban.list.tmp/in the way")).unwrap();
+        world
+    };
+    let story = History::new("banning", seed, no_place);
+    let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
+        .log_in(ANN)
+        .log_in(GOD);
+    let lines: Lines = &[
+        (GOD, "ban new good.example.org"),
+        (GOD, "unban evil.example.org"),
+        (GOD, "ban"),
+    ];
+    told(story, "a god bans", lines).stop()
 }
 
 /// The command `snoop` once more, with what comes of it: nobody listens in a circle, and it ends with
@@ -2412,6 +2470,18 @@ fn commands_of_gods_do_the_same() {
         never.is_empty(),
         "are refused in the story `gods`: {never:?}"
     );
+}
+
+#[test]
+fn a_ban_that_cannot_be_written_is_none() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+    ];
+    tell_all(banning, &not_yet);
 }
 
 /// What has an entry in [`OF_GODS`].
