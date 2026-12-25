@@ -1,0 +1,29 @@
+Pour no more into something than it holds.
+
+Whoever poured a barrel into a cup had the whole barrel in the cup, and what
+the cup has no room for in the barrel besides: 50 units and a cup for 16 gave
+a cup with 50 and a barrel with 34. So nobody had to buy a drink again.
+
+The cup is full now, and the rest stays in the barrel. The text about it ends
+its line, too: the prompt was behind it.
+
+diff --git a/src/act.obj2.c b/src/act.obj2.c
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -361,7 +361,7 @@
+ 	return;
+     }
+     
+-    sprintf(buf,"You pour the %s into the %s.",
++    sprintf(buf,"You pour the %s into the %s.\n\r",
+ 	    drinks[liquid_in(from_obj)],arg2);
+     send_to_char(buf,ch);
+   
+@@ -382,6 +382,7 @@
+   
+     if (temp>0) {
+ 	from_obj->obj_flags.value[1] = temp;
++	to_obj->obj_flags.value[1] = to_obj->obj_flags.value[0];
+     } else {
+ 	name_from_drinkcon(from_obj);
+     }

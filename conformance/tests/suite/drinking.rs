@@ -9,8 +9,12 @@ use conformance::session::Game;
 const NAME: &str = "propmira";
 /// The temple square, with its fountain.
 const FOUNTAIN: i32 = 3005;
+/// It weighs 1 pound and holds 16 units of water.
+const CUP: i32 = 3102;
 /// A "beer bottle scorpion fiery".
 const BOTTLE: i32 = 3675;
+/// It weighs 65 pounds and holds 50 units of water.
+const BARREL: i32 = 505;
 /// A "horn drinking".
 const HORN: i32 = 9459;
 
@@ -51,5 +55,21 @@ fn a_bottle_is_still_a_bottle() {
         let has = saved(&mut game, who, kind).name;
         assert_eq!(String::from_utf8_lossy(&has), filled);
     }
+    game.end();
+}
+
+#[test]
+fn pouring_makes_no_more_than_there_was() {
+    let mut game = Game::start(Build::Normal);
+    let who = starts(&mut game, CUP);
+    game.see(&format!("give {NAME} {BARREL}"));
+    game.types(who, "pour cup out");
+    game.types(who, "pour barrel cup");
+    let [barrel, cup] = [BARREL, CUP].map(|kind| saved(&mut game, who, kind).value);
+    assert_eq!(
+        (barrel[1], cup[1]),
+        (34, 16),
+        "the cup is full, and the rest stays"
+    );
     game.end();
 }
