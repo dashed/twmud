@@ -24,10 +24,51 @@ pub struct Command(u16);
 pub struct CommandNumber(pub u16);
 
 impl CommandNumber {
+    /// That of the command with this whole name. Whoever means a certain command says so in a constant,
+    /// and if the table has no such command, nothing is built:
+    ///
+    /// ```
+    /// use game::commands::CommandNumber;
+    /// const LOOK: CommandNumber = CommandNumber::of("look");
+    /// assert_eq!(LOOK, CommandNumber(15));
+    /// ```
+    ///
+    /// ```compile_fail,E0080
+    /// use game::commands::CommandNumber;
+    /// const LOOK: CommandNumber = CommandNumber::of("loko");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// There is no such command. Only constants may ask, so it is the compiler that stops:
+    /// `nothing-stops-the-game` in .semguard/rules.
+    #[must_use]
+    pub const fn of(name: &str) -> CommandNumber {
+        let mut at = 0;
+        while at < COMMANDS.len() {
+            if is_same(COMMANDS[at].name, name) {
+                return COMMANDS[at].number;
+            }
+            at += 1;
+        }
+        // semguard: -nothing-stops-the-game -- it stops the compiler, as only constants may call this
+        panic!("no command has this name")
+    }
+
     /// From 1 for north to 6 for down: the commands that walk.
     pub(super) fn walks(self) -> bool {
         self.0 <= 6
     }
+}
+
+/// `==`, which cannot be asked in a constant.
+const fn is_same(one: &str, other: &str) -> bool {
+    let (one, other) = (one.as_bytes(), other.as_bytes());
+    let mut at = 0;
+    while at < one.len() && at < other.len() && one[at] == other[at] {
+        at += 1;
+    }
+    at == one.len() && at == other.len()
 }
 
 /// What a command takes of whoever uses it.

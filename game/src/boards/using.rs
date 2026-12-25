@@ -30,14 +30,16 @@ enum Does {
 }
 
 impl Does {
+    const ALL: [(CommandNumber, Does); 4] = [
+        (CommandNumber::of("look"), Does::Looks),
+        (CommandNumber::of("read"), Does::Reads),
+        (CommandNumber::of("remove"), Does::Removes),
+        (CommandNumber::of("write"), Does::Writes),
+    ];
+
     fn of(number: CommandNumber) -> Option<Does> {
-        Some(match number {
-            CommandNumber(15) => Does::Looks,
-            CommandNumber(63) => Does::Reads,
-            CommandNumber(66) => Does::Removes,
-            CommandNumber(149) => Does::Writes,
-            _ => return None,
-        })
+        let mut all = Does::ALL.into_iter();
+        all.find_map(|(one, does)| (one == number).then_some(does))
     }
 }
 

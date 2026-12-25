@@ -97,24 +97,28 @@ impl Channel {
         Channel::Vote,
     ];
 
+    /// The commands that speak on one.
+    const COMMANDS: [(CommandNumber, Channel); 14] = [
+        (CommandNumber::of("think"), Channel::Think),
+        (CommandNumber::of(";"), Channel::Think),
+        (CommandNumber::of("imp"), Channel::Imp),
+        (CommandNumber::of("shout"), Channel::Shout),
+        (CommandNumber::of("rumor"), Channel::Rumor),
+        (CommandNumber::of("log"), Channel::Log),
+        (CommandNumber::of("gcomm"), Channel::Guild),
+        (CommandNumber::of("holler"), Channel::Holler),
+        (CommandNumber::of("quest"), Channel::Quest),
+        (CommandNumber::of("swear"), Channel::Swear),
+        (CommandNumber::of("trivia"), Channel::Trivia),
+        (CommandNumber::of("rprumor"), Channel::RumorInCharacter),
+        (CommandNumber::of("brujah"), Channel::Brujah),
+        (CommandNumber::of("newbie"), Channel::Newbie),
+    ];
+
     /// The one on which a command speaks, if it is one of those: `find_channel`.
     pub fn of(command: CommandNumber) -> Option<Channel> {
-        Some(match command.0 {
-            195 | 500 => Channel::Think,
-            399 => Channel::Imp,
-            18 => Channel::Shout,
-            416 => Channel::Rumor,
-            346 => Channel::Log,
-            441 => Channel::Guild,
-            485 => Channel::Holler,
-            503 => Channel::Quest,
-            504 => Channel::Swear,
-            505 => Channel::Trivia,
-            542 => Channel::RumorInCharacter,
-            546 => Channel::Brujah,
-            548 => Channel::Newbie,
-            _ => return None,
-        })
+        let mut all = Channel::COMMANDS.into_iter();
+        all.find_map(|(one, channel)| (one == command).then_some(channel))
     }
 
     fn about(self) -> About {

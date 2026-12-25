@@ -6,7 +6,7 @@ use super::table::{Command, CommandNumber};
 use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, without_space};
 
 /// `afk`: whoever is away comes back with any command, and with this one does nothing else.
-const AFK: CommandNumber = CommandNumber(420);
+const AFK: CommandNumber = CommandNumber::of("afk");
 
 /// Commands that do not betray whoever hides, by number (`hide_test` in `interpreter.c`): those
 /// that look at something, change a setting, or speak to somebody elsewhere, and `hide` itself.
