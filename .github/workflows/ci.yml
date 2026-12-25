@@ -232,7 +232,7 @@ jobs:
       # Without a cache, which would take 280 MB for each branch, of the 10 GB that a repository has,
       # and save less than a minute.
       - &lean_tools
-        name: Get Lean, slean, Aeneas, Charon and Mathlib
+        name: Get slean, Aeneas, Charon and Mathlib
         run: conformance/lean-tools.sh "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
       - *start_logs
       - &note_lean_tools

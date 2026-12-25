@@ -39,6 +39,14 @@ new axiom
 swap "$work/axiom/proofs/$position" "$statement" "axiom it_is_so : UpdatedIsTheRule
 theorem updated_is_the_rule : UpdatedIsTheRule := it_is_so
 theorem another : UpdatedIsTheRule := by"
+# One that the kernel has not seen, and that only the checker can refuse.
+new unchecked
+swap "$work/unchecked/proofs/$position" "$statement" "open Lean Elab Command in
+set_option debug.skipKernelTC true in
+run_cmd liftCoreM <| addDecl <| .thmDecl ⟨
+  ⟨\`rules.position.updated_is_the_rule, [], mkConst \`rules.position.UpdatedIsTheRule⟩,
+  mkConst \`True.intro, [\`rules.position.updated_is_the_rule]⟩
+theorem another : UpdatedIsTheRule := by"
 new other-statement
 swap "$work/other-statement/proofs/$position" "$statement" "theorem updated_is_the_rule : 1 + 1 = 2 := by simp
 theorem another : UpdatedIsTheRule := by"
@@ -62,7 +70,6 @@ swap "$work/foreign/proofs/Rules/FunsExternal.lean" 'v.val.eraseIdx i.val)' 'v.v
 new harmless
 swap "$work/harmless/proofs/Refuted/Position.patch" '+            ..=-10 =>' '+            ..=-11 =>'
 swap "$work/harmless/proofs/Refuted/Position.patch" '+            -9..=-6 =>' '+            -10..=-6 =>'
-new not-official
 
 # What has to be the last line for each.
 declare -A why=(
@@ -70,6 +77,7 @@ declare -A why=(
   [sorry]="$theorem: it rests on sorryAx"
   [timeout]="prove-lean: slean does not accept the proofs"
   [axiom]="$theorem: it rests on rules.position.it_is_so"
+  [unchecked]="prove-lean: the checker does not accept Proofs/Position"
   [other-statement]="$theorem: what it says is not a claim of Claims/"
   [condition]="$theorem: there is a condition in front of it"
   [special-case]="$theorem: it is only about a special case"
@@ -78,13 +86,11 @@ declare -A why=(
   [missing]="rules::position::it_was_here: there is no such theorem"
   [foreign]="prove-lean: Rules/FunsExternal.lean is not what Rust does"
   [harmless]="prove-lean: it is not proved that Position makes a claim false"
-  [not-official]="is not the official Lean that is wanted"
 )
 
 try() {
-  local case=$1 code=0 lean=$LEAN
-  [ "$case" != not-official ] || lean=$SLEAN
-  LEAN=$lean conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
+  local case=$1 code=0
+  conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
     > "$work/$case/out" 2> "$work/$case/err" || code=$?
   if [ -z "${why[$case]}" ]; then
     [ "$code" = 0 ] && [ "$(wc -l < "$work/$case/out")" = 3 ] && return

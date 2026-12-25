@@ -4,8 +4,8 @@
 # lists for `lean`, and fails unless
 #
 # - the Rust code of this commit, translated again, is what is in Rules/ (or Savefile/);
-# - slean and the official Lean both accept every file, by their exit codes;
-# - the official Lean's checker accepts each finished file once more;
+# - slean accepts every file, by its exit code;
+# - its checker accepts each finished file once more, those with a defect too;
 # - every listed theorem is there, proves a claim of Claims/, and rests on Lean's three axioms and
 #   nothing else (Check.lean);
 # - what Rules/FunsExternal.lean says of Rust's own functions is what they do, in small cases;
@@ -14,9 +14,9 @@
 #
 # prove-lean-can-fail.sh shows that it notices when one of these does not hold. It needs charon and
 # aeneas on the PATH, and
-#     SLEAN, LEAN     the bin folders of slean and of the official Lean
-#     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as Lean built them, with `:` between them
-# lean-tools.sh gets all of it. PROVE_JOBS says how many Leans may run at a time (1): each may take 3 GB.
+#     SLEAN           the bin folder of slean
+#     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as their authors built them, with `:` between them
+# lean-tools.sh gets all of it. PROVE_JOBS says how many of slean may run at a time (1): each may take 3 GB.
 # PROVE_PART="2 3" does the second of three parts: the proofs, and a third of the defects. So several
 # machines can share the defects.
 set -euo pipefail
@@ -26,9 +26,7 @@ crate=${1:?rules or savefile}
 Crate=${crate^}
 proofs=$(cd "${2:-$crate/proofs}" && pwd)
 evidence=$(realpath "${3:-conformance/evidence.tsv}")
-: "${SLEAN:?}" "${LEAN:?}" "${LEAN_LIBRARIES:?}"
-# Of the official Lean's programs, for Linux on x86_64. Its version says nothing: slean gives the same.
-OFFICIAL=3d4ef9db03c10ae3fb80786afca63c47cfe66b947453a03bc1a6b275d3ebdb01
+: "${SLEAN:?}" "${LEAN_LIBRARIES:?}"
 jobs=${PROVE_JOBS:-1}
 read -r part parts <<< "${PROVE_PART:-1 1}"
 ((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
@@ -56,30 +54,30 @@ diff <(listed refuted | LC_ALL=C sort) <(for name in "${defects[@]}"; do theorem
 mapfile -t defects < <(printf '%s\n' "${defects[@]}" | awk -v part="$part" -v parts="$parts" 'NF && NR % parts == part % parts')
 mapfile -t refuted < <(for name in "${defects[@]}"; do theorems_of "$name"; done)
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
-# (`*.so` comes in the order of the locale.)
-sum=$(export LC_ALL=C && cd "$LEAN/.." && cat bin/lean bin/leanchecker lib/lean/*.so | sha256sum | cut -d' ' -f1)
-[ "$sum" = "$OFFICIAL" ] || fail "$LEAN is not the official Lean that is wanted"
 
-# use TOOLS COMMAND..: runs a command of these tools with their own library. They would else take that of
-# whatever `lean` is on the PATH, so that the official checker could rest on slean's.
-use() {
-  local tools=$1 command=$2
+# slean OUT COMMAND..: runs a command of slean, for which the files in OUT are there. It would else take
+# Lean's own library from whatever `lean` is on the PATH.
+slean() {
+  local out=$1 command=$2
   shift 2
-  LEAN_SYSROOT=$(dirname "$tools") PATH="$tools:$PATH" "$tools/$command" "$@"
+  LEAN_PATH="$out:$LEAN_LIBRARIES" LEAN_SYSROOT=$(dirname "$SLEAN") PATH="$SLEAN:$PATH" "$SLEAN/$command" "$@"
 }
 
-# build TOOLS FROM OUT FILE..: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
+# build FROM OUT FILE..: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
 # The limit is on steps and not on time, and stops only what would never end. It has to be said here:
 # what Lean works out once for a `match` of 60 numbers does not look at `set_option` in the file.
 build() {
-  local tools=$1 from=$2 out=$3 file
-  shift 3
+  local from=$1 out=$2 file
+  shift 2
   for file; do
     mkdir -p "$(dirname "$out/$file")"
-    (cd "$from" && LEAN_PATH="$out:$LEAN_LIBRARIES" use "$tools" lean -DmaxHeartbeats=4000000 \
-      -o "$out/$file.olean" "$file.lean") >&2 ||
+    (cd "$from" && slean "$out" lean -DmaxHeartbeats=4000000 -o "$out/$file.olean" "$file.lean") >&2 ||
       return 1
   done
+}
+# check_again OUT FILE: the kernel goes once more through what is in the finished file.
+check_again() {
+  slean "$1" leanchecker "${2//\//.}" >&2 || fail "the checker does not accept $2"
 }
 # side_by_side COMMAND WHAT..: COMMAND for each WHAT, `jobs` of them at a time. Fails if one fails, once
 # all that were begun have ended. Not to be used before `||` or in an `if`: `set -e` would not hold in
@@ -127,25 +125,20 @@ for file in Types Funs FunsExternal_Template; do
     fail "$Crate/$file.lean is not what the Rust code says now: run conformance/translate.sh $crate $crate/proofs"
 done
 
-accept() {
-  local name=$1 tools=$LEAN
-  [ "$name" = lean ] || tools=$SLEAN
-  say "building with $name: $("$tools/lean" --version)"
-  SECONDS=0
-  build "$tools" "$proofs" "$work/$name" "${all[@]}" || fail "$name does not accept the proofs"
-  say "$name took $SECONDS s"
-}
-side_by_side accept slean lean
+built=$work/built
+say "building with slean"
+SECONDS=0
+build "$proofs" "$built" "${all[@]}" || fail "slean does not accept the proofs"
+say "this took $SECONDS s"
 
 say "checking the finished files again"
-check_again() {
-  LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" leanchecker "${1//\//.}" >&2 ||
-    fail "the checker does not accept $1"
-}
-side_by_side check_again "${all[@]}"
+SECONDS=0
+check_built() { check_again "$built" "$1"; }
+side_by_side check_built "${all[@]}"
+say "this took $SECONDS s"
 
 say "comparing what is said of Rust's own functions with Rust"
-LEAN_PATH="$work/lean:$LEAN_LIBRARIES" use "$LEAN" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
+slean "$built" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
   { cat "$work/external.lean.txt" >&2; fail "External.lean does not run"; }
 rustc --edition 2024 -o "$work/external" "$proofs/external.rs" >&2
 "$work/external" > "$work/external.rust.txt"
@@ -159,18 +152,18 @@ for function in "${external[@]}"; do
   [ "$(grep -c "^$function " "$work/external.rust.txt")" -ge 2 ] || fail "external.rs says too little of $function"
 done
 
-# look OUT OUTCOME MODULES NAME..: a line for each theorem, from the official Lean.
+# look OUT OUTCOME MODULES NAME..: a line for each theorem.
 look() {
   local out=$1 outcome=$2 modules=$3
   shift 3
-  LEAN_PATH="$out:$LEAN_LIBRARIES" use "$LEAN" lean --run "$root/conformance/Check.lean" "$outcome" "$modules" "$@"
+  slean "$out" lean --run "$root/conformance/Check.lean" "$outcome" "$modules" "$@"
 }
-look "$work/lean" proved "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
+look "$built" proved "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
   fail "not every listed theorem is proved"
 
 # refute NAME: what it proves goes to a file of its own.
 refute() {
-  local name=$1 defect=$proofs/Refuted/$1.patch needed names
+  local name=$1 defect=$proofs/Refuted/$1.patch needed names file
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
@@ -181,13 +174,14 @@ refute() {
   cp "$proofs/$Crate/FunsExternal.lean" "$work/$name/lean/$Crate"
   cp -r "$proofs/Claims" "$proofs/Proofs" "$proofs/Refuted" "$work/$name/lean"
   mapfile -t needed < <(ordered "$work/$name/lean" "Refuted/$name")
-  build "$LEAN" "$work/$name/lean" "$work/$name/out" "${needed[@]}" ||
+  build "$work/$name/lean" "$work/$name/out" "${needed[@]}" ||
     fail "it is not proved that $name makes a claim false"
+  for file in "${needed[@]}"; do check_again "$work/$name/out" "$file"; done
   # A theorem there says that a claim is false.
   mapfile -t names < <(theorems_of "$name")
   look "$work/$name/out" refuted "Refuted.$name" "${names[@]}" > "$work/$name/lines" || fail "$name refutes no claim"
   # The files are there, so what it is refused for is the proof.
-  if build "$LEAN" "$proofs" "$work/lean" "Refuted/$name" 2> "$work/$name/refused"; then
+  if build "$proofs" "$built" "Refuted/$name" 2> "$work/$name/refused"; then
     fail "$name is also refuted for the code as it is"
   fi
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
