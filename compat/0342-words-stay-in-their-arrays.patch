@@ -1,0 +1,339 @@
+Take no word that has no room in its array
+
+one_argument(), only_argument() and half_chop() take a line apart. They wrote
+each word into an array of the caller, however long the word was. A program
+of a monster in the older language can have lines of up to 4,095 letters, as
+the reader puts the parts of a long line together again, and the arrays for
+its words have room for 1,023. When a monster came to a line that begins with
+a longer word, the server wrote past the end of the array, and over whatever
+lay there. So it did with a condition that has a longer name, argument,
+operator or value, which are copied by hand. No shipped file with programs
+has a line of more than 900 letters.
+
+Now the three ask the array for its room, everywhere, as sprintf(), strcpy()
+and strcat() do since 0235: see bounded.h. The end of a word that has no room
+is passed over. No word that a program or a command knows is that long. A
+condition of more than 1,023 letters is refused, and the log says so.
+
+two_arguments() and argument_interpreter(), which did the same a second time,
+are made of one_argument() now. The function that puts a name in the place of
+$n gets the array itself and not a pointer to it, so that nothing it writes
+goes past the end.
+
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -90,13 +90,14 @@ int can_pkill(struct char_data *ch, struct char_data *victim) {
+     return 1;
+ }
+ 
++ACMD(do_assist);
++
+ void do_hit(struct char_data *ch, char *argument, int cmd) 
+ {
+     
+     char arg[MAX_INPUT_LENGTH];
+     struct char_data *victim;
+     struct follow_type *k;
+-    ACMD(do_assist);
+     struct char_data *targ = NULL;
+     int i, found=FALSE;
+     
+diff --git a/src/bounded.h b/src/bounded.h
+--- a/src/bounded.h
++++ b/src/bounded.h
+@@ -1,11 +1,12 @@
+ /* No text is written past the end of an array.
+  *
+  * sprintf(), strcpy() and strcat() do not know how much room there is, and 1,800 lines of the server
+- * write names, titles and typed words with them. Here they ask the array itself: what has no room in
+- * it is cut off. structs.h and config.h include this file, so that all of the server has it.
++ * write names, titles and typed words with them. one_argument(), only_argument() and half_chop(),
++ * which take a line apart, did not know it either. Here they all ask the array itself: what has no
++ * room in it is cut off. structs.h and config.h include this file, so that all of the server has it.
+  *
+- * Of a pointer nobody knows the room, and there the three do what they always did. Whoever writes
+- * behind a pointer, such as buf + strlen(buf), has to see to it.
++ * Of a pointer nobody knows the room, and there they do what they always did. Whoever writes behind
++ * a pointer, such as buf + strlen(buf), has to see to it.
+  */
+ 
+ #ifndef __bounded_h__
+@@ -64,11 +65,22 @@ inline char *add_text(char *to, size_t room, const char *text)
+     return to;
+ }
+ 
++/* These are in util_str.c. */
++char *take_word(const char *line, char *word, size_t room);
++void take_rest(const char *line, char *rest, size_t room);
++void take_halves(const char *line, char *word, size_t word_room, char *rest, size_t rest_room);
++
+ #undef sprintf
+ #undef strcpy
+ #undef strcat
+ #define sprintf(to, ...)  write_text((to), room_in<__typeof__(to)>::bytes, __VA_ARGS__)
+ #define strcpy(to, text)  copy_text((to), room_in<__typeof__(to)>::bytes, (text))
+ #define strcat(to, text)  add_text((to), room_in<__typeof__(to)>::bytes, (text))
++#define one_argument(line, word)     take_word((line), (word), room_in<__typeof__(word)>::bytes)
++#define only_argument(line, rest)    take_rest((line), (rest), room_in<__typeof__(rest)>::bytes)
++#define half_chop(line, word, rest)  take_halves((line), (word), room_in<__typeof__(word)>::bytes, \
++						 (rest), room_in<__typeof__(rest)>::bytes)
++#define two_arguments(line, first, second)         one_argument(one_argument((line), first), second)
++#define argument_interpreter(line, first, second)  ((void) two_arguments((line), first, second))
+ 
+ #endif
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -402,41 +402,6 @@ static void carry_out(struct char_data *ch, char *argument, int expand)
+     }
+ }
+ 
+-void argument_interpreter(char *argument,char *first_arg,char *second_arg )
+-{
+-  char* arg;
+-
+-  do
+-    {
+-      /* Find first non blank */
+-      while(isspace(*argument))
+-	argument++;
+-
+-      /* Find length of first word */
+-      for(arg = first_arg ;
+-	  *argument && !isspace(*argument) ;
+-	  arg++, argument++)
+-	*arg = LOWER(*argument);
+-      *arg = '\0';
+-    }
+-  while( fill_word(first_arg));
+-
+-  do
+-    {
+-      /* Find first non blank */
+-      while(isspace(*argument))
+-	argument++;
+-
+-      /* Find length of first word */
+-      for(arg = second_arg ;
+-	  *argument && !isspace(*argument) ;
+-	  arg++, argument++)
+-	*arg = LOWER(*argument);
+-      *arg = '\0';
+-    }
+-  while( fill_word(second_arg));
+-}
+-
+ 
+ int special(struct char_data *ch, int cmd, char *arg)
+ {
+@@ -2168,16 +2133,3 @@ int TimeCheck(struct descriptor_data* desc)
+ 
+   return 0;
+ }
+-
+-
+-/* added by Min 1996 for BAN code */
+-
+-/*
+- * Same as one_argument except that it takes two args and returns the rest;
+- * ignores fill words
+- */
+-char *two_arguments(char *argument, char *first_arg, char *second_arg)
+-{
+-  return one_argument(one_argument(argument, first_arg), second_arg);
+-  /* :-) */
+-}
+diff --git a/src/interpreter.h b/src/interpreter.h
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -10,7 +10,6 @@
+ typedef char a_line_fits_everywhere[MAX_LINE_LENGTH - 1 <= 255 ? 1 : -1];
+ 
+ void command_interpreter(struct char_data *ch, char *argument, int expand);
+-void argument_interpreter(char *argument, char *first_arg, char *second_arg);
+ bool at_menu(struct descriptor_data *d);
+ 
+ void nanny(struct descriptor_data *d, const char *arg);
+@@ -24,7 +23,6 @@ void nanny_train_stats(struct char_data *ch, char option);
+ int _parse_name(const char* arg, char* name);
+ int special(struct char_data *ch, int cmd, char *arg);
+ 
+-char *two_arguments(char *argument, char *first_arg, char *second_arg);
+ 
+ 
+ 
+@@ -81,7 +79,6 @@ extern char last_known_state[];
+ #define INTERPRETER_H
+ 
+ void command_interpreter(struct char_data *ch, char *argument, int expand);
+-void argument_interpreter(char *argument, char *first_arg, char *second_arg);
+ void nanny(struct descriptor_data *d, const char *arg);
+ int find_plyr_race(struct char_data *ch);
+ void nanny_race_stats(struct char_data *ch, int unmapped_race);
+@@ -92,7 +89,6 @@ void nanny_train_stats(struct char_data *ch, char option);
+ int _parse_name(const char* arg, char* name);
+ int special(struct char_data *ch, int cmd, char *arg);
+ 
+-char *two_arguments(char *argument, char *first_arg, char *second_arg);
+ 
+ 
+ 
+diff --git a/src/mail.c b/src/mail.c
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -115,8 +115,6 @@
+ #define MAIL_MAGIC 0x12345607	/* 06 had only a part of each item */
+ 
+ 
+-/* prototype from interpreter.c */
+-void argument_interpreter(char *argument,char *first_arg,char *second_arg );
+ 
+ /* ----------------------------------------------------------------------- */
+ /*                     Produces filespec from character name               */
+diff --git a/src/mobprog.c b/src/mobprog.c
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -69,7 +69,7 @@ char *	mprog_process_if      ( char* ifchck, char* com_list,
+ 			       char_ref& mob, char_ref& actor,
+ 			       obj_ref& obj, Held& vo,
+ 			       char_ref& rndm );
+-void	mprog_translate	      ( char ch, char* t, struct char_data* mob,
++void	mprog_translate	      ( char ch, char (&t)[MAX_INPUT_LENGTH], struct char_data* mob,
+ 			       struct char_data* actor, struct obj_data* obj,
+ 			       Held& vo, struct char_data* rndm );
+ void	mprog_process_cmnd    ( char* cmnd, struct char_data* mob, 
+@@ -1224,6 +1224,14 @@ int mprog_do_ifchck( char *ifchck, struct char_data *mob,
+   while ( *point == ' ' )
+     point++;
+   
++  /* there is room for each of its parts, however it is divided */
++  if ( strlen( point ) >= MAX_INPUT_LENGTH ) {
++    sprintf(buf2, "MPERR: Mob: %d ifchck too long",
++	    mob_index[mob->nr].virt); 
++    log_msg(buf2, LOG_MPROG);
++    return -1;
++  }
++  
+   /* get whatever comes before the left paren.. ignore spaces */
+   while ( *point != '(' ) 
+     if ( *point == '\0' )  { /* Null before (? */
+@@ -1579,7 +1587,7 @@ static char *mprog_if_and_its_commands( char *ifchck, char *com_list,
+  * would be to change act() so that vo becomes vict & v_obj.
+  * but this would require a lot of small changes all over the code.
+  */
+-void mprog_translate( char ch, char *t, struct char_data *mob,
++void mprog_translate( char ch, char (&t)[MAX_INPUT_LENGTH], struct char_data *mob,
+ 		     struct char_data *actor, struct obj_data *obj,
+ 		     Held &vo, struct char_data *rndm ) {
+  struct char_data   *vict             = vo.Char();
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -213,7 +213,7 @@ void string_add(struct descriptor_data *d, char *str)
+ #undef MAX_STR
+ 
+ /* interpret an argument for do_string */
+-void quad_arg(char *arg, int *type, char *name, int *field, char *string)
++void quad_arg(char *arg, int *type, char (&name)[MAX_STRING_LENGTH], int *field, char *string)
+ {
+ 	char buf[MAX_STRING_LENGTH];
+ 
+diff --git a/src/proto.h b/src/proto.h
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -55,12 +55,10 @@ void page_string_block(struct string_block *sb, struct char_data *ch); // sblock
+ 
+ /* from util_str.c */
+ 
+-char *one_argument(const char *argument, char *first_arg);
+ int is_abbrev(const char *arg1, const char *arg2);
+ int is_number(const char *str);
+ int isname(const char *str, const char *namelist);
+ int str_cmp(const char *arg1, const char *arg2);
+-void only_argument(const char *argument, char *dest);
+ 
+ /* from utility.c */
+ 
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -336,8 +336,9 @@ void split_last(const char* src, char* first, char* last)
+     }
+ }
+ /* find the first sub-argument of a string, return pointer to first char in
+-   primary argument, following the sub-arg                                    */
+-char *one_argument(const char *argument, char *first_arg )
++   primary argument, following the sub-arg. The end of a word that has no room is
++   passed over: see bounded.h                                                 */
++char *take_word(const char *argument, char *first_arg, size_t room)
+ {
+   char* arg;
+   
+@@ -348,8 +349,9 @@ char *one_argument(const char *argument, char *first_arg )
+       argument++;
+     
+     /* Find length of first word */
+-    for(arg = first_arg ; *argument && !isspace(*argument) ; arg++, argument++)
+-      *arg = LOWER(*argument);
++    for(arg = first_arg ; *argument && !isspace(*argument) ; argument++)
++      if(!room || arg < first_arg + room - 1)
++	*arg++ = LOWER(*argument);
+     *arg = '\0';
+   }
+   while( fill_word(first_arg));
+@@ -359,11 +361,11 @@ char *one_argument(const char *argument, char *first_arg )
+  
+  
+  
+-void only_argument(const char *argument, char *dest)
++void take_rest(const char *argument, char *dest, size_t room)
+ {
+   while (*argument && isspace(*argument))
+     argument++;
+-  strcpy(dest, argument);
++  copy_text(dest, room, argument);
+ }
+  
+  
+@@ -414,19 +416,22 @@ int is_abbrev(const char *arg1, const char *arg2)
+  
+  
+ /* return first 'word' plus trailing substring of input string */
+-void half_chop(const char *string, char *arg1, char *arg2)
++void take_halves(const char *string, char *arg1, size_t room1, char *arg2, size_t room2)
+ {
++  const char *start = arg1;
++
+   while(isspace(*string))
+     string++;
+   
+-  while(*string && !isspace(*string))
+-    *arg1++ = *string++;
++  for( ; *string && !isspace(*string) ; string++)
++    if(!room1 || arg1 < start + room1 - 1)
++      *arg1++ = *string;
+   *arg1 = '\0';
+   
+   while(isspace(*string))
+     string++;
+ 
+-  strcpy(arg2, string);
++  copy_text(arg2, room2, string);
+ }
+  
+ int search_block(const char *arg, const char **list, bool exact)
+diff --git a/src/util_str.h b/src/util_str.h
+--- a/src/util_str.h
++++ b/src/util_str.h
+@@ -20,10 +20,7 @@ int isname(const char *str, const char *namelist);
+ char *fname(const char *namelist);
+ int split_string(char *str, char *sep, char **argv);
+ void split_last(const char* src, char* first, char* last);
+-char* one_argument(const char* src, char* buffer);
+-void only_argument(const char *argument,char *first_arg);
+ int fill_word(const char *argument);
+-void half_chop(const char *string, char *arg1, char *arg2);
+ int is_abbrev(const char *arg1, const char *arg2);
+ int is_number(const char* str);
+ int search_block(const char *arg, const char **list, bool exact);

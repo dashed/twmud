@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use super::MOST_LEVELS;
 use super::text::small_number;
+use super::value::LONGEST_TEXT;
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
 use crate::commands::{first_that_counts, without_blanks, without_space};
 use crate::spells::casting;
@@ -194,6 +195,10 @@ pub enum Wrong {
     NoParentheses,
     /// An operator at the end of the line.
     NoValue,
+    /// A check that is longer than a [text](LONGEST_TEXT). The server does not take it apart.
+    LongCheck,
+    /// A command that is longer. It is cut, unless less comes of it: `$~` is nothing.
+    LongCommand,
     /// No such letter can be asked this.
     Letter(Vec<u8>),
     NoOperator(Vec<u8>),
@@ -223,6 +228,8 @@ impl fmt::Display for Wrong {
             Wrong::NoCheck => write!(f, "an if without a check"),
             Wrong::NoParentheses => write!(f, "a check needs ( and )"),
             Wrong::NoValue => write!(f, "an operator without a value"),
+            Wrong::LongCheck => write!(f, "a check of more than {LONGEST_TEXT} letters"),
+            Wrong::LongCommand => write!(f, "a command of more than {LONGEST_TEXT} letters"),
             Wrong::Letter(argument) => {
                 write!(f, "this cannot be asked about {}", text(argument))
             }
@@ -557,6 +564,9 @@ impl<'a> Reader<'a> {
         if matches!(first, Word::Or | Word::Else | Word::Endif) {
             self.report(Wrong::Stray(first_that_counts(line).0));
         }
+        if line.len() > LONGEST_TEXT {
+            self.report(Wrong::LongCommand);
+        }
         if let Some(name) = no_spell(line) {
             self.report(Wrong::NoSpell(name));
         }
@@ -657,6 +667,9 @@ fn piece(letter: Option<u8>) -> Piece {
 fn check(text: &[u8]) -> Result<(Check, Option<Wrong>), Wrong> {
     if text.is_empty() {
         return Err(Wrong::NoCheck);
+    }
+    if without_blanks(text).len() > LONGEST_TEXT {
+        return Err(Wrong::LongCheck);
     }
     let up_to = |text: &'_ [u8], end: u8| -> Result<(Vec<u8>, usize), Wrong> {
         let end = text.iter().position(|byte| *byte == end);

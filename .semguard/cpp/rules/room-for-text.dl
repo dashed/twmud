@@ -1,13 +1,16 @@
 % Text is written only where it is known how much room there is.
 %
-% `sprintf`, `strcpy` and `strcat` cut text off at the end of an array that they are given by name, and know
-% nothing of the room behind a pointer, a parameter or `buf + n` (0235, bounded.h). There, and for `vsprintf`,
-% use `snprintf` or `vsnprintf` with the room that is left. A `%s` or `%[` for `sscanf` and `fscanf` needs a
+% `sprintf`, `strcpy` and `strcat`, and `one_argument`, `only_argument` and `half_chop`, cut text off at the
+% end of an array that they are given by name, and know nothing of the room behind a pointer, a parameter or
+% `buf + n` (0235, 0342, bounded.h). There, and for `vsprintf`, use `snprintf` or `vsnprintf` with the room
+% that is left, or `take_word` and its sisters, which are told it. A `%s` or `%[` for `sscanf` and `fscanf` needs a
 % width: `%255s`.
 %
 % The field of a structure is left alone: its declaration is mostly in another file, and what is an array
 % there is cut off as well.
-writes("write_text"). writes("copy_text"). writes("add_text").
+% The function, which argument it writes to, and which one is the room there.
+writes("write_text", 0, 1). writes("copy_text", 0, 1). writes("add_text", 0, 1).
+writes("take_word", 1, 2). writes("take_rest", 1, 2). writes("take_halves", 1, 2). writes("take_halves", 3, 4).
 never("vsprintf"). never("gets"). never("stpcpy").
 scans("scanf"). scans("sscanf"). scans("fscanf").
 % Which names are an array here. A parameter `char buf[80]` is a pointer.
@@ -15,6 +18,10 @@ array(V, Line, "array") :- cpp:node(D, "array_declarator", Line, _, _), cpp:pare
   !cpp:node(P, "parameter_declaration", _, _, _), cpp:parent(N, D, "declarator", _), cpp:text(N, V).
 array(V, Line, "pointer") :- cpp:node(D, "array_declarator", Line, _, _), cpp:parent(D, P, _, _),
   cpp:node(P, "parameter_declaration", _, _, _), cpp:parent(N, D, "declarator", _), cpp:text(N, V).
+% But `char (&buf)[80]` is the array of whoever calls.
+array(V, Line, "array") :- cpp:node(D, "array_declarator", Line, _, _), cpp:parent(P, D, "declarator", _),
+  cpp:node(P, "parenthesized_declarator", _, _, _), cpp:parent(R, P, _, _),
+  cpp:node(R, "reference_declarator", _, _, _), cpp:parent(N, R, _, _), cpp:text(N, V).
 array(V, Line, "pointer") :- cpp:node(D, "pointer_declarator", Line, _, _), cpp:parent(N, D, "declarator", _),
   cpp:node(N, "identifier", _, _, _), cpp:text(N, V).
 inside_of(Line, F) :- array(_, Line, _), function(F, _, From, To), Line >= From, Line <= To.
@@ -22,14 +29,14 @@ here(F, V, What) :- array(V, Line, What), inside_of(Line, F).
 global(V) :- array(V, Line, "array"), !inside_of(Line, _).
 room(F, V) :- here(F, V, "array"), !here(F, V, "pointer").
 room(F, V) :- function(F, _, _, _), global(V), !here(F, V, "pointer").
-% The macros put parentheses around what they are given.
-target(C, T) :- call(C, How, _), writes(How), arg(C, 0, T).
-target(C, T) :- target(C, E), cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(T, E, _, _).
-fits(T) :- cpp:node(T, "parenthesized_expression", _, _, _).
+target(C, T) :- call(C, How, _), writes(How, At, _), arg(C, At, A), bare(A, T).
+% The macros give the size of an array. Whoever was told the room hands that on.
+is_told(C, T) :- call(C, How, _), writes(How, At, Room), arg(C, At, A), bare(A, T), arg(C, Room, R),
+  cpp:node(R, "identifier", _, _, _).
 fits(T) :- cpp:node(T, "field_expression", _, _, _).
 fits(T) :- cpp:node(T, "identifier", _, _, _), cpp:text(T, V), room(F, V), cpp:node(T, _, Line, _, _),
   function(F, _, From, To), Line >= From, Line <= To.
-unknown(C, How, Line) :- call(C, How, Line), target(C, T), !fits(T).
+unknown(C, How, Line) :- call(C, How, Line), target(C, T), !fits(T), !is_told(C, T).
 unknown(C, How, Line) :- call(C, How, Line), never(How).
 unknown(C, How, Line) :- call(C, How, Line), scans(How), arg(C, _, S), cpp:parent(T, S, _, _),
   cpp:node(T, "string_content", _, _, _), cpp:text(T, Format), matchesRegex(Format, "%l?(s|\[)").

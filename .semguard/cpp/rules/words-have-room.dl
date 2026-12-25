@@ -1,24 +1,26 @@
 % An array for what somebody types has room for a whole line: 255 bytes or more.
 %
 % A line for a command is cut at 254 letters (0261), and one word can be all of it. These functions copy
-% such a word and ask nobody how much room there is, so a shorter array let a player write over the stack
-% (0020, 0028). Give the array MAX_INPUT_LENGTH.
-copies("one_argument", 1). copies("only_argument", 1). copies("one_word", 1).
-copies("half_chop", 1). copies("half_chop", 2). copies("split_last", 1). copies("split_last", 2).
-copies("two_arguments", 1). copies("two_arguments", 2).
-copies("argument_interpreter", 1). copies("argument_interpreter", 2).
+% such a word. The first three cut it where an array ends (0342), and the others ask nobody how much room
+% there is, so a shorter array let a player write over the stack (0020, 0028). Give the array
+% MAX_INPUT_LENGTH.
+%
+% `one_argument`, `only_argument`, `half_chop`, `two_arguments` and `argument_interpreter` are macros for
+% the first three: bounded.h.
+copies("take_word", 1). copies("take_rest", 1). copies("take_halves", 1). copies("take_halves", 3).
+copies("one_word", 1). copies("split_last", 1). copies("split_last", 2).
 copies("argument_split_2", 1). copies("argument_split_2", 2).
 copies("bisect_arg", 2). copies("getall", 1). copies("getabunch", 1).
+into(C, V) :- copies(How, At), call(C, How, _), arg(C, At, A), bare(A, N), cpp:text(N, V).
 % An array in a function, or a global one of the same file.
 sized(V, Line, Size) :- cpp:node(D, "array_declarator", Line, _, _), cpp:parent(N, D, "declarator", _),
   cpp:text(N, V), cpp:parent(Z, D, "size", _), cpp:text(Z, Size).
 in_function(Line) :- sized(_, Line, _), function(_, _, From, To), Line >= From, Line <= To.
-size(C, V, Size) :- copies(How, At), call(C, How, _), arg(C, At, A), cpp:text(A, V), inside(C, F),
-  function(F, _, From, To), sized(V, Line, Size), Line >= From, Line <= To.
-size(C, V, Size) :- copies(How, At), call(C, How, _), arg(C, At, A), cpp:text(A, V), sized(V, Line, Size),
-  !in_function(Line), !size_here(C, V).
-size_here(C, V) :- copies(How, At), call(C, How, _), arg(C, At, A), cpp:text(A, V), inside(C, F),
-  function(F, _, From, To), sized(V, Line, _), Line >= From, Line <= To.
+size(C, V, Size) :- into(C, V), inside(C, F), function(F, _, From, To), sized(V, Line, Size),
+  Line >= From, Line <= To.
+size(C, V, Size) :- into(C, V), sized(V, Line, Size), !in_function(Line), !size_here(C, V).
+size_here(C, V) :- into(C, V), inside(C, F), function(F, _, From, To), sized(V, Line, _),
+  Line >= From, Line <= To.
 found(How, Into, In, Line) :- call(C, How, Line), in(C, In), size(C, Into, Size),
   matchesRegex(Size, "^([0-9]{1,2}|1[0-9]{2}|2[0-4][0-9]|25[0-4])$").
 found(How, Into, In, Line), cpp:file(File)

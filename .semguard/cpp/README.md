@@ -11,7 +11,7 @@ whoever does such work beside its owner. They read what is built, `src/` with al
 | `leave-before-coming` | Whoever comes into a room, and whatever is given, was taken out of the last place, or is new |
 | `fields-have-owners` | The links of lists, the counts, and fields that go together are written by their owner alone |
 | `points-have-owners` | Hit points, mana, movement and gold keep their bounds, and nobody who is dying is lifted (0161, 0175, 0213, 0219) |
-| `room-for-text` | No text goes behind a pointer without a word about the room there (0235), and no `%s` is read without a width |
+| `room-for-text` | No text, and no word of a line, goes behind a pointer without a word about the room there (0235, 0342), and no `%s` is read without a width |
 | `words-have-room` | An array for what somebody types has room for a whole line (0020, 0028, 0261) |
 | `nothing-stops-the-game` | No new `exit`, `abort` or `assert` |
 | `one-way-to-a-connection` | Nothing is written into the middle of a message of GMCP (0063) |

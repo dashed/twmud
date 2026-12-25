@@ -105,7 +105,7 @@ static void operators(void)
 /* With a monster alone in the world, about whom everything is asked. */
 static void variables(struct char_data *monster)
 {
-    char text[MAX_STRING_LENGTH];
+    char text[MAX_INPUT_LENGTH];
     Held nothing;
 
     for (int letter = ' ' + 1; letter < 127; letter++) {

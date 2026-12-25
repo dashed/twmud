@@ -21,6 +21,10 @@ call(C, Name, Line) :- cpp:node(C, "call_expression", Line, _, _), cpp:parent(E,
   callee(E, Name).
 arg(C, At, A) :- call(C, _, _), cpp:parent(L, C, "arguments", _), cpp:parent(A, L, _, At).
 
+% What `E` is without the parentheses that a macro puts around what it is given.
+bare(E, E) :- cpp:node(E, Kind, _, _, _), Kind != "parenthesized_expression".
+bare(E, I) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(P, E, _, _), bare(P, I).
+
 % `W` gives `x.Field`, or a part of it, a value with `Op`: `=`, `+=`, `++` and so on.
 place(E, E) :- cpp:node(E, "field_expression", _, _, _).
 place(E, P) :- cpp:node(E, "parenthesized_expression", _, _, _), cpp:parent(I, E, _, _), place(I, P).

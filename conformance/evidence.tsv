@@ -1691,6 +1691,7 @@ programs	live	suite	programs::programs_stay_inside_their_buffers	ok	linux
 programs	live	suite	programs::old_reader::what_is_wrong_in_the_shipped_ones_is_known	ok	linux
 programs	live	suite	programs::old_reader::each_mistake_is_found_where_it_is	ok	linux
 programs	live	suite	programs::old_reader::what_is_too_deep_is_said	ok	linux
+programs	live	suite	programs::old_reader::what_is_too_long_is_said	ok	linux
 programs	live	suite	programs::old_reader::the_server_complains_of_nothing_else	ok	linux
 programs	live	suite	programs::reader::the_words_are_those_of_the_server	ok	linux
 programs	live	suite	programs::reader::each_mistake_is_found_where_it_is	ok	linux

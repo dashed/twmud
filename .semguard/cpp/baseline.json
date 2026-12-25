@@ -2272,23 +2272,9 @@
       "rule": "room-for-text",
       "bindings": {
         "How": "add_text",
-        "In": "add_number"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "add_text",
         "In": "add_suit"
       },
       "count": 4
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "add_text",
-        "In": "begin"
-      }
     },
     {
       "rule": "room-for-text",
@@ -2327,14 +2313,6 @@
         "In": "gmcp_died"
       },
       "count": 2
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "add_text",
-        "In": "mprog_translate"
-      },
-      "count": 6
     },
     {
       "rule": "room-for-text",
@@ -2580,13 +2558,6 @@
       "rule": "room-for-text",
       "bindings": {
         "How": "copy_text",
-        "In": "half_chop"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
         "In": "handle_event"
       },
       "count": 3
@@ -2619,21 +2590,6 @@
         "In": "mortal_prompt"
       },
       "count": 3
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
-        "In": "mprog_translate"
-      },
-      "count": 50
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
-        "In": "only_argument"
-      }
     },
     {
       "rule": "room-for-text",

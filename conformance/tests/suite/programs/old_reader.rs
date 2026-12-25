@@ -11,7 +11,7 @@ use game::world::number::MonsterNumber;
 use game::world::template::{self, OldProgram};
 use game::world::text::Text;
 
-use super::{GUARD, ROOM, anna, damaged, said, sanitized, shipped};
+use super::{GUARD, ROOM, anna, check, damaged, old_guard, said, sanitized, shipped};
 use crate::{cover, reaches};
 use conformance::programs::play::{Fire, Request};
 
@@ -54,6 +54,8 @@ fn kind(wrong: &Wrong) -> (&'static str, &'static [&'static str]) {
         Wrong::NoCheck => ("no check", &["null ifchck"]),
         Wrong::NoParentheses => ("no parentheses", &["ifchck syntax error"]),
         Wrong::NoValue => ("no value", &["ifchck operator without value"]),
+        Wrong::LongCheck => ("long check", &["ifchck too long"]),
+        Wrong::LongCommand => ("long command", &[]),
         Wrong::Letter(_) => ("letter", &["bad argument to", "Illegal letter in"]),
         Wrong::NoOperator(_) => ("no operator", &["Improper MOBprog operator"]),
         Wrong::NoCommand => ("no command", &["no commands after IF/OR"]),
@@ -229,6 +231,112 @@ fn what_is_too_deep_is_said() {
     }
 }
 
+/// Patch 0342. A line can be longer than the server has room for a word of it, and what was too much
+/// went over whatever lay behind. Here is such a word, or such a check, in each place where the server
+/// takes a line apart.
+#[test]
+fn what_is_too_long_is_said() {
+    // This one came up in a generated program. It is a command that nobody knows, and is cut.
+    let word = "=".repeat(1_028) + "say";
+    let cut = "=".repeat(1_023);
+    // The program, the line that is too long, and what the monster does.
+    let commands: [(&str, u32, &[&str]); 11] = [
+        ("WORD\nsay b\n", 11, &["CUT", "say b"]),
+        ("if isnpc($i)\nWORD\nendif\n", 12, &["CUT"]),
+        ("if isnpc($i)\nsay a\nWORD\nendif\n", 13, &["say a", "CUT"]),
+        (
+            "if isnpc($i)\nif isnpc($i)\nendif\nWORD\nendif\n",
+            14,
+            &["CUT"],
+        ),
+        ("if isnpc($i)\nsay a\nelse\nWORD\nendif\n", 14, &["say a"]),
+        ("if ispc($i)\nWORD\nendif\nsay b\n", 12, &["say b"]),
+        (
+            "if ispc($i)\nif isnpc($i)\nWORD\nendif\nendif\nsay b\n",
+            13,
+            &["say b"],
+        ),
+        (
+            "if ispc($i)\nif isnpc($i)\nsay a\nWORD\nendif\nendif\nsay b\n",
+            14,
+            &["say b"],
+        ),
+        ("if ispc($i)\nsay a\nelse\nWORD\nendif\n", 14, &["CUT"]),
+        (
+            "if ispc($i)\nsay a\nelse\nsay b\nWORD\nendif\n",
+            15,
+            &["say b", "CUT"],
+        ),
+        (
+            "if ispc($i)\nsay a\nelse\nif isnpc($i)\nendif\nWORD\nendif\n",
+            16,
+            &["CUT"],
+        ),
+    ];
+    let commands = commands.map(|(code, line, does)| {
+        let problem = format!("{line}: a command of more than 1023 letters");
+        let does = does
+            .iter()
+            .map(|it| format!("> {}", it.replace("CUT", &cut)));
+        (code.replace("WORD", &word), Some(problem), does.collect())
+    });
+    // Each part of a check, and a check behind another one. Such a check ends the program.
+    let checks = [
+        ("if X($i)\nsay a\nendif\nsay b\n", 12),
+        ("if ispc(X)\nsay a\nendif\nsay b\n", 12),
+        ("if level($i) X 1\nsay a\nendif\nsay b\n", 12),
+        ("if name($i) == X\nsay a\nendif\nsay b\n", 12),
+        ("if ispc($i)\nor name($i) == X\nsay a\nendif\nsay b\n", 13),
+    ];
+    let checks = checks.map(|(code, line)| {
+        let part = if code.contains("X 1") { "=" } else { "x" };
+        let problem = format!("{line}: a check of more than 1023 letters");
+        let does = vec![
+            "> say first".into(),
+            "MPERR: Mob: 3009 ifchck too long".into(),
+        ];
+        let code = format!("say first\n{}", code.replace('X', &part.repeat(1_031)));
+        (code, Some(problem), does)
+    });
+    // The longest that there may be, and one letter more. The spaces before a check do not count.
+    let at_the_bound = [1_023, 1_024].map(|letters| {
+        let is_too_long = letters > 1_023;
+        let command = format!("say {}", "x".repeat(letters - 4));
+        let does = vec![format!("> {}", &command[..1_023])];
+        let problem = is_too_long.then(|| "11: a command of more than 1023 letters".into());
+        let value = "x".repeat(letters - "name($i) == ".len());
+        let inside =
+            format!("say first\nif isnpc($i)\nif   name($i) == {value}\nendif\nsay b\nendif\n");
+        let said = match is_too_long {
+            true => "MPERR: Mob: 3009 ifchck too long",
+            false => "> say b",
+        };
+        let wrong = is_too_long.then(|| "13: a check of more than 1023 letters".into());
+        [
+            (command + "\n", problem, does),
+            (inside, wrong, vec!["> say first".into(), said.into()]),
+        ]
+    });
+    let all: Vec<(String, Option<String>, Vec<String>)> = (commands
+        .into_iter()
+        .chain(checks)
+        .chain(at_the_bound.into_iter().flatten()))
+    .collect();
+    for (code, problem, _) in &all {
+        let found = read(vec![program(code)]).old;
+        let found: Vec<String> = found.iter().map(ToString::to_string).collect();
+        let expected = problem.iter().map(|it| format!("a file:{it}"));
+        assert_eq!(found, expected.collect::<Vec<_>>(), "{code}");
+    }
+    let does: Vec<Vec<&str>> = (all.iter())
+        .map(|(_, _, does)| does.iter().map(String::as_str).collect())
+        .collect();
+    let histories: Vec<_> = (all.iter().zip(&does))
+        .map(|((code, _, _), does)| (code.as_str(), old_guard(code), &does[..]))
+        .collect();
+    check(&histories);
+}
+
 /// The server reads no program that is longer.
 const LONGEST: usize = 4_095;
 
@@ -300,7 +408,9 @@ fn the_server_complains_of_nothing_else() {
                     lines.contains(&(problem.line as usize)),
                     "{problem}, not in {lines:?}"
                 );
-                cover(true, kind(&problem.wrong).0);
+                // One that is too long hardly ever comes up: `what_is_too_long_is_said` has those.
+                let outcome = kind(&problem.wrong).0;
+                cover(outcomes.contains(&outcome), outcome);
             }
             cover(problems.is_empty(), "right");
             let expected: BTreeSet<&str> = problems

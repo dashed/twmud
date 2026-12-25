@@ -322,7 +322,8 @@ impl Log<'_> {
             old::Wrong::TooManyLevels => {
                 &["Parts of programs are 100 deep inside each other: no more*"]
             }
-            old::Wrong::Stray(_) | old::Wrong::NoSpell(_) => return None,
+            old::Wrong::LongCheck => &["MPERR: Mob: * ifchck too long"],
+            old::Wrong::Stray(_) | old::Wrong::NoSpell(_) | old::Wrong::LongCommand => return None,
         })
     }
 }
