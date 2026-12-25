@@ -4,7 +4,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::{Condvar, Mutex};
 
 use crate::compile::Build;
-use crate::{repo, world};
+use crate::world;
 use game::program::{Problems, Programs};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, OldProgram, Trigger};
@@ -91,8 +91,7 @@ impl Drop for Shared {
 impl Both {
     pub fn start() -> Both {
         let original = Original::start(Build::Normal);
-        let files = world::files(&repo().join("lib"));
-        let texts = template::load(&files).unwrap().definitions.programs;
+        let texts = world::shipped().programs.clone();
         let (shipped, problems) = Programs::read(&texts);
         Both {
             tables: Tables::read(&original.tables),

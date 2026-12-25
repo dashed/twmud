@@ -39,18 +39,9 @@ const ROOM: i64 = 3001;
 /// Whoever was born in 1970 is older than any age that counts.
 const NOW: UnixTime = UnixTime(1_750_000_000);
 
-/// The shipped world.
-fn definitions() -> &'static template::Definitions {
-    static SHIPPED: OnceLock<template::Definitions> = OnceLock::new();
-    SHIPPED.get_or_init(|| {
-        let files = conformance::world::files(&conformance::repo().join("lib"));
-        template::load(&files).unwrap().definitions
-    })
-}
-
 /// The shipped programs as text.
 fn shipped() -> &'static template::Programs {
-    &definitions().programs
+    &conformance::world::shipped().programs
 }
 
 /// A text with a few parts taken out, written twice, or one of `pieces` put into it, now and then as
@@ -926,7 +917,7 @@ fn programs_stay_inside_their_buffers() {
 /// zone, those of the next one ran.
 #[test]
 fn the_last_room_of_a_zone_has_its_programs() {
-    let world = definitions();
+    let world = conformance::world::shipped();
     let program = |zone| {
         let text = format!(
             ">death_prog(ch=$n) {{\n Log(\"death in {zone}\")\n}}\n\

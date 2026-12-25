@@ -18,14 +18,14 @@ use conformance::playable::{character, item, name, named, plain_character};
 use conformance::save::Save;
 use conformance::saved::to_write;
 use conformance::server::World;
-use conformance::world::files;
-use conformance::{fileops, repo, scratch};
+use conformance::world::shipped_items;
+use conformance::{fileops, scratch};
 use ephyra::Source;
 use game::player::NotInstalled;
 use game::player::away::{self, Saves, ToDelete};
 use game::save::{FileName, InFile, Why};
+use game::world::live;
 use game::world::number::ItemNumber;
-use game::world::{live, template};
 use machine::install::Place;
 use rules::install::{Disk, Failed, Step};
 use serde_json::{Value, json};
@@ -798,8 +798,8 @@ fn whoever_fails_has_the_save_back() {
         Step::Swap,
         Step::FlushFolder,
     ];
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let nobody = || live::World::new(loaded.definitions.clone());
+    let things = shipped_items(&[]);
+    let nobody = || live::World::new(things.clone());
     let of = |name: &str| {
         let mut save = plain_character(NAME);
         save.name = name.into();
@@ -871,8 +871,7 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
     }
     let place = Place::of_player(&lib, NAME);
     let disk = ::server::files::Files::of(&lib);
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let mut world = live::World::new(loaded.definitions);
+    let mut world = live::World::new(shipped_items(&[]));
     let mut save = plain_character(NAME);
     save.objects = vec![item(1, -1)];
     let kind = ItemNumber(item(1, -1).vnum.into());

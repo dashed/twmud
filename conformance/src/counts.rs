@@ -15,19 +15,18 @@ use game::save::{FileName, Installed, Writable};
 use game::world::live::{CharacterId, ItemId, Place as Where, Things as WithThings, World};
 use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
-use game::world::template::{self, Definitions};
+use game::world::template::Definitions;
 use machine::install::Place;
 use serde_json::{Value, json};
 
 use crate::disk::Folder;
 use crate::places::Lowest;
 use crate::playable::{item, plain_character};
-use crate::repo;
 use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
 use crate::session::arrival;
-use crate::world::files;
+use crate::world::shipped_items;
 
 pub const NAME: &str = "propcounts";
 /// The only one there is on the Rust side.
@@ -385,14 +384,8 @@ impl Counts {
             cpp.does("fresh");
             Box::new(cpp)
         } else {
-            let lib = template::load(&files(&repo().join("lib")));
-            let mut lib = lib.unwrap_or_else(|e| panic!("{e}")).definitions;
             // Each look at the numbers goes through all that there is.
-            lib.rooms.retain(|number, _| *number == ROOM);
-            // Nothing here comes by a zone, and a new world looks through them for the limit of each kind.
-            for zone in &mut lib.zones {
-                zone.commands.clear();
-            }
+            let lib = shipped_items(&[ROOM]);
             Box::new(Rust {
                 files: Folder(folder.lib()),
                 world: World::new(lib.clone()),

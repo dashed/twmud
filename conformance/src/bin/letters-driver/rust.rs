@@ -7,7 +7,7 @@ use conformance::mail::{NO_ROOM, letters_of, save_of};
 use conformance::playable::plain_character;
 use conformance::session::arrival;
 use conformance::telling::seeded;
-use conformance::world::{NOW, files};
+use conformance::world::{NOW, shipped_items};
 use conformance::zones::EmptyZones;
 use game::calendar::{Clock, UnixTime};
 use game::mail::{self, Letters, Mailing};
@@ -22,7 +22,7 @@ use game::world::live::money::{Outside, Purse};
 use game::world::live::{CannotPut, CharacterId, Item, ItemId, Place, RoomId, World};
 use game::world::making::exact_item;
 use game::world::number::{ItemNumber, RoomNumber};
-use game::world::template::{self, Definitions};
+use game::world::template::Definitions;
 
 use super::{ENOUGH, Fault, File, LEVEL, ROOM, SILENT, Server, full};
 
@@ -47,13 +47,7 @@ fn name_of(file: File<'_>) -> String {
 
 impl Rust {
     pub fn new() -> Rust {
-        let lib = template::load(&files(&conformance::repo().join("lib")));
-        let mut lib = lib.unwrap_or_else(|e| panic!("{e}")).definitions;
-        lib.rooms
-            .retain(|number, _| [ROOM, SILENT].contains(&number.0));
-        for zone in &mut lib.zones {
-            zone.commands.clear();
-        }
+        let lib = shipped_items(&[ROOM, SILENT].map(RoomNumber));
         let mut world = World::new(lib.clone());
         Rust {
             zones: EmptyZones::new(&mut world),

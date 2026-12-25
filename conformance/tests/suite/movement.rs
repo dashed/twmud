@@ -11,15 +11,14 @@ use conformance::movement::{
     Character, Event, Fate, Land, Leads, Room, Server, Then, Walked, Way, in_mazes, sights, walked,
     walked_to_a_zone_that_sleeps_on,
 };
-use conformance::repo;
 use conformance::session::{Game, hex};
-use conformance::world::files;
+use conformance::world::{shipped, shipped_items};
 use ephyra::Source;
 use game::map::mazes;
 use game::world::code::Sector;
 use game::world::live::World;
 use game::world::number::RoomNumber;
-use game::world::template;
+use game::world::template::Definitions;
 use rules::position::Position;
 use serde_json::{Value, json};
 
@@ -1037,8 +1036,10 @@ fn mazes_are_those_of_the_server() {
 /// The same in the rooms of the game's own world, of which many look alike.
 #[test]
 fn the_mazes_of_the_world_are_those_of_the_server() {
-    let files = files(&repo().join("lib"));
-    let world = World::new(template::load(&files).unwrap().definitions);
+    let world = World::new(Definitions {
+        rooms: shipped().rooms.clone(),
+        ..shipped_items(&[])
+    });
     let rooms: Vec<_> = world.rooms().collect();
     let places = rooms.iter().enumerate();
     let places: BTreeMap<_, _> = places.map(|(n, (_, room))| (room.number(), n)).collect();

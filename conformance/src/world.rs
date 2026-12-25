@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::fmt::{Display, Write};
 use std::ops::RangeInclusive;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::{fs, io};
 
 use game::calendar::UnixTime;
@@ -156,6 +157,33 @@ pub fn files(lib: &Path) -> Files {
         files.insert(name, bytes);
     }
     files
+}
+
+/// What the shipped files say of the world, read once for all who run in this program: that takes seconds in a
+/// build for tests.
+pub fn shipped() -> &'static Definitions {
+    static SHIPPED: OnceLock<Definitions> = OnceLock::new();
+    SHIPPED.get_or_init(|| {
+        let loaded = template::load(&files(&crate::repo().join("lib")));
+        loaded.unwrap_or_else(|e| panic!("{e}")).definitions
+    })
+}
+
+/// All kinds of items of the [`shipped`] world and these of its rooms, with nobody there and without programs. For
+/// whoever begins one world after the other: one with everything takes seconds each time.
+pub fn shipped_items(rooms: &[RoomNumber]) -> Definitions {
+    let all = shipped();
+    let mut zones = all.zones.clone();
+    for zone in &mut zones {
+        zone.commands.clear();
+    }
+    let rooms = rooms.iter().map(|room| (*room, all.rooms[room].clone()));
+    Definitions {
+        zones,
+        rooms: rooms.collect(),
+        items: all.items.clone(),
+        ..small("")
+    }
 }
 
 /// The random numbers of the server for a seed, from both of its generators, as `drive/world.c`

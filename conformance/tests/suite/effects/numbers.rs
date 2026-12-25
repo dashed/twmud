@@ -7,8 +7,7 @@
 use std::collections::BTreeSet;
 
 use conformance::effects::{Server, State};
-use conformance::repo;
-use conformance::world::files;
+use conformance::world::shipped;
 use ephyra::gens;
 use game::effects::change::{Change, Flags, On};
 use game::effects::numbers::{Numbers, skill};
@@ -254,8 +253,7 @@ fn all_by(on: i8, changes: &[Change]) -> i64 {
 #[test]
 fn what_makes_better_never_makes_worse() {
     let mut server = Server::new(program());
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let items: Vec<_> = loaded.definitions.items.iter().collect();
+    let items: Vec<_> = shipped().items.iter().collect();
     // What `spell_strength` gives at the highest level.
     let spell = Change {
         on: 1,

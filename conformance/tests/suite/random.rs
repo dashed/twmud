@@ -11,13 +11,12 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::random::Cpp;
-use conformance::{repo, world};
+use conformance::world;
 use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::random::Random;
 use game::random::generators::{Generators, Library, MitchellMoore};
 use game::world::making::varied_item;
-use game::world::template;
 
 use crate::{cover, reaches};
 
@@ -216,9 +215,8 @@ impl Random for Widest {
 /// one of 100.
 #[test]
 fn no_shipped_item_asks_for_more_than_a_thousand_numbers() {
-    let shipped = template::load(&world::files(&repo().join("lib"))).unwrap();
     let mut random = Widest(Generators::at(UnixTime(TIME.into())), 0);
-    let items = &shipped.definitions.items;
+    let items = &world::shipped().items;
     assert!(items.len() > 2_000, "{} items", items.len());
     for item in items.iter() {
         varied_item(item, &mut random);

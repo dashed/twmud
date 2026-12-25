@@ -9,13 +9,12 @@ use conformance::disk::Files as OnADisk;
 use conformance::mail::{Gone, leaves};
 use conformance::playable::{character, characters, item, named, plain_character};
 use conformance::players::lines;
-use conformance::repo;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
 use conformance::server;
 use conformance::session::{alone, arrival};
 use conformance::spock::{agrees, differs};
-use conformance::world::files;
+use conformance::world::{shipped, shipped_items};
 use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
@@ -27,8 +26,7 @@ use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
 use game::world::live::{CannotLeave, CharacterId, Guild, Things, World};
-use game::world::number::ItemNumber;
-use game::world::template;
+use game::world::number::{ItemNumber, RoomNumber};
 use game::world::text::Text;
 
 use crate::saved::{LEFT, NAME, damage, damaged};
@@ -59,8 +57,7 @@ impl Both {
     fn start() -> Both {
         let files_of_server = server::World::new("saved");
         let mut server = Server::start(&files_of_server, Build::Normal);
-        let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-        let mut world = World::new(loaded.definitions);
+        let mut world = World::new(shipped_items(&[RoomNumber::PORTAL]));
         for guild in GUILDS {
             assert!(server.found(guild));
             world.found_guild(Guild::from_number(guild).unwrap(), Text::default());
@@ -789,8 +786,7 @@ fn a_new_name_is_the_same_in_both_servers() {
 #[test]
 fn an_inn_counts_the_same_things() {
     let mut both = Both::start();
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let items = loaded.definitions.items.iter();
+    let items = shipped().items.iter();
     let kinds = items.map(|item| (item.number.0, item.kind.number()));
     // A save has no room for a higher number.
     let kinds: Vec<_> = kinds.filter(|(n, _)| *n <= i16::MAX.into()).collect();
@@ -856,8 +852,7 @@ fn what_is_in_a_save_still_counts() {
 /// away, however the name in it is written: what they have would count twice.
 #[test]
 fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let mut world = World::new(loaded.definitions);
+    let mut world = World::new(shipped_items(&[]));
     let mut save = plain_character(NAME);
     save.objects = vec![item(1, 5)];
     let kind = ItemNumber(i32::from(save.objects[0].vnum));
@@ -887,8 +882,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
 /// Nobody can take a player out of the game but with the save that is in their own file.
 #[test]
 fn nobody_leaves_with_the_save_of_another() {
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
-    let mut world = World::new(loaded.definitions);
+    let mut world = World::new(shipped_items(&[]));
     let [who, other] = ["propann", "propben"].map(|name| {
         let save = named(plain_character(name), name).encode();
         let save = game::save::read(&save).unwrap().exact().unwrap();

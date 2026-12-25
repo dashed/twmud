@@ -7,9 +7,8 @@ use std::sync::OnceLock;
 use conformance::casting::cut;
 use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
-use conformance::repo;
 use conformance::reward::makes_friends;
-use conformance::world::Seeded;
+use conformance::world::{Seeded, shipped};
 use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes, Levels};
 use game::commands::Command;
@@ -80,10 +79,8 @@ const ONLY_BREWED: [Skill; 4] = [
 /// A spell is of use if some class can learn it, or an item of the world has it.
 #[test]
 fn one_spell_is_cast_by_nobody_and_nothing() {
-    let files = conformance::world::files(&repo().join("lib"));
-    let world = template::load(&files).unwrap().definitions;
     let mut in_items = Vec::new();
-    for item in world.items.iter() {
+    for item in shipped().items.iter() {
         match item.kind.known() {
             Some(ItemKind::Scroll | ItemKind::Potion) => in_items.extend(&item.values[1..]),
             Some(ItemKind::Wand | ItemKind::Staff) => in_items.push(item.values[3]),
