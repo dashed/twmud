@@ -17,6 +17,7 @@ use super::heals::{self, Heals};
 use super::locate;
 use super::makes::{self, Makes};
 use super::moves::{self, Move};
+use super::returns;
 use super::saving::{Saver, Saving};
 use super::skies;
 use super::things;
@@ -132,6 +133,9 @@ pub trait Magic: player::saving::Saving + Arrives + Breaks + Flees + Strikes {
     /// Somebody has another one like this from now on: [`newcomers::copy`](crate::newcomers::copy).
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut>;
 
+    /// They say this, in the room where they are: [`speech::say`](crate::speech::say).
+    fn says(&mut self, who: CharacterId, words: &'static str);
+
     // The programs.
 
     /// A monster may have one for this spell.
@@ -200,6 +204,8 @@ pub enum Doing {
     /// It makes another thing like one that somebody has. The server has words for whoever wants to
     /// copy a person, but the spell is for things alone.
     Copies,
+    /// Somebody dead lives again.
+    BringsBack,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -249,6 +255,7 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::PolymorphSelf => Some(Doing::Polymorphs),
         Skill::Tree => Some(Doing::BecomesATree),
         Skill::Clone => Some(Doing::Copies),
+        Skill::Resurrection => Some(Doing::BringsBack),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -303,6 +310,8 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         (_, Some(Goal::Something(item))) => {
             if let Doing::Raises(raises) = doing {
                 company::raise(stage, &working, item, raises);
+            } else if matches!(doing, Doing::BringsBack) {
+                returns::bring_back(stage, &working, item);
             } else if matches!(doing, Doing::Copies) {
                 copies::copy(stage, &working, item);
             } else if let Some(does) = things::of(spell) {
@@ -402,6 +411,7 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
             | Doing::Polymorphs
             | Doing::BecomesATree
             | Doing::Copies
+            | Doing::BringsBack
             | Doing::OnlyForThings,
             _,
         ) => (),

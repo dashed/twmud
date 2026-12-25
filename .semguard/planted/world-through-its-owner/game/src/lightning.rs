@@ -8,6 +8,9 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     let _ = world.start_fight(who, whom); //~ world-through-its-owner
     world.stop_fight(who); //~ world-through-its-owner
     world.accuse(who, whom); //~ world-through-its-owner
+    world.builds(who, planted()); //~ world-through-its-owner
+    world.comes_to_life(who); //~ world-through-its-owner
+    world.calms_down(who); //~ world-through-its-owner
 }
 fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
     stage.world_mut().hunts_on(who); //~ world-through-its-owner

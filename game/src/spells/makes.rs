@@ -195,7 +195,7 @@ fn shows_up(
     }
 }
 
-const FAILS: &str = "This spell is experiencing technical difficulty.\n\r";
+pub(super) const FAILS: &str = "This spell is experiencing technical difficulty.\n\r";
 
 /// Something of this kind that the caster has now, exactly as its file describes it. If the world
 /// has no such kind, or it cannot come, they read so. The log says in which spell there is no such kind.

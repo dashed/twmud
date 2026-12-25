@@ -41,6 +41,19 @@ pub struct Strikes {
 }
 
 impl World {
+    /// A monster that was dead lives again. It lies there stunned, with one hit point, no mana and no
+    /// gold, and nobody learns anything from it any more. Nothing happens to a player, in whatever
+    /// shape.
+    pub fn comes_to_life(&mut self, monster: CharacterId) {
+        let who = self.characters.get_mut(monster);
+        let Some(who) = who.filter(|who| matches!(who.who, Who::Monster(_))) else {
+            return;
+        };
+        who.energy = Energy::new(0, who.energy.movement());
+        who.life = Life::new(1, Position::Stunned.into(), 0, who.life.levels());
+        self.loses_all_gold(monster);
+    }
+
     /// A monster is like this from now on. Nothing happens to a player, in whatever shape.
     pub fn builds(&mut self, monster: CharacterId, build: Build) {
         let who = self.characters.get_mut(monster);

@@ -432,7 +432,7 @@ static FAMILIES: [(&str, Family); 15] = [
                 use Doing::*;
                 matches!(
                     doing,
-                    Raises(_) | Conjures | Summons(_) | Assembles | Mounts
+                    Raises(_) | BringsBack | Conjures | Summons(_) | Assembles | Mounts
                 )
             },
             likely: company::likely,

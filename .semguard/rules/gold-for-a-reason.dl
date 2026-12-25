@@ -37,6 +37,8 @@ may("game::clans::pays", "Spent").
 may("game::clans::punish", "Spent").
 % Whoever clones a pile has as many coins again, out of nothing. The server does so, too.
 may("game::newcomers::copy", "New").
+% The gods get what they want for a dead one, and nobody has it back.
+may("game::spells::returns::gives_gold", "Spent").
 makes(F, "Money::new", File, Line) :- ref(F, "game::world::live::money::Money::new", _, File, Line).
 makes(F, Why, File, Line) :- parent(To, "game::world::live::money::Outside"), symbol(To, _, Why),
   ref(F, To, _, File, Line).

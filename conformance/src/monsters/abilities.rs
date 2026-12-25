@@ -284,6 +284,10 @@ impl Magic for Ours<'_> {
         unreachable!("nothing goes off");
     }
 
+    fn says(&mut self, _: CharacterId, _: &'static str) {
+        unreachable!("nothing goes off");
+    }
+
     fn copies(&mut self, _: ItemId, _: CharacterId) -> Result<ItemId, CannotPut> {
         unreachable!("nothing goes off");
     }

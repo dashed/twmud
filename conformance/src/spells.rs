@@ -60,7 +60,7 @@ use game::world::live::player::Home;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
     CannotPut, Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone,
-    Here, Item, ItemId, Life, Money, Monster, OwnFlags,
+    Here, Item, ItemId, Life, Money, Monster, OwnFlags, Remains,
 };
 use game::world::live::{
     Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Timer, Unbound, World,
@@ -261,6 +261,8 @@ pub struct Thing {
     /// So many hours are left. It is gone after them in this way, or stays.
     pub hours: i32,
     pub rots: Option<How>,
+    /// It is the corpse of a monster of this kind.
+    pub died: Option<MonsterNumber>,
     pub program: Option<Does>,
 }
 
@@ -285,6 +287,7 @@ impl Thing {
             program: None,
             hours: 0,
             rots: None,
+            died: None,
         };
         let is_there = Kinds::All.known().items.find(number).is_some();
         assert!(is_there || number == ItemNumber::NONE, "no {number:?}");
@@ -445,6 +448,8 @@ pub enum Event {
     Flees {
         who: i64,
     },
+    /// Somebody who was not in the game before says this.
+    Says(String),
 }
 
 /// What came of it.
@@ -1069,6 +1074,9 @@ impl Scene {
                 let how = thing.rots.map_or(-1, |how| how as i32);
                 all.push(format!("rots {which} {how} {}", thing.hours));
             }
+            if let Some(kind) = thing.died {
+                all.push(format!("dead {which} {}", kind.0));
+            }
             if let At::Worn(who, slot) = thing.at
                 && self.people[who].is_monster()
             {
@@ -1410,6 +1418,7 @@ impl Seen {
                 "looks" => seen.events.push(Event::Looks { who: number(0) }),
                 "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
                 "flees" => seen.events.push(Event::Flees { who: number(0) }),
+                "says" => seen.events.push(Event::Says(text(words[0]))),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
                     behind: number(2),
@@ -1746,6 +1755,11 @@ impl<'a> Ours<'a> {
             item.flags = thing.flags;
             item.values = thing.values;
             item.effects = thing.effects;
+            item.remains = thing.died.map(|kind| Remains {
+                name: None,
+                kind: Some(kind),
+                level: 0,
+            });
             item.has_hours(thing.hours);
             let id = world.add_item(item, place).unwrap();
             if let Some(how) = thing.rots {
@@ -2429,6 +2443,10 @@ impl Magic for Ours<'_> {
 
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing> {
         self.world.new_monster(kind, NOW, &mut self.random)
+    }
+
+    fn says(&mut self, _: CharacterId, words: &'static str) {
+        self.happens(Some(Event::Says(words.to_owned())));
     }
 
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {

@@ -6,13 +6,13 @@ use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind, Sector};
 use game::world::flags::RoomFlags;
-use game::world::number::ItemNumber;
+use game::world::number::{ItemNumber, MonsterNumber};
 
 use super::{number, rarely};
 use crate::seldom::Brings;
 
 /// What there is afterwards, and why there is nobody.
-pub(super) const LEADS_TO: [Brings; 13] = [
+pub(super) const LEADS_TO: [Brings; 14] = [
     Brings::These(&[Skill::AnimateDead], &["a zombie"]),
     Brings::These(&[Skill::Possession], &["a possessed one"]),
     Brings::These(
@@ -70,6 +70,7 @@ pub(super) const LEADS_TO: [Brings; 13] = [
             Skill::Possession,
             Skill::Golem,
             Skill::Mount,
+            Skill::Resurrection,
         ],
         &["nobody of that kind"],
     ),
@@ -81,8 +82,13 @@ pub(super) const LEADS_TO: [Brings; 13] = [
             Skill::MonsterSummoning,
             Skill::AnimalSummoning,
             Skill::Golem,
+            Skill::Resurrection,
         ],
         &["it follows"],
+    ),
+    Brings::These(
+        &[Skill::Resurrection],
+        &["it says thanks", "for gold", "for a god, who pays nothing"],
     ),
 ];
 
@@ -101,6 +107,13 @@ pub(super) fn texts(spell: Skill) -> Vec<&'static str> {
             NO_MONSTER,
             "$n summons a spirit from another plane to possess the corpse.",
             "$N rises and lets out a furiously insane shriek.",
+        ],
+        Skill::Resurrection => vec![
+            "That's doesn't appear to be a real pc.\n\r",
+            NO_MONSTER,
+            "The gods are not happy with your sacrifice.\n\r",
+            "With mystic power, $n resurrects a corpse.",
+            "$N slowly rises from the ground.",
         ],
         Skill::ConjureElemental => vec![
             "$n gestures, and $p dissolves into a large cloud of smoke!",
@@ -135,6 +148,9 @@ pub(super) fn texts(spell: Skill) -> Vec<&'static str> {
 
 /// Entries of the shipped file: something is a corpse if it is called so and closes for good.
 pub(super) const CORPSES: [i32; 4] = [6049, 6824, 21101, 30205];
+
+/// Whose corpse it can be: the monsters and the animals that a spell calls.
+const DEAD: [i32; 8] = [300, 302, 304, 306, 29000, 29002, 29004, 29006];
 
 /// The stones of fire, water, earth and air.
 pub(super) const STONES: [i32; 4] = [5233, 5230, 5239, 5243];
@@ -210,6 +226,9 @@ pub(super) fn likely(g: &mut Source, scene: &mut Scene) {
         _ if scene.things.is_empty() => scene.things.push(Thing::new(at, a_corpse(g))),
         _ => scene.things[0] = Thing::new(at, a_corpse(g)),
     }
+    scene.things[0].died = (!rarely(g, 6)).then(|| MonsterNumber(*g.pick(&DEAD)));
+    // More and less than a thousand for each level.
+    scene.people[0].gold = *g.pick(&[0, 4_999, 5_000, 24_999, 25_000, 1_000_000]);
     for thing in scene.things.iter_mut().skip(1) {
         if !matches!(thing.at, At::Worn(..)) && !rarely(g, 3) {
             thing.at = At::Inside(0);
@@ -287,6 +306,8 @@ pub(super) fn noted(seen: &Seen, before: &[Person]) -> Vec<&'static str> {
         other => panic!("nothing calls {other}"),
     });
     let is_dead = matches!(built.kind, 109 | 666);
+    let says = |event: &Event| matches!(event, Event::Says(_));
+    let lives_again = read("resurrects a corpse");
     for (outcome, is_so) in [
         ("good, and weaker for it", is_dead && good > 3),
         ("bad, and stronger for it", is_dead && good < -3),
@@ -303,6 +324,15 @@ pub(super) fn noted(seen: &Seen, before: &[Person]) -> Vec<&'static str> {
         ("a mount for others", built.kind == 29616),
         ("it follows", is.leader == 0),
         ("it carries the caster", seen.people[0].mount == new),
+        ("it says thanks", seen.events.iter().any(says)),
+        (
+            "for gold",
+            lives_again && seen.people[0].gold < before[0].gold.into(),
+        ),
+        (
+            "for a god, who pays nothing",
+            lives_again && before[0].is_god,
+        ),
     ] {
         if is_so {
             noted.push(outcome);

@@ -715,6 +715,10 @@ impl<P> Magic for Play<'_, P> {
         newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random)
     }
 
+    fn says(&mut self, who: CharacterId, words: &'static str) {
+        speech::say(self, who, words.as_bytes(), speech::Tone::Plain);
+    }
+
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
         let game = &mut *self.game;
         let place = Place::Carried(for_whom);

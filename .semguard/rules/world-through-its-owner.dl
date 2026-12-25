@@ -31,6 +31,10 @@ owner("add_item", "game::fight::pieces::tear_off"). owner("add_item", "game::scr
 owner("perishes_in", "game::decay"). owner("lets_perish", "game::decay").
 % The copy of the last corpse (B20): whoever asks whether it has to go takes it away, and nobody is told twice.
 owner("is_copied", "game::last_corpse"). owner("stale_copy", "game::last_corpse").
+% What magic makes of a monster: it charms what it calls in the same go, and is paid for what comes back to
+% life. Whoever only wants a stronger monster gives it another kind.
+owner("builds", "game::spells::company"). owner("comes_to_life", "game::spells::returns").
+owner("calms_down", "game::spells").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 % Whose body is whose (A12): a god who is let out of a monster is told so.

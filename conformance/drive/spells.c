@@ -41,6 +41,7 @@
  *                        thing is gone then, and at 2 all that they carry lies on the floor
  *   rots THING HOW HOURS it is gone after so many hours, as a corpse of a monster, one of a player,
  *                        scraps, or what a god gave. With HOW -1 it only has them, and stays
+ *   dead THING KIND      it is the corpse of a monster of this kind
  *   limit NUMBER MOST    the zones allow so many things of this kind, and there is none yet
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
@@ -65,6 +66,7 @@
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
+ *                          says TEXT, somebody who was not in the game before
  *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE ROAMS GOLD CONSTITUTION (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS HOW LEVEL WEIGHT WEAR COST RENT DURABILITY BULK NO_LOOT (ON BY)x5
  *                          text HEX, for its name, its two descriptions, what it does, and each two of
@@ -368,6 +370,13 @@ void note_flight(struct char_data *ch)
     runs(ch);
 }
 
+void note_words(const char *text)
+{
+    told();
+    printf("says ");
+    put_text(text);
+}
+
 void note_program(struct char_data *mob, struct char_data *ch, int spell)
 {
     told();
@@ -440,7 +449,9 @@ void note_peace(struct char_data *ch, int room)
 #define do_look(ch, argument, cmd) note_look(ch)
 #define do_death_trap(ch) note_trap(ch)
 #define do_flee(ch, argument, cmd) note_flight(ch)
+#define do_say(ch, text, cmd) note_words(text)
 #include "magic.c"
+#undef do_say
 #undef do_flee
 #undef do_death_trap
 #undef do_look
@@ -913,6 +924,12 @@ static int how_it_rots(struct obj_data *obj)
     return how;
 }
 
+static void dead(void)
+{
+    struct obj_data *obj = thing[word()];
+    obj->char_vnum = word();
+}
+
 static void limit(void)
 {
     struct index_data *kind = &obj_index[real_object(word())];
@@ -1228,6 +1245,7 @@ int main(int, char **file)
             else if (is_next("grown")) grown();
             else if (is_next("thing")) new_thing();
             else if (is_next("rots")) rots();
+            else if (is_next("dead")) dead();
             else if (is_next("limit")) limit();
             else if (is_next("arms")) arms();
             else if (is_next("program")) {

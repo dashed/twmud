@@ -132,7 +132,7 @@ pub(super) fn raise(stage: &mut impl Magic, working: &Working, corpse: ItemId, r
 }
 
 /// All that is in a corpse is with somebody now.
-fn empties(world: &mut World, corpse: ItemId, who: CharacterId) {
+pub(super) fn empties(world: &mut World, corpse: ItemId, who: CharacterId) {
     let inside: Vec<_> = world.items_in(Place::Inside(corpse)).collect();
     for item in inside {
         let put = world.put(item, Place::Carried(who));
@@ -411,7 +411,7 @@ pub(super) fn calls(
     called
 }
 
-fn new(stage: &mut impl Magic, kind: MonsterNumber) -> Option<CharacterId> {
+pub(super) fn new(stage: &mut impl Magic, kind: MonsterNumber) -> Option<CharacterId> {
     let called = stage.calls(kind);
     if called.is_err() {
         let text = format!("Mobile (V) {} does not exist in database.", kind.0);
@@ -421,7 +421,7 @@ fn new(stage: &mut impl Magic, kind: MonsterNumber) -> Option<CharacterId> {
 }
 
 /// It is in the room of the caster now. Magic gives it no mana.
-fn comes(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) {
+pub(super) fn comes(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) {
     let world = stage.world_mut();
     let Some(room) = world.room_of(caster) else {
         return;
@@ -437,7 +437,7 @@ fn follows_for_good(stage: &mut impl Magic, caster: CharacterId, who: CharacterI
     follows(stage, caster, who, Charm::ForGood);
 }
 
-fn follows(stage: &mut impl Magic, caster: CharacterId, who: CharacterId, bond: Charm) {
+pub(super) fn follows(stage: &mut impl Magic, caster: CharacterId, who: CharacterId, bond: Charm) {
     // It has just come, so nobody follows it.
     let _: Result<(), CannotFollow> = charm(stage, who, caster, bond);
 }

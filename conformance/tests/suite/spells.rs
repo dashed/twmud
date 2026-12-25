@@ -287,6 +287,7 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Polymorphs
             | Doing::BecomesATree
             | Doing::Copies
+            | Doing::BringsBack
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -610,6 +611,7 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
         Some(Doing::Copies) => copies::TEXTS.to_vec(),
         Some(
             Doing::Raises(_)
+            | Doing::BringsBack
             | Doing::Conjures
             | Doing::Summons(_)
             | Doing::Assembles
@@ -1058,6 +1060,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Saved { .. } => Some("saved"),
             Event::Logged(_) => Some("logged"),
             Event::Flees { .. } => Some("flees"),
+            // See `company`.
+            Event::Says(_) => None,
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,

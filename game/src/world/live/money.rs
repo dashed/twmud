@@ -223,6 +223,14 @@ impl World {
         Ok(())
     }
 
+    /// What a monster has in its hands is gone.
+    pub(super) fn loses_all_gold(&mut self, monster: CharacterId) {
+        let hand = Purse::Hand(monster);
+        let all = self.gold_in(hand).and_then(|gold| u32::try_from(gold).ok());
+        let paid = self.pay(hand, Purse::Outside(Outside::New), all.unwrap_or(0));
+        debug_assert!(paid.is_ok(), "this is what it has");
+    }
+
     /// Somebody splits coins with others: `do_split`. Each of the others gets the same, and whoever
     /// splits keeps their own share, what does not divide, and the share of whoever has no room for
     /// it. Those who are `full` have none either: whoever calls this knows what they may carry. Nobody
