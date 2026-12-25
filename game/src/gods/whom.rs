@@ -33,6 +33,13 @@ pub enum Whom {
     Everybody,
 }
 
+/// Whose trust it is. That of a body in another shape is 0, as that of any monster.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    Body,
+    Player,
+}
+
 impl Whom {
     fn may(self, own: i32, theirs: i32) -> bool {
         match self {
@@ -47,6 +54,7 @@ impl Whom {
 mod sealed {
     pub trait Sealed {
         const TO: super::Whom;
+        const OF: super::Of;
     }
 }
 
@@ -54,13 +62,14 @@ mod sealed {
 pub trait Deed: sealed::Sealed {}
 
 macro_rules! deeds {
-    ($($(#[$about:meta])* $deed:ident to $whom:ident;)*) => {$(
+    ($($(#[$about:meta])* $deed:ident to $whom:ident by $of:ident;)*) => {$(
         $(#[$about])*
         #[derive(Debug)]
         pub enum $deed {}
 
         impl sealed::Sealed for $deed {
             const TO: Whom = Whom::$whom;
+            const OF: Of = Of::$of;
         }
 
         impl Deed for $deed {}
@@ -73,19 +82,21 @@ macro_rules! deeds {
 
 deeds! {
     /// `transfer NAME`
-    Transfer to NotHigher;
+    Transfer to NotHigher by Body;
     /// `transfer all`
-    TransferAll to Lower;
+    TransferAll to Lower by Body;
     /// `teleport NAME ROOM`
-    Teleport to Lower;
+    Teleport to Lower by Body;
     /// `scatter`, also of players whom it names
-    Scatter to Everybody;
+    Scatter to Everybody by Body;
     /// `stealth NAME`
-    Stealth to NotHigher;
+    Stealth to NotHigher by Body;
     /// `force NAME`. For players it takes the group of commands of `snoop`, too.
-    Force to LowerOrHighest;
+    Force to LowerOrHighest by Body;
     /// `force room` and `force all`
-    ForceAll to Lower;
+    ForceAll to Lower by Body;
+    /// `snoop NAME`
+    Snoop to LowerOrHighest by Player;
 }
 
 /// That a god may do this to somebody. It is asked for each time.
@@ -116,9 +127,17 @@ pub(super) fn trust(world: &World, who: CharacterId) -> i32 {
     world.rank(who).trust.number().into()
 }
 
-/// Whether one may do this to the other. The trust of a body in another shape is 0, as that of any monster.
+/// Whether one may do this to the other.
 pub fn right<D: Deed>(world: &World, by: CharacterId, to: CharacterId) -> Result<Right<D>, Above> {
-    let trusted = |who| world.character(who).map(|_| trust(world, who));
+    let trusted = |who| match D::OF {
+        Of::Body => world.character(who).map(|_| trust(world, who)),
+        Of::Player => world.character(who).map(|_| {
+            let player = world
+                .character(world.who_is(who))
+                .and_then(|is| is.player());
+            player.map_or(0, |player| player.rank.trust.into())
+        }),
+    };
     match (trusted(by), trusted(to)) {
         (Some(own), Some(theirs)) if D::TO.may(own, theirs) => Ok(Right {
             by,

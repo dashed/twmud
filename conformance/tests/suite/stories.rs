@@ -58,6 +58,8 @@ const GOD: &str = "propgod";
 const DEE: &str = "propdee";
 /// A god of little trust.
 const EVE: &str = "propeve";
+/// Another one of the highest.
+const FAY: &str = "propfay";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -355,6 +357,20 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "scatter propann"),
             (GOD, "transfer propann"),
             (GOD, "at 2638 scatter board"),
+        ],
+    ),
+    (
+        "snoop",
+        &[
+            (GOD, "snoop"),
+            (GOD, "snoop nobody"),
+            // Monsters read nothing.
+            (GOD, "snoop dummy"),
+            (GOD, "snoop propgod"),
+            (GOD, "snoop propdee"),
+            (GOD, "snoop propann"),
+            (GOD, "snoop"),
+            (EVE, "snoop propgod"),
         ],
     ),
     (
@@ -1065,8 +1081,9 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     let unknown: Vec<_> = story_of_one
         .commands()
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-        // A number is for the menu.
-        .filter(|word| word.parse::<u32>().is_err() && Command::find(word.as_bytes()).is_none())
+        // A number is for the menu, and `!` is the last line again.
+        .filter(|word| word.parse::<u32>().is_err() && word != "!")
+        .filter(|word| Command::find(word.as_bytes()).is_none())
         .filter(|word| word != ONLY_FOR_A_PROGRAM && !aliases.contains(&word[..]))
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
@@ -1979,14 +1996,47 @@ fn gods(seed: u64) -> History {
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, god(EVE, 3, PARK), false)
+        .player(FAY, god(FAY, 10, PARK), false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(EVE)
+        .log_in(FAY)
         .log_in(GOD)
         .log_in(DEE);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
-    story.step("time passes", &[], 20).stop()
+    whoever_listens(story).step("time passes", &[], 20).stop()
+}
+
+/// The command `snoop` once more, with what comes of it: nobody listens in a circle, and it ends with
+/// either of the two.
+fn whoever_listens(story: History) -> History {
+    let steps: &[Lines] = &[
+        &[(GOD, "snoop propann")],
+        &[(ANN, "say to you"), (ANN, "!"), (ANN, "inventory")],
+        // Over the one between them, too, and not to two at once.
+        &[(DEE, "snoop propgod"), (EVE, "snoop propann")],
+        &[(ANN, "say to both"), (GOD, "say to one")],
+        &[(FAY, "snoop propdee"), (FAY, "look")],
+        &[(DEE, "snoop propfay"), (DEE, "snoop propann")],
+        // They leave whom they heard until now.
+        &[(GOD, "snoop propbob")],
+        &[(DEE, "snoop propann")],
+        &[(ANN, "say to others"), (GOD, "snoop propdee")],
+        &[(FAY, "snoop propfay")],
+        &[(DEE, "snoop propfay"), (DEE, "snoop")],
+        &[(BOB, "say goodbye"), (BOB, "quit")],
+        &[(GOD, "snoop"), (FAY, "look")],
+    ];
+    let listens = |story, lines: Lines| told(story, "whoever listens", lines);
+    let story = steps.iter().copied().fold(story, listens);
+    // It ends with the one who listens, too.
+    let story = listens(
+        story.hangs_up(FAY, 5),
+        &[(DEE, "snoop"), (DEE, "snoop propann")],
+    );
+    let story = listens(story.hangs_up(DEE, 5), &[(GOD, "snoop propann")]);
+    listens(story, &[(GOD, "quit"), (EVE, "snoop propann")])
 }
 
 /// Somebody who slept in this room, and is not hungry.

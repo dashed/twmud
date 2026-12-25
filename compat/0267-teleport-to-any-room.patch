@@ -34,7 +34,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2877,8 +2877,8 @@
+@@ -2858,8 +2858,8 @@
        return NOWHERE;
      }
      if (ROOM_FLAGGED(location, IMMORT_RM) &&

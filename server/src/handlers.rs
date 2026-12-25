@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{places, seen, through};
+use game::gods::{places, seen, snoop, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::presence::temple;
@@ -267,6 +267,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Sing => lets_out_magic,
         Handler::Sneak => uses_a_skill,
+        Handler::Snoop => |play, given| snoop::snoop(play, given.who, given.argument),
         Handler::SpellShield => uses_a_skill,
         Handler::Spells => {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
@@ -452,7 +453,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Sit
         | Handler::Sleep
         | Handler::Slownames
-        | Handler::Snoop
         | Handler::Stand
         | Handler::Stat
         | Handler::Stats

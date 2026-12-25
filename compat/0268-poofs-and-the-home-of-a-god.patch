@@ -103,7 +103,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	else
  	    act("$Cg$n$Cb slowly fades into existence.",
  		FALSE, ch, 0, 0,TO_ROOM);
-@@ -5465,7 +5470,7 @@
+@@ -5455,7 +5460,7 @@
      if (*arg) {
          num = atoi(buf);
          if (!is_number(buf) && !strcmp(buf, "here")) {

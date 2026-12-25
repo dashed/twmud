@@ -35,7 +35,7 @@ diff --git a/src/comm.c b/src/comm.c
 diff --git a/src/comm.h b/src/comm.h
 --- a/src/comm.h
 +++ b/src/comm.h
-@@ -90,6 +90,8 @@ extern list_head descriptor_list;
+@@ -94,6 +94,8 @@ extern list_head descriptor_list;
  
  extern long Uptime;
  extern int pulse;

@@ -1840,6 +1840,15 @@ spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	prov
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
+gods	model	spec/snoop.spock	any_number	proved	any
+gods	model	spec/snoop.spock	three	ok	any
+gods	model	spec/snoop.spock	bug_two_gods_hear_each_other	invariant(Snoop::no_circle)	any
+gods	model	spec/snoop.spock	bug_three_in_a_circle	invariant(Snoop::no_circle)	any
+gods	model	spec/snoop.spock	bug_by_the_body	invariant(Snoop::no_circle)	any
+gods	model	spec/snoop.spock	bug_trust_asked_once	step_property(Snoop::passes_only_what_may_be_read)	any
+gods	model	spec/snoop.spock	bug_listens_to_the_gone	invariant(Snoop::only_those_there)	any
+gods	model	spec/snoop.spock	bug_two_listen_to_one	invariant(Snoop::by_one_at_most)	any
+gods	live	suite	listeners::four_never_listen_in_a_circle	ok	any
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	linux
 spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	linux

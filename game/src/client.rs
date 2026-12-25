@@ -124,6 +124,11 @@ impl Client {
         is_told
     }
 
+    /// What [`Client::send`] would send now, without its frame.
+    pub fn waits(&self) -> Option<&[u8]> {
+        self.waits.text().filter(|_| !self.is_behind())
+    }
+
     /// Something that is not told but shown at once, as a prompt is, if the client is not behind.
     pub fn show(&mut self, text: &[u8]) {
         if !self.is_behind() {

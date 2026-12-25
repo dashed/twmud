@@ -1,0 +1,311 @@
+Let nobody listen in a circle, and only to whom they may
+
+Each connection knew by the characters whom it listens to with `snoop`, and who
+listens to it.
+
+- Two gods of trust 10 could listen to each other. Each line that one of them
+  read went to the other, and back from there, and doubled each time until the
+  memory was full. Three in a circle did the same.
+- Whoever changed bodies while they listened to somebody listened to themselves
+  from then on, with the same end.
+- A god in another shape has no trust, so a god of lower trust could listen to
+  them. And whoever listened did so on, also when the other had been given a
+  higher trust meanwhile.
+- `close_socket` followed both characters to their connections without asking
+  whether they still had one.
+
+The connections know each other now, so a change of bodies changes nothing, and
+the end of either ends it. Whom a god may listen to is asked in one place, of the
+players and not of their bodies: when it begins, and again for each text. Whoever
+may not any more reads so and listens no longer. A god who would listen in a
+circle of any length is told so instead.
+
+The listener reads "% " before what goes out to the other in one go, and no longer
+before each piece in which the server happens to have put it together.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3657,7 +3657,7 @@
+       if(ch->desc && ch->desc->snoop.snooping)
+       {
+ 	  sprintf(arg, "You are snooping: %s\n\r",
+-		  GET_NAME(ch->desc->snoop.snooping));
++		  GET_NAME(ch->desc->snoop.snooping->character));
+ 	  send_to_char(arg, ch);
+       }
+       else
+@@ -3676,17 +3676,7 @@
+   }
+   if(victim == ch)	{
+     send_to_char("Ok, you just snoop yourself.\n\r",ch);
+-    if(ch->desc->snoop.snooping) {
+-      if (ch->desc->snoop.snooping->desc)
+-	ch->desc->snoop.snooping->desc->snoop.snoop_by = 0;
+-      else {
+-	char buf[MAX_STRING_LENGTH];
+-	sprintf(buf, "caught %s snooping %s who didn't have a descriptor!",
+-		GET_REAL_NAME(ch), GET_NAME(ch->desc->snoop.snooping));
+-	log_msg(buf);
+-      }
+-      ch->desc->snoop.snooping = 0;
+-    }
++    listen_to(ch->desc, NULL);
+     return;
+   }
+ 
+@@ -3695,21 +3685,21 @@
+     return;
+   }
+ 
+-  if ((TRUST(victim) >= TRUST(ch)) && (TRUST(ch) < 10))	{
++  if (!may_listen(ch->desc, victim->desc))	{
+     send_to_char("You failed.\n\r",ch);
+     return;
+   }
+ 
++  if (is_heard_by(ch->desc, victim->desc))	{
++    send_to_char("What you read comes to them already.\n\r",ch);
++    return;
++  }
++
+   send_to_char("Ok. \n\r",ch);
+-  if (TRUST(victim) == 10)
++  if (TRUST(real_character(victim)) == MAX_TRUST)
+     act("$n started snooping you.", FALSE, ch, NULL, victim, TO_VICT);
+ 
+-  if(ch->desc->snoop.snooping)
+-    if (ch->desc->snoop.snooping->desc)
+-      ch->desc->snoop.snooping->desc->snoop.snoop_by = 0;
+-
+-  ch->desc->snoop.snooping = victim;
+-  victim->desc->snoop.snoop_by = ch;
++  listen_to(ch->desc, victim->desc);
+   return;
+ }
+ 
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -506,9 +506,71 @@
+     return(0);
+ }
+ 
++/*
++ * Who listens to whom with `snoop`.
++ *
++ * Gods listen to those of lower trust, and those of the highest to anybody.
++ * The players are asked, as a god has no trust in another shape.
++ */
++bool may_listen(struct descriptor_data *god, struct descriptor_data *to)
++{
++	int own = TRUST(real_character(god->character));
++
++	return own == MAX_TRUST || TRUST(real_character(to->character)) < own;
++}
++
++/* Does what the one reads come to the other, by however many others? */
++bool is_heard_by(struct descriptor_data *d, struct descriptor_data *by)
++{
++	while (d && d != by)
++		d = d->snoop.snoop_by;
++	return d != NULL;
++}
++
++/* To nobody else any more, and to nobody at all without `to`. */
++void listen_to(struct descriptor_data *god, struct descriptor_data *to)
++{
++	if (god->snoop.snooping)
++		god->snoop.snooping->snoop.snoop_by = NULL;
++	god->snoop.snooping = to;
++	if (to)
++		to->snoop.snoop_by = god;
++}
++
++/* For whoever leaves the world or loses the link. */
++void forget_snooping(struct descriptor_data *d)
++{
++	struct descriptor_data *god = d->snoop.snoop_by;
++
++	listen_to(d, NULL);
++	if (god) {
++		send_to_char("Your victim is no longer among us.\n\r",
++			     god->character);
++		listen_to(god, NULL);
++	}
++}
++
++static void tell_listener(struct descriptor_data *t, const char *text,
++			  bool is_first)
++{
++	struct descriptor_data *god = t->snoop.snoop_by;
++
++	if (!god)
++		return;
++	if (!may_listen(god, t)) {
++		listen_to(god, NULL);
++		SEND_TO_Q("You may not listen to them any more.\n\r", god);
++		return;
++	}
++	if (is_first)
++		SEND_TO_Q("% ", god);
++	SEND_TO_Q(text, god);
++}
++
+ int process_output(struct descriptor_data *t)
+ {
+ 	char *text;
++	bool is_first = true;
+ 	int gone;
+ 
+ 	if (!t->prompt_mode && !t->connected)
+@@ -518,10 +580,8 @@
+ 
+ 	/* Cycle thru output queue */
+ 	while ((text = take_from_q(&t->output)))	{
+-		if ((t->snoop.snoop_by) && (t->snoop.snoop_by->desc)) {
+-			write_to_q("% ",&t->snoop.snoop_by->desc->output);
+-			write_to_q(text,&t->snoop.snoop_by->desc->output);
+-		}
++		tell_listener(t, text, is_first);
++		is_first = false;
+ 		gone = write_to_descriptor(t->descriptor, text);
+ 		FREE(text);
+ 		if (gone)
+@@ -683,11 +743,9 @@
+ 	    {
+ 		write_to_q(tmp, &t->input);
+ 	
+-		if ((t->snoop.snoop_by) && (t->snoop.snoop_by->desc)){
+-		    write_to_q("% ",&t->snoop.snoop_by->desc->output);
+-		    write_to_q(tmp,&t->snoop.snoop_by->desc->output);
+-		    write_to_q("\n\r",&t->snoop.snoop_by->desc->output);
+-		}
++		tell_listener(t, tmp, true);
++		if (t->snoop.snoop_by)
++		    SEND_TO_Q("\n\r", t->snoop.snoop_by);
+ 	
+ 		if (flag) {
+ 		    sprintf(buffer, 
+@@ -804,16 +862,7 @@
+     if (d->descriptor == maxdesc)
+ 	--maxdesc;
+   
+-    /* Forget snooping */
+-    if (d->snoop.snooping)
+-	d->snoop.snooping->desc->snoop.snoop_by = 0;
+-  
+-    if (d->snoop.snoop_by)
+-    {
+-	send_to_char("Your victim is no longer among us.\n\r",
+-		     d->snoop.snoop_by);
+-	d->snoop.snoop_by->desc->snoop.snooping = 0;
+-    }
++    forget_snooping(d);
+   
+     if (d->character)
+       {
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -76,6 +76,10 @@
+ void stop_writing(struct char_data *ch);
+ void stop_writing_in(const void *memory, size_t size);
+ void close_socket(struct descriptor_data* d, int show_msg);
++bool may_listen(struct descriptor_data *god, struct descriptor_data *to);
++bool is_heard_by(struct descriptor_data *d, struct descriptor_data *by);
++void listen_to(struct descriptor_data *god, struct descriptor_data *to);
++void forget_snooping(struct descriptor_data *d);
+ void check_idling(struct char_data* ch);
+ int new_descriptor(int s);
+ int process_input(struct descriptor_data *t);
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -930,20 +930,7 @@
+     stop_writing(ch);
+ 
+     if(ch->desc)
+-    {
+-	/* Forget snooping */
+-	if ((ch->desc->snoop.snooping) && (ch->desc->snoop.snooping->desc))
+-	    ch->desc->snoop.snooping->desc->snoop.snoop_by = 0;
+-    
+-	if (ch->desc->snoop.snoop_by) {
+-	    send_to_char("Your victim is no longer among us.\n\r",
+-			 ch->desc->snoop.snoop_by);
+-	    if (ch->desc->snoop.snoop_by->desc)
+-		ch->desc->snoop.snoop_by->desc->snoop.snooping = 0;
+-	}
+-    
+-	ch->desc->snoop.snooping = ch->desc->snoop.snoop_by = 0;
+-    }
++	forget_snooping(ch->desc);
+   
+     /* Must remove from room before removing the equipment! */
+     was_in = ch->in_room;
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1553,12 +1553,13 @@
+ #define CON_DELETE      33
+ #define CON_RIMOTD	34
+ 
++/* The two ends of `snoop` are connections, as bodies change. */
+ struct snoop_data
+ {
+-    struct char_data *snooping;
+-    /* Who is this char snooping */
+-    struct char_data *snoop_by;
+-    /* And who is snooping on this char */
++    struct descriptor_data *snooping;
++    /* Whom this one listens to */
++    struct descriptor_data *snoop_by;
++    /* And who listens to this one */
+ };
+ 
+ 
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2010,19 +2010,9 @@
+ 
+ void push_character(struct char_data* ch, struct char_data* new_ch)
+ {
+-    struct char_data* god;
+-
+     if(ch->desc)
+-    {
+ 	ch->desc->character = new_ch;
+ 
+-	if((god = ch->desc->snoop.snoop_by))
+-	    god->desc->snoop.snooping = new_ch;
+-
+-	if(ch->desc->snoop.snooping)
+-	    ch->desc->snoop.snooping = new_ch;
+-    }
+-
+     new_ch->desc = ch->desc;
+     ch->desc = 0;
+ 
+@@ -2033,20 +2023,11 @@
+ struct char_data* pop_character(struct char_data* ch)
+ {
+     struct char_data* new_ch;
+-    struct char_data* god;
+ 
+     if((new_ch = ch->orig))
+     {
+ 	if(ch->desc)
+-	{
+-	    if((god = ch->desc->snoop.snoop_by))
+-		god->desc->snoop.snooping = new_ch;
+-
+-	    if(ch->desc->snoop.snooping)
+-		ch->desc->snoop.snooping = new_ch;
+-
+ 	    ch->desc->character = new_ch;
+-	}
+ 
+ 	new_ch->desc = ch->desc;
+ 	ch->desc = 0;

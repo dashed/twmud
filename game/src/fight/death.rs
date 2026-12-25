@@ -13,6 +13,7 @@ use crate::calendar::UnixTime;
 use crate::decay::How;
 use crate::effects::race;
 use crate::following;
+use crate::gods::snoop;
 use crate::movement::come_into;
 use crate::random::Random;
 use crate::skills::Skill;
@@ -336,6 +337,7 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
         }
     }
     following::part(scene, who);
+    snoop::is_gone(scene, who);
     if calms_down(scene, who) {
         // They are out of the room by now.
         scene.tell(who, SENSES);

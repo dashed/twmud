@@ -13,6 +13,7 @@ use rules::position::Position;
 use crate::calendar::UnixTime;
 use crate::fight;
 use crate::following;
+use crate::gods::snoop;
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
 use crate::player::{self, Adjustment, Departed, Saved, ToWrite};
@@ -252,6 +253,7 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
 fn leaves(game: &mut impl Scene, who: CharacterId) {
     following::part(game, who);
     game.stops_writing(who);
+    snoop::is_gone(game, who);
     let now = game.now();
     // Nothing has changed since it was written, so what comes now is in the file already.
     if let Ok(gone) = player::leave(game.world_mut(), who, IN_THE_GAME, now.0) {
@@ -284,6 +286,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
                     $n's body has been taken over by a new spirit!";
         game.act(&Act::new(text, who).hidden(), To::Room);
     }
+    snoop::is_gone(game, who);
     game.leaves_the_auction(who);
     saves(game, who, false);
     if why == Lost::Link {

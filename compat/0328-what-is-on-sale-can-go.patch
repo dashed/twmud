@@ -146,7 +146,7 @@ diff --git a/src/proto.h b/src/proto.h
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2200,8 +2200,8 @@
+@@ -2181,8 +2181,8 @@
  	obj_to_room(jj,c->carried_by->in_room);
        else if (c->in_room != NOWHERE)
  	obj_to_room(jj,c->in_room);

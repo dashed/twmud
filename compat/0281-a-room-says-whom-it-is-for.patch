@@ -207,7 +207,7 @@ diff --git a/src/spec_astral.c b/src/spec_astral.c
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2734,6 +2734,44 @@
+@@ -2715,6 +2715,44 @@
      return exp;
  }
  
@@ -252,7 +252,7 @@ diff --git a/src/utility.c b/src/utility.c
  int travel_check(struct char_data* ch, struct char_data* vict)
  {
      struct room_data* rp;
-@@ -2744,16 +2782,7 @@
+@@ -2725,16 +2763,7 @@
  
      if(!(rp = real_roomp(vict->in_room)) ||
         IS_SET(rp->room_flags, NO_TRAVEL_IN) ||

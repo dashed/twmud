@@ -22,6 +22,7 @@ mod duels;
 mod fights;
 pub mod guilds;
 mod item;
+mod listeners;
 pub mod money;
 mod perishing;
 mod places;
@@ -58,6 +59,7 @@ pub use duels::{Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Edge, Item, ItemTraits, Remains, Weight};
+pub use listeners::{CannotListen, Listeners};
 pub use money::Money;
 pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
@@ -101,6 +103,7 @@ pub struct World {
     decrees: Decrees,
     guilds: Guilds,
     begun: Begun,
+    listeners: Listeners,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -213,6 +216,7 @@ impl World {
             decrees: Decrees::default(),
             guilds: Guilds::default(),
             begun: Begun::default(),
+            listeners: Listeners::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -663,6 +667,7 @@ impl World {
         wrong.extend(self.check_bodies());
         wrong.extend(self.check_fights());
         wrong.extend(self.check_gold());
+        wrong.extend(self.check_listeners());
         wrong
     }
 }

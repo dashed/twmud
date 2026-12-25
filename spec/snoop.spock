@@ -1,0 +1,431 @@
+// Who listens to whom with `snoop`: gods read what others read and type.
+//
+// Source: do_snoop in src/act.wizard.c, and listen_to, is_heard_by, tell_listener and forget_snooping in
+// src/comm.c, of the patched source. In Rust it is game::world::live::listeners.
+//
+// Writers of each field:
+//   open       connections come and go
+//   may        anything: trust changes by `@set`, and with who plays at a connection
+//   listens, reaches  snoop, and whatever ends it: the end of a connection, or leaving the world
+//   passed     the last text that went on
+//
+// Changes of bodies are not here, as both ends are connections: before patch 0265 they were characters,
+// and that is the model bug_by_the_body.
+//
+// Driven in neither server: `listeners::four_never_listen_in_a_circle` asks the table in Rust about each way
+// in which four can listen, and the story `stories::commands_of_gods_do_the_same` compares both servers.
+
+// A proof leaves open how many there are.
+type Conn;
+
+type Fault =
+    | NoFault
+    // The C++ server before 0265.
+    | AsksNobodyAboutCircles
+    // Only the two are looked at.
+    | AsksOnlyForTwo
+    // Whoever changed bodies listened to the new one, which is their own.
+    | ByTheBody
+    // The trust is asked only at the beginning.
+    | AsksOnce
+    // Whoever is gone is still listened to.
+    | StaysWithTheGone
+    // Nobody looks whether somebody listens already.
+    | TwoListenToOne
+
+const FAULT: Fault;
+
+struct Snoop {
+    open: Set<Conn>,
+    // The first may listen to the second.
+    may: Set<(Conn, Conn)>,
+    // The first listens to the second.
+    listens: Set<(Conn, Conn)>,
+    // Those who listen to somebody, and those to whom somebody listens.
+    listeners: Set<Conn>,
+    heard: Set<Conn>,
+    // What the second reads comes to the first, over any number of others.
+    reaches: Set<(Conn, Conn)>,
+    // The last text that went on: to the first, from the second.
+    passed: Set<(Conn, Conn)>,
+}
+
+impl Snoop {
+    action init() -> Snoop {
+        Snoop { open: {}, may: {}, listens: {}, listeners: {}, heard: {}, reaches: {}, passed: {}, }
+    }
+
+    fn up_to(self, x: Conn, y: Conn) -> Bool {
+        x == y || (x, y) in self.reaches
+    }
+
+    // Without what goes from `c` to whom it listens.
+    fn stopped(self, c: Conn) -> Snoop {
+        Self {
+            ..self,
+            listens: {(x, y) for x: Conn, y: Conn if (x, y) in self.listens && x != c},
+            listeners: self.listeners - {c},
+            heard: {y for y: Conn if y in self.heard && !((c, y) in self.listens)},
+            reaches:
+                {
+                    (x, y) for x: Conn,
+                    y: Conn if (x, y) in self.reaches
+                    && !(self.up_to(x, c) && (c, y) in self.reaches)
+                },
+        }
+    }
+
+    // And without whoever listens to it.
+    fn unheard(self, c: Conn) -> Snoop {
+        Self {
+            ..self,
+            listens: {(x, y) for x: Conn, y: Conn if (x, y) in self.listens && y != c},
+            listeners: {x for x: Conn if x in self.listeners && !((x, c) in self.listens)},
+            heard: self.heard - {c},
+            reaches:
+                {
+                    (x, y) for x: Conn,
+                    y: Conn if (x, y) in self.reaches
+                    && !((x, c) in self.reaches && self.up_to(c, y))
+                },
+        }
+    }
+
+    fn joined(self, c: Conn, to: Conn) -> Snoop {
+        Self {
+            ..self,
+            listens: self.listens | {(c, to)},
+            listeners: self.listeners | {c},
+            heard: self.heard | {to},
+            reaches:
+                {
+                    (x, y) for x: Conn,
+                    y: Conn if (x, y) in self.reaches || self.up_to(x, c) && self.up_to(to, y)
+                },
+        }
+    }
+
+    action comes(self, c: Conn) -> Snoop {
+        require !(c in self.open);
+        Self {
+            ..self,
+            open: self.open | {c},
+        }
+    }
+
+    // The trust of any of them is another one, or others play.
+    action trust_changes(self, c: Conn, d: Conn) -> Snoop {
+        any {
+            Self {
+                ..self,
+                may: self.may | {(c, d)},
+            },
+            Self {
+                ..self,
+                may: self.may - {(c, d)},
+            },
+        }
+    }
+
+    fn may_begin(self, c: Conn, to: Conn) -> Bool {
+        c in self.open
+        && to in self.open
+        && (c, to) in self.may
+        && (FAULT == TwoListenToOne || !(to in self.heard))
+        && c != to
+        && (
+            FAULT == AsksNobodyAboutCircles
+            || (FAULT == AsksOnlyForTwo && !((to, c) in self.listens))
+            || !((to, c) in self.reaches)
+        )
+    }
+
+    // do_snoop, by whoever listens to nobody.
+    action begin(self, c: Conn, to: Conn) -> Snoop {
+        require self.may_begin(c, to);
+        require !(c in self.listeners);
+        self.joined(c, to)
+    }
+
+    // And by whoever listens to another one, whom they leave.
+    action change(self, c: Conn, to: Conn) -> Snoop {
+        require self.may_begin(c, to);
+        require c in self.listeners;
+        let free = self.stopped(c);
+        free.joined(c, to)
+    }
+
+    // "snoop self"
+    action stop(self, c: Conn) -> Snoop {
+        require c in self.listeners;
+        self.stopped(c)
+    }
+
+    // `c` reads or types something.
+    action says(self, by: Conn, c: Conn) -> Snoop {
+        require (by, c) in self.listens;
+        if (by, c) in self.may || FAULT == AsksOnce {
+            Self {
+                ..self,
+                passed: {(by, c)},
+            }
+        } else {
+            self.stopped(by)
+        }
+    }
+
+    // close_socket and extract_char: the link is lost, or they are at the menu.
+    action goes(self, c: Conn) -> Snoop {
+        require c in self.open;
+        let shut = Self {
+            ..self,
+            open: self.open - {c},
+        };
+        if FAULT == StaysWithTheGone {
+            shut.stopped(c)
+        } else {
+            let deaf = shut.stopped(c);
+            deaf.unheard(c)
+        }
+    }
+
+    // push_character and pop_character. With the connections as ends nothing happens.
+    action takes_another_body(self, c: Conn) -> Snoop {
+        require c in self.open;
+        if FAULT == ByTheBody && c in self.listeners {
+            let free = self.stopped(c);
+            free.joined(c, c)
+        } else {
+            self
+        }
+    }
+
+    action next(self) -> Snoop {
+        any c: Conn {
+            self.comes(c),
+            self.goes(c),
+            self.stop(c),
+            self.takes_another_body(c),
+            any d: Conn {
+                self.begin(c, d),
+                self.change(c, d),
+                self.says(c, d),
+                self.trust_changes(c, d),
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    fn no_circle(self) -> Bool {
+        all c: Conn {
+            !((c, c) in self.reaches)
+        }
+    }
+
+    fn to_one_at_most(self) -> Bool {
+        all c: Conn,
+        x: Conn,
+        y: Conn {
+            (c, x) in self.listens && (c, y) in self.listens ==> x == y
+        }
+    }
+
+    fn by_one_at_most(self) -> Bool {
+        all c: Conn,
+        x: Conn,
+        y: Conn {
+            (x, c) in self.listens && (y, c) in self.listens ==> x == y
+        }
+    }
+
+    fn only_those_there(self) -> Bool {
+        all x: Conn,
+        y: Conn {
+            (x, y) in self.listens ==> x in self.open && y in self.open
+        }
+    }
+
+    // A text goes only to whoever may listen just then.
+    fn passes_only_what_may_be_read(self, next: Snoop) -> Bool {
+        all by: Conn,
+        c: Conn {
+            (by, c) in next.passed && !((by, c) in self.passed) ==> (by, c) in self.may
+        }
+    }
+
+    // ---- What the proof needs besides ----
+
+    fn whoever_listens_reads(self) -> Bool {
+        all x: Conn,
+        y: Conn {
+            (x, y) in self.listens ==> (x, y) in self.reaches
+        }
+    }
+
+    fn reads_what_they_read(self) -> Bool {
+        all x: Conn,
+        y: Conn,
+        z: Conn {
+            (x, y) in self.reaches && (y, z) in self.reaches ==> (x, z) in self.reaches
+        }
+    }
+
+    fn reads_by_whom_they_hear(self) -> Bool {
+        all x: Conn,
+        y: Conn,
+        z: Conn {
+            (x, y) in self.listens && (x, z) in self.reaches ==> y == z || (y, z) in self.reaches
+        }
+    }
+
+    fn is_read_by_the_listener(self) -> Bool {
+        all x: Conn,
+        y: Conn,
+        z: Conn {
+            (x, y) in self.listens && (z, y) in self.reaches ==> z == x || (z, x) in self.reaches
+        }
+    }
+
+    fn one_row(self) -> Bool {
+        all x: Conn,
+        y: Conn,
+        z: Conn {
+            (x, y) in self.reaches
+            && (x, z) in self.reaches
+            ==> y == z || (y, z) in self.reaches || (z, y) in self.reaches
+        }
+    }
+
+    fn one_row_back(self) -> Bool {
+        all x: Conn,
+        y: Conn,
+        z: Conn {
+            (y, x) in self.reaches
+            && (z, x) in self.reaches
+            ==> y == z || (y, z) in self.reaches || (z, y) in self.reaches
+        }
+    }
+
+    fn both_ends_are_known(self) -> Bool {
+        all x: Conn,
+        y: Conn {
+            (x, y) in self.reaches
+            || (x, y) in self.listens
+            ==> x in self.listeners && y in self.heard
+        }
+    }
+
+    // Nobody is taken for one who listens, or is heard, and is neither. This is only checked for few: the
+    // solvers have no answer with it, and without it whoever is taken for a listener only leaves nobody.
+    fn each_listens_to_somebody(self) -> Bool {
+        all c: Conn {
+            c in self.listeners
+            ==> exists to: Conn {
+                (c, to) in self.listens
+            }
+        }
+    }
+
+    fn each_is_heard_by_somebody(self) -> Bool {
+        all c: Conn {
+            c in self.heard
+            ==> exists by: Conn {
+                (by, c) in self.listens
+            }
+        }
+    }
+}
+
+// For any number of connections.
+model any_number {
+    const FAULT = NoFault;
+    init = Snoop::init;
+    next = Snoop::next;
+    inductive = [
+        Snoop::no_circle,
+        Snoop::to_one_at_most,
+        Snoop::by_one_at_most,
+        Snoop::only_those_there,
+        Snoop::whoever_listens_reads,
+        Snoop::reads_what_they_read,
+        Snoop::reads_by_whom_they_hear,
+        Snoop::is_read_by_the_listener,
+        Snoop::one_row,
+        Snoop::one_row_back,
+        Snoop::both_ends_are_known,
+    ];
+    step_properties = [Snoop::passes_only_what_may_be_read];
+    deadlock = false;
+}
+
+model three {
+    ..any_number;
+    type Conn = {a, b, c};
+    inductive = [];
+    invariants = [
+        Snoop::no_circle,
+        Snoop::to_one_at_most,
+        Snoop::by_one_at_most,
+        Snoop::only_those_there,
+        Snoop::whoever_listens_reads,
+        Snoop::reads_what_they_read,
+        Snoop::reads_by_whom_they_hear,
+        Snoop::is_read_by_the_listener,
+        Snoop::one_row,
+        Snoop::one_row_back,
+        Snoop::both_ends_are_known,
+        Snoop::each_listens_to_somebody,
+        Snoop::each_is_heard_by_somebody,
+    ];
+    symmetry = [Conn];
+}
+
+// ---- What each part of it is for ----
+
+model bug_two_gods_hear_each_other {
+    ..three;
+    const FAULT = AsksNobodyAboutCircles;
+    invariants = [Snoop::no_circle];
+    step_properties = [];
+    expect = invariant(Snoop::no_circle);
+}
+
+model bug_three_in_a_circle {
+    ..three;
+    const FAULT = AsksOnlyForTwo;
+    invariants = [Snoop::no_circle];
+    step_properties = [];
+    expect = invariant(Snoop::no_circle);
+}
+
+model bug_by_the_body {
+    ..three;
+    const FAULT = ByTheBody;
+    invariants = [Snoop::no_circle];
+    step_properties = [];
+    expect = invariant(Snoop::no_circle);
+}
+
+model bug_trust_asked_once {
+    ..three;
+    const FAULT = AsksOnce;
+    invariants = [];
+    expect = step_property(Snoop::passes_only_what_may_be_read);
+}
+
+model bug_listens_to_the_gone {
+    ..three;
+    const FAULT = StaysWithTheGone;
+    invariants = [Snoop::only_those_there];
+    step_properties = [];
+    expect = invariant(Snoop::only_those_there);
+}
+
+model bug_two_listen_to_one {
+    ..three;
+    const FAULT = TwoListenToOne;
+    invariants = [Snoop::by_one_at_most];
+    step_properties = [];
+    expect = invariant(Snoop::by_one_at_most);
+}

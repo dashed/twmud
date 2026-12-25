@@ -610,8 +610,10 @@ impl World {
 /// For the owner alone: who and what goes for good leaves no trace here.
 impl World {
     /// The character is in no room, nobody follows or rides them, and they follow and ride nobody.
+    /// Whoever listened to them is told so before, by [`is_gone`](crate::gods::snoop::is_gone).
     pub(super) fn forget_character(&mut self, character: CharacterId, money: Money) -> Left {
         self.leave(character);
+        self.listeners.leaves(character);
         // Whoever leaves keeps what charmed them, as in a save.
         self.places.followers.take(character);
         let followers = self.places.followers.clear(character);

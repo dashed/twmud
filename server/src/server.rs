@@ -12,6 +12,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
 use game::commands::{Typed, Typing};
+use game::gods::snoop;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::program::{Memory, Programs};
@@ -364,8 +365,12 @@ impl<H: Host> Server<H> {
             Read::Gone => return Err(Gone),
         };
         let bytes = connection.filter.text(bytes);
+        let mut read = Vec::new();
         for typed in connection.typing.receive(&bytes) {
             let notice = typed.notice();
+            if let Typed::Line(line) | Typed::Cut(line) = &typed {
+                read.push([line, &b"\n\r"[..]].concat());
+            }
             match typed {
                 Typed::Line(line) => connection.lines.push_back(line),
                 Typed::Cut(line) => {
@@ -377,6 +382,9 @@ impl<H: Host> Server<H> {
         }
         // What has no room now has it later.
         connection.has_room(client);
+        for line in read {
+            self.is_overheard(id, &line);
+        }
         Ok(())
     }
 
@@ -438,6 +446,10 @@ impl<H: Host> Server<H> {
                 continue;
             };
             let is_prompted = connection.is_prompted;
+            let waits = self.game.clients.get(&id).and_then(Client::waits);
+            if let Some(text) = waits.map(<[u8]>::to_vec) {
+                self.is_overheard(id, &text);
+            }
             // Whoever reads is asked for their choices, which are in the game with the clients.
             let Some(mut client) = self.game.clients.remove(&id) else {
                 continue;
@@ -449,6 +461,14 @@ impl<H: Host> Server<H> {
                 connection.is_prompted |= is_told;
             }
             self.writes_or_loses(id);
+        }
+    }
+
+    /// Whoever listens to them reads this, too.
+    fn is_overheard(&mut self, id: Id, text: &[u8]) {
+        let body = self.sessions.body_of(id);
+        if let Some(who) = body.and_then(|name| self.game.body(name)) {
+            snoop::is_overheard(&mut self.play(), who, text);
         }
     }
 

@@ -18,7 +18,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  		act("$Cg$n$CB disappears with a loud bang!", FALSE, victim, 0, 0, TO_ROOM);
  		target = ch->in_room;
  		char_from_room(victim);
-@@ -3913,9 +3912,9 @@
+@@ -3903,9 +3902,9 @@
  				    if (ch->in_room==vict->in_room)
  					{
  					    if (!CAN_SEE(ch, vict))

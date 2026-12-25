@@ -111,7 +111,7 @@ for somebody without a connection, as `edit` does, where they crashed.
  
 --- a/src/comm.c
 +++ b/src/comm.c
-@@ -746,18 +746,36 @@ void end_text(struct descriptor_data *d)
+@@ -804,18 +804,36 @@ void end_text(struct descriptor_data *d)
  
      d->str = 0;
      d->sstr = 0;

@@ -10,7 +10,7 @@ Now nobody comes, and the log says why, as before.
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2718,6 +2718,7 @@
+@@ -2699,6 +2699,7 @@
      {
  	sprintf(buf, "Problem loading bounty hunter: %d", hunter->vnum);
  	log_msg(buf);
