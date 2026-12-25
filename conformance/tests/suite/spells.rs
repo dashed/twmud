@@ -145,6 +145,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
+        holds: false,
         grown: Vec::new(),
         under: under
             .into_iter()
@@ -562,7 +563,8 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Show(_, text)
             | Step::Feels(_, text)
             | Step::Around { text, .. }
-            | Step::Between { text, .. } => {
+            | Step::Between { text, .. }
+            | Step::Counts { text, .. } => {
                 texts.push(text);
             }
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
@@ -575,6 +577,13 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Waits(..)
             | Step::Gift(_)
             | Step::Attacks(_)
+            | Step::Faces(_)
+            | Step::StopsFighting(_)
+            | Step::Holds
+            | Step::Releases(_)
+            | Step::Paces(..)
+            | Step::Sits(_)
+            | Step::Drains(_)
             | Step::Free(..)
             | Step::Paralyses(_)
             | Step::Drops
@@ -1316,6 +1325,7 @@ pub(super) fn somebody() -> Person {
         follows: None,
         rides: None,
         fights: None,
+        holds: false,
         under: Vec::new(),
         grown: Vec::new(),
     }

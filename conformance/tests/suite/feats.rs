@@ -13,7 +13,7 @@ use ephyra::Source;
 use game::class::{Class, Levels};
 use game::effects::change::Change;
 use game::effects::lasting::Hands;
-use game::skills::feats::{Feat, Whom, feat};
+use game::skills::feats::{Choice, Feat, Whom, feat};
 use game::skills::{Known, NOBODY, Refusal, Skill, Targets};
 use game::telling::Line;
 use game::world::code::Sector;
@@ -26,17 +26,189 @@ use rules::position::Position;
 use crate::spells::{change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
-/// All that are in the table, with their commands.
-fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
-    let commands = game::commands::Command::all().filter_map(|command| {
-        Some((
-            Skill::of(command)?,
-            feat(Skill::of(command)?)?,
-            command.name(),
-        ))
-    });
-    commands.collect()
+/// What somebody can type to use a skill, or to fight.
+struct Typed {
+    command: &'static str,
+    /// Which skill it needs. `hit` needs none, and whoever types it knows one of these by accident.
+    skill: Skill,
+    /// It is for somebody whom they name, or whom they fight already.
+    is_for_another: bool,
+    choice: Option<&'static Choice>,
+    /// All that somebody can read of it, or as much of a text as is no other's.
+    texts: Vec<&'static str>,
 }
+
+/// All that are in the table, and all that begin a fight or turn one around.
+fn all_typed() -> Vec<Typed> {
+    let of_the_table = game::commands::Command::all().filter_map(|command| {
+        let skill = Skill::of(command)?;
+        let feat = feat(skill)?;
+        Some(Typed {
+            command: command.name(),
+            skill,
+            is_for_another: feat.whom == Whom::Named,
+            choice: feat.choice.as_ref(),
+            texts: texts_of(feat),
+        })
+    });
+    let others = ATTACKS
+        .iter()
+        .map(|(command, skill, is_for_another, texts)| Typed {
+            command: *command,
+            skill: *skill,
+            is_for_another: *is_for_another,
+            choice: None,
+            texts: texts.to_vec(),
+        });
+    of_the_table.chain(others).collect()
+}
+
+/// Of [`all_typed`], those that are no entry of a table in the game, with what is read of each as it
+/// stands in the server.
+const ATTACKS: [(&str, Skill, bool, &[&str]); 11] = [
+    (
+        "hit",
+        Skill::Kick,
+        true,
+        &[
+            "Maybe you should get on your feet first.",
+            "You feel too peaceful to contemplate violence.\n\r",
+            "Hit who?\n\r",
+            "They aren't here.\n\r",
+            "You hit yourself..OUCH!.\n\r",
+            "I'm sorry...you can not hit that player.\n\r",
+            "$N is just such a good friend, you simply can't hit $M.",
+            "You do the best you can!\n\r",
+        ],
+    ),
+    (
+        "assist",
+        Skill::Kick,
+        true,
+        &[
+            "No one should need assistance here.\n\r",
+            "Who do you want to assist?\n\r",
+            "Oh, by all means, help yourself...\n\r",
+            "That would be counterproductive?\n\r",
+            "You have your hands full right now\n\r",
+            "You can't get close enough to them to assist!\n\r",
+            "But $E's not fighting anyone.",
+            "You're not allowed to kill that person.\n\r",
+        ],
+    ),
+    (
+        "rescue",
+        Skill::Rescue,
+        true,
+        &[
+            "How can you rescue someone you are trying to kill?\n\r",
+            "$CwYou can't get close enough to them to rescue!\n\r",
+            "But nobody is fighting $M?",
+            "You don't have enough mobility to attempt a rescue.",
+            "$CYYou try to rescue $N but fail utterly.",
+            "$CGBanzai!$Cw To the rescue...$CN\n\r",
+            "$Cg$n $CGheroically rescues $Cg$N.$CN",
+        ],
+    ),
+    (
+        "taunt",
+        Skill::Taunt,
+        true,
+        &[
+            "How can you taunt someone you are trying to kill?\n\r",
+            "$CwYou can't get close enough for them to hear you!\n\r",
+            "But nobody is fighting $M?",
+            "You don't have enough energy to taunt them",
+            "$CYYou try to rescue $N but fail utterly.",
+            "$CGBanzai!$Cw To the rescue...$CN\n\r",
+        ],
+    ),
+    (
+        "hrescue",
+        Skill::HeroicRescue,
+        false,
+        &[
+            "But there is no battle here!?!?\n\r",
+            "You are too low on mobility to attempt a rescue.\n\r",
+            "You try to plow your way to the front of the battle but stumble.\n\r",
+            "You heroically leap to the front of the battle!\n\r",
+            "You rescue $N!",
+        ],
+    ),
+    (
+        "divert",
+        Skill::Divert,
+        true,
+        &[
+            "You have to be fighting someone to divert them!",
+            "$CgHey, no diverting to players!!!\n\r",
+            "You can't make someone fight themselves!",
+            "$CYThey can't fight someone on a horse!\n\r",
+            "$CYThere are too many people watching you!\n\r",
+            "$CYThey can't fight anyone else!\n\r",
+            "$CGYaa!$Cw they fell for it!$CN\n\r",
+            "$CYYou try to divert the fight to $N but fail utterly.",
+        ],
+    ),
+    (
+        "backstab",
+        Skill::Backstab,
+        true,
+        &[
+            "There's no way to reach that back while you're fighting!\n\r",
+            "You're too busy to backstab.\n\r",
+            "You are too low on movement to sneak up and backstab.\n\r",
+            "You poke him in the ribs with your finger.\n\r",
+            "You couldn't possibly sneak up on someone while riding this beast!\n\r",
+            "You can't possibly jump over their mount and backstab!\n\r",
+            "You can't get close enough to them to backstab!\n\r",
+            "Only piercing or stabbing weapons can be used to backstab.\n\r",
+            "$N is infuriated by your attack and turns to face you!",
+        ],
+    ),
+    (
+        "circle",
+        Skill::Circle,
+        true,
+        &[
+            "$E's paying far too much attention to you.",
+            "You would be better off to backstab first.\n\r",
+            "You are too low on movement to circle around for another backstab.\n\r",
+            "You circle around behind $N for a backstab...",
+            "$N is infuriated by your attack and turns to face you!",
+        ],
+    ),
+    (
+        "flail",
+        Skill::Flail,
+        false,
+        &[
+            "You swing around with your fingers extended...tickle, tickle\n\r",
+            "You must have a proper weapon equipped to flail.\n\r",
+            "Everyone around you gasp in pain from your insane flail!",
+            "Your a bit dizzy now.",
+        ],
+    ),
+    (
+        "brainstorm",
+        Skill::Brainstorm,
+        false,
+        &[
+            "$n closes $s eyes and musters a blast of enormous psychic energy...",
+            "Your head throbs painfully for a moment.",
+        ],
+    ),
+    (
+        "explode",
+        Skill::Explode,
+        false,
+        &[
+            "Pieces of $n's body fly around the room!",
+            "You hear the sound of exploding flesh nearby.",
+            "\n\rYou are hurt from the effort of exploding yourself.\n\r",
+        ],
+    ),
+];
 
 /// They know this skill, have the class and the level for it, the mana and the peace of mind, or
 /// one of these is missing. Some are monsters, which have no class, and many of these know nothing.
@@ -70,7 +242,7 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     }
     let price = i16::try_from(terms.mana).unwrap();
     user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
-    user.moves = *g.weighted(&[(6, 100), (1, 10), (1, 9), (1, 0)]);
+    user.moves = *g.weighted(&[(6, 100), (3, 300), (1, 10), (1, 9), (1, 0)]);
     let full = |g: &mut Source| *g.weighted(&[(12, 20), (2, -1), (1, 0)]);
     let drunk = *g.weighted(&[(6, 0), (2, 7), (1, 8), (1, -1)]);
     user.conditions = Conditions::new(drunk, full(g), full(g));
@@ -179,9 +351,10 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
 }
 
 /// Whoever uses the skill, who else is there, and what they type.
-fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, String, u64) {
+fn scene(g: &mut Source, typed: &Typed) -> (Scene, String, u64) {
+    let skill = typed.skill;
     let mut people = vec![user(g, skill)];
-    for _ in 0..*g.weighted(&[(1, 0), (3, 1), (2, 3)]) {
+    for _ in 0..*g.weighted(&[(1, 0), (3, 1), (2, 3), (1, 7)]) {
         let mut other = person(g, &people);
         other.hit_points = other.hit_points.max(1);
         if rarely(g, 6) {
@@ -194,6 +367,9 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         if skill.terms().targets.has(Targets::VIOLENT) && !rarely(g, 5) {
             other.body = Body::Monster;
         }
+        if skill == Skill::Gouge && rarely(g, 3) {
+            other.knows.push((Skill::BlindFighting, *g.pick(&[100, 1])));
+        }
         // No monster has power over a god.
         other.is_god &= other.body != Body::Monster;
         people.push(other);
@@ -204,6 +380,11 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     let held = people.iter_mut().enumerate();
     let things = held.filter_map(|(who, person)| armed(g, who, person));
     let mut things: Vec<Thing> = things.collect();
+    if rarely(g, 3) || skill == Skill::ShieldPunch && !rarely(g, 5) {
+        let mut shield = Thing::new(At::Worn(0, Slot::Shield), ItemNumber(3042));
+        shield.values = [g.int(0..9), 0, 0, 0];
+        things.push(shield);
+    }
     // Or the user has on, and carries, more than a weapon.
     if !skill.terms().targets.has(Targets::VIOLENT) && g.bool() {
         things.retain(|held| !matches!(held.at, At::Worn(0, _)));
@@ -256,6 +437,7 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
     } else if !here.is_empty() && rarely(g, 4) {
         people[0].rides = Some(*g.pick(&here));
     }
+    others_fight(g, skill, &mut people, &here);
     let named = match g.weighted(&[(5, 0), (2, 1), (1, 2), (1, 3), (1, 4)]) {
         0 => format!("person{}", here.first().unwrap_or(&0)),
         1 => "self".to_owned(),
@@ -263,11 +445,11 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         3 => "person2".to_owned(),
         _ => "nobody".to_owned(),
     };
-    let name = match feat.whom {
-        Whom::Named if !rarely(g, 5) => named,
-        Whom::Oneself if rarely(g, 8) => named,
+    let name = match typed.is_for_another {
+        true if !rarely(g, 5) => named,
+        false if rarely(g, 8) => named,
         // What can be made of hands, in all ways to write it, and what cannot.
-        _ if feat.choice.is_some() => g
+        _ if typed.choice.is_some() => g
             .weighted(&[
                 (2, ""),
                 (4, "hammers"),
@@ -290,11 +472,12 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         _ => String::new(),
     };
     let scene = Scene {
-        sector: Sector::Field,
-        flags: match rarely(g, 5) {
-            true => RoomFlags::INDOORS,
-            false => RoomFlags::default(),
-        },
+        sector: *g.weighted(&[(4, Sector::Field), (1, Sector::Underwater)]),
+        flags: *g.weighted(&[
+            (12, RoomFlags::default()),
+            (3, RoomFlags::INDOORS),
+            (1, RoomFlags::PEACEFUL),
+        ]),
         sky: 0,
         sun: g.int(0..4),
         is_dark: rarely(g, 10),
@@ -302,7 +485,60 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         things,
         kinds: Kinds::Some,
     };
-    (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+    let line = format!("{} {name}", typed.command);
+    (scene, line, g.int(0..u64::MAX))
+}
+
+/// Some of those who are here fight already, often the same one, or are in the group of the first.
+/// Two who fight each other may hold one another, and somebody may sit on another one.
+fn others_fight(g: &mut Source, skill: Skill, people: &mut [Person], here: &[usize]) {
+    if here.is_empty() || rarely(g, 3) {
+        return;
+    }
+    let is_about_holding = [Skill::Bind, Skill::Contract].contains(&skill);
+    let is_together = rarely(g, 2);
+    let most_wanted = g.int(0..people.len());
+    for who in here {
+        if is_together && g.bool() {
+            people[*who].follows = Some(0);
+            for one in [0, *who] {
+                people[one].affected = people[one].affected.with(AffectFlags::GROUP);
+            }
+        }
+        let whom = match rarely(g, 3) {
+            true => g.int(0..people.len()),
+            false => most_wanted,
+        };
+        if whom != *who && !rarely(g, 4) && people[*who].hit_points > 0 {
+            people[*who].fights = Some(whom);
+        }
+    }
+    if is_about_holding && people[here[0]].hit_points > 0 {
+        people[0].fights = Some(here[0]);
+        people[here[0]].fights = Some(0);
+    }
+    let mut is_busy = vec![false; people.len()];
+    for who in 0..people.len() {
+        let Some(whom) = people[who].fights else {
+            continue;
+        };
+        let is_mutual = people[whom].fights == Some(who);
+        if is_mutual && !is_busy[who] && !is_busy[whom] && (is_about_holding || rarely(g, 3)) {
+            // Of the two, the one who holds the other.
+            let who = *g.pick(&[who, whom]);
+            people[who].holds = true;
+            (is_busy[who], is_busy[whom]) = (true, true);
+        }
+    }
+    let is_free = |people: &[Person], who: usize| {
+        people[who].rides.is_none() && people.iter().all(|one| one.rides != Some(who))
+    };
+    if here.len() > 1 && rarely(g, 4) {
+        let [rider, mount] = [here[0], here[1]];
+        if is_free(people, rider) && is_free(people, mount) {
+            people[rider].rides = Some(mount);
+        }
+    }
 }
 
 /// A monster that fights begins to know some skills, the better the higher its level is, and it
@@ -563,8 +799,11 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
     read_in(feat.begins, &mut texts);
     read_in(feat.well, &mut texts);
     read_in(feat.badly, &mut texts);
-    if let Some((_, other)) = feat.instead {
+    for (_, other) in feat.instead {
         texts.append(&mut texts_of(other));
+    }
+    if let Whom::Held(nobody) = feat.whom {
+        texts.push(nobody);
     }
     if let Some(choice) = feat.choice {
         texts.push(choice.names);
@@ -609,15 +848,15 @@ fn skills_do_what_they_do_in_the_server() {
         ]
         .map(|outcome| (outcome, 0)),
     );
-    let feats = feats();
     let mut differ = Vec::new();
-    for (skill, feat, command) in &feats {
+    for typed in all_typed() {
+        let command = typed.command;
         // What is wrong with one skill does not hide the next one.
         let same = catch_unwind(AssertUnwindSafe(|| {
-            both_do_the_same(*skill, feat, command, CASES, &mut outcomes);
+            both_do_the_same(typed, CASES, &mut outcomes);
         }));
         if same.is_err() {
-            differ.push(*command);
+            differ.push(command);
         }
     }
     assert!(differ.is_empty(), "these are not the server's: {differ:?}");
@@ -626,19 +865,14 @@ fn skills_do_what_they_do_in_the_server() {
     assert!(rare.is_empty(), "{rare:?}");
 }
 
-fn both_do_the_same(
-    skill: Skill,
-    feat: &'static Feat,
-    command: &'static str,
-    cases: u64,
-    outcomes: &mut BTreeMap<&'static str, u64>,
-) {
+fn both_do_the_same(typed: Typed, cases: u64, outcomes: &mut BTreeMap<&'static str, u64>) {
     let mut server = rig();
-    let mut texts: BTreeMap<&str, u32> = texts_of(feat).into_iter().map(|text| (text, 0)).collect();
+    let skill = typed.skill;
+    let mut texts: BTreeMap<&str, u32> = typed.texts.iter().map(|text| (*text, 0)).collect();
     let mut done = 0;
     // Each of the things that can be chosen has texts of its own.
-    let cases = cases * feat.choice.map_or(1, |choice| choice.kinds.len() as u64);
-    let scenes = move |g: &mut Source| scene(g, skill, feat, command);
+    let cases = cases * typed.choice.map_or(1, |choice| choice.kinds.len() as u64);
+    let scenes = move |g: &mut Source| scene(g, &typed);
     reaches(&["refused"], cases, scenes, |(scene, line, seed)| {
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
         let came = what_came(&scene, skill, &theirs, &said);

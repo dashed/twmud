@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use game::attacking;
 use game::calendar::UnixTime;
 use game::class::{Class, Classes};
-use game::commands::Actor;
+use game::commands::{Actor, Handler};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
@@ -20,6 +21,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::learning;
+use game::peace::Peace;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
 use game::sight::View;
@@ -171,6 +173,8 @@ pub struct Person {
     pub rides: Option<usize>,
     /// Whom they fight already.
     pub fights: Option<usize>,
+    /// They hold that one, who fights them, too.
+    pub holds: bool,
     /// Effects that they are under already, the oldest first.
     pub under: Vec<(Skill, u8, Change)>,
     /// And then what they have made of their own body, for as long as they have the mana.
@@ -787,8 +791,12 @@ impl Scene {
             )
         };
         types(&mut ours, actor, me, line, Ours::come_out, |ours, call| {
-            if !use_magic(ours, &call) {
-                use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+            match call.command().handler() {
+                // With `kill` a god slays, and that is for the fight.
+                Handler::Hit | Handler::Kill => attacking::hit(ours, me, call.argument()),
+                Handler::Assist => attacking::assist(ours, me, call.argument()),
+                _ if use_magic(ours, &call) => {}
+                _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }
         });
         ours.seen()
@@ -1410,6 +1418,12 @@ fn is_a_chameleon(world: &World, who: CharacterId) -> bool {
 impl Played for Ours<'_> {
     fn player(&self) -> CharacterId {
         self.ids[0]
+    }
+}
+
+impl Peace for Ours<'_> {
+    fn has_peace(&self) -> bool {
+        true
     }
 }
 
