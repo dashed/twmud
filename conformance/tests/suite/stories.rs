@@ -36,7 +36,11 @@ use conformance::lockstep::Seen;
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Object, Save};
 use conformance::server::World;
+use game::class::Class;
 use game::commands::Command;
+use game::skills::Skill;
+use game::slot::Slot;
+use game::world::code::{Code, ItemKind};
 use server::game::Called;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
@@ -69,7 +73,21 @@ type Lines = &'static [(&'static str, &'static str)];
 /// What a command does that is in no other step of [`commands`]: each by its name, in the order of the
 /// alphabet, so that two who add one do not meet. Ann, Bob and Cid are with the guards, and a god is. Each
 /// entry is a step of its own, and whatever it changes is so for those after it.
-const COMMANDS: &[(&str, Lines)] = &[("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")])];
+const COMMANDS: &[(&str, Lines)] = &[
+    (
+        "cast",
+        &[
+            (ANN, "cast armor"),
+            (ANN, "cast 'armor' bob"),
+            (BOB, "affects"),
+        ],
+    ),
+    ("quaff", &[(ANN, "quaff potion")]),
+    ("recite", &[(ANN, "recite scroll bob")]),
+    ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
+    ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),
+    ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
+];
 
 /// Time for all of these lines, and for what the last one takes.
 fn told(story: History, name: &str, lines: Lines) -> History {
@@ -194,14 +212,58 @@ fn key() -> Object {
     }
 }
 
+/// A human who has this class alone, and never fails with this spell.
+fn knows(save: Save, class: Class, spell: Skill) -> Save {
+    let place = usize::from(spell.number());
+    let mut skills = vec![(0, 0); place + 1];
+    skills[place].0 = 101;
+    Save {
+        race: 1,
+        class: 1 << class as i32,
+        skills,
+        ..save
+    }
+}
+
+/// One for each command that lets out the spell of a thing, which has level 20.
+fn magic_things() -> Vec<Object> {
+    let thing = |number, position, kind: ItemKind, value| Object {
+        type_flag: kind.number() as u8,
+        value,
+        name: format!("{kind:?}").to_lowercase().into_bytes(),
+        ..item(number, position)
+    };
+    // The wand has five charges.
+    let wand = [20, 5, 5, Skill::Strength.number().into()];
+    let [potion, scroll] =
+        [Skill::CureLight, Skill::Bless].map(|spell| [20, spell.number().into(), -1, -1]);
+    vec![
+        thing(1, HELD, ItemKind::Wand, wand),
+        thing(2, -1, ItemKind::Potion, potion),
+        thing(3, -1, ItemKind::Scroll, scroll),
+    ]
+}
+
+const HELD: i16 = Slot::Held as i16;
+
+/// Something to play on.
+fn saxophone() -> Object {
+    Object {
+        vnum: 32_312,
+        ..item(0, HELD)
+    }
+}
+
 /// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
 /// nothing. All have slept for an hour before they come: one who had more of everything than they can
 /// have, one in a room that is gone from the world, and the god in room 0, which means none.
 fn commands(seed: u64) -> History {
     let someone = |name| in_room(GUARDS, name);
-    let mut ann = someone(ANN);
-    ann.objects = vec![key()];
-    let mut bob = someone(BOB);
+    let mut ann = knows(someone(ANN), Class::Cleric, Skill::Armor);
+    ann.objects = magic_things();
+    ann.objects.push(key());
+    let mut bob = knows(someone(BOB), Class::Bard, Skill::Blur);
+    bob.objects = vec![saxophone()];
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
     let mut cid = someone(CID);
     cid.in_room = 31_999;
