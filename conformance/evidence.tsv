@@ -1241,6 +1241,11 @@ gold	proof	lean	rules::gold::only_an_empty_purse_goes	proved	any
 gold	proof	lean	rules::gold::purses_are_counted	proved	any
 gold	proof	lean	rules::gold::a_purse_too_small_is_noticed	refuted	any
 gold	proof	lean	rules::gold::whoever_pays_themselves_is_noticed	refuted	any
+shops	live	suite	shops::a_keeper_names_the_price_of_all	ok	any
+shops	live	suite	shops::a_keeper_speaks_to_the_customer	ok	any
+shops	live	suite	shops::a_keeper_pays_what_they_promised	ok	any
+shops	live	suite	shops::a_god_pays_what_they_have	ok	any
+shops	live	suite	shops::what_is_used_has_its_own_price	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
 ends	live	suite	ends::a_full_board_shows_every_headline	ok	any

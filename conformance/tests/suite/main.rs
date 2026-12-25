@@ -75,6 +75,7 @@ mod saves;
 mod scratch;
 mod session;
 mod shapes;
+mod shops;
 mod skills;
 mod speech;
 mod spells;

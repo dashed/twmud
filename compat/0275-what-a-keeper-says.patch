@@ -1,0 +1,439 @@
+Let a keeper say what is so, and to the customer
+
+What a keeper says went through "tell", which takes the first word for the name
+of whoever is told, and looks for them. Two things came of it:
+
+- The messages of the shop in room 11019 have the name at their end or in the
+  middle, such as "Nope, sorry %s, don't have the money.". The keeper told that
+  to somebody called "Nope,", and the customer read nothing.
+- Nor did a customer whom the keeper cannot see.
+
+And three things that keepers said were not so:
+
+- For "buy 3*lamp" they named the price of the last lamp, not of all three.
+- They named a price also when nothing had been bought, "That'll be 0 coins":
+  because the thing was too heavy, or because they had thrown away what is
+  worth nothing, which counted as one of those asked for. And after a second
+  thing for which the gold was not enough they named no price for the first.
+- "value" promised the price of a new wand for one with half of its charges,
+  and of whole armor for armor with holes, or for a ring or a cloak that has no
+  armor class of its own. "sell" gave less, or nothing. And the customer heard
+  the price, and that the keeper now had it, before it turned out that the
+  keeper had not enough gold.
+
+And whoever bought could have less than nothing afterwards. A god who buys
+without the gold for it did. So did any player who bought what somebody had sold
+there used, such as armor with holes of a kind that the shop always has: the
+gold was enough for the price of that, and the keeper made a new one, for the
+price of a new one.
+
+Now keeper_tells speaks to the customer, with the message in full if it does
+not begin with the name. What was paid for all is added up and named once, and
+not at all when nothing was bought; what is thrown away counts for none of the
+number asked for. What an item brings is one function for "value" and "sell",
+which is asked before anything is said. A god pays what they have, and the
+keeper gets that. What is used is sold itself, for the price in the list, and a
+shop makes a new one only of what costs as much as a new one. A price that is
+more than an int can hold is the most that it can hold.
+
+As it was: a keeper who has a tenth of their gold or less asks for more, in
+"list" and from whoever has less gold than that, and takes the ordinary price;
+and nobody gets anything for a ring without an armor class.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -277,6 +277,8 @@
+ void do_taste(struct char_data *ch, char *arg, int cmd);
+ void do_taunt(struct char_data* ch, char* argument, int cmd);
+ void do_tell(struct char_data* ch, char* argument, int cmd);
++void tell_one(struct char_data* ch, struct char_data* vict,
++	      const char* message, int groupflag);
+ void do_tell_group(struct char_data* ch, char* argument, int cmd);
+ void do_terrain(struct char_data *ch, char *arg, int cmd);
+ void do_thorn(struct char_data* ch, char* argument, int cmd);
+diff --git a/src/shop.c b/src/shop.c
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -59,6 +59,51 @@
+ double shopping_buy_cost(struct shop_data *shop, struct char_data *keeper,
+ 			 double value);
+ 
++/* What the keeper says to the customer: a message of the shop has the place of
++   their name, mostly as its first word, and maybe one for the coins. */
++static void keeper_tells(struct char_data *keeper, struct char_data *ch,
++			 const char *message, int coins = 0)
++{
++	char buf[MAX_INPUT_LENGTH];
++	const char *name = GET_REAL_NAME(ch), *said = buf;
++
++	if (apply_soundproof(keeper))
++		return;
++
++	snprintf(buf, sizeof(buf), message, name, coins);
++	/* nobody is told their own name first */
++	if (!strncmp(message, "%s ", 3))
++		said += MIN(strlen(name) + 1, strlen(buf));
++	while (isspace(*said))
++		said++;
++	if (*said)
++		tell_one(keeper, ch, said, 0);
++}
++
++static int in_coins(double price)
++{
++	return price < INT_MAX ? (int) price : INT_MAX;
++}
++
++/* What an item costs with the charges or the armor class that it has left. */
++static int cost_as_it_is(struct obj_data *obj)
++{
++	int left, most, cost = obj->obj_flags.cost;
++
++	if ((ITEM_TYPE(obj) == ITEM_WAND) || (ITEM_TYPE(obj) == ITEM_STAFF)) {
++		left = obj->obj_flags.value[2];
++		most = obj->obj_flags.value[1];
++	} else if (ITEM_TYPE(obj) == ITEM_ARMOR) {
++		left = obj->obj_flags.value[0];
++		most = obj->obj_flags.value[1];
++	} else
++		return cost;
++
++	if (!most)
++		return 0;
++	return in_coins(MAX(0.0, cost * ((double) left / (double) most)));
++}
++
+ int is_ok(struct char_data *keeper, struct char_data *ch, int shop_nr)
+ {
+ 	if (shop_index[shop_nr].open1>time_info.hours){
+@@ -123,7 +168,7 @@
+ 		  struct char_data *keeper, int shop_nr)
+ {
+     char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], newarg[MAX_INPUT_LENGTH];
+-    int num = 1, cnt = 0, total = 0;
++    int num = 1, bought = 0, price, paid = 0;
+     struct obj_data *temp1;
+     struct obj_data *it;
+     struct shop_data* the_shop;
+@@ -144,8 +189,7 @@
+     only_argument(arg, argm);
+     if(!(*argm))
+     {
+-	sprintf(buf, "%s what do you want to buy??", GET_REAL_NAME(ch));
+-	do_tell(keeper,buf,19);
++	keeper_tells(keeper, ch, "%s what do you want to buy??");
+ 	return;
+     };
+   
+@@ -155,8 +199,7 @@
+   
+     if(!(temp1 = get_obj_in_list_vis(ch,argm,keeper->carrying)))
+     {
+-	sprintf(buf, the_shop->no_such_item1, GET_REAL_NAME(ch));
+-	do_tell(keeper,buf,19);
++	keeper_tells(keeper, ch, the_shop->no_such_item1);
+ 	return;
+     }
+   
+@@ -168,12 +211,11 @@
+ 	return;
+     }
+ 
+-    for (cnt = 0; cnt < num; cnt++)
++    while (bought < num)
+     {
+ 	if(!(it = get_obj_in_list_vis(ch, argm, keeper->carrying)))
+ 	{
+-sprintf(buf, "%s I seem to have run out of those!\n\r", GET_REAL_NAME(ch));
+-	    do_tell(keeper, buf, 19);
++	    keeper_tells(keeper, ch, "%s I seem to have run out of those!\n\r");
+ 	    break;
+ 	}
+ 
+@@ -184,23 +226,20 @@
+ 	}
+ 	
+ 	if ((GET_GOLD(ch)<
+-	     ((int) shopping_buy_cost(the_shop, keeper,
++	     in_coins(shopping_buy_cost(the_shop, keeper,
+ 					    it->obj_flags.cost))) 
+ 	    /* ((double) it->obj_flags.cost * the_shop->profit_buy))) */
+ 	    && (TRUST(ch) < TRUST_DEMIGOD))
+ 	  {
+-	    sprintf(buf,
+-		    the_shop->missing_cash2,
+-		    GET_REAL_NAME(ch));
+-	    do_tell(keeper,buf,19);
++	    keeper_tells(keeper, ch, the_shop->missing_cash2);
+ 	    
+ 	    switch(the_shop->temper1)	{
+ 	    case 0:
+ 		do_action(keeper,GET_REAL_NAME(ch),30);
+-		return;
++		break;
+ 	    case 1:
+ 		do_emote(keeper,"grins happily",36);
+-		return;
++		break;
+ 	    }
+ 	    break;
+ 	}
+@@ -208,21 +247,22 @@
+ 	if ((IS_CARRYING_W(ch) + GET_OBJ_WEIGHT(it)) > CAN_CARRY_W(ch))
+ 	{
+ 	    sprintf(buf,"%s : You can't carry that much weight.\n\r", 
+-		    fname(OBJ_NAME(temp1)));
++		    fname(OBJ_NAME(it)));
+ 	    send_to_char(buf, ch);
+ 	    break;
+ 	}
+ 
+-	total = (int) ((double) it->obj_flags.cost * the_shop->profit_buy);
+-	if (total > gold_room(keeper))
++	/* a god has it for what they have */
++	price = in_coins((double) it->obj_flags.cost * the_shop->profit_buy);
++	price = MAX(0, MIN(price, GET_GOLD(ch)));
++	if (price > gold_room(keeper))
+ 	{
+-	    sprintf(buf, "%s I have no room for any more gold.",
+-		    GET_REAL_NAME(ch));
+-	    do_tell(keeper, buf, 19);
++	    keeper_tells(keeper, ch, "%s I have no room for any more gold.");
+ 	    break;
+ 	}
+ 
+-	if(shop_producing(it, shop_nr))
++	if(shop_producing(it, shop_nr) && (it->obj_flags.cost ==
++	   ((struct obj_data *) obj_index[it->item_number].proto)->obj_flags.cost))
+ 	{
+ 	    if((it = make_object(it->item_number, NORAND)) == NULL)
+ 		break;
+@@ -234,15 +274,14 @@
+ 	act("$n buys $p.", FALSE, ch, it, 0, TO_ROOM);
+ 	act("You buy $p.", FALSE, ch, it, 0, TO_CHAR);
+ 
+-	total = (int) ((double) it->obj_flags.cost * the_shop->profit_buy);
+-	add_gold(keeper, total);
+-	GET_GOLD(ch) -= total;
+-    
+-
++	add_gold(keeper, price);
++	GET_GOLD(ch) -= price;
++	paid += price;
++	bought++;
+       } 
+     
+-    sprintf(buf, the_shop->message_buy, GET_REAL_NAME(ch), total);
+-    do_tell(keeper,buf,19);
++    if (bought)
++	keeper_tells(keeper, ch, the_shop->message_buy, paid);
+ 
+     return; 
+ }
+@@ -251,7 +290,7 @@
+ 		   struct char_data *keeper,int shop_nr)
+ {
+   char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
+-  int cost, rn;
++  int cost, price, rn;
+   struct obj_data *temp1;
+   
+   if(!(is_ok(keeper,ch,shop_nr)))
+@@ -260,15 +299,12 @@
+   only_argument(arg, argm);
+   
+   if(!(*argm))	{
+-    sprintf(buf, "%s What do you want to sell??"
+-	    ,GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
++    keeper_tells(keeper, ch, "%s What do you want to sell??");
+     return;
+   }
+   
+   if (!( temp1 = get_obj_in_list_vis(ch,argm,ch->carrying))) {
+-    sprintf(buf, shop_index[shop_nr].no_such_item2,GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
++    keeper_tells(keeper, ch, shop_index[shop_nr].no_such_item2);
+     return;
+   }
+   
+@@ -279,23 +315,19 @@
+   }
+ 
+   if (!(trade_with(temp1,shop_nr))||(temp1->obj_flags.cost<1)) {
+-    sprintf(buf,shop_index[shop_nr].do_not_buy,
+-	    GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
++    keeper_tells(keeper, ch, shop_index[shop_nr].do_not_buy);
+     return;
+   }
++
++  cost = cost_as_it_is(temp1);
++  price = in_coins(cost * shop_index[shop_nr].profit_sell);
+   
+-  if (GET_GOLD(keeper)<(int) (temp1->obj_flags.cost*
+-			      shop_index[shop_nr].profit_sell)) {
+-    sprintf(buf,shop_index[shop_nr].missing_cash1
+-	    ,GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
++  if (GET_GOLD(keeper) < price) {
++    keeper_tells(keeper, ch, shop_index[shop_nr].missing_cash1);
+     return;
+   }
+ 
+-  if ((GET_GOLD(ch)>2000000) ||
+-      ((int) (temp1->obj_flags.cost*
+-	      shop_index[shop_nr].profit_sell) > gold_room(ch))) {
++  if ((GET_GOLD(ch)>2000000) || (price > gold_room(ch))) {
+     send_to_char("You can not possibly carry any more coins!  Visit the bank.\n\r", ch);
+     return;
+   }
+@@ -305,56 +337,22 @@
+   if ((obj_index[rn].virt == IDSCROLL1) ||
+      (obj_index[rn].virt == IDSCROLL2) )
+   {
+-    sprintf(buf, "%s I do not need any of those!", GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
++    keeper_tells(keeper, ch, "%s I do not need any of those!");
+     return;
+   }
+ 	
+-  cost = temp1->obj_flags.cost;
+-  
+-  if ((ITEM_TYPE(temp1) == ITEM_WAND) ||
+-      (ITEM_TYPE(temp1) == ITEM_STAFF)) {
+-    if (temp1->obj_flags.value[1]) {
+-      cost = (int)(cost * ((double) temp1->obj_flags.value[2] /
+-			   (double) temp1->obj_flags.value[1]));
+-    } else {
+-      cost = 0;
+-    }
+-  } else if (ITEM_TYPE(temp1) == ITEM_ARMOR) {
+-    if (temp1->obj_flags.value[1]) {
+-      cost = (int)(cost * ((double)temp1->obj_flags.value[0] /
+-			   (double)temp1->obj_flags.value[1]));
+-    } else {
+-      cost = 0;
+-    }
+-  }
+-  
+   temp1->obj_flags.cost = cost;
+   
+   act("$n sells $p.", FALSE, ch, temp1, 0, TO_ROOM);
+   
+-  sprintf(buf,shop_index[shop_nr].message_sell,
+-	  GET_REAL_NAME(ch),(int) (temp1->obj_flags.cost*
+-			      shop_index[shop_nr].profit_sell));
+-  
+-  do_tell(keeper,buf,19);
++  keeper_tells(keeper, ch, shop_index[shop_nr].message_sell, price);
+   
+   sprintf(buf,"The shopkeeper now has %s.\n\r",
+ 	  OBJ_SHORT(temp1));
+   send_to_char(buf,ch);
+   
+-  if (GET_GOLD(keeper)<(int) (temp1->obj_flags.cost*
+-			      shop_index[shop_nr].profit_sell)) {
+-    sprintf(buf,shop_index[shop_nr].missing_cash1
+-	    ,GET_REAL_NAME(ch));
+-    do_tell(keeper,buf,19);
+-    return;
+-  }
+-  
+-  add_gold(ch, (int) (temp1->obj_flags.cost*
+-		      shop_index[shop_nr].profit_sell));
+-  GET_GOLD(keeper) -= (int) (temp1->obj_flags.cost*
+-			     shop_index[shop_nr].profit_sell);
++  add_gold(ch, price);
++  GET_GOLD(keeper) -= price;
+   
+   obj_from_char(temp1);
+   if (temp1 == NULL) {
+@@ -373,7 +371,7 @@
+ void shopping_value( char *arg, struct char_data *ch, 
+ 		    struct char_data *keeper, int shop_nr)
+ {
+-  char argm[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
++  char argm[MAX_INPUT_LENGTH];
+   struct obj_data *temp1;
+   
+   if(!(is_ok(keeper,ch,shop_nr)))
+@@ -383,33 +381,24 @@
+   
+   if(!(*argm))
+     {
+-      sprintf(buf,"%s What do you want me to valuate??",
+-	      GET_REAL_NAME(ch));
+-      do_tell(keeper,buf,19);
++      keeper_tells(keeper, ch, "%s What do you want me to valuate??");
+       return;
+     }
+   
+   if(!( temp1 = get_obj_in_list_vis(ch,argm,ch->carrying)))
+     {
+-      sprintf(buf,shop_index[shop_nr].no_such_item2,
+-	      GET_REAL_NAME(ch));
+-      do_tell(keeper,buf,19);
++      keeper_tells(keeper, ch, shop_index[shop_nr].no_such_item2);
+       return;
+     }
+   
+   if(!(trade_with(temp1,shop_nr)))
+     {
+-      sprintf(buf,
+-	      shop_index[shop_nr].do_not_buy,
+-	      GET_REAL_NAME(ch));
+-      do_tell(keeper,buf,19);
++      keeper_tells(keeper, ch, shop_index[shop_nr].do_not_buy);
+       return;
+     }
+   
+-  sprintf(buf,"%s I'll give you %d gold coins for that!",
+-	  GET_REAL_NAME(ch),(int) (temp1->obj_flags.cost*
+-			      shop_index[shop_nr].profit_sell));
+-  do_tell(keeper,buf,19);
++  keeper_tells(keeper, ch, "%s I'll give you %d gold coins for that!",
++	       in_coins(cost_as_it_is(temp1)*shop_index[shop_nr].profit_sell));
+   
+   return;
+ }
+@@ -458,13 +447,13 @@
+ 	       (temp1->obj_flags.value[1] == 0))
+ 	    {
+ 		sprintf(buf, "%s for %d gold coins.\n\r",
+-			OBJ_SHORT(temp1), (int) cost);
++			OBJ_SHORT(temp1), in_coins(cost));
+ 	    }
+ 	    else
+ 	    {
+ 		sprinttype(temp1->obj_flags.value[2], drinks, buf2);
+ 		sprintf(buf, "%s of %s for %d gold coins.\n\r",
+-			OBJ_SHORT(temp1), buf2, (int) cost);
++			OBJ_SHORT(temp1), buf2, in_coins(cost));
+ 	    }
+ 	    send_to_char(CAP(buf), ch);
+ 	};
+@@ -476,20 +465,14 @@
+ void shopping_kill( char *arg, struct char_data *ch,
+ 		   struct char_data *keeper, int shop_nr)
+ {
+-  char buf[100];
+-  
+   switch(shop_index[shop_nr].temper2)
+     {
+     case 0:
+-      sprintf(buf,"%s Don't ever try that again!",
+-	      GET_REAL_NAME(ch));
+-      do_tell(keeper,buf,19);
++      keeper_tells(keeper, ch, "%s Don't ever try that again!");
+       return;
+       
+     case 1:
+-      sprintf(buf,"%s Scram - midget!",
+-	      GET_REAL_NAME(ch));
+-      do_tell(keeper,buf,19);
++      keeper_tells(keeper, ch, "%s Scram - midget!");
+       return;
+       
+       default :
