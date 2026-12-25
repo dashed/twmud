@@ -458,7 +458,6 @@ static void do_command(void)
         fprintf(stderr, "there is no command %s\n", command);
         exit(2);
     }
-    MOBTrigger = TRUE;
     for (int c = 0; c < connections; c++) connection[c]->wait = 0;
     info->command_pointer(ch, argument, info->index);
     for (int c = 0; c < connections; c++) {

@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
-use conformance::land::{Character, Land, Room, Thing};
+use conformance::land::{Character, Land, Own, Room, Thing};
 use conformance::movement::flag::{
-    ACT_IMMORTAL, ACT_ISNPC, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT, AFF_HIDE,
-    AFF_INFRAVISION, AFF_INVISIBLE, AFF_PARALYSIS, AFF_TRUE_SIGHT, CLASS_PSI, CLASS_THIEF, DARK,
-    INDOORS, PLR_MASK,
+    ACT_IMMORTAL, ACT_ISNPC, ACT_LIQUID, AFF_BLIND, AFF_DETECT_INVISIBLE, AFF_GREAT_SIGHT,
+    AFF_HIDE, AFF_INFRAVISION, AFF_INVISIBLE, AFF_PARALYSIS, AFF_TRUE_SIGHT, CLASS_PSI,
+    CLASS_THIEF, DARK, INDOORS, PLR_MASK,
 };
 use conformance::places::Place;
 use conformance::telling::{Act, Event, How, Other, Ours, PLR_COLOR, Part, Say, Scene, Server};
@@ -18,6 +18,7 @@ use game::sight;
 use game::telling::{To, colored};
 use game::world::text::Text;
 
+use self::looking::does;
 use crate::shapes::some_in_another_body;
 use crate::{cover, reaches, spock_test};
 
@@ -181,6 +182,51 @@ fn every_letter_makes_the_servers_article() {
         let text = act("$n: $a $o, $A $O", To::Actor, 0, Other::Item(item));
         let item = Some(item);
         told(&mut server, &mut ours, &Say::Act(Act { item, ..text }));
+    }
+}
+
+/// A gift that nobody got kept the next thing that anybody did from the programs of monsters.
+#[test]
+fn a_program_notices_what_comes_after_a_gift_in_vain() {
+    let mut server = Server::new(program());
+    let named = |name: &str| Character {
+        words: name.into(),
+        ..somebody(name)
+    };
+    let has = |name, coins| Character {
+        own: Some(Own {
+            gold: [coins, 0],
+            ..Own::default()
+        }),
+        ..named(name)
+    };
+    let monster = |name, body| Character {
+        body: ACT_ISNPC | body,
+        ..named(name)
+    };
+    let people = vec![
+        has("ann", 100),
+        has("ben", 2_000_000),
+        monster("pool", ACT_LIQUID),
+        monster("guard", 0),
+    ];
+    let mut scene = Scene {
+        connections: vec![Some(0), Some(1)],
+        watching: vec![3],
+        ..scene(people)
+    };
+    scene.land.items[0].place = Place::Carried(0);
+    for (to, refusal) in [("ben", "cant carry any more coins"), ("pool", "to that")] {
+        server.lay_out(&scene);
+        let gift = server.say(&does(0, "give", &format!(" 5 coins {to}")));
+        let is_refused = |event: &Event| match event {
+            Event::Read(0, text) => String::from_utf8_lossy(text.as_bytes()).contains(refusal),
+            _ => false,
+        };
+        assert!(gift.iter().any(is_refused), "{gift:?}");
+        let next = server.say(&does(0, "drop", " sword"));
+        let sees = |event: &Event| matches!(event, Event::Saw(3, _));
+        assert!(next.iter().any(sees), "after {gift:?}: {next:?}");
     }
 }
 

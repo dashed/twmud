@@ -1424,6 +1424,7 @@ telling	model	spec/telling.spock	bug_shows_the_unseen	invariant(Telling::the_uns
 telling	model	spec/telling.spock	bug_leaves_them_out	invariant(Telling::nobody_is_left_out)	any
 telling	trace	suite	telling::both_tell_as_the_model_does	ok	any
 telling	live	suite	telling::everybody_reads_what_the_server_tells_them	ok	any
+telling	live	suite	telling::a_program_notices_what_comes_after_a_gift_in_vain	ok	any
 telling	live	suite	telling::every_code_is_the_servers	ok	any
 telling	live	suite	telling::every_letter_makes_the_servers_article	ok	any
 telling	live	suite	telling::colors_are_the_servers	ok	any

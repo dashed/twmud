@@ -1,0 +1,28 @@
+Let programs notice what comes after a gift that was refused.
+
+Programs of monsters take no notice of "$n gives some gold to $N.": those who
+get the gold have a program of their own for that. So a flag is down while
+everybody reads it, and act() puts it up again at its end. do_give() took it
+down before it knew whether there would be anything to read. If the gift was
+refused, because somebody is a pool or cannot carry any more, no monster
+noticed the next thing that anybody did, wherever that was.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -886,7 +886,6 @@
+ 	    return;
+ 	}
+ 
+-	    MOBTrigger = FALSE;
+         if (IS_SET(vict->specials.mob_act, ACT_LIQUID)) {
+           send_to_char("You can't give anything to that.\n\r", ch);
+           return;
+@@ -900,6 +899,7 @@
+ 	    sprintf(buf,"%s gives you %d gold coins.\n\r",
+ 		    PERS(ch,vict),amount);
+ 	    send_to_char(buf,vict);
++	    MOBTrigger = FALSE;
+ 	    act("$n gives some gold to $N.", 1, ch, 0, vict, TO_NOTVICT);
+ 	    if (IS_NPC(ch) || (TRUST(ch) < TRUST_DEMIGOD))
+ 		GET_GOLD(ch)-=amount;
