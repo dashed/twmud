@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 baseline=
 if [[ ${1:-} == --baseline ]]; then baseline=1; shift; fi
+[[ $(uname) == Linux ]] || { echo "$0: runs on Linux only" >&2; exit 2; }
 version=0.11.0
 [[ $(semguard --version 2> /dev/null) == "semguard $version" ]] || {
   echo "$0: this needs semguard $version; \`cargo install --locked semguard --version $version\`" >&2; exit 2; }
