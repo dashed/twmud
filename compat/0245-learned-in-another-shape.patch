@@ -1,0 +1,138 @@
+Let a player keep what they learn in another shape
+
+Whoever is polymorphed has the skills of their own body, and gets better at
+them by using them, as in their own body: "You have improved in". It was
+written for the shape alone. On the way back the shape ended with all that it
+had learned, and nobody was told.
+
+learns() is the one place now where somebody gets better at something. It
+writes to the own body of whoever is in a shape, too, so that a crash loses
+nothing either. All who improve a skill go through it: using it (skill_learn),
+a mistake with a mount or a door (LearnFromMistake), and practice with a
+teacher, which nobody does in another shape. A monster that a god has borrowed
+is no shape: what it learns stays with it.
+
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -1162,6 +1162,17 @@
+     return guild;
+ }
+ 
++/* What a player learns in another shape is theirs: the shape goes, and its
++   skills with it. What the shape wears for a skill stays its own. */
++void learns(struct char_data *ch, int skill, int percent)
++{
++    int more = percent - ch->skills[skill].learned;
++
++    ch->skills[skill].learned = percent;
++    if(IS_SET(ch->specials.mob_act, ACT_POLYSELF) && ch->orig)
++	ch->orig->skills[skill].learned += more;
++}
++
+ void AddAffects( struct char_data *ch, struct obj_data *o)
+ {
+     int i;
+diff --git a/src/handler.h b/src/handler.h
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -50,6 +50,10 @@
+ bool is_gone(struct obj_data *obj, const char *would);
+ bool nobody_gets(struct obj_data *obj, bool gone);
+ 
++/* From now on somebody has learned a skill this well. All that makes a player
++   better at one goes through here. */
++void learns(struct char_data *ch, int skill, int percent);
++
+ int GiveMinStrToWield(struct obj_data* obj, struct char_data*ch);
+ int apply_ac(struct char_data *ch, int eq_pos);
+ 
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -294,9 +294,9 @@
+ 
+ 	percent = ch->skills[sk_num].learned +
+ 	    int_app[GET_INT(ch)].learn;
+-	ch->skills[sk_num].learned = MIN(90, percent);
++	learns(ch, sk_num, MIN(90, percent));
+ 
+-	if (ch->skills[sk_num].learned >= 90) {
++	if (percent >= 90) {
+ 	    send_to_char("'You are now a master of this art.'\n\r", ch);
+ 	    return(TRUE);
+ 	}
+@@ -4787,9 +4787,9 @@
+     ch->specials.spells_to_learn--;
+ 
+     percent = ch->skills[number].learned + int_app[GET_INT(ch)].learn;
+-    ch->skills[number].learned = MIN(max, percent);
++    learns(ch, number, MIN(max, percent));
+ 
+-    if (ch->skills[number].learned >= max)
++    if (percent >= max)
+ 	send_to_char("You are now learned in this area.\n\r", ch);
+ }
+ 
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -209,17 +209,18 @@
+ 
+ void LearnFromMistake(struct char_data *ch, int sknum, int silent, int max)
+ {
++    int had;
++
+     if (!ch->skills) return;
+ 
+-    if (ch->skills[sknum].learned < max && ch->skills[sknum].learned > 0) {
+-	if (ch->skills[sknum].learned < 90 &&
+-	    (number(1, 101) > ch->skills[sknum].learned/2)) {
++    had = ch->skills[sknum].learned;
++    if (had < max && had > 0) {
++	if (had < 90 && (number(1, 101) > had/2)) {
+ 	    if(!silent)
+ 		send_to_char("You learn from your mistake.\n\r", ch);
+-	    ch->skills[sknum].learned += 2;
+-	    if (ch->skills[sknum].learned >= max)
++	    learns(ch, sknum, (had + 2 >= max) ? 90 : had + 2);
++	    if (had + 2 >= max)
+ 	    {
+-		ch->skills[sknum].learned = 90;
+ 		if(!silent)
+ 		    send_to_char("You are now learned in this skill!\n\r", ch);
+ 	    }
+@@ -3064,7 +3065,7 @@
+ {
+     char buf[MAX_INPUT_LENGTH];
+     struct spell_info *ability;
+-    int x, flag = 0;
++    int x, flag = 0, had;
+     int learn_prcnt[] = {
+ 	0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, /* 10 */
+ 	2, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, /* 21 */
+@@ -3072,7 +3073,7 @@
+     };
+ 
+     /* first check if character can use the skill */
+-    if (!ch->skills || !ch->skills[skill].learned)
++    if (!ch->skills || !(had = ch->skills[skill].learned))
+ 	return;
+ 
+     ability = spell_by_number(skill);
+@@ -3083,12 +3084,11 @@
+     if (!flag)
+ 	return;
+ 
+-    if ((ch->skills[skill].learned < LEARNED(ability)) &&
++    if ((had < LEARNED(ability)) &&
+ 	(ability->learn_rate > number(0, 1000)))
+     {
+-	ch->skills[skill].learned =
+-	  MIN(learn_prcnt[GET_INT(ch)] + ch->skills[skill].learned,
+-	      LEARNED(ability));
++	learns(ch, skill,
++	       MIN(learn_prcnt[GET_INT(ch)] + had, LEARNED(ability)));
+ 	sprintf(buf, "$CrYou have improved in %s!$CN\n\r", ability->name);
+ 	send_to_char_formatted(buf, ch);
+     }
