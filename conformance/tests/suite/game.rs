@@ -2,7 +2,6 @@
 //! reach them: they need a certain race, or a certain monster and item.
 
 use std::fs;
-use std::os::unix::process::ExitStatusExt;
 use std::time::Duration;
 
 use crate::sweep::{ARENA, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
@@ -1558,9 +1557,7 @@ fn a_crash_is_saved_without_another_fault() {
     });
     assert!(server.wait_until_ready(), "{}", world.log());
     let mortal = enter(&server, MORTAL);
-    server.signal(libc::SIGSEGV);
-    let status = server.wait(Duration::from_secs(20)).expect("an end");
-    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    server.crash();
     let kept = world.lib().join("panic.d").join(MORTAL);
     assert!(kept.exists(), "no crash save: {}", world.log());
     let reports = new_reports(&world);

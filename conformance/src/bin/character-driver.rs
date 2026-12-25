@@ -579,8 +579,7 @@ impl Game {
 
     fn crash(&mut self) {
         let mut server = self.server.take().unwrap();
-        server.signal(libc::SIGSEGV);
-        server.wait(PATIENCE).expect("the server ends");
+        server.crash();
         drop(server);
         // `tw serve` puts the saves of the crash in their place before it starts a server.
         let (lib, root) = (self.world.lib(), &self.world.root);

@@ -550,9 +550,7 @@ fn crashes(trust: u8) -> Vec<Value> {
         next_second();
         let before = live();
         run.note("panic");
-        server.signal(libc::SIGSEGV);
-        let status = server.wait(Duration::from_secs(20)).expect("an end");
-        assert_eq!(status.signal(), Some(libc::SIGABRT));
+        server.crash();
         assert!(before == live(), "the crash replaced the save");
         next_second();
         before

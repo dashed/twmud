@@ -115,6 +115,11 @@ impl World {
         self.lib().join("players.d").join(&name[..1]).join(name)
     }
 
+    /// The file that has a server crash, for `interpose/pace.c`.
+    fn wants_a_crash(&self) -> PathBuf {
+        self.root.join("crash")
+    }
+
     /// Everything the server has logged or printed.
     pub fn log(&self) -> String {
         let mut text = String::new();
@@ -169,6 +174,7 @@ impl World {
             .args(options)
             .arg(ports.first.to_string())
             .current_dir(self.lib())
+            .env("PACE_CRASH", self.wants_a_crash())
             .stdin(Stdio::null())
             .stderr(output.try_clone().unwrap())
             .stdout(output);
@@ -361,6 +367,25 @@ impl Server<'_> {
     pub fn signal(&self, signal: i32) {
         // SAFETY: plain kill(2) on our own child, which has not been waited for.
         unsafe { libc::kill(self.pid(), signal) };
+    }
+
+    /// Has a [hurried](World::hurry) server crash as a bug in the game would make it, and waits
+    /// until it has saved its players and ended.
+    ///
+    /// It crashes in the sleep between two pulses. A signal from outside comes anywhere: in the
+    /// middle of a save, which then is not made, or while a lock is held.
+    pub fn crash(&mut self) {
+        let wanted = self.world.wants_a_crash();
+        fs::write(&wanted, "").unwrap();
+        let status = self.wait(PATIENCE);
+        fs::remove_file(wanted).unwrap();
+        let ended = status.and_then(|status| status.signal());
+        assert_eq!(
+            ended,
+            Some(libc::SIGABRT),
+            "{status:?} after a crash:\n{}",
+            tail(&self.world.log(), 30)
+        );
     }
 
     /// Ask for a shutdown, which saves everyone, and check that it ends well.

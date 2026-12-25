@@ -430,9 +430,7 @@ fn a_crash_after_a_death_that_cannot_be_saved_gives_nothing_back() {
 
     god.send(format!("kill {OLD}"));
     player.expect("!!!SAVE FAILED!!! The game cannot store you.");
-    server.signal(libc::SIGSEGV);
-    let status = server.wait(PATIENCE).expect("an end");
-    assert_eq!(status.signal(), Some(libc::SIGABRT));
+    server.crash();
     drop((god, player, server));
     fs::remove_dir(&in_the_way).unwrap();
     assert_eq!(owns(&load(&world, OLD).unwrap()), things());
