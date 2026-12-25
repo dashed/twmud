@@ -1,0 +1,10 @@
+% Each proof with Kani has a `kani::cover!`, itself or in a function that it calls.
+%
+% Kani is content with a proof about no case at all, so `conformance/prove.sh` refuses one that does not say
+% which cases it has reached. It takes ten minutes to get there, and `cargo kani` alone never does. A proof that
+% has to fail (`should_panic`) needs one too. Not seen here: proofs that a macro of ours writes, a call of a
+% method, and whether a case is reached, which only Kani can tell.
+says(P, P) :- rust:attribute(P, "kani::proof").
+says(P, F) :- says(P, G), ref(G, F, call, _, _), symbol(F, function, _).
+covers(P) :- says(P, F), rust:unresolved(F, "kani::cover", _, _).
+rust:attribute(P, "kani::proof"), !covers(P), defined_at(P, File, Line)

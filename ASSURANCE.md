@@ -81,6 +81,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10). The 48 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
 | `proved-is-used` | What ships uses each module of `rules`: what is proved is what runs |
+| `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
 
 This is no proof: it sees names as they are written. An index out of range, a number that overflows and a
 loop that does not end stop a server as well, and these rules do not see them.
