@@ -101,6 +101,11 @@ fn say(game: &mut impl Stage, item: ItemId, in_your_hands: &'static str, there: 
     }
 }
 
+/// A corpse is gone, and what was in it is where that was.
+pub(crate) fn leaves_what_is_inside(world: &mut World, corpse: ItemId) {
+    ends(world, corpse, How::Rots);
+}
+
 /// `ObjFromCorpse`: what was in it stays. Of what somebody wore the server would end itself here;
 /// nothing that perishes can be worn and have something in it.
 fn ends(world: &mut World, item: ItemId, how: How) {

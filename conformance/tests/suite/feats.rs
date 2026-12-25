@@ -45,6 +45,7 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         follows: None,
         flees: false,
         avenged: false,
+        gold: 0,
         hit_points: 100_000,
         classes: classes(g),
         ..person(g, &[])

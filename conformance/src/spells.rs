@@ -40,9 +40,10 @@ use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
     AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
+use game::world::live::money::{Outside, Purse};
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item, ItemId,
-    Life, Money, Monster, OwnFlags,
+    Kind, Life, Money, Monster, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -165,6 +166,8 @@ pub struct Person {
     pub hands: BareHands,
     /// Whoever kills them dies first, of their last wish.
     pub avenged: bool,
+    /// In hand.
+    pub gold: u32,
     /// Flags of their own.
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
@@ -358,6 +361,7 @@ pub struct After {
     pub conditions: [i64; 3],
     /// A monster that goes anywhere, as one does that has been sent to hunt somebody.
     pub roams: bool,
+    pub gold: i64,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -398,6 +402,7 @@ const DEAD: After = After {
     alignment: 0,
     conditions: [0; 3],
     roams: false,
+    gold: 0,
     effects: Vec::new(),
 };
 
@@ -430,10 +435,13 @@ pub fn start(program: &Path) -> Program {
     Program::start(Command::new(program).arg(items_file()).arg(monsters))
 }
 
-/// The kinds of items that a spell makes, or asks for.
-const WANTED: [i32; 20] = [
-    20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
-    32316, 6705, 6720, 6722, 6778,
+/// A corpse that lies about in the shipped world.
+pub const CORPSE: ItemNumber = ItemNumber(6049);
+
+/// The kinds of items that a spell makes, or asks for, and that corpse.
+const WANTED: [i32; 21] = [
+    CORPSE.0, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313,
+    32314, 32315, 32316, 6705, 6720, 6722, 6778,
 ];
 
 /// How many of each kind of the shipped file are among [`Kinds::Some`].
@@ -680,6 +688,7 @@ impl Scene {
                 ("sides", person.hands.sides.into()),
                 ("bonus", person.hands.bonus.into()),
                 ("avenged", person.avenged.into()),
+                ("gold", person.gold.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
@@ -1051,7 +1060,8 @@ impl Seen {
                     alignment: number(11),
                     conditions: [12, 13, 14].map(number),
                     roams: number(15) != 0,
-                    effects: numbers(&words[16..].join(" "))
+                    gold: number(16),
+                    effects: numbers(&words[17..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1176,6 +1186,11 @@ impl<'a> Ours<'a> {
                 }
             }
             assert!(world.choose(id, PlayerFlags::PKILLER, person.kills));
+            // What its kind has is not in the driver.
+            let (hand, outside) = (Purse::Hand(id), Purse::Outside(Outside::New));
+            let has = world.gold_in(hand).unwrap() as u32;
+            world.pay(hand, outside, has).unwrap();
+            world.pay(outside, hand, person.gold).unwrap();
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
@@ -1385,6 +1400,7 @@ impl<'a> Ours<'a> {
                     .map(|which| character.conditions().of(which).into()),
                 roams: character.kind() != Kind::Player
                     && character.traits().flags.has(MonsterFlags::ROAM),
+                gold: self.world.gold_in(Purse::Hand(*id)).unwrap(),
                 effects: effects.collect(),
             }
         };

@@ -25,6 +25,8 @@ mod guards;
 mod habits;
 pub mod prey;
 pub mod procedures;
+mod scavengers;
+mod thieves;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.
 const PULSES: u16 = 10;

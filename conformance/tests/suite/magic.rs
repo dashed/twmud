@@ -128,6 +128,7 @@ fn a_last_wish(g: &mut Source, people: &mut [Person]) -> usize {
         hit_points: 1,
         flees: false,
         avenged: true,
+        gold: 0,
         follows: None,
         rides: None,
         ..one.clone()

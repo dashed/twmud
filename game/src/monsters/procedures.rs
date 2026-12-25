@@ -10,7 +10,7 @@ use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
 
 use super::abilities::{self, Start, begins, table};
-use super::{Procedure, guards, habits};
+use super::{Procedure, guards, habits, scavengers, thieves};
 use Compiled::*;
 
 macro_rules! procedures {
@@ -86,6 +86,11 @@ pub fn turn(
     }
     if let Some(guard) = guards::of(procedure) {
         return guards::turn(scene, who, &guard);
+    }
+    match procedure {
+        Fido => return scavengers::turn(scene, who),
+        Thief => return Some(thieves::turn(scene, who)),
+        _ => (),
     }
     let fights = scene.world().opponent(who).is_some();
     let does = does_nothing(procedure, fights)?;

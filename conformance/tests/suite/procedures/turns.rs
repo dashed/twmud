@@ -3,19 +3,20 @@
 
 use std::collections::BTreeMap;
 
-use conformance::spells::{Body, Event, KINDS, Person, Place, Scene, Seen};
+use conformance::spells::{At, Body, CORPSE, Event, KINDS, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
 use game::monsters::procedures::{Compiled, listed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
-use game::world::number::MonsterNumber;
+use game::world::live::money::MOST;
+use game::world::number::{ItemNumber, MonsterNumber};
 use rules::position::Position;
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 59;
+const HERE: usize = 61;
 
 /// Each procedure that some kind of monster has, and the first of these kinds.
 fn all() -> BTreeMap<Compiled, MonsterNumber> {
@@ -113,7 +114,6 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let here: Vec<(Compiled, MonsterNumber)> = here.into_iter().collect();
     println!("{here:?}");
     assert_eq!(here.len(), HERE);
-    let mut server = rig();
     let expected = [
         "it does something to its enemy",
         "more than one fights it",
@@ -127,12 +127,79 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         "a guard is sent out",
         "it saves the good",
     ];
+    let turns = agree(&expected, 6000, move |g| (*g.pick(&here), occasion(g)));
+    assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+}
+
+/// Among all the others hardly any thief is noticed.
+#[test]
+fn a_thief_takes_what_it_takes_in_the_server() {
+    let expected = [
+        "it takes gold",
+        "it is noticed",
+        "it has no room for more gold",
+    ];
+    let thief = (Compiled::Thief, all()[&Compiled::Thief]);
+    agree(&expected, 1000, move |g| {
+        let (mut scene, seed) = occasion(g);
+        let own = &mut scene.people[0];
+        own.fights = None;
+        own.falls = None;
+        own.position = Position::Standing;
+        own.gold = *g.pick(&[0, 1000, MOST - 1]);
+        if own.is_shape() {
+            // The higher its level, the less is it noticed.
+            own.classes
+                .levels
+                .0
+                .iter_mut()
+                .for_each(|level| *level = (*level).min(1));
+        }
+        for victim in &mut scene.people[1..] {
+            victim.gold = *g.pick(&[9, 1000, MOST]);
+        }
+        (thief, (scene, seed))
+    });
+}
+
+/// The others seldom find a corpse.
+#[test]
+fn a_dog_eats_what_it_eats_in_the_server() {
+    let expected = [
+        "it eats a corpse",
+        "something was in the corpse",
+        "there is no corpse",
+    ];
+    let dog = (Compiled::Fido, all()[&Compiled::Fido]);
+    agree(&expected, 1000, move |g| {
+        let (mut scene, seed) = occasion(g);
+        for _ in 0..g.int(0..=2) {
+            let place = *g.weighted(&[(4, Place::Here), (1, Place::Near)]);
+            scene.things.push(Thing::new(At::OnTheFloor(place), CORPSE));
+            for _ in 0..g.int(0..=2) {
+                let corpse = At::Inside(scene.things.len() - 1);
+                scene.things.push(Thing::new(corpse, ItemNumber::NONE));
+            }
+        }
+        (dog, (scene, seed))
+    });
+}
+
+type Occasion = ((Compiled, MonsterNumber), (Scene, u64));
+
+/// So many turns are the same in both servers, but for those that need what is missing here. Says how often
+/// each procedure had one.
+fn agree(
+    expected: &[&str],
+    cases: u64,
+    occasions: impl Fn(&mut Source) -> Occasion + Send + Sync + 'static,
+) -> BTreeMap<Compiled, u32> {
+    let mut server = rig();
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
     let mut missing = 0;
-    let occasions = move |g: &mut Source| (*g.pick(&here), occasion(g));
     reaches(
-        &expected,
-        6000,
+        expected,
+        cases,
         occasions,
         |((procedure, kind), (scene, seed))| {
             let (theirs, is_all) = scene.server_turns(&mut server, kind, seed);
@@ -141,14 +208,16 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
                 return;
             };
             for outcome in what_came(&scene, &theirs) {
-                cover(true, outcome);
+                if expected.contains(&outcome) {
+                    cover(true, outcome);
+                }
             }
             *turns.entry(procedure).or_default() += 1;
             assert_eq!(ours, (theirs, is_all), "{procedure:?}");
         },
     );
     println!("{turns:?}, and {missing} needed what is missing");
-    assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+    turns
 }
 
 fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
@@ -165,6 +234,7 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         let mut all = seen.events.iter();
         all.any(|event| matches!(event, Event::Reads { text, .. } if text.contains(what)))
     };
+    let inside = (scene.things.iter()).filter(|thing| matches!(thing.at, At::Inside(_)));
     let attackers = scene.people.iter().filter(|other| other.fights == Some(0));
     let cannot_move = own.affected.has(AffectFlags::PARALYSIS);
     let lies = own.falls.is_some() && !cannot_move;
@@ -189,6 +259,21 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
             seen.people.iter().any(|person| person.roams),
         ),
         ("it saves the good", reads("PROTECT THE INNOCENT")),
+        ("it eats a corpse", reads("devours a corpse")),
+        (
+            "something was in the corpse",
+            seen.things.iter().filter(|thing| thing.at[0] == -3).count() < inside.count(),
+        ),
+        (
+            "there is no corpse",
+            scene.things.iter().all(|thing| thing.number != CORPSE),
+        ),
+        ("it takes gold", seen.people[0].gold > own.gold.into()),
+        ("it is noticed", reads("hands in your wallet")),
+        (
+            "it has no room for more gold",
+            own.gold < MOST && seen.people[0].gold == i64::from(MOST),
+        ),
     ]
     .into_iter()
     .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
