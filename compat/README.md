@@ -169,6 +169,20 @@ committed; with the patches applied some of them move by a few lines.
   finds a new one, and does not look at it. In Rust it is the same, and
   `spec/hunt.spock` says so for both. With either of them mended monsters would
   hunt better than they ever did, so it is for the owner to decide.
+- **Some attacks on a player never ask whether they are allowed** (`can_pkill`,
+  `act.offensive.c`: guilds, levels, and what the gods have set). These do not:
+  - the spells teleport and dispel magic, at somebody else by name: their row in
+    `spelltab.c` has `TAR_VIOLENT` without `TAR_SELF_NONO`, and
+    `spell_target` asks only if it has both;
+  - `hit` and `kill` by a monster, also one that is told to by a player whom it
+    follows: they ask only if both are players, or if everybody may fight;
+  - a monster that strikes whom it hates, guards its leader or helps a friend,
+    the command `mpkill`, and what the compiled procedures do;
+  - spells and skills for all who are around, but only if a god has set
+    `AREA_FX_DEADLY` to 2 (`can_hurt`).
+
+  This is from reading the source, and no test compares it. It is the balance of
+  the game, so it is for the owner to decide.
 - **A timer never waits for an hour of the game or more** (`next_pulse`,
   `events.c`): it keeps only the pulse of the hour. So room 4, which has 500
   pulses, moves people on after 200, and item 7822, which has 300, does what it

@@ -516,8 +516,8 @@ player who goes on changing, and may promise this and no more:
   is refused. What the gods have set and the numbers of the guilds are private to the same file. Shown:
   the same answers as `can_pkill` for generated people, and Kani proves for every two players outside
   of an arena that the rule is the one of the server and that the reason given is true.
-  Ways around it: whoever attacks and does not ask. In the C++ server a shot, an order to a monster, a
-  few spells and the programs do not ask; that is only read there, and nothing compares it.
+  Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
+  not in the C++ server; that is only read there, and nothing compares it.
 
 ## Order
 
