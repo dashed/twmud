@@ -168,6 +168,13 @@ impl World {
         }
     }
 
+    /// They come into the game in this room from now on: `hometown`.
+    pub fn has_a_home(&mut self, body: CharacterId, room: i32) {
+        if let Some(player) = self.player_mut(body) {
+            player.home.town = room;
+        }
+    }
+
     /// They play from here now.
     pub fn plays_from(&mut self, body: CharacterId, host: &[u8]) {
         if let Some(player) = self.player_mut(body) {

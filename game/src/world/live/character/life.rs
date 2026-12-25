@@ -475,6 +475,14 @@ impl World {
         true
     }
 
+    /// A program takes experience from anybody, also from a monster and a god. Nobody gets any by it.
+    pub fn is_robbed_of_experience(&mut self, who: CharacterId, by: u64) {
+        if let Some(who) = self.characters.get_mut(who) {
+            let life = &mut who.life;
+            life.experience = life.experience.saturating_sub_unsigned(by);
+        }
+    }
+
     /// The life of somebody who learns and forgets, which goes along with them from body to body.
     fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
         self.player_of(id)?;

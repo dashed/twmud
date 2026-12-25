@@ -1,0 +1,519 @@
+//! What only monsters can type, and what their programs have them type: `mobcmd.c`.
+//!
+//! A program has no other way to do something to the game than its [`World`](super::World), and these
+//! are lines like all others: they are heard, counted, and refused to whoever may not use them.
+//!
+//! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
+
+use crate::commands::{first_that_counts, halves, whole_number};
+use crate::fight::{self, Blow, Strikes};
+use crate::find::{self, People, Things, Wanted, unseen};
+use crate::following::{self, Obeying};
+use crate::movement::{self, come_into};
+use crate::slot::Slot;
+use crate::telling::{Act, Line, Phrase, Telling, To};
+use crate::world::flags::{AffectFlags, RoomFlags};
+use crate::world::live::{self, CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled};
+use crate::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use rules::position::Position;
+
+/// Which of these commands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    /// `mpat`: do something in another room, and be back.
+    At,
+    /// `mpforce`: have somebody do something.
+    Force,
+    /// `mpgoto`
+    GoTo,
+    /// `mpjunk`: something that they have is gone.
+    Junk,
+    /// `mpkill`
+    Kill,
+    /// `mpload`: a new monster, or a new item for the monster itself.
+    Load,
+    /// `mppurge`: somebody or something is gone, or everybody and everything in the room.
+    Purge,
+    /// `mpsend`: somebody, the room or the rooms around read a text.
+    Send,
+    /// `mpset`, as far as programs use it: a fight ends, and is forgotten.
+    Set,
+    /// `mptransfer`: somebody is brought here.
+    Transfer,
+}
+
+/// What these commands need of the rest of the game.
+pub trait Scene: movement::Scene + Obeying + Strikes {
+    /// A new item at this place. None if there cannot be one.
+    fn makes_item(&mut self, number: ItemNumber, place: Place) -> Option<ItemId>;
+
+    /// A new monster, who is nowhere yet.
+    fn makes_monster(&mut self, number: MonsterNumber) -> Option<CharacterId>;
+
+    /// They do what this line says. If they die, it is one of their last words.
+    fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
+}
+
+/// The home of a monster that has none.
+const HOME: RoomNumber = RoomNumber(20);
+
+const NOBODY: &str = "$CRNo such creature or object around.\n\r";
+
+/// Whoever types one of these does it, if they are a monster and nobody else's. `death` is theirs, if
+/// it is being told.
+pub fn does(
+    game: &mut impl Scene,
+    deed: Deed,
+    who: CharacterId,
+    death: Option<&Settled>,
+    argument: &[u8],
+) {
+    if let Some(refusal) = refusal(game.world(), who) {
+        return game.tell(who, refusal);
+    }
+    match deed {
+        Deed::At => at(game, who, death, argument),
+        Deed::Force => force(game, who, argument),
+        Deed::GoTo => go_to(game, who, argument),
+        Deed::Junk => junk(game, who, argument),
+        Deed::Kill => kill(game, who, argument),
+        Deed::Load => load(game, who, argument),
+        Deed::Purge => purge(game, who, death, argument),
+        Deed::Send => send(game, who, argument),
+        Deed::Set => set(game, who, argument),
+        Deed::Transfer => transfer(game, who, argument),
+    }
+}
+
+/// `mpcando`
+fn refusal(world: &live::World, who: CharacterId) -> Option<&'static str> {
+    let is = world.character(who)?;
+    if is.kind() == Kind::Player {
+        Some("Huh?!?\r\n")
+    } else if world.is_charmed(who) {
+        Some("Sorry, you're not in control of your faculties....\n\r")
+    } else if is.is_player() {
+        Some("Uh oh... you can't do that... you're not a monster!\n\r")
+    } else {
+        None
+    }
+}
+
+/// A mistake, for whoever wrote the program: `mob_log`.
+fn complain(game: &mut impl Scene, who: CharacterId, what: &str) {
+    let world = game.world();
+    let Some(Kind::Monster(number)) = world.character(who).map(|is| is.kind()) else {
+        return;
+    };
+    let name = world.name_of(who).unwrap_or_default();
+    let place = format!(", VNum {number}): {what}");
+    let text = [b"Mob (", name, place.as_bytes()].concat();
+    game.log(&text);
+}
+
+fn is_short_for(word: &[u8], whole: &str) -> bool {
+    let whole = whole.as_bytes().get(..word.len());
+    !word.is_empty() && whole.is_some_and(|whole| whole.eq_ignore_ascii_case(word))
+}
+
+/// The number of a room, if that is what the word is, and not `2.sword`.
+fn number_of_room(word: &[u8]) -> Option<RoomNumber> {
+    let begins = word.first().is_some_and(u8::is_ascii_digit);
+    let digits = word.split(|c| !c.is_ascii_digit()).next()?;
+    let is_number = begins && !word.contains(&b'.');
+    is_number.then(|| RoomNumber(whole_number(digits).unwrap_or(-1).into()))
+}
+
+fn is_only_for_lords(world: &live::World, room: RoomId) -> bool {
+    let room = world.room(room);
+    room.is_some_and(|room| room.flags.has(RoomFlags::GOD_RM))
+}
+
+fn at(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argument: &[u8]) {
+    let (place, line) = halves(argument);
+    if place.is_empty() {
+        let text = "$CRYou must supply a room number of a name.\n\r";
+        return game.tell(who, Line::Colored(text.as_bytes()));
+    }
+    let world = game.world();
+    let wanted = Wanted::read(place);
+    let somebody = |among| find::person(game, who, wanted, among);
+    let there = if let Some(number) = number_of_room(place) {
+        world
+            .find_room(number)
+            .ok_or("$CRNo room exists with that number.\n\r")
+    } else if let Some(one) = somebody(People::HereOrInTheWorld) {
+        world.room_of(one).ok_or(NOBODY)
+    } else if let Some(item) = find::item(game, who, wanted, Things::World) {
+        match world.place(item) {
+            Some(Place::Room(room)) => Ok(room),
+            _ => Err("$CRhe object is not available.\n\r"),
+        }
+    } else {
+        Err(NOBODY)
+    };
+    let there = there.and_then(|room| match is_only_for_lords(world, room) {
+        true => {
+            Err("$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r")
+        }
+        false => Ok(room),
+    });
+    let there = match there {
+        Ok(room) => room,
+        Err(why) => return game.tell(who, Line::Colored(why.as_bytes())),
+    };
+    let before = world.room_of(who);
+    if come_into(game, who, there).is_err() {
+        return;
+    }
+    game.goes_on(who, death, line);
+    // Whoever has gone on from there stays where they are.
+    if let Some(before) = before
+        && game.world().room_of(who) == Some(there)
+    {
+        // The room they came from takes them back.
+        let _ = come_into(game, who, before);
+    }
+}
+
+fn go_to(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let place = argument.trim_ascii_start();
+    let world = game.world();
+    let wanted = Wanted::read(place);
+    let there: Result<RoomId, &[&str]> = if place.is_empty() {
+        Err(&["$CRYou must supply a room number or a name or type goto home.\n\r"])
+    } else if let Some(number) = number_of_room(place) {
+        let room = world.find_room(number);
+        room.ok_or(&["$CRNo room exists with that number.\n\r"])
+    } else if is_short_for(place, "home") {
+        let room = world.find_room(HOME);
+        room.ok_or(&["$CRBetter create your home first bozo...\n\r"])
+    } else if let Some(one) = find::person(game, who, wanted, People::World) {
+        world.room_of(one).ok_or(&[])
+    } else if let Some(item) = find::item(game, who, wanted, Things::World) {
+        match world.place(item) {
+            Some(Place::Room(room)) => Ok(room),
+            _ => Err(&[
+                "The object is not available.\n\r",
+                "Try where #.object to nail its room number.\n\r",
+            ]),
+        }
+    } else {
+        Err(&["No such creature or object around.\n\r"])
+    };
+    let is_for_gods = |room| {
+        let room = world.room(room);
+        room.is_some_and(|room| room.flags.has(RoomFlags::IMMORT_RM))
+    };
+    let there = match there {
+        Ok(room) if is_for_gods(room) => Err(&["Who do you think you are, an Immortal?\n\r"][..]),
+        Ok(room) if is_only_for_lords(world, room) => {
+            Err(&["Who do you think you are, a God?\n\r"][..])
+        }
+        there => there,
+    };
+    let there = match there {
+        Ok(room) => room,
+        Err(why) => {
+            for line in why {
+                game.tell(who, Line::Colored(line.as_bytes()));
+            }
+            return;
+        }
+    };
+    let text = "$Cg$n$Cb steps into the shadows.";
+    game.act(&Act::new(text, who), To::Room);
+    // Whoever sits and fights nobody goes on sitting.
+    if game.world().opponent(who).is_some() {
+        fight::stop(game, who);
+    }
+    if come_into(game, who, there).is_err() {
+        return;
+    }
+    let text = "$Cg$n$Cb slowly fades into existence.";
+    game.act(&Act::new(text, who), To::Room);
+    game.look(who);
+}
+
+fn transfer(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let name = argument.trim_ascii_start();
+    if name.is_empty() {
+        return game.tell(who, "Who do you wish to transfer?\n\r");
+    }
+    let Some(whom) = find::person(game, who, Wanted::read(name), People::World) else {
+        return game.tell(who, "No-one by that name around.\n\r");
+    };
+    let text = "$Cg$n$CB disapears with a loud bang!";
+    game.act(&Act::new(text, whom), To::Room);
+    if let Some(here) = game.world().room_of(who)
+        && come_into(game, whom, here).is_err()
+    {
+        return;
+    }
+    let text = "$Cg$n$CB arrives with a blinding flash of green light.";
+    game.act(&Act::new(text, whom), To::Room);
+    let text = "$Cg$n$CB has transferred you!";
+    game.act(&Act::new(text, who).towards(whom), To::Other);
+    game.look(whom);
+    game.tell(who, "Ok.\n\r");
+}
+
+fn force(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (name, line) = halves(argument);
+    if name.is_empty() || line.is_empty() {
+        return game.tell(who, "Who do you wish to force to do what?\n\r");
+    }
+    if line.starts_with(b"!") {
+        return game.tell(who, "You can't force someone to do that!\n\r");
+    }
+    let is_told = |game: &mut _, whom| {
+        let text = Phrase::from("$n has forced you to '")
+            .words(line)
+            .then("'.");
+        Telling::act(game, &Act::new(text, who).towards(whom), To::Other);
+    };
+    let trust = |world: &live::World, whom| world.player_of(whom).map_or(0, |is| is.rank.trust);
+    if name.eq_ignore_ascii_case(b"all") {
+        for whom in game.playing() {
+            let world = game.world();
+            let is_here = world.room_of(whom) == world.room_of(who);
+            // A god in the shape of a monster is taken for one of us.
+            let own = world.character(whom).and_then(|is| is.player());
+            if whom != who && is_here && own.is_none_or(|own| own.rank.trust == 0) {
+                is_told(game, whom);
+                game.does(whom, line);
+            }
+        }
+        return game.tell(who, "Ok.\n\r");
+    }
+    let Some(whom) = find::person(game, who, Wanted::read(name), People::HereOrInTheWorld) else {
+        return game.tell(who, "No-one by that name here..\n\r");
+    };
+    if trust(game.world(), whom) != 0 {
+        return game.tell(who, "Oh no you don't!!\n\r");
+    }
+    is_told(game, whom);
+    game.tell(who, "Ok.\n\r");
+    game.does(whom, line);
+}
+
+/// `key` is one that they have on or else carry, `all.key` every one of these, and `all` is all that
+/// they have.
+fn junk(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (word, _) = first_that_counts(argument);
+    if word.is_empty() {
+        return complain(game, who, "mjunk called with no argument");
+    }
+    let of_all = word.strip_prefix(b"all.");
+    if of_all.is_none() && word != b"all" {
+        let find = |among| find::item(game, who, Wanted::read(&word), among);
+        if let Some(item) = find(Things::Worn).or_else(|| find(Things::Carried)) {
+            game.world_mut().remove_item(item);
+        }
+        return;
+    }
+    let world = game.world();
+    let is_meant = |item: &ItemId| {
+        let names = world.item(*item).map(|item| item.name.as_bytes());
+        of_all.is_none_or(|name| names.is_some_and(|names| find::is_named(name, names)))
+    };
+    let worn = Slot::ALL.iter().map(|slot| Place::Worn(who, *slot));
+    let places = worn.chain([Place::Carried(who)]);
+    let things = places.flat_map(|place| world.items_in(place));
+    let all: Vec<ItemId> = things.filter(is_meant).collect();
+    for item in all {
+        game.world_mut().remove_item(item);
+    }
+}
+
+fn kill(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (word, _) = first_that_counts(argument);
+    if word.is_empty() {
+        return complain(game, who, "mkill called with no argument");
+    }
+    let Some(whom) = find::person(game, who, Wanted::read(&word), People::Here) else {
+        return complain(game, who, "mkill: victim no in room");
+    };
+    if whom == who {
+        return complain(game, who, "mkill: victim is self");
+    }
+    let is = game.world().character(who);
+    if is.is_some_and(|is| is.life().position().known() == Some(Position::Fighting)) {
+        return complain(game, who, "mkill: already fighting");
+    }
+    // Nothing follows it here for whoever is gone.
+    let _ = game.strikes(who, whom, Blow::Plain);
+}
+
+fn load(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (what, rest) = first_that_counts(argument);
+    let (number, _) = first_that_counts(rest);
+    let digits = number.split(|c| !c.is_ascii_digit()).next();
+    let is_number = !number.is_empty() && number.iter().all(|c| c.is_ascii_digit() || *c == b'.');
+    let number = digits.filter(|_| is_number).and_then(whole_number);
+    let Some(number) = number.filter(|_| !what.is_empty()) else {
+        return complain(game, who, "mpload: bad syntax");
+    };
+    if is_short_for(&what, "mobile") {
+        let Some(one) = game.makes_monster(MonsterNumber(number)) else {
+            return complain(game, who, "mmload: bad mob vnum");
+        };
+        if let Some(room) = game.world().room_of(who) {
+            // It stays nowhere if nobody can come here.
+            let _ = come_into(game, one, room);
+        }
+    } else if is_short_for(&what, "object") {
+        let number = ItemNumber(number);
+        let Some(count) = game.world().item_count(number) else {
+            return complain(game, who, "mpload: bad object vnum");
+        };
+        // One that no zone brings has a limit of -1.
+        if count.all() >= count.limit {
+            return complain(game, who, "mpload: tried to create a restricted object!");
+        }
+        game.makes_item(number, Place::Carried(who));
+    } else {
+        complain(game, who, "mload: bad type");
+    }
+}
+
+fn purge(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argument: &[u8]) {
+    let (word, _) = first_that_counts(argument);
+    let world = game.world();
+    if word.is_empty() {
+        let Some(room) = world.room_of(who) else {
+            return;
+        };
+        let is_other = |one: &CharacterId| {
+            *one != who && world.character(*one).is_some_and(|is| !is.is_player())
+        };
+        let people: Vec<CharacterId> = world.people(room).filter(is_other).collect();
+        for one in people {
+            goes(game, one, None);
+        }
+        let things: Vec<ItemId> = game.world().items_in(Place::Room(room)).collect();
+        for item in things {
+            game.world_mut().remove_item(item);
+        }
+        return;
+    }
+    let wanted = Wanted::read(&word);
+    if let Some(one) = find::person(game, who, wanted, People::Here) {
+        if world.character(one).is_some_and(|is| is.is_player()) {
+            return complain(game, who, "mpurge: purging a PC");
+        }
+        goes(game, one, death.filter(|_| one == who));
+    } else if let Some(item) = find::item(game, who, wanted, Things::Anywhere) {
+        game.world_mut().remove_item(item);
+    } else {
+        complain(game, who, "mpurge: bad argument");
+    }
+}
+
+/// A monster leaves the game with all that it has: `purge_char`. One that dies does so only by itself:
+/// somebody else who is dead has a corpse.
+fn goes(game: &mut impl Scene, one: CharacterId, death: Option<&Settled>) {
+    let is_dead = |world: &live::World| world.character(one).is_some_and(|is| is.life().is_dead());
+    if death.is_none() && is_dead(game.world()) {
+        return;
+    }
+    // A god can be in there, who is back in their own body then.
+    let god = game.world().who_is(one);
+    if god != one {
+        game.tell(god, "You return to your original form.\n\r");
+    }
+    following::part(game, one);
+    let things = live::Things::Go;
+    let world = game.world_mut();
+    let left = match death {
+        Some(death) => world.vanish(death, things),
+        None => world.extract_character(one, things),
+    };
+    if let Ok((_, left)) = left {
+        fight::stop_all(game, left.attackers);
+    }
+}
+
+/// The codes in the text are read, as in what the game itself says.
+fn send(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    if argument.is_empty() {
+        return game.log(b"MPSEND with no arguments");
+    }
+    let (way, rest) = first_that_counts(argument);
+    let text = rest.trim_ascii_start();
+    if is_short_for(&way, "here") {
+        let act = Act::new(Phrase::of_a_program(text), who).hidden();
+        return game.act(&act, To::Room);
+    }
+    if is_short_for(&way, "around") {
+        return send_around(game, who, text);
+    }
+    if rest.is_empty() {
+        return game.log(b"mpsend called with too few arguments");
+    }
+    let (name, rest) = first_that_counts(rest);
+    if rest.is_empty() {
+        return game.log(b"mpsend called with too few arguments");
+    }
+    let world = game.world();
+    let room = world.room_of(who);
+    let whom = room.and_then(|room| unseen::person_in(world, room, Wanted::read(&name)));
+    let Some(whom) = whom else {
+        return game.log(b"mprog: not a valid target");
+    };
+    let text = Phrase::of_a_program(rest.trim_ascii_start());
+    let act = Act::new(text, who).towards(whom).hidden();
+    if is_short_for(&way, "char") {
+        game.act(&act, To::Other);
+    } else if is_short_for(&way, "room") {
+        game.act(&act, To::Room);
+    }
+}
+
+fn send_around(game: &mut impl Scene, who: CharacterId, text: &[u8]) {
+    let world = game.world();
+    let Some(room) = world.room_of(who).and_then(|room| world.room(room)) else {
+        return;
+    };
+    let exits = Direction::ALL
+        .iter()
+        .map(|direction| &room.exits[*direction]);
+    let rooms = exits.flatten().filter_map(|exit| world.find_room(exit.to));
+    let reads = |one: &CharacterId| {
+        let Some(is) = world.character(*one) else {
+            return false;
+        };
+        let affected = world.flags_of(*one).unwrap_or_default().affected;
+        is.is_player() && !affected.has(AffectFlags::SILENCE) && world.is_awake(*one)
+    };
+    let all: Vec<CharacterId> = rooms
+        .flat_map(|room| world.people(room))
+        .filter(reads)
+        .collect();
+    for one in all {
+        game.tell(one, Line::Colored(text));
+    }
+}
+
+/// Of what the server has here, programs only use `fighting`. The number that `state` sets is never
+/// asked for, `qnum` is of the quests, and `var` keeps nothing in the server either.
+fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    if argument.trim_ascii_start().is_empty() {
+        return complain(game, who, "had no argument in mpset");
+    }
+    let (what, rest) = first_that_counts(argument);
+    let (name, _) = first_that_counts(rest);
+    let Some(whom) = find::person(game, who, Wanted::read(&name), People::HereOrInTheWorld) else {
+        return complain(game, who, "couldn't find anybody in mpset");
+    };
+    if what != b"fighting" {
+        return complain(game, who, "mpset: not ported yet");
+    }
+    let enemy = game.world().opponent(whom);
+    game.world_mut().nobody_feels(Feeling::Hate, whom);
+    if let Some(enemy) = enemy {
+        fight::stop(game, enemy);
+        game.world_mut().nobody_feels(Feeling::Hate, enemy);
+        fight::stop(game, whom);
+    }
+}

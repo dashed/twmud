@@ -9,9 +9,14 @@ use crate::peace::Peace;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::{DoorFlags, MonsterFlags};
 use crate::world::live::trail::{Goal, Quarry, Range, Ways};
-use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, Trace, World};
+use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, RoomId, Trace, World};
 use crate::world::number::Direction;
 use crate::world::template::{Exit, Room};
+
+/// For how many turns somebody follows a trail on which a program sends them.
+const PATIENCE_OF_PROGRAMS: i16 = 250;
+/// `MAX_ROOMS`
+const AS_FAR_AS_IT_GETS: i32 = 10_000;
 
 /// What other parts of the game do for a hunter.
 pub trait Scene: movement::Scene + Peace + Strikes {}
@@ -57,6 +62,25 @@ pub fn begin(game: &mut impl Stage, who: CharacterId, whom: CharacterId) {
         let text = [b">>", name, b" is hunting you from ", room, b"\n\r"].concat();
         game.tell(whom, &text);
     }
+}
+
+/// A program sends somebody after `whom`. They look as far as whoever [begins](begin) by themselves,
+/// but whatever they hunt, they are as patient as programs have it.
+pub fn is_sent_after(game: &mut impl Stage, who: CharacterId, whom: CharacterId) {
+    begin(game, who, whom);
+    game.world_mut().is_patient(who, PATIENCE_OF_PROGRAMS);
+}
+
+/// A program sends somebody to a room, also through other zones.
+pub fn is_sent_to(world: &mut World, who: CharacterId, room: RoomId) {
+    let range = Range {
+        ways: Ways {
+            closed_doors: true,
+            other_zones: true,
+        },
+        rooms: AS_FAR_AS_IT_GETS,
+    };
+    world.begins_to_hunt(who, Quarry::Room(room), range, PATIENCE_OF_PROGRAMS);
 }
 
 /// For how many turns a monster hunts somebody. The less it cares for good and evil, the longer.

@@ -7,7 +7,7 @@ use crate::world::number::ZoneNumber;
 
 use rules::life::Living;
 
-use super::old::{self, Act, SpellKind};
+use super::old::{self, Act};
 use super::script::Function;
 use super::value::Value;
 use super::wrong::Wrong;
@@ -218,7 +218,6 @@ pub trait World:
     fn keep_seen(&mut self, who: Here<Self::Character>, act: ActIn<Self>);
     /// What it keeps, which it then keeps no longer.
     fn take_seen(&mut self, who: Here<Self::Character>) -> Option<ActIn<Self>>;
-    fn spell_is(&self, spell: i32, what: SpellKind) -> bool;
     fn log(&mut self, from: &From<Self>, entry: Entry);
 }
 
@@ -357,7 +356,7 @@ pub struct Time {
 }
 
 /// Whose program it is, or whose variables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Owner<C, I, R> {
     Character(C),
     Item(I),

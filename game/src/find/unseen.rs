@@ -7,7 +7,7 @@ use crate::sight::is_player;
 use crate::world::live::{Character, CharacterId, ItemId, Place, RoomId, World};
 
 /// The names of whoever is in a body: `GET_REAL_NAME`.
-pub(crate) fn real_names(world: &World, body: CharacterId) -> &[u8] {
+pub fn real_names(world: &World, body: CharacterId) -> &[u8] {
     world.name_of(world.who_is(body)).unwrap_or_default()
 }
 
@@ -68,4 +68,17 @@ pub fn number_of(world: &World, who: CharacterId) -> Option<u32> {
         }
     }
     None
+}
+
+/// Which one it is of all items with the first name of one of them: `GetUName`. None if it is gone.
+pub fn number_of_item(world: &World, item: ItemId) -> Option<u32> {
+    let names = world.item(item)?.name.as_bytes();
+    let mut number = 0;
+    for (other, is) in world.items() {
+        number += u32::from(is_named(first_letters(is.name.as_bytes()), names));
+        if other == item {
+            break;
+        }
+    }
+    Some(number)
 }

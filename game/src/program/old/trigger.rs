@@ -28,12 +28,76 @@ pub struct Act<C, I> {
     pub target: Option<Target<C, I>>,
 }
 
-/// What a `spell_prog` can ask about a spell.
+/// What a `spell_prog` can wait for, besides one spell by its number. The lists are its own: what a
+/// spell does is in [`crate::spells`], and that is not always the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpellKind {
+enum SpellKind {
     Offensive,
     OnAnArea,
     Healing,
+}
+
+impl SpellKind {
+    /// `Is_Offensive_Spell`, `Is_AreaFX_Spell` and `Is_Heal_Spell`
+    fn has(self, spell: i32) -> bool {
+        match self {
+            SpellKind::Offensive => matches!(
+                spell,
+                2 | 4..=8
+                    | 10
+                    | 17
+                    | 18
+                    | 20
+                    | 22
+                    | 23
+                    | 25..=27
+                    | 30
+                    | 32..=34
+                    | 37
+                    | 38
+                    | 41
+                    | 55
+                    | 57..=60
+                    | 64
+                    | 66
+                    | 67
+                    | 70..=72
+                    | 74
+                    | 77..=79
+                    | 82
+                    | 87
+                    | 106
+                    | 109
+                    | 110
+                    | 126..=128
+                    | 130
+                    | 146
+                    | 148
+                    | 151
+                    | 154
+                    | 157
+                    | 159..=161
+                    | 170
+                    | 171
+                    | 173
+                    | 185
+                    | 204..=206
+                    | 210
+                    | 212
+                    | 213
+                    | 325
+                    | 327
+                    | 330..=332
+                    | 334
+                    | 335
+            ),
+            SpellKind::OnAnArea => matches!(
+                spell,
+                10 | 23 | 32 | 34 | 55 | 71 | 72 | 110 | 127 | 173 | 325 | 334 | 335
+            ),
+            SpellKind::Healing => matches!(spell, 15 | 16 | 28 | 56 | 83),
+        }
+    }
 }
 
 fn others<'a, W: World + ?Sized>(
@@ -67,6 +131,12 @@ impl<'a> OldPrograms<'a> {
     pub fn iter(self) -> impl Iterator<Item = (MonsterNumber, &'a OldProgram)> {
         let programs = self.all.iter();
         programs.flat_map(|(monster, programs)| programs.iter().map(|program| (*monster, program)))
+    }
+
+    /// Whether such monsters have a program for this trigger.
+    pub fn has(&self, monster: MonsterNumber, trigger: Trigger) -> bool {
+        let programs = self.all.get(&monster);
+        programs.is_some_and(|all| all.iter().any(|program| program.trigger == trigger))
     }
 
     /// The programs of a monster for this trigger. A player has none.
@@ -373,15 +443,15 @@ impl<'a> OldPrograms<'a> {
             moment,
             Trigger::Spell,
             others(monster, Some(caster)),
-            |world, program| {
+            |_, program| {
                 let word = first_that_counts(&program.argument).0;
                 Wanted::if_true(match &word[..] {
                     _ if small_number(&word) == spell => true,
                     b"all" => true,
-                    b"offensive" => world.spell_is(spell, SpellKind::Offensive),
-                    b"defensive" => !world.spell_is(spell, SpellKind::Offensive),
-                    b"areafx" => world.spell_is(spell, SpellKind::OnAnArea),
-                    b"heal" => world.spell_is(spell, SpellKind::Healing),
+                    b"offensive" => SpellKind::Offensive.has(spell),
+                    b"defensive" => !SpellKind::Offensive.has(spell),
+                    b"areafx" => SpellKind::OnAnArea.has(spell),
+                    b"heal" => SpellKind::Healing.has(spell),
                     _ => false,
                 })
             },

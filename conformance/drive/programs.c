@@ -690,18 +690,6 @@ static void asked_stop_opponents(struct char_data *ch, int room)
     ask("stop_opponents %ld %d", who(ch), room);
     done();
 }
-#define ASK_SPELL(call) \
-    static int asked_##call(int spell) \
-    { \
-        ask(#call " %d\n", spell); \
-        int answer = call(spell); \
-        given(answer); \
-        return answer; \
-    }
-ASK_SPELL(Is_Heal_Spell)
-ASK_SPELL(Is_AreaFX_Spell)
-ASK_SPELL(Is_Offensive_Spell)
-
 static bool reads_a_file;
 static void logged(const char *line, int = 0)
 {
@@ -820,9 +808,6 @@ static void asked_command(struct char_data *ch, char *line, int force)
 #define death_cry asked_death_cry
 #undef WAIT_STATE
 #define WAIT_STATE(ch, cycle) asked_wait(ch, cycle)
-#define Is_Heal_Spell asked_Is_Heal_Spell
-#define Is_AreaFX_Spell asked_Is_AreaFX_Spell
-#define Is_Offensive_Spell asked_Is_Offensive_Spell
 #define command_interpreter(ch, line, force) asked_command(ch, line, force)
 #define log_msg logged
 #define mprog_act_trigger sees

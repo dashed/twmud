@@ -21,7 +21,7 @@ mod run;
 mod trigger;
 
 pub use run::Target;
-pub use trigger::{Act, OldPrograms, SpellKind};
+pub use trigger::{Act, OldPrograms};
 
 /// The programs of all monsters in the older language, in the order in which the server looks at
 /// them: the last in the file is the first.

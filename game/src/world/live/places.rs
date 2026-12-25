@@ -502,6 +502,14 @@ impl World {
         place
     }
 
+    /// Who carries or wears it, or what it is in, however deep: `char_holding`.
+    pub fn holder(&self, item: ItemId) -> Option<CharacterId> {
+        match self.outermost(self.place(item)?) {
+            Place::Carried(who) | Place::Worn(who, _) => Some(who),
+            Place::Room(_) | Place::Inside(_) => None,
+        }
+    }
+
     /// The room that the item is in, or that whoever has it is in, however deep it is in something:
     /// `room_of_object`.
     pub fn room_around(&self, item: ItemId) -> Option<RoomId> {

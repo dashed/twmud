@@ -36,8 +36,10 @@
 
 mod builtin;
 mod calls;
+pub mod deeds;
 mod head;
 mod look;
+mod memory;
 pub mod old;
 mod run;
 mod running;
@@ -58,7 +60,8 @@ use running::Running;
 
 pub use builtin::{Block, Builtin};
 pub use head::Trigger;
-pub use old::{Act, OldProgram, OldPrograms, SpellKind};
+pub use memory::Memory;
+pub use old::{Act, OldProgram, OldPrograms, Target};
 pub use running::Level;
 pub use script::{Function, Literal, MOST_ARGUMENTS, Parameter, Script};
 pub(crate) use text::is_number;

@@ -331,6 +331,27 @@ fn a_trigger_starts_each_or_the_first() {
     assert_eq!(run(&both_kinds, "greet_prog", None), "say seen");
 }
 
+/// Which spells a `spell_prog` takes for harmful, for healing, and for one that is all around: each
+/// number, also some behind the last.
+#[test]
+fn a_spell_is_what_the_server_takes_it_for() {
+    let kinds = ["offensive", "defensive", "areafx", "heal"];
+    let program = |kind: &str| {
+        let line = format!("say {kind}\n");
+        Request::Old(GUARD, "spell_prog", kind.into(), line)
+    };
+    let mut history: Vec<Request> = kinds.map(program).into();
+    history.extend([Request::Mob(GUARD, ROOM), anna()]);
+    let spells = -1..=400;
+    let casts = spells.map(|spell| Request::Fire(Fire::Three("spell", 1, 2, spell)));
+    history.extend(casts);
+    let reached = both().same(1, &history);
+    for kind in kinds {
+        let line = format!("say {kind}").into_bytes();
+        assert!(reached.lines.contains(&line), "no spell is {kind}");
+    }
+}
+
 #[test]
 fn generated_programs_do_the_same() {
     let inputs = |g: &mut Source| {

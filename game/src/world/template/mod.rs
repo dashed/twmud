@@ -49,6 +49,9 @@ const MONSTERS: &str = "tinyworld.mob";
 const ITEMS: &str = "tinyworld.obj";
 const SHOPS: &str = "tinyworld.shp";
 
+/// Below the folder of the world, only these and what is in them have files that are wanted.
+const FOLDERS: [&str; 3] = ["mobprogs", "progs", "greeting"];
+
 impl Files {
     pub fn insert(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
         self.0.insert(name.into(), bytes);
@@ -63,9 +66,20 @@ impl Files {
         Some((name, bytes))
     }
 
+    /// Whether a file in this folder may be wanted, or in one below it. Whoever looks for files has
+    /// to go through all of these, and need not open another one.
+    pub fn may_hold(folder: &str) -> bool {
+        let top = folder.split('/').next();
+        FOLDERS.map(Some).contains(&top)
+    }
+
     /// Whether [`load`], [`Deeds::load`] or [`Writings::load`] may want to read a file with this
     /// name. Players' files are none of them.
     pub fn is_wanted(name: &str) -> bool {
+        let folder = name.rsplit_once('/').map(|(folder, _)| folder);
+        if !folder.is_none_or(Files::may_hold) {
+            return false;
+        }
         let is_program = name.ends_with(".prg") || name.ends_with(".ini");
         let of_programs = name.starts_with("mobprogs/") || name.starts_with("progs/");
         let of_the_world = [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name);

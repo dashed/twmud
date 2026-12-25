@@ -75,6 +75,17 @@ impl World {
         is.hunt.is_some()
     }
 
+    /// Whoever hunts goes on for so many turns from now on.
+    pub fn is_patient(&mut self, who: CharacterId, patience: i16) {
+        let hunt = self
+            .characters
+            .get_mut(who)
+            .and_then(|who| who.hunt.as_mut());
+        if let Some(hunt) = hunt {
+            hunt.patience = patience;
+        }
+    }
+
     pub fn stops_hunting(&mut self, who: CharacterId) {
         if let Some(who) = self.characters.get_mut(who) {
             who.hunt = None;

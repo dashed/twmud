@@ -16,7 +16,7 @@ use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
     Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
     Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere,
-    PLACES_TO_WEAR, Pile, Programs, SpellKind, Time, Value, ValueIn, VariablesIn, World, old,
+    PLACES_TO_WEAR, Pile, Programs, Time, Value, ValueIn, VariablesIn, World, old,
 };
 use game::random::{Chances, Random};
 use game::world::number::ZoneNumber;
@@ -1323,15 +1323,6 @@ impl World for Host<'_> {
 
     fn take_seen(&mut self, who: Here<Who>) -> Option<ActIn<Self>> {
         self.seen.remove(&who.id())
-    }
-
-    fn spell_is(&self, spell: i32, what: SpellKind) -> bool {
-        let call = match what {
-            SpellKind::Offensive => "Is_Offensive_Spell",
-            SpellKind::OnAnArea => "Is_AreaFX_Spell",
-            SpellKind::Healing => "Is_Heal_Spell",
-        };
-        self.ask(&format!("{call} {spell}")) != 0
     }
 
     fn log(&mut self, from: &From<Self>, entry: Entry) {

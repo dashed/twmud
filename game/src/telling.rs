@@ -148,6 +148,8 @@ enum Part {
     Coded(&'static [u8]),
     /// From the files of the world: the same.
     Loaded(WithCodes),
+    /// From a program that somebody has written for a monster: its codes are read, too.
+    Programmed(Vec<u8>),
     /// From a player: it is what it is.
     Typed(Vec<u8>),
 }
@@ -171,6 +173,12 @@ impl Phrase {
         self
     }
 
+    /// What a program has its monster type. What the program has heard a player say can be in it, and
+    /// then a code in that is read as well. It shows a name, and nothing else.
+    pub(crate) fn of_a_program(text: &[u8]) -> Phrase {
+        Phrase(vec![Part::Programmed(text.to_vec())])
+    }
+
     /// With something behind it that a player typed, or that somebody or something is called:
     /// `escape`. Of codes, only [colors](colored) are read in it.
     pub fn words(mut self, words: &[u8]) -> Phrase {
@@ -182,7 +190,7 @@ impl Phrase {
         self.0.iter().all(|part| match part {
             Part::Coded(text) => text.is_empty(),
             Part::Loaded(text) => text.as_bytes().is_empty(),
-            Part::Typed(text) => text.is_empty(),
+            Part::Programmed(text) | Part::Typed(text) => text.is_empty(),
         })
     }
 }
@@ -471,6 +479,7 @@ fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
         let text = match part {
             Part::Coded(text) => *text,
             Part::Loaded(text) => text.as_bytes(),
+            Part::Programmed(text) => text,
             Part::Typed(words) => {
                 out.extend_from_slice(words);
                 continue;

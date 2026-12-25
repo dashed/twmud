@@ -297,14 +297,17 @@ impl World {
     /// Nobody holds anything against them in person any more, as after their death: `DeleteHatreds`
     /// and `DeleteFears`.
     pub fn is_forgiven(&mut self, whom: CharacterId) {
+        for feeling in Feeling::ALL {
+            self.nobody_feels(feeling, whom);
+        }
+    }
+
+    /// The same for one of the two.
+    pub fn nobody_feels(&mut self, feeling: Feeling, whom: CharacterId) {
         let Some(name) = self.name_of(whom).map(Text::from) else {
             return;
         };
-        self.for_everybody(|who| {
-            for feeling in Feeling::ALL {
-                who.forgets(feeling, whom, name.as_bytes());
-            }
-        });
+        self.for_everybody(|who| who.forgets(feeling, whom, name.as_bytes()));
     }
 
     /// Whoever goes out of the world goes through here. Monsters keep the name of a player, who may

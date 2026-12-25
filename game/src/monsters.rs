@@ -25,7 +25,7 @@ pub mod prey;
 pub mod procedures;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.
-const PULSES: u16 = 10;
+pub const PULSES: u16 = 10;
 
 /// Every so many times it is the turn of the same ones: `MOB_DIVISOR`.
 const PARTS: u16 = 3;
