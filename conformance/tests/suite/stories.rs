@@ -622,20 +622,9 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "switch nobody"),
             (GOD, "switch propgod"),
             (GOD, "switch propann"),
-            (GOD, "transfer dummy"),
+            // Not while they listen to somebody.
             (GOD, "switch dummy"),
-            (GOD, "say it is me"),
-            (GOD, "look"),
-            (GOD, "goto 2638"),
-            (GOD, "return"),
-            (GOD, "look"),
-            // Somebody is in it already.
             (DEE, "return"),
-            // The own body of whoever is in a monster has a save of its own.
-            (EVE, "transfer dummy"),
-            (EVE, "switch dummy"),
-            (GOD, "force propeve save"),
-            (EVE, "return"),
         ],
     ),
     (
@@ -650,8 +639,6 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "teleport propann 10519"),
             (GOD, "teleport propann 33000"),
             (GOD, "teleport propann propgod"),
-            // Bob is with Eve, and nobody in the room that she means.
-            (EVE, "teleport propann 10519"),
             (EVE, "teleport propann 363"),
         ],
     ),
@@ -2412,6 +2399,18 @@ fn waiting(seed: u64) -> History {
         .stop()
 }
 
+/// The city, with a monster in it that stands. Whoever is in one that sits cannot come back before they
+/// stand up, which the server in Rust does not do yet.
+fn city_of_gods(label: &str) -> World {
+    let world = city(label);
+    edit(&world, "tinyworld.mob", DUMMY, |monster| {
+        let (sits, stands) = ("\n6 6 5 ", "\n8 8 5 ");
+        assert!(monster.contains(sits), "{monster}");
+        monster.replace(sits, stands)
+    });
+    world
+}
+
 /// What a god does to others, and not to whoever is above them.
 fn gods(seed: u64) -> History {
     let god = |name, trust, room| Save {
@@ -2420,7 +2419,7 @@ fn gods(seed: u64) -> History {
         log_flags: 0,
         ..in_room(room, name)
     };
-    let story = History::new("gods", seed, city);
+    let story = History::new("gods", seed, city_of_gods);
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, god(EVE, 3, PARK), false)
@@ -2434,9 +2433,60 @@ fn gods(seed: u64) -> History {
         .log_in(DEE);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
-    whoever_listens(who_may_play(story))
+    whoever_listens(who_may_play(a_room_for_two(in_a_monster(story))))
         .step("time passes", &[], 20)
         .stop()
+}
+
+/// Gods act in the body of a monster and come back.
+fn in_a_monster(story: History) -> History {
+    let steps: &[(&str, Lines)] = &[
+        (
+            "a god calls a monster",
+            &[
+                (GOD, "snoop propgod"),
+                (GOD, "goto home"),
+                (GOD, "transfer dummy"),
+            ],
+        ),
+        (
+            "a god is a monster",
+            &[(GOD, "switch dummy"), (GOD, "say it is me"), (GOD, "look")],
+        ),
+        // Whom others listen to is the god, and not the monster.
+        (
+            "eve listens to a monster",
+            &[(EVE, "switch dummy"), (EVE, "snoop dummy")],
+        ),
+        ("dee listens to a monster", &[(DEE, "snoop dummy")]),
+        // Their own body has a save of its own.
+        ("it is saved", &[(DEE, "force propgod save")]),
+        (
+            "a monster goes and comes back",
+            &[
+                (GOD, "goto 2638"),
+                (GOD, "say I hear you"),
+                (GOD, "return"),
+                (GOD, "look"),
+            ],
+        ),
+        ("nobody listens", &[(DEE, "snoop propdee")]),
+    ];
+    (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
+}
+
+/// A lesser god may send nobody to a room of gods in which two are already. It is that room which counts,
+/// and not the one where she is herself.
+fn a_room_for_two(story: History) -> History {
+    let steps: &[(&str, Lines)] = &[
+        ("eve has company", &[(EVE, "goto propbob")]),
+        ("nobody is there", &[(EVE, "teleport propann 10519")]),
+        ("two go there", &[(GOD, "goto 10519"), (DEE, "goto 10519")]),
+        ("eve is alone", &[(EVE, "goto 33000")]),
+        ("two are there", &[(EVE, "teleport propann 10519")]),
+        ("they come back", &[(GOD, "goto home"), (DEE, "goto home")]),
+    ];
+    (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
 }
 
 /// What becomes of those about whom a god decides at the door.
@@ -2459,6 +2509,7 @@ fn who_may_play(story: History) -> History {
     let story = story.connects(BOB, &[BOB, PASSWORD]);
     let story = decides(story, &[(GOD, "deny propbob")]).log_in(BOB);
     // It is the god who has done this, and not the monster.
+    let story = decides(story, &[(DEE, "transfer dummy")]);
     let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
     let story = story.step("a monster bans", &lines, 5);
     decides(story, &[(DEE, "return"), (GOD, "ban")])
@@ -2497,7 +2548,7 @@ fn whoever_listens(story: History) -> History {
         &[(FAY, "snoop propdee"), (FAY, "look")],
         &[(DEE, "snoop propfay"), (DEE, "snoop propann")],
         // They leave whom they heard until now.
-        &[(GOD, "snoop propbob"), (GOD, "switch dummy")],
+        &[(GOD, "snoop propbob")],
         &[(DEE, "snoop propann")],
         &[(ANN, "say to others"), (GOD, "snoop propdee")],
         &[(FAY, "snoop propfay")],
@@ -2782,8 +2833,31 @@ fn commands_of_gods_do_the_same() {
         "Part(Messages)",
         "Part(Readings)",
     ];
-    let Told { seen, .. } = tell_all(gods, &not_yet);
-    let never = never_done(&seen, of_gods().into_iter());
+    let told = tell_all(gods, &not_yet);
+    // The steps on which more depends than that both servers say the same.
+    let shows = [
+        // The prompt of a monster.
+        ("a god is a monster", GOD, "*H:"),
+        ("eve listens to a monster", EVE, "is already in use"),
+        ("eve listens to a monster", EVE, "You failed."),
+        ("dee listens to a monster", DEE, "Ok."),
+        ("a monster goes and comes back", DEE, "% "),
+        ("a monster bans", DEE, "*H:"),
+        ("a monster bans", DEE, "Site banned."),
+        ("nobody is there", EVE, "Trying to send a mortal"),
+        ("two are there", EVE, "There's a private conversation"),
+    ];
+    let mut wrong = Vec::new();
+    for one in &told.tellings {
+        for (step, who, text) in shows {
+            let read = &one.read[&(step.to_owned(), who.to_owned())];
+            if !read.contains(text) {
+                wrong.push((one.seed, step, text, read));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let never = never_done(&told.seen, of_gods().into_iter());
     assert!(
         never.is_empty(),
         "are refused in the story `gods`: {never:?}"

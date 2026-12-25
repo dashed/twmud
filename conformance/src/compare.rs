@@ -778,7 +778,14 @@ fn parts(a: &Value, b: &Value) -> Vec<(String, String, String)> {
             .collect(),
         (Value::Said(a), Value::Said(b)) if a == b => Vec::new(),
         (Value::Said(a), Value::Said(b)) => vec![("all of it".to_owned(), a.clone(), b.clone())],
-        _ => unreachable!("a field has one kind of value"),
+        // Such as a save, and nobody who has one yet.
+        (a, b) => {
+            let side = |value: &Value| match value {
+                Value::Said(what) => what.clone(),
+                _ => "there is one".to_owned(),
+            };
+            vec![("all of it".to_owned(), side(a), side(b))]
+        }
     }
 }
 
