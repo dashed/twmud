@@ -191,6 +191,12 @@ impl World {
             .is_some_and(|flags| *flags & HAS_AGREED != 0)
     }
 
+    /// The same, for whoever only shows it.
+    pub fn has_agreed(&self, who: CharacterId) -> bool {
+        let is = self.player_of(who);
+        is.is_some_and(|is| is.kills.flags & HAS_AGREED != 0)
+    }
+
     fn forget_without_guild(&mut self, who: CharacterId) {
         if self.guild_of(who).is_none() {
             self.disagree(who);

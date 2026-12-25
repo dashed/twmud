@@ -29,7 +29,7 @@
  *                                the coins in their hand
  *   blocks C CHANNELS            the COM_* that C does not listen to
  *   guild C N                    C has the number N for their guild, or 0 for none. From 1 to 25
- *                                there is one then
+ *                                there is one then, with the name "G" and the number
  *   closes N                     there is no guild N any more
  *   duels                        [PKILLABLE, for everybody whether they have agreed to be attacked, for
  *                                every item whether nobody may loot it]
@@ -705,7 +705,9 @@ static void guild(void)
     struct char_data *ch = who[number()];
     long n = number();
     ch->player.guildinfo.makenew(n);
-    if (n > 0 && n <= MAXGUILD) guilds[n].guildflags = GUILD_ACTIVE;
+    if (n < 1 || n > MAXGUILD) return;
+    guilds[n].guildflags = GUILD_ACTIVE;
+    sprintf(guilds[n].guildname, "G%ld", n);
 }
 
 static void duels(void)

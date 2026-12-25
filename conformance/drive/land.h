@@ -354,6 +354,7 @@ static void be(void)
     else if (!strcmp(what, "agreed")) ch->player.pkillinfo.flags = value ? CAN_PKILL : 0;
     else if (!strcmp(what, "kills")) ch->player.pkillinfo.count = value;
     else if (!strcmp(what, "killed")) ch->player.pkillinfo.killed = value;
+    else if (!strcmp(what, "idle")) ch->specials.timer = value;
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) goes_into(who[value], ch);
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */
@@ -473,6 +474,10 @@ static int land_serve(bool (*obey)(char *kind))
     obj_index++;
     obj_index[0].virt = 1;
     CREATE(zone_table, struct zone_data, 1 + MOST);
+    /* As in world.rs. */
+    zone_table[0].name = (char *)"Town";
+    zone_table[1].name = (char *)"Wood";
+    zone_table[2].name = (char *)"Field";
     top_of_mobt = 1 + MOST;
 
     while (getline(&request, &size, stdin) > 0) {

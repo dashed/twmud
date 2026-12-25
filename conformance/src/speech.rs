@@ -7,7 +7,7 @@ use game::speech::{self, Aside, Speaking, Tone};
 use game::world::live::{CharacterId, ItemId};
 use serde_json::Value;
 
-use crate::duels::all_guilds;
+use crate::duels::{all_guilds, name_of};
 use crate::land;
 use crate::telling::{self, Event, Scene};
 
@@ -57,7 +57,7 @@ impl Ours {
         for (who, blocks) in land.characters.iter().zip(&scene.blocks) {
             assert!(land.world.block(*who, Blocked::from_bits(*blocks)));
         }
-        all_guilds().for_each(|guild| land.world.found_guild(guild));
+        all_guilds().for_each(|guild| land.world.found_guild(guild, name_of(guild)));
         Ours {
             papers: vec![None; land.characters.len()],
             has_quests: scene.has_quests,

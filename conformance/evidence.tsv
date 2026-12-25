@@ -1479,6 +1479,7 @@ asking	live	suite	telling::asking::every_title_is_the_servers	ok	any
 far	live	suite	telling::far::people_are_seen_from_afar_as_in_the_server	ok	any
 far	live	suite	telling::far::whoever_is_here_is_in_no_direction	ok	any
 whereabouts	live	suite	telling::whereabouts::everybody_and_everything_is_where_the_server_says	ok	any
+who	live	suite	telling::who::everybody_plays_whom_the_server_shows	ok	any
 reading	live	suite	telling::reading::a_long_line_stays_a_line	ok	any
 reading	live	suite	telling::reading::small_files_of_texts_are_the_servers	ok	any
 reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	any

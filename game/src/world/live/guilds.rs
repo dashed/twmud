@@ -13,10 +13,11 @@
 //! }
 //! ```
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use super::{CharacterId, World};
+use crate::world::text::Text;
 
 /// The numbers that a guild can have: `MAXGUILD`.
 const NUMBERS: RangeInclusive<i32> = 1..=25;
@@ -37,14 +38,19 @@ impl Guild {
     }
 }
 
-/// The guilds that there are: `GUILD_ACTIVE` in `guilds`.
+/// The guilds that there are, `GUILD_ACTIVE` in `guilds`, and what each is called.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Guilds(BTreeSet<Guild>);
+pub(super) struct Guilds(BTreeMap<Guild, Text>);
 
 impl World {
-    /// There is this guild from now on.
-    pub fn found_guild(&mut self, guild: Guild) {
-        self.guilds.0.insert(guild);
+    /// There is this guild from now on, with this name.
+    pub fn found_guild(&mut self, guild: Guild, name: Text) {
+        self.guilds.0.insert(guild, name);
+    }
+
+    /// What a guild is called. Nothing if there is none with this number.
+    pub fn name_of_guild(&self, guild: Guild) -> &[u8] {
+        self.guilds.0.get(&guild).map_or(b"", Text::as_bytes)
     }
 
     /// There is no such guild any more, and whoever was in it is in none. Their save still has its
@@ -57,6 +63,6 @@ impl World {
     /// borrowed it.
     pub fn guild_of(&self, who: CharacterId) -> Option<Guild> {
         let guild = Guild::from_number(self.player_of(who)?.guild.papers.number)?;
-        self.guilds.0.contains(&guild).then_some(guild)
+        self.guilds.0.contains_key(&guild).then_some(guild)
     }
 }

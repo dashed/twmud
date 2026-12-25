@@ -1,5 +1,5 @@
-//! The lists of everybody who plays, when there are many of them. `game` does not show these lists
-//! yet: this holds what was mended in the server.
+//! The lists of everybody who plays, when there are many of them: what was mended in the server. In
+//! `game` no list is too long for its place.
 
 use super::affects::answers;
 use super::*;

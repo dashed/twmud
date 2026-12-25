@@ -10,7 +10,9 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
-use game::{asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells};
+use game::{
+    asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells, who,
+};
 
 use crate::missing::Part;
 use crate::play::Play;
@@ -19,6 +21,8 @@ use crate::play::Play;
 pub const MISSING: &str = "This is not ported yet.\n\r";
 /// `follow`, but only the one who does it reads of it.
 const SHADOW: CommandNumber = CommandNumber(447);
+/// `whozone`: `who`, but only those who are in the same zone.
+const WHOZONE: CommandNumber = CommandNumber(234);
 /// `allskills`, which has the same function as `allspells`.
 const ALL_SKILLS: CommandNumber = CommandNumber(550);
 
@@ -185,6 +189,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Whisper => {
             |play, given| speech::aside(play, given.who, given.argument, Aside::Whisper)
         }
+        Handler::Who => |play, given| {
+            let in_zone = given.number == WHOZONE;
+            who::who(play, given.who, given.argument, in_zone);
+        },
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -430,7 +438,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Vprint
         | Handler::Wake
         | Handler::Wear
-        | Handler::Who
         | Handler::Wield
         | Handler::Wimp
         | Handler::Wings

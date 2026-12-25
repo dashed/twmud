@@ -21,6 +21,7 @@ use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
 use game::sight::View;
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
+use game::who::Crowd;
 use game::world::flags::MonsterFlags;
 use game::world::live::due::Now;
 use game::world::live::{CharacterId, Gone, Here, Place, RoomId, Settled, Things, World};
@@ -351,6 +352,13 @@ impl Eyes for Play<'_> {
 }
 
 // ---- Speaking ----
+
+impl Crowd for Play<'_> {
+    /// Nobody counts the hours in which somebody types nothing yet: see [`Part::Idling`].
+    fn idle(&self, _: CharacterId) -> i32 {
+        0
+    }
+}
 
 impl Listening for Play<'_> {
     fn has_quests(&self) -> bool {

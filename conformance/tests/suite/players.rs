@@ -60,7 +60,7 @@ impl Both {
         let mut world = World::new(loaded.definitions);
         for guild in GUILDS {
             assert!(server.found(guild));
-            world.found_guild(Guild::from_number(guild).unwrap());
+            world.found_guild(Guild::from_number(guild).unwrap(), Text::default());
         }
         Both {
             files: files_of_server,

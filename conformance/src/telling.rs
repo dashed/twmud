@@ -28,6 +28,7 @@ use game::telling::{
     self, Attention, Audience, Connections, Line, Noticed, Pages, Phrase, Stage, Target, Telling,
     To,
 };
+use game::who::{self, Crowd};
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
 use game::world::live::{Character, CharacterId, Duels, Guild, ItemId, RoomId, Things, World};
@@ -648,6 +649,10 @@ impl<'a> Ours<'a> {
                 fight::consider(self, who, argument, has_procedure);
             }
             Handler::Where => looking::whereabouts(self, who, argument),
+            Handler::Who => {
+                let in_zone = does.command.name() == "whozone";
+                who::who(self, who, argument, in_zone);
+            }
             Handler::Farlook => looking::far_look(self, who, argument),
             Handler::Scan => {
                 let pulses = looking::scan(self, who, argument);
@@ -895,6 +900,12 @@ impl Pages for Ours<'_> {
         };
         let (page, _) = Pager::show(text.into(), reader);
         self.send(who, &page);
+    }
+}
+
+impl Crowd for Ours<'_> {
+    fn idle(&self, who: CharacterId) -> i32 {
+        self.land.about(who).own.as_ref().map_or(0, |own| own.idle)
     }
 }
 

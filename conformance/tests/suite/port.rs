@@ -272,6 +272,9 @@ fn people_ask_and_show() {
         types(&mut ann, "consider nobody", "Consider killing who?");
         types(&mut ann, "pkill on", "You must be in a clan");
         types(&mut ann, "pkill stat", "Your pkill flag is OFF");
+        let players = types(&mut ann, "who", "Total visible players: 2");
+        assert!(players.contains("Propbob"), "{players}");
+        types(&mut ann, "whozone", "Propbob");
         // Nobody is meant by what somebody types.
         ann.send("emote waves at $N");
         bob.expect("Propann waves at $N");

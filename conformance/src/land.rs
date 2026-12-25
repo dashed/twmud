@@ -210,7 +210,7 @@ impl Character {
         if let Some(own) = &self.own {
             requests.push(own.request(n));
             let [kills, killed] = own.kills;
-            for (what, value) in [("kills", kills), ("killed", killed)] {
+            for (what, value) in [("kills", kills), ("killed", killed), ("idle", own.idle)] {
                 if value != 0 {
                     requests.push(format!("be {n} {what} {value}"));
                 }
@@ -230,8 +230,8 @@ impl Character {
             ("long", &self.long),
             ("title", &self.title),
         ] {
-            // A monster has all three, and be they empty.
-            if self.is_monster() || !text.as_bytes().is_empty() {
+            // A monster has all three, and be they empty. A save always has a title.
+            if self.is_monster() || which == "title" || !text.as_bytes().is_empty() {
                 requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
             }
         }
@@ -335,6 +335,8 @@ pub struct Own {
     pub office: i32,
     /// How many players they have killed, and how often a player has killed them.
     pub kills: [i32; 2],
+    /// For how many hours of the game they have typed nothing.
+    pub idle: i32,
 }
 
 const FEELS: [Condition; 3] = [Condition::Drunk, Condition::Full, Condition::Quenched];

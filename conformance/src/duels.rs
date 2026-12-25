@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use game::world::live::{CannotAttack, Duels, Guild};
+use game::world::text::Text;
 
 use crate::drive::Program;
 use crate::land::{Land, Ours};
@@ -26,6 +27,11 @@ pub const GUILDS: std::ops::RangeInclusive<i32> = 1..=25;
 /// All guilds that there can be.
 pub fn all_guilds() -> impl Iterator<Item = Guild> {
     GUILDS.map(|number| Guild::from_number(number).expect("a number of a guild"))
+}
+
+/// What a guild is called in a scene.
+pub fn name_of(guild: Guild) -> Text {
+    format!("G{}", guild.number()).as_str().into()
 }
 
 pub struct Server(Program);
@@ -67,7 +73,8 @@ pub fn ours(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
         world.follow(who, leader).expect("there is no circle");
     }
     for guild in &scene.guilds {
-        world.found_guild(Guild::from_number(*guild).unwrap());
+        let guild = Guild::from_number(*guild).unwrap();
+        world.found_guild(guild, name_of(guild));
     }
     world.allow_duels(Duels::from_number(scene.setting));
     let all = &ours.characters;

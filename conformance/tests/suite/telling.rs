@@ -37,6 +37,7 @@ mod settings;
 mod shops;
 mod socials;
 mod whereabouts;
+mod who;
 
 const STANDING: i64 = 8;
 const SLEEPING: i64 = 4;
