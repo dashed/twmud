@@ -5,7 +5,8 @@
 //! with an answer each:
 //!
 //! - What does the line mean? [`Typing`] makes lines of what a player sends, [`Words`] takes one
-//!   apart, an [`Alias`] may stand for another, and [`Command::find`] looks the word up.
+//!   apart, one of the player's [`Aliases`](crate::world::live::Aliases) may stand for another, and
+//!   [`Command::find`] looks the word up.
 //! - May this character do it now? [`Actor::may_use`].
 //! - Who gets it first? [`interpret`], which asks everybody in the order of the C++ server and
 //!   runs the handler only if nobody took the line.
@@ -26,7 +27,7 @@ pub use dispatch::{
     Audience, Call, Hearers, Holder, Log, Outcome, Scene, Speaker, Taker, answer, ask_specials,
     interpret,
 };
-pub use line::{Alias, Words, first_that_counts, says_nothing};
+pub use line::{Words, first_that_counts, says_nothing};
 pub(crate) use line::{halves, number, only_a_number, whole_number, without_blanks};
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};

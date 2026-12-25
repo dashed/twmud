@@ -25,6 +25,7 @@ use crate::shapes::{some_in_another_body, waits};
 use crate::{cover, reaches, spock_test};
 
 mod affects;
+mod aliases;
 mod asking;
 mod bank;
 mod bounded;

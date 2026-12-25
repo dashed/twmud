@@ -4,12 +4,12 @@
 use rules::abilities::Limit;
 
 use super::super::{CharacterId, World};
-use super::Who;
+use super::{Aliases, Who};
 use crate::channels::Blocked;
 use crate::class::Class;
 use crate::effects::numbers::Numbers;
 use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
-use crate::save::{Aliases, LongText, Private, ShortText, Skills};
+use crate::save::{LongText, Private, ShortText, Skills};
 use crate::world::flags::PlayerFlags;
 
 /// `HOUSED` in structs.h: they have rented for longer, and pay nothing for the time.

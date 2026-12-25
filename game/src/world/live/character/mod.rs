@@ -40,6 +40,7 @@ use crate::class::{Class, ClassSet, Classes};
 use crate::effects::change::Flags;
 use crate::save::record::Skills;
 
+mod aliases;
 mod causes;
 mod chosen;
 pub mod company;
@@ -56,6 +57,7 @@ pub mod player;
 mod reward;
 mod start;
 
+pub use aliases::Aliases;
 pub use causes::{Causes, EffectsMut, OwnFlags, Unbound};
 pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};

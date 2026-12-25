@@ -81,6 +81,16 @@ type Lines = &'static [(&'static str, &'static str)];
 /// alphabet, so that two who add one do not meet. Ann, Bob and Cid are with the guards, and a god is. Each
 /// entry is a step of its own, and whatever it changes is so for those after it.
 const COMMANDS: &[(&str, Lines)] = &[
+    (
+        "alias",
+        &[
+            (ANN, "alias hey say hello"),
+            (ANN, "hey bob"),
+            (ANN, "alias"),
+            (ANN, "unalias hey"),
+            (ANN, "hey"),
+        ],
+    ),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     (
         "cast",
@@ -806,12 +816,17 @@ fn tell(history: &History) -> Told {
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
 /// less: whoever ports a part takes it off the list. What was read and logged stands one after the other.
 fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
-    let unknown: Vec<_> = story(1)
+    let story_of_one = story(1);
+    let aliases: BTreeSet<_> = story_of_one
+        .commands()
+        .filter_map(|line| line.strip_prefix("alias ")?.split(' ').next())
+        .collect();
+    let unknown: Vec<_> = story_of_one
         .commands()
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
         // A number is for the menu.
         .filter(|word| word.parse::<u32>().is_err() && Command::find(word.as_bytes()).is_none())
-        .filter(|word| word != ONLY_FOR_A_PROGRAM)
+        .filter(|word| word != ONLY_FOR_A_PROGRAM && !aliases.contains(&word[..]))
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();

@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod aliases;
 pub mod asking;
 pub mod attacking;
 pub mod bank;

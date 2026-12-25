@@ -2,7 +2,7 @@
 //! [`interpret`](game::commands::interpret) asks about them and those around them.
 
 use game::commands::{
-    Actor, Alias, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
+    Actor, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
     Watched, Words, interpret,
 };
 use game::moment;
@@ -11,7 +11,7 @@ use game::program::{self, ActingIn};
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
 use game::world::flags::{AffectFlags, PlayerFlags};
-use game::world::live::{CharacterId, ItemId, Kind, Place, RoomId, Settled};
+use game::world::live::{Aliases, CharacterId, ItemId, Kind, Place, RoomId, Settled};
 use game::world::number::RoomNumber;
 use rules::position::Position;
 
@@ -26,8 +26,6 @@ const NOT_WATCHED: i8 = 10;
 
 pub struct Acting<'a> {
     play: Play<'a, CharacterId>,
-    /// Those of the player, as the line began.
-    aliases: Vec<Alias>,
     /// Their death, while it is being told: they do this as if they stood there. See
     /// [`game::moment::Acting`].
     dies: Option<&'a Settled>,
@@ -46,14 +44,7 @@ pub enum List {
 
 impl<'a> Acting<'a> {
     pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId) -> Acting<'a> {
-        let player = play.game.world.player_of(who);
-        let aliases = player.map(|player| player.settings.aliases.iter());
-        let aliases = aliases.into_iter().flatten().map(|alias| Alias {
-            word: alias.word().as_bytes().to_vec(),
-            line: alias.line().as_bytes().to_vec(),
-        });
         Acting {
-            aliases: aliases.collect(),
             play: Play {
                 sessions: play.sessions,
                 game: play.game,
@@ -179,8 +170,9 @@ impl Scene for Acting<'_> {
         })
     }
 
-    fn aliases(&self) -> &[Alias] {
-        &self.aliases
+    fn aliases(&self) -> Option<&Aliases> {
+        let player = self.play.game.world.player_of(self.play.by);
+        player.map(|player| &player.settings.aliases)
     }
 
     fn begin(&mut self) {

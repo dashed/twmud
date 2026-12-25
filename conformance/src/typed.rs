@@ -1,10 +1,10 @@
 //! Somebody types a line, as `game::commands` has it, in a room where nobody and nothing else takes
 //! the line first.
 
-use game::commands::{Actor, Alias, Call, CommandNumber, Hearers, Holder, Log, Scene, Speaker};
+use game::commands::{Actor, Call, CommandNumber, Hearers, Holder, Log, Scene, Speaker};
 use game::commands::{Groups, Real, Watched, Words, interpret};
 use game::telling::Telling;
-use game::world::live::CharacterId;
+use game::world::live::{Aliases, CharacterId};
 use rules::position::Position;
 
 /// What comes of a line: `run` for a command that is to be done, and `betray` before that if the
@@ -87,8 +87,8 @@ impl<S: Telling> Scene for Typed<'_, S> {
         Some(self.actor)
     }
 
-    fn aliases(&self) -> &[Alias] {
-        &[]
+    fn aliases(&self) -> Option<&Aliases> {
+        None
     }
 
     fn begin(&mut self) {}

@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
 
 use game::commands::{
-    Actor, Alias, Argument, Call, Command, CommandNumber, Groups, Handler, Hearers, Holder, Log,
-    Outcome, Real, Scene, Speaker, Watched, Words, interpret, starts_at,
+    Actor, Argument, Call, Command, CommandNumber, Groups, Handler, Hearers, Holder, Log, Outcome,
+    Real, Scene, Speaker, Watched, Words, interpret, starts_at,
 };
-use game::world::live::Slot;
+use game::save::{self, Alias, ShortText};
+use game::world::live::{Aliases, Slot};
 use rules::position::Position;
 
 // structs.h
@@ -444,7 +445,7 @@ impl Is {
 
 struct Port<'a> {
     world: &'a World,
-    aliases: Vec<Alias>,
+    aliases: Aliases,
     is: Is,
     /// By holder, and room or place where it is worn: their numbers, in order.
     lists: BTreeMap<(Holder, usize), Vec<usize>>,
@@ -475,10 +476,14 @@ impl<'a> Port<'a> {
         for change in &world.character {
             is.change(*change);
         }
-        let aliases = world.aliases.iter().map(|(word, line)| Alias {
-            word: word.clone(),
-            line: line.clone(),
-        });
+        let mut aliases = save::Aliases::default();
+        for (word, line) in &world.aliases {
+            let [word, line] = [word, line].map(|text| ShortText::cut(text).0);
+            // `!` as a word means that there is none.
+            if let Some(alias) = Alias::new(word, line) {
+                aliases.add(alias).expect("a save has room for more");
+            }
+        }
         let mut lists: BTreeMap<_, Vec<usize>> = BTreeMap::new();
         for (n, owner) in world.owners.iter().enumerate() {
             let list = lists.entry((owner.holder, owner.place)).or_default();
@@ -486,7 +491,7 @@ impl<'a> Port<'a> {
         }
         Port {
             world,
-            aliases: aliases.collect(),
+            aliases: Aliases::of_save(&aliases),
             is,
             lists,
             result: Result::default(),
@@ -587,8 +592,8 @@ impl Scene for Port<'_> {
         })
     }
 
-    fn aliases(&self) -> &[Alias] {
-        &self.aliases
+    fn aliases(&self) -> Option<&Aliases> {
+        Some(&self.aliases)
     }
 
     fn begin(&mut self) {

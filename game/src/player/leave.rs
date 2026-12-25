@@ -118,7 +118,7 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> WrittenDown 
     let save = Save {
         character: numbers(&to_save, names, Private(password), room),
         items: items(world, to_save.has, &mut lost).map_err(CannotSave::Items)?,
-        aliases: player.settings.aliases.clone(),
+        aliases: player.settings.aliases.to_save(),
     };
     Ok((Writable::of_the_world(save), lost))
 }

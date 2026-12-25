@@ -48,9 +48,10 @@ use bodies::Moved;
 pub use bodies::{Back, CannotChange, Reformed, STORE, Shaped, ToSave};
 pub(crate) use character::MORGUE;
 pub use character::{
-    About, Beginner, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions, Death,
-    Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Habits, Hunt, Kind, Life, Login,
-    Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
+    About, Aliases, Beginner, Buried, CannotTakeIn, Causes, Character, Charm, Condition,
+    Conditions, Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Habits, Hunt,
+    Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits,
+    Unbound,
 };
 pub use character::{life, player};
 pub use duels::{Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};

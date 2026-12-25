@@ -4,6 +4,7 @@
 use std::fmt::Write;
 use std::path::Path;
 
+use game::aliases;
 use game::asking;
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
@@ -688,6 +689,8 @@ impl<'a> Ours<'a> {
             Handler::Affect => oneself::affects(self, who),
             Handler::Attribute => oneself::attributes(self, who, NOW),
             Handler::Name => oneself::name(self, who, argument),
+            Handler::Alias => aliases::alias(self, who, argument),
+            Handler::Unalias => aliases::unalias(self, who, argument),
             Handler::Title => oneself::title(self, who, argument),
             Handler::Color | Handler::More | Handler::Plrtog => {
                 settings::turns(self, who, does.command.number());

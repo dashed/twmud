@@ -22,8 +22,10 @@ use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, WearFlags};
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
-use crate::world::live::{About, COINS, Causes, CharacterId, Conditions, Energy, Life, OwnFlags};
-use crate::world::live::{CannotPut, Feelings, Login, Money, Newcomer, Place, Traits, World};
+use crate::world::live::{
+    About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Life,
+    Login, Money, Newcomer, OwnFlags, Place, Traits, World,
+};
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
 
@@ -253,7 +255,7 @@ fn player(save: &Save) -> Player {
             prompt: c.prompt.clone(),
             channels: Blocked::from_bits(c.channels),
             wimpy: c.wimpy,
-            aliases: save.aliases.clone(),
+            aliases: Aliases::of_save(&save.aliases),
         },
         guild: GuildRank {
             level: c.guild.level,

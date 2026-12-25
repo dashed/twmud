@@ -15,8 +15,8 @@ use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
-    asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill, presence,
-    reading, settings, shapes, tag, tells, wearing, who,
+    aliases, asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill,
+    presence, reading, settings, shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -54,6 +54,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Adrenalize => uses_a_skill,
         Handler::Affect => |play, given| oneself::affects(play, given.who),
         Handler::Afk => |play, given| afk(play, given.who),
+        Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
@@ -260,6 +261,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
         },
+        Handler::Unalias => |play, given| aliases::unalias(play, given.who, given.argument),
         Handler::Unlock => {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
@@ -287,7 +289,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Absolve
         | Handler::Advance
-        | Handler::Alias
         | Handler::Allow
         | Handler::AnimalFriendship
         | Handler::Appraise
@@ -461,7 +462,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Trans
         | Handler::Trip
         | Handler::Typo
-        | Handler::Unalias
         | Handler::Unban
         | Handler::Users
         | Handler::Viewfile

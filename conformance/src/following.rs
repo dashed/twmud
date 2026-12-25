@@ -2,8 +2,8 @@
 //! [`telling`](crate::telling) on the side of `game`. Orders go through its interpreter.
 
 use game::commands::{
-    self, Actor, Alias, BETRAYED, Call, CommandNumber, Group, Groups, Handler, Holder, Log, Real,
-    Watched, Words, interpret,
+    self, Actor, BETRAYED, Call, CommandNumber, Group, Groups, Handler, Holder, Log, Real, Watched,
+    Words, interpret,
 };
 use game::effects::change::Flags;
 use game::following::{self, Manner, Obeying};
@@ -11,7 +11,7 @@ use game::sight::View;
 use game::telling::{Act, Attention, Connections, Stage, Telling, To};
 use game::tells;
 use game::world::flags::{AffectFlags, PlayerFlags};
-use game::world::live::{CharacterId, Kind};
+use game::world::live::{Aliases, CharacterId, Kind};
 
 use crate::telling::Ours;
 
@@ -124,8 +124,8 @@ impl commands::Scene for Body<'_, '_> {
         })
     }
 
-    fn aliases(&self) -> &[Alias] {
-        &[]
+    fn aliases(&self) -> Option<&Aliases> {
+        None
     }
 
     fn begin(&mut self) {}

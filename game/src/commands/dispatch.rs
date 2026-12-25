@@ -1,9 +1,10 @@
 //! Who gets a line first, and what becomes of it.
 
 use super::actor::{Actor, Refusal, Watched};
-use super::line::{Alias, Line, Words, loggable};
+use super::line::{Line, Words, expand, loggable};
 use super::table::{Command, CommandNumber};
 use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, without_space};
+use crate::world::live::Aliases;
 
 /// `afk`: whoever is away comes back with any command, and with this one does nothing else.
 const AFK: CommandNumber = CommandNumber::of("afk");
@@ -108,8 +109,8 @@ pub trait Scene: Hearers {
     /// The character, or nothing if they are no longer in the world.
     fn actor(&self) -> Option<Actor>;
 
-    /// Those that the character has, in the order of their places.
-    fn aliases(&self) -> &[Alias];
+    /// Those of the player whose character it is.
+    fn aliases(&self) -> Option<&Aliases>;
 
     /// What any line ends, before it is looked at: somebody whose mount is in another room is no
     /// longer on it and stands. What they are writing stays theirs until that text ends.
@@ -221,7 +222,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
         return Outcome::Gone;
     };
     let aliases = aliases && actor.connected && scene.speaker().is_some_and(|who| who.player);
-    let kept = loggable(line, if aliases { scene.aliases() } else { &[] });
+    let kept = loggable(line, scene.aliases().filter(|_| aliases));
     scene.log(Log::Recent, &kept);
 
     scene.begin();
@@ -232,8 +233,10 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
     let Some(words) = Words::of(line) else {
         return Outcome::Empty;
     };
-    if aliases && let Some(alias) = Alias::find(scene.aliases(), &words.word) {
-        let Some(line) = alias.expand(words.argument) else {
+    let own = scene.aliases().filter(|_| aliases);
+    let meant = own.and_then(|own| own.line_for(&words.word));
+    if let Some(line) = meant.map(|line| expand(line, words.argument)) {
+        let Some(line) = line else {
             scene.tell(ALIAS_TOO_LONG);
             return Outcome::AliasTooLong;
         };

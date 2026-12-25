@@ -425,6 +425,10 @@ fn cases() -> BoxGen<Case> {
             if g.bool_with(0.35) {
                 line.extend(vec![b'v'; g.int(150..=210)]);
             }
+            if line.is_empty() {
+                // Nobody can give a word an empty one, and none comes out of a save.
+                line.push(b' ');
+            }
             (word.as_bytes().to_vec(), line)
         });
         let aliases = aliases.collect();
