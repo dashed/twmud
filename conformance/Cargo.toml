@@ -11,6 +11,11 @@ test = false
 doctest = false
 
 [[bin]]
+name = "walks"
+path = "src/bin/walks.rs"
+test = false
+
+[[bin]]
 name = "supervisor-driver"
 path = "src/bin/supervisor-driver.rs"
 test = false
