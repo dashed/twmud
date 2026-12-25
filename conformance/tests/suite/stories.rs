@@ -19,7 +19,7 @@
 //!
 //! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
 //! word: the command has to be done, and not refused because of their level or because they lie there.
-//! A skill gets a line in [`SKILLS`]. A word by which a line means somebody or something, and that is no player,
+//! A skill gets a line in [`SKILLS`], or in [`ATTACKS`] if it is one of a fight. A word by which a line means somebody or something, and that is no player,
 //! is in [`NAMES`]: such lines are typed in two more ways ([`named_otherwise`]).
 //! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
 //! What only programs can type is in [`programs`].
@@ -1334,14 +1334,116 @@ fn commands(seed: u64) -> History {
         .stop()
 }
 
+const BERSERK: &[&str] = &[
+    "You go BERSERK!",
+    "You try to go berserk but fail.",
+    "You are already berserk!",
+];
+const STARES: &[&str] = &["You stare at "];
+const THRUST: &[&str] = &[
+    "You take a wild lunge",
+    "You've botched the thrust, and run past your target!",
+];
+
+/// The same for the skills of a fight. Ann is a psionicist, Bob a warrior and Cid a ranger. Whoever names
+/// nobody does it to the one whom they fight.
+const ATTACKS: &[Uses] = &[
+    &[
+        (
+            BOB,
+            "berserk",
+            &["That would be a waste since you are not fighting."],
+        ),
+        (ANN, "blast nobody", &["Nobody here"]),
+        (CID, "thrust", &["What should this be done to?"]),
+    ],
+    &[
+        (BOB, "hit dummy", &[]),
+        (ANN, "blast dummy", STARES),
+        (CID, "thrust dummy", THRUST),
+    ],
+    &[
+        (ANN, "combust", STARES),
+        (BOB, "berserk", BERSERK),
+        (CID, "thrust", THRUST),
+    ],
+    &[(ANN, "constrict", STARES), (BOB, "berserk", BERSERK)],
+    &[(ANN, "thought", STARES), (BOB, "berserk", BERSERK)],
+    &[(CID, "score", &[]), (BOB, "berserk", BERSERK)],
+    // Whoever sits in a fight can leave the game, and does not leave it berserk.
+    &[
+        (ANN, "thought propbob", STARES),
+        (BOB, "look", &[]),
+        (
+            BOB,
+            "quit",
+            &["Goodbye, friend.. Come back soon!\n\rYou come to your senses."],
+        ),
+    ],
+];
+
+/// They have a class and know these skills of it as well as anybody can, and they do not tire soon.
+fn expert(room: i32, name: &str, class: Class, known: &[Skill]) -> Save {
+    let mut save = knows(in_room(room, name), class, known);
+    (save.level, save.max_level) = ([60; 16], [60; 16]);
+    (save.points.hit, save.points.mana, save.points.moves) = (9_000, 9_000, 9_000);
+    save
+}
+
+/// Each entry is a step. Nobody waits longer than two rounds.
+fn use_all(story: History, all: &[Uses]) -> History {
+    all.iter().fold(story, |story, uses| {
+        let lines: Vec<_> = uses.iter().map(|(who, line, _)| (*who, *line)).collect();
+        story.step(lines[0].1, &lines, 27)
+    })
+}
+
+/// Three who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
+/// hang on what is drawn: Ann always throws down whom she wants to, and Bob never saves himself.
+fn attacks(seed: u64) -> History {
+    const THROWS_BETTER: u8 = 75;
+    const SAVES_WORSE: u8 = 24;
+    let arena = |label: &str| {
+        let world = city_of_fights(label);
+        edit(&world, "tinyworld.wld", CAFE, |room| {
+            assert!(room.contains("\n134 8 0\n"), "{room}");
+            room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15))
+        });
+        world
+    };
+    let changed = |location, modifier| Affect {
+        kind: Skill::Bless.number() as i16,
+        duration: 100,
+        modifier,
+        location,
+        bitvector: 0,
+    };
+    let ann = [
+        Skill::Blast,
+        Skill::Combustion,
+        Skill::Constrict,
+        Skill::ThoughtThrow,
+    ];
+    let mut ann = expert(CAFE, ANN, Class::Psionicist, &ann);
+    // The log of what whoever is read has is only written if somebody has something.
+    ann.objects = vec![key()];
+    ann.affects = vec![changed(THROWS_BETTER, 20)];
+    let mut bob = expert(CAFE, BOB, Class::Warrior, &[Skill::Berserk]);
+    bob.affects = vec![changed(SAVES_WORSE, 50)];
+    let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
+    let story = History::new("attacks", seed, arena)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(CID, cid, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID);
+    use_all(story, ATTACKS).step("time passes", &[], 150).stop()
+}
+
 /// Four who use all skills that the server in Rust can do, and stay for four hours of the game.
 fn skills(seed: u64) -> History {
-    let someone = |name, class, known: &[Skill]| {
-        let mut save = knows(in_room(GUARDS, name), class, known);
-        (save.level, save.max_level) = ([60; 16], [60; 16]);
-        (save.points.hit, save.points.mana, save.points.moves) = (9_000, 9_000, 9_000);
-        save
-    };
+    let someone = |name, class, known: &[Skill]| expert(GUARDS, name, class, known);
     let ann = [
         Skill::Adrenalize,
         Skill::GreatSight,
@@ -1377,13 +1479,7 @@ fn skills(seed: u64) -> History {
         .log_in(BOB)
         .log_in(CID)
         .log_in(DEE);
-    let each = SKILLS.iter();
-    // Nobody waits longer than two rounds.
-    let step = |story: History, uses: &Uses| {
-        let lines: Vec<_> = uses.iter().map(|(who, line, _)| (*who, *line)).collect();
-        story.step(lines[0].1, &lines, 27)
-    };
-    each.fold(story, step)
+    use_all(story, SKILLS)
         .step("time passes", &[], 1_300)
         .stop()
 }
@@ -3051,7 +3147,24 @@ const NOT_YET_IN_GODS: [&str; 4] = [
     "Part(Readings)",
 ];
 
-/// Whoever connects a command to the server in Rust adds it to this story.
+/// Who has read none of the texts that a use of a skill can have.
+fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for one in &told.tellings {
+        for uses in all {
+            for (who, line, texts) in *uses {
+                let read = &one.read[&(uses[0].1.to_owned(), who.to_string())];
+                if !texts.is_empty() && !texts.iter().any(|text| read.contains(text)) {
+                    wrong.push(format!("{who} types {line:?} and reads {read:?}"));
+                }
+            }
+        }
+    }
+    wrong
+}
+
+/// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
+/// [`SKILLS`] or [`ATTACKS`].
 #[test]
 fn commands_do_the_same() {
     for all in [COMMANDS, OF_GODS] {
@@ -3062,20 +3175,15 @@ fn commands_do_the_same() {
     }
     let mut seen = tell_all(commands, &NOT_YET_IN_COMMANDS).seen;
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    let told = tell_all(skills, &not_yet);
     let mut wrong = Vec::new();
-    for one in &told.tellings {
-        for uses in SKILLS {
-            for (who, line, texts) in *uses {
-                let read = &one.read[&(uses[0].1.to_owned(), who.to_string())];
-                if !texts.is_empty() && !texts.iter().any(|text| read.contains(text)) {
-                    wrong.push(format!("{who} types {line:?} and reads {read:?}"));
-                }
-            }
-        }
+    for (told, all) in [
+        (tell_all(skills, &not_yet), SKILLS),
+        (tell_all(attacks, &not_yet), ATTACKS),
+    ] {
+        wrong.append(&mut unread(&told, all));
+        seen.called.extend(told.seen.called);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    seen.called.extend(told.seen.called);
     let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     let of_players =
@@ -3084,8 +3192,8 @@ fn commands_do_the_same() {
     assert!(
         never.is_empty(),
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
-         an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS if it is \
-         a skill. If it has one, it was refused there."
+         an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS or \
+         ATTACKS if it is a skill. If it has one, it was refused there."
     );
 }
 

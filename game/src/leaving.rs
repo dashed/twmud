@@ -9,8 +9,10 @@
 //!    of it, and what they read has names in it, so all of them have to be there still.
 //! 3. Nobody listens to them any more, nor they to anybody (`forget_snooping`). The listener has read
 //!    the step before with them, and reads nothing that comes after they are gone.
-//! 4. The dead come to their senses, if they were berserk (`stop_fighting(ch)`). In C++ that is after
-//!    the next step, but then nobody is there any more who could be asked.
+//! 4. They come to their senses, if they were berserk (`stop_fighting(ch)`), be they dead or somebody who
+//!    sat in a fight and quit. In C++ that is after the next step, but then nobody is there any more who
+//!    could be asked. What they wear and what they are under is gone there by then, so whoever is berserk
+//!    by one of these reads nothing.
 //! 5. They are out of the world, with all that they have. From here on nobody finds them.
 //! 6. Whoever fought them stops (`stop_fighting` for each `k`). That is the last step because they get
 //!    up and may come to their senses, which the room reads, and whoever left is not in it any more.
@@ -29,6 +31,7 @@ use crate::gods::snoop;
 use crate::save::Installed;
 use crate::shapes;
 use crate::telling::Stage;
+use crate::world::flags::AffectFlags;
 use crate::world::live::life::LaidOut;
 use crate::world::live::{CannotLeave, CharacterId, Settled, Things};
 
@@ -50,12 +53,10 @@ pub enum Leaver<'a> {
 struct Steps {
     /// They may be refused, so the world is asked before anything is done.
     asks_first: bool,
-    /// Somebody else may be in them, and goes back to their own body.
-    gives_back: bool,
-    /// Nobody listens to them any more, nor they to anybody.
-    ends_listening: bool,
-    /// They are berserk no longer, and read it.
-    comes_to_their_senses: bool,
+    /// It is the own body of a player: nobody listens to them any more, nor they to anybody, and they come
+    /// to their senses. Nobody else is in it, as nobody can go into the body of a player, and a death has
+    /// brought everybody home (`World::comes_home`). In a monster there can be a god, who goes back.
+    is_played: bool,
 }
 
 impl Leaver<'_> {
@@ -65,35 +66,16 @@ impl Leaver<'_> {
             // listens to a monster, only to the god who was in it.
             Leaver::Monster(_) => Steps {
                 asks_first: true,
-                gives_back: true,
-                ends_listening: false,
-                comes_to_their_senses: false,
+                is_played: false,
             },
             // As above, but for this death the world lets it go.
             Leaver::Dying(_) => Steps {
                 asks_first: false,
-                gives_back: true,
-                ends_listening: false,
-                comes_to_their_senses: false,
+                is_played: false,
             },
-            // They quit in their own body, and nobody can go into that of a player.
-            // In C++ their equipment and their effects are gone before `stop_fighting`, so whoever is
-            // berserk by one of these reads nothing. Here they still have them.
-            // TODO(#20): whoever is so by the skill reads it there. They can quit in a fight if they sit, as
-            // `do_quit` only refuses who stands in one. Nobody gets there before `berserk` is ported.
-            Leaver::Player(..) => Steps {
+            Leaver::Player(..) | Leaver::Dead(..) => Steps {
                 asks_first: false,
-                gives_back: false,
-                ends_listening: true,
-                comes_to_their_senses: false,
-            },
-            // Their death has brought everybody home (`World::comes_home`), and nobody reads of that. What
-            // they wore is in the corpse. What is left is from the fight in which they died.
-            Leaver::Dead(..) => Steps {
-                asks_first: false,
-                gives_back: false,
-                ends_listening: true,
-                comes_to_their_senses: true,
+                is_played: true,
             },
         }
     }
@@ -115,16 +97,17 @@ pub fn leaves(game: &mut impl Stage, leaver: Leaver<'_>) -> Result<(), CannotLea
     if steps.asks_first {
         game.world().may_be_taken(who)?;
     }
-    if steps.gives_back {
+    if !steps.is_played {
         shapes::give_back(game, who);
     }
     following::part(game, who);
-    if steps.ends_listening {
+    if steps.is_played {
         snoop::is_gone(game, who);
-    }
-    if steps.comes_to_their_senses {
-        // The room reads nothing of it: they are out of it.
-        fight::comes_to_their_senses(game, who);
+        let bare = game.world().bare_flags_of(who);
+        if bare.is_some_and(|flags| flags.affected.has(AffectFlags::BERSERK)) {
+            // The room reads nothing of it: they are out of it.
+            fight::comes_to_their_senses(game, who);
+        }
     }
     let world = game.world_mut();
     let (_, left) = match leaver {

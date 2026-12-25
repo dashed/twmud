@@ -76,6 +76,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
         Handler::Ban => |play, given| admission::ban(play, given.who, given.argument),
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
+        Handler::Berserk => uses_a_skill,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
@@ -245,6 +246,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             socials::pose(play, &texts.deeds, given.who);
         },
         Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
+        Handler::PsiAttack => uses_a_skill,
         Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
@@ -313,6 +315,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Temple => |play, given| temple::temple(play, given.who),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),
+        Handler::Thrust => uses_a_skill,
         Handler::Time => |play, given| {
             let shown = play.game.calendar.shows();
             asking::time(play, given.who, shown);
@@ -356,9 +359,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        // TODO(#20), with `Handler::Berserk`: whoever is berserk by the skill, sits in a fight and quits reads
-        // that they come to their senses. `Leaver::steps` in `game::leaving` has to say so then, and a story
-        // has to show it.
         Handler::Absolve
         | Handler::Advance
         | Handler::AnimalFriendship
@@ -368,7 +368,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Awe
         | Handler::Backstab
         | Handler::Bash
-        | Handler::Berserk
         | Handler::Bet
         | Handler::Bind
         | Handler::Blessing
@@ -440,7 +439,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Player
         | Handler::Practice
         | Handler::Probe
-        | Handler::PsiAttack
         | Handler::PulseSkill
         | Handler::Purge
         | Handler::Push
@@ -488,7 +486,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Tan
         | Handler::Taunt
         | Handler::Throw
-        | Handler::Thrust
         | Handler::Track
         | Handler::Trip
         | Handler::Viewfile

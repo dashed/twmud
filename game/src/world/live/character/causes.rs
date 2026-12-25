@@ -224,6 +224,18 @@ impl World {
         }))
     }
 
+    /// The flags that somebody would have with nothing on, and under nothing: those of their birth, and
+    /// those that a skill, a spell or a program has set by itself. None if they are gone.
+    pub fn bare_flags_of(&self, character: CharacterId) -> Option<Flags> {
+        let who = self.character(character)?;
+        let mut effects = who.causes.effects.clone();
+        effects.end_all();
+        Some(effects.flags(Besides {
+            own: who.own_flags(),
+            worn: &[],
+        }))
+    }
+
     /// The numbers of somebody now. None if they are gone.
     ///
     /// Their abilities are not cut yet to what their race can have. What asks how good somebody is
