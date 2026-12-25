@@ -263,6 +263,17 @@ fn saxophone() -> Object {
     }
 }
 
+/// It is as large as the one that every newcomer has.
+fn bag() -> Object {
+    Object {
+        vnum: 3_032,
+        type_flag: 15,
+        name: b"bag".to_vec(),
+        value: [8, 0, 0, 0],
+        ..item(4, -1)
+    }
+}
+
 /// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
 /// nothing. All have slept for an hour before they come: one who had more of everything than they can
 /// have, one in a room that is gone from the world, and the god in room 0, which means none.
@@ -270,7 +281,7 @@ fn commands(seed: u64) -> History {
     let someone = |name| in_room(GUARDS, name);
     let mut ann = knows(someone(ANN), Class::Cleric, Skill::Armor);
     ann.objects = magic_things();
-    ann.objects.push(key());
+    ann.objects.extend([key(), bag()]);
     let mut bob = knows(someone(BOB), Class::Bard, Skill::Blur);
     bob.objects = vec![saxophone()];
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
@@ -369,17 +380,24 @@ fn commands(seed: u64) -> History {
             6,
         )
         .step(
-            "things change hands",
+            "ann lets things go",
+            &[(ANN, "drop thing"), (ANN, "drop 10 coins")],
+            4,
+        )
+        .step(
+            "bob has them",
+            &[(BOB, "take thing"), (BOB, "get coins"), (BOB, "drop all")],
+            5,
+        )
+        .step(
+            "ann puts one away",
             &[
-                (ANN, "drop thing"),
-                (BOB, "take thing"),
-                (BOB, "drop all"),
                 (ANN, "get all"),
-                (ANN, "get thing"),
-                (ANN, "drop 10 coins"),
-                (BOB, "get coins"),
+                (ANN, "put thing bag"),
+                (ANN, "put thing bag"),
+                (ANN, "get thing bag"),
             ],
-            9,
+            6,
         )
         .step(
             "they talk",

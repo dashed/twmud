@@ -1,5 +1,5 @@
-//! The commands that move things: `game::carrying` must say and save what the server's own `do_get` and
-//! `do_drop` do, and leave the same things and the same gold in the same order everywhere.
+//! The commands that move things: `game::carrying` must say and save what the server's own `do_get`,
+//! `do_drop` and `do_put` do, and leave the same things and the same gold in the same order everywhere.
 //!
 //! This is the one comparison for all of these commands. That each thing is in one place, never two and
 //! never none, is proved (A3), and is no claim of this file.
@@ -99,6 +99,33 @@ const DROPS: [&str; 27] = [
     "",
     "  ",
     " the",
+];
+
+const PUTS: [&str; 24] = [
+    " sword bag",
+    " lamp in the bag",
+    " lamp in 2.bag",
+    " all.lamp bag",
+    " all.lamp 2.bag",
+    " all.sword bag",
+    " 2*lamp bag",
+    " 9*sword bag",
+    " 9*lamp 3.bag",
+    " 2.lamp bag",
+    " all.coins bag",
+    " bag bag",
+    " 2.bag bag",
+    " all.bag 2.bag",
+    " sword lamp",
+    " sword crown",
+    " all.crown bag",
+    " crown bag",
+    " all bag",
+    " all.all bag",
+    " 3*all bag",
+    " sword",
+    " the",
+    "",
 ];
 
 /// Somebody else is dead, and has left most of what there is.
@@ -240,9 +267,10 @@ fn some_case(g: &mut Source) -> Case {
         if is_grave && g.bool_with(0.3) {
             return (who, "get", *g.pick(&ROBS));
         }
-        match g.bool_with(0.65) {
-            true => (who, "get", *g.pick(&GETS)),
-            false => (who, "drop", *g.pick(&DROPS)),
+        match g.int(0..9) {
+            0..5 => (who, "get", *g.pick(&GETS)),
+            5..7 => (who, "drop", *g.pick(&DROPS)),
+            _ => (who, "put", *g.pick(&PUTS)),
         }
     });
     Case {
@@ -251,11 +279,13 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 34] = [
+const SEEN: [&str; 44] = [
     "a corpse is robbed",
     "a corpse is robbed of a part",
+    "a god cannot put away what is cursed",
     "a god takes what stays where it is",
     "all of a kind",
+    "all of it is not put away",
     "all that is there",
     "coins",
     "coins are dropped",
@@ -266,6 +296,7 @@ const SEEN: [&str; 34] = [
     "dropped",
     "less than no coins",
     "more than a hand is for",
+    "no bag to put it in",
     "no container",
     "no such container",
     "no such thing here",
@@ -273,18 +304,25 @@ const SEEN: [&str; 34] = [
     "no such thing in the hands",
     "not so many as wanted",
     "not so many coins",
+    "not told into what",
     "not told what",
     "nothing in the bag",
     "nothing in the hands",
     "nothing there",
+    "nothing to put away",
     "out of a bag",
     "out of a bag that is too heavy to lift",
+    "put away",
+    "put into a closed bag",
+    "put into a lamp",
+    "put into itself",
     "something unseen is dropped",
     "stays where it is",
     "the bag is closed",
     "too heavy",
     "too many coins",
     "too many things",
+    "too much for a bag",
     "too puny",
 ];
 
@@ -397,6 +435,19 @@ fn things_go_where_the_server_puts_them() {
             cover(says("You can't possible carry"), "too many coins");
             cover(says("that many items"), "too many things");
             cover(says("far too puny"), "too puny");
+            // In a bag:
+            let stuck = says("You can't let go of it");
+            cover(is("put") && stuck, "a god cannot put away what is cursed");
+            cover(says("You don't have the bag"), "no bag to put it in");
+            cover(says("Put ") && says(" in what?"), "not told into what");
+            cover(is("put") && says("is not a container"), "put into a lamp");
+            cover(says("You put thing"), "put away");
+            let in_vain = says("You don't have the ") && !says("the bag");
+            cover(is("put") && in_vain, "nothing to put away");
+            cover(says("sorry, you can't"), "all of it is not put away");
+            cover(says("It seems to be closed"), "put into a closed bag");
+            cover(says("into itself"), "put into itself");
+            cover(says("It won't fit"), "too much for a bag");
             (had, had_gold) = (has, holds);
         }
     });

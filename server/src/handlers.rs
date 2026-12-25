@@ -145,6 +145,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             socials::pose(play, &texts.deeds, given.who);
         },
+        Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
         }
@@ -368,7 +369,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::PulseSkill
         | Handler::Purge
         | Handler::Push
-        | Handler::Put
         | Handler::Qfunction
         | Handler::Questup
         | Handler::QuickDraw

@@ -637,6 +637,7 @@ impl<'a> Ours<'a> {
             Handler::Pose => socials::pose(self, deeds(), who),
             Handler::Get => carrying::get(self, who, argument),
             Handler::Drop => carrying::drop_things(self, who, argument),
+            Handler::Put => carrying::put(self, who, argument),
             Handler::Look => looking::look(self, who, argument),
             Handler::Examine => looking::examine(self, who, argument),
             Handler::Exits => looking::exits(self, who),

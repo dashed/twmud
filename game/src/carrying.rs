@@ -1,4 +1,4 @@
-//! What somebody picks up and lets go: `get` and `drop` of act.obj1.c of the C++ server.
+//! What somebody picks up and lets go: `get`, `drop` and `put` of act.obj1.c of the C++ server.
 //!
 //! Which things are meant is asked in [`Each`], where each of them is belongs to the
 //! [`World`](crate::world::live::World), and gold in a pile is moved by its `gather` and `new_pile` alone.
@@ -343,6 +343,76 @@ fn lets_go(game: &mut impl Scene, who: CharacterId, item: ItemId, name: &[u8]) {
     if game.world_mut().put(item, Place::Room(room)).is_ok() {
         game.handled(who, item, Handled::Dropped);
     }
+}
+
+/// Somebody types `put` and this behind it: `do_put`.
+pub fn put(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (what, rest) = first_that_counts(argument);
+    let (into, _) = first_that_counts(rest);
+    if what.is_empty() {
+        return game.tell(who, "Put what in what?\n\r");
+    }
+    if into.is_empty() {
+        return game.tell(who, &[b"Put ", &what[..], b" in what?\n\r"].concat());
+    }
+    let asked = Asked::read(&what);
+    match asked.name() {
+        None | Some(b"all") => return game.tell(who, "sorry, you can't do that (yet)\n\r"),
+        Some(name) => put_some(game, who, asked, name, &into),
+    }
+    game.saves(who);
+}
+
+fn put_some(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, name: &[u8], into: &[u8]) {
+    let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
+    let mut has_none = true;
+    while let Some(item) = each.next(game) {
+        has_none = false;
+        if let Err(text) = puts(game, who, item, into) {
+            return game.tell(who, &text);
+        }
+    }
+    if has_none || each.is_short() {
+        game.tell(who, &[b"You don't have the ", name, b".\n\r"].concat());
+    }
+}
+
+/// They put it there, or read why not.
+fn puts(game: &mut impl Scene, who: CharacterId, item: ItemId, into: &[u8]) -> Result<(), Vec<u8>> {
+    let because = |text: &str| Err(text.as_bytes().to_vec());
+    let world = game.world();
+    // It is the wrong way round: only what sticks to a god stays with them. It is for the owner to say
+    // whether that is to change.
+    if sticks(world, item) && is_a_god(game, who) {
+        return because("You can't let go of it, it must be CURSED!\n\r");
+    }
+    let bag = find::item(game, who, Wanted::read(into), Things::AtHand);
+    let Some((bag, is)) = bag.and_then(|bag| Some((bag, world.item(bag)?))) else {
+        return Err([b"You don't have the ", into, b".\n\r"].concat());
+    };
+    if is.kind.known() != Some(ItemKind::Container) {
+        let name = is.short_description.as_bytes();
+        return Err([name, b" is not a container.\n\r"].concat());
+    }
+    if is.values[1] & CLOSED != 0 {
+        return because("It seems to be closed.\n\r");
+    }
+    if bag == item {
+        return because("You attempt to fold it into itself, but fail.\n\r");
+    }
+    // Neither what is in the bag nor what the thing weighs by itself counts. That is the owner's to change,
+    // too.
+    let own = world.item(item).map_or(0, |is| is.weight);
+    let inside = world.weight(item).saturating_sub(own);
+    if is.weight.saturating_add(inside) >= is.values[0] {
+        return because("It won't fit.\n\r");
+    }
+    let act = |text| Act::new(text, who).with(item).other(Other::Item(bag));
+    game.act(&act("You put $p in $P").hidden(), To::Actor);
+    if game.world_mut().put(item, Place::Inside(bag)).is_ok() {
+        game.act(&act("$n puts $p in $P").hidden(), To::Room);
+    }
+    Ok(())
 }
 
 /// Whether it does not stick to them. Nothing sticks to a god.
