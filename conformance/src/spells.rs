@@ -407,17 +407,20 @@ const DEAD: After = After {
 };
 
 /// The kinds of monsters that are here, by their levels and their race. The devils attack whomever they meet.
-pub const KINDS: [(MonsterNumber, u8, i16); 6] = [
+pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
     (MonsterNumber(1), 1, 0),
     (MonsterNumber(2), 20, DRAGON),
     (MonsterNumber(3), 60, PLANAR),
     (MonsterNumber(4), 125, 0),
-    (MonsterNumber(FELLOWS[0]), 30, 0),
-    (MonsterNumber(FELLOWS[1]), 40, 0),
 ];
 
-/// Two kinds of guards, whom others call: one of Sanctuary, and one of the sultan.
-pub const FELLOWS: [i32; 2] = [3069, 3661];
+/// The kinds of guards whom others call are here besides: two of Sanctuary, and two of the sultan.
+pub const FELLOWS: [MonsterNumber; 4] = [
+    MonsterNumber(3060),
+    MonsterNumber(3069),
+    MonsterNumber(3661),
+    MonsterNumber(3682),
+];
 
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
@@ -491,7 +494,8 @@ fn with_items(items: &str) -> Definitions {
                  -1 10 50 {race}\n8 8 0\n"
         )
     };
-    small_with(&KINDS.map(kind).concat(), items)
+    let fellows = FELLOWS.map(|fellow| kind((fellow, 30, 0)));
+    small_with(&(KINDS.map(kind).concat() + &fellows.concat()), items)
 }
 
 impl Person {
@@ -638,10 +642,10 @@ impl Scene {
             if person.is_shape() {
                 line += " shape";
             }
-            if let Body::OfKind(MonsterNumber(kind)) = person.body
+            if let Body::OfKind(kind) = person.body
                 && FELLOWS.contains(&kind)
             {
-                write!(line, " kind {kind}").unwrap();
+                write!(line, " kind {}", kind.0).unwrap();
             }
             for class in Class::ALL {
                 let level = person.classes.levels.of(class);

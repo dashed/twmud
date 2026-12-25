@@ -3,8 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use conformance::spells::{At, Body, CORPSE, Event, KINDS, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{
+    At, Body, CORPSE, Event, FELLOWS, KINDS, Person, Place, Scene, Seen, Thing,
+};
 use ephyra::Source;
+use game::class::{Class, Classes};
 use game::monsters::procedures::{Compiled, listed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
@@ -51,7 +54,7 @@ fn occasion(g: &mut Source) -> (Scene, u64) {
     };
     // Only a player in a shape can have any level here.
     let level = own.classes.set;
-    for class in game::class::Class::ALL {
+    for class in Class::ALL {
         if level.has(class) {
             own.classes.levels.0[class as usize] = g.int(1..=70);
         }
@@ -124,11 +127,101 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         "it cannot move",
         "it dies of it",
         "its enemy dies",
-        "a guard is sent out",
-        "it saves the good",
     ];
     let turns = agree(&expected, 6000, move |g| (*g.pick(&here), occasion(g)));
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+}
+
+/// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
+#[test]
+fn a_guard_does_what_it_does_in_the_server() {
+    let expected = [
+        "it goes for the undead",
+        "it goes for a killer",
+        "it saves the good",
+        "it calls whoever listens",
+        "it calls those in the room",
+        SENT[0],
+        SENT[1],
+        SENT[2],
+        SENT[3],
+    ];
+    let all = all();
+    let guards = [
+        Compiled::Cityguard,
+        Compiled::SultanGuard,
+        Compiled::MordGuard,
+    ];
+    let guards = guards.map(|guard| (guard, all[&guard]));
+    agree(&expected, 2000, move |g| {
+        let (mut scene, seed) = occasion(g);
+        if rarely(g, 2) {
+            scene.people[0].fights = None;
+            scene.people[0].falls = None;
+        }
+        for other in &mut scene.people[1..] {
+            other.kills = rarely(g, 6);
+        }
+        for kind in FELLOWS {
+            let fellow = crate::spells::person(g, &scene.people);
+            // Whoever fights already does not come.
+            let is_free = fellow.place != Place::Here || !rarely(g, 4);
+            scene.people.push(Person {
+                follows: None,
+                flees: false,
+                fights: (!is_free).then_some(0),
+                ..fellow.of_kind(kind)
+            });
+        }
+        gives_each_flag_once(&mut scene.people);
+        (*g.pick(&guards), (scene, seed))
+    });
+}
+
+/// What comes up when one of [`FELLOWS`] is sent out.
+const SENT: [&str; 4] = [
+    "the first guard of Sanctuary comes",
+    "the second guard of Sanctuary comes",
+    "the first guard of the sultan comes",
+    "the second guard of the sultan comes",
+];
+
+/// What a mage of this kind casts, by the number that is drawn up to its level: `magic_user2`.
+const CAST: [&str; 12] = [
+    "'Chill Touch'",
+    "'Shocking Grasp'",
+    "'Frost Cloud'",
+    "'Burning Hands'",
+    "'Dispel Magic'",
+    "'Acid Blast'",
+    "'electrocute'",
+    "'Fire Wind'",
+    "'Electric Fire'",
+    "'Flamestrike'",
+    "'Fireball'",
+    "'Lava Storm'",
+];
+
+/// Among all the others nearly every mage has a level at which it draws the same.
+#[test]
+fn a_mage_casts_what_it_casts_in_the_server() {
+    let mage = (Compiled::MagicUser2, all()[&Compiled::MagicUser2]);
+    agree(&CAST, 2000, move |g| {
+        let (mut scene, seed) = occasion(g);
+        let own = &mut scene.people[0];
+        own.falls = None;
+        own.position = Position::Standing;
+        // So it is a player in a shape, who alone can have any level here.
+        own.classes = Classes::default();
+        own.is_also(Class::Mage, g.int(6..=40));
+        for enemy in &mut scene.people[1..] {
+            if rarely(g, 2) {
+                enemy.affected = enemy.affected.with(AffectFlags::SANCTUARY);
+            }
+        }
+        gives_each_flag_once(&mut scene.people);
+        (mage, (scene, seed))
+    });
 }
 
 /// Among all the others hardly any thief is noticed.
@@ -238,6 +331,11 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
     let attackers = scene.people.iter().filter(|other| other.fights == Some(0));
     let cannot_move = own.affected.has(AffectFlags::PARALYSIS);
     let lies = own.falls.is_some() && !cannot_move;
+    let comes = FELLOWS.map(|kind| {
+        let mut all = scene.people.iter().zip(&seen.people);
+        all.any(|(is, after)| is.body == Body::OfKind(kind) && after.roams)
+    });
+    let casts = CAST.map(|spell| (spell, reads(spell)));
     [
         (
             "it does something to its enemy",
@@ -254,11 +352,11 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         ("it cannot move", cannot_move),
         ("it dies of it", is_gone(0)),
         ("its enemy dies", own.fights.is_some_and(is_gone)),
-        (
-            "a guard is sent out",
-            seen.people.iter().any(|person| person.roams),
-        ),
+        ("it goes for the undead", reads("EVIL!!!")),
+        ("it goes for a killer", reads("MURDERER!!!")),
         ("it saves the good", reads("PROTECT THE INNOCENT")),
+        ("it calls whoever listens", reads("I am in need of thy aid")),
+        ("it calls those in the room", reads("I need thy aid")),
         ("it eats a corpse", reads("devours a corpse")),
         (
             "something was in the corpse",
@@ -276,6 +374,8 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         ),
     ]
     .into_iter()
+    .chain(SENT.into_iter().zip(comes))
+    .chain(casts)
     .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
     .collect()
 }
