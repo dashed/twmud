@@ -9,6 +9,7 @@
 use super::blows;
 use super::company::{self, Raises, Summons};
 use super::ends;
+use super::forms;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
 use super::heals::{self, Heals};
@@ -83,6 +84,8 @@ pub enum Around {
     /// The room is not indoors.
     Outdoors,
     Wilderness,
+    /// The same without a desert.
+    Wilds,
     Rain,
     /// The sun is up.
     Daylight,
@@ -186,6 +189,10 @@ pub enum Doing {
     Assembles,
     /// The caster sits on a mount that was not there before.
     Mounts,
+    /// The caster gets the shape of what they name.
+    Polymorphs,
+    /// The caster becomes a tree.
+    BecomesATree,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -232,6 +239,8 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::AnimalSummoning => Some(Doing::Summons(&company::ANIMALS)),
         Skill::Golem => Some(Doing::Assembles),
         Skill::Mount => Some(Doing::Mounts),
+        Skill::PolymorphSelf => Some(Doing::Polymorphs),
+        Skill::Tree => Some(Doing::BecomesATree),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -259,6 +268,8 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         _ if let Doing::Summons(summons) = doing => {
             company::summon(stage, &working, summons, words);
         }
+        _ if matches!(doing, Doing::Polymorphs) => forms::polymorph(stage, &working, words),
+        _ if matches!(doing, Doing::BecomesATree) => forms::become_a_tree(stage, &working),
         (Source::Spell | Source::Scroll | Source::Wand, _) if matches!(doing, Doing::Unlocks) => {
             doors::knock(stage, caster, words);
         }
@@ -316,6 +327,7 @@ pub(super) fn reads_the_line(spell: Skill) -> bool {
                 | Doing::ChangesTheSky
                 | Doing::Conjures
                 | Doing::Summons(_)
+                | Doing::Polymorphs
         )
     )
 }
@@ -377,6 +389,8 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
             | Doing::Raises(_)
             | Doing::Conjures
             | Doing::Summons(_)
+            | Doing::Polymorphs
+            | Doing::BecomesATree
             | Doing::OnlyForThings,
             _,
         ) => (),
@@ -465,6 +479,10 @@ pub(crate) fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> b
             Some(
                 Sector::Field | Sector::Forest | Sector::Hills | Sector::Mountain | Sector::Desert
             )
+        ),
+        Around::Wilds => matches!(
+            sector,
+            Some(Sector::Field | Sector::Forest | Sector::Hills | Sector::Mountain)
         ),
         Around::Rain => matches!(stage.sky(), Sky::Raining | Sky::Lightning),
         Around::Daylight => !stage.is_night(),

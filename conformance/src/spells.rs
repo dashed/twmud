@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 use std::iter;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use game::calendar::weather::Sky;
-use game::calendar::{Clock, UnixTime};
+use game::calendar::{Clock, SECONDS_IN_A_YEAR, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::class::{Class, Classes, Levels};
@@ -501,6 +502,12 @@ pub struct Built {
     pub armor: i64,
     /// As [`counted`] has them.
     pub abilities: Vec<i64>,
+    /// How much more than others of its level.
+    pub most_mana: i64,
+    pub most_moves: i64,
+    /// How old it is.
+    pub years: i64,
+    pub names: String,
     /// What stands in the room where it is.
     pub looks: String,
 }
@@ -602,10 +609,13 @@ const WANTED: [i32; 42] = [
 ];
 
 /// The kinds of monsters that a spell calls.
-const CALLED: [i32; 28] = [
+const CALLED: [i32; 29] = [
     10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
-    29005, 29006, 29604, 29610, 29611, 29612, 29613, 29614, 29615, 29616,
+    29005, 29006, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616,
 ];
+
+/// All that somebody can become by the spell of mages.
+const SHAPES: [RangeInclusive<i32>; 2] = [50..=108, 132..=138];
 
 /// How many of each kind of the shipped file are among [`Kinds::Some`].
 const OF_EACH: usize = 6;
@@ -622,7 +632,10 @@ impl Kinds {
         let entries = entries(&file);
         let monsters = fs::read_to_string(monsters_file()).unwrap();
         let called: Vec<(i32, &str)> = { self::entries(&monsters).into_iter() }
-            .filter(|(number, _)| CALLED.contains(number))
+            .filter(|(number, _)| {
+                let is_a_shape = SHAPES.iter().any(|shapes| shapes.contains(number));
+                CALLED.contains(number) || is_a_shape
+            })
             .collect();
         match self {
             // No server starts without any.
@@ -1404,7 +1417,11 @@ impl Seen {
                     blows: number(9),
                     armor: number(10),
                     abilities: (11..19).map(number).collect(),
-                    looks: text(words[19]),
+                    most_mana: number(19),
+                    most_moves: number(20),
+                    years: number(21),
+                    names: text(words[22]),
+                    looks: text(words[23]),
                 }),
                 "fights" => seen.fights.push((number(0), number(1))),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
@@ -1608,6 +1625,12 @@ impl<'a> Ours<'a> {
             if let Some(leader) = person.follows {
                 world.follow(*id, ids[leader]).unwrap();
             }
+            // Whoever changes their body leaves this flag behind, but takes the effect along that
+            // `bind` has for it. So it is only for those who can be in no group here.
+            let leader = world.leader(*id).unwrap_or(*id);
+            let group = AffectFlags::GROUP;
+            let is_in = bonds.has(group) && world.take_in(leader, *id).is_ok();
+            let bonds = if is_in { bonds.without(group) } else { bonds };
             bind(&mut world, *id, bonds);
         }
         for (place, (who, person)) in ids.iter().zip(&scene.people).enumerate() {
@@ -1671,14 +1694,16 @@ impl<'a> Ours<'a> {
 
     fn place(&self, who: CharacterId) -> usize {
         let body = self.world.body_of(who);
-        let of = |all: &[CharacterId]| all.iter().position(|id| *id == body);
-        of(&self.ids).or_else(|| of(&self.owns)).unwrap()
+        let of = |all: &[CharacterId], id| all.iter().position(|one| *one == id);
+        let of_those_there = of(&self.ids, body).or_else(|| of(&self.owns, body));
+        // The caster may be in a body that is new.
+        let is_behind = || of(&self.owns, self.world.who_is(body));
+        of_those_there.or_else(is_behind).unwrap()
     }
 
     /// Whether they were not there before the spell.
     fn is_called(&self, who: CharacterId) -> bool {
-        let body = self.world.body_of(who);
-        !self.ids.contains(&body) && !self.owns.contains(&body)
+        !self.ids.contains(&who) && !self.owns.contains(&who)
     }
 
     fn number(&self, who: CharacterId) -> i64 {
@@ -1770,10 +1795,13 @@ impl<'a> Ours<'a> {
         // The driver counts them from the oldest on.
         comers.reverse();
         let all: Vec<_> = self.ids.iter().chain(&comers).copied().collect();
-        let whose = |who: CharacterId| {
-            let place = all.iter().position(|id| *id == self.world.body_of(who));
+        let find = |who: CharacterId| all.iter().position(|id| *id == who);
+        let acts = |who: CharacterId| {
+            let place = find(self.world.body_of(who));
             place.unwrap_or_else(|| self.place(who)) as i64
         };
+        // An own body that waits is still there.
+        let whose = |who: CharacterId| find(who).map_or_else(|| acts(who), |place| place as i64);
         let after = |id: &CharacterId| {
             let Some(character) = self.world.character(*id) else {
                 return DEAD;
@@ -1810,7 +1838,7 @@ impl<'a> Ours<'a> {
                         on.into(),
                         flags,
                         mana.into(),
-                        effect.caster.map_or(-1, whose),
+                        effect.caster.map_or(-1, acts),
                         effect.bonus.into(),
                         matches!(effect.lasts, Lasts::Rounds).into(),
                         effect.lasts.is_a_form().into(),
@@ -1944,6 +1972,10 @@ fn built(world: &World, id: CharacterId) -> Built {
         abilities: counted(&world.abilities_of(id).unwrap())
             .map(i64::from)
             .to_vec(),
+        most_mana: numbers.more_mana.into(),
+        most_moves: numbers.more_movement.into(),
+        years: (NOW.0 - numbers.born) / SECONDS_IN_A_YEAR,
+        names: String::from_utf8_lossy(world.name_of(id).unwrap()).into(),
         looks: String::from_utf8_lossy(is.about().long_description.as_bytes()).into(),
     }
 }
@@ -1960,11 +1992,13 @@ impl View for Ours<'_> {
 
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
-        let is_left = |is: &Character| is.is_shape() && self.world.who_is(who) == who;
         // Nobody is behind whom a spell has called, or in a shape any more once its player has
-        // gone back.
+        // gone back, or in an own body that waits.
+        let is_left = |is: &Character| is.is_shape() || self.is_called(who);
         let is_left = self.world.character(who).is_some_and(is_left);
-        match self.is_called(who) || is_left || self.person(who).is_away {
+        let is_left = is_left && self.world.who_is(who) == who;
+        let is_empty = is_left || self.world.body_of(who) != who;
+        match is_empty || self.person(who).is_away {
             true => Attention::Away,
             false => Attention::Reads,
         }

@@ -143,6 +143,17 @@ fn some(word: &[u8]) -> Option<(u8, &[u8])> {
     }
 }
 
+/// What a word means to somebody of this level, in a list of what is called so and is for which level on,
+/// the lowest first. Without a word it is the last that is for them, or the first of all: `FindPoly`.
+pub fn best_named<'a, T>(all: &'a [(&str, u8, T)], word: &[u8], level: u8) -> Option<&'a T> {
+    let mut can = all.iter().filter(|(_, from, _)| *from <= level);
+    let best = match word.is_empty() {
+        true => can.next_back().or(all.first()),
+        false => can.find(|(names, ..)| is_named(word, names.as_bytes())),
+    };
+    best.map(|(.., what)| what)
+}
+
 /// Whether somebody or something with these names is meant by `name`: each of its words is one
 /// of theirs, and no two are the same one of theirs. With a dot at the end, it has to have as
 /// many words. `isname`.

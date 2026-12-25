@@ -33,6 +33,7 @@ use rules::position::Position;
 mod around;
 mod company;
 mod families;
+mod forms;
 mod moves;
 
 pub(super) fn rig() -> Program {
@@ -202,6 +203,7 @@ fn takes_words(spell: Skill) -> bool {
         Skill::ConjureElemental,
         Skill::MonsterSummoning,
         Skill::AnimalSummoning,
+        Skill::PolymorphSelf,
     ];
     reads.contains(&spell) || spell.terms().targets.has(Targets::NAME)
 }
@@ -280,6 +282,8 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Summons(_)
             | Doing::Assembles
             | Doing::Mounts
+            | Doing::Polymorphs
+            | Doing::BecomesATree
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -404,6 +408,7 @@ fn words(g: &mut Source, spell: Skill, things: &[Thing]) -> String {
         Skill::ConjureElemental | Skill::MonsterSummoning | Skill::AnimalSummoning => {
             return company::words(g, spell);
         }
+        Skill::PolymorphSelf => return forms::words(g).to_owned(),
         Skill::Knock if rarely(g, 2) => return around::door(g),
         _ => {}
     }
@@ -606,6 +611,7 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
             | Doing::Assembles
             | Doing::Mounts,
         ) => company::texts(spell),
+        Some(Doing::Polymorphs | Doing::BecomesATree) => forms::TEXTS.to_vec(),
     }
 }
 

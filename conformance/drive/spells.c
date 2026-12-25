@@ -66,7 +66,8 @@
  *                          the description only of what is of no kind, else -
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
- *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8 LOOKS
+ *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8
+ *                                MOST_MANA MOST_MOVES YEARS NAMES LOOKS
  *                          for each monster that was not in the game before. It has its line `person`
  *                          behind those of the others, and is counted on after them
  *                          handled THING WHO HOW, before its program does anything: 0 for put
@@ -209,9 +210,14 @@ static int number_of(struct char_data *ch)
 
 /* ---- What the spells ask for ---- */
 
-static void put_text(const char *text)
+static void put_letters(const char *text)
 {
     for (; *text; text++) printf("%02x", (unsigned char)*text);
+}
+
+static void put_text(const char *text)
+{
+    put_letters(text);
     putchar('\n');
 }
 
@@ -605,11 +611,6 @@ static void new_room(int number, int zone, int sector, long flags)
 static int kinds;
 static int kinds_of_monsters;
 
-/* Those that a spell calls. */
-static const int called[] = {10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000,
-                             29001, 29002, 29003, 29004, 29005, 29006, 29604, 29610, 29611, 29612,
-                             29613, 29614, 29615, 29616};
-
 static void scene(void)
 {
     int sector = word();
@@ -639,7 +640,7 @@ static void scene(void)
     top_of_objt = kinds;
     top_of_mobt = kinds_of_monsters;
     /* Each is the first of its kind again, for which there are more draws. */
-    for (int number : called) mob_index[real_mobile(number)].proto = 0;
+    for (int kind = 0; kind <= kinds_of_monsters; kind++) mob_index[kind].proto = 0;
 }
 
 static void set_room(void)
@@ -890,7 +891,7 @@ static void state(void)
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
-               IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
+               IS_PC(ch) ? (ch->desc ? (int)ch->desc->wait : 0) : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch), (long)GET_EXP(ch), GET_ALIGNMENT(ch),
                ch->specials.conditions[0], ch->specials.conditions[1],
                ch->specials.conditions[2], number_of(ch->specials.mounted_on),
@@ -945,6 +946,10 @@ static void state(void)
                (int)ch->mult_att, GET_AC(ch));
         printf(" %d %d %d %d %d %d %d %d ", GET_STR(ch), GET_ADD(ch), GET_DEX(ch), GET_CON(ch),
                GET_INT(ch), GET_WIS(ch), GET_CHA(ch), STRENGTH_APPLY_INDEX(ch));
+        printf("%d %d %d ", ch->points.max_mana, ch->points.max_move,
+               (int)((time(0) - ch->player.time.birth) / SECS_PER_MUD_YEAR));
+        put_letters(ss_data(ch->player.name));
+        putchar(' ');
         put_text(ch->player.long_descr ? ss_data(ch->player.long_descr) : "");
     }
     static const int places[] = {HERE, NEAR, FAR};

@@ -632,6 +632,7 @@ spells	live	suite	spells::families::moves	ok	any
 spells	live	suite	spells::families::moods	ok	any
 spells	live	suite	spells::families::surroundings	ok	any
 spells	live	suite	spells::families::company	ok	any
+spells	live	suite	spells::families::forms	ok	any
 spells	live	suite	spells::everything_is_identified_as_in_the_server	ok	any
 spells	live	suite	spells::nothing_is_made_for_who_may_not	ok	any
 spells	live	suite	spells::whoever_walks_to_themselves_stays_where_they_are	ok	any

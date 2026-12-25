@@ -17,8 +17,8 @@ use game::world::template::Immunity;
 use rules::experience::for_next;
 
 use super::{
-    all_that_is_read, around, change, company, first_hurt, gives_each_flag_once, moves, noted,
-    rarely, rig, scene, sings, takes_things,
+    all_that_is_read, around, change, company, first_hurt, forms, gives_each_flag_once, moves,
+    noted, rarely, rig, scene, sings, takes_things,
 };
 use crate::seldom::{Brings, Seldom};
 
@@ -33,7 +33,7 @@ struct Family {
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 13] = [
+static FAMILIES: [(&str, Family); 14] = [
     (
         "harm",
         Family {
@@ -436,6 +436,14 @@ static FAMILIES: [(&str, Family); 13] = [
             leads_to: &company::LEADS_TO,
         },
     ),
+    (
+        "forms",
+        Family {
+            has: |_, doing| matches!(doing, Doing::Polymorphs | Doing::BecomesATree),
+            likely: forms::likely,
+            leads_to: forms::LEADS_TO,
+        },
+    ),
 ];
 
 impl Family {
@@ -511,7 +519,12 @@ fn compare(name: &str) {
             (theirs, said) = scene.server(&mut server, &cast);
         }
         let mut came = noted(&theirs, &said, &cast);
-        came.extend(company::noted(&theirs, &scene.people));
+        came.extend(match working::doing(cast.spell) {
+            Some(Doing::Polymorphs | Doing::BecomesATree) => {
+                forms::noted(&theirs, &scene.people, &cast)
+            }
+            _ => company::noted(&theirs, &scene.people),
+        });
         seldom.notes(cast.spell, &said, came);
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
@@ -599,6 +612,13 @@ fn surroundings() {
 #[test]
 fn company() {
     compare("company");
+}
+
+/// What somebody becomes, and that they are no longer who they were. All that is theirs is with the
+/// shape, which has the better of what each of the two bodies had.
+#[test]
+fn forms() {
+    compare("forms");
 }
 
 /// With something that they can play, most of the time, and some whom no song charms.

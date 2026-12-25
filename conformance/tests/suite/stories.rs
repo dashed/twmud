@@ -229,8 +229,8 @@ const SNEAK: &[&str] = &[
 ];
 
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
-/// psionicist, Bob a thief and Cid a shifter. Nobody is let into the game with more than 90 percent of a
-/// skill, so each use fails once in ten, and either text will do. Each entry is a step.
+/// psionicist, Bob a thief, Cid a shifter and Dee a mage. Nobody is let into the game with more than 90
+/// percent of a skill, so each use fails once in ten, and either text will do. Each entry is a step.
 const SKILLS: &[Uses] = &[
     &[
         (
@@ -240,6 +240,11 @@ const SKILLS: &[Uses] = &[
         ),
         (BOB, "sneak", SNEAK),
         (CID, "chameleon", CHAMELEON),
+        (
+            DEE,
+            "cast 'polymorph self' wolf",
+            &["You polymorph into", "You lost your concentration!"],
+        ),
     ],
     &[
         (
@@ -253,6 +258,7 @@ const SKILLS: &[Uses] = &[
             &["You hide in the shadows.", "You think you are hidden"],
         ),
         (CID, "chameleon", CHAMELEON),
+        (DEE, "score", &[]),
     ],
     &[
         (
@@ -272,6 +278,7 @@ const SKILLS: &[Uses] = &[
                 "You try to form your skin into armor plating but lose",
             ],
         ),
+        (DEE, "say I am a wolf", &[]),
     ],
     &[
         (
@@ -290,6 +297,11 @@ const SKILLS: &[Uses] = &[
                 "reforming as deadly claws!",
                 "You try to form your arms and hands but lose",
             ],
+        ),
+        (
+            DEE,
+            "return",
+            &["You return to your original form.", "Arglebargle"],
         ),
     ],
     &[
@@ -1282,7 +1294,7 @@ fn commands(seed: u64) -> History {
         .stop()
 }
 
-/// Three who use all skills that the server in Rust can do, and stay for four hours of the game.
+/// Four who use all skills that the server in Rust can do, and stay for four hours of the game.
 fn skills(seed: u64) -> History {
     let someone = |name, class, known: &[Skill]| {
         let mut save = knows(in_room(GUARDS, name), class, known);
@@ -1316,9 +1328,15 @@ fn skills(seed: u64) -> History {
         .player(ANN, psionicist, false)
         .player(BOB, someone(BOB, Class::Thief, &bob), false)
         .player(CID, someone(CID, Class::Shifter, &cid), false)
+        .player(
+            DEE,
+            someone(DEE, Class::Mage, &[Skill::PolymorphSelf]),
+            false,
+        )
         .log_in(ANN)
         .log_in(BOB)
-        .log_in(CID);
+        .log_in(CID)
+        .log_in(DEE);
     let each = SKILLS.iter();
     // Nobody waits longer than two rounds.
     let step = |story: History, uses: &Uses| {

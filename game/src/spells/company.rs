@@ -6,7 +6,7 @@ use super::makes::has_no_such_kind;
 use super::working::{Around, Magic, Working, is_around, level_of, reads};
 use crate::commands::first_that_counts;
 use crate::effects::worn::{better_armor, built_in};
-use crate::find::is_named;
+use crate::find::best_named;
 use crate::following::{by_magic, charm, has_place};
 use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
@@ -14,7 +14,7 @@ use crate::random::Random;
 use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
-use crate::world::code::{ItemKind, Sector};
+use crate::world::code::ItemKind;
 use crate::world::flags::{MonsterFlags, RoomFlags, WearFlags};
 use crate::world::live::{
     Build, CannotFollow, CannotMount, CharacterId, Charm, Item, ItemId, Place, Strikes, World,
@@ -232,18 +232,6 @@ pub const ANIMALS: Summons = Summons {
     own: "You summon $N from the wilds!",
 };
 
-impl Summons {
-    /// By its name, or without one the best that somebody of this level can call: `FindPoly`.
-    fn kind(&self, word: &[u8], level: u8) -> Option<MonsterNumber> {
-        let mut can = self.kinds.iter().filter(|(_, from, _)| *from <= level);
-        let kind = match word.is_empty() {
-            true => can.next_back().or(self.kinds.first()),
-            false => can.find(|(name, ..)| is_named(word, name.as_bytes())),
-        };
-        kind.map(|(.., number)| MonsterNumber(*number))
-    }
-}
-
 pub(super) fn summon(stage: &mut impl Magic, working: &Working, summons: &Summons, words: &[u8]) {
     let caster = working.caster;
     if !has_place(stage, caster) {
@@ -251,30 +239,23 @@ pub(super) fn summon(stage: &mut impl Magic, working: &Working, summons: &Summon
     }
     let world = stage.world();
     let room = world.room_of(caster).and_then(|room| world.room(room));
-    let (sector, flags) =
-        room.map_or_else(Default::default, |room| (room.sector.known(), room.flags));
-    let wilds = [
-        Sector::Field,
-        Sector::Forest,
-        Sector::Hills,
-        Sector::Mountain,
-    ];
-    if summons.is_wild && !sector.is_some_and(|sector| wilds.contains(&sector)) {
+    let is_inside = room.is_some_and(|room| room.flags.has(RoomFlags::INDOORS));
+    if summons.is_wild && !is_around(stage, caster, Around::Wilds) {
         let text = "You must be in the wilderness to summon your animals friends.\n\r";
         return reads(stage, caster, text);
     }
-    let level = level_of(world, caster);
+    let level = level_of(stage.world(), caster);
     let (word, _) = first_that_counts(words);
-    let Some(kind) = summons.kind(&word, level) else {
+    let Some(kind) = best_named(&summons.kinds, &word, level) else {
         return reads(stage, caster, "Could not find anything like that.\n\r");
     };
-    let Some(who) = new(stage, kind) else {
+    let Some(who) = new(stage, MonsterNumber(*kind)) else {
         let text = format!("bad mob vnum in {}", summons.called);
         return stage.log(text.as_bytes());
     };
     let called = stage.world().character(who);
     let is_huge = called.is_some_and(|is| is.traits().flags.has(MonsterFlags::HUGE));
-    if is_huge && flags.has(RoomFlags::INDOORS) {
+    if is_huge && is_inside {
         let text = "You attempt to summon a creature but this area is too small for it to fit!\n\r";
         reads(stage, caster, text);
         let gone = leaving::leaves(stage, Leaver::Monster(who));
@@ -417,7 +398,7 @@ pub(super) fn mount(stage: &mut impl Magic, working: &Working) {
 }
 
 /// A new monster of this kind, which is nowhere yet.
-fn calls(
+pub(super) fn calls(
     stage: &mut impl Magic,
     caster: CharacterId,
     kind: MonsterNumber,

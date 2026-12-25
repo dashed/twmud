@@ -206,6 +206,14 @@ impl World {
         }
     }
 
+    /// A new shape has these numbers of its own, and strikes so often.
+    pub(in super::super) fn is_built(&mut self, shape: CharacterId, own: Numbers, attacks: i16) {
+        if let Some(shape) = self.characters.get_mut(shape).filter(|it| it.is_shape()) {
+            shape.causes.own = own;
+            shape.traits.attacks = attacks;
+        }
+    }
+
     /// The flags that somebody has now. None if they are gone.
     pub fn flags_of(&self, character: CharacterId) -> Option<Flags> {
         let who = self.character(character)?;

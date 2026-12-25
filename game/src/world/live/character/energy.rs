@@ -92,6 +92,11 @@ impl World {
         self.change(who, |left| left.mana = come_back(left.mana, gain, most));
     }
 
+    /// Somebody in a new shape begins with so much.
+    pub(in super::super) fn has_energy(&mut self, shape: CharacterId, energy: Energy) {
+        self.change(shape, |left| *left = energy);
+    }
+
     pub fn pay_movement(&mut self, who: CharacterId, cost: i32) {
         self.change(who, |left| left.movement = paid(left.movement, cost));
     }

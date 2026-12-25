@@ -63,7 +63,7 @@ use super::places::Entered;
 use super::within::Within;
 use super::{
     About, Character, CharacterId, Conditions, Energy, Kind, Left, Login, Money, Place, Player,
-    World,
+    RoomId, World,
 };
 
 /// See the head of this module.
@@ -94,8 +94,33 @@ pub enum CannotChange {
     AtHome,
     /// Their own body cannot wait in the [store](RoomNumber::STORAGE) before this zone has woken: see
     /// [`World::sleeps_for`].
-    // TODO(#20): polymorph and `shift` wake it first, as char_to_room does.
     Asleep(ZoneNumber),
+}
+
+/// Where the own body of somebody can wait now: its zone is awake for them, if there is such a room.
+/// Nobody takes a shape without it, and only [`World::store_for`] gives it.
+#[derive(Debug)]
+pub(crate) struct Store(Option<RoomId>);
+
+/// All that is somebody's is with the monster whose shape they take. But they still stand there in
+/// their own body, so that others can see how one turns into the other. [`World::shape_begins`] has to
+/// come next.
+#[must_use = "they have no shape yet"]
+#[derive(Debug)]
+pub(crate) struct Taking {
+    own: CharacterId,
+    monster: CharacterId,
+    store: Store,
+}
+
+/// What a new shape has that is neither what its kind has nor what everybody takes along.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Built {
+    /// Of its own: whatever is upon it comes on top, and goes again when it ends.
+    pub numbers: Numbers,
+    pub attacks: i16,
+    pub hit_points: i32,
+    pub energy: Energy,
 }
 
 /// Somebody has taken a shape.
@@ -371,28 +396,71 @@ impl World {
         monster: CharacterId,
         now: UnixTime,
     ) -> Result<Shaped, CannotChange> {
-        let name = self.name_of(own).ok_or(CannotChange::Gone)?.to_vec();
+        let store = self.store_for(own)?;
+        let taking = self.steps_in(own, monster, store, now)?;
+        Ok(self.shape_begins(taking, None))
+    }
+
+    /// Where somebody waits while they have another shape. Whoever changes them wakes its zone first:
+    /// [`CannotChange::Asleep`].
+    pub(crate) fn store_for(&self, own: CharacterId) -> Result<Store, CannotChange> {
+        let store = self.find_room(RoomNumber::STORAGE);
+        match store.and_then(|store| self.sleeps_for(own, store)) {
+            Some(zone) => Err(CannotChange::Asleep(zone)),
+            None => Ok(Store(store)),
+        }
+    }
+
+    /// The first half of [`World::take_shape`]: what others see comes between the two.
+    pub(crate) fn steps_in(
+        &mut self,
+        own: CharacterId,
+        monster: CharacterId,
+        store: Store,
+        now: UnixTime,
+    ) -> Result<Taking, CannotChange> {
+        self.can_go_into(own, monster)?;
         if self.is_in_company(own) {
             return Err(CannotChange::InCompany);
         }
-        let store = self.find_room(RoomNumber::STORAGE);
-        let sleeps = store.and_then(|store| self.sleeps_for(own, store));
-        if let Some(zone) = sleeps {
-            return Err(CannotChange::Asleep(zone));
-        }
-        self.goes_into(own, monster)?;
         self.hand_on(own, monster, Coming::Alive(now));
-        if let Some(shape) = self.characters.get_mut(monster) {
+        Ok(Taking {
+            own,
+            monster,
+            store,
+        })
+    }
+
+    /// The second half. Without anything built, the shape has the numbers of its kind.
+    pub(crate) fn shape_begins(&mut self, taking: Taking, built: Option<Built>) -> Shaped {
+        let Taking {
+            own,
+            monster,
+            store: Store(store),
+        } = taking;
+        let name = self.name_of(own).unwrap_or_default().to_vec();
+        // Nothing has come between the halves, so it is still free.
+        let is_in = self.bodies.within.put(own, monster).is_ok();
+        if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
             shape.becomes_a_shape_of(&name);
         }
+        if let Some(built) = built {
+            self.is_built(monster, built.numbers, built.attacks);
+            self.has_energy(monster, built.energy);
+            self.life_goes_along(own, monster, Some(built.hit_points));
+        }
         let entered = match store {
-            Some(store) => Some(self.enter(own, store).expect("its zone is awake")),
+            Some(store) => {
+                let entered = self.enter(own, store);
+                debug_assert!(entered.is_ok(), "its zone is awake");
+                entered.ok()
+            }
             None => {
                 self.leave(own);
                 None
             }
         };
-        Ok(Shaped { entered })
+        Shaped { entered }
     }
 
     /// Whoever acts in this body, which is not their own, goes back into that. `do_return` in
@@ -457,6 +525,13 @@ impl World {
     }
 
     fn goes_into(&mut self, own: CharacterId, monster: CharacterId) -> Result<(), CannotChange> {
+        self.can_go_into(own, monster)?;
+        let put = self.bodies.within.put(own, monster);
+        put.map(|_| ()).map_err(|_| CannotChange::Taken)
+    }
+
+    /// Whether somebody who is in their own body can be in this one, where nobody is.
+    pub fn can_go_into(&self, own: CharacterId, monster: CharacterId) -> Result<(), CannotChange> {
         let (Some(is), Some(other)) = (self.character(own), self.character(monster)) else {
             return Err(CannotChange::Gone);
         };
@@ -472,8 +547,7 @@ impl World {
         if other.is_player() || self.who_is(monster) != monster {
             return Err(CannotChange::Taken);
         }
-        let put = self.bodies.within.put(own, monster);
-        put.map(|_| ()).map_err(|_| CannotChange::Taken)
+        Ok(())
     }
 
     fn step_back(&mut self, body: CharacterId, coming: Coming) -> Option<Returned> {
