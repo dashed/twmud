@@ -62,7 +62,8 @@
  *                          trapped WHO, where everybody dies
  *                          flees WHO
  *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE ROAMS GOLD (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
- *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
+ *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS DESCRIPTION (ON BY)x5
+ *                          the description only of what is of no kind, else -
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8 LOOKS
@@ -80,7 +81,7 @@
  *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
  *                        monster. The answer is the same, and before "person" a line for each who
  *                        fights: "fights WHO WHOM"
- *   suffers WHO TYPE DAMAGE
+ *   suffers WHO TYPE DAMAGE PKILLABLE
  *                        they were hurt so much by this, and what they have may break. The answer is
  *                        the same
  *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
@@ -938,7 +939,10 @@ static void state(void)
         printf("thing %d %d %d %d %d %lu", place, where, behind, obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
-        printf(" %d %d", obj->obj_flags.tick, obj->obj_flags.timer);
+        printf(" %d %d ", obj->obj_flags.tick, obj->obj_flags.timer);
+        const char *lies = obj->item_number < 0 && obj->description ? ss_data(obj->description) : "";
+        if (!*lies) putchar('-');
+        for (; *lies; lies++) printf("%02x", (unsigned char)*lies);
         for (int i = 0; i < MAX_OBJ_AFFECT; i++)
             printf(" %d %ld", obj->affected[i].location, (long)obj->affected[i].modifier);
         putchar('\n');
@@ -1030,7 +1034,9 @@ static void suffers(void)
     struct char_data *ch = person[word()].ch;
     int type = word(), points = word();
     drawn = 0;
+    PKILLABLE = word();
     DamageStuff(ch, type, points);
+    PKILLABLE = 0;
     told();
     state();
 }

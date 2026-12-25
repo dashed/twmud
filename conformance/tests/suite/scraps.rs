@@ -1,7 +1,5 @@
 //! What breaks of the things that somebody has, and what is left of them: `game::scraps` beside the
 //! server's own `DamageStuff` and `MakeScrap`.
-//!
-//! That nothing breaks as long as murder is free for all is not in here: `Scene` has no such time.
 
 use conformance::spells::{At, Body, Event, Kinds, Person, Place, Scene, Seen, Thing, ThingAfter};
 use conformance::world::Seeded;
@@ -12,6 +10,7 @@ use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code as _, ItemKind};
 use game::world::flags::{ItemFlags, RoomFlags};
+use game::world::live::Duels;
 use game::world::number::ItemNumber;
 use game::world::template::Effect;
 
@@ -97,7 +96,7 @@ fn some_means(g: &mut Source) -> Means {
     }
 }
 
-fn some_case(g: &mut Source) -> (Scene, Means, i32, u64) {
+fn some_case(g: &mut Source) -> (Scene, Means, i32, Duels, u64) {
     let whose = Person {
         body: *g.pick(&[Body::Player, Body::Monster]),
         ..somebody()
@@ -124,7 +123,12 @@ fn some_case(g: &mut Source) -> (Scene, Means, i32, u64) {
             .unwrap(),
     };
     let damage = *g.pick(&[-1, 0, 5, 6, 10, 11, 15, 16, 20, 21, 30, 31, 400]);
-    (scene, some_means(g), damage, seed)
+    // Nothing breaks as long as murder is free for all.
+    let duels = match rarely(g, 20) {
+        true => Duels::Everybody,
+        false => Duels::Off,
+    };
+    (scene, some_means(g), damage, duels, seed)
 }
 
 fn reads(seen: &Seen, what: &str) -> bool {
@@ -145,15 +149,24 @@ fn what_breaks_is_what_breaks_in_the_server() {
         "something of it stays whole",
         "scraps",
         "something of no kind",
+        "murder is free for all",
     ];
     reaches(
         &outcomes,
         1000,
         some_case,
-        move |(scene, with, damage, seed)| {
-            let (theirs, _) = scene.server_suffers(&mut server, with, damage, seed);
-            let ours = scene.ours_suffers(with, damage, seed);
+        move |(scene, with, damage, duels, seed)| {
+            let (theirs, _) = scene.server_suffers(&mut server, with, damage, duels, seed);
+            let ours = scene.ours_suffers(with, damage, duels, seed);
             cover(theirs.events.is_empty(), "nothing happens");
+            let breaks_else = |scene: &Scene| {
+                let ours = scene.ours_suffers(with, damage, Duels::Off, seed);
+                !ours.events.is_empty()
+            };
+            cover(
+                duels == Duels::Everybody && breaks_else(&scene),
+                "murder is free for all",
+            );
             for how in ["burned", "electrified", "crushed", "corroded"] {
                 cover(reads(&theirs, how), how);
             }

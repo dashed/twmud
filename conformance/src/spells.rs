@@ -507,6 +507,8 @@ pub struct ThingAfter {
     pub beat: i64,
     /// After so many it is gone, if it perishes.
     pub hours: i64,
+    /// How it lies there, if it is of no kind.
+    pub description: String,
     /// For each of five places what it changes, and by how much.
     pub effects: Vec<[i64; 2]>,
 }
@@ -1053,16 +1055,19 @@ impl Scene {
         server: &mut Program,
         with: Means,
         damage: i32,
+        duels: Duels,
         seed: u64,
     ) -> (Seen, Vec<String>) {
         self.enter(server);
         server.tell(&format!("seed {seed}"));
-        Seen::read(&server.lines(&format!("suffers 0 {} {damage}", with.number())))
+        let (with, duels) = (with.number(), duels as i32);
+        Seen::read(&server.lines(&format!("suffers 0 {with} {damage} {duels}")))
     }
 
     /// The same with `game::scraps`.
-    pub fn ours_suffers(&self, with: Means, damage: i32, seed: u64) -> Seen {
+    pub fn ours_suffers(&self, with: Means, damage: i32, duels: Duels, seed: u64) -> Seen {
         let mut ours = Ours::new(self, seed);
+        ours.world.allow_duels(duels);
         let who = ours.ids[0];
         scraps::falls_on(&mut ours, who, with, damage);
         ours.seen()
@@ -1335,7 +1340,11 @@ impl Seen {
                     values: (6..10).map(number).collect(),
                     beat: number(10),
                     hours: number(11),
-                    effects: (12..words.len())
+                    description: match words[12] {
+                        "-" => String::new(),
+                        lies => text(lies),
+                    },
+                    effects: (13..words.len())
                         .step_by(2)
                         .map(|on| [number(on), number(on + 1)])
                         .collect(),
@@ -1851,6 +1860,12 @@ impl<'a> Ours<'a> {
                 .to_vec(),
             beat: item.beat.into(),
             hours: item.hours().into(),
+            description: match item.number() {
+                ItemNumber::NONE => {
+                    String::from_utf8(item.description.as_bytes().to_vec()).unwrap()
+                }
+                _ => String::new(),
+            },
             effects: (item.effects.iter())
                 .map(|effect| [effect.on.into(), effect.by])
                 .collect(),
