@@ -1,0 +1,11 @@
+% Only `conformance::asked` reads what somebody asks of the tests with a variable.
+%
+% There each variable says whether the tests show less with it, and `log-tests.sh` refuses to begin with such a
+% one. A test that reads its own passes without having shown anything, and counts as evidence. So a new
+% variable is a new line in the table there. What a test tells a program that it starts is something else: the
+% drivers in `src/bin`, and `held`, read that themselves.
+reads("std::env::var"). reads("std::env::var_os"). reads("std::env::vars"). reads("std::env::vars_os").
+of_the_tests("conformance"). of_the_tests("test:suite").
+may_read("conformance::asked"). may_read("conformance::held").
+owned(From) :- may_read(M), within(From, M).
+ref(From, To, _, File, Line), reads(To), of_the_tests(C), within(From, C), !owned(From)

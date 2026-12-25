@@ -5,6 +5,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, name, named, now};
 use conformance::save::{Affect, Field, Role, Save};
@@ -28,10 +29,8 @@ const CHARACTERS: usize = 10;
 
 /// `CONFORMANCE_SEED` repeats a failing run.
 fn seed() -> u64 {
-    match std::env::var("CONFORMANCE_SEED") {
-        Ok(seed) => seed.parse().expect("CONFORMANCE_SEED is a number"),
-        Err(_) => now() as u64,
-    }
+    let asked = Asked::ConformanceSeed.number();
+    asked.unwrap_or_else(|| now() as u64)
 }
 
 pub fn load(world: &World, name: &str) -> Save {

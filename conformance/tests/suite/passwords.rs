@@ -5,6 +5,7 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
+use conformance::asked::Asked;
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character, hash, named, now};
 use conformance::save::Save;
@@ -31,10 +32,8 @@ const PULSE_US: u32 = 10_000;
 const PATIENCE: Duration = Duration::from_secs(20);
 
 fn seed() -> u64 {
-    match std::env::var("CONFORMANCE_SEED") {
-        Ok(seed) => seed.parse().expect("CONFORMANCE_SEED is a number"),
-        Err(_) => now() as u64,
-    }
+    let asked = Asked::ConformanceSeed.number();
+    asked.unwrap_or_else(|| now() as u64)
 }
 
 fn stored_password(world: &World, name: &str) -> Vec<u8> {

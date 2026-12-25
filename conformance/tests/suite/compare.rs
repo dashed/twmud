@@ -6,6 +6,7 @@
 
 #![cfg(target_os = "linux")]
 
+use conformance::asked::Asked;
 use conformance::compare::{
     DRAWS, FILES, Finding, History, RUNNING, Record, Reviewed, SAVE, SERVER, Side, TEXT,
     Value as Observed, compare, findings, judge, record, unexplained,
@@ -34,9 +35,9 @@ const SQUARE: i32 = 3005;
 
 /// `CONFORMANCE_SEED` runs one seed instead of these.
 fn seeds(usual: std::ops::RangeInclusive<u64>) -> Vec<u64> {
-    match std::env::var("CONFORMANCE_SEED") {
-        Ok(seed) => vec![seed.parse().expect("CONFORMANCE_SEED is a number")],
-        Err(_) => usual.collect(),
+    match Asked::ConformanceSeed.number() {
+        Some(seed) => vec![seed],
+        None => usual.collect(),
     }
 }
 
@@ -217,7 +218,7 @@ fn same(history: &History, test: &str) -> Record {
     let sides = [Build::Normal, Build::Candidate].map(Side::of);
     let records = compare(history, &sides[0], &sides[1], &[]);
     let [reference, candidate] = records.unwrap_or_else(|text| panic!("{text}"));
-    if std::env::var_os("COMPARE_CANDIDATE").is_none() {
+    if !Asked::CompareCandidate.is_set() {
         same_calls(&reference, &candidate);
     }
     draws_from_the_library(&reference, history.seed as u32);
@@ -359,7 +360,7 @@ fn a_fight_goes_the_same() {
         println!("seed {seed}: still missing: {:?}", missing(&seen));
         record.world.delete();
     }
-    if std::env::var_os("CONFORMANCE_SEED").is_none() {
+    if !Asked::ConformanceSeed.is_set() {
         assert_eq!(missing(&seen), None, "in no fight");
     }
 }
@@ -371,7 +372,7 @@ fn a_fight_goes_the_same() {
 fn every_wound_is_the_same_whoever_decides() {
     use Build::{Both, Candidate, Normal, Rust};
     let mut sides = vec![Side::of(Normal), Side::of(Candidate)];
-    if std::env::var_os("COMPARE_CANDIDATE").is_none() {
+    if !Asked::CompareCandidate.is_set() {
         sides.extend([
             Side::changing(Normal, Rust),
             Side::changing(Rust, Normal),

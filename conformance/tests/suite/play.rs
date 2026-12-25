@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use crate::side_by_side;
 use crate::sweep::{KNOWN_UNDEFINED, commands, report};
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named};
 use conformance::repo;
@@ -428,11 +429,9 @@ fn verdict(server: &mut Server, world: &World, session: &Session) -> Option<(Str
 #[test]
 #[ignore = "a long run, see README.md"]
 fn play_finds_no_bug() {
-    let number = |name: &str, otherwise: u64| {
-        std::env::var(name).map_or(otherwise, |text| text.parse().unwrap())
-    };
-    let budget = Duration::from_secs(number("PLAY_SECONDS", 60));
-    let first = number("PLAY_SEED", u64::from(std::process::id()) * 1000);
+    let budget = Duration::from_secs(Asked::PlaySeconds.number().unwrap_or(60));
+    let first = Asked::PlaySeed.number();
+    let first = first.unwrap_or(u64::from(std::process::id()) * 1000);
     let config = || Config::default().name("play").no_regressions();
     let found: Mutex<BTreeMap<String, (ReplayPoint, String)>> = Mutex::default();
     let explore = |config: Config, seed: u64| {
@@ -454,7 +453,7 @@ fn play_finds_no_bug() {
         report.tests
     };
     let mut jobs: Vec<Box<dyn FnOnce() -> u64 + Send + '_>> = Vec::new();
-    if let Ok(point) = std::env::var("PLAY_REPLAY") {
+    if let Some(point) = Asked::PlayReplay.text() {
         let point: ReplayPoint = point.parse().unwrap();
         let (config, explore) = (config().tests(1).replay(point), &explore);
         jobs.push(Box::new(move || explore(config, point.seed)));

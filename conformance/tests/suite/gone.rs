@@ -4,6 +4,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
+use conformance::asked::Asked;
 use conformance::compile::{Build, driver};
 use conformance::playable::PASSWORD;
 use conformance::save;
@@ -968,7 +969,7 @@ pub fn mount(client: &mut Client) {
 /// back, and nobody is taken out twice.
 #[test]
 fn programs_take_people_out_of_a_running_server() {
-    let only = std::env::var("GONE_SCENES").unwrap_or_default();
+    let only = Asked::GoneScenes.text().unwrap_or_default();
     let scenes: Vec<&Scene> = SCENES.iter().filter(|s| s.name.contains(&only)).collect();
     let share = scenes.len().div_ceil(SERVERS);
     let problems: Vec<String> = std::thread::scope(|scope| {
@@ -1043,7 +1044,7 @@ fn play(scenes: &[&Scene]) -> Vec<String> {
                 wrong.push(format!("{words:?} {found} times and not {times}: {heard}"));
             }
         }
-        if let Ok(texts) = std::env::var("GONE_TEXTS") {
+        if let Some(texts) = Asked::GoneTexts.text() {
             for (who, client, from) in [
                 ("god", &god, before),
                 ("anna", &players[0], 0),

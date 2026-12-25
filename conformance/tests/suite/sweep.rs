@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::side_by_side;
+use conformance::asked::Asked;
 use conformance::compile::Build;
 use conformance::inventory::{self, COMMAND, Coverage};
 use conformance::playable::{PASSWORD, character, named};
@@ -532,9 +533,9 @@ fn no_command_overflows_on_a_long_argument() {
     let entries: Vec<Entry> = commands()
         .into_iter()
         .filter(|e| !LEFT_OUT.contains(&e.name.as_str()))
-        .filter(|e| match std::env::var("SWEEP_COMMANDS") {
-            Ok(only) => only.split(',').any(|name| name == e.name),
-            Err(_) => true,
+        .filter(|e| match Asked::SweepCommands.text() {
+            Some(only) => only.split(',').any(|name| name == e.name),
+            None => true,
         })
         .collect();
     let settings = [

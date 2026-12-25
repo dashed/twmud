@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::spells::{At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
@@ -335,7 +336,7 @@ fn both_servers_dress_everybody_alike() {
         }
     });
     // EPHYRA_REPLAY repeats one history.
-    if std::env::var_os("EPHYRA_REPLAY").is_none() {
+    if !Asked::EphyraReplay.is_set() {
         let rarest = read.iter().filter(|(_, times)| **times < 40);
         eprintln!("read by few: {:#?}", rarest.collect::<Vec<_>>());
         let left = read.iter().filter(|(_, times)| **times == 0);

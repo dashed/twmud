@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use crate::side_by_side;
 use crate::sweep::{ARENA, DUMMY, QUIET_ROOM, edit, quiet_world};
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named, now};
 use conformance::save::{Affect, Object, Save};
@@ -196,10 +197,8 @@ const RACES: &[Race] = &[
 
 /// `CONFORMANCE_SEED` repeats a failing run.
 fn seed() -> u64 {
-    match std::env::var("CONFORMANCE_SEED") {
-        Ok(seed) => seed.parse().expect("CONFORMANCE_SEED is a number"),
-        Err(_) => now() as u64,
-    }
+    let asked = Asked::ConformanceSeed.number();
+    asked.unwrap_or_else(|| now() as u64)
 }
 
 /// The names `stat` gives the bits of the flags and immunities, from the server's sources.

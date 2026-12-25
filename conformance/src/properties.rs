@@ -14,12 +14,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::asked::Asked;
 use crate::evidence::On;
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
-/// The variable that names the file for the tests. Without it they write nothing.
-const WHERE: &str = "PROPERTIES_LOG";
 /// The function that runs a property, and says so here.
 const RUNS: &str = "reaches(";
 
@@ -59,7 +58,7 @@ impl Property {
     /// Adds its line to the log, if somebody wants one. Many tests write to it at a time, so each does that at
     /// one go.
     pub fn note(&self) {
-        let Some(log) = std::env::var_os(WHERE) else {
+        let Some(log) = Asked::PropertiesLog.path() else {
             return;
         };
         let file = fs::File::options().append(true).create(true).open(&log);

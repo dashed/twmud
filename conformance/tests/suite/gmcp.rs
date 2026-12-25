@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use conformance::asked::Asked;
 use conformance::compile::Build;
 use conformance::server::{Client, Server, World};
 use conformance::{insert, interposer};
@@ -96,7 +97,7 @@ fn at_the_square(server: &Server, name: &str) -> Client {
 
 #[test]
 fn a_slow_client_gets_every_message_whole_and_the_newest_last() {
-    let seed = std::env::var("CONFORMANCE_SEED").map_or(1, |s| s.parse().unwrap());
+    let seed = Asked::ConformanceSeed.number().unwrap_or(1);
     let world = World::new("gmcp-slow");
     let server = launch(&world, Build::Sanitize, seed);
     // While the client's input waits, only what others do makes the game write to it.

@@ -13,6 +13,7 @@ use std::time::SystemTime;
 use tw::compile::{Toolchain, Variant, build_dir};
 use tw::rules::{self, Rules};
 
+use crate::asked::Asked;
 use crate::repo;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -332,7 +333,7 @@ pub fn server(build: Build) -> PathBuf {
         return rust_server();
     }
     if build == Build::Candidate {
-        let given = std::env::var_os("COMPARE_CANDIDATE").map(PathBuf::from);
+        let given = Asked::CompareCandidate.path();
         return given.unwrap_or_else(|| server(Build::Rust));
     }
     if build.rules() != Rules::Cpp {

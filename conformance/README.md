@@ -553,6 +553,11 @@ how often each outcome came up, the seconds, and whether it was a replay (`src/p
 Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
 too few cases.
 
+**A variable that has the tests do less,** or something else, or write what they should compare, is no way to
+evidence either. All of them are one table, in `src/asked.rs`, where each is a short cut or harmless, and nobody
+else may read one (`asked-in-one-place`). `log-tests.sh` does not begin while a short cut is set, and
+`evidence::no_evidence_comes_of_a_short_cut` tries that with each.
+
 The logs are a folder that `start-logs.sh` makes, with a file `commit`, from `git describe`, a file `system`,
 and one file for each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from
 `log-models.sh`, which also says how spock ended, `*.tap` from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as

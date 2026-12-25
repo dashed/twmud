@@ -7,6 +7,7 @@ use ephyra::Source;
 use super::scene::{Hints, plain, scene};
 use super::{GUARD, ROOM, anna};
 use crate::{cover, reaches};
+use conformance::asked::Asked;
 use conformance::programs::both::both;
 use conformance::programs::host::Reached;
 use conformance::programs::play::{Fire, Hex, Owner, Place, Request};
@@ -471,8 +472,7 @@ pub(super) const OUTCOMES: [&str; 4] = [
 
 /// Cases of a test here: more when `PROGRAM_CASES` says how many times as many.
 pub(super) fn cases(usual: u64) -> u64 {
-    let times = std::env::var("PROGRAM_CASES").map_or(1, |times| times.parse().unwrap());
-    usual * times
+    usual * Asked::ProgramCases.number().unwrap_or(1)
 }
 
 #[test]

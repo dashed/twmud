@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::process::Command;
 
+use conformance::asked::{Asked, Kind};
 use conformance::evidence::{
     Id, Need, On, Outcome, Ran, folder, from_inventory, judge_all, log, may_be_slow, needs,
     too_slow,
@@ -444,6 +445,15 @@ fn a_log_that_breaks_off_shows_nothing_new() {
     }
 }
 
+/// log-tests.sh, which hears nothing of what somebody asks of the tests that run now.
+fn log_tests() -> Command {
+    let mut run = Command::new(repo().join("conformance/log-tests.sh"));
+    for asked in Asked::ALL {
+        run.env_remove(asked.name());
+    }
+    run
+}
+
 /// What a server says that a test has started tears no result, whenever it says it: log-tests.sh keeps
 /// that out of the log. With both streams in one file, the result of `one` is lost.
 #[test]
@@ -461,8 +471,7 @@ fn what_a_server_says_is_not_in_the_log() {
     let folder = scratch("log-tests");
     let file = folder.join("suite.txt");
     let logged = |tests: &str| {
-        let script = repo().join("conformance/log-tests.sh");
-        let mut run = Command::new(script);
+        let mut run = log_tests();
         run.arg(&file).args(["bash", "-c", tests]);
         let run = run.output().unwrap();
         let text = fs::read_to_string(&file).unwrap();
@@ -493,6 +502,32 @@ fn what_a_server_says_is_not_in_the_log() {
     let mixed = Command::new("bash").args(["-c", &mixed]).output().unwrap();
     let read = log("suite.txt", &String::from_utf8_lossy(&mixed.stdout));
     assert!(read.unwrap_err().contains("not all there"));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// Tests that are told to do less, or something else, or to write what they should compare, pass as well.
+/// So log-tests.sh begins none of them with such a variable, and says which it is.
+#[test]
+fn no_evidence_comes_of_a_short_cut() {
+    let folder = scratch("short-cuts");
+    for asked in Asked::ALL {
+        let name = asked.name();
+        let mut run = log_tests();
+        run.env(name, "1").arg(folder.join("log.txt"));
+        let run = run.args(["bash", "-c", "echo it began"]).output().unwrap();
+        let said = String::from_utf8_lossy(&run.stderr);
+        let is_refused = said.contains("no evidence") && said.contains(name);
+        let has_begun = String::from_utf8_lossy(&run.stdout).contains("it began");
+        let should = match asked.kind() {
+            Kind::ShortCut => (Some(2), true, false),
+            Kind::Harmless => (Some(0), false, true),
+        };
+        assert_eq!(
+            (run.status.code(), is_refused, has_begun),
+            should,
+            "{name}: {said}"
+        );
+    }
     fs::remove_dir_all(folder).unwrap();
 }
 

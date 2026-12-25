@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 
 use crate::side_by_side;
 use crate::supervisor::tw;
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named};
 use conformance::save::Save;
@@ -907,8 +908,8 @@ fn played() -> &'static [Played] {
     static PLAYED: OnceLock<Vec<Played>> = OnceLock::new();
     PLAYED.get_or_init(|| {
         let server = compile::server(Build::Normal);
-        let first: u64 = std::env::var("TIMELINE_SEED").map_or(1, |s| s.parse().unwrap());
-        let runs: u64 = std::env::var("TIMELINE_RUNS").map_or(3, |n| n.parse().unwrap());
+        let first = Asked::TimelineSeed.number().unwrap_or(1);
+        let runs = Asked::TimelineRuns.number().unwrap_or(3);
         let seeds: Vec<u64> = (first..first + runs).collect();
         let mut played = Vec::new();
         for some in seeds.chunks(3) {

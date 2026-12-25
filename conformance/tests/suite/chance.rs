@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::process::Command;
 
+use conformance::asked::Asked;
 use conformance::evidence::On;
 use conformance::properties::{self, Property};
 use conformance::{repo, scratch};
@@ -86,7 +87,8 @@ fn left_by(name: &str, environment: &[(&str, &str)]) -> Vec<Property> {
     let log = folder.join(properties::LOG);
     assert_eq!(properties::folder(&folder), Ok(Vec::new()));
     let mut test = Command::new(std::env::current_exe().unwrap());
-    test.args(["--exact", name]).env("PROPERTIES_LOG", &log);
+    test.args(["--exact", name])
+        .env(Asked::PropertiesLog.name(), &log);
     let output = test.envs(environment.iter().copied()).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(said.contains("running 1 test"), "{said}");

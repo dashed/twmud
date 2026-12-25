@@ -1,5 +1,6 @@
 //! Shared parts of the conformance tests. See README.md for what each test shows.
 
+pub mod asked;
 pub mod bank;
 pub mod blow;
 pub mod boards;

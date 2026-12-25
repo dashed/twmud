@@ -100,6 +100,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `properties-leave-a-line` | Only `reaches` of the suite asks Ephyra whether a property holds: it leaves a line of how many cases ran, and the job Evidence refuses a replay, too few of them, and a property without a line |
 | `gold-for-a-reason` | Who may make gold or destroy it, and why (A5): whoever pays or is paid by the world outside, or says what somebody brings into the game |
 | `refused-for-a-reason` | Each example that must not compile names the error that it is refused with, or a typo would pass for a way that is closed |
+| `asked-in-one-place` | Only `conformance::asked` reads the variables with which somebody asks something of the tests. There each says whether the tests show less with it, and `log-tests.sh` begins nothing with such a one, so no log that counts comes of a run that took a short cut |
 
 Ten more rules hold for the C++ server that players are on, with all patches of `compat/`: that nobody goes
 around the owners which these made, as with `install_save` for a save. See

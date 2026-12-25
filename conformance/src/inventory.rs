@@ -12,6 +12,7 @@ use std::process::Command;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::asked::Asked;
 use crate::compile::{self, Build};
 use crate::repo;
 use crate::server::{World, tail};
@@ -213,7 +214,7 @@ pub fn write(rows: &[Row]) {
 
 /// Whether the tests are to bring the list up to date, instead of only checking it.
 pub fn updating() -> bool {
-    std::env::var_os("INVENTORY_UPDATE").is_some()
+    Asked::InventoryUpdate.is_set()
 }
 
 /// What each word selects that begins a command's name, itself included: the name of the

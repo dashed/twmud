@@ -15,6 +15,7 @@ use crate::play::{NAMES, Session, characters, sessions};
 use crate::save_trace::{next_second, spec, trace_with_events};
 use crate::side_by_side;
 use crate::supervisor::tw;
+use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, now};
 use conformance::server::{Client, Ports, World};
@@ -673,12 +674,6 @@ fn replay_games(
     side_by_side(jobs).into_iter().flatten().collect()
 }
 
-fn number(name: &str) -> Option<u64> {
-    std::env::var(name)
-        .ok()
-        .map(|s| s.parse().expect("a number"))
-}
-
 /// Generated games, recorded: a god and a mortal whose line drops; two mortals, with a crash;
 /// a god and a mortal, with a crash. The replay must end the same way, without doing anything
 /// else than the recording, and leave the same character files, without changing the game's
@@ -690,14 +685,16 @@ fn number(name: &str) -> Option<u64> {
     ignore = "macOS only: tw's time travel library (runner/native/timetravel.c) uses dyld's __interpose"
 )]
 fn a_replay_repeats_the_game() {
-    let seed = number("CONFORMANCE_SEED").unwrap_or_else(|| now() as u64);
+    let seed = Asked::ConformanceSeed
+        .number()
+        .unwrap_or_else(|| now() as u64);
     // Whether there is a god, a dropped connection, a crash.
     let kinds = [
         [Some(true), Some(true), Some(false)],
         [Some(false), Some(false), Some(true)],
         [Some(true), Some(false), Some(true)],
     ];
-    let problems = match number("REPLAY_SECONDS") {
+    let problems = match Asked::ReplaySeconds.number() {
         None => replay_games(seed, 12, &kinds, None),
         seconds => replay_games(seed, 120, &[[None, None, None]], seconds),
     };

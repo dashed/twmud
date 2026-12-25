@@ -9,6 +9,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
+use conformance::asked::Asked;
 use conformance::properties::Property;
 use conformance::server::World;
 use conformance::{repo, spock};
@@ -172,8 +173,7 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     let mut did = Property::new(Location::caller(), cases);
     let began = Instant::now();
     // EPHYRA_TESTS asks for another number, and to be told how often each outcome came up.
-    let asked = std::env::var("EPHYRA_TESTS").ok();
-    let asked = asked.map(|n| n.parse().expect("EPHYRA_TESTS is a number"));
+    let asked = Asked::EphyraTests.number();
     let cases = asked.unwrap_or(cases);
     let inputs = inputs.boxed();
     let mut came_up = vec![0; outcomes.len()];
