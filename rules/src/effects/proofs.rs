@@ -3,9 +3,9 @@
 //! that it is as many hours as the effect says. What is about any number of effects is not here. Only
 //! Kani compiles this: see conformance/prove.sh.
 
-use super::change::{Change, Flags};
+use super::change::{Change, Flags, On};
 use super::lasting::{Caster, Effect, Lasts};
-use super::numbers::{Numbers, Strength};
+use super::numbers::{Numbers, Strength, skill};
 use super::{Effects, LONGEST_ABSENCE};
 use crate::abilities::heaviest_weapon;
 
@@ -181,6 +181,37 @@ fn whoever_is_armed_can_wield_it() {
     kani::cover!(now.points == 16 && own.strength.points > 16, "weaker");
     kani::cover!(now.points == 26, "too heavy for everybody");
     kani::cover!(now.points == 18 && weight == 23, "with all percent");
+}
+
+/// How well somebody can do something is what they have learned with all that changes it, in any
+/// order, and only then what is less than nothing or more than 255 is cut off. So whoever takes one
+/// thing off can do what the others leave them, and without any of them what they have learned.
+#[kani::proof]
+#[kani::unwind(4)]
+fn a_skill_is_the_whole_sum() {
+    let (which, learned): (usize, u8) = (kani::any(), kani::any());
+    let change = || {
+        let change = any_change();
+        kani::assume(-1000 <= change.by && change.by <= 1000);
+        change
+    };
+    let (a, b, c) = (change(), change(), change());
+    let by = |change: Change| match On::of(change.on) {
+        On::Skill(its) if its == which => change.by,
+        _ => 0,
+    };
+    let sum = i64::from(learned) + by(a) + by(b) + by(c);
+    let can = skill(which, learned, &[a, b, c]);
+    assert!(i64::from(can) == sum.clamp(0, 255));
+    assert!(can == skill(which, learned, &[c, a, b]));
+    assert!(can == skill(which, learned, &[b, a, c]));
+    assert!(skill(which, learned, &[]) == learned);
+    kani::cover!(sum < 0, "less than nothing");
+    kani::cover!(sum > 255, "more than a percent can be");
+    kani::cover!(
+        by(a) < -255 && can > 0,
+        "one takes all, and another gives more"
+    );
 }
 
 /// Luck is asked exactly when it matters: when it is not, both answers do the same, and when it is,

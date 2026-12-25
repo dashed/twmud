@@ -38,6 +38,9 @@
  *   place NAME ROOM        they are in this room now
  *   fails NAME             they fail to break a door, in the body in which they act, and may learn
  *                          from it (LearnFromMistake)
+ *   lessons NAME HOW MOST  they learn to break doors, by so many mistakes or uses, or as long as it
+ *                          helps by practices or a master, who is a monster called teacher
+ *   breaks NAME            how well they break doors now, with what they hold
  *
  *   charmed NAME MONSTER   a monster with a name has charmed them, as the spell does it
  *
@@ -145,6 +148,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "magicutils.h"
 #include "spell_procs.h"
 #include "trap.h"
+#include "spec.h"
 
 #ifndef __THROW
 #define __THROW
@@ -486,6 +490,38 @@ static struct char_data *body(const char *name)
     return who;
 }
 
+void PracSpell(struct char_data *ch, int max, int clss, char *arg);
+SPECIAL(ninja_master);
+
+/* A warrior learns to break doors, one lesson after the other: from mistakes, from what goes well, or
+ * from a teacher of warriors or a ninja master, until these two teach no more. */
+static void lessons(struct char_data *ch, const char *how, int lessons, struct char_data *teacher)
+{
+    char skill[] = "doorbash";
+    int had = -1;
+
+    ch->player.clss |= CLASS_WARRIOR;
+    if (!teacher->skills)
+        SpaceForSkills(teacher);
+    for (; lessons > 0; lessons--) {
+        if (!strcmp(how, "mistakes"))
+            LearnFromMistake(ch, SKILL_DOORBASH, 1, 90);
+        else if (!strcmp(how, "uses"))
+            skill_learn(ch, SKILL_DOORBASH);
+        else if (had == has_learned(ch, SKILL_DOORBASH))
+            return;
+        else {
+            had = has_learned(ch, SKILL_DOORBASH);
+            ch->specials.spells_to_learn = 1;
+            GET_GOLD(ch) = 1000000;
+            if (!strcmp(how, "practices"))
+                PracSpell(ch, 50, WARRIOR_LEVEL_IND, skill);
+            else
+                ninja_master(teacher, ch, 164, skill, SPEC_CMD);
+        }
+    }
+}
+
 static void ends(struct char_data *who, const char *way)
 {
     if (!strcmp(way, "die"))
@@ -654,52 +690,64 @@ static int set(const char *name, const char *what, long value)
         ch->delete_flag = value ? PROTECT : 0;
     else if (!strcmp(what, "melt")) {   /* how well, as a shapeshifter of the first level */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 1;
-        ch->skills[SKILL_MELT].learned = value;
+        learns(ch, SKILL_MELT, value);
     }
     else if (!strcmp(what, "shifting")) {   /* the same of the twentieth level, to shift and to cocoon */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 20;
-        ch->skills[SKILL_SHIFT].learned = ch->skills[SKILL_REGEN].learned = value;
+        learns(ch, SKILL_SHIFT, value);
+        learns(ch, SKILL_REGEN, value);
     }
     else if (!strcmp(what, "forming")) {   /* how well, as a shifter of the twentieth level */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 20;
-        ch->skills[SKILL_FORM].learned = value;
+        learns(ch, SKILL_FORM, value);
     }
     else if (!strcmp(what, "sampling")) {  /* as a shifter of this level, who has learned it all */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = value;
         UpdateMaxLevel(ch);
-        ch->skills[SKILL_SAMPLE].learned = 100;
+        learns(ch, SKILL_SAMPLE, 100);
     }
     else if (!strcmp(what, "scrying")) {   /* as a psionist of this level, who never fails */
         GET_LEVEL(ch, PSI_LEVEL_IND) = value;
         UpdateMaxLevel(ch);
-        ch->skills[SKILL_SCRY].learned = 101;
+        learns(ch, SKILL_SCRY, 101);
     }
     else if (!strcmp(what, "aura")) {      /* as a paladin of this level, who has learned it all */
         GET_LEVEL(ch, PALADIN_LEVEL_IND) = value;
         UpdateMaxLevel(ch);
-        ch->skills[SKILL_AURA].learned = 100;
+        learns(ch, SKILL_AURA, 100);
     }
     else if (!strcmp(what, "healing")) {   /* as a cleric of this level, who never fails */
         GET_LEVEL(ch, CLERIC_LEVEL_IND) = value;
         ch->player.clss |= CLASS_CLERIC;
         UpdateMaxLevel(ch);
-        ch->skills[SPELL_CURE_LIGHT].learned = 101;
+        learns(ch, SPELL_CURE_LIGHT, 101);
     }
     else if (!strcmp(what, "ride"))
-        ch->skills[SKILL_RIDE].learned = value;
+        learns(ch, SKILL_RIDE, value);
     else if (!strcmp(what, "doorbash"))
-        ch->skills[SKILL_DOORBASH].learned = value;
-    else if (!strcmp(what, "ram")) {    /* what they hold makes them so much better at breaking doors */
-        struct obj_data *ram = make_object(3022, VIRTUAL | NORAND);
+        learns(curr_character(ch), SKILL_DOORBASH, value);
+    else if (!strcmp(what, "hide")) {   /* how well, as a thief of the twentieth level */
+        GET_LEVEL(ch, THIEF_LEVEL_IND) = 20;
+        learns(ch, SKILL_HIDE, value);
+    }
+    else if (!strcmp(what, "ram")) {    /* what they hold makes them so much better at breaking doors; 0
+                                           is nothing. What they held before is gone */
+        struct char_data *acts = curr_character(ch);
 
-        ram->affected[0].location = APPLY_DOORBASH;
-        ram->affected[0].modifier = value;
-        equip_char(curr_character(ch), ram, HOLD);
+        if (acts->equipment[HOLD])
+            extract_obj(unequip_char(acts, HOLD));
+        if (value) {
+            struct obj_data *ram = make_object(3022, VIRTUAL | NORAND);
+
+            ram->affected[0].location = APPLY_DOORBASH;
+            ram->affected[0].modifier = value;
+            equip_char(acts, ram, HOLD);
+        }
     }
     else if (!strcmp(what, "stabbing"))
-        ch->skills[SKILL_BACKSTAB].learned = value;
+        learns(ch, SKILL_BACKSTAB, value);
     else if (!strcmp(what, "exploding"))
-        ch->skills[SKILL_EXPLODE].learned = value;
+        learns(ch, SKILL_EXPLODE, value);
     else if (!strcmp(what, "exp"))
         GET_EXP(ch) = value;
     else
@@ -1153,6 +1201,12 @@ static void answer(char *request)
     else if (IS("shape", 2))
         spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL,
                         make_mobile(atoi(word[2]), VIRTUAL), 0, SPELL_POLY_SELF);
+    else if (IS("lessons", 3))
+        lessons(curr_character(ch), word[2], atoi(word[3]), body("teacher"));
+    else if (IS("breaks", 1)) {
+        fprintf(answers, "%d\n", (int)curr_character(ch)->skills[SKILL_DOORBASH].learned);
+        return;
+    }
     else if (IS("fails", 1))
         LearnFromMistake(curr_character(ch), SKILL_DOORBASH, 0, 90);
     else if (IS("charmed", 2)) {

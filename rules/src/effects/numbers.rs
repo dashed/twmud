@@ -12,7 +12,8 @@ const YEAR: i64 = 12 * 30 * 24 * 75;
 
 /// Everything but the skills, which are in [`skill`].
 ///
-/// They go round at the ends of their types, as those of the server do.
+/// They go round at the ends of their types, as those of the server do, but strength does not. What
+/// can be worn at once does not get to the ends of the others.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Numbers {
     pub strength: Strength,
@@ -58,10 +59,12 @@ impl Strength {
                 percent: self.percent + 10,
                 ..self
             },
-            _ => Strength {
-                points: self.points.wrapping_add(1),
+            _ if self.points < 127 => Strength {
+                points: self.points + 1,
                 ..self
             },
+            // The number does not go round. What somebody shows ends at 25 anyway.
+            _ => self,
         }
     }
 
@@ -71,10 +74,11 @@ impl Strength {
                 percent: self.percent - 10,
                 ..self
             },
-            _ => Strength {
-                points: self.points.wrapping_sub(1),
+            _ if self.points > -128 => Strength {
+                points: self.points - 1,
                 ..self
             },
+            _ => self,
         }
     }
 
@@ -93,8 +97,8 @@ impl Strength {
         strength
     }
 
-    /// The strength from which so many steps lead to one with the points of this one.
-    ///
+    /// The strength from which so many steps lead to one with the points of this one. For more than 100
+    /// steps down or 140 up there may be none, since a strength ends at 127 and at -128.
     /// The way back is not always the way there. Two steps down from 20 are 18, and two up from 18
     /// are 18 and 20 percent: it takes 18 and 100 percent to be at 20 again.
     pub fn before(self, steps: i64) -> Strength {
@@ -241,18 +245,23 @@ impl Numbers {
 }
 
 /// How well somebody can do the skill of this number, who has learned it so far, with all that
-/// changes it.
+/// changes it. The sum can be less than nothing or more than 255. It is made first, and cut then, so
+/// no order matters.
 pub fn skill(number: usize, learned: u8, changes: &[Change]) -> u8 {
-    let mut learned = learned;
+    let mut sum = learned as i64;
     let mut at = 0;
     while at < changes.len() {
         let change = changes[at];
         if let On::Skill(its) = On::of(change.on)
             && its == number
         {
-            learned = learned.wrapping_add(change.by as u8);
+            sum = sum.wrapping_add(change.by);
         }
         at += 1;
     }
-    learned
+    match sum {
+        ..0 => 0,
+        0..=255 => sum as u8,
+        _ => 255,
+    }
 }

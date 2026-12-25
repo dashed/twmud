@@ -53,7 +53,7 @@ at his information.", also of somebody who is "it". All ask the same macros now.
      send_to_char_formatted(buf,ch);
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2389,14 +2389,10 @@
+@@ -2388,14 +2388,10 @@
  	    {
  	      if (!count)
  		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
@@ -70,7 +70,7 @@ at his information.", also of somebody who is "it". All ask the same macros now.
  	      send_to_char_formatted(buf, ch);
  	      count++;
  
-@@ -2572,14 +2568,10 @@
+@@ -2571,14 +2567,10 @@
  	    {
  	      if (!count)
  		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
@@ -87,7 +87,7 @@ at his information.", also of somebody who is "it". All ask the same macros now.
  	      send_to_char_formatted(buf, ch);
  	      count++;
  
-@@ -3083,7 +3075,7 @@
+@@ -3082,7 +3074,7 @@
      if (IS_SET(SKILL_MODIFIERS(skill), SPLMOD_EVIL))
  	ch->specials.alignment < -350 ? mods++ : mods--;
      if (IS_SET(SKILL_MODIFIERS(skill), SPLMOD_FEMALE))

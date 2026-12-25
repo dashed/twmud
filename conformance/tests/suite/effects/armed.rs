@@ -132,7 +132,9 @@ fn who(g: &mut Source) -> Who {
 
 fn step(g: &mut Source) -> Step {
     match g.int(0..10) {
-        0..2 => Step::Begins(g.int(-6..=12)),
+        // The strongest of them lead to where a strength ends.
+        0 => Step::Begins(g.int(-128..=127)),
+        1 => Step::Begins(g.int(-6..=12)),
         2..4 => Step::Ends(g.index(4)),
         _ => Step::Wears {
             place: g.int(15..=17),
@@ -255,19 +257,26 @@ fn whoever_is_armed_stays_strong_enough() {
 }
 
 /// All steps that things and spells can make together, and more, lead back to the points that they
-/// started with.
+/// started with. The items of the game can make at most 50 steps down, if somebody wears the worst of
+/// them everywhere. Of those who are more than 100 steps down some would have to have more than 127
+/// points of their own, which nobody has.
 #[test]
 fn some_strength_leads_to_each() {
-    let mut elsewhere = 0;
+    let (mut elsewhere, mut at_the_end) = (0, 0);
     for points in 16..=26 {
         for percent in 0..=100 {
             let wanted = Strength { points, percent };
             for steps in -130..=130 {
                 let own = wanted.before(steps);
+                if steps < -100 && own.points == 127 {
+                    assert!(own.by(steps).points <= points, "{wanted:?} {steps}");
+                    at_the_end += 1;
+                    continue;
+                }
                 assert_eq!(own.by(steps).points, points, "{wanted:?} {steps}");
                 elsewhere += u32::from(own != wanted.by(-steps));
             }
         }
     }
-    assert!(elsewhere > 0);
+    assert!(elsewhere > 0 && at_the_end > 0);
 }

@@ -257,11 +257,11 @@ static void contest(void)
     struct char_data *whom[] = {0, &foe, &hero};
     struct char_data *victim = whom[word()];
     int yes = 0;
-    if (skill) hero.skills[skill].learned = known;
+    if (skill) learns(&hero, skill, known);
     for (percent_is = 1; percent_is <= 100; percent_is++)
         yes += SkillChance(&hero, victim, base, against, counts, skill);
     percent_is = 0;
-    if (skill) hero.skills[skill].learned = 0;
+    if (skill) learns(&hero, skill, 0);
     printf("%d", yes);
 }
 
@@ -282,11 +282,11 @@ static void skills_at(int known)
         struct spell_info *spell = spell_by_number(skill);
         if (!spell) continue;
         drawn = 0;
-        hero.skills[skill].learned = known;
+        learns(&hero, skill, known);
         printf("%d %d %d ", skill, CanLearn(&hero, spell), skill_chance(&hero, skill));
         skill_learn(&hero, skill);
-        printf("%d %d %ld ", hero.skills[skill].learned, was_told(), drawn);
-        hero.skills[skill].learned = 0;
+        printf("%d %d %ld ", (int)hero.skills[skill].learned, was_told(), drawn);
+        learns(&hero, skill, 0);
     }
 }
 
@@ -529,7 +529,7 @@ static void answer(int skill)
     putchar(',');
     put_text(called.argument);
     printf("],\"program\":%d,\"known\":%d,\"mana\":%d,\"drawn\":%ld,\"waits\":[%d",
-           number_of(told_program), hero.skills ? hero.skills[skill].learned : 0, GET_MANA(&hero),
+           number_of(told_program), hero.skills ? (int)hero.skills[skill].learned : 0, GET_MANA(&hero),
            drawn, IS_NPC(&hero) ? hero.fight_delay : connection.wait);
     for (int i = 0; i < others; i++) printf(",%d", lines[i].wait);
     printf("],\"pages\":[");
@@ -573,7 +573,7 @@ static void asks(int command, const char *line)
     for (int skill = 1; skill < MAX_SKILLS; skill++) {
         if (!spell_by_number(skill)) continue;
         memset(hero.skills, 0, MAX_SKILLS * sizeof *hero.skills);
-        hero.skills[skill].learned = 1;
+        learns(&hero, skill, 1);
         strcpy(argument, line);
         is->command_pointer(&hero, argument, is->index);
         *all = 0;
@@ -727,7 +727,7 @@ int main(void)
                 page(skill, word());
             } else if (!strcmp(what, "knows")) {
                 int skill = word();
-                hero.skills[skill].learned = word();
+                learns(&hero, skill, word());
             } else if (!strcmp(what, "page")) {
                 int skill = word();
                 page(skill, word());

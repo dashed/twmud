@@ -292,17 +292,19 @@ fn nobody_gets_into_the_shape_of_a_player() {
     play.end();
 }
 
+/// How well the other one has learned to break doors, by the save that they make now.
+fn knows(play: &mut Play) -> i32 {
+    play.does(OTHER, "save");
+    let save = Save::decode(&fs::read(play.save()).unwrap()).expect("a whole save");
+    i32::from(save.skills[usize::from(Skill::DoorBash.number())].0)
+}
+
 /// What somebody learns in another shape is theirs from then on, and is in the save that is written
 /// meanwhile. It was the shape alone that learned it, and that was gone after the way back. What the
 /// shape holds to be better at it is not learned.
 #[test]
 fn what_a_shape_learns_its_player_knows() {
     let mut play = Play::new(0);
-    let knows = |play: &mut Play| {
-        play.does(OTHER, "save");
-        let save = Save::decode(&fs::read(play.save()).unwrap()).expect("a whole save");
-        i32::from(save.skills[usize::from(Skill::DoorBash.number())].0)
-    };
     play.see(&format!("set {OTHER} doorbash 10"));
     play.see(&format!("shape {OTHER} {WOLF}"));
     assert_eq!(knows(&mut play), 10);
@@ -349,6 +351,67 @@ fn what_a_healer_gains_in_a_shape_is_saved() {
             assert!(experience(&play) > before, "{shape:?}: {read:?}");
         }
     }
+    play.end();
+}
+
+/// Whatever somebody holds that makes them better or worse at something, they learn as much as with
+/// empty hands: from mistakes, from what goes well, and from teachers, in their own body and in a
+/// shape. The save has what they have learned, and nothing of what they hold. Before patch 0251 one who
+/// held something for 20 percent less learned on up to 110, and one who held something for 30 percent
+/// more was told at 60 that there is no more to learn.
+#[test]
+fn what_one_holds_is_not_learned() {
+    let mut play = Play::new(0);
+    play.see(&format!("comes teacher {WOLF} {ROOM}"));
+    for in_a_shape in [false, true] {
+        if in_a_shape {
+            play.see(&format!("shape {OTHER} {WOLF}"));
+        }
+        for how in ["mistakes", "uses", "practices", "master"] {
+            let mut learned = |held: i32| {
+                let breaks = |play: &mut Play| -> i32 {
+                    play.0.ask(&format!("breaks {OTHER}"))[0].parse().unwrap()
+                };
+                play.see(&format!("set {OTHER} doorbash 10"));
+                play.see(&format!("set {OTHER} ram {held}"));
+                assert_eq!(breaks(&mut play), (10 + held).clamp(0, 255));
+                play.see(&format!("lessons {OTHER} {how} 20000"));
+                let learned = knows(&mut play);
+                assert_eq!(breaks(&mut play), (learned + held).clamp(0, 255));
+                play.see(&format!("set {OTHER} ram 0"));
+                assert_eq!(breaks(&mut play), learned);
+                learned
+            };
+            let alone = learned(0);
+            for held in [30, -20, 250, -300] {
+                assert_eq!(learned(held), alone, "{how}, {held}, {in_a_shape}");
+            }
+            match how {
+                // Nobody teaches a monster.
+                "practices" | "master" if in_a_shape => assert_eq!(alone, 10),
+                // The master teaches up to 45, and one lesson can be more than that.
+                "master" => assert!((45..=90).contains(&alone), "{alone}"),
+                _ => assert_eq!(alone, 90, "{how}"),
+            }
+        }
+    }
+    play.end();
+}
+
+/// Whoever has never learned to hide does not know it in a splintmail that hinders whoever hides. It
+/// made them know it to 246 percent before patch 0251.
+#[test]
+fn a_splintmail_teaches_nobody_to_hide() {
+    const SPLINTMAIL: u32 = 3619;
+    let mut play = Play::new(0);
+    play.see(&format!("set {OTHER} hide 0"));
+    play.see(&format!("give {OTHER} {SPLINTMAIL}"));
+    let read = play.does(OTHER, "wear all");
+    assert!(read.contains("splint"), "{read:?}");
+    let read = play.does(OTHER, "hide");
+    assert!(read.contains("You lack the training"), "{read:?}");
+    let read = play.does(OTHER, "equipment");
+    assert!(read.contains("splint"), "{read:?}");
     play.end();
 }
 

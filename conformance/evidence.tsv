@@ -419,7 +419,6 @@ life	refused	doc-tests of game	world::live::character::life - compile fail #1	ok
 life	refused	doc-tests of game	world::live::character::life - compile fail #2	ok	any
 life	refused	doc-tests of game	world::live::character::life - compile fail #3	ok	any
 life	refused	doc-tests of game	world::live::character::life - compile fail #4	ok	any
-life	live	suite	life::a_skill_gets_better_in_one_place	ok	any
 life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
@@ -537,6 +536,7 @@ effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
 effects	live	suite	effects::numbers::each_place_is_that_of_the_original	ok	any
 effects	live	suite	effects::numbers::only_what_is_there_counts	ok	any
 effects	live	suite	effects::numbers::the_own_guild_is_kept	ok	any
+effects	live	suite	effects::numbers::what_makes_better_never_makes_worse	ok	any
 skills	live	suite	feats::a_fight_teaches_a_monster_its_moves	ok	any
 blows	live	suite	feats::whoever_has_learned_something_rages	ok	any
 skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
@@ -622,6 +622,7 @@ effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	any
 effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	any
 effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	any
 effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on_one_side	proved	any
+effects	proof	kani	rules::effects::proofs::a_skill_is_the_whole_sum	proved	any
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	any
 effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	any
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
@@ -1206,6 +1207,8 @@ bodies	live	suite	shapes::no_body_waits_in_a_zone_that_sleeps	ok	any
 bodies	live	suite	shapes::nobody_gets_into_the_shape_of_a_player	ok	any
 bodies	live	suite	shapes::what_a_healer_gains_in_a_shape_is_saved	ok	any
 bodies	live	suite	shapes::what_a_shape_learns_its_player_knows	ok	any
+bodies	live	suite	shapes::what_one_holds_is_not_learned	ok	any
+bodies	live	suite	shapes::a_splintmail_teaches_nobody_to_hide	ok	any
 bodies	live	suite	shapes::whoever_dies_in_a_shape_dies_as_in_their_own_body	ok	any
 bodies	live	suite	shapes::whoever_is_ended_in_the_store_leaves_the_game	ok	any
 bodies	live	suite	shapes::whoever_is_ended_while_they_are_away_leaves_the_game	ok	any

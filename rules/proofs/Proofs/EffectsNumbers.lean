@@ -18,8 +18,14 @@ theorem Strength.up_is (s : Strength) : ∃ s', s.up = ok s' := by
     · split
       · obtain ⟨i, h, -⟩ := answer (I16.add_spec (x := s.percent) (y := 10#i16) (by scalar_tac) (by scalar_tac))
         simp [h]
-      · simp [lift]
-    · simp [lift]
+      · split
+        · obtain ⟨i, h, -⟩ := answer (I8.add_spec (x := s.points) (y := 1#i8) (by scalar_tac) (by scalar_tac))
+          simp [h]
+        · simp
+    · split
+      · obtain ⟨i, h, -⟩ := answer (I8.add_spec (x := s.points) (y := 1#i8) (by scalar_tac) (by scalar_tac))
+        simp [h]
+      · simp
   obtain ⟨r, h, -⟩ := answer this
   exact ⟨r, h⟩
 
@@ -30,8 +36,14 @@ theorem Strength.down_is (s : Strength) : ∃ s', s.down = ok s' := by
     · split
       · obtain ⟨i, h, -⟩ := answer (I16.sub_spec (x := s.percent) (y := 10#i16) (by scalar_tac) (by scalar_tac))
         simp [h]
-      · simp [lift]
-    · simp [lift]
+      · split
+        · obtain ⟨i, h, -⟩ := answer (I8.sub_spec (x := s.points) (y := 1#i8) (by scalar_tac) (by scalar_tac))
+          simp [h]
+        · simp
+    · split
+      · obtain ⟨i, h, -⟩ := answer (I8.sub_spec (x := s.points) (y := 1#i8) (by scalar_tac) (by scalar_tac))
+        simp [h]
+      · simp
   obtain ⟨r, h, -⟩ := answer this
   exact ⟨r, h⟩
 

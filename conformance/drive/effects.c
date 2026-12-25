@@ -270,6 +270,13 @@ static void set(const char *what, long value)
     else if (!strcmp(what, "armor")) GET_AC(hero) = value;
     /* a monster is the shape of a player */
     else if (!strcmp(what, "shape")) hero->specials.mob_act |= value ? ACT_POLYSELF : 0;
+    /* how well they have learned each skill, as somebody who begins to know skills only now */
+    else if (!strcmp(what, "skilled")) {
+        FREE(hero->skills);
+        hero->skills = 0;
+        SpaceForSkills(hero);
+        for (int i = 0; i < MAX_SKILLS; i++) learns(hero, i, value);
+    }
     /* AFF_* and AFF2_* that something else gives or takes, as a skill or a program does */
     else if (!strcmp(what, "on")) SET_BIT(AFF_FLAGS(hero), value);
     else if (!strcmp(what, "off")) REMOVE_BIT(AFF_FLAGS(hero), value);
@@ -286,7 +293,7 @@ static void set(const char *what, long value)
      * has a level for charm, so nobody but a god has a chance with it, and it ends at once */
     else if (!strcmp(what, "learned")) {
         for (int i = 0; i <= MAX_LEVEL_IND; i++) GET_LEVEL(other, i) = MAX_MORT + 1;
-        for (int i = 0; i < MAX_SKILLS; i++) other->skills[i].learned = value;
+        for (int i = 0; i < MAX_SKILLS; i++) learns(other, i, value);
     }
     /* what random() gives from now on */
     else if (!strcmp(what, "luck")) drawn = value;
@@ -462,7 +469,7 @@ static void state(void)
     counts(ch);
     printf("skills");
     for (int i = 0; i < MAX_SKILLS; i++)
-        if (ch->skills[i].learned) printf(" %d %d", i, ch->skills[i].learned);
+        if (ch->skills[i].learned) printf(" %d %d", i, (int)ch->skills[i].learned);
     printf("\nmana %d\n", other ? GET_MANA(other) : -1);
     for (struct affected_type *af = ch->affected; af; af = af->next)
         printf("effect %d %d %ld %d %ld %d %d %d %d %d\n", af->type, af->duration, af->modifier,

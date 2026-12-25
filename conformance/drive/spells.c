@@ -413,6 +413,7 @@ static void be(struct person *one)
         /* The own body of a player who has this one is nowhere. */
         CREATE(ch->orig, struct char_data, 1);
         clear_char(ch->orig);
+        SpaceForSkills(ch->orig);
         ch->orig->in_room = NOWHERE;
         ch->orig->curr = ch;
         ch->specials.mob_act |= ACT_ISNPC | ACT_POLYSELF;
@@ -437,7 +438,7 @@ static void be(struct person *one)
     else if (is_next("alignment")) ch->specials.alignment = word();
     else if (is_next("knows")) {
         int which = word();
-        ch->skills[which].learned = word();
+        learns(ch, which, word());
     }
     else if (is_next("untaught")) { if (word()) { FREE(ch->skills); ch->skills = 0; } }
     else if (is_next("resists")) ch->immune = word();
@@ -651,7 +652,7 @@ static void learns(void)
     }
     told();
     printf("learned");
-    for (int i = 0; i < 4; i++) printf(" %d", ch->skills ? ch->skills[skills[i]].learned : 0);
+    for (int i = 0; i < 4; i++) printf(" %d", ch->skills ? (int)ch->skills[skills[i]].learned : 0);
     putchar('\n');
 }
 

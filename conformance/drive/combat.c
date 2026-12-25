@@ -1093,7 +1093,7 @@ static void record(void)
 static void learn(struct char_data *ch, int skill, long percent)
 {
     if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
-    ch->skills[skill].learned = percent;
+    learns(ch, skill, percent);
 }
 
 static void be(void)

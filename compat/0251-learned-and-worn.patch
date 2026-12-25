@@ -1,0 +1,763 @@
+Keep what is learned apart from what is worn
+
+How well somebody can do something was one number of 8 bits, and whatever they
+wore was added to it. It went round at both ends:
+
+- Whoever had learned less than an item takes away could do it better than
+  anybody: a thief who had never learned to hide knew it to 246 percent in a
+  suit of splintmail, which takes 10.
+- Whoever had more than 255 with an item could hardly do it: 95 percent of
+  backstab was 89 with the sharp needle, which gives 250.
+
+It also counted as learned when they learned more. With something in hand that
+gives 30 percent they were told at 60 that there is no more to learn, and with
+something that takes 20 they learned on up to 110. A monster that began to
+know skills in a fight began without what it wore already.
+
+What is learned and what is on top of it are two numbers now, and whoever
+reads the skill gets the sum, from 0 to 255. Nobody can write either of them
+but learns() and change_skill() in handler.c: the compiler refuses it. The 34
+skills that an item can change are a table there, and not 34 cases. A save
+has what was learned, with the same bytes as before.
+
+A strength that all items and spells together bring above 127 stays there. It
+went round to -128, and the strongest were the weakest.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4706,10 +4706,10 @@
+ 
+   for (i = 0; i <= MAX_SKILLS - 1; i++)	{
+     if (TRUST(ch) < TRUST_IMP) {
+-      ch->skills[i].learned = 0;
++      learns(ch, i, 0);
+       ch->skills[i].recognise = FALSE;
+     } else {
+-      ch->skills[i].learned = 100;
++      learns(ch, i, 100);
+       ch->skills[i].recognise = FALSE;
+     }
+   }
+@@ -5050,7 +5050,7 @@
+ 
+ 	    if (TRUST(victim) >= TRUST_CREATOR) {
+ 		for (i = 0; i < MAX_SKILLS; i++) {
+-		    victim->skills[i].learned = 100;
++		    learns(victim, i, 100);
+ 		    victim->skills[i].recognise = TRUE;
+ 		}
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -555,20 +555,21 @@
+   return ret;
+ }
+ 
+-int putskills(struct char_skill_data *p, FILE* fp)
++int putskills(struct char_data* ch, FILE* fp)
+ {
+     int		i, cnt = 0;
+ 
+-    if(p)
++    if(ch->skills)
+ 	for(i = 0 ; i < MAX_SKILLS ; ++i)
+-	    if(p[i].learned || p[i].recognise)
++	    if(has_learned(ch, i) || ch->skills[i].recognise)
+ 		cnt = i + 1;
+ 
+     if(putword(cnt, fp))
+ 	return 1;
+ 
+-    for(i = 0 ; i < cnt ; ++i, p++)
+-	if(putbyte(p->learned, fp) || putbyte(p->recognise, fp))
++    for(i = 0 ; i < cnt ; ++i)
++	if(putbyte(has_learned(ch, i), fp) ||
++	   putbyte(ch->skills[i].recognise, fp))
+ 	    return 1;
+     
+     return 0;
+@@ -579,7 +580,7 @@
+     int			i, check, x;
+     unsigned char old_size;
+     ush_int	size;
+-    struct char_skill_data *p = ch->skills;
++    char learned, yes;
+ 
+     if (file_version < 17)
+     {
+@@ -596,21 +597,20 @@
+ 
+     /* the array holds MAX_SKILLS (putskills never writes more): read
+        any further pairs a damaged count claims, but keep none of them */
+-    for(i = 0 ; i < size ; ++i, p++)
++    for(i = 0 ; i < size ; ++i)
+     {
+-       struct char_skill_data spare, *to = (i < MAX_SKILLS) ? p : &spare;
+-       char yes;
+-
+-       if(getbyte((char*) &to->learned, fp) || getbyte(&yes, fp))
++       if(getbyte(&learned, fp) || getbyte(&yes, fp))
+ 	  return 1;
+-       to->recognise = (yes != 0);
++       if(i < MAX_SKILLS) {
++	  learns(ch, i, (ubyte) learned);
++	  ch->skills[i].recognise = (yes != 0);
++       }
+     }
+ 
+-    while(i++ < MAX_SKILLS)
++    for(; i < MAX_SKILLS ; ++i)
+     {
+-	p->learned = 0;
+-	p->recognise = 0;
+-	p++;
++	learns(ch, i, 0);
++	ch->skills[i].recognise = 0;
+     }
+ 
+     if(file_version < 8)
+@@ -620,8 +620,8 @@
+ 	
+ 	for(ptr = v8_deleted_skills ; *ptr > 0 ; ptr++)
+ 	{
+-	    pracs += ch->skills[*ptr].learned / 20;
+-	    ch->skills[*ptr].learned = 0;
++	    pracs += has_learned(ch, *ptr) / 20;
++	    learns(ch, *ptr, 0);
+ 	}
+ 
+ 	if(pracs > 120)
+@@ -632,7 +632,7 @@
+ 
+     if(spell_count && !IS_GOD(ch))
+     {
+-	for(i = 0, p = ch->skills ; i < MAX_SKILLS ; ++i, ++p)
++	for(i = 0 ; i < MAX_SKILLS ; ++i)
+ 	{
+ 	    struct spell_info*	info;
+ 	    int			max;
+@@ -640,30 +640,30 @@
+ 	    if((info = spell_by_number(i)))
+ 	    {
+ 		max = (info->targets & TAR_SKILL) ? 90 : 95;
+-		max = MIN(max, p->learned);
+-		if((max != p->learned))
++		max = MIN(max, has_learned(ch, i));
++		if((max != has_learned(ch, i)))
+ 		{
+ 		    char buf[256];
+ 		    
+ 		    snprintf(buf, sizeof(buf), "%s skill has illegal value: %s (%d)",
+-			    GET_IDENT(ch), info->name, p->learned);
++			    GET_IDENT(ch), info->name, has_learned(ch, i));
+ 		    log_msg(buf);
+-		    p->learned = max;
++		    learns(ch, i, max);
+ 		}
+ 	    }
+-	    else if(p->learned)
++	    else if(has_learned(ch, i))
+ 	    {
+ 		char buf[256];
+ 		snprintf(buf, sizeof(buf), "%s knows non-existent skill: %d, %d",
+-			GET_IDENT(ch), i, p->learned);
++			GET_IDENT(ch), i, has_learned(ch, i));
+ 		log_msg(buf);
+-		p->learned = 0;
++		learns(ch, i, 0);
+ 	    }
+ 
+ 	    if (!HasClass(ch, CLASS_MONK) && !HasClass(ch, CLASS_BARD))
+ 	      /* these two are allowed to have skills outside their class */
+ 	    {
+-	      if (info && p->learned) {
++	      if (info && has_learned(ch, i)) {
+                 for (x=0, check=FALSE; x<=MAX_LEVEL_IND && !check; x++) {
+ 		  if (ch->player.max_level[x] >= info->min_level[x] ||
+ 		      GET_LEVEL(ch, x) >= info->min_level[x])
+@@ -674,7 +674,7 @@
+ 		  snprintf (buf, sizeof(buf), "%s has skill outside of class: %s",
+ 			   GET_IDENT(ch), info->name);
+ 		  log_msg(buf);
+-		  p->learned=0;
++		  learns(ch, i, 0);
+                 }
+ 	      }
+ 	    }
+@@ -1440,7 +1440,7 @@
+        putdword(ch->specials.flags, fp) ||
+        putbyte(ch->invis_level, fp) ||
+        putbyte(ch->player.trust, fp) ||
+-       putskills(ch->skills, fp) ||
++       putskills(ch, fp) ||
+        putwordarray(ch->specials.apply_saving_throw, 5, fp) ||
+        putbytearray(ch->specials.conditions, 3, fp) ||
+        putaffects(ch->affected, fp) ||
+@@ -2184,6 +2184,7 @@
+ 	CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+     else
+ 	CREATE(ch->skills, struct char_skill_data, spell_count + 1);
++    skills_begin(ch);
+ }
+ 
+ void set_title(struct char_data *ch)
+diff --git a/src/enginit.c b/src/enginit.c
+--- a/src/enginit.c
++++ b/src/enginit.c
+@@ -7,6 +7,7 @@
+ #include "utils.h"
+ #include "multiclass.h"
+ #include "db.h"
++#include "handler.h"
+ 
+ /*------------------------ CLASS INIT ROUTINE -------------------------*/
+ 
+@@ -28,8 +29,8 @@
+ 	{
+ 	    if(spell->name && GET_LEVEL(ch, clss) >= spell->min_level[clss])
+ 	    {
+-		ch->skills[spell->number].learned =
+-		    IS_SET(spell->targets, TAR_SKILL) ? 95 : 90;
++		learns(ch, spell->number,
++		       IS_SET(spell->targets, TAR_SKILL) ? 95 : 90);
+ 	    }
+ 	}
+     }
+diff --git a/src/englogic.c b/src/englogic.c
+--- a/src/englogic.c
++++ b/src/englogic.c
+@@ -804,7 +804,7 @@
+ 
+    val=MIN(75,100-val);
+ 
+-   ch->skills[SKILL_DISARM].learned=90; /* give them the skill since it's
++   learns(ch, SKILL_DISARM, 90); /* give them the skill since it's
+                                            learned from the ninja */   
+    return (val/25);
+ }
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -35,17 +35,114 @@
+ 
+ int affect_event(struct affected_type* aff, int now);
+ 
++/* They have learned this so well now, in percent, whatever they wear.  What a
++   player learns in another shape is theirs: the shape goes, and its skills
++   with it. */
++void learns(struct char_data *ch, int skill, int percent)
++{
++    ch->skills[skill].learned.learned = MAX(0, MIN(percent, 255));
++    if(IS_SET(ch->specials.mob_act, ACT_POLYSELF) && ch->orig)
++	learns(ch->orig, skill, percent);
++}
++
++/* How well they have learned it, whatever they wear.  How well they can do it
++   now is in skills[skill].learned. */
++int has_learned(struct char_data* ch, int skill)
++{
++    return ch->skills ? ch->skills[skill].learned.learned : 0;
++}
++
++static const struct { byte apply; short skill; } apply_skills[] = {
++    /* Warrior */
++    { APPLY_DOORBASH, SKILL_DOORBASH },
++    { APPLY_KICK, SKILL_KICK },
++    { APPLY_BASH, SKILL_BASH },
++    { APPLY_SBLOCK, SKILL_SHIELD_BLOCK },
++    { APPLY_SPUNCH, SKILL_SHIELD_PUNCH },
++    { APPLY_FLAIL, SKILL_FLAIL },
++    { APPLY_PUSH, SKILL_PUSH },
++    /* thief */
++    { APPLY_BACKSTAB, SKILL_BACKSTAB },
++    { APPLY_DISARM, SKILL_DISARM },
++    { APPLY_DIVERT, SKILL_DIVERT },
++    { APPLY_GOUGE, SKILL_GOUGE },
++    { APPLY_THROW, SKILL_THROW },
++    { APPLY_SEARCH, SKILL_SEARCH },
++    { APPLY_SNEAK, SKILL_SNEAK },
++    { APPLY_HIDE, SKILL_HIDE },
++    { APPLY_PICK, SKILL_PICK_LOCK },
++    { APPLY_STEAL, SKILL_STEAL },
++    { APPLY_TRIP, SKILL_TRIP },
++    /* Ranger */
++    { APPLY_ARCHERY, SKILL_ARCHERY },
++    { APPLY_STUN, SKILL_STUN },
++    { APPLY_THRUST, SKILL_THRUST },
++    { APPLY_TRACK, SKILL_HUNT },
++    { APPLY_RIDE, SKILL_RIDE },
++    /* Psi */
++    { APPLY_MEDITATE, SKILL_MEDITATE },
++    { APPLY_HYPNO, SKILL_HYPNOSIS },
++    { APPLY_THOUGHT, SKILL_THOUGHT_THROW },
++    { APPLY_COMBUSTION, SKILL_COMBUSTION },
++    { APPLY_CONSTRICT, SKILL_CONSTRICT },
++    { APPLY_BLAST, SKILL_PSIONIC_BLAST },
++    /* Paladin */
++    { APPLY_BLESSING, SKILL_BLESSING },
++    { APPLY_HEROIC_RESCUE, SKILL_HEROIC_RESCUE },
++    { APPLY_WARCRY, SKILL_HOLY_WARCRY },
++    { APPLY_LAYHANDS, SKILL_LAY_ON_HANDS },
++    /* Monk */
++    { APPLY_PINCH, SKILL_PINCH },
++};
++
++/* The skill that an apply changes, or -1. */
++static int apply_skill(byte loc)
++{
++    unsigned i;
++
++    for(i = 0 ; i < sizeof(apply_skills) / sizeof(*apply_skills) ; ++i)
++	if(apply_skills[i].apply == loc)
++	    return apply_skills[i].skill;
++    return -1;
++}
++
++void change_skill(struct char_data* ch, byte loc, long mod)
++{
++    int skill = apply_skill(loc);
++
++    if(ch->skills && (skill >= 0))
++	ch->skills[skill].learned.on_top += mod;
++}
++
++/* ch begins to know skills: what they wear already and what is upon them
++   changes these from the start. */
++void skills_begin(struct char_data* ch)
++{
++    struct affected_type* af;
++    struct obj_data* obj;
++    int i, j;
++
++    for(af = ch->affected ; af ; af = af->next)
++	change_skill(ch, af->location, af->modifier);
++    for(i = 0 ; i < MAX_WEAR ; ++i)
++	if((obj = ch->equipment[i]))
++	    for(j = 0 ; j < MAX_OBJ_AFFECT ; ++j)
++		change_skill(ch, obj->affected[j].location,
++			     obj->affected[j].modifier);
++}
++
+ /* Move a strength by so many steps: ones, but tens of percent from 18 to 19. */
++/* It does not go round at the ends of str: GET_STR ends at 25 anyway. */
+ static void step_strength(struct char_ability_data* a, int steps)
+ {
+     for(; steps > 0; steps--)
+ 	if((a->str != 18) || (a->str_add >= 100))
+-	    a->str++;
++	    a->str = MIN(a->str + 1, 127);
+ 	else
+ 	    a->str_add += 10;
+     for(; steps < 0; steps++)
+ 	if((a->str != 18) || (a->str_add <= 0))
+-	    a->str--;
++	    a->str = MAX(a->str - 1, -128);
+ 	else
+ 	    a->str_add -= 10;
+ }
+@@ -136,6 +233,11 @@
+ 	    mod = -mod;
+ 	}
+ 	
++	if(apply_skill(loc) >= 0) {
++	    change_skill(ch, loc, mod);
++	    return;
++	}
++
+ 	switch(loc)
+ 	{
+ 	case APPLY_NONE:
+@@ -248,188 +350,6 @@
+ 	    GET_DAMROLL(ch) += mod;
+ 	    break; 
+ 	    
+-/* Warrior */
+-	    
+-        case APPLY_DOORBASH:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_DOORBASH].learned += mod;
+-            break;
+-
+-	case APPLY_KICK:
+-	    if (!ch->skills) return;
+-	    ch->skills[SKILL_KICK].learned += mod;
+-	    break;
+-	    
+-	case APPLY_BASH:
+-	    if (!ch->skills) return;
+-	    ch->skills[SKILL_BASH].learned += mod;
+-	    break;
+-
+-        case APPLY_SBLOCK:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_SHIELD_BLOCK].learned += mod;
+-            break;
+-
+-        case APPLY_SPUNCH:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_SHIELD_PUNCH].learned += mod;
+-            break;
+-
+-        case APPLY_FLAIL:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_FLAIL].learned += mod;
+-            break;
+-
+-        case APPLY_PUSH:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_PUSH].learned += mod;
+-            break;
+-
+-/* thief */
+-
+-        case APPLY_BACKSTAB:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_BACKSTAB].learned += mod;
+-            break;
+-
+-        case APPLY_DISARM:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_DISARM].learned += mod;
+-            break;
+-
+-        case APPLY_DIVERT:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_DIVERT].learned += mod;
+-            break;
+-
+-        case APPLY_GOUGE:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_GOUGE].learned += mod;
+-            break;
+-
+-        case APPLY_THROW:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_THROW].learned += mod;
+-            break;
+-
+-        case APPLY_SEARCH:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_SEARCH].learned += mod;
+-            break;
+-
+-        case APPLY_SNEAK:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_SNEAK].learned += mod;
+-            break;
+-
+-        case APPLY_HIDE:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_HIDE].learned += mod;
+-            break;
+-
+-	case APPLY_PICK:
+-	    if (!ch->skills) return;
+-	    ch->skills[SKILL_PICK_LOCK].learned += mod;
+-	    break;
+-
+-	case APPLY_STEAL:
+-	    if (!ch->skills) return;
+-	    ch->skills[SKILL_STEAL].learned += mod;
+-	    break;
+-
+-        case APPLY_TRIP:
+-            if(!ch->skills) return;
+-            ch->skills[SKILL_TRIP].learned += mod;
+-            break;
+-
+-/* Ranger */
+-
+-        case APPLY_ARCHERY:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_ARCHERY].learned += mod;
+-            break;
+-
+-        case APPLY_STUN:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_STUN].learned += mod;
+-            break;
+-
+-        case APPLY_THRUST:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_THRUST].learned += mod;
+-            break;
+-
+-	case APPLY_TRACK:
+-	    if (!ch->skills) return;
+-	    ch->skills[SKILL_HUNT].learned += mod;
+-	    break;
+-
+-	case APPLY_RIDE:
+-	    if(!ch->skills) return;
+-	    ch->skills[SKILL_RIDE].learned += mod;
+-	    break;
+-
+-/* Psi */
+-
+-        case APPLY_MEDITATE:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_MEDITATE].learned += mod;
+-            break;
+-
+-	case APPLY_HYPNO:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_HYPNOSIS].learned += mod;
+-            break;
+-
+-	case APPLY_THOUGHT:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_THOUGHT_THROW].learned += mod;
+-            break;
+-
+-	case APPLY_COMBUSTION:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_COMBUSTION].learned += mod;
+-            break;
+-
+-	case APPLY_CONSTRICT:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_CONSTRICT].learned += mod;
+-            break;
+-
+-	case APPLY_BLAST:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_PSIONIC_BLAST].learned += mod;
+-            break;
+-
+-/* Paladin */	
+-
+-        case APPLY_BLESSING:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_BLESSING].learned += mod;
+-            break;
+-
+-        case APPLY_HEROIC_RESCUE:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_HEROIC_RESCUE].learned += mod;
+-            break;
+-
+-	case APPLY_WARCRY:
+-	    if(!ch->skills) return;
+-	    ch->skills[SKILL_HOLY_WARCRY].learned += mod;
+-	    break;
+-
+-        case APPLY_LAYHANDS:
+-            if(!ch->skills) return;
+-            ch->skills[SKILL_LAY_ON_HANDS].learned += mod;
+-            break;
+-
+-/* Monk */
+-
+-        case APPLY_PINCH:
+-            if (!ch->skills) return;
+-            ch->skills[SKILL_PINCH].learned += mod;
+-            break;
+-
+         case APPLY_NUM_DICE:
+             ch->specials.damnodice += mod;
+             if (IS_PC(ch) && IsHumanoid(ch) && !IS_IMMORTAL(ch) && ch->specials.damnodice > BHD_LIMIT)
+@@ -1177,17 +1097,6 @@
+     return guild;
+ }
+ 
+-/* What a player learns in another shape is theirs: the shape goes, and its
+-   skills with it. What the shape wears for a skill stays its own. */
+-void learns(struct char_data *ch, int skill, int percent)
+-{
+-    int more = percent - ch->skills[skill].learned;
+-
+-    ch->skills[skill].learned = percent;
+-    if(IS_SET(ch->specials.mob_act, ACT_POLYSELF) && ch->orig)
+-	ch->orig->skills[skill].learned += more;
+-}
+-
+ void AddAffects( struct char_data *ch, struct obj_data *o)
+ {
+     int i;
+diff --git a/src/handler.h b/src/handler.h
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -14,6 +14,8 @@
+ void tell_wear_off( struct char_data *ch, int type );
+ bool affected_by_spell( struct char_data *ch, short skill );
+ int bare_hands( struct char_data *ch );
++void skills_begin( struct char_data *ch );
++int has_learned( struct char_data *ch, int skill );
+ void affect_join( struct char_data *ch, struct affected_type *af,
+                   bool avg_dur, bool avg_mod );
+ void affect_remove_all(struct char_data* ch);
+diff --git a/src/magicutils.c b/src/magicutils.c
+--- a/src/magicutils.c
++++ b/src/magicutils.c
+@@ -74,7 +74,7 @@
+     if (!taker->skills)
+       SpaceForSkills(taker);
+     for (j = 0; j< MAX_SKILLS; j++) {
+-      taker->skills[j].learned = giver->skills[j].learned;
++      learns(taker, j, has_learned(giver, j));
+       taker->skills[j].recognise = giver->skills[j].recognise;
+     }
+     for (j = 0;j<=MAX_LEVEL_IND;j++) {
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -269,14 +269,14 @@
+ 	    return(TRUE);
+ 	}
+ 
+-	if (ch->skills[sk_num].learned >= 90) {
++	if (has_learned(ch, sk_num) >= 90) {
+ 	    send_to_char
+ 		("'You are a master of this art, I can teach you no more.'\n\r",ch);
+ 	    return(TRUE);
+ 	}
+ 
+ 	if((sk_num==SKILL_RIDE || sk_num==SKILL_DOORBASH)
+-	   && (ch->skills[sk_num].learned >= 45)) {
++	   && (has_learned(ch, sk_num) >= 45)) {
+ 	    send_to_char
+ 		("'I can teach you no more, you must use this skill to learn it further.'\n\r", ch);
+ 	    return(TRUE);
+@@ -292,8 +292,7 @@
+ 	send_to_char("'We will now begin.'\n\r",ch);
+ 	ch->specials.spells_to_learn--;
+ 
+-	percent = ch->skills[sk_num].learned +
+-	    int_app[GET_INT(ch)].learn;
++	percent = has_learned(ch, sk_num) + int_app[GET_INT(ch)].learn;
+ 	learns(ch, sk_num, MIN(90, percent));
+ 
+ 	if (percent >= 90) {
+@@ -4553,7 +4552,7 @@
+   if (!(flayer->player.clss & CLASS_PSI)) { /* should'nt be necessary, but */
+     flayer->player.clss += CLASS_PSI;       /* will do it just to be safe  */
+     flayer->player.level[PSI_LEVEL_IND]=GetMaxLevel(flayer);
+-    flayer->skills[SKILL_PSIONIC_BLAST].learned=101;
++    learns(flayer, SKILL_PSIONIC_BLAST, 101);
+     flag=TRUE;
+   }
+ 
+@@ -4567,7 +4566,7 @@
+   if (flag) {
+     flayer->player.clss -= CLASS_PSI;
+     flayer->player.level[PSI_LEVEL_IND]=0;
+-    flayer->skills[SKILL_PSIONIC_BLAST].learned=0;
++    learns(flayer, SKILL_PSIONIC_BLAST, 0);
+   }
+ 
+   return TRUE;
+@@ -4777,7 +4776,7 @@
+ 
+     max = LEARNED(spell);
+ 
+-    if(ch->skills[number].learned >= max)
++    if(has_learned(ch, number) >= max)
+     {
+ 	send_to_char("You are already learned in this area.\n\r", ch);
+ 	return;
+@@ -4786,7 +4785,7 @@
+     send_to_char("You practice a while...\n\r", ch);
+     ch->specials.spells_to_learn--;
+ 
+-    percent = ch->skills[number].learned + int_app[GET_INT(ch)].learn;
++    percent = has_learned(ch, number) + int_app[GET_INT(ch)].learn;
+     learns(ch, number, MIN(max, percent));
+ 
+     if (percent >= max)
+@@ -5134,7 +5133,7 @@
+     roll_abilities(ch);		/* reroll attributes */
+     if (ch->skills) {		/* clear all skills */
+ 	for (x=0; x<MAX_SKILLS; x++) {
+-	    ch->skills[x].learned=0;
++	    learns(ch, x, 0);
+ 	    ch->skills[x].recognise=FALSE;
+ 	}
+     } /* now give exp for level */
+@@ -5239,11 +5238,11 @@
+     UpdateMinLevel(ch);
+     if (ch->skills) {		/* set all skills learned to 15 percent */
+       for (x=0; x<MAX_SKILLS; x++) {
+-	if (ch->skills[x].learned)
+-	  ch->skills[x].learned=15;
++	if (has_learned(ch, x))
++	  learns(ch, x, 15);
+ 	else
+ 	{
+-	  ch->skills[x].learned=0;
++	  learns(ch, x, 0);
+ 	  ch->skills[x].recognise=FALSE;
+ 	}
+       }
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1119,9 +1119,27 @@
+ };
+ 
+ 
++/* How well somebody can do something now, in percent: what they have learned,
++   with all that changes it.  The sum can be less than nothing, or more than
++   255, so the two are kept apart, and whoever reads it gets the sum, cut at
++   both ends.  Only learns() and affect_modify in handler.c write it. */
++class skill_percent
++{
++    ubyte learned;
++    long on_top;
++    friend void learns(struct char_data *ch, int skill, int percent);
++    friend int has_learned(struct char_data *ch, int skill);
++    friend void change_skill(struct char_data *ch, byte loc, long mod);
++public:
++    operator int() const {
++	long sum = learned + on_top;
++	return (sum < 0) ? 0 : (sum > 255) ? 255 : sum;
++    }
++};
++
+ struct char_skill_data
+ {
+-    ubyte learned;		/* % chance for success 0 = not learned   */
++    skill_percent learned;	/* % chance for success 0 = not learned   */
+     bool recognise;		/* If you can recognise the scroll etc.   */
+ };
+ 
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -244,7 +244,7 @@
+ 
+     if (!ch->skills) return;
+ 
+-    had = ch->skills[sknum].learned;
++    had = has_learned(ch, sknum);
+     if (had < max && had > 0) {
+ 	if (had < 90 && (number(1, 101) > had/2)) {
+ 	    if(!silent)
+@@ -1500,14 +1500,13 @@
+ 
+ 
+ /* A monster can do this from now on, so well in percent, if it could not
+-   before.  learned holds no more than 255: what is above that is not to
+-   begin at 0 again. */
++   before. */
+ void gets_skill(struct char_data *ch, int skill, int percent)
+ {
+   if (!ch->skills)
+     SpaceForSkills(ch);
+-  if (!ch->skills[skill].learned)
+-    ch->skills[skill].learned = MIN(percent, 255);
++  if (!has_learned(ch, skill))
++    learns(ch, skill, percent);
+ }
+ 
+ 
+@@ -3122,7 +3121,7 @@
+     };
+ 
+     /* first check if character can use the skill */
+-    if (!ch->skills || !(had = ch->skills[skill].learned))
++    if (!(had = has_learned(ch, skill)))
+ 	return;
+ 
+     ability = spell_by_number(skill);

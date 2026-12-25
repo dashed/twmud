@@ -325,7 +325,7 @@ static void be(void)
     else if (!strcmp(what, "more")) AFF2_FLAGS(ch) = value;          /* AFF2_* */
     else if (!strcmp(what, "searching")) {
         if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
-        ch->skills[SKILL_SEARCH].learned = value;
+        learns(ch, SKILL_SEARCH, value);
     }
     else if (!strcmp(what, "under")) {                               /* SKILL_*, SPELL_* */
         struct affected_type *af;
@@ -378,7 +378,7 @@ static void vitals(void)
     ch->abilities.con = number();
     GET_RACE(ch) = number();
     CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
-    ch->skills[SKILL_MEDITATE].learned = number();
+    learns(ch, SKILL_MEDITATE, number());
     if (GET_HIT(ch) < 1) update_pos(ch);
 }
 

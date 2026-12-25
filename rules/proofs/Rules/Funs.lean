@@ -5884,11 +5884,15 @@ def effects.numbers.Strength.up
     then let i ← self.percent + 10#i16
          ok { self with percent := i }
     else
-      let i ← lift (core.num.I8.wrapping_add self.points 1#i8)
-      ok { self with points := i }
+      if self.points < 127#i8
+      then let i ← self.points + 1#i8
+           ok { self with points := i }
+      else ok self
   | _ =>
-    let i ← lift (core.num.I8.wrapping_add self.points 1#i8)
-    ok { self with points := i }
+    if self.points < 127#i8
+    then let i ← self.points + 1#i8
+         ok { self with points := i }
+    else ok self
 
 /-- [rules::effects::numbers::{rules::effects::numbers::Strength}::down]:
  -/
@@ -5900,11 +5904,15 @@ def effects.numbers.Strength.down
     then let i ← self.percent - 10#i16
          ok { self with percent := i }
     else
-      let i ← lift (core.num.I8.wrapping_sub self.points 1#i8)
-      ok { self with points := i }
+      if self.points > (-128)#i8
+      then let i ← self.points - 1#i8
+           ok { self with points := i }
+      else ok self
   | _ =>
-    let i ← lift (core.num.I8.wrapping_sub self.points 1#i8)
-    ok { self with points := i }
+    if self.points > (-128)#i8
+    then let i ← self.points - 1#i8
+         ok { self with points := i }
+    else ok self
 
 /-- [rules::effects::numbers::{rules::effects::numbers::Strength}::by]: loop body 0:
 
@@ -6401,82 +6409,87 @@ def effects.numbers.Numbers.armed
     Visibility: public -/
 @[rust_loop_body]
 def effects.numbers.skill_loop.body
-  (number : Std.Usize) (changes : Slice effects.change.Change)
-  (learned : Std.U8) («at» : Std.Usize) :
-  Result (ControlFlow (Std.U8 × Std.Usize) Std.U8)
+  (number : Std.Usize) (changes : Slice effects.change.Change) (sum : Std.I64)
+  («at» : Std.Usize) :
+  Result (ControlFlow (Std.I64 × Std.Usize) Std.I64)
   := do
   let i := Slice.len changes
   if «at» < i
   then
     let change ← Slice.index_usize changes «at»
     let o ← effects.change.On.of change.on
-    let learned1 ←
+    let sum1 ←
       match o with
-      | effects.change.On.Strength => ok learned
-      | effects.change.On.Dexterity => ok learned
-      | effects.change.On.Intelligence => ok learned
-      | effects.change.On.Wisdom => ok learned
-      | effects.change.On.Constitution => ok learned
-      | effects.change.On.Charisma => ok learned
-      | effects.change.On.Sex => ok learned
-      | effects.change.On.Age => ok learned
-      | effects.change.On.Weight => ok learned
-      | effects.change.On.Height => ok learned
-      | effects.change.On.MostMana => ok learned
-      | effects.change.On.MostHitPoints => ok learned
-      | effects.change.On.MostMovement => ok learned
-      | effects.change.On.Armor => ok learned
-      | effects.change.On.HitBonus => ok learned
-      | effects.change.On.DamageBonus => ok learned
-      | effects.change.On.HitAndDamage => ok learned
-      | effects.change.On.SavingThrow _ => ok learned
-      | effects.change.On.SavingThrows => ok learned
-      | effects.change.On.Dice => ok learned
-      | effects.change.On.Sides => ok learned
-      | effects.change.On.DiceAndSides => ok learned
-      | effects.change.On.Guild => ok learned
+      | effects.change.On.Strength => ok sum
+      | effects.change.On.Dexterity => ok sum
+      | effects.change.On.Intelligence => ok sum
+      | effects.change.On.Wisdom => ok sum
+      | effects.change.On.Constitution => ok sum
+      | effects.change.On.Charisma => ok sum
+      | effects.change.On.Sex => ok sum
+      | effects.change.On.Age => ok sum
+      | effects.change.On.Weight => ok sum
+      | effects.change.On.Height => ok sum
+      | effects.change.On.MostMana => ok sum
+      | effects.change.On.MostHitPoints => ok sum
+      | effects.change.On.MostMovement => ok sum
+      | effects.change.On.Armor => ok sum
+      | effects.change.On.HitBonus => ok sum
+      | effects.change.On.DamageBonus => ok sum
+      | effects.change.On.HitAndDamage => ok sum
+      | effects.change.On.SavingThrow _ => ok sum
+      | effects.change.On.SavingThrows => ok sum
+      | effects.change.On.Dice => ok sum
+      | effects.change.On.Sides => ok sum
+      | effects.change.On.DiceAndSides => ok sum
+      | effects.change.On.Guild => ok sum
       | effects.change.On.Skill its =>
         if its = number
-        then
-          do
-          let i1 ← lift (IScalar.hcast .U8 change.by)
-          ok (core.num.U8.wrapping_add learned i1)
-        else ok learned
-      | effects.change.On.Affected => ok learned
-      | effects.change.On.More => ok learned
-      | effects.change.On.Resistant => ok learned
-      | effects.change.On.Immune => ok learned
-      | effects.change.On.Susceptible => ok learned
-      | effects.change.On.FlagsOfMore => ok learned
-      | effects.change.On.Nothing => ok learned
+        then ok (core.num.I64.wrapping_add sum change.by)
+        else ok sum
+      | effects.change.On.Affected => ok sum
+      | effects.change.On.More => ok sum
+      | effects.change.On.Resistant => ok sum
+      | effects.change.On.Immune => ok sum
+      | effects.change.On.Susceptible => ok sum
+      | effects.change.On.FlagsOfMore => ok sum
+      | effects.change.On.Nothing => ok sum
     let at1 ← «at» + 1#usize
-    ok (cont (learned1, at1))
-  else ok (done learned)
+    ok (cont (sum1, at1))
+  else ok (done sum)
 
 /-- [rules::effects::numbers::skill]: loop 0:
 
     Visibility: public -/
 @[rust_loop]
 def effects.numbers.skill_loop
-  (number : Std.Usize) (changes : Slice effects.change.Change)
-  (learned : Std.U8) («at» : Std.Usize) :
-  Result Std.U8
+  (number : Std.Usize) (changes : Slice effects.change.Change) (sum : Std.I64)
+  («at» : Std.Usize) :
+  Result Std.I64
   := do
   loop
-    (fun (learned1, at1) => effects.numbers.skill_loop.body number changes
-      learned1 at1)
-    (learned, «at»)
+    (fun (sum1, at1) => effects.numbers.skill_loop.body number changes sum1
+      at1)
+    (sum, «at»)
 
 /-- [rules::effects::numbers::skill]:
 
     Visibility: public -/
-@[reducible]
 def effects.numbers.skill
   (number : Std.Usize) (learned : Std.U8)
   (changes : Slice effects.change.Change) :
   Result Std.U8
   := do
-  effects.numbers.skill_loop number changes learned 0#usize
+  let sum ← lift (UScalar.hcast .I64 learned)
+  let sum1 ← effects.numbers.skill_loop number changes sum 0#usize
+  if sum1 < 0#i64
+  then ok 0#u8
+  else
+    if 0#i64 <= sum1
+    then if sum1 <= 255#i64
+         then ok (IScalar.hcast .U8 sum1)
+         else ok 255#u8
+    else ok 255#u8
 
 /-- [rules::experience::CLASSES]
  -/

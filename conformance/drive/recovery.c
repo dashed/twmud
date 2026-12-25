@@ -153,7 +153,7 @@ static void body(void)
     one->player.time.birth = NOW - years * SECS_PER_MUD_YEAR
                              - (years < 0 ? -1 : 1) * SECS_PER_MUD_YEAR / 2;
     one->abilities.con = number();
-    one->skills[SKILL_MEDITATE].learned = number();
+    learns(one, SKILL_MEDITATE, number());
     GET_COND(one, FULL) = number();
     GET_COND(one, THIRST) = number();
     room.sector_type = number();

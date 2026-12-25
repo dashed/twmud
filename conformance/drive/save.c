@@ -226,7 +226,7 @@ static void print(struct char_data *ch)
         unsigned char byte;
         memcpy(&byte, &ch->skills[i].recognise, 1);
         if (ch->skills[i].learned || byte)
-            printf("skill %d\t%d %d\n", i, ch->skills[i].learned, byte != 0);
+            printf("skill %d\t%d %d\n", i, (int)ch->skills[i].learned, byte != 0);
     }
     rest.skills = 0;
     for (i = 0; i < 5; i++) N("saving throw", specials.apply_saving_throw[i]);
