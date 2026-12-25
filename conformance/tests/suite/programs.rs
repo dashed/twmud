@@ -420,6 +420,15 @@ fn a_program_ends() {
     assert_eq!(said[1].len(), "> ".len() + 1023);
 }
 
+/// What can be in the middle, as a line or as a value.
+fn middles(way: &str) -> &'static [&'static str] {
+    if nested(way, 1, "").ends_with("}\n") {
+        &["Log(\"in\")\n", "[\n say in\n]\n"]
+    } else {
+        &["1"]
+    }
+}
+
 /// `inner` in so many parts of a function, one inside the other: all ways in which one can be.
 fn nested(way: &str, count: usize, inner: &str) -> String {
     let (open, close) = match way {
@@ -474,13 +483,13 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
         )
     };
     for (way, most, fits) in WAYS {
-        let is_line = nested(way, 1, "").ends_with("}\n");
-        let inner = if is_line { "Log(\"in\")\n" } else { "1" };
-        for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
-            let said = play(&guard(&speech(&nested(way, count, inner))));
-            let is_too_deep = said.iter().any(|line| line == TOO_MANY);
-            assert_eq!(is_too_deep, count > fits, "{count} of {way}: {said:#?}");
-            assert_eq!(said.last().unwrap(), "after", "{count} of {way}: {said:#?}");
+        for inner in middles(way) {
+            for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
+                let said = play(&guard(&speech(&nested(way, count, inner))));
+                let is_too_deep = said.iter().any(|line| line == TOO_MANY);
+                assert_eq!(is_too_deep, count > fits, "{count} of {way}: {said:#?}");
+                assert_eq!(said.last().unwrap(), "after", "{count} of {way}: {said:#?}");
+            }
         }
     }
     // Each of them has few, but there are many: a function that calls itself, and two who answer

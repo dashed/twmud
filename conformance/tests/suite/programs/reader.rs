@@ -12,7 +12,7 @@ use game::program::{
 use game::world::template::{self, Constant, Place};
 use game::world::text::Text;
 
-use super::{GUARD, WAYS, damaged, guard, nested, said, sanitized, shipped};
+use super::{GUARD, WAYS, damaged, guard, middles, nested, said, sanitized, shipped};
 use crate::{cover, reaches};
 use conformance::program_list;
 use conformance::programs::play::{Owner, Request, from_hex};
@@ -711,26 +711,26 @@ fn each_mistake_is_found_where_it_is() {
 fn what_is_too_deep_is_said() {
     for (way, most, fits) in WAYS {
         let fits = fits + usize::from(way == "a function");
-        let is_line = nested(way, 1, "").ends_with("}\n");
-        let inner = if is_line { "Log(\"in\")\n" } else { "1" };
-        for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
-            let function = |name: &str, parameters: &str, code: String| template::Function {
-                name: Text::from(name.as_bytes().to_vec()),
-                parameters: Text::from(parameters.as_bytes().to_vec()),
-                code: Text::from(code.into_bytes()),
-                at: place(1),
-                code_line: 1,
-            };
-            let functions = vec![
-                function("speech_prog", "any, me=$t", nested(way, count, inner)),
-                function("same", "x", "\n return x\n".into()),
-            ];
-            let problems = read(template::Script {
-                functions,
-                ..template::Script::default()
-            });
-            let is_too_deep = problems.iter().any(|p| p.wrong == Wrong::TooManyLevels);
-            assert_eq!(is_too_deep, count > fits, "{count} of {way}: {problems:?}");
+        for inner in middles(way) {
+            for count in [1, 2, 10, fits - 1, fits, fits + 1, fits + 2, most] {
+                let function = |name: &str, parameters: &str, code: String| template::Function {
+                    name: Text::from(name.as_bytes().to_vec()),
+                    parameters: Text::from(parameters.as_bytes().to_vec()),
+                    code: Text::from(code.into_bytes()),
+                    at: place(1),
+                    code_line: 1,
+                };
+                let functions = vec![
+                    function("speech_prog", "any, me=$t", nested(way, count, inner)),
+                    function("same", "x", "\n return x\n".into()),
+                ];
+                let problems = read(template::Script {
+                    functions,
+                    ..template::Script::default()
+                });
+                let is_too_deep = problems.iter().any(|p| p.wrong == Wrong::TooManyLevels);
+                assert_eq!(is_too_deep, count > fits, "{count} of {way}: {problems:?}");
+            }
         }
     }
 }

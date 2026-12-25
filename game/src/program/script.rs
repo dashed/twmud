@@ -722,6 +722,10 @@ impl<'a> Reader<'a> {
 
     /// `HandleLiteralCall`: `$name` is a variable, and `$$` is a `$`.
     fn commands(&mut self, text: Part<'a>) -> Statement {
+        // Each of them is a level more, and none is done where there is no more.
+        if self.level == MOST_LEVELS {
+            self.report(text, Wrong::TooManyLevels);
+        }
         let mut commands = Vec::new();
         let mut rest = text.without_space();
         while rest.first().is_some() {

@@ -199,15 +199,20 @@ fn each_mistake_is_found_where_it_is() {
     }
 }
 
-/// The server has the same limit, and it only counts ifs that are inside each other.
+/// The server has the same limit, and it only counts ifs that are inside each other, and a command
+/// in them.
 #[test]
 fn what_is_too_deep_is_said() {
-    let ifs = |open: &str, count: usize| open.repeat(count) + "break\n" + &"endif\n".repeat(count);
+    let ifs = |open: &str, count: usize, inner: &str| {
+        open.repeat(count) + inner + &"endif\n".repeat(count)
+    };
     let one_after_the_other = "if isnpc($i)\nendif\n".repeat(150);
     let mut cases: Vec<(String, bool)> = vec![(one_after_the_other, false)];
     for open in ["if isnpc($i)\n", "if ispc($i)\nelse\n"] {
-        let nested = [1, 99, 100, 101, 102, 150].map(|count| (ifs(open, count), count > 100));
-        cases.extend(nested);
+        for (inner, fits) in [("break\n", 100), ("say in\n", 99)] {
+            let nested = [1, 98, 99, 100, 101, 102, 150];
+            cases.extend(nested.map(|count| (ifs(open, count, inner), count > fits)));
+        }
     }
     for (code, is_too_deep) in cases {
         let program = program(&code);

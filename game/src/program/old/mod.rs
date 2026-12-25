@@ -203,7 +203,7 @@ pub enum Wrong {
     UnknownCheck(Vec<u8>),
     /// `or`, `else` or `endif` where there is no `if` for it. The monster gives it as a command.
     Stray(Vec<u8>),
-    /// [`MOST_LEVELS`] ifs are inside each other.
+    /// [`MOST_LEVELS`] ifs are inside each other. A command in the last of them is one level more.
     TooManyLevels,
     /// `cast` with a word that is no spell. The server says that only to the monster.
     NoSpell(Vec<u8>),
@@ -544,6 +544,9 @@ impl<'a> Reader<'a> {
     }
 
     fn command(&mut self, steps: &mut Vec<Line>, line: &[u8], first: Word) {
+        if self.level == MOST_LEVELS {
+            self.report(Wrong::TooManyLevels);
+        }
         if matches!(first, Word::Or | Word::Else | Word::Endif) {
             self.report(Wrong::Stray(first_word(line).0));
         }
