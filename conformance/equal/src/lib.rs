@@ -5,6 +5,8 @@
 //! For each there is a file NAME.c, which calls the function, and one NAME.rs, which compares.
 
 #[cfg(kani)]
+mod alignment;
+#[cfg(kani)]
 mod position;
 #[cfg(kani)]
 mod strength;

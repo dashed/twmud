@@ -451,6 +451,9 @@ experience	proof	kani	rules::experience::proofs::nobody_has_less_than_none	prove
 experience	proof	kani	rules::experience::proofs::nobody_learns_by_dying	proved	any
 experience	proof	kani	rules::morals::proofs::a_kill_leads_away_from_the_dead	proved	any
 experience	proof	kani	rules::morals::proofs::whoever_kills_evil_stays_good	proved	any
+experience	proof	kani	equal::alignment::a_kill_moves_the_same_way	proved	linux
+experience	proof	kani	equal::alignment::one_wrong_dead_here_is_noticed	refuted	linux
+experience	proof	kani	equal::alignment::one_wrong_share_there_is_noticed	refuted	linux
 experience	live	suite	experience::every_level_needs_as_much_as_in_the_server	ok	any
 experience	live	suite	experience::everybody_learns_and_forgets_as_in_the_server	ok	any
 experience	live	suite	experience::a_death_costs_as_much_as_in_the_server	ok	any

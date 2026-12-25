@@ -16,7 +16,6 @@ use ephyra::Source;
 use game::class::{Class, Levels};
 use game::telling::colored;
 use rules::experience;
-use rules::morals::Side;
 
 use crate::{cover, reaches};
 
@@ -261,10 +260,7 @@ const GOD: &str = "a god has a part in it";
 const MURDER: &str = "a player dies";
 const PARTNER: &str = "a monster has a part in it, and only waits";
 const OWNER: &str = "whoever has charmed somebody waits for them";
-const BETTER: &str = "somebody is better for a kill";
-const WORSE: &str = "somebody is worse for a kill";
-const CHANGES: &str = "somebody is on another side after a kill";
-const PALADIN: &str = "a paladin is three times as much better";
+const MOVES: &str = "somebody is better or worse for a kill";
 
 /// The most that a monster in the files can be worth: an Avatar with all the hit points it can get.
 const MOST_WORTH: i64 = 34_862_400;
@@ -343,10 +339,7 @@ fn a_group_shares_as_in_the_server() {
         MURDER,
         PARTNER,
         OWNER,
-        BETTER,
-        WORSE,
-        CHANGES,
-        PALADIN,
+        MOVES,
     ];
     reaches(&outcomes, 400, a_kill, |(people, killer, victim)| {
         let ours = kill_in_rust(&people, killer, victim);
@@ -365,10 +358,8 @@ fn a_group_shares_as_in_the_server() {
             assert_eq!(After::of(&theirs, who), ours.after[who], "{who}");
             let stands = ours.alignments[who];
             assert_eq!(theirs.seen.body(who).alignment, i64::from(stands));
-            cover(stands > one.alignment, BETTER);
-            cover(stands < one.alignment, WORSE);
-            cover(Side::of(stands) != Side::of(one.alignment), CHANGES);
-            cover(stands > one.alignment + 4 && one.is_paladin, PALADIN);
+            // By how much is proved: equal::alignment.
+            cover(stands != one.alignment, MOVES);
         }
 
         let has_part = |is: fn(&Member) -> bool| {
