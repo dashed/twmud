@@ -247,7 +247,6 @@ impl Dying for Ours<'_> {
         let (life, energy) = (is.life(), is.energy());
         let mut about = vec![
             self.number(who),
-            life.position().number().into(),
             life.hit_points().into(),
             energy.mana().into(),
             energy.movement().into(),

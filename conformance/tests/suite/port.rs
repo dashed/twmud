@@ -21,6 +21,8 @@ const SERVERS: [Build; 2] = [Build::Normal, Build::Port];
 const PHOENIX: &str = "The Phoenix";
 /// Where somebody has 200 hit points, and nobody else comes.
 const ARMORY: i32 = 24_773;
+/// The bank of the first city.
+const BANK: i32 = 2_638;
 /// Experience, less than anybody of level 20 has.
 const LITTLE: i32 = 1_000;
 
@@ -247,9 +249,11 @@ fn the_bank_sends_a_hunter() {
             save.flags |= PKILLER;
             let class = save.level.iter().position(|level| *level > 0);
             save.level[class.expect("they have a class")] = level;
+            // On the way there the guards of the city would kill them.
+            save.home = BANK;
             fs::write(server.world.save_path(name), save.encode()).unwrap();
             killer.enter_game();
-            walks(&mut killer, &TO_THE_BANK, "Bank of Sanctuary");
+            types(&mut killer, "look", "Bank of Sanctuary");
             let is_hunted = (0..MOST).any(|_| {
                 types(&mut killer, "balance", "a poster on the wall.");
                 server.world.log().contains(told)
@@ -367,7 +371,8 @@ fn two_kill_somebody() {
             client
         });
 
-        types(&mut ann, "hit nobody", "Hit who?");
+        types(&mut ann, "hit", "Hit who?");
+        types(&mut ann, "hit nobody", "They aren't here.");
         types(&mut ann, "hit self", "You hit yourself..OUCH!.");
         types(&mut ann, "flee", "From whom are you fleeing?");
         types(&mut bob, "assist propann", "not fighting anyone.");

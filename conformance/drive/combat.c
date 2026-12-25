@@ -751,9 +751,9 @@ static int SaveChar(struct char_data *ch, AfterADeath, int)
     int n = character(ch);
     if (!IS_PC(ch)) return 1;
     event("dead_saved");
-    printf(",%d,%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d", n, GET_POS(ch), GET_HIT(ch), GET_MANA(ch),
-           GET_MOVE(ch), GET_GOLD(ch), GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0),
-           GET_COND(ch, 1), GET_COND(ch, 2), ch->affected != 0);
+    printf(",%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d", n, GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch),
+           GET_GOLD(ch), GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0), GET_COND(ch, 1),
+           GET_COND(ch, 2), ch->affected != 0);
     done();
     return n >= 0 && fate[n].unsaved ? -1 : 1;
 }
@@ -1669,6 +1669,8 @@ static bool plays(const char *kind)
         else if (!strcmp(kind, "attacks")) n = get_attack_count(ch);
         else answers = false;
     }
+    /* cprintf writes past send_to_char_formatted here. */
+    if (listening) heard();
     printf("],\"answer\":%ld,", answers ? n : 0);
     everything();
     effects = 0;
