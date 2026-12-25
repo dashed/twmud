@@ -358,6 +358,7 @@ fn a_shop_trades_as_the_servers_does() {
     let clocks: Vec<Calendar> = (0..24).map(|hours| clock(NOW.0, hours)).collect();
     reaches(&SEEN, 1500, some_case, |case| {
         server.lay_out(&case.scene);
+        server.has_a_disk();
         server.stocks(&case.goods, &dir);
         server.begin(&clocks[case.hour]);
         let mut ours = Ours::with_goods(&case.scene, &case.goods);

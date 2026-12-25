@@ -1,8 +1,202 @@
-//! What somebody may have with them: from act.obj1.c and utility.c of the C++ server.
+//! What somebody picks up and lets go: `get` and `drop` of act.obj1.c of the C++ server.
+//!
+//! Which things are meant is asked in [`Each`], where each of them is belongs to the
+//! [`World`](crate::world::live::World), and gold in a pile is moved by its `gather` and `new_pile` alone.
+//! Here is what stops somebody, and what everybody reads.
 
-use crate::sight::is_immortal;
-use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{CharacterId, ItemId};
+use crate::commands::{first_that_counts, number, without_space};
+use crate::find::{self, Asked, Each, Things, Wanted, is_named};
+use crate::following;
+use crate::gold;
+use crate::looking::Eyes;
+use crate::presence::Saves;
+use crate::program::{Handled, is_number};
+use crate::sight::{can_see_item, is_immortal};
+use crate::telling::{Act, Making, Other, Stage, Telling, To};
+use crate::world::code::ItemKind;
+use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags, WearFlags};
+use crate::world::live::money::{Coins, Purse};
+use crate::world::live::{CharacterId, ItemId, Place, World};
+
+/// `TRUST_SAINT`: from here on somebody takes what stays where it is, and any amount of gold.
+const TRUST_SAINT: i32 = 3;
+/// `TRUST_IMP`: the log does not say what they get.
+const TRUST_IMP: i32 = 9;
+/// The bit of the second value of a container that says that it is closed: `CONT_CLOSED`.
+const CLOSED: i32 = 1 << 2;
+
+/// What else happens when somebody handles a thing.
+pub trait Scene: Making + Saves + Eyes {
+    /// If this is a trap it may go off. Whether it has, whatever that did: `CheckForAnyTrap`.
+    fn springs(&mut self, who: CharacterId, item: ItemId) -> bool;
+    /// Runs the programs that a thing has for this. After it anybody and anything can be gone.
+    fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled);
+}
+
+/// Somebody types `get` and this behind it: `do_get`.
+pub fn get(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (what, rest) = first_that_counts(argument);
+    let (from, _) = first_that_counts(rest);
+    match (&what[..], &from[..]) {
+        (b"", _) => game.tell(who, "Get what?\n\r"),
+        (what, b"") => get_from_the_floor(game, who, what),
+        (b"all", b"all") => game.tell(who, "You must be joking?!\n\r"),
+        (_, b"all") => {
+            let text = "You can't take a thing from more than one container.\n\r";
+            game.tell(who, text);
+        }
+        (what, from) => get_out_of(game, who, what, from),
+    }
+}
+
+fn get_from_the_floor(game: &mut impl Scene, who: CharacterId, what: &[u8]) {
+    let world = game.world();
+    let Some(room) = world.room_of(who) else {
+        return;
+    };
+    let asked = Asked::read(what);
+    let mut each = Each::of(world, who, asked, Place::Room(room));
+    let found = match asked.name() {
+        None => all(game, who, &mut each, None).is_some(),
+        Some(_) => some(game, who, &mut each, None).is_some(),
+    };
+    match asked.name() {
+        // Also when they could take nothing of it.
+        None if found => game.tell(who, "OK.\n\r"),
+        None => game.tell(who, "You see nothing here.\n\r"),
+        Some(_) if found => {}
+        Some(name) => game.tell(who, &[b"You don't see ", name, b"\n\r"].concat()),
+    }
+}
+
+fn get_out_of(game: &mut impl Scene, who: CharacterId, what: &[u8], from: &[u8]) {
+    let holder = find::item(game, who, Wanted::read(from), Things::AtHand);
+    let is = holder.and_then(|holder| game.world().item(holder));
+    let (Some(holder), Some(is)) = (holder, is) else {
+        let text = [b"You do not see or have the ", from, b".\n\r"].concat();
+        return game.tell(who, &text);
+    };
+    let name = is.short_description.as_bytes().to_vec();
+    if is.kind.known() != Some(ItemKind::Container) {
+        return game.tell(who, &[&name[..], b" is not a container.\n\r"].concat());
+    }
+    let asked = Asked::read(what);
+    let mut each = Each::of(game.world(), who, asked, Place::Inside(holder));
+    let has_last = match asked.name() {
+        None => all(game, who, &mut each, Some(holder)),
+        Some(_) => some(game, who, &mut each, Some(holder)),
+    };
+    let text = match (has_last, asked.name()) {
+        (Some(true), _) => {
+            if let Some([own, _]) = robber_and_robbed(game.world(), who, holder) {
+                let text = [b"PLAYER LOOT:  ", own, b" just looted from ", &name].concat();
+                game.log(&text);
+            }
+            return;
+        }
+        (Some(false), _) => return,
+        (None, None) => [b"You do not see anything in ", &name[..], b".\n\r"].concat(),
+        (None, Some(wanted)) => [&name[..], b" does not contain the ", wanted, b".\n\r"].concat(),
+    };
+    game.tell(who, &text);
+}
+
+/// They try to get everything that they see there. Whether they have got the last of it, and None if that is
+/// nothing.
+fn all(
+    game: &mut impl Scene,
+    who: CharacterId,
+    each: &mut Each<'_>,
+    holder: Option<ItemId>,
+) -> Option<bool> {
+    let mut found = None;
+    while let Some(item) = each.next(game) {
+        if can_see_item(game, who, item) {
+            found = Some(gets(game, who, item, holder));
+        }
+    }
+    found
+}
+
+/// The same for what has a name, but no more after the first that they do not get.
+fn some(
+    game: &mut impl Scene,
+    who: CharacterId,
+    each: &mut Each<'_>,
+    holder: Option<ItemId>,
+) -> Option<bool> {
+    let mut found = None;
+    while let Some(item) = each.next(game) {
+        found = Some(gets(game, who, item, holder));
+        if found == Some(false) {
+            break;
+        }
+    }
+    found
+}
+
+/// Whether they have it: `try_to_get`. If not, they have read why.
+fn gets(game: &mut impl Scene, who: CharacterId, item: ItemId, holder: Option<ItemId>) -> bool {
+    let is = holder.and_then(|holder| game.world().item(holder));
+    if let Some(is) = is.filter(|is| is.values[1] & CLOSED != 0) {
+        let text = [is.short_description.as_bytes(), b" is closed.\n\r"].concat();
+        game.tell(who, &text);
+        return false;
+    }
+    if !may_use(game, who, item) || game.springs(who, item) {
+        return false;
+    }
+    if let Some(text) = why_not(game, who, item) {
+        game.tell(who, &text);
+        return false;
+    }
+    let put = game.world_mut().put(item, Place::Carried(who));
+    if put.is_err() {
+        return false;
+    }
+    let (theirs, others) = match holder {
+        Some(_) => ("You get $p from $P.", "$n gets $p from $P."),
+        None => ("You get $p.", "$n gets $p."),
+    };
+    let act = |text| {
+        let act = Act::new(text, who).with(item);
+        act.other(holder.map_or(Other::Nothing, Other::Item))
+    };
+    game.act(&act(theirs), To::Actor);
+    game.act(&act(others).hidden(), To::Room);
+    let world = game.world();
+    let robbed = holder.and_then(|holder| robber_and_robbed(world, who, holder));
+    if let Some(([own, of], is)) = robbed.zip(world.item(item)) {
+        let what = is.short_description.as_bytes();
+        let text = [
+            b"CORPSE LOOT:  ",
+            own,
+            b" just got ",
+            what,
+            b" the corpse of ",
+            of,
+            b".",
+        ];
+        let text = text.concat();
+        game.log(&text);
+    }
+    match game.world_mut().gather(item, who) {
+        Ok(coins) => has_found(game, who, coins),
+        // It is no gold, but for a pile for which they have no room, and that is asked before.
+        Err(_) => game.handled(who, item, Handled::Taken),
+    }
+    true
+}
+
+/// The own name of this one and of the player whose corpse this is, if that is another one. The log has it.
+fn robber_and_robbed(world: &World, who: CharacterId, corpse: ItemId) -> Option<[&[u8]; 2]> {
+    let is = world.item(corpse)?;
+    let is_corpse = is.values[2] != 0 && is_named(b"corpse", is.name.as_bytes());
+    let remains = is.remains.as_ref().filter(|_| is_corpse)?;
+    let of = remains.name.as_ref().filter(|_| remains.kind.is_none())?;
+    let names = [world.name_of(world.who_is(who))?, of.as_bytes()];
+    (names[0] != names[1]).then_some(names)
+}
 
 /// Whether somebody has the level for a thing. If not, they read so: `IsLevelOk`.
 pub fn may_use(game: &mut impl Stage, who: CharacterId, item: ItemId) -> bool {
@@ -16,4 +210,157 @@ pub fn may_use(game: &mut impl Stage, who: CharacterId, item: ItemId) -> bool {
         game.act(&Act::new(text, who).with(item), To::Actor);
     }
     may
+}
+
+/// What keeps somebody from having this with them, if anything does: `try_to_get_object`.
+fn why_not(game: &impl Scene, who: CharacterId, item: ItemId) -> Option<Vec<u8>> {
+    let world = game.world();
+    let thing = world.item(item)?;
+    let of_it = |text: &[u8]| Some([thing.short_description.as_bytes(), text].concat());
+    if !world.can_hold_more(who) {
+        return of_it(b" : You can't carry that many items.\n\r");
+    }
+    // They carry it already with what it is in.
+    let holder = match world.place(item) {
+        Some(Place::Inside(holder)) => world.place(holder),
+        _ => None,
+    };
+    if holder != Some(Place::Carried(who)) && !world.can_lift(who, item) {
+        return of_it(b" : You can't carry that much weight.\n\r");
+    }
+    let is_saint = world.rank(who).trust >= TRUST_SAINT;
+    if !thing.wear.has(WearFlags::TAKE) && !is_saint {
+        return Some(b"You can't take that!\n\r".to_vec());
+    }
+    let coins = world.gold_in(Purse::Pile(item))?;
+    let has = world.gold_in(Purse::Hand(who))?;
+    if !gold::fits(has, coins, is_saint) {
+        let text = "You can't possible carry any more coins!  Visit the bank.\n\r";
+        return Some(text.as_bytes().to_vec());
+    }
+    None
+}
+
+/// They have got so many coins, and share them if they always do.
+fn has_found(game: &mut impl Scene, who: CharacterId, coins: u32) {
+    game.tell(who, &format!("There was {coins} coins.\n\r"));
+    let world = game.world();
+    let has = world.gold_in(Purse::Hand(who)).unwrap_or_default();
+    let is_watched = world.rank(who).trust < TRUST_IMP;
+    if has > 500_000 && coins > 100_000 && is_watched {
+        let name = world.name_of(world.who_is(who)).unwrap_or_default();
+        let text = [name, format!(" just got {coins} coins").as_bytes()].concat();
+        game.log(&text);
+    }
+    let world = game.world();
+    let flags = world.flags_of(who).unwrap_or_default().affected;
+    if world.has_chosen(who, PlayerFlags::AUTOSPLIT) && flags.has(AffectFlags::GROUP) {
+        following::split(game, who, format!(" {coins}").as_bytes());
+    }
+}
+
+/// Somebody types `drop` and this behind it: `do_drop`.
+pub fn drop_things(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    let (first, rest) = first_that_counts(argument);
+    // No word at all is a number, too: `is_number`.
+    if is_number(&first) {
+        let what = without_space(rest);
+        return drop_coins(game, who, number(&first).unwrap_or(0), what);
+    }
+    let world = game.world();
+    let asked = Asked::read(without_space(argument));
+    let mut each = Each::of(world, who, asked, Place::Carried(who));
+    match asked {
+        Asked::Everything => drop_all(game, who, &mut each),
+        _ => drop_some(game, who, &mut each),
+    }
+    game.saves(who);
+}
+
+fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) {
+    let is_gold = |word: &[u8]| what.eq_ignore_ascii_case(word);
+    if !is_gold(b"coins") && !is_gold(b"coin") {
+        return game.tell(who, "Sorry, you can't do that (yet)...\n\r");
+    }
+    let Ok(coins) = u32::try_from(coins) else {
+        return game.tell(who, "Sorry, you can't do that!\n\r");
+    };
+    if coins == 0 {
+        return game.tell(who, "OK.\n\r");
+    }
+    let floor = game.world().room_of(who).map(Place::Room);
+    let (world, random) = game.parts();
+    let pile = Coins::new(coins)
+        .zip(floor)
+        .map(|(coins, floor)| world.new_pile(Purse::Hand(who), coins, floor, random));
+    if !matches!(pile, Some(Ok(_))) {
+        return game.tell(who, "You haven't got that many coins!\n\r");
+    }
+    game.tell(who, "OK.\n\r");
+    game.act(&Act::new("$n drops some gold.", who), To::Room);
+    game.saves(who);
+}
+
+fn drop_all(game: &mut impl Scene, who: CharacterId, each: &mut Each<'_>) {
+    let mut has_read = false;
+    while let Some(item) = each.next(game) {
+        let is_seen = can_see_item(game, who, item);
+        let name = short(game, item);
+        if can_let_go(game, who, item) {
+            let name = if is_seen { &name[..] } else { b"something" };
+            lets_go(game, who, item, name);
+            has_read = true;
+        } else if is_seen {
+            let text = [b"You can't drop  ", &name[..], b", it must be CURSED!\n\r"].concat();
+            game.tell(who, &text);
+            has_read = true;
+        }
+    }
+    if !has_read {
+        game.tell(who, "You do not seem to have anything.\n\r");
+    }
+}
+
+fn drop_some(game: &mut impl Scene, who: CharacterId, each: &mut Each<'_>) {
+    while let Some(item) = each.next(game) {
+        if !can_let_go(game, who, item) {
+            return game.tell(who, "You can't drop it, it must be CURSED!\n\r");
+        }
+        let name = short(game, item);
+        lets_go(game, who, item, &name);
+    }
+    if each.is_short() {
+        game.tell(who, "You do not have that item.\n\r");
+    }
+}
+
+fn lets_go(game: &mut impl Scene, who: CharacterId, item: ItemId, name: &[u8]) {
+    let Some(room) = game.world().room_of(who) else {
+        return;
+    };
+    game.tell(who, &[b"You drop ", name, b".\n\r"].concat());
+    game.act(&Act::new("$n drops $p.", who).with(item).hidden(), To::Room);
+    if game.world_mut().put(item, Place::Room(room)).is_ok() {
+        game.handled(who, item, Handled::Dropped);
+    }
+}
+
+/// Whether it does not stick to them. Nothing sticks to a god.
+fn can_let_go(game: &impl Scene, who: CharacterId, item: ItemId) -> bool {
+    !sticks(game.world(), item) || is_a_god(game, who)
+}
+
+fn sticks(world: &World, item: ItemId) -> bool {
+    let is = world.item(item);
+    is.is_some_and(|is| is.flags.has(ItemFlags::NODROP))
+}
+
+fn is_a_god(game: &impl Scene, who: CharacterId) -> bool {
+    let is = game.world().character(who);
+    is.is_some_and(|is| is_immortal(is, &game.world().rank(who)))
+}
+
+fn short(game: &impl Scene, item: ItemId) -> Vec<u8> {
+    let is = game.world().item(item);
+    is.map_or(Vec::new(), |is| is.short_description.as_bytes().to_vec())
 }

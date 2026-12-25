@@ -360,6 +360,19 @@ fn commands(seed: u64) -> History {
             6,
         )
         .step(
+            "things change hands",
+            &[
+                (ANN, "drop thing"),
+                (BOB, "take thing"),
+                (BOB, "drop all"),
+                (ANN, "get all"),
+                (ANN, "get thing"),
+                (ANN, "drop 10 coins"),
+                (BOB, "get coins"),
+            ],
+            9,
+        )
+        .step(
             "they talk",
             &[
                 (ANN, "say hello"),

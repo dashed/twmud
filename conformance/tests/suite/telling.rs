@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use conformance::bank::Purses;
 use conformance::compile::{Build, driver};
 use conformance::land::{Character, Land, Own, Room, Thing};
 use conformance::movement::flag::{
@@ -19,13 +20,14 @@ use game::telling::{To, colored};
 use game::world::text::Text;
 
 use self::looking::does;
-use crate::shapes::some_in_another_body;
+use crate::shapes::{some_in_another_body, waits};
 use crate::{cover, reaches, spock_test};
 
 mod affects;
 mod asking;
 mod bank;
 mod bounded;
+mod carrying;
 mod consider;
 mod crowds;
 mod far;
@@ -95,6 +97,18 @@ fn act(text: &str, to: To, actor: usize, other: Other) -> Act {
         other,
         text: vec![Part::Coded(text.into())],
     }
+}
+
+/// What each of them has in hand and in the bank. The gold of whoever has a shape is with the shape. The
+/// server leaves a copy of the number in the body that waits, and writes over it when they come back.
+fn purses(server: &mut Server, people: &[Character]) -> Vec<Purses> {
+    let mut purses = server.purses();
+    for (who, purse) in purses.iter_mut().enumerate() {
+        if waits(people, who) {
+            purse[0] = 0;
+        }
+    }
+    purses
 }
 
 /// What both tell, which has to be the same.

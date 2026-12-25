@@ -43,7 +43,7 @@ parts! {
     GreetingPrograms "programs that greet, or run as somebody comes in",
     Hangs "a server that hangs ends itself",
     Idling "players who type nothing are taken to the void, lose experience, and write no more on a board",
-    ItemPrograms "programs of items that run by chance",
+    ItemPrograms "programs of items that run by chance, or when somebody takes one or lets it go",
     Letters "the letters of a deleted player go with them",
     Lists "the lists of heroes and gods, and what each player owns for `eqlist.d`",
     Mail "the post tells what waits",

@@ -7,7 +7,7 @@ use conformance::world::NOW;
 
 use super::socials::server;
 use super::*;
-use crate::shapes::{takes_shape, waits};
+use crate::shapes::takes_shape;
 
 const DEPOSIT: u16 = 219;
 const WITHDRAW: u16 = 220;
@@ -165,25 +165,15 @@ fn the_bank_keeps_gold_as_the_servers_does() {
         server.hears(GOD);
         let mut ours = Ours::new(&case.scene);
         ours.hears = Some(GOD);
-        // The gold of whoever has a shape is with the shape. The server leaves a copy of the number in
-        // the body that waits, and writes over it when they come back.
-        let purses = |server: &mut Server| {
-            let mut purses = server.purses();
-            for (who, purse) in purses.iter_mut().enumerate() {
-                if waits(&case.scene.land.characters, who) {
-                    purse[0] = 0;
-                }
-            }
-            purses
-        };
-        let mut had = purses(&mut server);
+        let people = &case.scene.land.characters;
+        let mut had = purses(&mut server, people);
         assert_eq!(ours.purses(), had, "before anybody comes");
         for (visit, seed) in &case.visits {
             server.chances(*seed);
             ours.chances(*seed);
             let (theirs, took) = server.banks(visit);
             assert_eq!(ours.banks(visit), (theirs.clone(), took), "{visit:?}");
-            let has = purses(&mut server);
+            let has = purses(&mut server, people);
             assert_eq!(ours.purses(), has, "{visit:?}, after {theirs:?}");
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
             for (had, has) in had.iter().zip(&has) {

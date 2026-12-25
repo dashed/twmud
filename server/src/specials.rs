@@ -105,10 +105,6 @@ impl<P> shops::Scene for Play<'_, P> {
         let texts = self.texts();
         socials::act_out(self, &texts.deeds, who, command, argument);
     }
-
-    fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
-    }
 }
 
 impl<P> bank::Scene for Play<'_, P> {

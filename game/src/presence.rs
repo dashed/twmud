@@ -16,24 +16,28 @@ use crate::following;
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
 use crate::player::{self, Adjustment, Departed, Saved, ToWrite};
-use crate::random::Random;
 use crate::recovery;
 use crate::save::Writable;
 use crate::session::{self, Account, Arrival, Name, Standing};
 use crate::sight;
-use crate::telling::{Act, Attention, Telling, To};
+use crate::telling::{Act, Attention, Making, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
-use crate::world::live::{CharacterId, Kind, RoomId, World};
+use crate::world::live::{CharacterId, Kind, RoomId};
 use crate::world::number::{ItemNumber, RoomNumber};
 
 pub mod rent;
 mod start;
 
+/// Whoever can write down what a player has.
+pub trait Saves {
+    /// The player who acts with this body is saved, and nobody reads of it: `do_save` without a command.
+    /// Nothing happens if there is none, or if the body is one that waits for its player.
+    fn saves(&mut self, who: CharacterId);
+}
+
 /// What this needs besides walking and looking around.
-pub trait Scene: movement::Scene + Eyes {
-    /// Both at once, for what draws while it changes the world.
-    fn parts(&mut self) -> (&mut World, &mut impl Random);
+pub trait Scene: movement::Scene + Eyes + Making {
     /// This takes the place of their last save, for good. If it cannot, that one stays: false.
     fn keeps(&mut self, save: ToWrite) -> bool;
     /// Somebody comes in whom no connection controls yet. They read from now on.

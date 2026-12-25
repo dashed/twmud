@@ -61,6 +61,7 @@ pub use head::Trigger;
 pub use old::{Act, OldProgram, OldPrograms, SpellKind};
 pub use running::Level;
 pub use script::{Function, Literal, MOST_ARGUMENTS, Parameter, Script};
+pub(crate) use text::is_number;
 pub use trigger::{Handled, OfZone};
 pub use value::{Assignment, Bits, Kind, LONGEST_TEXT, Mismatch, OPERATORS, Operator, Text, Value};
 pub use world::{

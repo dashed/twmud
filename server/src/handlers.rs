@@ -12,7 +12,8 @@ use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
 use game::{
-    asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells, who,
+    asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading, tells,
+    who,
 };
 
 use crate::missing::Part;
@@ -73,6 +74,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
@@ -87,6 +89,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             following::follow(play, given.who, given.argument, manner);
         },
         Handler::Fsave => |play, given| notices::saves(play, given.who),
+        Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Help => |play, given| {
@@ -252,7 +255,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Doorbash
         | Handler::DrainMana
         | Handler::Drink
-        | Handler::Drop
         | Handler::Dup
         | Handler::Eat
         | Handler::Echo
@@ -277,7 +279,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Gain
         | Handler::Gateway
         | Handler::Generate
-        | Handler::Get
         | Handler::Gills
         | Handler::Give
         | Handler::Goto

@@ -154,9 +154,6 @@ impl shops::Scene for Ours<'_> {
         let deeds = self.deeds.expect("the texts of the files");
         socials::act_out(self, deeds, who, command, argument);
     }
-
-    /// `stories.rs` compares when each server saves, and what.
-    fn saves(&mut self, _: CharacterId) {}
 }
 
 impl Ours<'_> {

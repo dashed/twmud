@@ -21,7 +21,7 @@ pub(super) fn small_number(text: &[u8]) -> i32 {
 }
 
 /// Digits with at most one dot, also none at all: `is_number`.
-pub(super) fn is_number(text: &[u8]) -> bool {
+pub(crate) fn is_number(text: &[u8]) -> bool {
     let dots = text.iter().filter(|byte| **byte == b'.').count();
     dots < 2
         && text

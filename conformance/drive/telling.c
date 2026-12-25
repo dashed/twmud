@@ -55,7 +55,7 @@
  *                                board on the floor. "takes" is among the events if it takes it
  *   posts C TEXT                 C has written all of this on a board, and ends it
  *
- * and those of shops.h and bank.h.
+ * and those of shops.h, bank.h and things.h.
  *
  * "shelf", "is_board", "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
@@ -277,7 +277,79 @@ static int told_save(struct char_data *ch, int, int)
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
+/* What somebody has taken can be a matter for the log. */
+#define ban_list_element ban_list_element_for_things
+#define special_affect_type special_affect_type_for_things
+#define specialaffects specialaffects_for_things
+#define attack_hit_type attack_hit_type_for_things
+#define slog logged
+#define log_msg logged
+#include "act.obj1.c"
+#undef log_msg
+#undef slog
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+/* 0 if nobody can be saved. */
+static int disk_works;
+
+static int told_write(struct char_data *ch, FILE *, FILE *)
+{
+    if (!disk_works) return 1;
+    new_event("save", "")->who = ch;
+    return 0;
+}
+
+#undef attack_hit_type
+#define ban_list_element ban_list_element_for_saves
+#define special_affect_type special_affect_type_for_saves
+#define specialaffects specialaffects_for_saves
+#define attack_hit_type attack_hit_type_for_saves
+#define write_player told_write
+/* trackchar.h declares these a third time. The list of who comes from the same address has a driver of
+ * its own: nothing is written into this one. */
+#define TrackingSystem TrackingSystemForSaves
+#define CharTrackerNode CharTrackerNodeForSaves
+#define CharTrackerIgnoreNode CharTrackerIgnoreNodeForSaves
+#define CharTrackerIgnore CharTrackerIgnoreForSaves
+#define CharTrackerGroup CharTrackerGroupForSaves
+#define CharTracker CharTrackerForSaves
+/* A save goes into a file without a name, and into no folder. */
+#include <fcntl.h>
+#include <unistd.h>
+#define fopen(name, how) tmpfile()
+#define unlink(name) 0
+#define fsync(file) 0
+#define rename(from, to) 0
+#define open(folder, how) 0
+#define close(file) (void) 0
+#include "recept.c"
+#undef close
+#undef open
+#undef rename
+#undef fsync
+#undef unlink
+#undef fopen
+#undef CharTrackerNode
+#undef CharTrackerIgnoreNode
+#undef CharTrackerIgnore
+#undef CharTrackerGroup
+#undef CharTracker
+#undef TrackingSystem
+CharTrackerForSaves::CharTrackerForSaves() {}
+CharTrackerForSaves::~CharTrackerForSaves() {}
+int CharTrackerForSaves::UpdateCharFull(char_data *) { return 0; }
+void CharTrackerForSaves::DeleteCharConst(const char *) {}
+void CharTrackerForSaves::RenameChar(const char *, const char *) {}
+CharTrackerForSaves TrackingSystemForSaves;
+#undef write_player
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
 #include "bank.h"
+#include "things.h"
 
 extern int questinfo;
 extern struct Guild guilds[];
@@ -840,7 +912,7 @@ static bool obey(char *kind)
         questinfo = number();
         puts("done");
     }
-    else return shops_obey(kind, tell_events) || bank_obey(kind, tell_events);
+    else return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) || things_obey(kind);
     return true;
 }
 

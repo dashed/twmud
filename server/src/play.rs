@@ -19,23 +19,26 @@ use game::movement::come_into;
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
 use game::player::{self, ToWrite};
+use game::program::Handled;
 use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::working::Magic;
-use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
+use game::telling::{Act, Attention, Connections, Making, Noticed, Pages, Stage, Telling, To};
 use game::who::Crowd;
+use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live::{
-    CharacterId, Feeling, Gone, Here, ItemId, Lasting, Place, RoomId, Settled, Things, Timer, World,
+    CharacterId, Feeling, Gone, Here, Item, ItemId, Lasting, Place, RoomId, Settled, Things, Timer,
+    World,
 };
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    feelings, following, hunt, learning, lightning, monsters, movement, newcomers, presence,
-    recovery, sounds, speech,
+    carrying, feelings, following, hunt, learning, lightning, monsters, movement, newcomers,
+    presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
 
@@ -317,6 +320,12 @@ impl<P> Stage for Play<'_, P> {
     }
 }
 
+impl<P> Making for Play<'_, P> {
+    fn parts(&mut self) -> (&mut World, &mut impl Random) {
+        (&mut self.game.world, &mut self.game.random)
+    }
+}
+
 impl<P> Sweeps for Play<'_, P> {
     fn wake(&mut self, zone: ZoneNumber) {
         let Game {
@@ -518,6 +527,27 @@ impl<P> movement::Scene for Play<'_, P> {
     }
 }
 
+// ---- Things ----
+
+impl<P> carrying::Scene for Play<'_, P> {
+    fn springs(&mut self, _: CharacterId, item: ItemId) -> bool {
+        let is = self.game.world.item(item);
+        let is_set = |is: &Item| is.kind.known() == Some(ItemKind::Trap) && is.values[3] > 0;
+        if is.is_some_and(is_set) {
+            self.is_missing(Part::Traps);
+        }
+        false
+    }
+
+    fn handled(&mut self, _: CharacterId, item: ItemId, _: Handled) {
+        let world = &self.game.world;
+        let number = world.item(item).map(|item| item.number());
+        if number.is_some_and(|number| world.programs().items.contains_key(&number)) {
+            self.is_missing(Part::ItemPrograms);
+        }
+    }
+}
+
 // ---- The hour, the weather and the monsters ----
 
 impl<P> recovery::Scene for Play<'_, P> {
@@ -655,11 +685,13 @@ impl<P> monsters::Scene for Play<'_, P> {
 
 // ---- Coming and leaving ----
 
-impl<P> presence::Scene for Play<'_, P> {
-    fn parts(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.game.world, &mut self.game.random)
+impl<P> presence::Saves for Play<'_, P> {
+    fn saves(&mut self, who: CharacterId) {
+        presence::saves(self, who, false);
     }
+}
 
+impl<P> presence::Scene for Play<'_, P> {
     fn keeps(&mut self, save: ToWrite) -> bool {
         self.game.keep(save).is_ok()
     }

@@ -48,6 +48,7 @@ pub mod speech;
 pub mod spells;
 pub mod steps;
 pub mod telling;
+pub mod things;
 pub mod trails;
 pub mod typed;
 mod waits;

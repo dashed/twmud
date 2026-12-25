@@ -8,6 +8,7 @@ use game::asking;
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
+use game::carrying;
 use game::channels::{self, Announced};
 use game::commands::{Command, CommandNumber, Handler};
 use game::effects::lasting::Lasts;
@@ -44,7 +45,7 @@ use crate::boards;
 use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::following;
-use crate::land::{self, Land, or_none};
+use crate::land::{self, Land, NEW, or_none};
 use crate::movement::flag::ACT_ISNPC;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 use crate::shops::Goods;
@@ -524,16 +525,20 @@ fn event(event: &Value) -> Option<Event> {
         "read" if text.as_bytes().is_empty() => return None,
         "read" => Event::Read(who.expect("they play"), text),
         "saw" => {
+            let item = |value: &Value| match value.as_i64() {
+                Some(-2) => Some(NEW),
+                _ => number(value),
+            };
             let other = &event[5];
             let other = match other[0].as_str() {
                 Some("character") => Other::Character(number(&other[1]).unwrap()),
-                Some("item") => Other::Item(number(&other[1]).unwrap()),
+                Some("item") => Other::Item(item(&other[1]).unwrap()),
                 _ => Other::Nothing,
             };
             let seen = Seen {
                 text,
                 actor: number(&event[3]).unwrap(),
-                item: number(&event[4]),
+                item: item(&event[4]),
                 other,
             };
             Event::Saw(who.unwrap(), seen)
@@ -629,6 +634,8 @@ impl<'a> Ours<'a> {
             }
             Handler::Insult => socials::insult(self, who, argument),
             Handler::Pose => socials::pose(self, deeds(), who),
+            Handler::Get => carrying::get(self, who, argument),
+            Handler::Drop => carrying::drop_things(self, who, argument),
             Handler::Look => looking::look(self, who, argument),
             Handler::Examine => looking::examine(self, who, argument),
             Handler::Exits => looking::exits(self, who),

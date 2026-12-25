@@ -11,6 +11,7 @@
 use crate::commands::{CommandNumber, without_space};
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
+use crate::presence::Saves;
 use crate::speech::{self, Speaking, Tone};
 use crate::telling::{Act, Telling, To};
 use crate::tells;
@@ -57,16 +58,12 @@ const DRINKS: [&str; 16] = [
 ];
 
 /// What a keeper needs besides speech and the world.
-pub trait Scene: Speaking {
+pub trait Scene: Speaking + Saves {
     /// The hour of the day, from 0 on.
     fn hour(&self) -> u8;
     /// Somebody does what this command stands for, which means nothing to the game:
     /// [`act_out`](crate::socials::act_out).
     fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]);
-    /// Somebody has handed something on, and is saved without it: [`presence::saves`].
-    ///
-    /// [`presence::saves`]: crate::presence::saves
-    fn saves(&mut self, who: CharacterId);
 }
 
 /// The shop of a keeper, if they have one.

@@ -19,11 +19,12 @@ use game::skills::Skill::{Meditate, Search};
 use game::world::code::Coded;
 use game::world::flags::{
     AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+    WearFlags,
 };
 use game::world::live::player::Player;
 use game::world::live::{
     self, Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, Newcomer,
-    OwnFlags, RoomId, STORE, Slot, Things, World,
+    OwnFlags, Remains, RoomId, STORE, Slot, Things, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Extra, Immunity, Sounds};
@@ -41,6 +42,9 @@ const ITEM_INVISIBLE: i64 = 1 << 5;
 
 /// Behind the two that a driver may give something of its own.
 const FIRST_KIND: usize = 2;
+/// The number of an item that the scene does not have: it has come since.
+pub const NEW: usize = usize::MAX;
+
 const APPLY_INT: i8 = 3;
 const APPLY_CON: i8 = 5;
 const APPLY_AGE: i8 = 9;
@@ -526,6 +530,12 @@ pub struct Thing {
     pub kind: i64,
     pub level: i64,
     pub values: [i32; 4],
+    /// Whoever is no higher god can take it, too.
+    pub can_be_taken: bool,
+    pub weight: i32,
+    pub cost: i32,
+    /// The name of a player whose corpse it is.
+    pub remains: Option<Text>,
     /// Where it lies.
     pub description: Text,
     /// What is written on it.
@@ -546,6 +556,10 @@ impl Default for Thing {
             kind: 0,
             level: 0,
             values: [0; 4],
+            can_be_taken: false,
+            weight: 0,
+            cost: 0,
+            remains: None,
             description: Text::default(),
             action: Text::default(),
             extras: Vec::new(),
@@ -659,6 +673,14 @@ impl Land {
             }
             if item.of_a_kind {
                 ask(format!("of_a_kind {n}"));
+            }
+            if item.can_be_taken || (item.weight, item.cost) != (0, 0) {
+                let taken = i32::from(item.can_be_taken);
+                let (weight, cost) = (item.weight, item.cost);
+                ask(format!("handle {n} {taken} {weight} {cost}"));
+            }
+            if let Some(name) = &item.remains {
+                ask(format!("remains {n} {}", hex(name.as_bytes())));
             }
             ask(format!("put {n} {}", item.place));
         }
@@ -970,10 +992,19 @@ impl<'a> Ours<'a> {
         item.extras = thing.extras.clone();
         item.kind = Coded::from_number(thing.kind as i8);
         (item.level, item.values) = (thing.level, thing.values);
+        (item.weight, item.cost) = (thing.weight, thing.cost);
+        if thing.can_be_taken {
+            item.wear = WearFlags::TAKE;
+        }
         item.flags = ItemFlags(thing.flags.cast_unsigned());
         if thing.invisible {
             item.flags = item.flags.with(ItemFlags::INVISIBLE);
         }
+        item.remains = thing.remains.as_ref().map(|name| Remains {
+            name: Some(name.clone()),
+            kind: None,
+            level: 1,
+        });
         give(&mut item, &thing.effects);
         let place = self.place(thing.place);
         let id = self.world.add_item(item, place);
@@ -1006,8 +1037,10 @@ impl<'a> Ours<'a> {
         self.rooms.iter().position(|id| *id == room).unwrap()
     }
 
+    /// [`NEW`] for one that the scene does not have.
     pub fn item_number(&self, item: ItemId) -> usize {
-        self.items.iter().position(|id| *id == item).unwrap()
+        let number = self.items.iter().position(|id| *id == item);
+        number.unwrap_or(NEW)
     }
 }
 

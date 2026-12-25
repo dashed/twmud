@@ -1,0 +1,403 @@
+//! The commands that move things: `game::carrying` must say and save what the server's own `do_get` and
+//! `do_drop` do, and leave the same things and the same gold in the same order everywhere.
+//!
+//! This is the one comparison for all of these commands. That each thing is in one place, never two and
+//! never none, is proved (A3), and is no claim of this file.
+
+use conformance::land::Own;
+use conformance::places::GROUP;
+use conformance::world::NOW;
+
+use super::looking::does;
+use super::socials::server;
+use super::*;
+use crate::shapes::takes_shape;
+
+const PLR_AUTOSPLIT: i64 = 1 << 22;
+const ITEM_NODROP: i64 = 1 << 7;
+const CONTAINER: i64 = 15;
+const MONEY: i64 = 20;
+const CLOSED: i32 = 1 << 2;
+
+const FULL: i32 = i32::MAX;
+const HANDS: i32 = 2_000_000;
+
+/// Both play their own bodies, or the second one has a shape and their body waits.
+const PLAYERS: [usize; 2] = [0, 1];
+const SHAPE: usize = 2;
+const BAGS: usize = 3;
+
+#[derive(Clone, Debug)]
+struct Case {
+    scene: Scene,
+    lines: Vec<(usize, &'static str, &'static str)>,
+}
+
+const GETS: [&str; 35] = [
+    " all",
+    " all",
+    " ALL",
+    " all.all",
+    " sword",
+    " sword",
+    " the lamp",
+    " a lamp",
+    " all.sword",
+    " all.lamp",
+    " All.lamp",
+    " 2*sword",
+    " 9*lamp",
+    " 12*lamp",
+    " 0*lamp",
+    " 2.sword",
+    " all.2.sword",
+    " coins",
+    " coins",
+    " all.coins",
+    " all bag",
+    " all from the bag",
+    " all 2.bag",
+    " sword bag",
+    " all.lamp from bag",
+    " 3*lamp in the bag",
+    " coins bag",
+    " all all",
+    " sword all",
+    "",
+    " the",
+    " crown",
+    " all crown",
+    " all.crown bag",
+    " lamp sword",
+];
+
+const DROPS: [&str; 27] = [
+    " all",
+    " all",
+    " sword",
+    " lamp",
+    " bag",
+    " all.sword",
+    " all.lamp",
+    " all.crown",
+    " 3*sword",
+    " 9*lamp",
+    " 2.lamp",
+    " the lamp",
+    " crown",
+    " 10 coins",
+    " 5 COIN",
+    " 0 coins",
+    " 2000000 coins",
+    " 2147483647 coins",
+    " 4294967295 coins",
+    " 99999999999999999999 coins",
+    " 1.5 coins",
+    " 1.5. coins",
+    " 5",
+    " 5 swords",
+    "",
+    "  ",
+    " the",
+];
+
+/// Somebody else is dead, and has left most of what there is.
+const ROBS: [&str; 8] = [
+    " all corpse",
+    " all corpse",
+    " all corpse",
+    " all.lamp corpse",
+    " all.lamp from the corpse",
+    " 3*lamp corpse",
+    " sword corpse",
+    " coins corpse",
+];
+
+fn some_player(g: &mut Source, name: &str) -> Character {
+    Character {
+        words: name.to_lowercase().as_str().into(),
+        flags: some_of(g, &[PLR_COLOR, PLR_AUTOSPLIT], 0.5),
+        affected: some_of(g, &[AFF_BLIND, AFF_INVISIBLE, AFF_DETECT_INVISIBLE], 0.1),
+        trust: *g.pick(&[0, 0, 0, 0, 0, 0, 2, 3, 9]),
+        level: *g.pick(&[1, 2, 40, 40, 50]),
+        own: Some(Own {
+            gold: [
+                *g.pick(&[0, 5, 10, 400_000, HANDS - 1, HANDS, FULL - 1, FULL]),
+                0,
+            ],
+            since: NOW.0,
+            ..Own::default()
+        }),
+        ..somebody(name)
+    }
+}
+
+/// The holders are those who can have something: nobody has anything in a body that waits.
+fn some_thing(g: &mut Source, n: usize, holders: [usize; 4]) -> Thing {
+    let is_bag = n < BAGS;
+    let is_gold = !is_bag && g.bool_with(0.2);
+    let words = match () {
+        () if is_bag => *g.pick(&["bag", "bag corpse", "bag corpse", "sword bag corpse"]),
+        () if is_gold => "coins gold",
+        () => *g.pick(&["sword long", "lamp", "lamp", "lamp brass", "ring"]),
+    };
+    let place = match g.int(0..12) {
+        0..5 => Place::Room(0),
+        5..7 if !is_bag => Place::Inside(g.int(0..BAGS)),
+        9 => Place::Room(1),
+        _ => Place::Carried(*g.pick(&holders)),
+    };
+    let (kind, values) = match () {
+        () if is_bag => {
+            let closed = if g.bool_with(0.2) { CLOSED } else { 0 };
+            // The third says that it is a corpse, if its words do.
+            (
+                *g.pick(&[CONTAINER, CONTAINER, CONTAINER, 1]),
+                [50, closed, *g.pick(&[-1, -1, -1, 0]), 0],
+            )
+        }
+        () if is_gold => {
+            let coins = *g.pick(&[0, 1, 7, 100, 100_000, 100_001, 600_000, FULL]);
+            (MONEY, [coins, 0, 0, 0])
+        }
+        () => (*g.pick(&[1, 5, 6, 7, 9]), [0; 4]),
+    };
+    Thing {
+        place,
+        invisible: g.bool_with(0.12),
+        flags: some_of(g, &[ITEM_NODROP], 0.12),
+        kind,
+        values,
+        level: *g.pick(&[0, 0, 0, 0, 0, 0, 2, 41, 51]),
+        can_be_taken: g.bool_with(0.93),
+        weight: *g.pick(&[0, 1, 1, 1, 2, 5, 60, 130]),
+        cost: *g.pick(&[-1, 0, 1, 100, 100]),
+        remains: (is_bag && g.bool_with(0.8)).then(|| (*g.pick(&["ann", "zoe", "zoe"])).into()),
+        ..thing(words, &format!("thing {n}"))
+    }
+}
+
+fn some_case(g: &mut Source) -> Case {
+    let mut characters = vec![some_player(g, "Ann"), some_player(g, "Ben")];
+    characters.push(Character {
+        words: "cat".into(),
+        body: ACT_ISNPC,
+        ..somebody("The cat")
+    });
+    let is_shape = g.bool_with(0.3);
+    if !is_shape {
+        for one in [PLAYERS[1], SHAPE] {
+            let is_far = g.bool_with(0.2);
+            characters[one].room = Some(usize::from(is_far));
+        }
+    }
+    let mut follows = Vec::new();
+    if g.bool_with(0.6) {
+        let other = if is_shape { SHAPE } else { PLAYERS[1] };
+        follows.push((other, PLAYERS[0]));
+        for one in [other, PLAYERS[0]] {
+            characters[one].affected |= GROUP;
+        }
+    }
+    if is_shape {
+        takes_shape(&mut characters, PLAYERS[1], SHAPE, None);
+    }
+    let mut scene = scene(characters);
+    scene.follows = follows;
+    let plays = [PLAYERS[0], if is_shape { SHAPE } else { PLAYERS[1] }];
+    scene.connections = plays.map(Some).into();
+    if !is_shape {
+        scene.watching = vec![SHAPE];
+    }
+    scene.land.rooms.push(Room::default());
+    let count = *g.pick(&[5, 9, 14, 30]);
+    scene.land.items.clear();
+    scene.land.ask_monsters();
+    let [ann, ben] = plays;
+    let holders = [ann, ann, ben, SHAPE];
+    scene.land.items = (0..count).map(|n| some_thing(g, n, holders)).collect();
+    let is_grave = g.bool_with(0.3);
+    if is_grave {
+        let items = &mut scene.land.items;
+        items[0] = Thing {
+            place: Place::Room(0),
+            kind: CONTAINER,
+            values: [50, 0, -1, 0],
+            remains: Some("zoe".into()),
+            ..thing("bag corpse", "the corpse of Zoe")
+        };
+        for item in &mut items[BAGS..] {
+            if g.bool_with(0.6) {
+                item.place = Place::Inside(0);
+            }
+        }
+    }
+    let lines = (0..12).map(|_| {
+        let who = match g.bool_with(0.06) {
+            true => SHAPE,
+            false => plays[usize::from(g.bool_with(0.35))],
+        };
+        if is_grave && g.bool_with(0.3) {
+            return (who, "get", *g.pick(&ROBS));
+        }
+        match g.bool_with(0.65) {
+            true => (who, "get", *g.pick(&GETS)),
+            false => (who, "drop", *g.pick(&DROPS)),
+        }
+    });
+    Case {
+        lines: lines.collect(),
+        scene,
+    }
+}
+
+const SEEN: [&str; 34] = [
+    "a corpse is robbed",
+    "a corpse is robbed of a part",
+    "a god takes what stays where it is",
+    "all of a kind",
+    "all that is there",
+    "coins",
+    "coins are dropped",
+    "coins are shared",
+    "coins are told to the log",
+    "cursed",
+    "cursed, and all others go",
+    "dropped",
+    "less than no coins",
+    "more than a hand is for",
+    "no container",
+    "no such container",
+    "no such thing here",
+    "no such thing in the bag",
+    "no such thing in the hands",
+    "not so many as wanted",
+    "not so many coins",
+    "not told what",
+    "nothing in the bag",
+    "nothing in the hands",
+    "nothing there",
+    "out of a bag",
+    "out of a bag that is too heavy to lift",
+    "something unseen is dropped",
+    "stays where it is",
+    "the bag is closed",
+    "too heavy",
+    "too many coins",
+    "too many things",
+    "too puny",
+];
+
+#[test]
+fn things_go_where_the_server_puts_them() {
+    let mut server = server();
+    reaches(&SEEN, 2000, some_case, |case| {
+        server.lay_out(&case.scene);
+        server.has_a_disk();
+        let mut ours = Ours::new(&case.scene);
+        let items = &case.scene.land.items;
+        let mut had = server.stores();
+        assert_eq!(ours.stores(), had, "before anybody does anything");
+        let people = &case.scene.land.characters;
+        let mut had_gold = purses(&mut server, people);
+        for (who, command, argument) in &case.lines {
+            let say = does(*who, command, argument);
+            let events = told(&mut server, &mut ours, &say);
+            let has = server.stores();
+            assert_eq!(ours.stores(), has, "{say:?}, after {events:?}");
+            let holds = purses(&mut server, people);
+            assert_eq!(ours.purses(), holds, "{say:?}, after {events:?}");
+
+            let reads = events.iter().filter_map(|event| match event {
+                Event::Read(reader, text) if reader == who => {
+                    Some(String::from_utf8_lossy(text.as_bytes()))
+                }
+                _ => None,
+            });
+            let read: String = reads.collect();
+            let says = |text: &str| read.contains(text);
+            let is = |name: &str| *command == name;
+            let is_get = is("get");
+            let taken: Vec<_> = has[1][*who]
+                .iter()
+                .filter(|item| !had[1][*who].contains(item))
+                .collect();
+            let stays = |item: &&i64| {
+                let item = usize::try_from(**item).ok();
+                item.is_some_and(|item| !items[item].can_be_taken)
+            };
+            cover(
+                is_get && taken.iter().any(stays),
+                "a god takes what stays where it is",
+            );
+            cover(
+                argument.starts_with(" all.") && taken.len() > 1,
+                "all of a kind",
+            );
+            cover(says("OK.") && is_get, "all that is there");
+            cover(says("There was "), "coins");
+            cover(
+                had_gold[*who][0] > holds[*who][0] && is("drop"),
+                "coins are dropped",
+            );
+            cover(says("You split "), "coins are shared");
+            let is_told = |what: &[u8]| {
+                events.iter().any(|event| match event {
+                    Event::Log(text) => {
+                        text.as_bytes().windows(what.len()).any(|some| some == what)
+                    }
+                    _ => false,
+                })
+            };
+            cover(is_told(b" coins"), "coins are told to the log");
+            cover(is_told(b"CORPSE LOOT"), "a corpse is robbed");
+            let is_whole = !is_told(b"PLAYER LOOT");
+            cover(
+                is_told(b"CORPSE LOOT") && is_whole,
+                "a corpse is robbed of a part",
+            );
+            cover(says("You can't drop  "), "cursed, and all others go");
+            cover(says("You can't drop it"), "cursed");
+            cover(says("You drop thing"), "dropped");
+            cover(says("Sorry, you can't do that!"), "less than no coins");
+            cover(says("(yet)"), "more than a hand is for");
+            cover(says("is not a container"), "no container");
+            cover(says("You do not see or have the"), "no such container");
+            cover(says("You don't see "), "no such thing here");
+            cover(says("does not contain the"), "no such thing in the bag");
+            let is_missing = says("You do not have that item.");
+            cover(
+                is_missing && !says("You drop "),
+                "no such thing in the hands",
+            );
+            cover(is_missing && says("You drop "), "not so many as wanted");
+            cover(says("You haven't got that many"), "not so many coins");
+            cover(says("Get what?"), "not told what");
+            cover(says("You do not see anything in"), "nothing in the bag");
+            cover(
+                says("You do not seem to have anything"),
+                "nothing in the hands",
+            );
+            cover(says("You see nothing here"), "nothing there");
+            cover(is_get && says(" from thing"), "out of a bag");
+            let carries: i32 = has[1][*who]
+                .iter()
+                .filter_map(|item| usize::try_from(*item).ok())
+                .map(|item| items[item].weight)
+                .sum();
+            let is_own = is_get && says(" from thing") && !taken.is_empty();
+            cover(
+                is_own && carries > 120,
+                "out of a bag that is too heavy to lift",
+            );
+            cover(says("You drop something."), "something unseen is dropped");
+            cover(says("You can't take that!"), "stays where it is");
+            cover(says(" is closed."), "the bag is closed");
+            cover(says("that much weight"), "too heavy");
+            cover(says("You can't possible carry"), "too many coins");
+            cover(says("that many items"), "too many things");
+            cover(says("far too puny"), "too puny");
+            (had, had_gold) = (has, holds);
+        }
+    });
+}

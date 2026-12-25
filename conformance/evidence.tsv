@@ -1232,6 +1232,8 @@ places	refused	doc-tests of game	world::live::World::add_item - compile fail #3	
 places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
 places	proof	kani	game::world::live::places::proofs::nobody_lifts_more_than_they_can	proved	any
 places	proof	kani	game::world::live::places::proofs::a_sum_that_goes_round_is_noticed	refuted	any
+gold	proof	kani	game::gold::proofs::a_hand_takes_what_it_has_room_for	proved	any
+gold	proof	kani	game::gold::proofs::what_comes_counts_too	refuted	any
 places	proof	lean	rules::within::every_step_is_done	proved	any
 places	proof	lean	rules::within::both_ends_agree	proved	any
 places	proof	lean	rules::within::nothing_is_in_itself	proved	any
@@ -1397,6 +1399,7 @@ items	live	suite	items::a_copy_is_an_item_like_any_other	ok	any
 items	live	suite	items::whoever_junks_something_reads_what_is_gone	ok	any
 items	live	suite	items::nobody_else_writes_the_list_or_the_count	ok	any
 items	live	suite	items::what_comes_from_no_zone_is_there_once	ok	any
+items	live	suite	telling::carrying::things_go_where_the_server_puts_them	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
