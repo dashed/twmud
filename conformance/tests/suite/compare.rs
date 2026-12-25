@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
 
 use crate::side_by_side;
-use crate::sweep::{ARENA, DUMMY, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world};
+use crate::sweep::{ARENA, DUMMY, KNOWN_UNDEFINED, QUIET_ROOM, edit, quiet_world, toughen};
 
 const ANN: &str = "propann";
 const BOB: &str = "propbob";
@@ -80,37 +80,58 @@ fn walk(seed: u64) -> History {
         .stop()
 }
 
-/// One fights a monster that hurts them a little at a time, so that they are stunned and fall. If
-/// the seed is odd, a second player attacks it as well, and mostly saves them. If it is even, that
-/// one looks on, and they die. A third lies stunned, and gets up at the next tick of the game.
+/// One fights a monster and dies of it, in every state that there is on the way, while a second looks on.
+/// A third lies stunned, and gets up at the next tick of the game. Then those two kill the monster together.
+///
+/// None of it hangs on what is drawn:
+///
+/// - A blow of the monster takes one hit point, or two if it is a critical one. No state is of fewer than
+///   three (`rules::position`), so Bob comes into each. He begins with one, and whoever lies there is hit by
+///   every blow (`HitOrMiss`). The monster has 120, and he is dead after twelve, or after some more if a
+///   tick helps him up.
+/// - Ann hits with every blow (`chance_to_hit` is above 100), and each hurts by 5 at least: 4 for her strength
+///   and 1 for her bare hands. She has sixteen rounds for the 60 hit points of the monster. Bob is far too
+///   weak to kill it before.
 fn fight(seed: u64) -> History {
-    let (step, helps) = match seed % 2 {
-        1 => ("ann attacks", "hit dummy"),
-        _ => ("ann looks on", "look"),
-    };
     fn world(name: &str) -> World {
         let world = quiet_world(name);
         edit(&world, "tinyworld.mob", DUMMY, |monster| {
-            let mut lines: Vec<String> = monster.lines().map(str::to_owned).collect();
-            lines[1] = "dummy~".into();
-            let flags = lines.iter().position(|l| l.contains(" A ")).unwrap();
-            lines[flags] = "2 0 0 A 1".into(); // stays where it is
-            lines[flags + 1] = "10 10 5 30 1d3+1".into();
-            lines.join("\n") + "\n"
+            let monster = toughen(monster);
+            let (once, strong) = ("2 0 0 A 1", "50 20 -30 30000 1d1+0");
+            assert!(monster.contains(once) && monster.contains(strong));
+            let twice = monster.replace(once, "2 0 0 A 2");
+            twice.replace(strong, "2 20 20 60 1d1+0")
         });
         world
     }
+    let mut ann = someone(seed * 10, ARENA, 60, 60);
+    (ann.level, ann.max_level) = ([50; 16], [50; 16]);
+    // Strength is 18/100, and dexterity 18.
+    (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
+    let mut bob = someone(seed * 10 + 1, ARENA, 1, 10);
+    (bob.level, bob.max_level) = ([1; 16], [1; 16]);
+    bob.abilities[0] = 3;
+    for who in [&mut ann, &mut bob] {
+        // One die with two sides, and no weapon.
+        (who.points.bhnum, who.points.bhsize) = (0, 0);
+        who.objects.clear();
+    }
     History::new("fight", seed, world)
-        .player(ANN, someone(seed * 10, ARENA, 60, 60), true)
-        .player(BOB, someone(seed * 10 + 1, ARENA, 5, 10), true)
+        .player(ANN, ann, true)
+        .player(BOB, bob, true)
         .player(CID, someone(seed * 10 + 2, ARENA, -1, 10), false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
         .step("bob attacks", &[(BOB, "hit dummy")], 40)
         .step("bob tries to get up", &[(BOB, "stand"), (CID, "stand")], 4)
-        .step(step, &[(ANN, helps)], 60)
+        .step("ann looks on", &[(ANN, "look")], 60)
         .step("time passes", &[(ANN, "look")], 620)
+        .step(
+            "ann and cid strike",
+            &[(ANN, "hit dummy"), (CID, "hit dummy")],
+            200,
+        )
         .step(
             "they look",
             &[(ANN, "look"), (BOB, "score"), (CID, "score")],
@@ -320,30 +341,25 @@ fn two_players_walk_talk_and_save_the_same() {
 
 #[test]
 fn a_fight_goes_the_same() {
-    const STATES: [&str; 4] = [
-        "stunned.",
-        "incapacitated.",
-        "mortally wounded.",
-        "dead! R.I.P.",
-    ];
-    let mut seen = String::new();
-    let missing = |seen: &str| {
-        let text = STATES.map(|state| format!("Propbob is {state}"));
-        text.into_iter().find(|text| !seen.contains(text))
-    };
-    // What happens in the fight of a seed changes with every draw that a patch adds or leaves out,
-    // so they fight until Bob has been in each state.
-    for seed in seeds(1..=20) {
-        if missing(&seen).is_none() {
-            break;
-        }
+    for seed in seeds(1..=1) {
         let history = fight(seed);
         let record = same(&history, "compare::a_fight_goes_the_same");
-        for step in &history.steps {
-            seen += &read(&record, &history, ANN, &step.name);
+        let steps = history.steps.iter().map(|step| &step.name);
+        let seen: String = steps
+            .clone()
+            .map(|step| read(&record, &history, ANN, step))
+            .collect();
+        for end in [
+            "Propbob is stunned.",
+            "Propbob is incapacitated.",
+            "Propbob is mortally wounded.",
+            "Propbob is dead! R.I.P.",
+            "Chryseis, slave of Agamemnon is dead! R.I.P.",
+        ] {
+            assert!(seen.contains(end), "seed {seed}: {end:?} not in {seen}");
         }
         // What Ann reads of Bob's state, he reads as well, and every blow before it.
-        for (step, name) in history.steps.iter().map(|s| &s.name).enumerate() {
+        for (step, name) in steps.enumerate() {
             let [ann, bob] = [ANN, BOB].map(|who| plain(&record.text_of(who, step)));
             for (others, own) in [
                 ("Propbob is stunned.", "You're stunned."),
@@ -357,11 +373,7 @@ fn a_fight_goes_the_same() {
         }
         let up = read(&record, &history, CID, "they look");
         assert!(up.contains("you are standing"), "seed {seed}: {up:?}");
-        println!("seed {seed}: still missing: {:?}", missing(&seen));
         record.world.delete();
-    }
-    if !Asked::ConformanceSeed.is_set() {
-        assert_eq!(missing(&seen), None, "in no fight");
     }
 }
 
