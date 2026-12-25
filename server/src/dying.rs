@@ -1,7 +1,6 @@
 //! What a death asks of the rest of the game, as [`Play`] sees to it.
 
 use game::fight::{Dying, Most};
-use game::player::saving::{IN_THE_GAME, keep, save};
 use game::random::Random;
 use game::session::Account;
 use game::world::live::{Back, CharacterId, ItemId, RoomId, World};
@@ -19,8 +18,6 @@ impl<P> Play<'_, P> {
 }
 
 impl<P> Dying for Play<'_, P> {
-    type Saved = Account;
-
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.game.world, &mut self.game.random)
     }
@@ -64,20 +61,12 @@ impl<P> Dying for Play<'_, P> {
         })
     }
 
-    fn saves(&mut self, who: CharacterId) {
-        save(self, who, false);
-    }
-
     fn hears_of_it(&mut self, _: CharacterId) {
         self.is_missing(Part::Gmcp);
     }
 
-    fn saves_the_dead(&mut self, who: CharacterId) -> Option<Account> {
-        keep(self, who, IN_THE_GAME).map(|kept| kept.account)
-    }
-
-    fn has_left(&mut self, _: CharacterId, saved: Option<Account>) {
-        let Some(account) = saved else { return };
+    fn has_left(&mut self, _: CharacterId, account: Option<Account>) {
+        let Some(account) = account else { return };
         if let Some(sent) = self.sessions.stop_writing(&account.name) {
             self.game.sends(sent);
         }

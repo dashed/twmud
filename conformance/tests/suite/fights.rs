@@ -267,7 +267,7 @@ fn the_player_waits_who_answers_for_somebody() {
     world.holds_back(god, 7);
     assert_eq!(world.takes_delays(), []);
     world.holds_back(master, 7);
-    let _ = world.extract_character(master, Things::Go).unwrap();
+    let _ = world.extract_unsaved(master, Things::Go).unwrap();
     world.holds_back(master, 7);
     assert_eq!(world.takes_delays(), []);
 }

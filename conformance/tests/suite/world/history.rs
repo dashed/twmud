@@ -301,7 +301,7 @@ impl Rust {
                 }
                 Step::Gone(which) => {
                     if let Some(Who::Character(id)) = self.goes(*which, true) {
-                        let _ = self.world.extract_character(id, WITH_ALL).unwrap();
+                        let _ = self.world.extract_unsaved(id, WITH_ALL).unwrap();
                     }
                 }
                 Step::Used(which) => {

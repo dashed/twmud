@@ -15,7 +15,10 @@ use crate::effects::race;
 use crate::following;
 use crate::gods::snoop;
 use crate::movement::come_into;
+use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
+use crate::save::InFile;
+use crate::session::Account;
 use crate::skills::Skill;
 use crate::spells::dispel_all;
 use crate::telling::{Act, Line, Stage, Telling, To};
@@ -31,10 +34,7 @@ use crate::world::number::{Direction, ItemNumber, RoomNumber};
 use crate::zones::Sweeps;
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
-pub trait Dying: Stage + Sweeps {
-    /// What the menu has to know of a player whose file was written.
-    type Saved;
-
+pub trait Dying: Saving + Sweeps {
     /// Both at once, for what the world makes by chance.
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random);
 
@@ -59,17 +59,11 @@ pub trait Dying: Stage + Sweeps {
     /// They see what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
     fn most(&self, who: CharacterId) -> Most;
-    /// Their file is written: `SaveChar`.
-    fn saves(&mut self, who: CharacterId);
     /// The client of a player hears that they died, and in which room: `gmcp_died`.
     fn hears_of_it(&mut self, who: CharacterId);
-    /// The same of a player whose things are in their corpse now. None if nobody could write it: the
-    /// last one still has all of that, so they must not leave the game.
-    #[must_use = "whoever is not saved has to stay"]
-    fn saves_the_dead(&mut self, who: CharacterId) -> Option<Self::Saved>;
-    /// They are out of the game, and whoever played them is at the menu. For a monster nothing was
-    /// saved.
-    fn has_left(&mut self, who: CharacterId, saved: Option<Self::Saved>);
+    /// They are out of the game, and whoever played them is at the menu, with this account. For a monster
+    /// nothing was saved.
+    fn has_left(&mut self, who: CharacterId, account: Option<Account>);
 
     // Items.
 
@@ -196,7 +190,7 @@ fn lives_again(scene: &mut impl Dying, death: Settled) {
         return;
     }
     if is_seen_to {
-        scene.saves(who);
+        save(scene, who, false);
         return;
     }
     everything_ends(scene, who);
@@ -205,7 +199,7 @@ fn lives_again(scene: &mut impl Dying, death: Settled) {
     is_taken_to(scene, who, RoomNumber::PORTAL);
     scene.tell(who, MAN_IN_BLACK);
     scene.looks(who);
-    scene.saves(who);
+    save(scene, who, false);
 }
 
 const MAN_IN_BLACK: &str = "\n\r\
@@ -325,15 +319,15 @@ fn a_demon_brings(scene: &mut impl Dying, corpse: ItemId, room: RoomId) {
 /// corpse, and in their last file too.
 fn leaves(scene: &mut impl Dying, laid: LaidOut) {
     let who = laid.who();
-    let mut saved = None;
+    let (mut saved, mut account) = (None, None);
     if is_player(scene.world(), who) {
         scene.hears_of_it(who);
         if let Some(mut effects) = scene.world_mut().effects_mut(who) {
             effects.end_all();
         }
-        saved = scene.saves_the_dead(who);
-        if saved.is_none() {
-            return stays(scene, laid);
+        match keep(scene, who, IN_THE_GAME) {
+            Ok(kept) => (saved, account) = (Some(kept.file), Some(kept.account)),
+            Err(InFile::Last | InFile::This | InFile::Unknown) => return stays(scene, laid),
         }
     }
     following::part(scene, who);
@@ -342,9 +336,9 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
         // They are out of the room by now.
         scene.tell(who, SENSES);
     }
-    if let Some((_, left)) = scene.world_mut().let_go(laid) {
+    if let Ok((_, left)) = scene.world_mut().let_go(laid, saved) {
         stop_all(scene, left.attackers);
-        scene.has_left(who, saved);
+        scene.has_left(who, account);
     }
 }
 

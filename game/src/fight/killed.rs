@@ -6,7 +6,7 @@ use super::death::{Dying, cries, dies, is_arena, is_player};
 use super::pieces::tear_off;
 use super::stop;
 use crate::channels::{Channel, Listening, Voice, who_hears};
-use crate::learning::{self, by_a_kill};
+use crate::learning::by_a_kill;
 use crate::random::Random;
 use crate::slot::Slot;
 use crate::sounds::is_deaf;
@@ -33,7 +33,7 @@ pub enum Loot {
 }
 
 /// What a killing asks of the rest of the game, besides what the death does.
-pub trait Killing: Dying + learning::Scene + Listening {
+pub trait Killing: Dying + Listening {
     /// A monster may have a program for this. Either of the two may have left the game after it.
     ///
     /// Whoever dies says their last words in it, though nobody else can do anything without hit points.

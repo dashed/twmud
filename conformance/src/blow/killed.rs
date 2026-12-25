@@ -3,7 +3,6 @@
 
 use game::channels::Listening;
 use game::fight::{self, Killing, Loot, Moment};
-use game::learning;
 use game::world::live::{CharacterId, ItemId, Settled, Things};
 
 use super::{Flight, Ours};
@@ -77,13 +76,6 @@ impl Killing for Ours<'_> {
 
     fn notes_a_killing(&mut self, text: &[u8]) {
         self.told("log_kill", None, text);
-    }
-}
-
-impl learning::Scene for Ours<'_> {
-    fn saves(&mut self, who: CharacterId) {
-        let alignment = self.world.character(who).unwrap().traits().alignment;
-        self.part("autosave", vec![self.number(who), alignment.into()]);
     }
 }
 

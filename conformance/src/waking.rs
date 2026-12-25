@@ -225,7 +225,7 @@ impl Waking {
         let things = Things::Go;
         drop(
             self.world
-                .extract_character(self.players[who], things)
+                .extract_unsaved(self.players[who], things)
                 .unwrap(),
         );
         self.players[who] = new_player(&mut self.world, STANDING, false);

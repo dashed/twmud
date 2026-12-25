@@ -267,10 +267,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
-        Handler::Save => |play, given| {
-            // They have read whether it worked.
-            let _ = save(play, given.who, true);
-        },
+        Handler::Save => |play, given| save(play, given.who, true),
         Handler::Say => |play, given| speech::say(play, given.who, given.argument, Tone::Plain),
         Handler::Scan => |play, given| {
             let pulses = looking::scan(play, given.who, given.argument);

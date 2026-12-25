@@ -5,6 +5,8 @@ use std::fs;
 
 use conformance::compile::{Build, driver};
 use conformance::counts::{Counts, Who};
+use conformance::disk::Files as OnADisk;
+use conformance::mail::{Gone, leaves};
 use conformance::playable::{character, characters, item, named, plain_character};
 use conformance::players::lines;
 use conformance::repo;
@@ -18,13 +20,13 @@ use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
 use game::gods::Field;
-use game::player::{self, Adjustment, Departed, Entered, ToWrite, away, enter, leave, save};
+use game::player::{self, Adjustment, Departed, Entered, ToWrite, away, enter, save};
 use game::save::FileName;
 use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{CharacterId, Guild, World};
+use game::world::live::{CannotLeave, CharacterId, Guild, Things, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -107,12 +109,12 @@ impl Both {
             self.is_written(&saved.save, &format!("save {cycle}"));
 
             assert_eq!(self.server.leave(LEFT.0, time).unwrap(), ["left"]);
+            let Gone { saved, departed } = leaves(&mut self.world, who, LEFT.0, time.into());
             let Departed {
-                saved,
                 followers,
                 rider,
                 attackers,
-            } = leave(&mut self.world, who, LEFT.0, time.into()).unwrap();
+            } = departed;
             assert_eq!((followers, attackers.who(), rider), (vec![], &[][..], None));
             self.is_written(&saved.save, &format!("leaving {cycle}"));
             assert_eq!(
@@ -580,7 +582,7 @@ fn two_logins_change_only_what_they_should() {
             } = entered;
             assert_eq!(room, save.in_room, "of {seed}");
             assert_eq!(adjustments, [], "of {seed}");
-            let left = leave(&mut both.world, who, save.in_room, at.into()).unwrap();
+            let left = leaves(&mut both.world, who, save.in_room, at.into());
             assert_eq!(left.saved.lost, 0);
             plain(left.saved.save.save())
         };
@@ -702,7 +704,7 @@ fn a_pile_that_owes_is_told() {
         assert_eq!(adjustments.contains(&Adjustment::Debt), coins < 0);
         let pile = both.world.belongings(who)[0];
         assert_eq!(both.world.gold_in(Purse::Pile(pile)), Some(there));
-        let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
     }
     both.stop();
 }
@@ -774,7 +776,7 @@ fn a_new_name_is_the_same_in_both_servers() {
         assert_eq!(bodies, [(&new, None)]);
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
-        let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
         files.insert(free.clone(), left.saved.save.to_bytes().unwrap());
         are_there(&files, "after a save");
         assert_eq!(both.world.check(), Vec::<String>::new());
@@ -841,7 +843,8 @@ fn what_is_in_a_save_still_counts() {
     let more = |n: i32| (before.0 + n, before.1 + n);
     assert_eq!(both.count(kind), more(3));
     both.server.leave(LEFT.0, LEFT.1).unwrap();
-    let _not_written = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+    let not_written = both.world.extract_unsaved(who, Things::Go);
+    assert!(not_written.is_ok());
     // It has the same as the last one.
     assert_eq!(both.count(kind), more(3));
     let here = both.world.item_count(ItemNumber(kind)).unwrap();
@@ -874,11 +877,35 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
         assert_eq!(away::write(&world, read(name)), Err(away::Plays));
         assert_eq!(count(&world), (1, 0));
     }
-    let _ = leave(&mut world, who, LEFT.0, LEFT.1.into()).unwrap();
+    leaves(&mut world, who, LEFT.0, LEFT.1.into());
     assert_eq!(count(&world), (0, 1));
     for name in [NAME, &other_case] {
         assert!(away::write(&world, read(name)).is_ok());
     }
+}
+
+/// Nobody can take a player out of the game but with the save that is in their own file.
+#[test]
+fn nobody_leaves_with_the_save_of_another() {
+    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let mut world = World::new(loaded.definitions);
+    let [who, other] = ["propann", "propben"].map(|name| {
+        let save = named(plain_character(name), name).encode();
+        let save = game::save::read(&save).unwrap().exact().unwrap();
+        enter(&mut world, arrival(name.as_bytes()), save, &mut Lowest).who
+    });
+    let mut disk = OnADisk::default();
+    let [theirs, others] = [who, other].map(|who| {
+        let saved = save(&mut world, who, LEFT.0, LEFT.1.into()).unwrap();
+        disk.save(&mut world, saved.save).unwrap()
+    });
+    let gone = world.extract_character(who, Things::Go);
+    assert_eq!(gone.map(drop), Err(CannotLeave::Unsaved));
+    let left = player::leave(&mut world, who, others);
+    assert_eq!(left, Err(CannotLeave::Unsaved));
+    assert!(world.character(who).is_some());
+    assert!(player::leave(&mut world, who, theirs).is_ok());
+    assert!(world.character(who).is_none());
 }
 
 /// What the comparison above must notice, also when two logins hide it: something that is lost from
@@ -934,7 +961,7 @@ fn the_first_save_tells_what_the_second_login_hides() {
         let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
         let entered = enter(&mut both.world, arrival(NAME.as_bytes()), save, &mut Lowest);
         let who = entered.who;
-        let left = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
         plain(left.saved.save.save())
     };
     assert_eq!(ours(&|_| ()), first);

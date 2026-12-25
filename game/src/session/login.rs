@@ -11,6 +11,7 @@ use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::color::colored;
 use crate::commands::{only_a_number, without_space};
 use crate::random::Random;
+use crate::save::InFile;
 
 /// Somebody who has a name and a password, and no character yet.
 #[derive(Clone, Debug)]
@@ -763,7 +764,7 @@ impl<O: Outside> Step<'_, O> {
         }
         self.answer.echo.extend(ECHO_ON);
         let done = self.outside.change(player.name(), Change::Password(&hash));
-        self.answer.say(if done {
+        self.answer.say(if is_there(done) {
             "\n\rDone.\n\r"
         } else {
             "\n\rYour password could not be changed.\n\r"
@@ -793,13 +794,21 @@ impl<O: Outside> Step<'_, O> {
         }
         let text = editor.into_text();
         let change = Change::Description(&text);
-        if !self.outside.change(player.name(), change) {
+        if !is_there(self.outside.change(player.name(), change)) {
             self.answer
                 .say("Your description could not be changed.\n\r");
         }
         self.answer.say(MENU);
         *player.description() = Some(text);
         Stage::Menu(player)
+    }
+}
+
+/// Whether the next login finds what was changed. A loss of power may still take it back.
+fn is_there(changed: Result<(), InFile>) -> bool {
+    match changed {
+        Ok(()) | Err(InFile::This) => true,
+        Err(InFile::Last | InFile::Unknown) => false,
     }
 }
 

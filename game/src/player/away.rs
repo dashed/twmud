@@ -11,7 +11,7 @@ use rules::install::{Disk, Failed, Step};
 
 use super::item;
 use crate::mail::{self, Letters};
-use crate::save::{FileName, Installed, Save, TooLong, Why, Writable};
+use crate::save::{FileName, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
 use crate::world::live::World;
 
@@ -122,17 +122,6 @@ impl ToWrite {
             Step::FlushFolder => InFile::This,
         }
     }
-}
-
-/// What a login finds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InFile {
-    /// The save that was there before.
-    Last,
-    /// The new one. A loss of power can still bring the last one back.
-    This,
-    /// One of the two, but nobody can read it. For the world it is the last one.
-    Unknown,
 }
 
 /// The save comes back, for another try.

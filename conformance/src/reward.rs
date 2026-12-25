@@ -1,9 +1,12 @@
 //! Who gets experience for a kill, in the C++ server (`drive/combat.c`) and in the `World` of `game`.
 
+use game::calendar::{Clock, UnixTime};
 use game::class::{Class, Levels};
 use game::learning;
+use game::player::ToWrite;
+use game::player::saving::Saving;
 use game::random::{Chances, Random};
-use game::save::LongText;
+use game::save::{InFile, Installed, LongText};
 use game::sight::View;
 use game::skills::{Known, Skill};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
@@ -15,6 +18,7 @@ use rules::experience::Learned;
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Event, Server};
 use crate::life::{of_sex, player, with_body, with_record};
+use crate::mail::{unused_name, whose};
 use crate::places::{Lowest, blank, set_flags};
 use crate::session::login;
 use crate::shapes::one_with_record_in;
@@ -131,7 +135,7 @@ impl After {
         });
         let told = told.filter(|text| !text.starts_with(other));
         let read = told.flat_map(|text| colored(text.as_bytes(), true));
-        let saves = answer.parts("autosave");
+        let saves = answer.parts("saved");
         After {
             experience: answer.seen.body(who).experience,
             read: String::from_utf8(read.collect()).unwrap(),
@@ -228,9 +232,18 @@ impl Stage for Lesson {
     }
 }
 
-impl learning::Scene for Lesson {
-    fn saves(&mut self, who: CharacterId) {
-        self.saved.push(who);
+impl Clock for Lesson {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+}
+
+/// Nothing is written here, and nobody has to know.
+impl Saving for Lesson {
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        let own = whose(&self.world, &save);
+        self.saved.push(self.world.body_of(own));
+        Err(InFile::Last)
     }
 }
 
@@ -462,7 +475,8 @@ pub fn lives_in_rust(levels: Levels, sex: i8, before: i64, by: i32) -> (Learned,
     let mut world = World::new(small(&monster(1, MonsterFlags::default(), 0, 1, 1)));
     let [learns, heals] = [(); 2].map(|()| {
         let body = with_body(&mut world, MonsterNumber(1), before, levels);
-        world.enter_player(login("Somebody"), of_sex(body, sex), Player::default())
+        let name = unused_name(&world);
+        world.enter_player(login(name), of_sex(body, sex), Player::default())
     });
     let learned = world.learn(learns, by).expect("they play");
     let mut lesson = Lesson::new(world);

@@ -5,15 +5,15 @@ use std::mem;
 use std::path::Path;
 
 use game::mail::{self, Done, Letters, Mailing};
-use game::player::ToWrite;
 use game::player::away::{Saves, ToDelete};
 use game::player::saving::{IN_THE_GAME, Saving};
-use game::save::{FileName, Installed};
+use game::player::{self, Departed, Saved, ToWrite};
+use game::save::{FileName, InFile, Installed};
 use game::session::Name;
-use game::world::live::{CannotPut, Item, ItemId, Place, World};
+use game::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
 
 use crate::commands::hex;
-use crate::disk::{Files, New};
+use crate::disk::{Fault, Files, New};
 use crate::playable::plain_character;
 use crate::telling::{self, Event, Server};
 
@@ -30,15 +30,28 @@ pub fn save_of(name: &str) -> String {
 
 impl Files {
     /// What somebody is and has takes the place of their last save, or the log says why it cannot.
-    pub fn save(&mut self, world: &mut World, save: ToWrite) -> Option<Installed> {
-        match save.install(world, self) {
-            Ok(installed) => Some(installed),
-            Err(failed) => {
-                self.log.push(format!("{:?}", failed.why));
-                None
-            }
-        }
+    pub fn save(&mut self, world: &mut World, save: ToWrite) -> Result<Installed, InFile> {
+        save.install(world, self).map_err(|failed| {
+            self.log.push(format!("{:?}", failed.why));
+            failed.file
+        })
     }
+}
+
+/// Somebody has been saved, and has left.
+pub struct Gone {
+    pub saved: Saved,
+    pub departed: Departed,
+}
+
+/// They are saved, to be found in this room, and leave, with a disk on which there is always room.
+pub fn leaves(world: &mut World, who: CharacterId, room: i32, now: i64) -> Gone {
+    let saved = player::save(world, who, room, now).expect("they have a save");
+    let again = player::save(world, who, room, now).expect("they have a save");
+    assert_eq!(again, saved, "nothing changes when somebody is saved");
+    let installed = Files::default().save(world, again.save).unwrap();
+    let departed = player::leave(world, who, installed).expect("they are saved");
+    Gone { saved, departed }
 }
 
 impl Saves for Files {
@@ -56,6 +69,22 @@ impl Saves for Files {
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         Files::delete(self, &save_of(gone.of().as_str()))
     }
+}
+
+/// A name that no player here has yet, for [`whose`]. Letters only, as it is the name of a file.
+pub fn unused_name(world: &World) -> String {
+    let players = world.characters().filter(|(_, is)| is.is_player()).count();
+    let mut name = "Somebody".to_owned();
+    for place in [26 * 26, 26, 1] {
+        name.push(char::from(b'a' + (players / place % 26) as u8));
+    }
+    name
+}
+
+/// The own body of who is in this save.
+pub fn whose(world: &World, save: &ToWrite) -> CharacterId {
+    let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
+    world.find_player(&name).expect("they play")
 }
 
 impl Letters for Files {
@@ -76,8 +105,9 @@ impl Letters for Files {
 #[derive(Default)]
 pub struct Ours {
     pub files: Files,
-    /// See [`Server::has_a_disk`].
-    pub cannot_save: bool,
+    /// No save is there for certain, and this is what a login finds of each. See [`Server::has_a_disk`]:
+    /// `SaveChar` answers the same whether the new save is there or not (compat/0290).
+    pub cannot_save: Option<InFile>,
 }
 
 /// What somebody types, or that they come into the game.
@@ -132,19 +162,21 @@ impl telling::Ours<'_> {
 
 /// Everybody whose save is written is an [`Event::Saved`].
 impl Saving for telling::Ours<'_> {
-    fn keeps(&mut self, save: ToWrite) -> Option<Installed> {
-        if self.mail.cannot_save {
-            return None;
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        let Ours { files, cannot_save } = &mut self.mail;
+        if cannot_save.is_none() {
+            let who = whose(&self.land.world, &save);
+            let here = save.save().character.room != IN_THE_GAME;
+            self.events.push(Event::Saved(self.land.number(who), here));
         }
-        let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
-        let who = self.land.world.find_player(&name).expect("they play");
-        let here = save.save().character.room != IN_THE_GAME;
-        self.events.push(Event::Saved(self.land.number(who), here));
-        // A disk that has no room for a letter has one for a save here.
-        let files = &mut self.mail.files;
-        let was_full = mem::take(&mut files.is_full);
+        // The same disk has room for a save when it has none for a letter, or the other way round.
+        let was_full = mem::replace(&mut files.is_full, *cannot_save == Some(InFile::Last));
+        let fault = files.fault.clone();
+        if *cannot_save == Some(InFile::This) {
+            files.fault = Some(Fault::IsNotFlushed("save/".to_owned()));
+        }
         let installed = files.save(&mut self.land.world, save);
-        files.is_full = was_full;
+        (files.is_full, files.fault) = (was_full, fault);
         installed
     }
 }

@@ -483,7 +483,7 @@ impl Game {
     /// `extract_char`.
     fn ends(&mut self, who: CharacterId) {
         let things = Things::Go;
-        let _ = self.world.extract_character(who, things).unwrap();
+        let _ = self.world.extract_unsaved(who, things).unwrap();
     }
 
     // ---- What there is, as the driver prints it ----

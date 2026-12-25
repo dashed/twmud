@@ -372,7 +372,7 @@ impl<S: Scene> Deal<'_, S> {
             put.expect("the keeper is there");
         }
         // If they cannot be, their last save still has it, and so has the keeper.
-        let _saved = save(self.scene, who, false);
+        save(self.scene, who, false);
     }
 
     /// `shopping_value`

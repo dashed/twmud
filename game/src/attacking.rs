@@ -11,6 +11,7 @@ use crate::commands::whole;
 use crate::fight::{self, Blow, Strikes, is_open};
 use crate::find::{People, Wanted, person};
 use crate::peace::Peace;
+use crate::player::saving;
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::Skill;
@@ -187,14 +188,14 @@ pub fn assist(scene: &mut (impl Strikes + Peace), who: CharacterId, argument: &[
 // ---- Getting away ----
 
 /// Somebody types that they want to get away: `do_flee`.
-pub fn flee(scene: &mut (impl movement::Scene + learning::Scene), who: CharacterId) {
+pub fn flee(scene: &mut (impl movement::Scene + saving::Saving), who: CharacterId) {
     runs(scene, who, true);
 }
 
 /// Somebody runs away without a command, out of fear or because they are badly hurt. Whether they are
 /// still in the game: on the way they can run into anything.
 pub fn flees(
-    scene: &mut (impl movement::Scene + learning::Scene),
+    scene: &mut (impl movement::Scene + saving::Saving),
     who: CharacterId,
 ) -> Result<Here, Gone> {
     runs(scene, who, false);
@@ -208,7 +209,7 @@ const LAST_TO_LOSE_NOTHING: u8 = 3;
 
 const NO_ESCAPE: &[u8] = b"$CRPANIC!$Cw You couldn't escape!$CN\n\r";
 
-fn runs(scene: &mut (impl movement::Scene + learning::Scene), who: CharacterId, is_typed: bool) {
+fn runs(scene: &mut (impl movement::Scene + saving::Saving), who: CharacterId, is_typed: bool) {
     if !can_run(scene, who, is_typed) {
         return;
     }
@@ -235,7 +236,7 @@ fn runs(scene: &mut (impl movement::Scene + learning::Scene), who: CharacterId, 
 
 /// What keeps somebody from running, before they look for a way out.
 fn can_run(
-    scene: &mut (impl movement::Scene + learning::Scene),
+    scene: &mut (impl movement::Scene + saving::Saving),
     who: CharacterId,
     is_typed: bool,
 ) -> bool {
@@ -313,7 +314,7 @@ fn is_safe(world: &World, from: RoomId, way: Direction) -> bool {
 /// They go this way, and whoever rides them leads. Whom they fought has seen the last of them. A player
 /// loses experience by it, the more the better they are.
 fn goes(
-    scene: &mut (impl movement::Scene + learning::Scene),
+    scene: &mut (impl movement::Scene + saving::Saving),
     who: CharacterId,
     from: RoomId,
     way: Direction,
@@ -337,11 +338,7 @@ fn goes(
 
 /// A monster is afraid from now on of whom it runs away from, or is hunted by them, if it attacks
 /// people by itself.
-fn fears(
-    scene: &mut (impl movement::Scene + learning::Scene),
-    who: CharacterId,
-    whom: CharacterId,
-) {
+fn fears(scene: &mut (impl movement::Scene + saving::Saving), who: CharacterId, whom: CharacterId) {
     let world = scene.world();
     let Some(is) = world.character(who) else {
         return;

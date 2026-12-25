@@ -16,10 +16,10 @@ use crate::following;
 use crate::gods::snoop;
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
-use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
+use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep, save};
 use crate::player::{self, Adjustment, Departed};
 use crate::recovery;
-use crate::save::Writable;
+use crate::save::{InFile, Writable};
 use crate::session::{self, Account, Arrival, Name, Standing};
 use crate::sight;
 use crate::telling::{Act, Attention, Making, Telling, To};
@@ -190,29 +190,30 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
     game.act(&act, To::Actor);
     let act = Act::new("$n has left the game.", who).hidden();
     game.act(&act, To::Room);
-    if keep(game, who, IN_THE_GAME).is_none() {
-        return game.tell(who, "!!! SAVE FAILED !!!\n\r");
+    match keep(game, who, IN_THE_GAME) {
+        Ok(kept) => leaves(game, who, kept),
+        // They are in the game as before, and any later save may do it.
+        Err(InFile::Last | InFile::This | InFile::Unknown) => {
+            game.tell(who, "!!! SAVE FAILED !!!\n\r");
+        }
     }
-    leaves(game, who);
 }
 
 /// Out of the world, once their save is in their file: `UpdateCharFull` and `extract_char`. What `find`
 /// says of the dead stays as it was.
-fn leaves(game: &mut impl Scene, who: CharacterId) {
+fn leaves(game: &mut impl Scene, who: CharacterId, kept: Kept) {
+    let Kept {
+        file,
+        account,
+        standing,
+    } = kept;
     following::part(game, who);
     game.stops_writing(who);
     snoop::is_gone(game, who);
-    let now = game.now();
-    // Nothing has changed since it was written, so what comes now is in the file already.
-    if let Ok(gone) = player::leave(game.world_mut(), who, IN_THE_GAME, now.0) {
+    if let Ok(Departed { attackers, .. }) = player::leave(game.world_mut(), who, file) {
         // Who followed or rode them has read so already.
-        let Departed {
-            saved, attackers, ..
-        } = gone;
         fight::stop_all(game, attackers);
-        let save = saved.save.save();
-        let account = player::account(save);
-        game.is_now(&account.name, player::standing(save));
+        game.is_now(&account.name, standing);
         game.has_left(account);
     }
 }

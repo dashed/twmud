@@ -1,21 +1,17 @@
 //! Somebody gains or loses experience, and reads about it: `gain_exp` and `gain_exp_heal` in
 //! utility.c. How much it is belongs to [`rules::experience`], and the [`World`] keeps it.
 //!
-//! After each of these, the file of a player has to be written. That is a step of the [`Scene`], so
-//! nobody can learn something here and forget it.
+//! After each of these, the file of a player is written: `save_experience`. That happens here, so nobody
+//! can learn something and forget it.
 
 use rules::experience::{Learned, for_next};
 
 use crate::class::Class;
+use crate::player::saving::{Saving, save};
 use crate::pulse::ROUND;
-use crate::telling::{Line, Stage, Telling};
+use crate::telling::{Line, Telling};
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, World};
-
-pub trait Scene: Stage {
-    /// What this player has now is written, and the list of heroes may change: `save_experience`.
-    fn saves(&mut self, who: CharacterId);
-}
 
 /// So many pulses whoever has gained or lost experience gets no other command.
 const WAIT: u32 = 2 * ROUND;
@@ -38,7 +34,7 @@ const IN_A_GROUP: Words = Words {
 
 /// Somebody has had a part in a kill: a [`Reward`](crate::world::live::Reward). Whoever learns nothing
 /// by it waits all the same, unless they are a god.
-pub fn by_a_kill(stage: &mut impl Scene, who: CharacterId, learned: Option<&Learned>) {
+pub fn by_a_kill(stage: &mut impl Saving, who: CharacterId, learned: Option<&Learned>) {
     stage.world_mut().holds_back(who, WAIT);
     let Some(learned) = learned else { return };
     let words = match shares(stage.world(), who) {
@@ -46,22 +42,22 @@ pub fn by_a_kill(stage: &mut impl Scene, who: CharacterId, learned: Option<&Lear
         false => ALONE,
     };
     tell(stage, who, learned, &words);
-    stage.saves(who);
+    save(stage, who, false);
 }
 
 /// Somebody has healed so much, as it counts for this spell. Nobody waits for that.
-pub fn by_healing(stage: &mut impl Scene, who: CharacterId, by: i32) {
+pub fn by_healing(stage: &mut impl Saving, who: CharacterId, by: i32) {
     if let Some(learned) = stage.world_mut().learn_by_healing(who, by) {
         tell(stage, who, &learned, &ALONE);
-        stage.saves(who);
+        save(stage, who, false);
     }
 }
 
 /// Somebody loses so much, as for running away. They read nothing.
-pub fn lose(stage: &mut impl Scene, who: CharacterId, by: i32) {
+pub fn lose(stage: &mut impl Saving, who: CharacterId, by: i32) {
     stage.world_mut().holds_back(who, WAIT);
     if stage.world_mut().forget(who, by) {
-        stage.saves(who);
+        save(stage, who, false);
     }
 }
 
@@ -73,7 +69,7 @@ fn shares(world: &World, who: CharacterId) -> bool {
     is_grouped && (world.leader(who).is_some() || world.followers(who).next().is_some())
 }
 
-fn tell(stage: &mut impl Scene, who: CharacterId, learned: &Learned, words: &Words) {
+fn tell(stage: &mut impl Saving, who: CharacterId, learned: &Learned, words: &Words) {
     let Learned { gained, wasted, .. } = learned;
     let Words { gets, limits } = words;
     let mut lines = vec![format!("$Cw{gets}$CG {gained}$Cw experience.$CN\n\r")];

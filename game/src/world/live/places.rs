@@ -106,6 +106,8 @@ pub enum CannotLeave {
     Gone,
     /// Whoever has their death sees to it: [`World::bury`].
     Dead,
+    /// They play, and nobody has shown that this player's save is in its file.
+    Unsaved,
     /// What they have cannot go to that place: it is not there, or is with them, or is a slot.
     Things(CannotPut),
 }

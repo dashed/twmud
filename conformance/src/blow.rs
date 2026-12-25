@@ -1041,7 +1041,7 @@ impl<'a> Ours<'a> {
     }
 
     fn leaves(&mut self, who: CharacterId) {
-        let (_, left) = self.world.extract_character(who, Things::Go).unwrap();
+        let (_, left) = self.world.extract_unsaved(who, Things::Go).unwrap();
         fight::stop_all(self, left.attackers);
     }
 
@@ -1108,9 +1108,9 @@ impl<'a> Ours<'a> {
 }
 
 /// The name with which a player logs in, or the words that mean a monster. Everybody else reads another
-/// one.
+/// one. Letters only, as it is the name of a file.
 fn known_as(who: Who) -> String {
-    format!("Known{who}")
+    format!("Known{}", char::from(b'a' + who as u8))
 }
 
 /// The room that the driver calls so.

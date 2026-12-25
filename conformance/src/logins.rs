@@ -12,6 +12,7 @@ use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
 use game::player::{self, Entered, ToWrite};
 use game::pulse::Heart;
+use game::save::Installed;
 use game::slot::Slot;
 use game::world::code::Coded;
 use game::world::flags::WearFlags;
@@ -531,7 +532,7 @@ impl Logins {
         }
         let who = self.ours.who();
         let saved = player::save(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
-        self.writes(saved.save);
+        let _ = self.writes(saved.save);
         self.looks();
     }
 
@@ -542,20 +543,22 @@ impl Logins {
             return;
         }
         let who = self.ours.who();
-        let gone = player::leave(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
-        self.writes(gone.saved.save);
+        let saved = player::save(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
+        let installed = self.writes(saved.save);
+        player::leave(&mut self.ours.world, who, installed).unwrap();
         self.ours.came = None;
         assert_eq!(self.ours.world.items().count(), 0);
     }
 
-    fn writes(&mut self, save: ToWrite) {
+    fn writes(&mut self, save: ToWrite) -> Installed {
         let mut files = Folder(self.files.lib());
-        let _ = save.install(&mut self.ours.world, &mut files).unwrap();
+        let installed = save.install(&mut self.ours.world, &mut files).unwrap();
         if self.plays == Plays::Turned {
             let path = self.files.save_path(NAME);
             let mut save = Save::decode(&fs::read(&path).unwrap()).unwrap();
             save.affects.reverse();
             fs::write(path, save.encode()).unwrap();
         }
+        installed
     }
 }

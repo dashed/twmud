@@ -398,7 +398,7 @@ impl Rust {
             self.world.remove_item(item)
         });
         let things = Things::Go;
-        let gone = self.world.extract_character(self.who, things);
+        let gone = self.world.extract_unsaved(self.who, things);
         let (who, left) = gone.expect("they are there");
         let causes = who.causes();
         Left {

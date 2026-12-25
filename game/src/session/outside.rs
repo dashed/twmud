@@ -9,6 +9,7 @@ use super::player::{Arrival, Seat};
 use crate::boards::Ended;
 use crate::calendar::UnixTime;
 use crate::random::Chances;
+use crate::save::InFile;
 use crate::world::template::Notice;
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
@@ -228,8 +229,9 @@ pub trait Outside: Chances {
     /// The first save of a character, made from this host. If it cannot be written, choice 1 of
     /// the menu will find out.
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]);
-    /// Whether the save has it now. Nothing else in the save changes.
-    fn change(&mut self, name: &Name, change: Change<'_>) -> bool;
+    /// The save has it now. Nothing else in the save changes. If it is not there for certain, what a
+    /// login would find is the error.
+    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile>;
     /// The save goes, with all items.
     fn delete(&mut self, account: &Account);
     /// What `find` says of this player, by their save, or nothing if they have none.

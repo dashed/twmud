@@ -15,7 +15,7 @@ use game::player::saving::{Saving, save, save_both};
 use game::player::{self, ToWrite, away};
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
-use game::save::{FileName, Installed};
+use game::save::{FileName, InFile, Installed};
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Stage, Telling};
 use game::world::live::money::{Outside, Purse};
@@ -156,9 +156,10 @@ impl Server for Rust {
 
     fn leaves(&mut self, person: &str) {
         let who = self.people.remove(person).expect("they play");
-        let left = player::leave(&mut self.world, who, NO_ROOM, NOW.0).unwrap();
-        let saved = self.files.save(&mut self.world, left.saved.save);
-        assert!(saved.is_some(), "the disk works");
+        let saved = player::save(&mut self.world, who, NO_ROOM, NOW.0).unwrap();
+        let installed = self.files.save(&mut self.world, saved.save);
+        let installed = installed.expect("the disk works");
+        player::leave(&mut self.world, who, installed).unwrap();
     }
 
     fn gets(&mut self, person: &str, kind: i32) {
@@ -267,7 +268,7 @@ impl Clock for Rust {
 }
 
 impl Saving for Rust {
-    fn keeps(&mut self, save: ToWrite) -> Option<Installed> {
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         self.files.save(&mut self.world, save)
     }
 }

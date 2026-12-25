@@ -39,8 +39,8 @@ impl fmt::Debug for FileName {
 }
 
 /// This player's save is the [`ToWrite`](crate::player::ToWrite) that was installed, and stays so when
-/// the server is killed or the machine loses power. Whoever takes a player out of the world has to have
-/// one of these, since the save is all that is left of them then; no type asks for it yet. Nobody
+/// the server is killed or the machine loses power. Nobody takes a player out of the world without one,
+/// since the save is all that is left of them then: see [`player::leave`](crate::player::leave). Nobody
 /// else can make one:
 ///
 /// ```compile_fail,E0451
@@ -57,6 +57,17 @@ impl Installed {
     pub fn of(&self) -> &FileName {
         &self.of
     }
+}
+
+/// What a login finds after a save for which there is no [`Installed`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InFile {
+    /// The save that was there before.
+    Last,
+    /// The new one. A loss of power can still bring the last one back.
+    This,
+    /// One of the two, but nobody can read it. For the world it is the last one.
+    Unknown,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -286,7 +286,7 @@ pub fn drop_things(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         _ => drop_some(game, who, &mut each),
     }
     // If they cannot be, their last save has it, and so has the floor.
-    let _saved = save(game, who, false);
+    save(game, who, false);
 }
 
 fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) {
@@ -311,7 +311,7 @@ fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) 
     game.tell(who, "OK.\n\r");
     game.act(&Act::new("$n drops some gold.", who), To::Room);
     // If they cannot be, their last save has it, and so has the floor.
-    let _saved = save(game, who, false);
+    save(game, who, false);
 }
 
 fn drop_all(game: &mut impl Scene, who: CharacterId, each: &mut Each<'_>) {
@@ -373,7 +373,7 @@ pub fn put(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         None | Some(b"all") => return game.tell(who, "sorry, you can't do that (yet)\n\r"),
         Some(name) => put_some(game, who, asked, name, &into),
     }
-    let _saved = save(game, who, false);
+    save(game, who, false);
 }
 
 fn put_some(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, name: &[u8], into: &[u8]) {
@@ -498,7 +498,7 @@ pub fn donate(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if let Some(is) = world.item_mut(item).filter(|_| has_come) {
         is.cost = -1;
     }
-    let _saved = save(game, who, false);
+    save(game, who, false);
 }
 
 /// Whoever is in [`DONATIONS`] takes one thing after the other. Whether this command wants all of them, and

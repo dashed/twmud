@@ -19,6 +19,7 @@ use game::class::{Class, Levels};
 use game::commands::CommandNumber;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
+use game::save::InFile;
 use game::session::{
     Account, Addresses, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
     Newcomers, Outside, Pager, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions, Site,
@@ -308,7 +309,7 @@ impl Server for Rust {
         }
         let world = &mut self.rest.world;
         let body = world.body_of(who);
-        let _ = world.extract_character(body, Things::Go).unwrap();
+        let _ = world.extract_unsaved(body, Things::Go).unwrap();
         self.rest.files.log.len() > logged
     }
 
@@ -352,7 +353,7 @@ impl Outside for Rest {
         panic!("nobody makes {:?}", newcomer.name);
     }
 
-    fn change(&mut self, name: &Name, _: Change<'_>) -> bool {
+    fn change(&mut self, name: &Name, _: Change<'_>) -> Result<(), InFile> {
         panic!("nobody changes {name:?}");
     }
 

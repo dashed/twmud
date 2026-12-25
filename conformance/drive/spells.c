@@ -282,8 +282,12 @@ static bool wounds(struct char_data *victim, int points)
     return true;
 }
 
+#include "saves.h"
 int note_save(struct char_data *ch, int, int, enum flush_save = (enum flush_save)0)
 {
+    /* A monster has no file. */
+    if (!IS_PC(ch) && !ch->orig) return 1;
+    are_written(ch);
     told();
     printf("saves %d\n", number_of(ch));
     return 0;

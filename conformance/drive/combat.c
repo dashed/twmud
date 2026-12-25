@@ -573,7 +573,21 @@ static void told_stand(struct char_data *ch)
     about("stand", ch);
     StandUp(ch);
 }
-static void told_save(struct char_data *ch, int, int) { about("saved", ch); }
+#include "saves.h"
+/* With what the file has then, as far as something here changes it. A monster has none, unless a god is
+ * in it. Below 0 if it cannot be written. */
+static int told_save(struct char_data *ch, ...)
+{
+    int n = character(ch);
+    if (!IS_PC(ch) && !ch->orig) return 1;
+    are_written(ch);
+    event("saved");
+    printf(",%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d,%d", n, GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch), GET_GOLD(ch),
+           GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0), GET_COND(ch, 1), GET_COND(ch, 2),
+           GET_ALIGNMENT(ch), ch->affected != 0);
+    done();
+    return n >= 0 && fate[n].unsaved ? -1 : 1;
+}
 
 static int asked_clear(struct char_data *ch, long, int dir)
 {
@@ -742,21 +756,10 @@ static int told_corpse(struct obj_data *obj, long at)
 /* Only those who play have somebody who hears of it. */
 static void told_died(struct char_data *ch) { if (IS_PC(ch)) about("died", ch); }
 
-/* Nothing but a death saves somebody for a rent of this kind. That one is told, with what the file
- * would have. All others are the server's own SaveChar. */
+/* Nothing but a death saves somebody for a rent of this kind. That one is told. All others are the
+ * server's own SaveChar. */
 static struct AfterADeath { operator int() const { return AUTO_RENT; } } after_a_death;
-static int SaveChar(struct char_data *ch, AfterADeath, int)
-{
-    int n = character(ch);
-    if (!IS_PC(ch)) return 1;
-    /* No file has the position. */
-    event("dead_saved");
-    printf(",%d,%d,%d,%d,%d,%d,%lld,%d,%d,%d,%d", n, GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch),
-           GET_GOLD(ch), GET_BANK(ch), (long long)GET_EXP(ch), GET_COND(ch, 0), GET_COND(ch, 1),
-           GET_COND(ch, 2), ch->affected != 0);
-    done();
-    return n >= 0 && fate[n].unsaved ? -1 : 1;
-}
+static int SaveChar(struct char_data *ch, AfterADeath, int) { return told_save(ch); }
 #undef AUTO_RENT
 #define AUTO_RENT after_a_death
 #define gmcp_died told_died
@@ -806,19 +809,7 @@ static void told_ring(const char *, ...)
 
 /* ---- What somebody learns is the server's own: gain_exp ---- */
 
-/* What is in their file then, as far as a kill changes it. */
-static void told_autosave(struct char_data *ch, const char *, int)
-{
-    about_number("autosave", ch, GET_ALIGNMENT(ch));
-}
-static int told_save_of_experience(struct char_data *ch, int, int, enum flush_save)
-{
-    told_autosave(ch, "", 0);
-    return 0;
-}
-
-#define do_save told_autosave
-#define SaveChar told_save_of_experience
+#define SaveChar told_save
 #define ban_list_element ban_list_element_for_learning
 #define special_affect_type special_affect_type_for_learning
 #define specialaffects specialaffects_for_learning
@@ -828,7 +819,6 @@ static int told_save_of_experience(struct char_data *ch, int, int, enum flush_sa
 #define ULONG_MAX (~0ul)
 #endif
 #include "utility.c"
-#undef do_save
 #undef SaveChar
 #undef attack_hit_type
 #undef ban_list_element

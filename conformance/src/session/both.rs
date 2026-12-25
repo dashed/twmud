@@ -11,7 +11,7 @@ use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
 use game::player;
 use game::random::{Chances, Random};
-use game::save::{self, Writable};
+use game::save::{self, InFile, Writable};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
     Name, Newcomer, Newcomers, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt, Seat,
@@ -190,9 +190,9 @@ impl Outside for World<'_> {
         self.facts.saves.insert(newcomer.name.clone(), save);
     }
 
-    fn change(&mut self, name: &Name, change: Change<'_>) -> bool {
+    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile> {
         let Some(save) = self.facts.saves.get_mut(name).filter(|save| save.readable) else {
-            return false;
+            return Err(InFile::Last);
         };
         match change {
             Change::Password(hash) => save.account.password = Password::Hash(hash.clone()),
@@ -209,7 +209,7 @@ impl Outside for World<'_> {
             save.account.name = name.clone();
             save.copied = false;
         }
-        true
+        Ok(())
     }
 
     fn delete(&mut self, account: &Account) {

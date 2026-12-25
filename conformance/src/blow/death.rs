@@ -3,18 +3,25 @@
 
 use std::sync::OnceLock;
 
+use game::calendar::{Clock, UnixTime};
 use game::channels::Blocked;
 use game::decay::{self, How};
 use game::fight::{Dying, Most};
+use game::player::ToWrite;
+use game::player::saving::Saving;
 use game::random::Random;
+use game::save::{InFile, Installed};
+use game::session::Account;
 use game::sight::is_immortal;
 use game::world::live::money::Purse;
 use game::world::live::{Back, CharacterId, Condition, ItemId, Place, RoomId, World};
 use game::world::number::ItemNumber;
 use game::world::text::Text;
 
-use super::{Ours, ROOMS, Who, in_the_driver, numbered};
+use super::{NOW, Ours, ROOMS, Who, in_the_driver, numbered};
 use crate::combat::{Seen, Server};
+use crate::disk::Files;
+use crate::mail::whose;
 use crate::{repo, scratch_for_process};
 
 /// What a program of the zone makes of a death in an arena there.
@@ -190,9 +197,37 @@ impl Ours<'_> {
     }
 }
 
-impl Dying for Ours<'_> {
-    type Saved = ();
+impl Clock for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+}
 
+impl Saving for Ours<'_> {
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        let who = self.world.body_of(whose(&self.world, &save));
+        let is = self.world.character(who).unwrap();
+        let (life, energy) = (is.life(), is.energy());
+        let mut about = vec![
+            self.number(who),
+            life.hit_points().into(),
+            energy.mana().into(),
+            energy.movement().into(),
+        ];
+        about.extend(self.gold(who));
+        about.push(life.experience());
+        about.extend(self.conditions(who));
+        about.push(is.traits().alignment.into());
+        about.push((!is.causes().effects().list().is_empty()).into());
+        self.part("saved", about);
+        if self.estate(who).is_unsaved {
+            return Err(InFile::Last);
+        }
+        Files::default().save(&mut self.world, save)
+    }
+}
+
+impl Dying for Ours<'_> {
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.world, &mut self.random)
     }
@@ -236,32 +271,11 @@ impl Dying for Ours<'_> {
         self.most[self.place(who)]
     }
 
-    fn saves(&mut self, who: CharacterId) {
-        self.part("saved", vec![self.number(who)]);
-    }
-
     fn hears_of_it(&mut self, who: CharacterId) {
         self.part("died", vec![self.number(who)]);
     }
 
-    fn saves_the_dead(&mut self, who: CharacterId) -> Option<()> {
-        let is = self.world.character(who).unwrap();
-        let (life, energy) = (is.life(), is.energy());
-        let mut about = vec![
-            self.number(who),
-            life.hit_points().into(),
-            energy.mana().into(),
-            energy.movement().into(),
-        ];
-        about.extend(self.gold(who));
-        about.push(life.experience());
-        about.extend(self.conditions(who));
-        about.push((!is.causes().effects().list().is_empty()).into());
-        self.part("dead_saved", about);
-        (!self.estate(who).is_unsaved).then_some(())
-    }
-
-    fn has_left(&mut self, who: CharacterId, _: Option<()>) {
+    fn has_left(&mut self, who: CharacterId, _: Option<Account>) {
         self.part("left", vec![self.number(who)]);
     }
 

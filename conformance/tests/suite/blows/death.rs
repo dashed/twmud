@@ -179,7 +179,7 @@ const OUTCOMES: [(&str, Mark); 13] = [
         "somebody is followed no more",
         Mark::Text("stops following you"),
     ),
-    ("a program sees to somebody", Mark::Part("saved")),
+    ("a program sees to somebody", Mark::Part("arena")),
 ];
 
 const DUST: &str = "somebody is dust";

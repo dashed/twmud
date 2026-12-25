@@ -95,7 +95,7 @@ fn a_level_brings_the_same_in_both_servers() {
             cover(save.trust > 0, "a god");
         }
         both.server.leave(LEFT.0, LEFT.1).unwrap();
-        let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
         assert_eq!(both.world.check(), Vec::<String>::new());
     });
     both.stop();

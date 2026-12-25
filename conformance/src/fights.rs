@@ -350,7 +350,7 @@ impl Rust {
                             .bury(death, blank(ItemNumber::NONE), &mut Lowest)
                             .is_some()
                     }
-                    None => world.extract_character(who, Things::Go).is_ok(),
+                    None => world.extract_unsaved(who, Things::Go).is_ok(),
                 }
             }
             Step::Round if self.charges => {

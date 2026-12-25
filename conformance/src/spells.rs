@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use game::calendar::UnixTime;
 use game::calendar::weather::Sky;
+use game::calendar::{Clock, UnixTime};
 use game::carrying::Handling;
 use game::class::{Class, Classes};
 use game::commands::{Actor, Handler};
@@ -21,12 +21,14 @@ use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
-use game::learning;
 use game::movement::Arrives;
+use game::player::ToWrite;
+use game::player::saving::Saving;
 use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
+use game::save::{InFile, Installed};
 use game::scraps;
 use game::shapes;
 use game::sight::View;
@@ -60,6 +62,7 @@ use crate::drive::{Program, numbers};
 use crate::effects::counted;
 use crate::effects::rust::timer_of;
 use crate::land::strike;
+use crate::mail::whose;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
 use crate::repo;
 use crate::session::login;
@@ -1895,11 +1898,20 @@ impl Flees for Ours<'_> {
     }
 }
 
-impl learning::Scene for Ours<'_> {
-    fn saves(&mut self, who: CharacterId) {
+impl Clock for Ours<'_> {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+}
+
+/// Nothing is written here, and nobody has to know.
+impl Saving for Ours<'_> {
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        let who = whose(&self.world, &save);
         self.happens(Some(Event::Saved {
             who: self.number(who),
         }));
+        Err(InFile::Last)
     }
 }
 
@@ -1981,10 +1993,6 @@ impl Magic for Ours<'_> {
             who: self.number(who),
             whom: self.number(whom),
         }));
-    }
-
-    fn now(&self) -> UnixTime {
-        NOW
     }
 
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate {

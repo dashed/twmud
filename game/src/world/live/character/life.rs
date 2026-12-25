@@ -83,13 +83,15 @@ use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
 use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
-use super::super::{Attackers, Back, Item, ItemId, Left, Money, Place, RoomId, Things};
+use super::super::{
+    Attackers, Back, CannotLeave, Item, ItemId, Left, Money, Place, RoomId, Things,
+};
 use super::{Character, CharacterId, Who, World};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
 use crate::random::Random;
-use crate::save::{LongText, record};
+use crate::save::{Installed, LongText, record};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
@@ -567,8 +569,8 @@ impl World {
 
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
     /// their corpse: [`World::comes_home`], [`World::loses_by_dying`], [`World::lay_out`] and
-    /// [`World::let_go`], if nobody reads anything of it in between. None if they died in another
-    /// world than this.
+    /// [`World::let_go`], if nobody reads anything of it in between. No save is asked for, so in the
+    /// game this is for nobody. None if they died in another world than this.
     pub fn bury(
         &mut self,
         death: Settled,
@@ -580,7 +582,8 @@ impl World {
         let hours = corpse.hours();
         let laid = self.lay_out(lost, corpse, hours, random)?;
         let (corpse, taken_to) = (laid.corpse, laid.taken_to);
-        let (character, left) = self.let_go(laid)?;
+        self.rises(laid.who);
+        let (character, left) = self.extract_unsaved(laid.who, Things::Go).ok()?;
         Some(Buried {
             character,
             back,
@@ -707,11 +710,19 @@ impl World {
         })
     }
 
-    /// Whoever died is out of the game, with whatever they got since. None if they are gone already.
-    pub fn let_go(&mut self, laid: LaidOut) -> Option<(Character, Left)> {
+    /// Whoever died is out of the game, with whatever they got since. A player has to be saved, as
+    /// they are without what is in their corpse, or [`starts_again`](World::starts_again).
+    pub fn let_go(
+        &mut self,
+        laid: LaidOut,
+        saved: Option<Installed>,
+    ) -> Result<(Character, Left), CannotLeave> {
         // Should something have killed them once more by now, that death finds nobody.
         self.rises(laid.who);
-        self.extract_character(laid.who, Things::Go).ok()
+        match saved {
+            Some(saved) => self.extract_saved(laid.who, saved),
+            None => self.extract_character(laid.who, Things::Go),
+        }
     }
 
     /// Whoever died is in the game again and has nothing, because nobody could write their file: what

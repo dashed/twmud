@@ -24,7 +24,7 @@ use crate::find::unseen::real_names;
 use crate::player::away::Saves;
 use crate::player::item::{from_save, kind};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
-use crate::save::{self, FileName, Installed};
+use crate::save::{self, FileName, InFile, Installed};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
 
@@ -174,7 +174,7 @@ pub fn receives(game: &mut impl Mailing, who: CharacterId) {
         for (_, item) in brought {
             item.map(|item| game.world_mut().remove_item(item));
         }
-        // The last one may have them.
+        // Their file may have them.
         save(game, who, false);
         return game.tell(
             who,
@@ -236,10 +236,14 @@ fn log_damage(game: &mut impl Mailing, to: &FileName, letter: &Letter, what: &dy
     game.log(&line.concat());
 }
 
-/// The letters go if this save, which has all that was in them, is that of whoever they are for.
-fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Option<Installed>) -> bool {
-    if saved.is_none_or(|saved| saved.of() != to) {
-        return false;
+/// The letters go if this save, which has all that was in them, is that of whoever they are for, and is
+/// there for certain.
+fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Result<Installed, InFile>) -> bool {
+    match saved {
+        Ok(saved) if saved.of() == to => {}
+        // Of somebody else.
+        Ok(_) => return false,
+        Err(InFile::Last | InFile::This | InFile::Unknown) => return false,
     }
     let gone = game.letters().delete(Done(to.clone()));
     if let Err(why) = &gone {

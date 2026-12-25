@@ -11,8 +11,8 @@ use std::{fs, io};
 use game::mail::{Done, Letters};
 use game::player::away::{self, Saves};
 use game::player::{self, ToWrite};
-use game::save::{FileName, Writable};
-use game::world::live::{CharacterId, ItemId, Place as Where, World};
+use game::save::{FileName, Installed, Writable};
+use game::world::live::{CharacterId, ItemId, Place as Where, Things as WithThings, World};
 use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Definitions};
@@ -227,14 +227,13 @@ impl Rust {
         Some(reading.exact().expect("nothing to mend"))
     }
 
-    fn write(&mut self, save: ToWrite) {
-        let _ = save.install(&mut self.world, &mut self.files).unwrap();
+    fn installs(&mut self, save: ToWrite) -> Installed {
+        save.install(&mut self.world, &mut self.files).unwrap()
     }
 
-    fn leaves(&mut self) -> ToWrite {
-        let who = self.who.take().unwrap();
-        let left = player::leave(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
-        left.saved.save
+    /// For somebody who stays where they are.
+    fn write(&mut self, save: ToWrite) {
+        let _ = self.installs(save);
     }
 }
 
@@ -291,12 +290,15 @@ impl Side for Rust {
     }
 
     fn quit(&mut self) {
-        let save = self.leaves();
-        self.write(save);
+        let who = self.who.take().unwrap();
+        let saved = player::save(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
+        let installed = self.installs(saved.save);
+        player::leave(&mut self.world, who, installed).unwrap();
     }
 
     fn quit_unsaved(&mut self) {
-        let _not_written = self.leaves();
+        let who = self.who.take().unwrap();
+        let _ = self.world.extract_unsaved(who, WithThings::Go).unwrap();
     }
 
     fn enter(&mut self, pays: bool) -> bool {

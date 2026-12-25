@@ -184,7 +184,7 @@ fn a_save_is_the_same_in_a_shape() {
         cover(later.objects.len() > there.objects.len(), "a new thing");
         cover(later.points.gold > there.points.gold, "richer");
         cover(later.conditions != there.conditions, "hungrier or fuller");
-        let _ = leave(&mut world, own, LEFT.0, AT.0).unwrap();
+        leaves(&mut world, own, LEFT.0, AT.0);
         assert_eq!(world.characters().count() + world.items().count(), 0);
     });
 }
@@ -215,7 +215,7 @@ fn a_save_has_nothing_of_a_borrowed_monster() {
         cover(has_things, "the monster has things");
         cover(has_effects, "the monster has effects");
         let _ = world.extract_character(monster, Things::Go).unwrap();
-        let _ = leave(&mut world, own, LEFT.0, AT.0).unwrap();
+        leaves(&mut world, own, LEFT.0, AT.0);
         assert_eq!(world.characters().count() + world.items().count(), 0);
     });
 }

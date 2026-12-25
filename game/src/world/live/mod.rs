@@ -9,6 +9,7 @@ use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room
 use super::template::{Numbered, Shop, Table, Target, Zone, empty};
 use crate::calendar::UnixTime;
 use crate::random::Random;
+use crate::save::{FileName, Installed};
 
 mod all_items;
 mod arena;
@@ -378,14 +379,46 @@ impl World {
         id
     }
 
-    /// Takes somebody out of the world: who left, or a monster that is cleaned away. What they had
-    /// goes where `things` says, and their gold is in [`Left`]. Nothing else has to be told. The
-    /// dead leave with [`World::bury`], once, whoever else wants them away, or they
-    /// [`vanish`](World::vanish).
+    /// Takes a monster out of the world, as one that is cleaned away. What it had goes where `things`
+    /// says, and its gold is in [`Left`]. Nothing else has to be told. If a god has borrowed it, they
+    /// are back in their own body. The dead leave with [`World::let_go`], once, whoever else wants
+    /// them away, or they [`vanish`](World::vanish).
+    ///
+    /// A player stays, in a shape too: see [`player::leave`](crate::player::leave).
+    pub fn extract_character(
+        &mut self,
+        id: CharacterId,
+        things: Things,
+    ) -> Result<(Character, Left), CannotLeave> {
+        let own = self.character(self.whose(id)).ok_or(CannotLeave::Gone)?;
+        if own.is_player() {
+            return Err(CannotLeave::Unsaved);
+        }
+        self.extract_unsaved(id, things)
+    }
+
+    /// A player leaves with all that they have, as it is in this save. They stay if it is that of
+    /// somebody else.
+    pub(crate) fn extract_saved(
+        &mut self,
+        id: CharacterId,
+        saved: Installed,
+    ) -> Result<(Character, Left), CannotLeave> {
+        let own = self.character(self.whose(id)).ok_or(CannotLeave::Gone)?;
+        let name = own.login().map(|login| login.name().as_bytes());
+        if name.and_then(FileName::of).as_ref() != Some(saved.of()) {
+            return Err(CannotLeave::Unsaved);
+        }
+        self.extract_unsaved(id, Things::Go)
+    }
+
+    /// Takes somebody out of the world as [`extract_character`](World::extract_character) does, and a
+    /// player as well, although no save has what they are and own: whoever is deleted, or never came
+    /// into the game.
     ///
     /// A player leaves with both bodies, whichever of them is named, and it is the own one that comes
-    /// out. A monster that a god has borrowed leaves by itself: the god is back in their own body.
-    pub fn extract_character(
+    /// out.
+    pub fn extract_unsaved(
         &mut self,
         id: CharacterId,
         things: Things,

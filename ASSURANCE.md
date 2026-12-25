@@ -87,7 +87,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
 | `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
-| `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11), and a player leaves the game only where their save is written (A2) |
+| `what-goes-together` | Who takes a body out of the world parts it from those who follow it and stops those who fight it (B11) |
 | `written-once` | No function and no constant of the server is there twice, and none does by hand what `rules` does. What is mended or proved in one place holds everywhere. 24 constants of 2026-12-25 are still in `.semguard/baseline.json` |
 | `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
@@ -287,7 +287,11 @@ player who goes on changing, and may promise this and no more:
 
 - **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there without
   `rules::install`: no type stops that, only the rule `files-in-one-place`. `Installed` is made there
-  alone, so nobody can say that a save is in place who has not put it there.
+  alone, so nobody can say that a save is in place who has not put it there. Nobody leaves the game
+  without theirs: `player::leave`, and `World::let_go` for the dead, take it, and refuse that of another
+  player. `World::extract_unsaved` and `World::bury` are the ways without one, and the rule
+  `world-through-its-owner` refuses whoever calls them in what serves. What no type refuses is an
+  `Installed` that somebody kept while the player played on.
 - **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Lean proves on the code
   of `install` and `recovery::plan`, for any number of saves, kills, losses of power and starts of
   `tw`, in any order, whatever each operation does and whatever the program hears of it:
@@ -309,15 +313,14 @@ player who goes on changing, and may promise this and no more:
   model (`install::server`). A test over its source finds whoever leaves out a flush. Each
   operation with which `tw` brings a save back fails once, too: after the next start NAME is that save,
   as old as it was, in a file of which no flush has failed.
-- **Missing:** the thread above. Until then the server writes each save before it goes on, and
-  `presence::quits` keeps whoever leaves until theirs is in place, by reading: no type asks for an
-  `Installed`. A loss of power is only in the model and in the proof: no test takes it away, and a disk
-  that says it has flushed and has not breaks both promises.
+- **Missing:** the thread above. Until then the server writes each save before it goes on. A loss of
+  power is only in the model and in the proof: no test takes it away, and a disk that says it has flushed
+  and has not breaks both promises.
 - **How:** Lean for the steps; the files are killed for real.
 - **Must fail:** renaming before the file is on the disk; saying so before the folder is; putting a save
   in place that was cut off; writing in place; flushing a file again whose flush has failed, and
   believing it.
-- **Done when:** nothing but a `Disk` gets the path of a save, and leaving asks for an `Installed`.
+- **Done when:** nothing but a `Disk` gets the path of a save.
 
 ### A3 Each item is in one place
 

@@ -18,15 +18,14 @@ use super::moves::{self, Move};
 use super::saving::{Saver, Saving};
 use super::skies;
 use super::things;
-use crate::calendar::UnixTime;
 use crate::calendar::weather::Sky;
 use crate::class::Classes;
 use crate::doors;
 use crate::effects::race;
 pub use crate::fight::Fate;
 use crate::fight::{Breaks, Flees, Means, Strikes};
-use crate::learning;
 use crate::movement::Arrives;
+use crate::player;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
@@ -94,10 +93,9 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: learning::Scene + Arrives + Breaks + Flees + Strikes {
-    // The weather and the calendar.
+pub trait Magic: player::saving::Saving + Arrives + Breaks + Flees + Strikes {
+    // The weather.
 
-    fn now(&self) -> UnixTime;
     fn sky(&self) -> Sky;
     fn set_sky(&mut self, sky: Sky);
     /// In this month it rains. In others it snows: `it_rains`.

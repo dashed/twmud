@@ -13,14 +13,14 @@ use game::commands::{Command, Handler};
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::notices::Ready;
-use game::player::away::{self, InFile};
+use game::player::away::{self, Plays};
 use game::player::{self, NotInstalled};
 use game::program::{Memory, Programs};
 use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::reading::Answer;
-use game::save::{self, FileName, Installed, Writable};
+use game::save::{self, FileName, InFile, Installed, Writable};
 use game::session::{
     Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Room, Salt,
     Seat, Sent, Sessions, Standing, Unreadable,
@@ -199,20 +199,18 @@ impl Outside for Game {
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.heart.now());
         if let Ok(save) = away::write(&self.world, first) {
-            // It is in the log, and they try to come in all the same.
+            // If it cannot be, choice 1 of the menu finds out.
             let _ = self.keep(save);
         }
     }
 
-    fn change(&mut self, name: &Name, change: Change<'_>) -> bool {
+    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile> {
         let Ok(Some(save)) = self.save_of(name) else {
-            return false;
+            return Err(InFile::Last);
         };
-        let Ok(changed) = away::change(&self.world, save, change) else {
-            return false;
-        };
-        // They do not play, so what is in the file counts.
-        matches!(self.keep(changed), Ok(_) | Err(InFile::This))
+        let changed = away::change(&self.world, save, change);
+        let save = changed.map_err(|Plays| InFile::Last)?;
+        self.keep(save).map(drop)
     }
 
     fn delete(&mut self, account: &Account) {

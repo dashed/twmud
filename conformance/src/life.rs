@@ -20,6 +20,7 @@ use rules::position::Position;
 
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
+use crate::mail::unused_name;
 use crate::places::{Lowest, blank, set_flags};
 use crate::session::login;
 use crate::world::{NOW, small};
@@ -519,7 +520,7 @@ impl Rust {
                 if self.has_something(who) {
                     return (false, 0);
                 }
-                let gone = self.world.extract_character(self.people[who], WITH_ALL);
+                let gone = self.world.extract_unsaved(self.people[who], WITH_ALL);
                 (gone.is_ok(), 0)
             }
             Step::Bury(who) => {
@@ -714,7 +715,8 @@ pub fn with_record(
     player: Player,
 ) -> CharacterId {
     let body = with_body(world, body, experience, levels);
-    world.enter_player(login("Somebody"), body, player)
+    let name = unused_name(world);
+    world.enter_player(login(name), body, player)
 }
 
 /// Somebody with the body of such a monster, before they are in the game.

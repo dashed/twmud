@@ -7,12 +7,15 @@ use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
+use crate::save::{
+    Effects, Holder, Installed, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
+};
 use crate::session::Standing;
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
-    About, Attackers, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
+    About, Attackers, CannotLeave, CharacterId, Condition, ItemId, Left, Login, Place, ToSave,
+    World,
 };
 
 use super::{ToWrite, item, standing};
@@ -27,9 +30,7 @@ pub struct Saved {
 
 /// Somebody has left, with all that they own.
 #[derive(Debug, PartialEq)]
-#[must_use = "it has to go into their file"]
 pub struct Departed {
-    pub saved: Saved,
     /// They follow nobody now.
     pub followers: Vec<CharacterId>,
     /// They sit on nothing now.
@@ -58,22 +59,27 @@ pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<
     Ok(Saved { save, lost })
 }
 
-/// Writes them down as [`save`] does, and takes them out of the world with all that they own. If they
-/// cannot be saved, they stay as they are.
+/// Takes them out of the world with all that they own, which is in their file for certain. That one says
+/// so, and nobody leaves without one, or with that of somebody else:
+///
+/// ```compile_fail,E0061
+/// use game::world::live::{CharacterId, World};
+/// fn leaves(world: &mut World, who: CharacterId) {
+///     let _ = game::player::leave(world, who);
+/// }
+/// ```
+///
+/// It has to be the last thing that is done with them: what they get between their save and this is in
+/// no file.
 ///
 /// What they own ends here, and what their file has counts from now on for the zones that make more of
-/// it: until this save is installed, that is the last one. What a save does not keep is gone, and a zone
-/// can make it again.
+/// it. What a save does not keep is gone, and a zone can make it again.
 pub fn leave(
     world: &mut World,
     who: CharacterId,
-    room: i32,
-    now: i64,
-) -> Result<Departed, CannotSave> {
-    let (save, lost) = write_down(world, who, room, now)?;
-    let own = world.who_is(who);
-    let gone = world.extract_character(own, Things::Go);
-    let (_, left) = gone.map_err(|_| CannotSave::NoPlayer)?;
+    saved: Installed,
+) -> Result<Departed, CannotLeave> {
+    let (_, left) = world.extract_saved(world.who_is(who), saved)?;
     let Left {
         followers,
         rider,
@@ -81,9 +87,7 @@ pub fn leave(
         // It is in the save.
         money: _,
     } = left;
-    let save = ToWrite::new(save);
     Ok(Departed {
-        saved: Saved { save, lost },
         followers,
         rider,
         attackers,

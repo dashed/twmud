@@ -18,6 +18,7 @@ use conformance::session::{Game, PASSWORD, state, unhex};
 use game::boards::Ended;
 use game::calendar::UnixTime;
 use game::random::{Chances, Random};
+use game::save::InFile;
 use game::session::{
     Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
     Newcomers, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Standing,
@@ -212,7 +213,7 @@ impl Outside for Saves {
         panic!("nobody makes {:?}", newcomer.name);
     }
 
-    fn change(&mut self, name: &Name, _: Change<'_>) -> bool {
+    fn change(&mut self, name: &Name, _: Change<'_>) -> Result<(), InFile> {
         panic!("nobody changes {name:?}");
     }
 

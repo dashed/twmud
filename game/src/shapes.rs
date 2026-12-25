@@ -3,7 +3,7 @@
 //! [`World::come_back`](crate::world::live::World::come_back).
 
 use crate::calendar::UnixTime;
-use crate::learning::Scene;
+use crate::player::saving::{Saving, save};
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::{CannotChange, CharacterId, Kind};
 use crate::world::number::MonsterNumber;
@@ -40,7 +40,7 @@ const fn words(shape: Kind) -> Words {
 /// Whoever acts in a body that is not their own goes back into that: `do_return`. A shape is gone
 /// then, and nobody follows it, or it somebody, any more. Nothing happens in a monster that nobody
 /// is in.
-pub fn come_back(game: &mut impl Scene, body: CharacterId, now: UnixTime) {
+pub fn come_back(game: &mut impl Saving, body: CharacterId, now: UnixTime) {
     let Some(is) = game.world().character(body) else {
         return;
     };
@@ -67,7 +67,7 @@ pub fn come_back(game: &mut impl Scene, body: CharacterId, now: UnixTime) {
     }
     let _ = game.world_mut().shape_ends(returned);
     if shape.is_some() {
-        game.saves(own);
+        save(game, own, false);
     }
 }
 

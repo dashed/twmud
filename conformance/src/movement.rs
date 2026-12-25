@@ -955,7 +955,7 @@ impl<'a> Ours<'a> {
     /// `extract_char`
     fn gone(&mut self, who: CharacterId) {
         let things = Things::Go;
-        match self.world.extract_character(who, things) {
+        match self.world.extract_unsaved(who, things) {
             Ok(_) | Err(CannotLeave::Gone) => {}
             Err(cannot) => panic!("{cannot:?}"),
         }

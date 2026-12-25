@@ -121,7 +121,7 @@ fn the_world_cuts_by_who_it_is() {
             let cut = CutAbilities::of(&world.numbers_of(who).unwrap(), limit);
             assert_eq!(world.abilities_of(who), Some(cut), "{kind} {race}");
             assert_eq!(cut.wisdom() == 25, kind != 0, "{kind} {race}");
-            let _ = world.extract_character(who, Things::Go).unwrap();
+            let _ = world.extract_unsaved(who, Things::Go).unwrap();
         }
     }
 }

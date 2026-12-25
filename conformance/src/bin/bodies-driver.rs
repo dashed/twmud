@@ -315,7 +315,7 @@ impl Server for Rust {
             return;
         }
         if way.is_multiple_of(2) {
-            let _ = self.world.extract_character(body, Things::Go);
+            let _ = self.world.extract_unsaved(body, Things::Go);
         } else if let Some(death) = self.world.kill(body) {
             let corpse = blank(ItemNumber::NONE);
             let _ = self.world.bury(death.unrewarded(), corpse, &mut Lowest);

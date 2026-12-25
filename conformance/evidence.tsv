@@ -189,6 +189,8 @@ saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	an
 saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
 saves	refused	doc-tests of game	save::install::Installed - compile fail #1	ok	any
 saves	refused	doc-tests of rules	install::Installed - compile fail #1	ok	any
+saves	refused	doc-tests of game	player::leave::leave - compile fail #1	ok	any
+saves	live	suite	players::nobody_leaves_with_the_save_of_another	ok	any
 saves	refused	doc-tests of savefile	text::Bounded - compile fail #1	ok	any
 saves	refused	doc-tests of savefile	record::Skills - compile fail #1	ok	any
 saves	refused	doc-tests of savefile	record::Alias - compile fail #1	ok	any

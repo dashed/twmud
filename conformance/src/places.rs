@@ -767,7 +767,7 @@ impl Ours {
 
     fn gone(&mut self, one: usize, things: Things) {
         let who = self.characters.remove(&one).unwrap();
-        let (_, left) = self.world.extract_character(who, things).unwrap();
+        let (_, left) = self.world.extract_unsaved(who, things).unwrap();
         self.nobody_is_with_them(&left.followers, left.rider);
     }
 

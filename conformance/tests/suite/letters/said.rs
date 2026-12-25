@@ -21,7 +21,7 @@ use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::numbers::{Numbers, Strength};
 use game::mail::file;
-use game::save::{Item, LongText};
+use game::save::{InFile, Item, LongText};
 
 use crate::shapes::takes_shape;
 use crate::{cover, reaches};
@@ -66,8 +66,8 @@ enum Deed {
     Does(usize, Mails, Vec<u8>),
     /// No letter can be written from now on, or one can again.
     Disk(bool),
-    /// The same for saves.
-    Saves(bool),
+    /// Every save is there from now on, or none is for certain.
+    Saves(Option<InFile>),
     /// The last bytes of the letters of somebody are gone.
     Cut(&'static str, usize),
     /// Their letters do not begin as letters do.
@@ -244,7 +244,7 @@ fn some_deed(g: &mut Source) -> Deed {
         27 | 28 => Deed::Does(who, Mails::Check, Vec::new()),
         29 | 30 => Deed::Does(who, Mails::Comes, Vec::new()),
         31 => Deed::Disk(g.bool_with(0.5)),
-        32 | 33 => Deed::Saves(g.bool_with(0.6)),
+        32 | 33 => Deed::Saves(*g.pick(&[None, Some(InFile::Last), Some(InFile::This)])),
         34 => Deed::Cut(g.pick(&["ann", "ben", "cid", "dan"]), g.int(1..=400)),
         35 => Deed::Spoil(g.pick(&["ann", "ben", "dan", "dan"])),
         36 => Deed::HasCoins(who, *g.pick(&[0, 499, 500])),
@@ -252,7 +252,7 @@ fn some_deed(g: &mut Source) -> Deed {
     }
 }
 
-const OUTCOMES: [&str; 32] = [
+const OUTCOMES: [&str; 33] = [
     "nothing is asked for",
     "a level is too low",
     "there is no such thing",
@@ -285,6 +285,7 @@ const OUTCOMES: [&str; 32] = [
     "letters are damaged",
     "a shape sends something",
     "whoever has it first is saved first",
+    "the save of who receives may not last",
 ];
 
 fn covers(events: &[Event], deed: &Deed) {
@@ -459,6 +460,13 @@ fn everybody_reads_the_same_of_letters() {
                     cover(logged("are damaged"), "letters are damaged");
                     let they = server.mails(who, *does, argument);
                     covers(&they, deed);
+                    let words = "cannot write down";
+                    let is_refused = they.iter().filter_map(text).any(|it| it.contains(words));
+                    let may_not_last = ours.mail.cannot_save == Some(InFile::This);
+                    cover(
+                        is_refused && may_not_last,
+                        "the save of who receives may not last",
+                    );
                     assert_eq!(but_the_log(we), but_the_log(they), "{deed:?}");
                 }
                 Deed::Disk(is_full) => {
@@ -467,7 +475,7 @@ fn everybody_reads_the_same_of_letters() {
                 }
                 Deed::Saves(cannot) => {
                     ours.mail.cannot_save = *cannot;
-                    server.has_a_disk(!*cannot);
+                    server.has_a_disk(cannot.is_none());
                 }
                 Deed::Cut(name, bytes) => change(&mut ours, &folder, name, |file| {
                     file.truncate(file.len().saturating_sub(*bytes));

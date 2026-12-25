@@ -388,7 +388,7 @@ impl<'a> Ours<'a> {
             Happens::Leaves(who) => {
                 let who = id(who);
                 following::part(self, who);
-                let left = self.world_mut().extract_character(who, Things::Go);
+                let left = self.world_mut().extract_unsaved(who, Things::Go);
                 assert!(left.is_ok());
             }
             Happens::Returns(who) => self.inner.land.returns(who),

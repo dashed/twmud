@@ -50,7 +50,7 @@ fn own_flags_follow_the_race_of_a_player() {
             assert_eq!(world.flags_of(id), Some(flags), "{race}");
             let things = Things::Go;
             who = world
-                .extract_character(id, things)
+                .extract_unsaved(id, things)
                 .unwrap()
                 .0
                 .with(Money::default());

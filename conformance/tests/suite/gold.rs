@@ -657,7 +657,7 @@ fn gold_comes_and_goes_for_a_reason() {
     world.add_item(taken, Place::Carried(player)).unwrap();
     assert_eq!(outside(&world), [-14, 0, -3]);
     let all = Things::Go;
-    let (_, left) = world.extract_character(player, all).unwrap();
+    let (_, left) = world.extract_unsaved(player, all).unwrap();
     assert_eq!(left.money, Money::new(5, 9));
     assert_eq!(outside(&world), [0; 3]);
 }

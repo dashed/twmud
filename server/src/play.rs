@@ -25,12 +25,12 @@ use game::movement::come_into;
 use game::notes::{Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
-use game::player::saving::{self, save};
+use game::player::saving;
 use game::player::{self, ToWrite};
 use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
-use game::save::Installed;
+use game::save::{InFile, Installed};
 use game::session::{Account, Id, Name, Pager, Reader, Sent, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
@@ -51,8 +51,8 @@ use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, Zone
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, feelings, following, hunt, learning, lightning, monsters, movement, newcomers,
-    presence, recovery, sounds, speech,
+    carrying, feelings, following, hunt, lightning, monsters, movement, newcomers, presence,
+    recovery, sounds, speech,
 };
 use rules::install::Disk;
 
@@ -650,17 +650,7 @@ impl<P> lightning::Scene for Play<'_, P> {
     }
 }
 
-impl<P> learning::Scene for Play<'_, P> {
-    fn saves(&mut self, who: CharacterId) {
-        let _saved = save(self, who, false);
-    }
-}
-
 impl<P> Magic for Play<'_, P> {
-    fn now(&self) -> UnixTime {
-        self.game.heart.now()
-    }
-
     fn sky(&self) -> Sky {
         self.game.calendar.weather.sky()
     }
@@ -772,8 +762,8 @@ impl<P> Notes for Play<'_, P> {
 }
 
 impl<P> saving::Saving for Play<'_, P> {
-    fn keeps(&mut self, save: ToWrite) -> Option<Installed> {
-        self.game.keep(save).ok()
+    fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        self.game.keep(save)
     }
 }
 

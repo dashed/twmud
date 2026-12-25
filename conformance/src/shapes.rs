@@ -11,6 +11,7 @@ use game::world::live::{
 use game::world::text::Text;
 use rules::position::Position;
 
+use crate::mail::unused_name;
 use crate::session::login;
 use crate::world::NOW;
 
@@ -36,7 +37,8 @@ pub fn one_with_record_in(
         default_position: Position::Standing.into(),
         ..traits.clone()
     };
-    let own = somebody(world, "Somebody", traits, levels, player);
+    let name = unused_name(world);
+    let own = somebody(world, &name, traits, levels, player);
     in_shape(world, own, monster);
     own
 }

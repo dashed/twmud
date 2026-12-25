@@ -194,7 +194,7 @@ impl Both {
                 self.is_same(there, (who, room), &format!("day {day}, hour {hour}"));
             }
             assert_eq!(self.server.leave(LEFT.0, at).unwrap(), ["left"]);
-            let gone = leave(&mut self.world, who, LEFT.0, at.into()).unwrap();
+            let gone = leaves(&mut self.world, who, LEFT.0, at.into());
             self.is_written(&gone.saved.save, &format!("the save of day {day}"));
             assert_eq!(self.world.items().count(), 0);
             bytes = fs::read(self.files.save_path(NAME)).unwrap();

@@ -529,7 +529,7 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                             continue;
                         };
                         let there = world.character(characters[at]).is_some();
-                        let gone = world.extract_character(characters[at], WITH_ALL);
+                        let gone = world.extract_unsaved(characters[at], WITH_ALL);
                         assert_eq!(gone.is_ok(), there);
                         cover(there, "monster gone");
                         cover(!there, "stale");

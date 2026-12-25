@@ -1,14 +1,15 @@
 //! What monsters can do besides walking and blows, in the engine that many procedures of the C++ server
 //! share (`drive/abilities.h`) and in `game::monsters::abilities`.
 
-use game::calendar::UnixTime;
 use game::calendar::weather::Sky;
 use game::class::Class;
 use game::fight::{Breaks, Means, Most};
-use game::learning;
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, Abilities, table};
+use game::player::ToWrite;
+use game::player::saving::Saving;
 use game::recovery;
+use game::save::{InFile, Installed};
 use game::skills::{Known, Skill};
 use game::spells::working::{Fate, Magic};
 use game::telling::Stage;
@@ -18,7 +19,6 @@ use game::world::number::MonsterNumber;
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
 use crate::spells::SKIES;
-use crate::world::NOW;
 
 /// The procedures that are here, by the names that the server has for them.
 pub const ALL: [(&str, &Abilities); 8] = [
@@ -223,17 +223,13 @@ impl Breaks for Ours<'_> {
     }
 }
 
-impl learning::Scene for Ours<'_> {
-    fn saves(&mut self, _: CharacterId) {
+impl Saving for Ours<'_> {
+    fn keeps(&mut self, _: ToWrite) -> Result<Installed, InFile> {
         unreachable!("nothing goes off");
     }
 }
 
 impl Magic for Ours<'_> {
-    fn now(&self) -> UnixTime {
-        NOW
-    }
-
     fn sky(&self) -> Sky {
         SKIES[usize::from(self.weather.sky)]
     }

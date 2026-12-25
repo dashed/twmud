@@ -118,7 +118,7 @@ fn deposit(scene: &mut impl Scene, who: CharacterId, coins: i64, most: i64) {
             moves(scene, hand, bank, coins);
             tell_balance(scene, who);
             // If it cannot be, the last save has neither less in hand nor more here.
-            let _saved = save_here(scene, who);
+            save_here(scene, who);
             return;
         }
     };
