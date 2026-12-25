@@ -16,6 +16,7 @@ mod away;
 mod bodies;
 mod character;
 pub mod due;
+mod duels;
 mod fights;
 mod item;
 pub mod money;
@@ -28,6 +29,7 @@ use asleep::Asleep;
 use away::Away;
 use bodies::Bodies;
 use character::Who;
+use duels::Decrees;
 use fights::Fights;
 use money::{Gold, Outside, Purse};
 use places::Places;
@@ -42,6 +44,7 @@ pub use character::{
     Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
+pub use duels::{CannotAttack, Duels};
 pub use fights::{CannotAim, Turn};
 pub use item::{Item, ItemTraits};
 pub use money::Money;
@@ -82,6 +85,7 @@ pub struct World {
     away: Away,
     fights: Fights,
     gold: Gold,
+    decrees: Decrees,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -191,6 +195,7 @@ impl World {
             away: Away::default(),
             fights: Fights::default(),
             gold: Gold::default(),
+            decrees: Decrees::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);

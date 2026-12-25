@@ -27,7 +27,7 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
-    Causes, CharacterId, Condition, Conditions, Energy, Item, ItemId, Life, Money, OwnFlags,
+    Causes, CharacterId, Condition, Conditions, Duels, Energy, Item, ItemId, Life, Money, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -63,11 +63,26 @@ impl Place {
     }
 }
 
+/// Who somebody is, in the server and in the world of `game`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Body {
+    Player,
+    /// A monster in the server with numbers that no kind has, for whom a player stands in here: the
+    /// world makes no such monster. All that is asked about who is a player goes wrong for them, so
+    /// where there is one, everybody is in an arena, in which anybody may attack anybody.
+    StandIn,
+    /// A monster of this kind, whose level, numbers and hit points are those that its kind has: see
+    /// [`Person::of_kind`].
+    OfKind(MonsterNumber),
+    /// A player in the shape of such a monster: see [`Person::in_shape_of`].
+    ShapeOf(MonsterNumber),
+}
+
 /// Somebody who is around. The first of them lets out the spell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Person {
     pub place: Place,
-    pub is_monster: bool,
+    pub body: Body,
     /// Nobody is connected to them: a player who has lost their link, or a monster like any other.
     pub is_away: bool,
     pub is_god: bool,
@@ -98,10 +113,6 @@ pub struct Person {
     /// Standing, or what they do instead. Whoever is wounded lies as their wounds have it, and
     /// whoever fights does that.
     pub position: Position,
-    /// A monster of this kind, whose level, numbers and hit points are those that its kind has: see
-    /// [`Person::of_kind`]. The world makes no others. Everybody else is a player there. Whoever is no
-    /// monster and has a kind has its shape: see [`Person::in_shape_of`].
-    pub kind: Option<MonsterNumber>,
     /// Somebody who came before them.
     pub follows: Option<usize>,
     /// Somebody in the same room.
@@ -372,7 +383,7 @@ impl Person {
         let classes = world.classes_of(one).unwrap();
         let conditions = *world.character(one).unwrap().conditions();
         Person {
-            is_monster: true,
+            body: Body::OfKind(kind),
             is_away: false,
             is_god: false,
             classes,
@@ -392,19 +403,17 @@ impl Person {
             conditions,
             affected: flags.affected.with(self.affected),
             more: flags.more.with(self.more),
-            kind: Some(kind),
             ..self
         }
     }
 
     /// The same, in the shape of such a monster: it has the classes, the skills, the alignment, the
-    /// strength and the hunger of its player.
+    /// strength and the hunger of its player. Their rank stays with the own body.
     pub fn in_shape_of(self, kind: MonsterNumber) -> Person {
         let own = self.clone();
         Person {
-            is_monster: false,
+            body: Body::ShapeOf(kind),
             is_away: own.is_away,
-            is_god: own.is_god,
             classes: own.classes,
             alignment: own.alignment,
             conditions: own.conditions,
@@ -414,11 +423,16 @@ impl Person {
 
     /// A monster that knows nothing at all.
     pub fn is_untaught(&self) -> bool {
-        self.is_monster && self.knows.iter().all(|(_, percent)| *percent == 0)
+        self.is_monster() && self.knows.iter().all(|(_, percent)| *percent == 0)
     }
 
-    fn is_shape(&self) -> bool {
-        !self.is_monster && self.kind.is_some()
+    /// Nobody plays them.
+    pub fn is_monster(&self) -> bool {
+        matches!(self.body, Body::StandIn | Body::OfKind(_))
+    }
+
+    pub fn is_shape(&self) -> bool {
+        matches!(self.body, Body::ShapeOf(_))
     }
 
     fn race(&self) -> i16 {
@@ -448,12 +462,28 @@ impl Person {
 }
 
 impl Scene {
-    /// Sets all this up in the C++ server, and says against whom the caster may fight.
-    pub fn enter(&self, server: &mut Program) -> Vec<bool> {
-        let flags = match self.is_indoors {
-            true => RoomFlags::default().with(RoomFlags::INDOORS),
-            false => RoomFlags::default(),
-        };
+    /// See [`Body::StandIn`].
+    fn is_arena(&self) -> bool {
+        self.people.iter().any(|one| one.body == Body::StandIn)
+    }
+
+    /// The flags of this room. An arena has all of them, for whoever flees goes to another one.
+    fn room_flags(&self, place: Place) -> RoomFlags {
+        let mut flags = RoomFlags::default();
+        for (is, flag) in [
+            (self.is_indoors && place == Place::Here, RoomFlags::INDOORS),
+            (self.is_arena(), RoomFlags::ARENA),
+        ] {
+            if is {
+                flags = flags.with(flag);
+            }
+        }
+        flags
+    }
+
+    /// Sets all this up in the C++ server.
+    pub fn enter(&self, server: &mut Program) {
+        let flags = self.room_flags(Place::Here);
         let mut all = vec![format!(
             "scene {} {} {} {} {}",
             self.sector as i32,
@@ -464,7 +494,7 @@ impl Scene {
         )];
         for person in &self.people {
             let mut line = format!("person {}", person.place.room().0);
-            match (person.is_monster, person.is_god) {
+            match (person.is_monster(), person.is_god) {
                 (true, is_god) => write!(line, " monster {}", u8::from(is_god)).unwrap(),
                 (false, is_god) => write!(line, " trust {}", u8::from(is_god)).unwrap(),
             }
@@ -555,10 +585,6 @@ impl Scene {
         }
         all.push(format!("unknown {}", u8::from(self.kinds == Kinds::None)));
         server.tell_all(&all);
-        numbers(&server.ask("may"))
-            .iter()
-            .map(|may| *may != 0)
-            .collect()
     }
 
     /// The first one lets out a spell in the C++ server.
@@ -588,8 +614,8 @@ impl Scene {
     }
 
     /// The same with `game::commands` and `game::skills`.
-    pub fn ours_reads(&self, line: &str, seed: u64, may_fight: Vec<bool>) -> Seen {
-        let mut ours = Ours::new(self, seed, may_fight);
+    pub fn ours_reads(&self, line: &str, seed: u64) -> Seen {
+        let mut ours = Ours::new(self, seed);
         let me = ours.ids[0];
         let world = &ours.world;
         let is = world.character(me).unwrap();
@@ -598,7 +624,7 @@ impl Scene {
             hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(world, me),
             paralysed: flags.has(AffectFlags::PARALYSIS),
             ..somebody(
-                self.people[0].is_monster,
+                self.people[0].is_monster(),
                 is.life().position().known().unwrap(),
                 is.life().level(),
                 self.people[0].is_god.into(),
@@ -610,9 +636,9 @@ impl Scene {
         ours.seen()
     }
 
-    /// The same with `game::spells`. `may_fight` is what the server says of it.
-    pub fn ours(&self, spell: &Cast, may_fight: Vec<bool>) -> Seen {
-        let mut ours = Ours::new(self, spell.seed, may_fight);
+    /// The same with `game::spells`.
+    pub fn ours(&self, spell: &Cast) -> Seen {
+        let mut ours = Ours::new(self, spell.seed);
         let working = Working {
             spell: spell.spell,
             level: spell.level,
@@ -769,21 +795,24 @@ struct Ours<'a> {
     read: Vec<String>,
     flees: Vec<bool>,
     waits: Vec<i64>,
-    may_fight: Vec<bool>,
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
 }
 
 impl<'a> Ours<'a> {
-    fn new(scene: &'a Scene, seed: u64, may_fight: Vec<bool>) -> Ours<'a> {
+    fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
         let mut world = World::new(scene.kinds.known().clone());
+        // The driver leaves PKILLABLE at 0.
+        world.allow_duels(Duels::Off);
         let room = |world: &World, place: Place| world.find_room(place.room()).unwrap();
-        let here = room(&world, Place::Here);
-        let here = world.room_mut(here).unwrap();
-        here.sector = scene.sector.into();
-        if scene.is_indoors {
-            here.flags = here.flags.with(RoomFlags::INDOORS);
+        for place in [Place::Here, Place::Near, Place::Far] {
+            let there = room(&world, place);
+            let there = world.room_mut(there).unwrap();
+            there.flags = there.flags.with(scene.room_flags(place));
+            if place == Place::Here {
+                there.sector = scene.sector.into();
+            }
         }
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();
@@ -810,6 +839,7 @@ impl<'a> Ours<'a> {
             let player = |world: &mut World, newcomer| {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
+                player.rank.trust = person.is_god.into();
                 let mut skills = Vec::new();
                 for (spell, percent) in &person.knows {
                     let place = usize::from(spell.number());
@@ -819,9 +849,9 @@ impl<'a> Ours<'a> {
                 player.learned.skills = skills.into_iter().collect();
                 world.enter_player(login(&name), newcomer, player)
             };
-            let id = match person.kind {
-                None => player(&mut world, newcomer),
-                Some(kind) if person.is_shape() => {
+            let id = match person.body {
+                Body::Player | Body::StandIn => player(&mut world, newcomer),
+                Body::ShapeOf(kind) => {
                     let about = newcomer.about.clone();
                     let own = player(&mut world, newcomer);
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
@@ -831,7 +861,7 @@ impl<'a> Ours<'a> {
                     let _ = world.take_position(id, person.position);
                     id
                 }
-                Some(kind) => {
+                Body::OfKind(kind) => {
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     *world.about_mut(id).unwrap() = newcomer.about;
                     assert!(world.name_monster(id, name.as_str().into()));
@@ -909,7 +939,6 @@ impl<'a> Ours<'a> {
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
             waits: vec![0; scene.people.len()],
-            may_fight,
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
@@ -1124,11 +1153,6 @@ impl Magic for Ours<'_> {
         self.scene.sun == 0
     }
 
-    fn may_fight(&self, attacker: CharacterId, victim: CharacterId) -> bool {
-        assert_eq!(attacker, self.ids[0]);
-        self.may_fight[self.place(victim)]
-    }
-
     fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
         if self.world.opponent(who).is_none() {
             // Whether it comes to it is for the fight: nobody fights themselves, or while they die.
@@ -1177,7 +1201,7 @@ impl Magic for Ours<'_> {
         // Nobody here is under a charm. For a player it is the connection that waits.
         let place = self.place(who);
         let person = &self.scene.people[place];
-        if !person.is_god && (person.is_monster || !person.is_away) {
+        if !person.is_god && (person.is_monster() || !person.is_away) {
             self.waits[place] = pulses.into();
         }
     }

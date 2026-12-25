@@ -1,8 +1,8 @@
 //! Whom a monster picks when it attacks whomever it meets: `FindVictim` and `FindMetaVictim` in fight.c.
 
-use super::{Scene, is_like};
+use super::is_like;
 use crate::class::Class;
-use crate::sight::can_see;
+use crate::sight::{View, can_see};
 use crate::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use crate::world::live::{CharacterId, Kind, World};
 
@@ -18,7 +18,7 @@ pub enum Prey {
 impl Prey {
     /// The one whom it fights already, or whoever annoys it or wants to be attacked, or else the one for
     /// whose classes it cares most: the last one of them.
-    pub fn find(self, scene: &impl Scene, who: CharacterId) -> Option<CharacterId> {
+    pub fn find(self, scene: &impl View, who: CharacterId) -> Option<CharacterId> {
         let world = scene.world();
         let is = world.character(who)?;
         let ways = is.traits().flags;
@@ -64,7 +64,7 @@ impl Prey {
     }
 
     /// Whether it would attack them at all.
-    fn minds(self, scene: &impl Scene, who: CharacterId, whom: CharacterId) -> bool {
+    fn minds(self, scene: &impl View, who: CharacterId, whom: CharacterId) -> bool {
         let world = scene.world();
         let is_sneaking = |whom| {
             let flags = world.flags_of(whom);
@@ -78,7 +78,7 @@ impl Prey {
             && !is_sneaking(whom)
             && !marked_monster(world, whom, MonsterFlags::LIQUID)
             && match self {
-                Prey::Players => scene.may_attack(who, whom),
+                Prey::Players => world.may_attack(who, whom).is_ok(),
                 Prey::OtherRaces => !is_like(world, who, whom),
             }
     }

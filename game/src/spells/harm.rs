@@ -816,7 +816,8 @@ fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bo
         reads(stage, who, "Some puny mortal tries to hurt you.\n\r");
         return false;
     }
-    who != caster && stage.may_fight(caster, who) && !stage.world().are_together(who, caster)
+    let world = stage.world();
+    who != caster && world.may_attack(caster, who).is_ok() && !world.are_together(who, caster)
 }
 
 /// Something that begins now and lasts for some hours, whoever did it.

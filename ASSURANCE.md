@@ -55,6 +55,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for | `Hunt` in `World` | `hunting` | L3 | L4 | L4 | done |
 | B13 | A monster has one turn in thirty pulses, whoever comes or goes in between, and whoever dies in their turn does nothing more | `game::monsters` | `turns` | L3 | L3 | L3 | done |
 | B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L3 | L4 | 6 |
+| B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -511,6 +512,12 @@ player who goes on changing, and may promise this and no more:
   that to block one channel changes no other one.
   Ways around it: whoever has the connections can tell somebody anything, so a new part of the game that
   speaks to all has to ask here: the news of a death and the log of the gods, once they are ported.
+- **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no
+  is refused. What the gods have set and the numbers of the guilds are private to the same file. Shown:
+  the same answers as `can_pkill` for generated people, and Kani proves for every two players outside
+  of an arena that the rule is the one of the server and that the reason given is true.
+  Ways around it: whoever attacks and does not ask. In the C++ server a shot, an order to a monster, a
+  few spells and the programs do not ask; that is only read there, and nothing compares it.
 
 ## Order
 

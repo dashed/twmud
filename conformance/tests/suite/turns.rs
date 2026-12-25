@@ -397,8 +397,9 @@ fn a_walk_is_as_in_the_server() {
     assert!(steps > 200, "it went {steps} steps");
 }
 
-/// One monster that attacks players, or whoever is not like it, and some players to choose from.
-fn some_choice(g: &mut Source) -> (Scene, Turns) {
+/// One monster that attacks players, or whoever is not like it, and some players to choose from. It may
+/// follow the first of them, and they may all be in an arena.
+fn some_choice(g: &mut Source) -> (Scene, Turns, bool) {
     let way = *g.pick(&[MonsterFlags::AGGRESSIVE, MonsterFlags::META_AGG]);
     let mut wolf = Character {
         body: ACT_ISNPC | way.0.cast_signed(),
@@ -408,6 +409,9 @@ fn some_choice(g: &mut Source) -> (Scene, Turns) {
     };
     wolf.vitals = able_to_walk(1);
     let mut land = rooms(1);
+    if g.bool_with(0.3) {
+        land.rooms[0].flags |= RoomFlags::ARENA.0;
+    }
     land.characters = vec![wolf];
     for name in PLAYERS {
         land.characters.push(Character {
@@ -425,26 +429,45 @@ fn some_choice(g: &mut Source) -> (Scene, Turns) {
         seed: g.int(0..=u32::MAX),
         ..Turns::default()
     };
-    (scene, turns)
+    (scene, turns, g.bool_with(0.4))
 }
 
 /// How much it cares for each class goes by how clever it is, and whoever has less than no
-/// intelligence chooses like the cleverest.
+/// intelligence chooses like the cleverest. If it follows a player, it attacks no other player whom
+/// they may not attack: that is anybody here, for all are too young, but not in an arena.
 #[test]
 fn a_monster_picks_whom_it_picks_in_the_server() {
     let mut server = monsters::Server::new(program());
-    let outcomes = ["the first", "the second", "the third"];
-    reaches(&outcomes, 1_000, some_choice, |(scene, turns)| {
+    let outcomes = [
+        "the first",
+        "the second",
+        "the third",
+        "nobody, for its leader may not",
+        "another player, for its leader may",
+    ];
+    reaches(&outcomes, 1_000, some_choice, |(scene, turns, follows)| {
         server.lay_out(&scene);
         server.prepare(&scene, &turns);
         let mut ours = monsters::Ours::new(&scene);
         ours.prepare(&turns);
-        server.happens(&scene, Happens::Turns(0));
-        ours.happens(Happens::Turns(0));
+        let follows = follows.then_some(Happens::Follows(0, 1));
+        for step in follows.into_iter().chain([Happens::Turns(0)]) {
+            server.happens(&scene, step);
+            ours.happens(step);
+        }
         let lines = ours.hunters();
         assert_eq!(server.hunters(), lines);
-        for (n, outcome) in outcomes.into_iter().enumerate() {
-            cover(lines.contains(&format!("struck 0 {}", n + 1)), outcome);
+        let struck = |n| lines.contains(&format!("struck 0 {n}"));
+        for (n, outcome) in outcomes[..3].iter().enumerate() {
+            cover(struck(n + 1), *outcome);
+        }
+        let (land, all) = (&scene.land, 1..=PLAYERS.len());
+        let is_arena = land.rooms[0].flags & RoomFlags::ARENA.0 != 0;
+        let attacks_players =
+            land.characters[0].body & MonsterFlags::AGGRESSIVE.0.cast_signed() != 0;
+        if follows.is_some() && attacks_players {
+            cover(!is_arena && !all.clone().any(struck), outcomes[3]);
+            cover(is_arena && all.clone().any(struck), outcomes[4]);
         }
     });
 }

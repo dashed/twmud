@@ -32,7 +32,7 @@ pub enum Where {
 pub struct Aim {
     /// How many fight them.
     pub attackers: i32,
-    /// Whether the caster may fight them: `can_pkill`.
+    /// Whether the caster may attack them: [`World::may_attack`](crate::world::live::World::may_attack).
     pub is_fair_game: bool,
     /// A god that the caster has no power over.
     pub is_a_greater_god: bool,

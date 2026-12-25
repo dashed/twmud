@@ -92,7 +92,7 @@ pub(super) fn gust(stage: &mut impl Magic, working: &Working, target: CharacterI
                 }
                 if is_god(stage, who) {
                     reads(stage, who, "Some puny mortal tries to hurt you.\n\r");
-                } else if stage.may_fight(caster, who) {
+                } else if stage.world().may_attack(caster, who).is_ok() {
                     throw_down(stage, who);
                 }
             }

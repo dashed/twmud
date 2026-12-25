@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use conformance::places::Lowest;
-use conformance::spells::{At, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{At, Body, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
@@ -38,7 +38,7 @@ fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
 /// Some are players in the shape of a monster.
 fn user(g: &mut Source, skill: Skill) -> Person {
     let mut user = Person {
-        is_monster: false,
+        body: Body::Player,
         follows: None,
         flees: false,
         hit_points: 100_000,
@@ -199,7 +199,7 @@ fn a_fight_teaches_a_monster_its_moves() {
     let outcomes = ["armed", "more than there can be"];
     let fight = |g: &mut Source| {
         let mut fighter = person(g, &[]);
-        fighter.is_monster = true;
+        fighter.body = Body::StandIn;
         fighter.is_god = false;
         fighter.affected = AffectFlags::default();
         fighter.under.clear();
@@ -324,8 +324,8 @@ fn both_do_the_same(
             }
         }
         done += 1;
-        let may_fight = scene.enter(&mut server);
-        assert_eq!(scene.ours_reads(&line, seed, may_fight), theirs, "{line}");
+        scene.enter(&mut server);
+        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
     let rare: Vec<_> = texts.iter().filter(|(_, times)| **times < 3).collect();
     assert!(
@@ -384,12 +384,11 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         ("costs movement", after.moves < before.moves.into()),
         ("waits", after.waits > 0),
         ("a god", before.is_god && seen.drawn > 0),
-        ("a monster does it", before.is_monster && seen.drawn > 0),
-        ("a monster cannot do it", before.is_monster && is_refused),
+        ("a monster does it", before.is_monster() && seen.drawn > 0),
+        ("a monster cannot do it", before.is_monster() && is_refused),
         (
             "a shape does what the own body could not",
-            !before.is_monster
-                && before.kind.is_some()
+            before.is_shape()
                 && !before.classes.levels.reach(&skill.terms().levels)
                 && seen.drawn > 0,
         ),

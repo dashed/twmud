@@ -75,7 +75,7 @@ impl<S: Played> Around for S {
         let flags = world.character(at).map(|at| at.traits().flags);
         Aim {
             attackers: world.attackers(at).count() as i32,
-            is_fair_game: self.may_fight(me, at),
+            is_fair_game: world.may_attack(me, at).is_ok(),
             // None is less than any power of a god.
             is_a_greater_god: power(at).is_some() && power(at) >= power(me),
             is_liquid: flags.is_some_and(|flags| flags.has(MonsterFlags::LIQUID)),

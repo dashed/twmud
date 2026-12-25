@@ -1,0 +1,75 @@
+//! Who may attack whom in a small land, in the C++ server (`drive/duels.c`) and in `game`.
+
+use std::path::Path;
+
+use game::world::live::{CannotAttack, Duels};
+
+use crate::drive::Program;
+use crate::land::{Land, Ours};
+
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    pub land: Land,
+    /// Who follows whom.
+    pub follows: Vec<(usize, usize)>,
+    /// What the gods have set: `PKILLABLE`.
+    pub setting: i32,
+    /// The numbers of the guilds that there are, of [`GUILDS`].
+    pub guilds: Vec<i32>,
+    /// The value of the variable `ctf_team` of some of them.
+    pub teams: Vec<(usize, i64)>,
+}
+
+/// The numbers that a guild can have.
+pub const GUILDS: std::ops::RangeInclusive<i32> = 1..=25;
+
+pub struct Server(Program);
+
+impl Server {
+    pub fn new(program: &Path) -> Server {
+        Server(Program::new(program))
+    }
+
+    pub fn lay_out(&mut self, scene: &Scene) {
+        let mut requests = scene.land.requests();
+        for (who, leader) in &scene.follows {
+            requests.push(format!("follow {who} {leader}"));
+        }
+        for guild in GUILDS {
+            let is_there = i32::from(scene.guilds.contains(&guild));
+            requests.push(format!("guild {guild} {is_there}"));
+        }
+        for (who, team) in &scene.teams {
+            requests.push(format!("team {who} {team}"));
+        }
+        requests.push(format!("set {}", scene.setting));
+        self.0.tell_all(&requests);
+    }
+
+    /// Whether this one may attack each of them.
+    pub fn may_attack(&mut self, who: usize) -> Vec<bool> {
+        let answer = self.0.ask(&format!("may {who}"));
+        answer.chars().map(|may| may == '1').collect()
+    }
+}
+
+/// Whether each of them may attack each of them, by `game`.
+pub fn ours(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
+    let mut ours = Ours::new(&scene.land);
+    let world = &mut ours.world;
+    for (who, leader) in &scene.follows {
+        let [who, leader] = [who, leader].map(|n| ours.characters[*n]);
+        world.follow(who, leader).expect("there is no circle");
+    }
+    for guild in &scene.guilds {
+        world.found_guild(*guild);
+    }
+    world.allow_duels(Duels::from_number(scene.setting));
+    let all = &ours.characters;
+    let of = |who| {
+        all.iter()
+            .map(|whom| world.may_attack(who, *whom))
+            .collect()
+    };
+    all.iter().map(|who| of(*who)).collect()
+}

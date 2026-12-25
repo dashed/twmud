@@ -146,6 +146,9 @@ pub struct Character {
     pub attack: i64,
     /// How well they search, in percent.
     pub search: u8,
+    /// The number of the guild that they are in, or 0, and whether other players may attack them.
+    pub guild: i32,
+    pub has_agreed: bool,
     /// Those whom they ride, and fight.
     pub mount: Option<usize>,
     pub opponent: Option<usize>,
@@ -180,6 +183,8 @@ impl Character {
             ("attack", self.attack),
             ("searching", self.search.into()),
             ("beat", self.beat.into()),
+            ("guild", self.guild.into()),
+            ("agreed", self.has_agreed.into()),
         ] {
             if value != 0 {
                 requests.push(format!("be {n} {what} {value}"));
@@ -250,6 +255,7 @@ impl Character {
         player.rank.trust = self.trust as i8;
         player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
         player.rank.god.commands = self.groups;
+        player.kills.flags = self.has_agreed.into();
         player.learned.classes = self.classes as u16;
         let mut skills = vec![Skill::default(); Skills::MOST];
         skills[usize::from(Search.number())].learned = self.search;
@@ -735,6 +741,14 @@ impl<'a> Ours<'a> {
                 own.give(&mut player);
                 let (alive, position) = (is.hit_points().max(1), is.position as i8);
                 player.life = Life::new(alive, Coded::from_number(position), 0, is.levels());
+            }
+            if is.guild != 0 {
+                let own = Numbers {
+                    guild: is.guild,
+                    ..*player.causes.own()
+                };
+                let own_flags = OwnFlags::OfRecord(Flags::default());
+                player.causes = Causes::new(own, own_flags, Effects::default());
             }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {

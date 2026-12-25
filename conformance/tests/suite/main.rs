@@ -25,6 +25,7 @@ mod combat;
 mod commands;
 mod compare;
 mod doors;
+mod duels;
 mod effects;
 mod elsewhere;
 mod ends;

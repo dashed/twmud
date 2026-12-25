@@ -11,6 +11,7 @@ pub mod counts;
 pub mod deeds;
 pub mod doors;
 pub mod drive;
+pub mod duels;
 pub mod effects;
 pub mod evidence;
 pub mod fights;

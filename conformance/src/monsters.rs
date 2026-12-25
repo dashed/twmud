@@ -713,12 +713,4 @@ impl monsters::Scene for Ours<'_> {
         self.lands(who, whom);
         self.does(Deed::Stabs, who, Some(whom))
     }
-
-    /// Nobody here is in a guild, and no room is an arena: so no player may attack another one, and
-    /// neither may whoever follows a player.
-    fn may_attack(&self, who: CharacterId, whom: CharacterId) -> bool {
-        let is_player = |who| self.world().character(who).is_some_and(|is| is.is_player());
-        let leader = self.world().leader(who);
-        !(is_player(whom) && (is_player(who) || leader.is_some_and(is_player)))
-    }
 }

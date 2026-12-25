@@ -43,8 +43,6 @@ pub trait Scene: hunt::Scene + recovery::Scene {
     fn flees(&mut self, who: CharacterId) -> Result<Here, Gone>;
     /// It strikes from behind, which begins a fight: `hit` with `SKILL_BACKSTAB`.
     fn stabs(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone>;
-    /// `can_pkill`
-    fn may_attack(&self, who: CharacterId, whom: CharacterId) -> bool;
 }
 
 /// What the procedure of a monster that is still there has done.

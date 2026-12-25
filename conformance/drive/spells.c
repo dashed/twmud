@@ -13,7 +13,7 @@
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
- *                        1000 in another one
+ *                        1000 in another one. If room 1 is in an arena, so are both
  *   person ROOM WHAT VALUE...
  *                        somebody comes in: 0, 1 and so on. WHAT is what be() has
  *   under WHO TYPE HOURS BY ON FLAGS
@@ -27,7 +27,6 @@
  *                        WHERE, and at -3 it is in the thing WHERE
  *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
- *   may N                can_pkill, of the first one against each
  *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
  *                        the first one lets out this spell, as SPELL_TYPE_* says. WHO is -1 for
  *                        nobody, and WHAT for nothing. If it is -2, it is for the WORDS that somebody
@@ -101,7 +100,6 @@
 #endif
 
 int get_from_q(struct txt_q *queue, char *dest, int max);
-int can_pkill(struct char_data *ch, struct char_data *victim);
 void init_mm(void);
 
 /* ---- The random numbers, as in drive/world.c ---- */
@@ -366,8 +364,8 @@ static void scene(void)
     /* Where the server puts whoever would be nowhere. */
     new_room(0, 0, SECT_INSIDE, 0);
     new_room(HERE, 0, sector, flags);
-    new_room(NEAR, 0, SECT_INSIDE, 0);
-    new_room(FAR, 1, SECT_INSIDE, 0);
+    new_room(NEAR, 0, SECT_INSIDE, flags & ARENA);
+    new_room(FAR, 1, SECT_INSIDE, flags & ARENA);
     weather_info.sky = word();
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
@@ -637,10 +635,7 @@ int main(int, char **file)
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
         else if (is_next("learns")) learns();
-        else if (is_next("may")) {
-            for (int i = 0; i < persons; i++)
-                printf("%d ", can_pkill(person[0].ch, person[i].ch) != 0);
-        } else {
+        else {
             if (is_next("scene")) scene();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();

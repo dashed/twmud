@@ -536,6 +536,7 @@ int main(void)
 {
     setvbuf(stdout, 0, _IOFBF, 1 << 16);
     open_statlog("/dev/null");
+    PKILLABLE = 1;      /* as when the server starts */
     land_forget = forget;
     return land_serve(obey);
 }

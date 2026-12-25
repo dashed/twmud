@@ -9,7 +9,8 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison, start,
+    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison,
+    start,
 };
 use ephyra::Source;
 use game::class::{Class, Classes};
@@ -85,7 +86,10 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
     };
     Person {
         place,
-        is_monster: rarely(g, 2),
+        body: match rarely(g, 2) {
+            true => Body::StandIn,
+            false => Body::Player,
+        },
         is_away: rarely(g, 12),
         is_god: rarely(g, 10),
         classes: classes(g),
@@ -113,7 +117,6 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         moves: g.int(0..100),
         conditions: SATED,
         position: Position::Standing,
-        kind: None,
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
@@ -629,7 +632,7 @@ fn a_storm_leaves_what_it_leaves_in_the_server() {
 #[test]
 fn a_gust_lifts_nobody() {
     let with = |hit_points| Person {
-        is_monster: true,
+        body: Body::StandIn,
         saving_throws: [20; 5],
         hit_points,
         ..somebody()
@@ -829,9 +832,9 @@ fn everything_is_identified_as_in_the_server() {
             on: Some(On::Thing(0)),
             seed: 7,
         };
-        let may_fight = scene.enter(&mut server);
+        scene.enter(&mut server);
         let (seen, _) = scene.server(&mut server, &cast);
-        assert_eq!(scene.ours(&cast, may_fight), seen, "{}", kind.number);
+        assert_eq!(scene.ours(&cast), seen, "{}", kind.number);
     }
 }
 
@@ -863,11 +866,11 @@ fn every_instrument_can_be_played() {
                 on: Some(On::Person(1)),
                 seed: 7,
             };
-            let may_fight = scene.enter(&mut server);
+            scene.enter(&mut server);
             let (seen, said) = scene.server(&mut server, &cast);
             let refused = said.iter().any(|text| text.contains("cannot play"));
             assert!(!refused, "{number}: {said:?}");
-            assert_eq!(scene.ours(&cast, may_fight), seen, "{number}");
+            assert_eq!(scene.ours(&cast), seen, "{number}");
         }
     }
 }
@@ -962,7 +965,7 @@ fn what_others_have_put_up_ends_as_in_the_server() {
     ];
     agree(8_000, &spells, &outcomes, |g, scene| {
         for person in &mut scene.people {
-            person.is_monster = false;
+            person.body = Body::Player;
             if rarely(g, 2) {
                 let (kind, _) = *g.pick(&KINDS);
                 *person = person.clone().of_kind(kind);
@@ -1059,7 +1062,7 @@ fn no_spell_misses_what_it_is_for() {
 fn somebody() -> Person {
     Person {
         place: Place::Here,
-        is_monster: false,
+        body: Body::Player,
         is_away: false,
         is_god: false,
         classes: Classes::default(),
@@ -1079,7 +1082,6 @@ fn somebody() -> Person {
         moves: 100,
         conditions: SATED,
         position: Position::Standing,
-        kind: None,
         follows: None,
         rides: None,
         fights: None,
@@ -1150,8 +1152,8 @@ fn agree(cases: usize, spells: &[Skill], outcomes: &[&str], change: fn(&mut Sour
             }
         }
         done.set(done.get() + 1);
-        let may_fight = scene.enter(&mut server);
-        assert_eq!(scene.ours(&cast, may_fight), theirs);
+        scene.enter(&mut server);
+        assert_eq!(scene.ours(&cast), theirs);
     };
     reaches(outcomes, cases as u64, scenes(spells.to_vec()), |case| {
         compare(outcomes, &mut texts, case);

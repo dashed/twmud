@@ -102,8 +102,6 @@ pub trait Magic: Stage {
 
     // The fight.
 
-    /// `can_pkill`
-    fn may_fight(&self, attacker: CharacterId, victim: CharacterId) -> bool;
     /// Whoever does not fight yet turns on somebody: `set_fighting`.
     fn attacks(&mut self, who: CharacterId, whom: CharacterId);
     /// The same, if they are no worse than asleep and fewer than six attack that one:
