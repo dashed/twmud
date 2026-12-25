@@ -40,6 +40,7 @@
 #include "fight.h"
 #include "find.h"
 #include "handler.h"
+#include "magicutils.h"
 #include "race.h"
 #include "spells.h"
 #include "util_str.h"
@@ -273,6 +274,19 @@ static void put(void)
     }
 }
 
+/* Somebody is in this body, and if it is their shape, the server gives it all that is theirs. How
+ * wounded it is, a scene says itself. */
+static void goes_into(struct char_data *own, struct char_data *body)
+{
+    int hit_points = GET_HIT(body);
+
+    body->orig = own;
+    if (!IS_SET(body->specials.mob_act, ACT_POLYSELF)) return;
+    if (!own->skills) SpaceForSkills(own);
+    SwitchStuff(own, body);
+    GET_HIT(body) = hit_points;
+}
+
 static void be(void)
 {
     struct char_data *ch = who[number()];
@@ -330,7 +344,7 @@ static void be(void)
     else if (!strcmp(what, "int")) ch->abilities.intel = value;
     else if (!strcmp(what, "beat")) ch->specials.tick = value;
     /* The number of a character who is in this body. */
-    else if (!strcmp(what, "shape_of")) ch->orig = who[value];
+    else if (!strcmp(what, "shape_of")) goes_into(who[value], ch);
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */
     else if (!strcmp(what, "kind")) ch->nr = value;
     else {

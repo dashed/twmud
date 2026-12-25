@@ -46,7 +46,7 @@ impl Prey {
                 Prey::Players => marked_monster(world, whom, MonsterFlags::ANNOYING),
                 Prey::OtherRaces => ways.has(MonsterFlags::WIMPY) && !world.is_awake(whom),
             };
-            if comes_first || is_marked(world, whom, PlayerFlags::AGGR) {
+            if comes_first || world.has_chosen(whom, PlayerFlags::AGGR) {
                 return Some(whom);
             }
             let is_player = world
@@ -74,7 +74,7 @@ impl Prey {
             && who != whom
             && world.leader(who) != Some(whom)
             && !world.are_grouped(who, whom)
-            && !is_marked(world, whom, PlayerFlags::NOHASSLE)
+            && !world.has_chosen(whom, PlayerFlags::NOHASSLE)
             && !is_sneaking(whom)
             && !marked_monster(world, whom, MonsterFlags::LIQUID)
             && match self {
@@ -82,12 +82,6 @@ impl Prey {
                 Prey::OtherRaces => !is_like(world, who, whom),
             }
     }
-}
-
-/// Whether they have this for themselves. No monster has.
-pub fn is_marked(world: &World, who: CharacterId, flag: PlayerFlags) -> bool {
-    let player = world.character(who).and_then(|who| who.player());
-    player.is_some_and(|player| player.settings.flags.has(flag))
 }
 
 fn marked_monster(world: &World, who: CharacterId, flag: MonsterFlags) -> bool {
