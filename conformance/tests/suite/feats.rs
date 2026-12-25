@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use conformance::places::Lowest;
-use conformance::spells::Hands;
 use conformance::spells::{At, Body, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{Hands, Shield};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::skills::feats::{Feat, Whom, feat};
-use game::skills::{Known, NOBODY, Refusal, Skill};
+use game::skills::{Known, NOBODY, Refusal, Skill, Targets};
 use game::telling::Line;
 use game::world::code::Sector;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -110,6 +110,8 @@ fn is_changed_by(skill: Skill) -> Option<i8> {
     match skill {
         Skill::Sneak => Some(34),
         Skill::Hide => Some(35),
+        Skill::Thrust => Some(72),
+        Skill::Blast => Some(78),
         _ => None,
     }
 }
@@ -140,8 +142,24 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         if rarely(g, 6) {
             other.affected = other.affected.with(AffectFlags::FLYING);
         }
+        if rarely(g, 5) {
+            other.position = Position::Sleeping;
+        }
+        // Hardly any player may attack another one.
+        if skill.terms().targets.has(Targets::VIOLENT) && !rarely(g, 5) {
+            other.body = Body::StandIn;
+        }
+        // Whoever stands in for a monster is a player here, and as a god has power over other gods.
+        // No monster has.
+        other.is_god &= other.body != Body::StandIn;
         people.push(other);
     }
+    for person in &mut people {
+        person.shield = *g.weighted(&[(6, Shield::None), (1, Shield::Rocks), (1, Shield::Kills)]);
+    }
+    let held = people.iter_mut().enumerate();
+    let things = held.filter_map(|(who, person)| armed(g, who, person));
+    let things: Vec<Thing> = things.collect();
     // A monster that knows nothing at all does not know it better by an item.
     if let Some(on) = is_changed_by(skill)
         && rarely(g, 3)
@@ -202,7 +220,7 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         sun: g.int(0..4),
         is_dark: rarely(g, 10),
         people,
-        things: Vec::new(),
+        things,
         kinds: Kinds::Some,
     };
     (scene, format!("{command} {name}"), g.int(0..u64::MAX))
@@ -348,6 +366,11 @@ fn skills_do_what_they_do_in_the_server() {
             "a monster cannot do it",
             "a shape does what the own body could not",
             "a monster that knows nothing is changed",
+            "hurts somebody",
+            "misses",
+            "is struck back",
+            "dies of it",
+            "a shield rocks them",
         ]
         .map(|outcome| (outcome, 0)),
     );
@@ -428,6 +451,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
     };
     let others = 1..seen.people.len();
     let by_hand = [AffectFlags::HIDE, AffectFlags::SNEAK, AffectFlags::BERSERK];
+    let hurt = |is_so: &dyn Fn(i64, i64, i64) -> bool| {
+        (seen.events.iter()).any(|event| {
+            matches!(event, Event::Hurt { by, who, points, .. } if is_so(*by, *who, *points))
+        })
+    };
+    let hurts = hurt(&|by, _, points| by == 0 && points > 0);
     let has_now = |flag: &AffectFlags| after.affected.has(*flag) && !before.affected.has(*flag);
     [
         ("refused", is_refused),
@@ -467,6 +496,14 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
                     .any(|(_, _, change)| is_changed_by(skill) == Some(change.on)),
         ),
         ("nothing drawn", seen.drawn == 0),
+        ("hurts somebody", hurts),
+        ("misses", hurt(&|by, _, points| by == 0 && points == 0)),
+        ("is struck back", hurt(&|_, who, _| who == 0)),
+        ("dies of it", before.hit_points > 0 && after.room.is_none()),
+        (
+            "a shield rocks them",
+            hurt(&|by, who, _| by == 0 && scene.people[who as usize].shield == Shield::Rocks),
+        ),
     ]
     .into_iter()
     .filter_map(|(outcome, is_so)| is_so.then_some(outcome))

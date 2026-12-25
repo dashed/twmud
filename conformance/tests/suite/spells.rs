@@ -9,9 +9,10 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, BARE, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing,
-    against_poison, start,
+    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison,
+    start,
 };
+use conformance::spells::{BARE, Shield};
 use ephyra::Source;
 use game::class::{Class, Classes};
 use game::effects::change::Change;
@@ -111,6 +112,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         },
         sees_colors: rarely(g, 2),
         flees: rarely(g, 5),
+        shield: Shield::None,
         hands: BARE,
         affected,
         more: MoreAffectFlags::default(),
@@ -193,29 +195,11 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
                     };
                     all.push((gift.of.unwrap_or(spell), change));
                 }
-                Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => {
-                    all_in(spell, steps, all);
+                step => {
+                    for steps in step.inside() {
+                        all_in(spell, steps, all);
+                    }
                 }
-                Step::Needs(_)
-                | Step::Free(..)
-                | Step::Attacks
-                | Step::Tell(..)
-                | Step::Show(..)
-                | Step::Around { .. }
-                | Step::Between { .. }
-                | Step::Feels(..)
-                | Step::Paralyses(_)
-                | Step::Drops
-                | Step::FallsAsleep
-                | Step::Peace
-                | Step::Hates
-                | Step::StrikesBack
-                | Step::Poison
-                | Step::Purify
-                | Step::Sets(..)
-                | Step::Clears(..)
-                | Step::Rests
-                | Step::Tires(_) => (),
             }
         }
     }
@@ -534,12 +518,16 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Between { text, .. } => {
                 texts.push(text);
             }
-            Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => {
-                read_in(steps, texts);
-            }
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
-            Step::Gift(_)
-            | Step::Attacks
+            Step::When(..)
+            | Step::Stop(..)
+            | Step::Either(..)
+            | Step::All(_)
+            | Step::Hurts(_)
+            | Step::Strikes { .. }
+            | Step::Waits(..)
+            | Step::Gift(_)
+            | Step::Attacks(_)
             | Step::Free(..)
             | Step::Paralyses(_)
             | Step::Drops
@@ -553,6 +541,9 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Clears(..)
             | Step::Rests
             | Step::Tires(_) => (),
+        }
+        for steps in step.inside() {
+            read_in(steps, texts);
         }
     }
 }
@@ -1077,6 +1068,7 @@ fn somebody() -> Person {
         hit_points: 100_000,
         sees_colors: false,
         flees: false,
+        shield: Shield::None,
         hands: BARE,
         affected: AffectFlags::default(),
         more: MoreAffectFlags::default(),
@@ -1228,7 +1220,10 @@ fn noted(
             Event::Hates { .. } => Some("hates"),
             Event::Peace { .. } => Some("peace"),
             Event::Hurt { .. } => Some("hurt"),
-            Event::Reads { .. } | Event::Noticed { .. } | Event::Attacked { .. } => None,
+            Event::Reads { .. }
+            | Event::Struck { .. }
+            | Event::Noticed { .. }
+            | Event::Attacked { .. } => None,
         });
     }
     if seen.events.is_empty() {

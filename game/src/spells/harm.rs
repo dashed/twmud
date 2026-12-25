@@ -14,6 +14,7 @@ use super::working::{
 use crate::class::Class;
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
+use crate::fight::Means;
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
@@ -680,9 +681,9 @@ impl Bolts {
                     ) => {
                         reads(stage, caster, own);
                         show(stage, others, caster, true);
-                        stage.hurt(caster, victim, points, spell)
+                        stage.hurt(caster, victim, points, Means::Skill(spell))
                     }
-                    _ => stage.hurt(caster, victim, points, spell),
+                    _ => stage.hurt(caster, victim, points, Means::Skill(spell)),
                 };
                 if self.chills && fate == Fate::Lives {
                     chill(stage, working.level, victim);
@@ -729,7 +730,7 @@ impl Touch {
         if saves(stage, victim, Saving::Spell, self.bonus) {
             points /= 2;
         }
-        let _: Fate = stage.hurt(working.caster, victim, points, working.spell);
+        let _: Fate = stage.hurt(working.caster, victim, points, Means::Skill(working.spell));
     }
 }
 
@@ -776,7 +777,7 @@ fn strike_around(
                 if !may_hurt(stage, caster, who) || saves(stage, who, Saving::Breath, -2) {
                     continue;
                 }
-                if stage.hurt(caster, who, points, spell) == Fate::Died {
+                if stage.hurt(caster, who, points, Means::Skill(spell)) == Fate::Died {
                     continue;
                 }
                 match brings {

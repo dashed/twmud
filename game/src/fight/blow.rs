@@ -6,14 +6,14 @@ use rules::position::Position;
 
 use super::damage::{is_affected, name_of};
 use super::means::{backstabs, damage_of_strength};
-use super::{Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
+use super::{Breaks, Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
 use crate::class::Class;
 use crate::effects::lasting::Hands;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::slot::Slot;
-use crate::telling::{Act, Telling, To};
+use crate::telling::{Act, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, World};
@@ -166,7 +166,7 @@ fn bare_hands(world: &World, who: CharacterId) -> Strike {
 }
 
 /// None if they cannot strike so.
-fn weapon(scene: &mut impl Scene, by: CharacterId, blow: Blow) -> Option<Weapon> {
+fn weapon(scene: &mut impl Stage, by: CharacterId, blow: Blow) -> Option<Weapon> {
     let world = scene.world();
     let slot = match blow {
         Blow::OffHand => Slot::Held,
@@ -370,13 +370,16 @@ fn bonus_of(world: &World, who: CharacterId) -> Option<i32> {
     Some(damage_of_strength(strength) + i32::from(on))
 }
 
-/// A blow that hits: `HitVictim`.
-fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, weapon: &Weapon) {
-    let Some(power) = Power::of(scene.world(), by, weapon.item) else {
-        return;
-    };
-    // Also what breaks in this blow lets its spells out.
-    let spells = weapon.item.map(|item| spells_of(scene.world(), item));
+/// How much a blow of somebody does with what they wield, and how they strike, when it is sure to
+/// hit: `GetWeaponType` and `LandWeapon`. The weapon may break of it. None if they are gone.
+pub fn sure(scene: &mut impl Breaks, by: CharacterId) -> Option<(i32, Strike)> {
+    let weapon = weapon(scene, by, Blow::Plain)?;
+    Some((swings(scene, by, &weapon)?, weapon.strike))
+}
+
+/// `LandWeapon`
+fn swings(scene: &mut impl Breaks, by: CharacterId, weapon: &Weapon) -> Option<i32> {
+    let power = Power::of(scene.world(), by, weapon.item)?;
     let points = power.draw(scene.random());
     if let Some(item) = weapon.item.filter(|_| power.snaps()) {
         let act = Act::new("$p snaps into pieces!", by).with(item).hidden();
@@ -384,6 +387,16 @@ fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, 
         scene.act(&act, To::Room);
         scene.breaks(by, item);
     }
+    Some(points)
+}
+
+/// A blow that hits: `HitVictim`.
+fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, weapon: &Weapon) {
+    // Also what breaks in this blow lets its spells out.
+    let spells = weapon.item.map(|item| spells_of(scene.world(), item));
+    let Some(points) = swings(scene, by, weapon) else {
+        return;
+    };
 
     let (points, with) = match blow {
         Blow::Backstab => {

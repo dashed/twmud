@@ -16,7 +16,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::Power;
+use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
@@ -28,7 +28,8 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
-    Causes, CharacterId, Condition, Conditions, Duels, Energy, Item, ItemId, Life, Money, OwnFlags,
+    Causes, CharacterId, Condition, Conditions, Duels, Energy, Gone, Here, Item, ItemId, Life,
+    Money, OwnFlags,
 };
 use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
@@ -80,6 +81,16 @@ pub enum Body {
     ShapeOf(MonsterNumber),
 }
 
+/// What befalls whoever hurts somebody, as the shields of [`game::fight`] have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shield {
+    None,
+    /// For two rounds they cannot do anything.
+    Rocks,
+    /// It is the end of them.
+    Kills,
+}
+
 /// How hard somebody strikes: the dice of their bare hands, and what is added with any weapon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hands {
@@ -121,6 +132,8 @@ pub struct Person {
     pub sees_colors: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
+    /// What befalls whoever hurts them first.
+    pub shield: Shield,
     pub hands: Hands,
     /// Flags of their own.
     pub affected: AffectFlags,
@@ -223,6 +236,12 @@ pub enum Event {
         by: i64,
         who: i64,
         points: i64,
+        with: i64,
+    },
+    /// Strikes somebody, who may not be hit: with this skill, or with none at -1.
+    Struck {
+        by: i64,
+        who: i64,
         with: i64,
     },
     Noticed {
@@ -558,6 +577,7 @@ impl Scene {
                 ("life", person.hit_points.into()),
                 ("colors", person.sees_colors.into()),
                 ("flees", person.flees.into()),
+                ("shield", person.shield as i64),
                 ("dice", person.hands.dice.into()),
                 ("sides", person.hands.sides.into()),
                 ("bonus", person.hands.bonus.into()),
@@ -775,6 +795,11 @@ impl Seen {
                     points: number(2),
                     with: number(3),
                 }),
+                "hits" => seen.events.push(Event::Struck {
+                    by: number(0),
+                    who: number(1),
+                    with: number(2),
+                }),
                 "notices" => seen.events.push(Event::Noticed {
                     who: number(0),
                     caster: number(1),
@@ -842,6 +867,7 @@ struct Ours<'a> {
     /// What each has read since the last event.
     read: Vec<String>,
     flees: Vec<bool>,
+    shields: Vec<Shield>,
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
@@ -985,6 +1011,7 @@ impl<'a> Ours<'a> {
             corpses: Vec::new(),
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
+            shields: scene.people.iter().map(|person| person.shield).collect(),
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
@@ -1015,6 +1042,22 @@ impl<'a> Ours<'a> {
             }
         }
         self.events.extend(event);
+    }
+
+    /// They lose so many hit points, and may die of it.
+    fn wounds(&mut self, who: CharacterId, points: i32) -> Fate {
+        let Some(death) = self.world.hurt(who, points) else {
+            return Fate::Lives;
+        };
+        let corpse = Item::new(ItemNumber::NONE);
+        let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
+        // The server makes no corpse here, and so no pile of their gold.
+        if let Some(corpse) = buried.expect("they die once").corpse {
+            let mut new = self.world.with_all_inside(corpse);
+            new.retain(|item| !self.things.contains(item));
+            self.corpses.extend(new);
+        }
+        Fate::Died
     }
 
     fn seen(mut self) -> Seen {
@@ -1197,6 +1240,28 @@ impl Stage for Ours<'_> {
     }
 }
 
+impl Breaks for Ours<'_> {
+    fn breaks(&mut self, _: CharacterId, _: ItemId) {
+        unreachable!("only what has no sides breaks: that is for conformance::blow");
+    }
+}
+
+impl Strikes for Ours<'_> {
+    fn strikes(&mut self, by: CharacterId, who: CharacterId, blow: Blow) -> Result<Here, Gone> {
+        let with = match blow {
+            Blow::Plain => -1,
+            Blow::Backstab => Skill::Backstab.number().into(),
+            Blow::OffHand | Blow::Missile => unreachable!("no skill does {blow:?}"),
+        };
+        self.happens(Some(Event::Struck {
+            by: self.number(by),
+            who: self.number(who),
+            with,
+        }));
+        self.world.still_there(by)
+    }
+}
+
 impl Magic for Ours<'_> {
     fn is_raining(&self) -> bool {
         self.scene.sky >= 2
@@ -1250,20 +1315,25 @@ impl Magic for Ours<'_> {
         }));
     }
 
-    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate {
+    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate {
         self.happens(Some(Event::Hurt {
             by: self.number(by),
             who: self.number(who),
             points: points.into(),
             with: with.number().into(),
         }));
-        if let Some(death) = self.world.hurt(who, points) {
-            let corpse = Item::new(ItemNumber::NONE);
-            let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
-            self.corpses.extend(buried.expect("they die once").corpse);
+        if self.wounds(who, points) == Fate::Died {
             return Fate::Died;
         }
         let place = self.place(who);
+        match std::mem::replace(&mut self.shields[place], Shield::None) {
+            Shield::None => {}
+            Shield::Rocks => self.world.holds_back(by, 24),
+            Shield::Kills => {
+                let whole = self.world.character(by).unwrap().life().hit_points();
+                assert_eq!(self.wounds(by, whole + 11), Fate::Died);
+            }
+        }
         if std::mem::take(&mut self.flees[place]) {
             let near = self.world.find_room(Place::Near.room()).unwrap();
             let _ = self.world.enter(who, near).unwrap();

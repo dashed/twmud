@@ -7,15 +7,22 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
+use crate::class::Class;
 use crate::commands::Call;
-use crate::spells::gives::{By, GIFT, Gift, If, Step, Who, on};
-use crate::spells::gives::{affected, change_nothing, go_on, more, seen, sets, tell};
+use crate::spells::gives::{
+    Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Save, Step, Who, on,
+};
+use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
+use crate::spells::saving::Saving;
 use crate::spells::working::{Goal, Source, Working};
 use crate::telling::To;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Feat {
+    /// How much it hurts is drawn before anything else, also if nothing comes of it then:
+    /// [`Points::Drawn`].
+    pub draws: Option<Dice>,
     pub whom: Whom,
     /// What is asked before the draw. If one of these ends it, it has cost nothing. They only say
     /// something: an entry in which they change anything does not compile.
@@ -24,6 +31,8 @@ pub struct Feat {
     pub off: Option<(If, &'static [Step])>,
     /// The draw comes even before that. If it goes badly, nothing else is asked.
     pub draws_first: bool,
+    /// These happen before the draw, once nothing keeps them from it.
+    pub begins: &'static [Step],
     pub trial: Trial,
     pub well: &'static [Step],
     pub badly: &'static [Step],
@@ -34,7 +43,8 @@ pub struct Feat {
 pub enum Whom {
     /// Whoever uses it, whatever else they type.
     Oneself,
-    /// Whoever is named behind the command.
+    /// Whoever is named behind the command. If they name nobody, the table of the skills says
+    /// whether it is for whom they fight, for themselves or for nobody.
     Named,
 }
 
@@ -60,6 +70,7 @@ const fn usual(rounds: u8) -> Trial {
 /// What the user does to the one whom it is for.
 const fn between(text: &'static str, to: To) -> Step {
     Step::Between {
+        by: Who::Actor,
         text,
         to,
         hidden: true,
@@ -73,10 +84,12 @@ const fn own(text: &'static str) -> Step {
 }
 
 const FEAT: Feat = Feat {
+    draws: None,
     whom: Whom::Oneself,
     before: &[],
     off: None,
     draws_first: false,
+    begins: &[],
     trial: usual(2),
     well: &[],
     badly: &[],
@@ -174,6 +187,7 @@ const LEVITATE: Feat = Feat {
             Step::When(
                 If::Not(&If::Own),
                 &[Step::Between {
+                    by: Who::Actor,
                     text: "$N is already levitating.",
                     to: To::Actor,
                     hidden: false,
@@ -453,11 +467,117 @@ const BERSERK: Feat = Feat {
     ..FEAT
 };
 
+/// How somebody strikes whose lunge goes really well.
+const LUNGE: Hurt = Hurt {
+    points: Points::Weapon { times: 2 },
+    meanwhile: &[
+        between("You take a wild lunge at $N!", To::Actor),
+        between("$n takes a wild lunge at $N!", To::Room),
+        between("$n lunges at you!", To::Other),
+    ],
+    ..HURT
+};
+
+/// `do_thrust`
+const THRUST: Feat = Feat {
+    whom: Whom::Named,
+    before: &[Step::Stop(
+        If::Tired(Actor, 10),
+        &[own("$CYYou don't have enough mobility to thrust.")],
+    )],
+    begins: &[Step::Tires(10)],
+    trial: Trial {
+        draw: Draw::Known,
+        well: cost(Mana::Nothing, 2),
+        badly: cost(Mana::Nothing, 1),
+    },
+    well: &[Step::Either(
+        If::Outdoes(Class::Ranger),
+        &[Step::Hurts(&LUNGE)],
+        &[Step::Hurts(&Hurt {
+            points: Points::Weapon { times: 1 },
+            meanwhile: &[
+                between(
+                    "You take a wild lunge, but $N absorbs your blow!",
+                    To::Actor,
+                ),
+                between("$n takes a wild lunge, but $N absorbs the blow!", To::Room),
+                between("$n lunges at you, but you absorb the blow!", To::Other),
+            ],
+            ..HURT
+        })],
+    )],
+    badly: &[
+        tell(
+            Actor,
+            "You've botched the thrust, and run past your target!\n\r",
+        ),
+        between("$n takes a wild lunge at $N but misses!", To::Room),
+        between("$n lunges at you but misses and runs past you!", To::Other),
+        Step::When(
+            If::Not(&If::Sleeps(Target)),
+            &[
+                // The user does not read it, as in the server.
+                Step::Between {
+                    by: Target,
+                    text: "$n returns the attack!",
+                    to: To::Room,
+                    hidden: true,
+                },
+                Step::Hurts(&Hurt {
+                    by: Target,
+                    points: Points::Weapon { times: 1 },
+                    ..HURT
+                }),
+            ],
+        ),
+    ],
+    ..FEAT
+};
+
+/// Whoever is struck may save themselves, also if it goes badly and does nothing.
+const fn of_the_mind(points: Points) -> Hurt {
+    Hurt {
+        points,
+        save: Some(Save {
+            against: Saving::Spell,
+            bonus: 0,
+        }),
+        ..HURT
+    }
+}
+
+/// `do_psi_attack`
+const BLAST: Feat = Feat {
+    draws: Some(Dice(|level| (level, 9))),
+    whom: Whom::Named,
+    begins: &[
+        own("You stare at $N intensely for a moment..."),
+        between("$n stares at you intensely for a moment...", To::Other),
+        between("$n stares intensely at $N for a moment...", To::Room),
+    ],
+    trial: Trial {
+        draw: Draw::Known,
+        well: cost(Mana::All, 0),
+        badly: cost(Mana::All, 0),
+    },
+    well: &[
+        Step::Hurts(&of_the_mind(Points::Drawn)),
+        Step::Waits(Actor, 1),
+    ],
+    badly: &[
+        Step::Hurts(&of_the_mind(Points::Nothing)),
+        Step::Waits(Actor, 1),
+    ],
+    ..FEAT
+};
+
 /// None if nothing here knows it yet.
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
         Skill::Berserk => &BERSERK,
+        Skill::Blast => &BLAST,
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::Hide => &HIDE,
         Skill::IllusionaryShroud => &ILLUSION,
@@ -465,13 +585,15 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Meditate => &MEDITATE,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
+        Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
         Skill::Vanish => &VANISH,
         _ => return None,
     })
 }
 
-/// Whoever is asked for by name is a person, and nothing changes before the draw.
+/// Whoever is asked for by name is a person, nothing changes as long as it can still come to nothing,
+/// and what is drawn at the beginning is asked for where it is drawn, and nowhere else.
 const _: () = {
     let mut place = 0;
     while place < Skill::ALL.len() {
@@ -479,6 +601,9 @@ const _: () = {
         if let Some(feat) = feat(skill) {
             assert!(matches!(feat.whom, Whom::Oneself) || skill.is_for_a_person());
             assert!(change_nothing(feat.before));
+            assert!(!use_the_drawn(feat.before) && !use_the_drawn(feat.begins));
+            let is_used = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
+            assert!(is_used == feat.draws.is_some());
         }
         place += 1;
     }
@@ -488,6 +613,7 @@ const _: () = {
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let feat = Skill::of(call.command()).and_then(feat).ok_or(NotHere)?;
     let me = stage.player();
+    let drawn = feat.draws.map_or(0, |dice| dice.draw(stage, me));
     let Some(able) = ask(stage, call) else {
         return Ok(());
     };
@@ -508,15 +634,16 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
         caster: me,
         on: Some(Goal::Somebody(target)),
     };
-    let is_kept = |stage: &mut S| {
-        !go_on(stage, working, target, feat.before)
-            || feat.off.is_some_and(|(is_on, steps)| {
-                !go_on(stage, working, target, &[Step::Stop(is_on, steps)])
-            })
+    let both = Both::of_skill(working, target, drawn);
+    let begins = |stage: &mut S| {
+        both.go_on(stage, feat.before)
+            && (feat.off)
+                .is_none_or(|(is_on, steps)| both.go_on(stage, &[Step::Stop(is_on, steps)]))
+            && both.go_on(stage, feat.begins)
     };
     let drawn = match feat.draws_first {
-        true => able.draw_first(stage, &feat.trial, is_kept),
-        false if is_kept(stage) => None,
+        true => able.draw_first(stage, &feat.trial, |stage| !begins(stage)),
+        false if !begins(stage) => None,
         false => Some(able.draw(stage, &feat.trial)),
     };
     let steps = match drawn {
@@ -524,6 +651,6 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
         Some(Drawn::Badly) => feat.badly,
         None => return Ok(()),
     };
-    go_on(stage, working, target, steps);
+    both.go_on(stage, steps);
     Ok(())
 }

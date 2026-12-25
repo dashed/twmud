@@ -28,7 +28,7 @@ mod shields;
 mod whom;
 mod words;
 
-pub use blow::{Blow, Power, dodges, strike};
+pub use blow::{Blow, Power, dodges, strike, sure};
 pub use damage::{damage, shot};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};
@@ -72,8 +72,15 @@ impl<S: Scene> Strikes for S {
     }
 }
 
+/// Where things break.
+pub trait Breaks: Stage {
+    /// Something breaks that somebody has on, and only scraps are left: `unequip_char` and
+    /// `MakeScrap`.
+    fn breaks(&mut self, who: CharacterId, item: ItemId);
+}
+
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
-pub trait Scene: Flees {
+pub trait Scene: Breaks + Flees {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     fn most(&self, who: CharacterId) -> Most;
@@ -98,9 +105,6 @@ pub trait Scene: Flees {
 
     /// What somebody has on may suffer as they do: `DamageStuff`.
     fn wears(&mut self, who: CharacterId, with: Means, damage: i32);
-    /// Something breaks that somebody has on, and only scraps are left: `unequip_char` and
-    /// `MakeScrap`.
-    fn breaks(&mut self, who: CharacterId, item: ItemId);
     /// `poison_effect`: poison as strong as this level makes it.
     fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId);
     /// A spell goes off that is in a weapon. It may be the end of either.

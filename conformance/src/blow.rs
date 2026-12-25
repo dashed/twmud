@@ -980,6 +980,14 @@ impl Flees for Ours<'_> {
     }
 }
 
+impl fight::Breaks for Ours<'_> {
+    fn breaks(&mut self, who: CharacterId, item: ItemId) {
+        let what = self.items.iter().position(|one| *one == item).unwrap();
+        self.part("scrap", vec![self.number(who), what.try_into().unwrap()]);
+        self.world.remove_item(item).unwrap();
+    }
+}
+
 impl fight::Scene for Ours<'_> {
     fn texts(&self) -> &[template::Blow] {
         texts()
@@ -1042,12 +1050,6 @@ impl fight::Scene for Ours<'_> {
     fn wears(&mut self, who: CharacterId, with: Means, damage: i32) {
         let with = with.number().into();
         self.part("wear", vec![self.number(who), with, damage.into()]);
-    }
-
-    fn breaks(&mut self, who: CharacterId, item: ItemId) {
-        let what = self.items.iter().position(|one| *one == item).unwrap();
-        self.part("scrap", vec![self.number(who), what.try_into().unwrap()]);
-        self.world.remove_item(item).unwrap();
     }
 
     fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId) {

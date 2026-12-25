@@ -15,9 +15,11 @@ use super::makes::{self, Makes};
 use super::saving::{Saver, Saving};
 use super::things;
 use crate::class::Classes;
+pub use crate::fight::Fate;
+use crate::fight::{Breaks, Means, Strikes};
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
-use crate::telling::{Act, Line, Stage, Telling, To};
+use crate::telling::{Act, Line, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, World};
@@ -79,17 +81,9 @@ pub enum Around {
     OnFoot,
 }
 
-/// Whether somebody lives on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[must_use = "nothing more can be done to somebody who has died"]
-pub enum Fate {
-    Lives,
-    Died,
-}
-
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: Stage {
+pub trait Magic: Breaks + Strikes {
     // The weather and the calendar.
 
     /// Rain, snow or worse.
@@ -109,8 +103,8 @@ pub trait Magic: Stage {
     fn leaves_the_fight(&mut self, who: CharacterId);
     /// They do not forget somebody: `AddHated`.
     fn hates(&mut self, who: CharacterId, whom: CharacterId);
-    /// Somebody hurts somebody with a spell. A fight comes of it, and death may.
-    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate;
+    /// Somebody hurts somebody. A fight comes of it, and death may: [`fight::damage`](crate::fight::damage).
+    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate;
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 

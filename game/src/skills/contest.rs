@@ -1,6 +1,8 @@
 //! Somebody tries something on somebody else: how likely it is to go well between these two, and for
 //! how long whoever is struck lies there.
 
+use std::cmp::Ordering;
+
 use rules::abilities::CutAbilities;
 
 use super::chance::{Known, Learner};
@@ -118,6 +120,28 @@ impl Contest {
         }
         Chance(chance.clamp(5, 100) as u8)
     }
+}
+
+/// Whether somebody gets the better of somebody else by what a class has taught them, in which they
+/// have this level: `SkillSave` in skills.c. Two draws decide.
+pub fn outdoes(level: u8, who: &Contender, whom: &Contender, random: &mut impl Random) -> bool {
+    let by_level = match level.cmp(&whom.level) {
+        Ordering::Greater => 70,
+        Ordering::Equal => 60,
+        Ordering::Less => 40,
+    };
+    let wits = Ability::Intelligence.of(who);
+    let by_wits = match wits.cmp(&Ability::Wisdom.of(whom)) {
+        Ordering::Greater => 5,
+        Ordering::Equal => 0,
+        Ordering::Less => -10,
+    };
+    let by_luck = match random.dice(1, 20).cmp(&Ability::Dexterity.of(whom)) {
+        Ordering::Greater => 5,
+        Ordering::Equal => 0,
+        Ordering::Less => -5,
+    };
+    random.dice(1, 101) < by_level + by_wits + by_luck
 }
 
 impl Chance {

@@ -3,6 +3,7 @@
 use super::harm::{Near, how_near, throw_down};
 use super::saving::Saving;
 use super::working::{Fate, Magic, Working, is_god, level_of, reads, saves, show};
+use crate::fight::Means;
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill};
@@ -44,7 +45,7 @@ pub(super) fn turn(stage: &mut impl Magic, working: &Working, target: CharacterI
         stage.act(&act.hidden(), To::Room);
         reads(stage, target, "The gods smile down on you today");
     } else {
-        let fate = stage.hurt(caster, target, points, Skill::Turn);
+        let fate = stage.hurt(caster, target, points, Means::Skill(Skill::Turn));
         if fate == Fate::Lives {
             let own = Act::new("$n is hit with a bolt from your deity!", target);
             stage.act(&own.hidden(), To::Actor);
@@ -78,7 +79,7 @@ pub(super) fn gust(stage: &mut impl Magic, working: &Working, target: CharacterI
     };
     let chance = contest.chance(0, &one, world.contender(target).as_ref());
     if chance.comes(stage.random()) {
-        let _: Fate = stage.hurt(caster, target, points, Skill::Gust);
+        let _: Fate = stage.hurt(caster, target, points, Means::Skill(Skill::Gust));
     }
     if level < 50 {
         return;

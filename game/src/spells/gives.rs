@@ -15,8 +15,10 @@ use super::working::{
 use crate::class::Class;
 use crate::effects::change::{Change, Flags};
 use crate::effects::lasting::{Effect, Form, Joining, Lasts};
+use crate::fight::{Blow, Fate, Means, sure};
+use crate::pulse::ROUND;
 use crate::random::Random;
-use crate::skills::{Ability, Contest, Skill, Stun};
+use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
@@ -67,6 +69,8 @@ pub enum If {
     Saved(Saving, i32),
     /// The actor is not good enough at it for whoever it is for.
     Loses(Contest),
+    /// The actor gets the better of them by what this class has taught.
+    Outdoes(Class),
     /// One chance in so many has not come.
     Unlucky(i32),
     /// The better somebody is, the likelier: always for a level of 125.
@@ -100,11 +104,24 @@ pub enum Step {
     When(If, &'static [Step]),
     /// If it is so, these happen and the spell is over.
     Stop(If, &'static [Step]),
+    /// If it is so the first happen, and otherwise the second. It is asked once: what is drawn for it
+    /// is drawn once.
+    Either(If, &'static [Step], &'static [Step]),
     /// If it is not so around the caster, they read what is missing and the spell is over.
     Needs(Needs),
     All(&'static [Step]),
-    /// Whoever it is for turns on the caster. If they fight already, they go on with that.
-    Attacks,
+    /// One of the two turns on the other. If they fight already, they go on with that.
+    Attacks(Who),
+    Hurts(&'static Hurt),
+    /// One of the two strikes the other, if they can, and may miss. These follow if neither is gone.
+    Strikes {
+        by: Who,
+        blow: Blow,
+        then: &'static [Step],
+    },
+    /// They cannot do anything else for so many rounds. That is the last word on it: a wait that
+    /// something before this step gave them is over. Whoever has died of that does not wait.
+    Waits(Who, u8),
     /// Nobody is under this spell or skill any more.
     Free(Who, Skill),
     Tell(Who, &'static str),
@@ -118,8 +135,10 @@ pub enum Step {
     },
     /// The same, and they also read it while they sleep.
     Feels(Who, &'static str),
-    /// What the caster does to the one whom it is for: `$n` and `$N`.
+    /// What one of the two does to the other: `$n` and `$N`. The other one does not count as somebody
+    /// else in the room: what is for the room is not for them.
     Between {
+        by: Who,
         text: &'static str,
         to: To,
         hidden: bool,
@@ -147,6 +166,54 @@ pub enum Step {
     Rests,
     /// It takes so much of the actor's movement.
     Tires(i32),
+}
+
+/// One of the two hurts the other, in this order: it is drawn how much it does, some things happen,
+/// the other one may save themselves, and then it hurts.
+#[derive(Clone, Copy, Debug)]
+pub struct Hurt {
+    pub by: Who,
+    pub points: Points,
+    /// These happen once it is drawn how much it does, and before it hurts.
+    pub meanwhile: &'static [Step],
+    pub save: Option<Save>,
+    /// These follow if neither of the two is gone. Each may have died of it: somebody may have a
+    /// shield that hurts whoever strikes them.
+    pub then: &'static [Step],
+}
+
+pub(crate) const HURT: Hurt = Hurt {
+    by: Who::Actor,
+    points: Points::Nothing,
+    meanwhile: &[],
+    save: None,
+    then: &[],
+};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Points {
+    /// It misses, and they read that.
+    Nothing,
+    Dice(Dice),
+    /// So many times what a blow does with what they wield, or with their bare hands. It is a blow
+    /// that cannot miss.
+    Weapon {
+        times: i32,
+    },
+    /// What was drawn before anything was asked: [`Feat::draws`](crate::skills::feats::Feat::draws).
+    Drawn,
+}
+
+/// So many dice with so many sides, by the highest level of the actor.
+#[derive(Clone, Copy, Debug)]
+pub struct Dice(pub fn(i32) -> (i32, i32));
+
+/// Whoever saves themselves is hurt half as much.
+#[derive(Clone, Copy, Debug)]
+pub struct Save {
+    pub against: Saving,
+    /// Helps against it: see [`Saver`](super::saving::Saver).
+    pub bonus: i32,
 }
 
 /// Something that somebody is under from now on.
@@ -242,6 +309,7 @@ const fn felt(of: Who, text: &'static str) -> Step {
 /// What the caster reads about whoever it is for.
 const fn finds(text: &'static str) -> Step {
     Step::Between {
+        by: Who::Actor,
         text,
         to: To::Actor,
         hidden: false,
@@ -788,7 +856,7 @@ const BLINDS: &[Step] = &[
 const BLINDNESS: Gives = Gives {
     potion: Potion::Same,
     steps: &[
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::UnderIt(Target), &[]),
         Step::All(BLINDS),
     ],
@@ -807,7 +875,7 @@ const SUNRAY: Gives = Gives {
         ])),
         tell(Actor, "You call upon the sun for assistance!\n\r"),
         seen(Actor, "$n calls upon the sun for assistance!"),
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::Under(Target, Skill::Blindness), &[]),
         Step::All(BLINDS),
     ],
@@ -817,7 +885,7 @@ const SUNRAY: Gives = Gives {
 const CURSE: Gives = Gives {
     potion: Potion::Same,
     steps: &[
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
@@ -836,7 +904,7 @@ const CURSE: Gives = Gives {
 const FAERIE_FIRE: Gives = Gives {
     potion: Potion::Same,
     steps: &[
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
@@ -854,7 +922,7 @@ const FAERIE_FIRE: Gives = Gives {
 const WEAKNESS: Gives = Gives {
     potion: Potion::Same,
     steps: &[
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
@@ -991,6 +1059,7 @@ const RAY_OF_PURIFICATION: Gives = Gives {
     potion: Potion::Same,
     steps: &[
         Step::Between {
+            by: Who::Actor,
             text: "$n raises a hand and a cleansing ray of light strikes $N.",
             to: To::Room,
             hidden: false,
@@ -1003,7 +1072,7 @@ const RAY_OF_PURIFICATION: Gives = Gives {
 const POISON: Gives = Gives {
     potion: Potion::Same,
     steps: &[
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(If::Saved(Saving::Paralysis, 4), &[]),
         Step::Poison,
     ],
@@ -1069,6 +1138,7 @@ const SILENCE: Gives = Gives {
             &[
                 finds("$N seems disinterested in your lousy attempt at singing."),
                 Step::Between {
+                    by: Who::Actor,
                     text: "$N seems disinterested in $s's singing.",
                     to: To::Room,
                     hidden: false,
@@ -1092,7 +1162,7 @@ const PARALYZE: Gives = Gives {
     potion: Potion::Same,
     steps: &[
         Step::Stop(If::Affected(Target, AffectFlags::PARALYSIS), &[]),
-        Step::Attacks,
+        Step::Attacks(Target),
         Step::Stop(
             If::Saved(Saving::Paralysis, 4),
             &[tell(Actor, "Your attempt to paralyze failed!\n\r")],
@@ -1109,7 +1179,7 @@ const SLEEP: Gives = Gives {
     potion: Potion::Same,
     steps: &[
         Step::Stop(If::Sleeps(Target), &[]),
-        Step::Stop(If::Saved(Saving::Spell, 4), &[Step::Attacks]),
+        Step::Stop(If::Saved(Saving::Spell, 4), &[Step::Attacks(Target)]),
         Step::When(If::Fights(Target), &[Step::Peace]),
         Step::Gift(Gift {
             hours: |level| level.min(5),
@@ -1131,11 +1201,13 @@ const fn in_vain(actor: &'static str, target: &'static str, others: &'static str
     [
         finds(actor),
         Step::Between {
+            by: Who::Actor,
             text: target,
             to: To::Other,
             hidden: true,
         },
         Step::Between {
+            by: Who::Actor,
             text: others,
             to: To::Room,
             hidden: true,
@@ -1413,11 +1485,13 @@ pub fn ward(spell: Skill) -> Option<&'static Ward> {
 
 /// The caster and whom it is for, while it works.
 #[derive(Clone, Copy)]
-struct Both<'a> {
+pub(crate) struct Both<'a> {
     working: Working<'a>,
     target: CharacterId,
     /// What the level counts for, which is less in many potions.
     level: i32,
+    /// See [`Points::Drawn`].
+    drawn: i32,
 }
 
 impl<'a> Both<'a> {
@@ -1431,6 +1505,16 @@ impl<'a> Both<'a> {
             working,
             target,
             level,
+            drawn: 0,
+        }
+    }
+
+    /// Somebody who uses a skill. `drawn` is what was drawn before anything was asked, if this skill
+    /// does so.
+    pub(crate) fn of_skill(working: Working<'a>, target: CharacterId, drawn: i32) -> Both<'a> {
+        Both {
+            drawn,
+            ..Both::new(working, target, Potion::Same)
         }
     }
 
@@ -1439,6 +1523,26 @@ impl<'a> Both<'a> {
             Actor => self.working.caster,
             Target => self.target,
         }
+    }
+
+    fn other(&self, who: Who) -> CharacterId {
+        match who {
+            Actor => self.target,
+            Target => self.working.caster,
+        }
+    }
+
+    /// Some of the steps of a skill. False if one of them ends it.
+    pub(crate) fn go_on(&self, stage: &mut impl Magic, steps: &[Step]) -> bool {
+        go_through(stage, self, Potion::Same, steps) == Goes::On
+    }
+}
+
+impl Dice {
+    pub(crate) fn draw(self, stage: &mut impl Magic, who: CharacterId) -> i32 {
+        let Dice(of_level) = self;
+        let (count, sides) = of_level(level_of(stage.world(), who).into());
+        stage.random().dice(count, sides)
     }
 }
 
@@ -1452,20 +1556,65 @@ pub(super) fn carry_out(
     let _: Goes = go_through(stage, &both, gives.potion, gives.steps);
 }
 
+impl Step {
+    /// The steps inside this one, each of which may happen as well.
+    pub const fn inside(&self) -> [&'static [Step]; 2] {
+        match self {
+            Step::When(_, steps)
+            | Step::Stop(_, steps)
+            | Step::All(steps)
+            | Step::Strikes { then: steps, .. } => [steps, &[]],
+            Step::Either(_, first, second) => [first, second],
+            Step::Hurts(hurt) => [hurt.meanwhile, hurt.then],
+            Step::Gift(_)
+            | Step::Needs(_)
+            | Step::Attacks(_)
+            | Step::Waits(..)
+            | Step::Free(..)
+            | Step::Tell(..)
+            | Step::Show(..)
+            | Step::Around { .. }
+            | Step::Between { .. }
+            | Step::Feels(..)
+            | Step::Paralyses(_)
+            | Step::Drops
+            | Step::FallsAsleep
+            | Step::Peace
+            | Step::Hates
+            | Step::StrikesBack
+            | Step::Poison
+            | Step::Purify
+            | Step::Sets(..)
+            | Step::Clears(..)
+            | Step::Rests
+            | Step::Tires(_) => [&[], &[]],
+        }
+    }
+
+    /// Whether it changes nothing by itself.
+    const fn only_says(&self) -> bool {
+        matches!(
+            self,
+            Step::When(..)
+                | Step::Stop(..)
+                | Step::All(_)
+                | Step::Either(..)
+                | Step::Needs(_)
+                | Step::Tell(..)
+                | Step::Show(..)
+                | Step::Feels(..)
+                | Step::Around { .. }
+                | Step::Between { .. }
+        )
+    }
+}
+
 /// Whether these only say something, whatever is so.
 pub(crate) const fn change_nothing(steps: &[Step]) -> bool {
     let mut place = 0;
     while place < steps.len() {
-        let says = match &steps[place] {
-            Step::When(_, steps) | Step::Stop(_, steps) | Step::All(steps) => change_nothing(steps),
-            Step::Needs(_)
-            | Step::Tell(..)
-            | Step::Show(..)
-            | Step::Feels(..)
-            | Step::Around { .. }
-            | Step::Between { .. } => true,
-            _ => false,
-        };
+        let [first, second] = steps[place].inside();
+        let says = steps[place].only_says() && change_nothing(first) && change_nothing(second);
         if !says {
             return false;
         }
@@ -1474,15 +1623,21 @@ pub(crate) const fn change_nothing(steps: &[Step]) -> bool {
     true
 }
 
-/// Some of the steps of a skill. False if one of them ends it.
-pub(crate) fn go_on(
-    stage: &mut impl Magic,
-    working: Working,
-    target: CharacterId,
-    steps: &[Step],
-) -> bool {
-    let both = Both::new(working, target, Potion::Same);
-    go_through(stage, &both, Potion::Same, steps) == Goes::On
+/// Whether any of these asks for what was drawn at the beginning.
+pub(crate) const fn use_the_drawn(steps: &[Step]) -> bool {
+    let mut place = 0;
+    while place < steps.len() {
+        let is_one = match &steps[place] {
+            Step::Hurts(hurt) => matches!(hurt.points, Points::Drawn),
+            _ => false,
+        };
+        let [first, second] = steps[place].inside();
+        if is_one || use_the_drawn(first) || use_the_drawn(second) {
+            return true;
+        }
+        place += 1;
+    }
+    false
 }
 
 fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
@@ -1516,6 +1671,16 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             };
             let chance = contest.chance(world.chance_of(caster, spell), &one, other.as_ref());
             !chance.comes(stage.random())
+        }
+        If::Outdoes(class) => {
+            let caster = both.working.caster;
+            let levels = world.character(caster).map(|is| is.life().levels());
+            let level = levels.map_or(0, |levels| levels.of(class));
+            let (one, other) = (world.contender(caster), world.contender(both.target));
+            let (Some(one), Some(other)) = (one, other) else {
+                return false;
+            };
+            outdoes(level, &one, &other, stage.random())
         }
         If::ByLevel(who) => {
             let level = level_of(world, both.who(who));
@@ -1572,13 +1737,32 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
                 return Goes::NoFurther;
             }
         }
+        Step::Either(what, first, second) => {
+            let steps = if is_so(stage, both, what) {
+                first
+            } else {
+                second
+            };
+            return go_through(stage, both, potion, steps);
+        }
+        Step::Hurts(hurt) => return hurts(stage, both, potion, hurt),
+        Step::Strikes { by, blow, then } => {
+            let struck = stage.strikes(both.who(by), both.other(by), blow);
+            if struck.is_ok() && are_there(stage, both) {
+                return go_through(stage, both, potion, then);
+            }
+        }
+        Step::Waits(who, rounds) => {
+            let pulses = u32::from(rounds) * ROUND;
+            stage.world_mut().holds_back(both.who(who), pulses);
+        }
         Step::Needs(needs) => {
             if !needs.are_met(stage, caster) {
                 return Goes::NoFurther;
             }
         }
         Step::Gift(gift) => give(stage, both, potion, &gift),
-        Step::Attacks => stage.attacks(both.target, caster),
+        Step::Attacks(who) => stage.attacks(both.who(who), both.other(who)),
         Step::Free(who, spell) => {
             if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
                 effects.end_all_of(spell.number() as i16);
@@ -1588,10 +1772,15 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Show(who, text) => show_actor(stage, text, both.who(who)),
         Step::Feels(who, text) => stage.act(&Act::new(text, both.who(who)).felt(), To::Actor),
         Step::Around { of, text, hidden } => show(stage, text, both.who(of), hidden),
-        Step::Between { text, to, hidden } => {
+        Step::Between {
+            by,
+            text,
+            to,
+            hidden,
+        } => {
             let act = Act {
                 hidden,
-                ..Act::new(text, caster).towards(both.target)
+                ..Act::new(text, both.who(by)).towards(both.other(by))
             };
             stage.act(&act, to);
         }
@@ -1625,6 +1814,45 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
     }
     Goes::On
+}
+
+/// Whether neither of the two has died, or has left the game in another way.
+fn are_there(stage: &impl Magic, both: &Both) -> bool {
+    let world = stage.world();
+    [both.working.caster, both.target]
+        .into_iter()
+        .all(|who| world.character(who).is_some())
+}
+
+fn hurts(stage: &mut impl Magic, both: &Both, potion: Potion, hurt: &Hurt) -> Goes {
+    let (by, who) = (both.who(hurt.by), both.other(hurt.by));
+    let with = Means::Skill(both.working.spell);
+    let drawn = match hurt.points {
+        Points::Nothing => Some((0, with)),
+        Points::Drawn => Some((both.drawn, with)),
+        Points::Dice(dice) => Some((dice.draw(stage, both.working.caster), with)),
+        Points::Weapon { times } => {
+            let blow = sure(stage, by);
+            blow.map(|(points, strike)| (points.wrapping_mul(times), Means::Strike(strike)))
+        }
+    };
+    if go_through(stage, both, potion, hurt.meanwhile) == Goes::NoFurther {
+        return Goes::NoFurther;
+    }
+    let Some((mut points, with)) = drawn else {
+        return Goes::On;
+    };
+    if let Some(save) = hurt.save
+        && saves(stage, who, save.against, save.bonus)
+    {
+        points /= 2;
+    }
+    // Whoever dies in the arena is still in the world, and yet nothing follows for them.
+    let fate = stage.hurt(by, who, points, with);
+    match fate == Fate::Lives && are_there(stage, both) {
+        true => go_through(stage, both, potion, hurt.then),
+        false => Goes::On,
+    }
 }
 
 /// `MakeAffect`

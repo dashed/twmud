@@ -37,6 +37,7 @@
  *                          late TEXT, the same, but for somebody dead, or about them
  *                          tell WHO TEXT, as they read it
  *                          hurt BY WHO POINTS TYPE
+ *                          hits BY WHO TYPE, or misses
  *                          notices WHO CASTER SPELL
  *                          attacks WHO WHOM
  *                          strikes WHO WHOM, if they still can
@@ -140,6 +141,7 @@ static struct person {
     struct char_data *ch;
     struct descriptor_data line;
     bool flees; /* to room 2, when they are hurt */
+    int shield; /* whoever hurts them first cannot act for two rounds at 1, and dies at 2 */
 } person[MOST];
 
 static int things;
@@ -200,34 +202,56 @@ void note_printf(struct char_data *ch, const char *format, ...)
     say_to_char_formatted(text, ch);
 }
 
+/* They lose so many hit points. True if they are dead. */
+static bool wounds(struct char_data *victim, int points)
+{
+    GET_HIT(victim) -= points;
+    update_pos(victim);
+    if (GET_POS(victim) != POSITION_DEAD) return false;
+    /* Whom they led is on their own. What is read about that belongs to the death. */
+    die_follower(victim);
+    char text[MAX_STRING_LENGTH];
+    for (int i = 0; i < persons; i++)
+        while (get_from_q(&person[i].line.output, text, sizeof text));
+    for (int i = 0; i < persons; i++) {
+        struct char_data *ch = person[i].ch;
+        if (ch->specials.fighting != victim) continue;
+        /* That whoever is berserk comes to their senses belongs to the fight. */
+        long rage = AFF_FLAGS(ch) & AFF_BERSERK;
+        REMOVE_BIT(AFF_FLAGS(ch), AFF_BERSERK);
+        stop_fighting(ch);
+        SET_BIT(AFF_FLAGS(ch), rage);
+    }
+    char_from_room(victim);
+    victim->in_room = NOWHERE;
+    array_delete(&character_list, victim);
+    victim->gone = TRUE;
+    return true;
+}
+
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
 {
     int who = number_of(victim);
     told();
     printf("hurt %d %d %d %d\n", number_of(ch), who, points, type);
     if (victim->in_room == NOWHERE) exit(6);
-    GET_HIT(victim) -= points;
-    update_pos(victim);
-    if (GET_POS(victim) == POSITION_DEAD) {
-        /* Whom they led is on their own. What is read about that belongs to the death. */
-        die_follower(victim);
-        char text[MAX_STRING_LENGTH];
-        for (int i = 0; i < persons; i++)
-            while (get_from_q(&person[i].line.output, text, sizeof text));
-        for (int i = 0; i < persons; i++)
-            if (person[i].ch->specials.fighting == victim) stop_fighting(person[i].ch);
-        char_from_room(victim);
-        victim->in_room = NOWHERE;
-        array_delete(&character_list, victim);
-        victim->gone = TRUE;
-        return TRUE;
-    }
+    if (wounds(victim, points)) return TRUE;
+    int shield = person[who].shield;
+    person[who].shield = 0;
+    if (shield == 1) WAIT_STATE(ch, PULSE_VIOLENCE * 2);
+    if (shield == 2) wounds(ch, GET_HIT(ch) + 11);
     if (person[who].flees) {
         person[who].flees = false;
         char_from_room(victim);
         char_to_room(victim, NEAR);
     }
     return FALSE;
+}
+
+void note_hit(struct char_data *ch, struct char_data *victim, int type)
+{
+    told();
+    printf("hits %d %d %d\n", number_of(ch), number_of(victim), type);
 }
 
 void note_program(struct char_data *mob, struct char_data *ch, int spell)
@@ -284,6 +308,7 @@ void note_peace(struct char_data *ch, int room)
 #define act(text, hidden, ch, obj, other, to) \
     (said(text, ch) ? act(text, hidden, ch, obj, other, to) : (void)0)
 #define damage(ch, victim, points, type) note_damage(ch, victim, points, type)
+#define hit(ch, victim, type) note_hit(ch, victim, type)
 #define mprog_spell_trigger(mob, ch, spell) note_program(mob, ch, spell)
 #define set_fighting(ch, victim) note_fight(ch, victim)
 #define SetVictFighting(ch, victim) note_strike(ch, victim)
@@ -308,6 +333,7 @@ void note_peace(struct char_data *ch, int room)
 #undef send_to_char_formatted
 #undef act
 #undef damage
+#undef hit
 #undef mprog_spell_trigger
 #undef set_fighting
 #undef SetVictFighting
@@ -421,6 +447,7 @@ static void be(struct person *one)
     }
     else if (is_next("life")) GET_HIT(ch) = word();
     else if (is_next("flees")) one->flees = word();
+    else if (is_next("shield")) one->shield = word();
     else if (is_next("dice")) ch->specials.damnodice = word();
     else if (is_next("sides")) ch->specials.damsizedice = word();
     else if (is_next("bonus")) ch->points.damroll = word();
