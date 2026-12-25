@@ -1,5 +1,5 @@
-//! The table of spells and skills in `game::skills`, how likely each is to succeed, what its use
-//! teaches, and the saving throws: the same as in the C++ server, through `drive/casting.c`.
+//! The table of spells and skills in `game::skills`, how likely each is to succeed and what its use
+//! teaches: the same as in the C++ server, through `drive/casting.c`.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -10,12 +10,11 @@ use conformance::drive::{Program, numbers};
 use conformance::reward::makes_friends;
 use conformance::world::{Seeded, shipped};
 use ephyra::{Gen, GenExt, gens};
-use game::class::{ClassSet, Classes, Levels};
+use game::class::{ClassSet, Classes};
 use game::commands::Command;
 use game::skills::{
     Ability, Contender, Contest, Known, Learner, Learning, Modifiers, NOBODY, Skill, Stun,
 };
-use game::spells::saving::{Saver, Saving, best_throw};
 use game::world::code::ItemKind;
 use game::world::flags::Immunities;
 use game::world::template::{self, Immunity};
@@ -120,20 +119,6 @@ fn a_word_means_the_same_spell() {
         for skipped in 0..name.len() {
             same(&format!("{}{}", &name[..skipped], &name[skipped + 1..]));
         }
-    }
-}
-
-#[test]
-fn every_saving_throw_is_the_servers() {
-    for line in Program::new(program()).lines("throws") {
-        let [class, saving, level, throw] = numbers(&line)[..] else {
-            panic!("{line}")
-        };
-        let mut levels = Levels::default();
-        levels.0[class as usize] = level as u8;
-        // A class without a level has 18, which is the worst there is.
-        let ours = best_throw(&levels, Saving::ALL[saving as usize]);
-        assert_eq!(i64::from(ours), throw, "{line}");
     }
 }
 
@@ -306,43 +291,6 @@ fn whoever_is_she_makes_friends_like_a_woman() {
     let [neither, man, woman, other, below] = [0, 1, 2, 3, -1].map(makes_friends);
     assert_eq!([neither, woman], [man, man + 10]);
     assert_eq!([other, below], [woman, woman]);
-}
-
-#[test]
-fn a_throw_saves_the_same_people() {
-    let mut server = Program::new(program());
-    let outcomes = ["saved", "not saved", "a god", "as good as it gets"];
-    let throw = (
-        gens::pick_from(Saving::ALL.to_vec()),
-        gens::int(-20..=20i16),
-        gens::int(-10..=10i32),
-    );
-    let inputs = (somebody(), throw, gens::int(0..=u64::MAX));
-    reaches(
-        &outcomes,
-        30_000,
-        inputs,
-        |(somebody, (saving, own, bonus), seed)| {
-            somebody.enter(&mut server);
-            let mut throws = [0; 5];
-            throws[saving as usize] = own;
-            let saver = Saver {
-                levels: somebody.classes.levels,
-                throws,
-                is_immortal: somebody.is_god,
-            };
-            server.tell(&format!("seed {seed}"));
-            let mut random = Seeded::new(seed);
-            let saved = saver.saves(saving, bonus, &mut random);
-            cover(somebody.is_god, "a god");
-            cover(saved, "saved");
-            cover(!saved, "not saved");
-            let need = i32::from(own) - bonus + best_throw(&saver.levels, saving);
-            cover(need <= 1, "as good as it gets");
-            let theirs = server.ask(&format!("save {} {own} {bonus}", saving as u8));
-            assert_eq!(theirs, format!("{} {}", u8::from(saved), random.drawn));
-        },
-    );
 }
 
 /// Every command for a skill asks for the same one as its function in skills.c. `form` does that

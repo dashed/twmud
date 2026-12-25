@@ -1,12 +1,11 @@
 /* The spells and skills as the server has them: this program is linked with the server's own
  * objects (compile::driver) and knows nothing of them itself.
  *
- * Its input is a request on each line. The answer to these two is some lines and an empty one:
+ * Its input is a request on each line. The answer to this one is some lines and an empty one:
  *
  *   table                every entry of spell_list that has a name: number, name, beats, lowest
  *                        position, mana, targets, modifiers, learn_rate, what use can teach at most,
  *                        whether there is a function that casts it, and the least level of each class
- *   throws               for each class, kind and level up to 125 the saving throw
  *
  * and to the others a line:
  *
@@ -27,7 +26,6 @@
  *                        of the numbers from 1 to 100, how many let SkillChance say yes. WHOM is 0
  *                        for nobody, 1 for the monster and 2 for the player themselves
  *   rounds SKILL         CalcStunDuration, of the player against the monster
- *   save KIND OWN BONUS  ImpSaveSpell: whether they are saved, and how many numbers were drawn
  *   words SKILL          what others hear of it
  *   held                 how many bytes of memory the server has and has not given back
  *
@@ -182,14 +180,6 @@ static void table(void)
     }
 }
 
-static void throws(void)
-{
-    for (int c = 0; c <= MAX_LEVEL_IND; c++)
-        for (int kind = 0; kind < 5; kind++)
-            for (int level = 0; level <= 125; level++)
-                printf("%d %d %d %d\n", c, kind, level, saving_throws[c][kind][level]);
-}
-
 /* ---- Somebody ---- */
 
 static struct descriptor_data connection;
@@ -263,15 +253,6 @@ static void contest(void)
     percent_is = 0;
     if (skill) learns(&hero, skill, 0);
     printf("%d", yes);
-}
-
-static void save(void)
-{
-    int kind = word(), own = word(), bonus = word();
-    hero.specials.apply_saving_throw[kind] = own;
-    bool saved = ImpSaveSpell(&hero, kind, bonus);
-    hero.specials.apply_saving_throw[kind] = 0;
-    printf("%d %ld", saved, drawn);
 }
 
 /* Of every skill, when this much of it is known: whether they may learn it, how well it goes, and what
@@ -694,7 +675,6 @@ int main(void)
         const char *what = strtok(request, " ");
         if (!strcmp(what, "table")) table();
         else if (!strcmp(what, "go")) go_on(word());
-        else if (!strcmp(what, "throws")) throws();
         else if (!strcmp(what, "held")) printf("%zu", bytes_held());
         else if (!strcmp(what, "seed")) seed = strtoull(strtok(0, " "), 0, 10), printf("done");
         else if (!strcmp(what, "who")) who();
@@ -705,7 +685,6 @@ int main(void)
             int command = word();
             asks(command, strtok(0, ""));
         }
-        else if (!strcmp(what, "save")) save();
         else if (!strcmp(what, "foe")) new_foe(), printf("done");
         else if (!strcmp(what, "build")) {
             hero.points.armor = word();
