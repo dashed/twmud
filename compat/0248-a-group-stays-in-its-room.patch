@@ -1,0 +1,105 @@
+Heal only those who are in the room
+
+A spell that heals a group goes through all who are in the room. It hurts the
+undead, who can run from it or die of it. The server then went on with whoever
+came next to them where they were now: after the dead came nobody, and after
+somebody who ran came those next door. So whoever stood behind an undead
+friend got nothing for the spell. "Heroes feast" went on to feed and refresh
+the dead one, or the one who had run.
+
+They use People (varfunc.h) now, as the spells that hurt a whole room do:
+those who were there when it began, if they still are. Whoever has left is not
+healed elsewhere, whoever comes in meanwhile is not healed, and it ends with
+whoever cast it.
+
+All others that go through a room can stay as they are:
+  only look, count, or write to those there (what a monster sees, it acts on
+  later): act.info.c, comm.c, act.move.c, act.other.c, act.wizard.c, block.c,
+  db.player.c, db.world.c, find.c, fight.c, interpreter.c, mobact.c, mobprog.c,
+  mobprog2.c, Opinion.c, Sound.c, spec_rooms.c, spec_utils.c, spell_parser.c,
+  track.c, utility.c; in magic.c the fog, enforest and inferno; in skills.c
+  the songs, traps, probe, ambush and charges
+  give an effect to each, which moves nobody: the other spells for a group
+  stop with the first that they do something to: skills.c (rescue only
+  changes who fights whom), mobcmd.c (mpat), most of spec_mobs.c
+  send each away or end them, one at a time, and have the next in hand:
+  recall and astral walk for a group, mppurge, mpteleport, purge, the scatter
+  of gods, a river (db.relate.c)
+  are called by nothing: slime (spec_mobs.c), spec_court.c, do_area_spell
+  the sentry of the labyrinth (spec_mobs.c) speaks between one and the next;
+  none who is there by the files answers with a program
+  a trap for a whole room (Trap.c) has the next one in hand. When a player
+  dies of it, a program of the zone could send that one away; no shipped one
+  does
+
+One is left for the port of the spells that move somebody: summon. A monster
+that growls at the summoner can strike, and the summoner die of it or run.
+The others growl on at them.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -45,6 +45,7 @@
+ #include "cmdtab.h"
+ #include "interpreter.h"
+ #include "spell_events.h"
++#include "varfunc.h"
+ 
+ /* following are the modifieres for the spells, based on the level they are provided to the classes */
+ const int webSpellMod = 2;
+@@ -2442,7 +2443,8 @@
+   if (!real_roomp(ch->in_room))
+     return;
+ 
+-  for (tch=real_roomp(ch->in_room)->people; tch; tch=tch->next_in_room) {
++  People there(real_roomp(ch->in_room));
++  while (!ch->gone && (tch = there.Next())) {
+     if ((in_group(tch, ch)) && (GET_POS(ch) > POSITION_SLEEPING)) {
+       if (GET_COND(tch, FULL) != -1)
+         gain_condition(tch,FULL,24);
+@@ -2450,6 +2452,8 @@
+         gain_condition(tch,THIRST,24);
+       if (GET_HIT(tch) < GET_MAX_HIT(tch))
+         spell_cure_light(level, ch, type, tch, obj);
++      if (!there.Here(tch))	/* it hurts the undead, who run or die of it */
++        continue;
+       if (GET_MOVE(tch) < GET_MAX_MOVE(tch))
+         spell_refresh(level, ch, type, tch, obj);
+       send_to_char("You partake of a magnificent feast!\n\r", tch);
+@@ -5416,7 +5420,8 @@
+   if (!real_roomp(ch->in_room))
+     return;
+ 
+-  for (tch=real_roomp(ch->in_room)->people; tch; tch=tch->next_in_room) {
++  People there(real_roomp(ch->in_room));
++  while (!ch->gone && (tch = there.Next())) {
+     if (in_group(ch, tch)) {
+       spell_heal (level, ch, type, tch, obj);
+     }
+@@ -5433,7 +5438,8 @@
+   if (!real_roomp(ch->in_room))
+     return;
+ 
+-  for (tch=real_roomp(ch->in_room)->people; tch; tch=tch->next_in_room) {
++  People there(real_roomp(ch->in_room));
++  while (!ch->gone && (tch = there.Next())) {
+     if (in_group(ch, tch)) {
+       spell_cure_light (level, ch, type, tch, obj);
+     }
+diff --git a/src/varfunc.h b/src/varfunc.h
+--- a/src/varfunc.h
++++ b/src/varfunc.h
+@@ -113,12 +113,12 @@
+    Turn<char_ref> *first, **last;
+    People(const People &);
+    void Add(char_data *ch) { Turn<char_ref>::Add(&last, ch); }
+-   int Here(char_data *ch);
+ public:
+    People(room_data *rm);		//who is in a room
+    People(char_data *leader, follow_type *f);	//who follows somebody
+    People(int zone);			//who is in a zone
+    ~People() { while(first) Turn<char_ref>::Drop(&first); }
++   int Here(char_data *ch);		//whether they still are, or have come
+    char_data *Next() {
+       while(first) {
+ 	 char_data *ch = first->who;

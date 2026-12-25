@@ -25,7 +25,7 @@ use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, World};
+use crate::world::live::{CharacterId, ItemId, RoomId, World};
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -294,31 +294,56 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
 fn for_the_group(stage: &mut impl Magic, working: Working, spell: Skill) {
     let Some(doing) = doing(spell) else { return };
     let working = Working { spell, ..working };
-    for who in people_around(stage, working.caster) {
+    let mut there = People::around(stage, working.caster);
+    while let Some(who) = there.next(stage) {
         if stage.world().are_grouped(working.caster, who) {
             one(stage, working, doing, Some(who));
         }
     }
 }
 
-/// Everybody in the room of somebody, whoever came last first.
-pub(super) fn people_around(stage: &impl Magic, who: CharacterId) -> Vec<CharacterId> {
-    let world = stage.world();
-    let room = world.room_of(who);
-    room.map(|room| world.people(room).collect())
-        .unwrap_or_default()
+/// Whoever was in the room with somebody when they began, whoever came last first: `People` in
+/// varfunc.h. What happens to one of them can make others run or end them, and can end whoever
+/// began it.
+pub(super) struct People {
+    of: CharacterId,
+    room: Option<RoomId>,
+    left: std::vec::IntoIter<CharacterId>,
+}
+
+impl People {
+    pub(super) fn around(stage: &impl Magic, of: CharacterId) -> People {
+        let world = stage.world();
+        let room = world.room_of(of);
+        let there: Vec<_> = room
+            .map(|room| world.people(room).collect())
+            .unwrap_or_default();
+        People {
+            of,
+            room,
+            left: there.into_iter(),
+        }
+    }
+
+    /// The next one who is still there. Nobody, once whoever began it is no longer in the game.
+    pub(super) fn next(&mut self, stage: &impl Magic) -> Option<CharacterId> {
+        stage.world().character(self.of)?;
+        let room = self.room;
+        self.left.find(|who| stage.world().room_of(*who) == room)
+    }
+
+    /// Whether somebody is there now.
+    pub(super) fn has(&self, stage: &impl Magic, who: CharacterId) -> bool {
+        self.room.is_some() && stage.world().room_of(who) == self.room
+    }
 }
 
 /// For everybody in the room but gods and the caster's own group: `do_area_attack` in utility.c. It
 /// ends with the caster: one whom it kills can take them along.
 fn around(stage: &mut impl Magic, working: Working, doing: Doing) {
-    let room = stage.world().room_of(working.caster);
-    for who in people_around(stage, working.caster) {
-        if stage.world().character(working.caster).is_none() {
-            break;
-        }
-        let is_there = stage.world().room_of(who) == room;
-        if is_there && !is_god(stage, who) && !stage.world().are_grouped(working.caster, who) {
+    let mut there = People::around(stage, working.caster);
+    while let Some(who) = there.next(stage) {
+        if !is_god(stage, who) && !stage.world().are_grouped(working.caster, who) {
             one(stage, working, doing, Some(who));
         }
     }

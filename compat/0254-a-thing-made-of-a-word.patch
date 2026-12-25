@@ -67,7 +67,7 @@ diff --git a/src/act.other.c b/src/act.other.c
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -2505,15 +2505,13 @@
+@@ -2509,15 +2509,13 @@
  			 struct char_data *victim, struct obj_data *obj)
  {
      struct obj_data *i;

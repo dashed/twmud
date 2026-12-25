@@ -1055,14 +1055,16 @@ fn who_heals(g: &mut Source, scene: &mut Scene) {
             person.body = Body::Monster;
             person.is_away = !rarely(g, 3);
             person.race = UNDEAD;
-            // TODO(#20): in a group, whoever stands behind one who runs away is not healed in the
-            // server. This goes with the patch for it.
-            person.affected = person.affected.without(AffectFlags::GROUP);
             person.classes = Classes {
                 levels: Levels::one(Class::Warrior, person.level()),
                 ..Classes::default()
             };
         }
+    }
+    let has_friend = rarely(g, 4) && scene.people.len() > 1;
+    if has_friend {
+        let friend = g.int(1..scene.people.len());
+        a_friend_leaves(g, &mut scene.people, friend);
     }
     let of_no_kind = |person: &&mut Person| matches!(person.body, Body::Player | Body::Monster);
     for person in scene.people.iter_mut().filter(of_no_kind) {
@@ -1073,9 +1075,40 @@ fn who_heals(g: &mut Source, scene: &mut Scene) {
             (person.mana, person.moves) = (900, 900);
         }
     }
-    if rarely(g, if hurts { 2 } else { 3 }) {
+    if rarely(g, if hurts { 2 } else { 3 }) && !has_friend {
         scene.flags = scene.flags.with(RoomFlags::PEACEFUL);
     }
+}
+
+/// Healing hurts one of the group of the caster, who runs from it or dies of it.
+fn a_friend_leaves(g: &mut Source, people: &mut [Person], friend: usize) {
+    for person in &mut *people {
+        // Nobody follows them, rides them or is ridden by them.
+        person.follows = person.follows.filter(|leader| *leader != friend);
+        person.rides = person.rides.filter(|mount| *mount != friend);
+    }
+    let caster = &mut people[0];
+    (caster.follows, caster.hit_points) = (None, 100_000);
+    caster.affected = caster.affected.with(AffectFlags::GROUP);
+    let place = caster.place;
+    let one = &mut people[friend];
+    *one = Person {
+        body: Body::Monster,
+        place,
+        // Healing hurts nobody in whom a god is.
+        is_away: true,
+        race: UNDEAD,
+        classes: Classes {
+            levels: Levels::one(Class::Warrior, one.level()),
+            ..Classes::default()
+        },
+        follows: Some(0),
+        rides: None,
+        affected: one.affected.with(AffectFlags::GROUP),
+        flees: g.bool(),
+        ..one.clone()
+    };
+    one.hit_points = if one.flees { 100_000 } else { 5 };
 }
 
 /// Healing, for one and for a group, and what hurts the undead by it. What a cleric learns, with the
@@ -1106,6 +1139,7 @@ fn spells_heal_as_in_the_server() {
         "too weak to help",
         "collapsed",
         "a feast",
+        "healed behind one who left",
         "webbed",
         "not webbed",
         "learns",
@@ -1393,6 +1427,13 @@ fn first_hurt(seen: &Seen) -> Option<(usize, i32)> {
     })
 }
 
+/// What somebody reads who is healed as one of a group.
+const HEALED: [&str; 3] = [
+    "You feel a little better.",
+    "A warm feeling fills your body.",
+    "a magnificent feast",
+];
+
 /// What has come of it.
 fn noted(
     seen: &Seen,
@@ -1448,6 +1489,21 @@ fn noted(
     for text in said {
         for ((spell, known), times) in &mut *texts {
             *times += u32::from(*spell == cast.spell && text == known);
+        }
+    }
+    let mut left = false;
+    for event in &seen.events {
+        match event {
+            Event::Hurt { who, .. } => {
+                let one = usize::try_from(*who)
+                    .ok()
+                    .and_then(|who| seen.people.get(who));
+                left |= one.is_some_and(|one| one.room != seen.people[0].room);
+            }
+            Event::Reads { text, .. } if left && HEALED.iter().any(|own| text.contains(own)) => {
+                outcomes.push("healed behind one who left");
+            }
+            _ => {}
         }
     }
     // What `said` has is not filled in yet, and only from magic.c.

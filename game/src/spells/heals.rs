@@ -7,8 +7,8 @@ use rules::position::Position;
 
 use super::saving::Saving;
 use super::working::{
-    Fate, Magic, Source, Working, also, classes_of, is_god, is_under, level_of, people_around,
-    reads, saves, show, show_actor,
+    Fate, Magic, People, Source, Working, also, classes_of, is_god, is_under, level_of, reads,
+    saves, show, show_actor,
 };
 use crate::class::Class;
 use crate::effects::race;
@@ -254,7 +254,8 @@ pub(super) fn take_wounds(stage: &mut impl Magic, working: Working, target: Char
 /// `spell_heroes_feast`
 pub(super) fn feast(stage: &mut impl Magic, working: Working) {
     let caster = working.caster;
-    for who in people_around(stage, caster) {
+    let mut there = People::around(stage, caster);
+    while let Some(who) = there.next(stage) {
         let asleep = Coded::from(Position::Sleeping).number();
         let own = stage.world().character(caster);
         let is_awake = own.is_some_and(|own| own.life().position().number() > asleep);
@@ -270,6 +271,10 @@ pub(super) fn feast(stage: &mut impl Magic, working: Working) {
         };
         if hit_points(stage, who) < can.most_hit_points() {
             also(stage, working, Skill::CureLight, who);
+        }
+        if !there.has(stage, who) {
+            // It hurts the undead, who run from it or die.
+            continue;
         }
         let one = stage.world().character(who);
         if one.is_some_and(|one| one.energy().movement() < can.most_movement()) {
