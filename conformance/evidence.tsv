@@ -256,6 +256,7 @@ login	live	suite	session::a_list_with_somebody_who_is_gone_is_read	ok	any
 login	live	suite	session::the_tables_of_new_characters_are_the_servers	ok	any
 login	live	suite	session::logins_go_the_same_way	ok	any
 login	live	suite	session::an_old_list_does_no_harm	ok	any
+login	live	suite	session::a_list_lacks_somebody_and_has_somebody_who_is_gone	ok	any
 login	live	suite	session::both_control_bodies_as_the_spec_says	ok	any
 login	live	suite	session::both_know_who_comes_from_the_same_address	ok	any
 login	live	suite	session::without_passwords_a_name_is_enough	ok	any

@@ -2106,6 +2106,44 @@ fn an_old_list_does_no_harm() {
     assert_eq!(there.groups().len(), 4, "{:?}", there.groups());
 }
 
+/// The list can lack somebody who plays: a god loaded them, and they came back to that body. The next
+/// who enters from there finds them all the same. And it can have a name that nobody has any more:
+/// whoever gets it is in the list once.
+#[test]
+fn a_list_lacks_somebody_and_has_somebody_who_is_gone() {
+    let mut there = Neighbours::new();
+    there.start_again(1);
+    there.both.starts_with_list(
+        "---\nAzure 1 3 1000000000 10.0.0.1\n---\nQuillon 1 3 1000000000 10.0.0.2\n\
+         ---\nUlrikke 1 3 1000000000 10.0.0.3\n$\n",
+    );
+    there.god_is_back();
+    there.says("load player wendel");
+    there.enters("wendel", HOSTS[1]);
+    let known = |there: &Neighbours, name| {
+        let groups = there.groups().into_iter();
+        let with = groups.filter(|group| group.iter().any(|one| one == name));
+        with.collect::<Vec<_>>()
+    };
+    assert!(known(&there, "wendel").is_empty(), "{:?}", there.groups());
+    there.enters("azure", HOSTS[1]);
+    there.says("find all");
+    let with = known(&there, "wendel");
+    assert!(
+        with.len() == 1 && with[0].contains(&"azure".to_owned()),
+        "{with:?}"
+    );
+
+    there.enters("quillon", HOSTS[2]);
+    there.both.pulse();
+    let quillon = Name::saved(b"quillon".to_vec());
+    assert!(there.both.rename(&quillon, "Ulrikke"));
+    there.both.pulse();
+    there.says("find all");
+    assert!(known(&there, "quillon").is_empty(), "{:?}", there.groups());
+    assert_eq!(known(&there, "ulrikke").len(), 1, "{:?}", there.groups());
+}
+
 // ---- Who controls whom ----
 
 /// The C++ server and `game::session` do what the model `control` says, and three mistakes are
