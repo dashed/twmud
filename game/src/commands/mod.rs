@@ -27,7 +27,7 @@ pub use dispatch::{
 };
 pub use line::{Alias, Words, first_that_counts, says_nothing};
 pub(crate) use line::{halves, is_space, number, without_space};
-pub use programs::{Argument, starts_at};
+pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub use typing::{LONGEST_LINE, Typed, Typing};
 

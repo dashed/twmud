@@ -549,7 +549,7 @@ impl Hearers for Port<'_> {
     fn program(&mut self, owner: usize, words: &Words) -> Option<i64> {
         let program = self.world.owners[owner].program.as_ref()?;
         let head: Vec<Argument> = program.head.iter().map(Head::argument).collect();
-        let at = starts_at(&head, &words.word)?;
+        let at = starts_at(&head, &words.word, |_| {})?;
         let started = program.head[at].source();
         let (word, argument) = (readable(&words.word), readable(words.argument));
         self.tell_the_room(&format!("program {owner} {started}|{word}|{argument}\n\r"));

@@ -109,6 +109,8 @@ pub enum Event {
     /// An item does.
     Lost(Known),
     Move(Known, i64),
+    /// They follow this one from now on, or nobody if it is 0.
+    Follow(Known, Known),
     /// A monster leaves, and another one of its kind comes.
     Again(Known),
     Fire(Fire),
@@ -246,6 +248,7 @@ impl Display for Request {
                     Event::Gone(who) => write!(f, "gone {who}"),
                     Event::Lost(item) => write!(f, "lost {item}"),
                     Event::Move(who, room) => write!(f, "move {who} {room}"),
+                    Event::Follow(who, leader) => write!(f, "follow {who} {leader}"),
                     Event::Again(who) => write!(f, "again {who}"),
                     Event::Fire(fire) => write!(f, "{fire}"),
                 }
@@ -295,7 +298,9 @@ impl Original {
             if self.answers.read_until(b'\n', &mut line).unwrap() == 0 {
                 panic!("the driver ended: {}", self.said());
             }
-            let line = String::from_utf8(line).unwrap().trim_end().to_owned();
+            // What is last in a line can be empty, and then it ends with a tab.
+            let line = String::from_utf8(line).unwrap();
+            let line = line.trim_end_matches(['\n', '\r', ' ']).to_owned();
             let is_last = last(&line);
             lines.push(line);
             if is_last {

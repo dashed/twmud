@@ -174,10 +174,12 @@ fn words(text: &[u8]) -> Vec<&[u8]> {
     if words.is_empty() { vec![text] } else { words }
 }
 
-/// The letters that a list of names begins with: `fname`. For somebody `old-man`, that is `old`.
+/// The letters that a list of names begins with, up to 99 of them: `fname`. For somebody
+/// `old-man`, that is `old`.
 pub fn first_letters(names: &[u8]) -> &[u8] {
+    const MOST: usize = 99;
     let end = names.iter().position(|byte| !byte.is_ascii_alphabetic());
-    &names[..end.unwrap_or(names.len())]
+    &names[..end.unwrap_or(names.len()).min(MOST)]
 }
 
 /// The word that `generic_find` looks for in a text: the last one, but for `the`, `in`, `on` and `at`.

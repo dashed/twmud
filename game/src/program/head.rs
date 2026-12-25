@@ -2,6 +2,7 @@
 //! between their parentheses for it.
 
 use super::script::{Literal, Parameter};
+use super::value::Kind;
 use super::wrong::Wrong;
 
 macro_rules! triggers {
@@ -60,10 +61,18 @@ impl Trigger {
     }
 }
 
-fn literal(parameters: &[Parameter], place: usize) -> &Literal {
+pub(super) fn literal(parameters: &[Parameter], place: usize) -> &Literal {
     parameters
         .get(place)
         .map_or(&Literal::Nothing, |parameter| &parameter.value)
+}
+
+pub(super) fn kind_of(literal: &Literal) -> Kind {
+    match literal {
+        Literal::Nothing => Kind::None,
+        Literal::Number(_) => Kind::Number,
+        Literal::Text(_) => Kind::Text,
+    }
 }
 
 /// What is wrong with the arguments of a function that a trigger starts, if anything is.
@@ -97,12 +106,12 @@ pub(super) fn wrong_head(trigger: Trigger, parameters: &[Parameter]) -> Option<W
     (!fits).then_some(Wrong::Head)
 }
 
-fn is(text: &[u8], word: &str) -> bool {
+pub(super) fn is(text: &[u8], word: &str) -> bool {
     text.eq_ignore_ascii_case(word.as_bytes())
 }
 
 /// The hour that a word means for the weather, or 0 for all of them.
-fn hour_named(word: &[u8]) -> Option<i64> {
+pub(super) fn hour_named(word: &[u8]) -> Option<i64> {
     let hours = [
         ("all", 0),
         ("morning", 8),

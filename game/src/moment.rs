@@ -76,7 +76,6 @@ pub struct Last<'moment, T> {
 
 impl Moment {
     /// There is one at a time: whoever begins it has asked for nobody yet.
-    #[expect(dead_code, reason = "the programs are the first to begin one")]
     pub(crate) fn begins() -> Moment {
         Moment(())
     }

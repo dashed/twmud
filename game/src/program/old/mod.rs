@@ -7,18 +7,19 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use super::MOST_LEVELS;
-use super::text::{first_word, small_number};
+use super::text::small_number;
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
-use crate::commands::without_space;
+use crate::commands::{first_that_counts, without_space};
 use crate::spells::casting;
 use crate::world::number::MonsterNumber;
 use crate::world::template::{self, Trigger};
 
 /// The programs of all monsters in the older language, in the order in which the server looks at
 /// them: the last in the file is the first.
-pub(super) type OldTrees = BTreeMap<MonsterNumber, Vec<OldProgram>>;
+pub(super) type OldTrees = BTreeMap<MonsterNumber, Arc<[OldProgram]>>;
 
 /// Commands that a monster gives when something happens.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,7 +312,7 @@ enum Word {
 
 /// The first word, and what is behind it.
 fn word(line: &[u8]) -> (Word, &[u8]) {
-    let (word, rest) = first_word(line);
+    let (word, rest) = first_that_counts(line);
     let word = match &word[..] {
         b"if" => Word::If,
         b"or" => Word::Or,
@@ -548,7 +549,7 @@ impl<'a> Reader<'a> {
             self.report(Wrong::TooManyLevels);
         }
         if matches!(first, Word::Or | Word::Else | Word::Endif) {
-            self.report(Wrong::Stray(first_word(line).0));
+            self.report(Wrong::Stray(first_that_counts(line).0));
         }
         if let Some(name) = no_spell(line) {
             self.report(Wrong::NoSpell(name));
@@ -582,7 +583,7 @@ impl<'a> Reader<'a> {
 /// The word in a line that casts, if no spell is called that. One with a `$` in it is only known
 /// when the program runs.
 fn no_spell(line: &[u8]) -> Option<Vec<u8>> {
-    let (command, rest) = first_word(line);
+    let (command, rest) = first_that_counts(line);
     if command != b"cast" {
         return None;
     }

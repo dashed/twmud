@@ -1,7 +1,6 @@
 //! What the C++ server makes of the letters in a program: its small functions in `util_str.c`,
 //! and those of the C library that it calls.
 
-use crate::commands::{is_space, without_space};
 use crate::world::template;
 
 /// Whether this can be part of a name in the newer language.
@@ -21,18 +20,23 @@ pub(super) fn small_number(text: &[u8]) -> i32 {
     number(text).unwrap_or(0) as i32
 }
 
-/// The first word in small letters, and what follows it. Some words are passed over, as in
-/// `give it to him`: `one_argument`. Without a word it is empty.
-pub(super) fn first_word(mut line: &[u8]) -> (Vec<u8>, &[u8]) {
-    const PASSED_OVER: [&[u8]; 7] = [b"in", b"from", b"with", b"the", b"on", b"at", b"to"];
-    loop {
-        line = without_space(line);
-        let end = line.iter().position(|byte| is_space(*byte));
-        let (word, rest) = line.split_at(end.unwrap_or(line.len()));
-        let word = word.to_ascii_lowercase();
-        if !PASSED_OVER.contains(&&word[..]) {
-            return (word, rest);
-        }
-        line = rest;
+/// Digits with at most one dot, also none at all: `is_number`.
+pub(super) fn is_number(text: &[u8]) -> bool {
+    let dots = text.iter().filter(|byte| **byte == b'.').count();
+    dots < 2
+        && text
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || *byte == b'.')
+}
+
+/// Where a pattern begins in a text, at `from` or after it. Capital letters make no difference.
+/// `FindSubStr` in `mobprog2.c`.
+pub fn find(text: &[u8], pattern: &[u8], from: usize) -> Option<usize> {
+    let rest = text.get(from..)?;
+    if pattern.is_empty() {
+        return Some(from);
     }
+    let mut places = rest.windows(pattern.len());
+    let found = places.position(|place| place.eq_ignore_ascii_case(pattern));
+    found.map(|place| from + place)
 }

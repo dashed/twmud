@@ -1,6 +1,8 @@
 //! What a variable of the newer language can hold, and how two values are put together:
 //! `Variable` in `varfunc.h`.
 
+use crate::moment::{Here, Holds, Moment};
+
 /// The most of a text: as much as a line that somebody types. The rest is left out.
 pub const LONGEST_TEXT: usize = 1023;
 
@@ -175,6 +177,16 @@ pub enum Mismatch {
     /// The result is 0.
     DividedByZero,
     UnknownOperator(Vec<u8>),
+    /// The variable has no value that could change.
+    NoValueYet,
+}
+
+impl Mismatch {
+    /// Whether there is no result at all. Otherwise something counts as one: see
+    /// [`Value::join`].
+    pub(super) fn is_failure(&self) -> bool {
+        matches!(self, Mismatch::NoNumbers(..))
+    }
 }
 
 impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
@@ -196,10 +208,18 @@ impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
     pub fn truth(truth: bool) -> Self {
         Value::Number(truth.into())
     }
+}
 
+/// Whom or what a value can be about when a program does something with it: whoever is there at this
+/// moment, as whoever has left is nobody then. Text and numbers alone need no such question.
+pub trait AtThisMoment: Copy + Eq {}
+impl<T: Copy + Eq> AtThisMoment for Here<'_, T> {}
+impl AtThisMoment for () {}
+
+impl<C: AtThisMoment, I: AtThisMoment, R: Copy + Eq> Value<C, I, R> {
     /// Whether an `if` takes it for true: a number but 0, a text with a letter in it, and
     /// somebody or something that is there.
-    pub fn is_true(&self) -> bool {
+    pub(super) fn is_true(&self) -> bool {
         match self {
             Value::None => false,
             Value::Number(number) => *number != 0,
@@ -284,6 +304,68 @@ impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
             *self = Value::Number(0);
         }
         result.map(drop)
+    }
+
+    /// Gives a variable a new value. If something is wrong, it keeps the old one, but a division
+    /// by 0 gives 0.
+    pub(super) fn assign(&mut self, how: &Assignment, new: &Self) -> Result<(), Mismatch> {
+        if *how == Assignment::Set {
+            *self = new.clone();
+            return Ok(());
+        }
+        if *self == Value::None {
+            return Err(Mismatch::NoValueYet);
+        }
+        if *how == Assignment::Change(Operator::Plus) {
+            *self = self.plus(new)?;
+            return Ok(());
+        }
+        let (Value::Number(a), Value::Number(b)) = (&*self, new) else {
+            return Err(Mismatch::NoNumbers(self.kind(), new.kind()));
+        };
+        let (a, b) = (*a, *b);
+        match how {
+            Assignment::Change(operator) => return self.calculate(a, operator, b),
+            Assignment::Unknown(name) => return Err(Mismatch::UnknownOperator(name.clone())),
+            Assignment::Turned => *self = Value::Number(!b),
+            Assignment::Set => *self = Value::Number(b),
+        }
+        Ok(())
+    }
+}
+
+impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
+    /// The value now: whoever has left is nobody.
+    pub(super) fn now<'moment, W>(
+        self,
+        world: &W,
+        moment: &'moment Moment,
+    ) -> Value<Here<'moment, C>, Here<'moment, I>, R>
+    where
+        W: Holds<C> + Holds<I> + ?Sized,
+    {
+        match self {
+            Value::None => Value::None,
+            Value::Number(number) => Value::Number(number),
+            Value::Text(text) => Value::Text(text),
+            Value::Character(who) => Value::Character(who.and_then(|who| moment.here(world, who))),
+            Value::Item(item) => Value::Item(item.and_then(|item| moment.here(world, item))),
+            Value::Room(room) => Value::Room(room),
+        }
+    }
+}
+
+impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<Here<'_, C>, Here<'_, I>, R> {
+    /// To keep it for later.
+    pub(super) fn kept(self) -> Value<C, I, R> {
+        match self {
+            Value::None => Value::None,
+            Value::Number(number) => Value::Number(number),
+            Value::Text(text) => Value::Text(text),
+            Value::Character(who) => Value::Character(who.map(Here::id)),
+            Value::Item(item) => Value::Item(item.map(Here::id)),
+            Value::Room(room) => Value::Room(room),
+        }
     }
 }
 

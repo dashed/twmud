@@ -78,10 +78,10 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `following`, `tells` | `following`: somebody goes with somebody else, is charmed by them, leaves them, takes them into a group, and splits gold with it; and an order, which goes through `commands::interpret` as if it had been typed. Whom somebody obeys, and who is in a group with whom, `World` answers for everybody who asks: `obeys` and `group_of`. `tells`: something for one alone, or for the group | `add_follower`, `stop_follower`, `die_follower`, `do_follow`, `do_group`, `do_split`, `do_order`, `tell_one`, and `spec/followers.spock` |
 | `channels`, `speech` | What is said on a channel, and to those around somebody. Who hears it is one question, `who_hears`, for all who speak, for auctions and for votes; which channels somebody has blocked is a word of their save with a bit for each, `Blocked`. `speech`: `say`, `rpsay`, `whisper`, `ask` and `write` on paper | `channels.c`, `do_say`, `do_whisper`, `do_ask`, `do_write`, `talk_auction`, `talk_vote`, and `spec/channels.spock` |
 | `world::template` | Reads the files of the world: rooms, zones with their commands, kinds of monsters and items, shops, and programs as text. It gets bytes and names, and gives the whole world or an error with a file and a line | what the C++ server has in its memory after it read the same files |
-| `program` | The two languages in which builders have programmed monsters, items, rooms and zones: functions with variables in the newer one, lists of commands of monsters in the older. Reads both into trees, works out the constants, and says with file and line what is wrong. Nothing runs them yet | `mobprog2.c` and `mobprog.c`: the constants in the server's memory, those of the shipped files and generated ones, and what it says in its log of the same texts |
+| `program` | The two languages in which builders have programmed monsters, items, rooms and zones: functions with variables in the newer one, lists of commands of monsters in the older. Reads both into trees, works out the constants, says with file and line what is wrong, and runs those of the newer one when what they wait for happens. They ask and change the game through a `World`: [what they change](#what-a-program-changes). One count ends programs that never end | `mobprog2.c`, each call, change, random number and line in the log, one after the other; `mobprog.c`, whose programs do not run here yet: what it says in its log of the same texts; and the constants in the server's memory |
+| `moment` | Who is in the game at this moment, as a value that the compiler lets nobody use any more behind something that can make somebody leave. For whatever does one thing after the other, as `program` does | nothing: the wrong code does not compile |
 | `world::live` | Owns the rooms, characters and items that are in the game, and gives out their handles. Who fights and who charges whom is there too, once for both sides | `spec/handles.spock`, proved for any number of places and handles; and the lists and counts of the C++ server, while everything comes and goes |
 | `world::live`, places | Who and what is where: characters in rooms, their leaders and mounts, and items on floors, carried, worn and in each other. `World` has it once for both directions, in a file of its own, and works out weights and light from it. Magic light and darkness that meet there end each other, and whoever moved somebody is given what faded, for `telling`. Who takes a character away is told what they leave behind | `spec/places.spock` and `spec/company.spock`, proved for any number of characters and items; and `db.relate.c`, `extract_obj`, `extract_char`, the lists of followers and `do_mount` of the C++ server, list by list |
-| `moment` | Who is in the game at this moment, as a value that the compiler lets nobody use any more behind something that can make somebody leave. For whatever does one thing after the other: programs, fights, skills | nothing: the wrong code does not compile |
 | `world::live`, bodies | Who is in whose body: a player in the shape of a monster, or a god in a monster that they have borrowed. Everybody asks who somebody is and which body acts, and a save, a death and a way out of the game take what is theirs along | `spec/bodies.spock`, proved for any number of bodies; and the whole C++ server, which spock drives through the same steps |
 | `movement` | How somebody walks through an exit: doors, movement points, what a room asks for, followers, mounts, and what everybody reads. Fights, spells, traps and programs are not here yet: a `Scene` is asked or told, in the server's order | `act.move.c`, as far as `do_move` reaches |
 | `doors` | `open`, `close`, `lock` and `unlock`, for doors and for containers. One function works a door on both sides, whoever does it; what a door is called in what is read of it is in one place, too. Picking, knocking and `doorbash` are not here yet | `do_open` and its neighbours in `act.move.c`, `raw_unlock_door` and `raw_open_door` in `skills.c` |
@@ -103,6 +103,26 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `peace` | Whether a room is one in which nobody begins a fight | `check_peaceful`, with `hunt` and `lightning` |
 | `world::live::duels` | Whether somebody may attack somebody else, and if not, why. Fights, spells and monsters all ask this one function, and it alone reads what the gods have set for all players | `can_pkill`, with people who are made up |
 | `world::live::guilds` | Which guilds there are, and in which of them somebody is. The older number of a guild that a save has as well, which only boards and `stat` show, is no `Guild` | `inguild`, for saves with every pair of the two numbers |
+
+## What a program changes
+
+Each thing has one owner, who keeps to its rules. In C++ some programs go around them; none of
+these does harm, as far as we could see. Here a program can only ask the owner.
+
+| In a program | Owner | In the C++ server | Here |
+|---|---|---|---|
+| `SetFlags` of `NPC`: is a monster, in a shape, hates, is afraid, began a fight | shape, feelings, the fight | left as they are since 0237, and the log says so | the same |
+| `SetFlags` of `Aff`: charmed, in a group | who follows whom | the same | the same |
+| `SetFlags` of `HP`, `MANA`, `Exp` | life, energy, experience | from 1 or 0 to the most, and experience only down, since 0219 and 0237 | the same: `give_hit_points`, `put_mana`, `lose_experience` |
+| `SetFlags` of `Home` | `gods::Field`, which numbers rooms have | another number is refused since 0247 | the same |
+| `SetFlags` of all else, `SetName` and the like | nobody: each says something of its own bearer only | written | written |
+| `death_prog` and `kill_prog`: they get up to do it | life | written by hand; whoever it is dies right after, or has won | `stand_up` |
+| `StopFighting`, `mpset fighting` | the fight, feelings | by the function for it | `stop_fighting`, `forgive` |
+| `SetWaitState` | waiting: `World::holds_back` | by the function for it | `wait` |
+| `SetHuntChar` | the hunt | by the function for it | `hunt` |
+| `SetHuntObj`, `SetHuntRoom`, `StopTracking` | the hunt | written by hand, in the same steps | `walk_to_item`, `walk_to_room`, `stop_hunting` |
+| `mpexp` | experience | by the function for it | not here yet |
+| `mpgold`, and the coins of a `bribe_prog` | gold | written by hand, and never below 0 | not here yet |
 
 ## How a part is shown to be right
 

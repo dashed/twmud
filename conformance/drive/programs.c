@@ -257,7 +257,8 @@ static int place_among_items(struct obj_data *of)
 
     EACH_OBJECT(iter, obj) {
         char first[100], *end = first;
-        for (const char *name = OBJ_NAME(obj); isalpha(*name); name++) *end++ = *name;
+        for (const char *name = OBJ_NAME(obj); isalpha(*name) && end < first + 99; name++)
+            *end++ = *name;
         *end = 0;
         if (isname(first, OBJ_NAME(of))) count++;
         if (obj == of) break;
@@ -486,8 +487,18 @@ static struct obj_data *asked_get_obj_in_list_num(int number, struct obj_data *l
     ASK_WHICH(get_obj_in_list_num(number, list), "get_obj_in_list_num %ld %d\n", which(list),
               number);
 }
-static struct char_data *asked_char_holding(struct obj_data *obj)
+/* The rand_prog of an item asks whether somebody has it, and at once again who that is. The two are
+ * one question here. */
+static struct char_data *asked_char_holding(struct obj_data *obj, const char *where)
 {
+    static struct obj_data *asked;
+    int is_trigger = !strcmp(where, "oprog_random_trigger");
+
+    if (is_trigger && asked == obj) {
+        asked = NULL;
+        return char_holding(obj);
+    }
+    asked = is_trigger && char_holding(obj) ? obj : NULL;
     ASK_WHO(char_holding(obj), "char_holding %ld\n", which(obj));
 }
 static int asked_which_number(struct char_data *ch, struct char_data *of)
@@ -547,18 +558,24 @@ static void asked_obj_to_char(struct obj_data *obj, struct char_data *ch)
     obj_to_char(obj, ch);
     done();
 }
+/* From now on this room is described: what the rest of the server shows. */
+static void watch(long room)
+{
+    changes('=');
+    watched(room);
+    changes('!');
+}
 static void asked_char_from_room(struct char_data *ch)
 {
-    if (ch) watched(ch->in_room);
+    /* It can be the one where all are who were sent to a room that there is not. */
+    if (ch) watch(ch->in_room);
     ask("char_from_room %ld", who(ch));
     char_from_room(ch);
     done();
 }
 static void asked_char_to_room(struct char_data *ch, long room)
 {
-    changes('=');
-    watched(room);
-    changes('!');
+    watch(room);
     ask("char_to_room %ld %ld", who(ch), room);
     char_to_room(ch, room);
     done();
@@ -686,6 +703,13 @@ static void vanish(struct char_data *ch)
     forget_who_is_gone();
 }
 
+/* Nobody if there is no leader. */
+static void now_follows(struct char_data *ch, struct char_data *leader)
+{
+    if (ch->master) stop_follower(ch);
+    if (leader) add_follower(ch, leader, 0);
+}
+
 static void happen(char *line)
 {
     char *copy = strdup(line), *before = rest_of_line, *what = strtok_r(copy, " \n", &rest_of_line);
@@ -704,6 +728,9 @@ static void happen(char *line)
             watched(room);
             char_from_room(ch);
             char_to_room(ch, room);
+        } else if (!strcmp(what, "follow")) {
+            struct char_data *leader = character(number_word());
+            now_follows(ch, leader == ch ? 0 : leader);
         } else if (!strcmp(what, "again")) {
             int nr = ch->nr;
             long room = ch->in_room;
@@ -742,7 +769,7 @@ static void asked_command(struct char_data *ch, char *line, int force)
 #define get_obj_vis(ch, name) asked_get_obj_vis(ch, name)
 #define get_obj_in_list(name, list) asked_get_obj_in_list(name, list)
 #define get_obj_in_list_num(number, list) asked_get_obj_in_list_num(number, list)
-#define char_holding(obj) asked_char_holding(obj)
+#define char_holding(obj) asked_char_holding(obj, __func__)
 #define which_number_mobile(ch, of) asked_which_number(ch, of)
 #undef CAN_SEE
 #undef CAN_SEE_OBJ
@@ -773,6 +800,7 @@ static void asked_command(struct char_data *ch, char *line, int force)
 #define Is_Offensive_Spell asked_Is_Offensive_Spell
 #define command_interpreter(ch, line, force) asked_command(ch, line, force)
 #define log_msg logged
+#define mprog_act_trigger sees
 
 #define AGAIN 2
 #include "mobprog2.c"
@@ -786,6 +814,13 @@ static void asked_command(struct char_data *ch, char *line, int force)
 #undef char_to_room
 #undef char_from_room
 #undef obj_to_char
+#undef mprog_act_trigger
+
+/* What the rest of the server shows when something happens around the programs, such as that
+   somebody follows somebody now. A monster sees only what a history says that it sees. */
+void mprog_act_trigger(char *, struct char_data *, struct char_data *, struct obj_data *, void *)
+{
+}
 
 /* ---- Triggers ---- */
 
@@ -897,7 +932,7 @@ static void fire(void)
         struct obj_data *obj = item(number_word());
         const char *target = word();
         void *vo = numbered(*target, atol(target + 1));
-        mprog_act_trigger(bytes(word()), mob, ch, obj, vo);
+        sees(bytes(word()), mob, ch, obj, vo);
         gives = false;
     } else if (IS("acts")) mprog_run_acts(character(number_word())), gives = false;
     else if (IS("orandom")) oprog_random_trigger(), gives = false;
@@ -1026,10 +1061,7 @@ static void set_field(struct char_data *ch, const char *what, char *value)
     else if (!strcmp(what, "mpstate")) ch->player.mpstate = n;
     else if (!strcmp(what, "qnum")) ch->player.qnum = n;
     else if (!strcmp(what, "fighting")) ch->specials.fighting = character(n);
-    else if (!strcmp(what, "master")) {
-        if (ch->master) stop_follower(ch);
-        add_follower(ch, character(n), 0);
-    }
+    else if (!strcmp(what, "master")) now_follows(ch, character(n));
     else if (!strcmp(what, "hates")) {
         ch->hatefield |= HATE_RACE;
         ch->hates.race = n;

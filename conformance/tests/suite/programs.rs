@@ -15,6 +15,7 @@ use game::world::template;
 
 use conformance::compile::Build;
 use conformance::effects::rust::{somebody, world};
+use conformance::programs::both;
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
 use conformance::session::login;
 use game::world::live::World;
@@ -22,6 +23,10 @@ use game::world::live::player::Player;
 use game::world::number::RoomNumber;
 use rules::life::Living;
 use rules::position::Position;
+
+mod entries;
+mod generated;
+mod scene;
 
 /// A monster, a player and a room without programs of their own.
 const GUARD: i64 = 3009;
@@ -151,6 +156,27 @@ fn check(histories: &[(&str, Vec<Request>, &[&str])]) {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    for (name, history, _) in histories {
+        rust_does_the_same(name, history);
+    }
+}
+
+/// Those in which the server finds no program that it can run.
+const NOTHING_RUNS: [&str; 2] = ["words that are not there", "an end in a comment"];
+
+/// With the server that has no sanitizers, which does what the other one did. The older language
+/// does not run in Rust yet.
+fn rust_does_the_same(name: &str, history: &[Request]) {
+    if !has_older(history) {
+        let reached = both::both().same_or_nothing(1, history);
+        let runs = !NOTHING_RUNS.contains(&name);
+        assert_eq!(reached.did_something(), runs, "{name}");
+    }
+}
+
+fn has_older(history: &[Request]) -> bool {
+    let is_older = |request: &Request| matches!(request, Request::Old(..));
+    history.iter().any(is_older)
 }
 
 /// Patch 0108.
@@ -237,6 +263,26 @@ fn a_program_goes_on_when_somebody_has_left() {
             Request::When(1, Event::Move(2, 3005)),
         ],
     );
+    let to_all_who_follow = r#">speech_prog(any, me=$t, who=$n) {
+ ForEachMobInGroup("other", who) {
+  [
+   say hello $other
+  ]
+ }
+}
+"#;
+    // Both follow anna, and the next one stops as the first is greeted.
+    let mut group = guard(to_all_who_follow);
+    group.splice(
+        3..3,
+        [
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::Mob(OTHER_GUARD, ROOM),
+            Request::Set(3, "master", "2".into()),
+            Request::Set(4, "master", "2".into()),
+            Request::When(1, Event::Follow(3, 0)),
+        ],
+    );
     let nested = r#">speech_prog(hi, me=$t) {
  [
   say hi
@@ -283,6 +329,35 @@ fn a_program_goes_on_when_somebody_has_left() {
         anna(),
         Request::When(1, Event::Gone(3)),
         Request::Fire(Fire::Who("greet2", 3)),
+    ];
+    // While a guard greets anna, bert comes, and the same program greets him.
+    let twice = r#">greet_prog(100, me=$t, who=$n) {
+ %name = GetName(who)
+ [
+  say Welcome, $name!
+ ]
+ Log(name)
+ Log(both(who, me))
+ [
+  say $who again
+ ]
+}
+>both(one, other) {
+ return GetName(one) + " and " + GetName(other)
+}
+"#;
+    let itself = vec![
+        Request::Program(Owner::Mob, GUARD, twice.into()),
+        Request::Mob(GUARD, ROOM),
+        anna(),
+        Request::Player {
+            name: "bert",
+            room: ROOM,
+            sex: 1,
+            level: 10,
+        },
+        Request::When(1, Event::Fire(Fire::Who("greet2", 3))),
+        Request::Fire(Fire::Who("greet2", 2)),
     ];
     let crumbles = r#">wear_prog(100, me=$o, who=$n) {
  DoWith(who) {
@@ -374,9 +449,28 @@ fn a_program_goes_on_when_somebody_has_left() {
             &["> say hello trandor", "> say hello morgue"],
         ),
         (
+            "the next one follows nobody any more",
+            group,
+            &["> say hello trandor"],
+        ),
+        (
             "a program within a program",
             answers,
             &["> say hi", "heard", "4"],
+        ),
+        (
+            "a program within itself",
+            itself,
+            &[
+                "> say Welcome, anna!",
+                "> say Welcome, bert!",
+                "bert",
+                "bert and morgue keeper",
+                "> say bert again",
+                "anna",
+                "anna and morgue keeper",
+                "> say anna again",
+            ],
         ),
         ("an item", loaf, &["bread loaf"]),
         ("whom the first one kills", greeted, &["> say Die, anna!"]),
@@ -403,6 +497,18 @@ fn a_program_ends() {
                   }\n Log(\"after\")\n}\n";
     let grows = ">speech_prog(any, me=$t) {\n %x = \"0123456789\"\n %n = 0\n While(n < 30) {\n  \
                  %x += x\n  %n += 1\n }\n Log(Str(StrLen(x)))\n [\n  say $x\n ]\n}\n";
+    // Each round starts another function, and they do too much only all together.
+    let calls = ">speech_prog(any, me=$t) {\n %i = 0\n While(i < 40) {\n  %i += 1\n  %j = 0\n  \
+                 While(j < 1000) {\n   %j = more(j)\n  }\n }\n Log(\"after\")\n}\n\
+                 >more(n) {\n return n + 1\n}\n";
+    // It keeps the number of its round, so whoever counts one step more or less is seen.
+    let counts = ">speech_prog(any, me=$t) {\n %n = 0\n While(1) {\n  While(1) {\n   %n += 1\n   \
+                  SetVar(me, \"round\", n)\n  }\n }\n}\n";
+    for text in [recursive, rounds, grows, calls, counts] {
+        let reached = both::both().same_or_nothing(1, &guard(text));
+        // The endless ones do nothing else than count.
+        assert_eq!(reached.did_something(), ![rounds, calls].contains(&text));
+    }
     let mut original = sanitized();
     let mut play = |text: &str| {
         let lines = original.play(1, &guard(text));
@@ -423,9 +529,33 @@ fn a_program_ends() {
             "A program and what it started did 100000 steps: they end",
         ]
     );
+    assert_eq!(
+        play(calls),
+        ["A program and what it started did 100000 steps: they end"]
+    );
     let said = play(grows);
     assert_eq!(said[0], "1023");
     assert_eq!(said[1].len(), "> ".len() + 1023);
+}
+
+/// Up to the 15th room in a line, with the one where it begins, and no further.
+#[test]
+fn a_program_looks_fifteen_rooms_far() {
+    const FROM: i64 = 3005;
+    const SOUTH: i64 = 2;
+    let text = format!(
+        ">speech_prog(any, me=$t) {{\n ForEachMobInDir(\"other\", {FROM}, {SOUTH}) {{\n  \
+         Log(GetName(other))\n }}\n}}\n"
+    );
+    // The 15th to the 17th room to the south.
+    for (room, is_seen) in [(35006, true), (35007, false), (3165, false)] {
+        let mut history = guard(&text);
+        history.insert(3, Request::Mob(OTHER_GUARD, room));
+        let reached = both::both().same_or_nothing(1, &history);
+        assert_eq!(reached.did_something(), is_seen, "{room}");
+        let said = said(&sanitized().play(1, &history));
+        assert_eq!(said.len(), usize::from(is_seen), "{room}: {said:?}");
+    }
 }
 
 /// What can be in the middle, as a line or as a value.
@@ -475,12 +605,17 @@ const WAYS: [(&str, usize, usize); 10] = [
     ("DoWith", 260, 98),
 ];
 
-/// Patch 0209. Without it the server ends at the last ones of each, also without the sanitizers.
+/// Patch 0209. Without it both servers end at the last ones of each, also the one without the
+/// sanitizers.
 #[test]
 fn parts_of_programs_are_only_so_deep_in_each_other() {
     const TOO_MANY: &str = "Parts of programs are 100 deep inside each other: no more";
+    let mut both = both::both();
     let mut original = sanitized();
     let mut play = |history: &[Request]| {
+        if !has_older(history) {
+            both.same(1, history);
+        }
         let lines = original.play(1, history);
         assert_eq!(lines.last().unwrap(), "over", "{history:?}");
         said(&lines)

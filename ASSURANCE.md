@@ -41,6 +41,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | A11 | Reading a save ends and never panics, whatever is in the file | `savefile` | `saves` | L3 | L5 | L5 | done |
 | A12 | A player is in one body, and what is theirs is in one place | `World`, `Bodies` | `bodies` | L3 | L4 | L4 | done |
+| A13 | Who is gone cannot be used by a program | `moment`, `game::program` | `programs` | L3 | L4 part | L4 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L5 | L5 | done |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
 | B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
@@ -82,7 +83,7 @@ code. Whatever is convenient but needs no proof stays in `game`.
 | `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | items in places, people in rooms, followers, riders, and who fights whom |
 | `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
 | `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
-| `Here`: somebody who is in the game, until something is done that can make somebody leave | going on with who was there before | programs next, then fights and skills |
+| `Here`: somebody who is in the game, until something is done that can make somebody leave | going on with who was there before | programs; next fights and skills |
 | `Writable`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
 | Worked out, not stored | what stays behind when its cause is gone | weight, light, armor, flags |
 
@@ -427,6 +428,26 @@ player who goes on changing, and may promise this and no more:
   those of the C++ functions in 4,000 generated cases.
 - **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
   uses them all is shown by the tests.
+
+### A13 Who is gone cannot be used by a program
+
+- **In the C++ server:** whatever keeps a pointer while a program runs. Until the pulse is over it can
+  still read who is gone. Each function that would put them somewhere refuses, and says so in the
+  log; a pointer that is kept for longer only the sanitizers find.
+- **Closed:** what a program keeps is a handle: in a variable, as whose program it is, for those whom
+  a loop still has to come to, for whom one program after the other hears of. Each function of
+  `program::World` that is about somebody takes a `Here`, which only the question gives and which the
+  compiler ends with the next command or function (`moment`). Whoever has left is nobody then, or the
+  program is over. Examples that go on with them do not compile.
+- **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
+  and asks each entrance by itself. On a running one 32 scenes take somebody out in the middle of a
+  fight, a spell or a command. Both servers do the same in generated programs where people leave
+  with one or more of the first commands.
+- **Missing:** the world of the game behind that trait: a list of its own that says who is there would
+  be a way around it. And whatever else does one thing after the other, such as fights and skills,
+  asks by hand today.
+- **Must fail:** memory that goes back at once; a program that still holds somebody; a character who
+  is used behind a command.
 
 ### B1 to B3, and B7 to B11
 
