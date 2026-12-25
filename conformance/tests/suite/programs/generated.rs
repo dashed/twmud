@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use ephyra::{Config, Source};
 
 use super::scene::{Hints, scene};
-use super::{GUARD, ROOM};
+use super::{GUARD, ROOM, anna};
 use crate::{cover, reaches};
 use conformance::programs::both::both;
 use conformance::programs::host::Reached;
-use conformance::programs::play::{Fire, Hex, Owner, Request};
+use conformance::programs::play::{Fire, Hex, Owner, Place, Request};
 
 const LOAF: i64 = 3010;
 
@@ -455,7 +455,7 @@ fn note(reached: &Reached) {
         usize::from(reached.did_something()),
         reached.gone,
         reached.nested,
-        reached.complaints,
+        reached.complaints.len(),
     ];
     for (outcome, count) in OUTCOMES.iter().zip(counts) {
         cover(count > 0, *outcome);
@@ -506,6 +506,20 @@ fn generated_programs_do_the_same() {
         let trigger = triggers.find(|trigger| text.contains(&format!(">{trigger}(")));
         cover(reached.did_something(), started(*owner, trigger.unwrap()));
     });
+}
+
+/// An item that loads another one like itself with each round: they double until both sides end it.
+#[test]
+fn items_that_double_come_to_an_end() {
+    let text = ">rand_prog(100) {\n LoadObjOnChar(GetChar(\"anna\"), 3010)\n return 0\n}\n";
+    let mut history = vec![
+        Request::Program(Owner::Object, LOAF, text.into()),
+        anna(),
+        Request::Item(LOAF, Place::Held(1)),
+    ];
+    history.extend(vec![Request::Fire(Fire::All("orandom")); 12]);
+    let reached = both().same(1, &history);
+    assert!(reached.full && reached.calls > 60, "{reached:?}");
 }
 
 /// Every monster, item, room and zone that has shipped programs, each with people and events that

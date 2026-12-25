@@ -75,10 +75,13 @@ pub struct Reached {
     pub said: Vec<Vec<u8>>,
     /// How often they changed somebody or something without a call.
     pub changes: usize,
-    pub complaints: usize,
+    /// The lines in their files where something was wrong. The server does not say them.
+    pub complaints: Vec<u32>,
     /// How often somebody or something left, and a trigger was fired by a command.
     pub gone: usize,
     pub nested: usize,
+    /// Whether so many were there that no trigger was started any more.
+    pub full: bool,
 }
 
 impl Reached {
@@ -448,6 +451,10 @@ impl<'a> Host<'a> {
     /// Starts what the server started here, with what it was given.
     fn fire(&mut self, fire: &Fire) {
         self.expect(&format!("> {}", fire.name()));
+        if self.is_full() {
+            self.reached.full = true;
+            return self.expect("full");
+        }
         let is_there = |about: &About| match about {
             About::Character(who) => self.now.contains_key(&Id::Character(*who)),
             About::Item(item) => self.now.contains_key(&Id::Item(*item)),
@@ -464,6 +471,14 @@ impl<'a> Host<'a> {
             Some(result) => self.expect(&format!("< {result}")),
             None => self.expect("<"),
         }
+    }
+
+    /// Items that load others like themselves double with each round. The driver counts, too, and
+    /// neither starts anything more.
+    fn is_full(&self) -> bool {
+        const MOST_THERE: usize = 60;
+        let is_counted = |id: &&Id| matches!(id, Id::Character(_) | Id::Item(_));
+        self.now.keys().filter(is_counted).count() > MOST_THERE
     }
 
     fn there(&self, who: i64) -> Option<Who> {
@@ -1173,7 +1188,7 @@ impl World for Host<'_> {
         }
         match entry {
             Entry::Said(text) => self.reached.said.push(text.to_vec()),
-            _ => self.reached.complaints += 1,
+            _ => self.reached.complaints.push(from.line),
         }
         let mut trace = self.trace.borrow_mut();
         let lines = trace.lines[trace.at..].iter();

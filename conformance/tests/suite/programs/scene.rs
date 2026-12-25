@@ -161,7 +161,20 @@ pub fn scene(
     if owner == Owner::Mob {
         there.characters.push(person(g, &mut history, Some(number)));
     }
-    let player = person(g, &mut history, None);
+    let mut player = person(g, &mut history, None);
+    if g.bool_with(0.2) {
+        let usual = *g.pick(&[GUARD, OTHER_GUARD, number]);
+        let usual = if more.monsters.contains(&usual) {
+            usual
+        } else {
+            GUARD
+        };
+        let kind = some(g, &hints.monsters, usual);
+        let shape = person(g, &mut history, Some(kind));
+        history.push(Request::Set(player, "shape", shape.to_string()));
+        // Nothing happens to the body that waits.
+        player = shape;
+    }
     there.characters.push(player);
     for _ in 0..g.int(0..4) {
         let kind = match g.int(0..5) {

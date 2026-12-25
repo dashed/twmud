@@ -90,6 +90,15 @@ fn anna() -> Request {
     }
 }
 
+fn bert() -> Request {
+    Request::Player {
+        name: "bert",
+        room: ROOM,
+        sex: 1,
+        level: 20,
+    }
+}
+
 fn says(who: i64, said: &str) -> Request {
     Request::Fire(Fire::Said("speech2", who, said.into()))
 }
@@ -491,8 +500,9 @@ fn a_program_goes_on_when_somebody_has_left() {
 /// Patch 0145.
 #[test]
 fn a_program_ends() {
-    let recursive = ">speech_prog(any, me=$t) {\n again()\n Log(\"after\")\n}\n\
-                     >again() {\n again()\n}\n";
+    // It says how deep it is, so whoever ends one sooner or later is seen.
+    let recursive = ">speech_prog(any, me=$t) {\n again(me, 1)\n Log(\"after\")\n}\n\
+                     >again(me, n) {\n SetVar(me, \"depth\", n)\n again(me, n + 1)\n}\n";
     let rounds = ">speech_prog(any, me=$t) {\n %n = 0\n While(1) {\n  While(1) {\n   %n += 1\n  }\n \
                   }\n Log(\"after\")\n}\n";
     let grows = ">speech_prog(any, me=$t) {\n %x = \"0123456789\"\n %n = 0\n While(n < 30) {\n  \
@@ -536,6 +546,17 @@ fn a_program_ends() {
     let said = play(grows);
     assert_eq!(said[0], "1023");
     assert_eq!(said[1].len(), "> ".len() + 1023);
+}
+
+/// The server says only whose program is wrong, and Rust the line, too: also in blocks, in functions
+/// that are called, and behind them. Here it is that in the function, as the server's reader has
+/// taken the file apart and says no more. `reader` has those in files.
+#[test]
+fn a_complaint_has_its_line() {
+    let text = ">speech_prog(any, me=$t) {\n Dice(2)\n if(1) {\n  Dice(4)\n }\n DoWith(me) {\n  Dice(7)\n }\n \
+                other()\n Dice(10)\n}\n\n>other() {\n\n Dice(3)\n}\n";
+    let reached = both::both().same_or_nothing(1, &guard(text));
+    assert_eq!(reached.complaints, [2, 4, 7, 3, 10]);
 }
 
 /// Up to the 15th room in a line, with the one where it begins, and no further.

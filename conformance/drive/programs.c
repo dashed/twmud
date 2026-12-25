@@ -26,8 +26,8 @@
  *                                   the order in which they are made.
  *   player NAME ROOM SEX LEVEL
  *   item NUMBER room|held|worn|inside WHERE [PLACE]
- *   set WHO WHAT VALUE              a field, by its name in the description below; `shape' is
- *                                   another character in whose shape they are
+ *   set WHO WHAT VALUE              a field, by its name in the description below. A player gets
+ *                                   the `shape' of a monster that is there already.
  *   var KIND WHICH NAME VALUE       a variable of a character, item or room: 0:NUMBER, 1:TEXT,
  *                                   2:CHARACTER, 3:ITEM, 4:ROOM
  *   watch ROOM                      describe this room, too. Those where somebody is or comes are.
@@ -43,7 +43,8 @@
  *   ? CALL ...              a call, and
  *   : ANSWER                what it gave
  *   ! THING                 what somebody else has changed, while a call or an event went on
- *   > TRIGGER, < RESULT     a trigger, and what it returns
+ *   > TRIGGER, < RESULT     a trigger, and what it returns; or "full" in place of the result if
+ *                           so many are there that it is not started
  *   log TEXT                a line for the log
  *   load TEXT               the same about a file that is read
  *
@@ -57,6 +58,7 @@
 #include <sys/wait.h>
 
 #include "array.h"
+#include "magicutils.h"
 #include "race.h"
 
 extern struct time_info_data time_info;
@@ -104,7 +106,9 @@ static long number_word(void) { return atol(word()); }
 
 /* ---- Who and what there is ---- */
 
-enum { MOST = 200, LONGEST = 60000 };
+/* Items that load others like themselves double with each round, so there is always a round for
+   which any table is too small. MOST_THERE is where triggers end, and host.rs has it too. */
+enum { MOST = 4000, MOST_THERE = 60, LONGEST = 60000 };
 static struct known {
     char kind; /* c, i, r or w */
     void *thing;
@@ -362,6 +366,13 @@ static bool is_there(struct obj_data *wanted)
     bool found = false;
     EACH_OBJECT(iter, obj) { if (obj == wanted) found = true; } END_AITER(iter);
     return found;
+}
+static bool is_full(void)
+{
+    int there = 0;
+    for (int i = 0; i < all_known; i++)
+        if (known[i].thing && (known[i].kind == 'c' || known[i].kind == 'i')) there++;
+    return there > MOST_THERE;
 }
 static void forget_who_is_gone(void)
 {
@@ -854,6 +865,10 @@ static void fire(void)
     bool gives = true;
 
     printf("> %s\n", name);
+    if (is_full()) {
+        printf("full\n");
+        return;
+    }
     if (!all_there(name)) {
         printf("<\n");
         return;
@@ -1041,6 +1056,23 @@ static void set_value(Variable *to, char *value)
     }
 }
 
+/* As do_shift has it: what is theirs goes with them, and their own body waits elsewhere. */
+static void goes_into(struct char_data *ch, struct char_data *shape)
+{
+    const long waits = 3;
+    char names[200];
+
+    snprintf(names, sizeof names, "%s %s", GET_IDENT(shape), GET_IDENT(ch));
+    SwitchStuff(ch, shape);
+    watched(waits);
+    char_from_room(ch);
+    char_to_room(ch, waits);
+    push_character(ch, shape);
+    shape->player.name = ss_make(names);
+    shape->specials.mob_act = ACT_ISNPC;
+    becomes_a_shape(shape);
+}
+
 static void set_field(struct char_data *ch, const char *what, char *value)
 {
     long n = atol(value);
@@ -1069,7 +1101,7 @@ static void set_field(struct char_data *ch, const char *what, char *value)
     else if (!strcmp(what, "hunting"))
         ch->hunt_info = n ? (struct track_path *)calloc(1, sizeof(struct track_path)) : 0;
     else if (!strcmp(what, "short")) ch->player.short_descr = ss_make(bytes(value));
-    else if (!strcmp(what, "shape")) character(n)->orig = ch;
+    else if (!strcmp(what, "shape")) goes_into(ch, character(n));
     else {
         fprintf(stderr, "programs: no field %s\n", what);
         exit(1);

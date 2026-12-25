@@ -3,9 +3,9 @@
 
 use game::program::{Assignment, Block, Builtin, OPERATORS};
 
-use super::{GUARD, OTHER_GUARD, ROOM, anna, says};
+use super::{GUARD, OTHER_GUARD, ROOM, anna, bert, says};
 use conformance::programs::both::both;
-use conformance::programs::play::{Fire, Owner, Place, Request};
+use conformance::programs::play::{Event, Fire, Owner, Place, Request};
 
 /// Another room, with nobody in it.
 const EMPTY: i64 = 3005;
@@ -13,7 +13,7 @@ const LOAF: i64 = 3010;
 
 /// What each kind of value can be: a number, a text, a character, an item, a room, or none, also
 /// one of those that is not there. The largest number is that of the loaf where only 32 bits count.
-const VALUES: [&str; 16] = [
+const VALUES: [&str; 17] = [
     "0",
     "2",
     "3001",
@@ -26,6 +26,7 @@ const VALUES: [&str; 16] = [
     "\"hour\"",
     "me",
     "who",
+    "shape",
     "nobody",
     "loaf",
     "nothing",
@@ -47,7 +48,7 @@ fn program(lines: &[String]) -> String {
             text += &format!(
                 ">speech_prog(any, me=$t, who=$n) {{\n %nobody = GetChar(\"nosuch\")\n \
                  %loaf = GetObj(\"bread\")\n %nothing = GetObj(\"nosuch\")\n \
-                 %here = GetInRoom(me)\n{code} Log(\"{TO_THE_END}\")\n}}\n"
+                 %here = GetInRoom(me)\n %shape = GetVar(me, \"shape\")\n{code} Log(\"{TO_THE_END}\")\n}}\n"
             );
             code.clear();
         }
@@ -63,7 +64,8 @@ fn program(lines: &[String]) -> String {
     text
 }
 
-/// The guard, Anna and another guard in a room, with a loaf on the floor and one in her hands.
+/// The guard, Anna and another guard in a room, with a loaf on the floor and one in her hands, and
+/// Bert in the shape of a guard.
 fn scene(lines: &[String]) -> Vec<Request> {
     vec![
         Request::Program(Owner::Mob, GUARD, program(lines)),
@@ -75,6 +77,10 @@ fn scene(lines: &[String]) -> Vec<Request> {
         Request::Item(LOAF, Place::Worn(1, 1)),
         Request::Set(3, "master", "2".into()),
         Request::Set(3, "fighting", "2".into()),
+        Request::Mob(OTHER_GUARD, ROOM),
+        bert(),
+        Request::Set(5, "shape", "4".into()),
+        Request::Variable("c1".into(), "shape".into(), "2:4".into()),
         Request::Watch(EMPTY),
         Request::Time(7, 3, 11, 460),
         says(2, "hi"),
@@ -332,16 +338,19 @@ fn a_name_in_a_line_has_an_end() {
 /// Everybody around hears a command until one of them returns a number, whoever leaves meanwhile.
 #[test]
 fn a_command_is_heard_by_who_is_still_there() {
-    // What the first of them does before it returns something, or does not.
-    let deeds = [
-        "",
-        "SendCharToRoom(me, 3005)",
-        "SendCharToRoom(who, 3005)",
-        "DoWith(me) {\n[\n mppurge\n]\n}",
-        "DoWith(me) {\n[\n mpforce anna quit\n]\n}",
+    // What the first of them does before it returns something, or does not, and what comes of it
+    // if it is a command. The others who hear it are 3 and then 2.
+    const COMMAND: &str = "DoWith(me) {\n[\n say so\n]\n}";
+    let mut deeds = vec![
+        ("", None),
+        ("SendCharToRoom(me, 3005)", None),
+        ("SendCharToRoom(who, 3005)", None),
     ];
+    deeds.extend([1, 2, 3, 4].map(|who| (COMMAND, Some(Event::Gone(who)))));
+    deeds.extend([1, 2, 3, 4].map(|who| (COMMAND, Some(Event::Move(who, EMPTY)))));
+    deeds.extend([1, 2, 3, 4, 5].map(|item| (COMMAND, Some(Event::Lost(item)))));
     let mut heard = 0;
-    for deed in deeds {
+    for (deed, event) in deeds {
         for returned in ["", "return 0", "return 1", "return 0 - 1", "return \"no\""] {
             let text = format!(
                 ">command_prog(all, 0, me=$t, who=$n) {{\n Log(\"heard\")\n {deed}\n {returned}\n}}\n"
@@ -350,7 +359,7 @@ fn a_command_is_heard_by_who_is_still_there() {
             let item = text
                 .replace("me=$t", "me=$o")
                 .replace("(me", "(GetCarriedBy(me)");
-            let history = [
+            let mut history = vec![
                 Request::Program(Owner::Mob, GUARD, text),
                 Request::Program(Owner::Mob, OTHER_GUARD, last.into()),
                 Request::Program(Owner::Object, LOAF, item),
@@ -364,11 +373,14 @@ fn a_command_is_heard_by_who_is_still_there() {
                 Request::Item(LOAF, Place::Held(1)),
                 Request::Item(LOAF, Place::Worn(1, 5)),
                 Request::Item(LOAF, Place::Worn(1, 12)),
-                Request::Fire(Fire::Typed("command", 1, "look".into(), " at me".into())),
-                Request::Fire(Fire::Typed("ocommand", 1, "look".into(), " at me".into())),
             ];
-            let said = both().same(1, &history).said;
-            heard += usize::from(said.iter().any(|said| said == b"last"));
+            history.extend(event.clone().map(|event| Request::When(1, event)));
+            for trigger in ["command", "ocommand"] {
+                let typed = Fire::Typed(trigger, 1, "look".into(), " at me".into());
+                let history = [&history[..], &[Request::Fire(typed)]].concat();
+                let said = both().same(1, &history).said;
+                heard += usize::from(said.iter().any(|said| said == b"last"));
+            }
         }
     }
     assert!(heard >= 8, "{heard}");
@@ -645,14 +657,21 @@ fn every_trigger_starts_what_the_server_starts() {
                 let functions = functions.map(|(more, kept, end)| {
                     format!(">{trigger}({head}{more}) {{\n Log(\"{end}\")\n{kept} {end}\n}}\n")
                 });
-                for text in [
-                    functions.concat(),
-                    functions[0].clone(),
-                    functions[1].clone(),
+                // Whoever is in another shape is a player with the name of a monster.
+                for (is_shape, text) in [
+                    (false, functions.concat()),
+                    (true, functions.concat()),
+                    (false, functions[0].clone()),
+                    (false, functions[1].clone()),
                 ] {
+                    let first = if is_shape {
+                        Request::Mob(OTHER_GUARD, ROOM)
+                    } else {
+                        anna()
+                    };
                     let mut history = vec![
                         Request::Program(owner, number, text),
-                        anna(),
+                        first,
                         Request::Mob(GUARD, ROOM),
                         Request::Item(LOAF, Place::Held(1)),
                         // Others with the same programs, who may not hear it any more.
@@ -662,6 +681,9 @@ fn every_trigger_starts_what_the_server_starts() {
                         Request::Item(LOAF, Place::Worn(1, 5)),
                         Request::Pulse(30),
                     ];
+                    if is_shape {
+                        history.extend([anna(), Request::Set(4, "shape", "1".into())]);
+                    }
                     history.extend(fires.iter().cloned().map(Request::Fire));
                     let said = both().same_or_nothing(1, &history).said;
                     for (ran, end) in ran.iter_mut().zip(["return 1", "return 0"]) {
