@@ -1000,7 +1000,7 @@ static void types(void)
 {
     drawn = 0;
     goes_off = true;
-    command_interpreter(person[0].ch, rest + 1, TRUE);
+    typed_line(person[0].ch, rest + 1);
     goes_off = false;
     told();
     state();

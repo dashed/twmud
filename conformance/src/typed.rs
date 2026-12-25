@@ -2,7 +2,9 @@
 //! the line first.
 
 use game::commands::{Actor, Call, CommandNumber, Hearers, Holder, Log, Scene, Speaker};
-use game::commands::{Groups, Real, Watched, Words, interpret};
+use game::commands::{
+    Groups, Rights, Typed as Read, TypedLine, Typing, Watched, Whose, Words, interpret,
+};
 use game::telling::Telling;
 use game::world::live::{Aliases, CharacterId};
 use rules::position::Position;
@@ -17,18 +19,37 @@ pub fn types<S: Telling>(
     mut betray: impl FnMut(&mut S),
     mut run: impl FnMut(&mut S, Call),
 ) {
-    let mut typed = Typed {
+    let mut scene = Typed {
         scene,
         actor,
         me,
         betray: &mut betray,
         run: &mut run,
     };
-    interpret(&mut typed, line.as_bytes());
+    interpret(&mut scene, line.as_bytes(), typed());
+}
+
+/// Somebody types this one line, no longer than one can be.
+pub fn line(text: &[u8]) -> TypedLine {
+    let mut read = Typing::default().receive(&[text, b"\n"].concat());
+    match (read.pop(), read.is_empty()) {
+        (Some(Read::Line(line)), true) if *line == *text => line,
+        (last, _) => panic!("{text:?} is not one line, but {read:?} and {last:?}"),
+    }
+}
+
+/// Whose line it is if somebody typed it.
+pub fn typed() -> Whose {
+    line(b"look").whose()
 }
 
 /// Whoever stands in a room and does nothing else. The highest of their levels is `level`.
 pub fn somebody(position: Position, level: u8, trust: i8) -> Actor {
+    let rights = Rights {
+        level,
+        trust,
+        groups: Groups::default(),
+    };
     Actor {
         frozen: false,
         connected: true,
@@ -37,11 +58,8 @@ pub fn somebody(position: Position, level: u8, trust: i8) -> Actor {
         paralysed: false,
         position: Some(position),
         watched: Watched::No,
-        real: Real {
-            level,
-            trust,
-            groups: Groups::default(),
-        },
+        own: rights,
+        behind: rights,
     }
 }
 

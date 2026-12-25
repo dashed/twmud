@@ -2,7 +2,7 @@
 //! [`shapes::come_back`](crate::shapes::come_back).
 
 use super::whom::{Deed, Force, ForceAll, Right, Switch, right};
-use crate::commands::{Group, Groups, halves, whole};
+use crate::commands::{Group, Groups, Whose, halves, whole};
 use crate::find::{self, People, Wanted, unseen};
 use crate::following::Obeying;
 use crate::sight::can_see;
@@ -98,7 +98,7 @@ fn has_to(game: &mut impl Obeying, right: Right<ForceAll>, line: &[u8]) {
 }
 
 fn obeys(game: &mut impl Obeying, right: Right<impl Deed>, line: &[u8]) {
-    game.does(right.to(), line);
+    game.does(right.to(), line, Whose::HANDED_ON);
 }
 
 /// A god goes on in the body of a monster: `do_switch`.

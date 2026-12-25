@@ -5,7 +5,7 @@
 //!
 //! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
 
-use crate::commands::{first_that_counts, halves, whole_number};
+use crate::commands::{Whose, first_that_counts, halves, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
 use crate::following::Obeying;
@@ -286,7 +286,7 @@ fn force(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
             let own = world.character(whom).and_then(|is| is.player());
             if whom != who && is_here && own.is_none_or(|own| own.rank.trust == 0) {
                 is_told(game, whom);
-                game.does(whom, line);
+                game.does(whom, line, Whose::HANDED_ON);
             }
         }
         return game.tell(who, "Ok.\n\r");
@@ -299,7 +299,7 @@ fn force(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     }
     is_told(game, whom);
     game.tell(who, "Ok.\n\r");
-    game.does(whom, line);
+    game.does(whom, line, Whose::HANDED_ON);
 }
 
 /// `key` is one that they have on or else carry, `all.key` every one of these, and `all` is all that

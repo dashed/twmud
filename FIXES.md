@@ -371,6 +371,7 @@ so whether there were any is not known.
 | Passwords typed when making a character, when changing a password, or by a god with `chpwd` were written to the logs. | They are hidden. A `chpwd` given through `force`, `at` or `order` is still logged. | [0011](compat/0011-password-logging.patch), [0032](compat/0032-chpwd-logging.patch) |
 | A god's `rsave` passed the file name to a shell, so it could run any command on the machine. | The file is renamed without a shell. | [0047](compat/0047-rsave-no-shell.patch) |
 | The server listened on whatever address the machine's name pointed to. | It accepts connections only from your own machine unless you use `--bind`. | [0005](compat/0005-bind-address.patch) |
+| While a god was in the body of a monster, what others had that monster do was done with the rights of the god. | Only what the god types is. For whatever else a body does, its own rights count, `force` asks for the trust of the player in it, and nobody makes a pet of it meanwhile. | [0357](compat/0357-whose-line-it-is.patch) |
 
 ## Memory that was used wrongly
 

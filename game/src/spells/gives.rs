@@ -62,6 +62,8 @@ pub enum If {
     Fights(Who),
     /// They sleep, or cannot even do that.
     Sleeps(Who),
+    /// A player has gone into this monster.
+    Borrowed(Who),
     God(Who),
     /// By their race.
     Undead(Who),
@@ -1710,6 +1712,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             let one = world.character(both.who(who));
             one.is_none_or(|one| !one.life().position().is_above(Position::Sleeping))
         }
+        If::Borrowed(who) => world.is_borrowed(both.who(who)),
         If::God(who) => is_god(stage, both.who(who)),
         If::Undead(who) => is_undead(world, both.who(who)),
         If::Plays(who) => {

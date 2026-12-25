@@ -478,7 +478,7 @@ fn names_bounds(command: &mut Command, build: Build) {
         "_Z15get_char_linearP9char_dataPKcPiS3_",
         "_Z8get_charPc",
         "_Z13get_char_roomPci",
-        "_Z19command_interpreterP9char_dataPci",
+        "_Z10typed_lineP9char_dataPc",
     ];
     if build == Build::Port || !SAYS_WHOM {
         return;

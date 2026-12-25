@@ -3,7 +3,7 @@
 
 use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
-use crate::commands::{begins, first_that_counts, halves, number, whole};
+use crate::commands::{Whose, begins, first_that_counts, halves, number, whole};
 use crate::fight;
 use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
 use crate::following::Obeying;
@@ -144,8 +144,9 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
     room
 }
 
-/// A god does something in another room, and is back: `do_at`.
-pub fn at(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+/// A god does something in another room, and is back: `do_at`. What they do there is a part of their
+/// own line.
+pub fn at(game: &mut impl Scene, who: CharacterId, argument: &[u8], whose: Whose) {
     if is_a_monster(game.world(), who) {
         return;
     }
@@ -162,7 +163,7 @@ pub fn at(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if come_into(game, who, there).is_err() {
         return;
     }
-    game.does(who, line);
+    game.does(who, line, whose);
     if let Some(before) = before
         && game.world().room_of(who) == Some(there)
     {

@@ -15,9 +15,11 @@ use conformance::pulse::rust::{Mistake, Rust};
 use conformance::pulse::{Asked, Cpp, Fired, Heart};
 use conformance::session;
 use conformance::spock::{agrees, differs};
+use conformance::typed;
 use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::client::{Client, Standing};
+use game::commands::LONGEST_LINE;
 use game::pulse::{Event, Phase};
 use game::random::Random;
 use game::random::generators::Generators;
@@ -813,12 +815,16 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
                     }
                 }
                 Net::Types(length) => {
-                    let line = text(length);
-                    match client.typed(line.clone()) {
-                        Ok(()) => typed.push(line),
-                        Err(back) => {
-                            assert_eq!(back, line);
-                            seen.insert("a line has no room");
+                    let letters = text(length).into_iter().map(|byte| b'a' + byte % 26);
+                    for line in letters.collect::<Vec<_>>().chunks(LONGEST_LINE) {
+                        let line = typed::line(line);
+                        match client.typed(line.clone()) {
+                            Ok(()) => typed.push(line),
+                            Err(back) => {
+                                assert_eq!(back, line);
+                                seen.insert("a line has no room");
+                                break;
+                            }
                         }
                     }
                 }
@@ -860,8 +866,7 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
                             });
                             break 'acts;
                         }
-                        let longest = typed[done..].iter().map(Vec::len).max().unwrap_or(0) + 1;
-                        let most = Client::MOST_UNREAD + Client::MOST_TYPED.max(longest);
+                        let most = Client::MOST_UNREAD + Client::MOST_TYPED;
                         assert!(client.backlog() <= most, "{} bytes", client.backlog());
                     }
                 }
@@ -935,7 +940,7 @@ fn one_slow_client_among_a_hundred_costs_little() {
                     match event {
                         Event::Phase(Phase::Input) => {
                             // A line that has no room stays with the system.
-                            let _ = client.typed(b"look".to_vec());
+                            let _ = client.typed(typed::line(b"look"));
                         }
                         Event::Phase(Phase::Commands) if client.turn().is_some() => {
                             turns[who] += 1;

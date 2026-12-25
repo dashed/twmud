@@ -4,6 +4,7 @@
 use rules::position::Position;
 
 use super::table::{Groups, Needs};
+use super::typing::Whose;
 
 /// What a character is like at one moment, as far as the way of a line depends on it. Whoever
 /// hears the line can change any of this, so it is read again before each decision.
@@ -22,15 +23,16 @@ pub struct Actor {
     /// and no command is refused to them for it.
     pub position: Option<Position>,
     pub watched: Watched,
-    /// Who is behind the character.
-    pub real: Real,
+    /// What the body may do by itself. For a monster that is what any monster may, whoever is in it.
+    pub own: Rights,
+    /// What whoever is behind the character may do: the player who took another shape, or the god
+    /// who has switched into a monster. For everybody else, the same as `own`.
+    pub behind: Rights,
 }
 
-/// Whoever is behind a character: the player who took another shape, or the god who has switched
-/// into a monster. For everybody else, the character itself. Level and privileges are theirs,
-/// everything else is that of the body.
-#[derive(Clone, Copy, Debug)]
-pub struct Real {
+/// Level and privileges. Everything else is always that of the body.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rights {
     /// The highest of their levels.
     pub level: u8,
     /// The trust of a god, or 0. Any other number passes the check of the level.
@@ -83,13 +85,14 @@ impl Refusal {
 }
 
 impl Actor {
-    /// The first reason that there is, if any, not to let them use a command that needs this.
-    pub fn may_use(&self, needs: Needs) -> Result<(), Refusal> {
-        let Real {
+    /// The first reason that there is, if any, not to let them use a command that needs this, in a
+    /// line of that one.
+    pub fn may_use(&self, needs: Needs, line: Whose) -> Result<(), Refusal> {
+        let Rights {
             level,
             trust,
             groups,
-        } = self.real;
+        } = line.counts(self.own, self.behind);
         let given = needs.group.is_none_or(|group| groups.has(group));
         if !given || (level < needs.level && trust == 0) {
             return Err(Refusal::NotTheirs);
@@ -129,6 +132,14 @@ mod proofs {
         all[number]
     }
 
+    fn any_rights() -> Rights {
+        Rights {
+            level: kani::any(),
+            trust: kani::any(),
+            groups: Groups(kani::any()),
+        }
+    }
+
     fn anybody() -> Actor {
         Actor {
             frozen: kani::any(),
@@ -138,48 +149,53 @@ mod proofs {
             paralysed: kani::any(),
             position: kani::any::<bool>().then(any_position),
             watched: Watched::No,
-            real: Real {
-                level: kani::any(),
-                trust: kani::any(),
-                groups: Groups(kani::any()),
-            },
+            own: any_rights(),
+            behind: any_rights(),
         }
     }
 
     /// Whoever may use a command has all that it takes, and whoever may not is told the first of
     /// the three things that they lack: that it is theirs, that they can move, their position.
-    fn the_first_that_is_missing_is_told(may_use: impl Fn(&Actor, Needs) -> Result<(), Refusal>) {
+    ///
+    /// Whoever is behind them makes no difference to a line that they did not type.
+    fn the_first_that_is_missing_is_told(
+        may_use: impl Fn(&Actor, Needs, Whose) -> Result<(), Refusal>,
+    ) {
         let who = anybody();
+        let (line, theirs) = match kani::any() {
+            true => (Whose::HANDED_ON, who.own),
+            false => (Whose::typed(), who.behind),
+        };
         let needs = Needs {
             position: any_position(),
             level: kani::any(),
             group: kani::any(),
         };
-        let answer = may_use(&who, needs);
+        let answer = may_use(&who, needs, line);
 
         let has_group = match needs.group {
             None => true,
             // The sign of an int: any bit from there on.
-            Some(Group::Wizset) => who.real.groups.0 >> 31 != 0,
-            Some(group) => who.real.groups.0 >> group as u8 & 1 == 1,
+            Some(Group::Wizset) => theirs.groups.0 >> 31 != 0,
+            Some(group) => theirs.groups.0 >> group as u8 & 1 == 1,
         };
-        let god = who.real.trust != 0;
-        let theirs = has_group && (god || who.real.level >= needs.level);
+        let god = theirs.trust != 0;
+        let is_theirs = has_group && (god || theirs.level >= needs.level);
         let can_move = !who.paralysed || needs.position <= Position::Stunned;
         let good_enough = who.position.is_none_or(|is| is >= needs.position);
-        assert!((answer == Ok(())) == (theirs && can_move && good_enough));
-        assert!((answer == Err(Refusal::NotTheirs)) == !theirs);
-        assert!((answer == Err(Refusal::Paralysed)) == (theirs && !can_move));
+        assert!((answer == Ok(())) == (is_theirs && can_move && good_enough));
+        assert!((answer == Err(Refusal::NotTheirs)) == !is_theirs);
+        assert!((answer == Err(Refusal::Paralysed)) == (is_theirs && !can_move));
         if let Err(Refusal::Position(told)) = answer {
             assert!(who.position == Some(told));
         }
 
         kani::cover!(answer == Ok(()) && needs.group.is_some(), "a god may");
         kani::cover!(answer == Ok(()) && who.position.is_none(), "in no position");
-        kani::cover!(!theirs && has_group, "of too low a level");
+        kani::cover!(!is_theirs && has_group, "of too low a level");
         kani::cover!(!has_group && god, "a god without the group");
         kani::cover!(
-            answer == Ok(()) && who.real.level < needs.level,
+            answer == Ok(()) && theirs.level < needs.level,
             "a god of a low level"
         );
         kani::cover!(answer == Err(Refusal::Paralysed), "paralysed");
@@ -202,9 +218,9 @@ mod proofs {
     #[kani::proof]
     #[kani::should_panic]
     fn one_wrong_level_is_noticed() {
-        the_first_that_is_missing_is_told(|who, needs| {
+        the_first_that_is_missing_is_told(|who, needs, line| {
             let level = if needs.level == 51 { 50 } else { needs.level };
-            who.may_use(Needs { level, ..needs })
+            who.may_use(Needs { level, ..needs }, line)
         });
     }
 }

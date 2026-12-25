@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
 
 use game::commands::{
     Actor, Argument, Call, Command, CommandNumber, Groups, Handler, Hearers, Holder, Log, Outcome,
-    Real, Scene, Speaker, Watched, Words, interpret, starts_at,
+    Rights, Scene, Speaker, Watched, Whose, Words, interpret, starts_at,
 };
 use game::save::{self, Alias, ShortText};
 use game::world::live::{Aliases, Slot};
@@ -118,6 +118,8 @@ pub struct World {
     /// Word and line.
     pub aliases: Vec<(Vec<u8>, Vec<u8>)>,
     pub owners: Vec<Owner>,
+    /// Somebody else has the character do the line, and nobody has typed it.
+    pub is_handed_on: bool,
 }
 
 /// What happened to a line, in this order.
@@ -311,7 +313,8 @@ impl Server {
             text += &format!("owner {n} {holder} {} {program} {special}\n", owner.place);
         }
         let requests = text.lines().count();
-        text += &format!("do {}\n", hex(line));
+        let who = if world.is_handed_on { "has" } else { "do" };
+        text += &format!("{who} {}\n", hex(line));
         // It says what is wrong with them itself, by ending.
         let _ = self.input.write_all(text.as_bytes());
         for _ in 0..requests {
@@ -381,7 +384,11 @@ impl Drop for Server {
 /// What `game::commands` makes of the line, and what it says itself about that.
 pub fn interpreted(world: &World, line: &[u8]) -> (Outcome, Result) {
     let mut port = Port::new(world);
-    let outcome = interpret(&mut port, line);
+    let whose = match world.is_handed_on {
+        true => Whose::HANDED_ON,
+        false => crate::typed::typed(),
+    };
+    let outcome = interpret(&mut port, line, whose);
     let Port { is, mut result, .. } = port;
     let editing = i64::from(is.editing);
     result.end = [is.position, is.room, is.flags, is.affected, editing];
@@ -398,18 +405,13 @@ struct Is {
     affected: i64,
     chameleon: bool,
     position: i64,
-    own: Real,
-    behind: Option<Real>,
+    own: Rights,
+    behind: Option<Rights>,
     editing: bool,
 }
 
 impl Is {
     fn change(&mut self, change: Change) {
-        let nobody = Real {
-            level: 0,
-            trust: 0,
-            groups: Groups(0),
-        };
         let real = self.behind.as_mut().unwrap_or(&mut self.own);
         match change {
             Change::Frozen(on) => self.frozen = on,
@@ -421,7 +423,7 @@ impl Is {
             Change::Chameleon(on) => self.chameleon = on,
             Change::Position(position) => self.position = position,
             Change::Trust(trust) => self.own.trust = trust as i8,
-            Change::Behind(on) => self.behind = on.then_some(nobody),
+            Change::Behind(on) => self.behind = on.then(Rights::default),
             Change::RealTrust(trust) => real.trust = trust as i8,
             Change::Level(level) => real.level = level as u8,
             Change::Groups(groups) => real.groups = Groups(groups),
@@ -445,11 +447,6 @@ struct Port<'a> {
 
 impl<'a> Port<'a> {
     fn new(world: &'a World) -> Port<'a> {
-        let own = Real {
-            level: 0,
-            trust: 0,
-            groups: Groups(0),
-        };
         let mut is = Is {
             frozen: false,
             connected: true,
@@ -459,7 +456,7 @@ impl<'a> Port<'a> {
             affected: 0,
             chameleon: false,
             position: Position::Standing as i64,
-            own,
+            own: Rights::default(),
             behind: None,
             editing: false,
         };
@@ -578,7 +575,8 @@ impl Scene for Port<'_> {
                 1..=9 => Watched::AsAGod,
                 _ => Watched::No,
             },
-            real: is.behind.unwrap_or(is.own),
+            own: is.own,
+            behind: is.behind.unwrap_or(is.own),
         })
     }
 
@@ -653,7 +651,7 @@ impl Scene for Port<'_> {
         self.result.events.push(ran);
         // Without the variables that the real one also puts into the line.
         if call.command().handler() == Handler::Vprint {
-            interpret(self, call.argument());
+            interpret(self, call.argument(), call.whose());
         }
     }
 }

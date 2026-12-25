@@ -1,9 +1,10 @@
 //! `order`: somebody has another one do something.
 //!
 //! Whoever is told to do it does it as if they had typed it: the line goes through
-//! [`interpret`](crate::commands::interpret) for them, which asks what they may use.
+//! [`interpret`](crate::commands::interpret) for them, which asks what they may use. A god who is in
+//! them lends them nothing for that.
 
-use crate::commands::halves;
+use crate::commands::{Whose, halves};
 use crate::find::{self, People, Wanted};
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -12,10 +13,10 @@ use crate::world::live::{CharacterId, Kind};
 /// What an order needs besides telling and the world.
 pub trait Obeying: Stage {
     /// Somebody does what this line says, or is told why not, as [`interpret`] has it. Nothing happens
-    /// if they are gone.
+    /// if they are gone. `whose` line it is says whose rights count.
     ///
     /// [`interpret`]: crate::commands::interpret
-    fn does(&mut self, who: CharacterId, line: &[u8]);
+    fn does(&mut self, who: CharacterId, line: &[u8], whose: Whose);
 }
 
 /// Somebody types `order` and this behind it: `do_order` in act.offensive.c.
@@ -68,7 +69,7 @@ fn to_one(game: &mut impl Obeying, who: CharacterId, other: CharacterId, line: &
         return game.act(&Act::new("$n has an indifferent look.", other), To::Room);
     }
     game.tell(who, "Ok.\n\r");
-    game.does(other, line);
+    game.does(other, line, Whose::HANDED_ON);
 }
 
 /// To all monsters in the room that obey. What one does can take away the next, or end whom they
@@ -85,7 +86,7 @@ fn to_followers(game: &mut impl Obeying, who: CharacterId, line: &[u8]) {
         let is_monster = matches!(is, Some(Kind::Monster(_)));
         if is_monster && world.obeys(one) == Some(who) && world.room_of(one) == room {
             anybody = true;
-            game.does(one, line);
+            game.does(one, line, Whose::HANDED_ON);
         }
     }
     let text = match anybody {

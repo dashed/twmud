@@ -24,7 +24,7 @@ use game::{
 };
 
 use crate::missing::Part;
-use crate::play::Play;
+use crate::play::{Doer, Play};
 
 /// What whoever types a command reads that nothing does yet.
 pub const MISSING: &str = "This is not ported yet.\n\r";
@@ -50,7 +50,7 @@ pub struct Given<'a> {
     pub death: Option<&'a Settled>,
 }
 
-type Does = fn(&mut Play<'_, CharacterId>, Given<'_>);
+type Does = fn(&mut Play<'_, Doer>, Given<'_>);
 
 /// None: nothing does it yet. Every new handler has to be named here.
 pub fn doing(handler: Handler) -> Option<Does> {
@@ -66,7 +66,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Allow => |play, given| admission::allow(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
-        Handler::At => |play, given| places::at(play, given.who, given.argument),
+        Handler::At => |play, given| {
+            places::at(play, given.who, given.argument, given.call.whose());
+        },
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
@@ -507,16 +509,16 @@ pub fn doing(handler: Handler) -> Option<Does> {
     Some(does)
 }
 
-fn uses_a_skill(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+fn uses_a_skill(play: &mut Play<'_, Doer>, given: Given<'_>) {
     let is_known = use_skill(play, given.call).is_ok();
     debug_assert!(is_known, "a command that uses no skill");
 }
 
-fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+fn lets_out_magic(play: &mut Play<'_, Doer>, given: Given<'_>) {
     let is_known = use_magic(play, &given.call);
     debug_assert!(is_known, "a command that lets out no magic");
 }
 
-fn by_a_program(play: &mut Play<'_, CharacterId>, given: Given<'_>, deed: Deed) {
+fn by_a_program(play: &mut Play<'_, Doer>, given: Given<'_>, deed: Deed) {
     deeds::does(play, deed, given.who, given.death, given.argument);
 }

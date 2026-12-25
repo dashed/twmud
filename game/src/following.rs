@@ -74,7 +74,7 @@ pub fn charm(
     leader: CharacterId,
     charm: Charm,
 ) -> Result<(), CannotFollow> {
-    game.world().may_follow(who, leader)?;
+    game.world().may_charm(who, leader)?;
     stop(game, who);
     lead_nobody(game, who);
     let world = game.world_mut();

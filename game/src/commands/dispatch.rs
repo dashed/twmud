@@ -3,6 +3,7 @@
 use super::actor::{Actor, Refusal, Watched};
 use super::line::{Line, Words, expand, loggable};
 use super::table::{Command, CommandNumber};
+use super::typing::Whose;
 use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, whole};
 use crate::world::live::Aliases;
 
@@ -141,6 +142,7 @@ pub trait Scene: Hearers {
 pub struct Call<'a> {
     command: Command,
     argument: &'a [u8],
+    whose: Whose,
 }
 
 impl<'a> Call<'a> {
@@ -151,6 +153,11 @@ impl<'a> Call<'a> {
     /// With the space before it: see [`Words::argument`].
     pub fn argument(&self) -> &'a [u8] {
         self.argument
+    }
+
+    /// Whose line it was, and whose a part of it still is that the command has the same body do.
+    pub fn whose(&self) -> Whose {
+        self.whose
     }
 }
 
@@ -207,13 +214,14 @@ pub enum Outcome {
 }
 
 /// Do what a line says, whether a player typed it, somebody forced it on the character, or a
-/// monster's program did: `command_interpreter`. What is longer than a line that one can type is cut.
-pub fn interpret<S: Scene>(scene: &mut S, line: &[u8]) -> Outcome {
-    interpreted(scene, Line::of(line), true)
+/// monster's program did, which `whose` says: `command_interpreter`. What is longer than a line that
+/// one can type is cut.
+pub fn interpret<S: Scene>(scene: &mut S, line: &[u8], whose: Whose) -> Outcome {
+    interpreted(scene, Line::of(line), whose, true)
 }
 
 /// `aliases`: whether the line may begin with one. The line that an alias stands for may not.
-fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcome {
+fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, whose: Whose, aliases: bool) -> Outcome {
     let Some(actor) = scene.actor() else {
         return Outcome::Gone;
     };
@@ -235,7 +243,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
             scene.tell(ALIAS_TOO_LONG);
             return Outcome::AliasTooLong;
         };
-        return interpreted(scene, Line::of(&line), false);
+        return interpreted(scene, Line::of(&line), whose, false);
     }
 
     if let Some(holder) = ask_programs(scene, &words) {
@@ -255,7 +263,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
     let Some(actor) = scene.actor() else {
         return Outcome::Gone;
     };
-    if let Err(refusal) = actor.may_use(command.needs()) {
+    if let Err(refusal) = actor.may_use(command.needs(), whose) {
         scene.tell(refusal.text());
         return Outcome::Refused(command, refusal);
     }
@@ -282,6 +290,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
     scene.run(Call {
         command,
         argument: words.argument,
+        whose,
     });
     Outcome::Ran(command)
 }

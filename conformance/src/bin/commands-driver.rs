@@ -114,6 +114,7 @@ impl Line {
             character: vec![Change::Level(60), affected(self.may)],
             aliases: Vec::new(),
             owners: owners.collect(),
+            is_handed_on: false,
         }
     }
 

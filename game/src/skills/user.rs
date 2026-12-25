@@ -4,7 +4,7 @@
 use super::chance::Known;
 use super::table::Skill;
 use super::using::{Scene, User};
-use crate::commands::BETRAYED;
+use crate::commands::{BETRAYED, Whose};
 use crate::effects::change::Flags;
 use crate::find::{People, Things, Wanted, item, person};
 use crate::sight::is_immortal;
@@ -16,8 +16,11 @@ use crate::world::live::CharacterId;
 
 /// What the world does not know about whoever types.
 pub trait Played: Magic {
-    /// Whose line it is.
+    /// Who does the line.
     fn player(&self) -> CharacterId;
+
+    /// Whose line it is.
+    fn whose(&self) -> Whose;
 
     /// What they do shows where they hide: they do not any more, whatever helped them to it.
     /// `game::commands` says when, for [`Scene::betray`](crate::commands::Scene::betray).
@@ -90,7 +93,7 @@ impl<S: Played> Scene for S {
         let is = world.character(me);
         let flags = world.flags_of(me).unwrap_or_default();
         let room = world.room_of(me).and_then(|room| world.room(room));
-        let own = world.who_is(me);
+        let own = self.whose().counts(me, world.who_is(me));
         let is_a_god = |who| is_immortal(who, &self.world().rank(own));
         User {
             is_charmed: flags.affected.has(AffectFlags::CHARM),

@@ -435,3 +435,7 @@ committed; with the patches applied some of them move by a few lines.
   little trust can shut out one of the highest if both have the same level. And
   `logall` and `allow` ask nothing. The owner decides. In the Rust server it is
   one word for each in the table of `game::gods::whom`.
+- **Some commands ask for the trust of the body, not of the player in it**
+  (`act.wizard.c`): `transfer`, `teleport`, `stealth`, `freeze`, `noshout`,
+  `nohassle` and `csocket`. While a god is in a monster, a lesser one can move
+  or vex them with these. No right comes of it.

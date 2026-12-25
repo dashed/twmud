@@ -145,6 +145,15 @@ impl World {
         }
     }
 
+    /// Whether one could follow this leader and obey. A monster does not while a player is in it.
+    pub fn may_charm(&self, who: CharacterId, leader: CharacterId) -> Result<(), CannotFollow> {
+        self.may_follow(who, leader)?;
+        match self.is_borrowed(who) {
+            true => Err(CannotFollow::Borrowed),
+            false => Ok(()),
+        }
+    }
+
     /// Somebody follows this leader from now on, and obeys. Says whom they followed.
     /// A monster that is charmed by a spell or a skill no longer hates its leader.
     pub fn charm(
@@ -153,6 +162,7 @@ impl World {
         leader: CharacterId,
         charm: Charm,
     ) -> Result<Option<CharacterId>, CannotFollow> {
+        self.may_charm(who, leader)?;
         let before = self.follow(who, leader)?;
         match charm {
             Charm::ForGood => self.binds(who, AffectFlags::CHARM),

@@ -22,7 +22,7 @@ mod table;
 mod typing;
 
 pub(crate) use crate::world::template::is_space;
-pub use actor::{Actor, Real, Refusal, Watched};
+pub use actor::{Actor, Refusal, Rights, Watched};
 pub use dispatch::{
     Audience, Call, Hearers, Holder, Log, Outcome, Scene, Speaker, Taker, answer, ask_specials,
     interpret,
@@ -32,7 +32,7 @@ pub(crate) use line::{begins, halves, number, only_a_number, whole_number, witho
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub(crate) use typing::is_line_end;
-pub use typing::{LONGEST_LINE, Typed, Typing};
+pub use typing::{LONGEST_LINE, Typed, TypedLine, Typing, Whose};
 
 /// What the character is told when nobody took the line and no command begins with its word, or
 /// one does that is not for them.

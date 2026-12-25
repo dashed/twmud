@@ -96,9 +96,9 @@ deeds! {
     /// `stealth NAME`
     Stealth to NotHigher by Body;
     /// `force NAME`. For players it takes the group of commands of `snoop`, too.
-    Force to LowerOrHighest by Body;
+    Force to LowerOrHighest by Player;
     /// `force room` and `force all`
-    ForceAll to Lower by Body;
+    ForceAll to Lower by Player;
     /// `deny NAME`
     Deny to NotHigher by Level;
     /// `freeze NAME`

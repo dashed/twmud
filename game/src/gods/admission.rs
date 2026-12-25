@@ -4,7 +4,7 @@
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
 use crate::bans::{Ban, Banned, Bans, IsBanned};
 use crate::calendar::UnixTime;
-use crate::commands::{begins, first_that_counts, whole};
+use crate::commands::{Whose, begins, first_that_counts, whole};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
 use crate::session::{Id, Newcomers, Sent, Sessions, Verdict};
@@ -327,5 +327,5 @@ pub fn allow(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     game.world_mut().choose(other, *flag, *on);
     game.tell(who, &format!("You have made them {are}\n\r"));
     game.tell(other, &format!("You are now {are}\n\r"));
-    game.does(other, b"save");
+    game.does(other, b"save", Whose::HANDED_ON);
 }

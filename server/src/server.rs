@@ -12,7 +12,7 @@ use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
-use game::commands::{Typed, Typing};
+use game::commands::{Typed, TypedLine, Typing};
 use game::gods::snoop;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
@@ -68,7 +68,7 @@ struct Connection<L> {
     filter: Filter,
     typing: Typing,
     /// For which the client had no room yet.
-    lines: VecDeque<Vec<u8>>,
+    lines: VecDeque<TypedLine>,
     /// They have typed or read something, and get a prompt: `prompt_mode`.
     is_prompted: bool,
     /// It came in this pulse. The C++ server asks the system before it lets anybody in who has sent
@@ -406,7 +406,7 @@ impl<H: Host> Server<H> {
         }
     }
 
-    fn obeys(&mut self, id: Id, line: &[u8]) {
+    fn obeys(&mut self, id: Id, line: &TypedLine) {
         let Some(connection) = self.connections.get_mut(&id) else {
             return;
         };
@@ -422,7 +422,7 @@ impl<H: Host> Server<H> {
         }
         let sent = match self.sessions.line(id, line, site, &mut self.game) {
             Heard::Done(sent) => sent,
-            Heard::Command(name, line) => {
+            Heard::Command(name, _) => {
                 self.commands(&name, line);
                 Vec::new()
             }
@@ -436,13 +436,13 @@ impl<H: Host> Server<H> {
         }
     }
 
-    fn commands(&mut self, name: &Name, line: &[u8]) {
+    fn commands(&mut self, name: &Name, line: &TypedLine) {
         let Some(who) = self.game.body(name) else {
             let name = String::from_utf8_lossy(name.as_bytes());
             let text = format!("{name} plays, and is not in the world");
             return self.game.log(text.as_bytes());
         };
-        Acting::of(&mut self.play(), who).does(line);
+        Acting::of(&mut self.play(), who, line.whose()).does(line);
     }
 
     /// Everybody who has something to read gets as much of it as their client takes.

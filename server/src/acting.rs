@@ -2,8 +2,8 @@
 //! [`interpret`](game::commands::interpret) asks about them and those around them.
 
 use game::commands::{
-    Actor, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
-    Watched, Words, interpret,
+    Actor, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Rights, Scene, Speaker,
+    Watched, Whose, Words, interpret,
 };
 use game::idle;
 use game::moment;
@@ -12,21 +12,21 @@ use game::program::{self, ActingIn};
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
 use game::world::flags::{AffectFlags, PlayerFlags};
-use game::world::live::{Aliases, CharacterId, ItemId, Kind, Place, RoomId, Settled};
+use game::world::live::{Aliases, Character, CharacterId, ItemId, Kind, Place, RoomId, Settled};
 use game::world::number::RoomNumber;
 use rules::position::Position;
 
 use crate::game::Called;
 use crate::handlers::{self, Given};
 use crate::missing::Missing;
-use crate::play::Play;
+use crate::play::{Doer, Play};
 use crate::specials;
 
 /// The trust from which on the log keeps no commands: `HIGH_LOG_ALL` is one less.
 const NOT_WATCHED: i8 = 10;
 
 pub struct Acting<'a> {
-    play: Play<'a, CharacterId>,
+    play: Play<'a, Doer>,
     /// Their death, while it is being told: they do this as if they stood there. See
     /// [`game::moment::Acting`].
     dies: Option<&'a Settled>,
@@ -44,12 +44,12 @@ pub enum List {
 }
 
 impl<'a> Acting<'a> {
-    pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId) -> Acting<'a> {
+    pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId, whose: Whose) -> Acting<'a> {
         Acting {
             play: Play {
                 sessions: play.sessions,
                 game: play.game,
-                by: who,
+                by: Doer { who, whose },
             },
             dies: None,
         }
@@ -63,15 +63,25 @@ impl<'a> Acting<'a> {
         };
         Acting {
             dies,
-            ..Acting::of(play, who)
+            ..Acting::of(play, who, Whose::HANDED_ON)
         }
     }
 
     /// None: nothing, as too much is inside each other already. The log has that.
     pub fn does(&mut self, line: &[u8]) -> Option<Outcome> {
+        let whose = self.play.by.whose;
         let programs = self.play.programs();
         let _level = programs.room_for_a_command(&mut self.play)?;
-        Some(interpret(self, line))
+        Some(interpret(self, line, whose))
+    }
+}
+
+fn rights(is: &Character) -> Rights {
+    let rank = is.player().map(|player| &player.rank);
+    Rights {
+        level: is.life().level(),
+        trust: rank.map_or(0, |rank| rank.trust),
+        groups: Groups(rank.map_or(0, |rank| rank.god.commands.into())),
     }
 }
 
@@ -82,13 +92,13 @@ impl Hearers for Acting<'_> {
     fn speaker(&self) -> Option<Speaker> {
         let world = &self.play.game.world;
         Some(Speaker {
-            player: world.character(self.play.by)?.is_player(),
-            somewhere: world.room_of(self.play.by).is_some(),
+            player: world.character(self.play.by.who)?.is_player(),
+            somewhere: world.room_of(self.play.by.who).is_some(),
         })
     }
 
     fn lists(&self, holder: Holder) -> Vec<List> {
-        let who = self.play.by;
+        let who = self.play.by.who;
         let Some(room) = self.play.game.world.room_of(who) else {
             return Vec::new();
         };
@@ -132,18 +142,20 @@ impl Hearers for Acting<'_> {
     }
 
     fn program(&mut self, owner: Owner, words: &Words) -> Option<i64> {
-        self.play.hears_a_line(owner, self.play.by, words)
+        self.play.hears_a_line(owner, self.play.by.who, words)
     }
 }
 
 impl Scene for Acting<'_> {
     fn actor(&self) -> Option<Actor> {
         let world = &self.play.game.world;
-        let is = world.character(self.play.by)?;
-        let real = world.character(world.who_is(self.play.by))?;
-        let player = real.player();
-        let flags = world.chosen(self.play.by);
-        let has = world.flags_of(self.play.by).unwrap_or_default().affected;
+        let is = world.character(self.play.by.who)?;
+        let behind = world.character(world.who_is(self.play.by.who))?;
+        let flags = world.chosen(self.play.by.who);
+        let has = world
+            .flags_of(self.play.by.who)
+            .unwrap_or_default()
+            .affected;
         let own_trust = is.player().map_or(0, |player| player.rank.trust);
         let watched = match own_trust {
             _ if flags.has(PlayerFlags::LOGALL) => Watched::ByAGod,
@@ -151,64 +163,61 @@ impl Scene for Acting<'_> {
             _ => Watched::No,
         };
         Some(Actor {
-            frozen: world.is_frozen(self.play.by),
-            connected: game::telling::Connections::attention(&self.play, self.play.by)
+            frozen: world.is_frozen(self.play.by.who),
+            connected: game::telling::Connections::attention(&self.play, self.play.by.who)
                 != Attention::Away,
             away: flags.has(PlayerFlags::AFK),
-            hidden: movement::hides(world, self.play.by),
+            hidden: movement::hides(world, self.play.by.who),
             paralysed: has.has(AffectFlags::PARALYSIS),
             position: match self.dies {
                 Some(_) => Some(Position::Standing),
                 None => is.life().position().known(),
             },
             watched,
-            real: Real {
-                level: real.life().level(),
-                trust: player.map_or(0, |player| player.rank.trust),
-                groups: Groups(player.map_or(0, |player| player.rank.god.commands.into())),
-            },
+            own: rights(is),
+            behind: rights(behind),
         })
     }
 
     fn aliases(&self) -> Option<&Aliases> {
-        let player = self.play.game.world.player_of(self.play.by);
+        let player = self.play.game.world.player_of(self.play.by.who);
         player.map(|player| &player.settings.aliases)
     }
 
     fn special(&mut self, owner: Owner, command: CommandNumber, argument: &[u8]) -> bool {
-        let who = self.play.by;
+        let who = self.play.by.who;
         specials::takes(&mut self.play, owner, who, command, argument)
     }
 
     fn place(&mut self) {
         if let Some(portal) = self.play.game.world.find_room(RoomNumber::PORTAL) {
-            let who = self.play.by;
+            let who = self.play.by.who;
             let _ = come_into(&mut self.play, who, portal);
         }
     }
 
     fn come_back(&mut self) {
-        let who = self.play.by;
+        let who = self.play.by.who;
         idle::goes_away(&mut self.play, who);
     }
 
     fn betray(&mut self) {
-        let who = self.play.by;
+        let who = self.play.by.who;
         movement::betray(&mut self.play, who);
     }
 
     fn tell(&mut self, text: &'static str) {
-        self.play.tell(self.play.by, text);
+        self.play.tell(self.play.by.who, text);
     }
 
     fn log(&mut self, log: Log, line: &[u8]) {
         let game = &mut *self.play.game;
         let world = &game.world;
         if log == Log::Recent {
-            let entry = log.entry(world.name_of(self.play.by).unwrap_or_default(), line);
+            let entry = log.entry(world.name_of(self.play.by.who).unwrap_or_default(), line);
             return game.last_lines.add(entry);
         }
-        let who = world.who_is(self.play.by);
+        let who = world.who_is(self.play.by.who);
         let entry = log.entry(world.name_of(who).unwrap_or_default(), line);
         game.log(&entry);
     }
@@ -216,7 +225,7 @@ impl Scene for Acting<'_> {
     fn run(&mut self, call: Call) {
         let handler = call.command().handler();
         let given = Given {
-            who: self.play.by,
+            who: self.play.by.who,
             number: call.command().number(),
             argument: call.argument(),
             call,
@@ -229,7 +238,7 @@ impl Scene for Acting<'_> {
             }
             None => {
                 self.play.game.missing.asks(Missing::Commands(handler));
-                self.play.tell(self.play.by, handlers::MISSING);
+                self.play.tell(self.play.by.who, handlers::MISSING);
             }
         }
     }

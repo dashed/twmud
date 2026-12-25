@@ -187,7 +187,8 @@ pub trait World:
 
     // ---- What a program does ----
 
-    /// The character does this line, as if they had typed it. Nothing else here starts a program or
+    /// The character does this line, as if they had typed it, and with nothing but the rights of
+    /// their body ([`Whose::HANDED_ON`](crate::commands::Whose)). Nothing else here starts a program or
     /// makes anybody leave. A line of a program can be longer than any that somebody types; whoever
     /// takes lines cuts them all at the same length.
     fn command(&mut self, who: ActingIn<Self>, line: &[u8]);

@@ -80,7 +80,7 @@ pub(super) const FRIENDS: Gives = Gives {
             &[tell(Actor, "They are already CHARMED!\n\r")],
         ),
         Step::Stop(
-            If::Sleeps(Target),
+            If::Either(&If::Sleeps(Target), &If::Borrowed(Target)),
             &[tell(Actor, "They are not paying any attention to you.\n\r")],
         ),
         Step::Stop(

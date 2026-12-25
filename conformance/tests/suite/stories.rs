@@ -2643,9 +2643,9 @@ fn waiting(seed: u64) -> History {
 }
 
 /// The city, with a monster in it that stands. Whoever is in one that sits cannot come back before they
-/// stand up, which the server in Rust does not do yet.
+/// stand up, which the server in Rust does not do yet. A drunk follows the hunter and obeys.
 fn city_of_gods(label: &str) -> World {
-    let world = city(label);
+    let world = city_with(label, &["C 1 3064 1 2"]);
     edit(&world, "tinyworld.mob", DUMMY, |monster| {
         let (sits, stands) = ("\n6 6 5 ", "\n8 8 5 ");
         assert!(monster.contains(sits), "{monster}");
@@ -2676,9 +2676,40 @@ fn gods(seed: u64) -> History {
         .log_in(DEE);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
-    whoever_listens(who_may_play(a_room_for_two(in_a_monster(story))))
-        .step("time passes", &[], 20)
-        .stop()
+    whoever_listens(who_may_play(a_room_for_two(in_a_monster(in_a_drunk(
+        story,
+    )))))
+    .step("time passes", &[], 20)
+    .stop()
+}
+
+/// A god lends the rights that they have to a body for what they type, and for nothing that others have
+/// it do.
+fn in_a_drunk(story: History) -> History {
+    let steps: &[(&str, Lines)] = &[
+        (
+            "dee is a drunk",
+            &[
+                (DEE, "switch drunk"),
+                (DEE, "cast 'armor'"),
+                (DEE, "meditate"),
+                (DEE, "wizlock"),
+                (DEE, "wizlock"),
+            ],
+        ),
+        (
+            "others have the drunk do things",
+            &[
+                (GOD, "force drunk smile"),
+                (FAY, "force drunk smile"),
+                (FAY, "force drunk cast 'armor'"),
+                (FAY, "force drunk meditate"),
+                (FAY, "force drunk wizlock"),
+            ],
+        ),
+        ("dee is back", &[(DEE, "return")]),
+    ];
+    (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
 }
 
 /// Gods act in the body of a monster and come back.

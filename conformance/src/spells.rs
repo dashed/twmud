@@ -16,7 +16,7 @@ use game::calendar::{Clock, SECONDS_IN_A_YEAR, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::class::{Class, Classes, Levels};
-use game::commands::{Actor, CommandNumber, Handler};
+use game::commands::{Actor, CommandNumber, Handler, Whose};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
@@ -1450,6 +1450,8 @@ struct Ours<'a> {
     ids: Vec<CharacterId>,
     /// The own body of each, which is another one for whoever is in a monster.
     owns: Vec<CharacterId>,
+    /// Of what the first one does now.
+    whose: Whose,
     things: Vec<ItemId>,
     corpses: Vec<ItemId>,
     /// What each has read since the last event.
@@ -1700,6 +1702,7 @@ impl<'a> Ours<'a> {
             owns: ids.iter().map(|id| world.who_is(*id)).collect(),
             world,
             ids,
+            whose: Whose::HANDED_ON,
             things,
             corpses: Vec::new(),
             read: vec![String::new(); scene.people.len()],
@@ -1770,6 +1773,7 @@ impl<'a> Ours<'a> {
             )
         };
         types(self, actor, me, line, Ours::come_out, |ours, call| {
+            ours.whose = call.whose();
             let argument = call.argument();
             match call.command().handler() {
                 Handler::Wear => wearing::wear(ours, me, argument),
@@ -2059,6 +2063,10 @@ impl Played for Ours<'_> {
     fn player(&self) -> CharacterId {
         self.ids[0]
     }
+
+    fn whose(&self) -> Whose {
+        self.whose
+    }
 }
 
 impl Chances for Ours<'_> {
@@ -2209,8 +2217,8 @@ impl abilities::Scene for Ours<'_> {
 }
 
 impl Obeying for Ours<'_> {
-    fn does(&mut self, who: CharacterId, line: &[u8]) {
-        following::does(self, who, line);
+    fn does(&mut self, who: CharacterId, line: &[u8], whose: Whose) {
+        following::does(self, who, line, whose);
     }
 }
 

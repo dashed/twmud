@@ -322,7 +322,12 @@ fn character(g: &mut Source) -> Vec<Change> {
     maybe(g, 0.05, &|_| Change::Chameleon(true));
     maybe(g, 0.4, &|g| Change::Position(g.int(0..=10)));
     maybe(g, 0.3, &|g| Change::Trust(*g.pick(&[-1, 1, 5, 9, 10])));
-    maybe(g, 0.15, &|_| Change::Behind(true));
+    if g.bool_with(0.15) {
+        // Their own rights, which count for a line that somebody else has them do.
+        maybe(g, 0.3, &|g| Change::Level(g.int(0..=60)));
+        maybe(g, 0.3, &|_| Change::Groups(-1));
+        maybe(g, 1.0, &|_| Change::Behind(true));
+    }
     maybe(g, 0.2, &|g| Change::RealTrust(*g.pick(&[-1, 1, 10])));
     maybe(g, 0.6, &|g| Change::Level(g.int(0..=60)));
     maybe(g, 0.5, &|g| {
@@ -356,7 +361,9 @@ fn simpler(case: &Case) -> Vec<Case> {
         character,
         aliases,
         owners,
+        is_handed_on: _,
     } = &case.world;
+    with(&|c| c.world.is_handed_on = false);
     for n in 0..owners.len() {
         with(&|c| {
             c.world.owners.remove(n);
@@ -439,6 +446,7 @@ fn cases() -> BoxGen<Case> {
                 character,
                 aliases,
                 owners,
+                is_handed_on: g.bool_with(0.2),
             },
             line: some_line(g),
         }
@@ -550,6 +558,9 @@ fn a_line_goes_the_same_way() {
 /// Whether somebody may use a command depends on its position, level and group, and on what they
 /// are like. So one command of each kind is tried in every position, paralysed or not, one level
 /// below its own and at it, as a god or not, with its group alone and with every other one.
+///
+/// Three times: by somebody in their own body, by whoever is behind a body that may do everything
+/// itself, and by a body that somebody else has do it while a god is in it who may do everything.
 #[test]
 fn who_may_use_a_command_is_the_same_in_every_case() {
     let mut kinds = BTreeMap::new();
@@ -563,17 +574,27 @@ fn who_may_use_a_command_is_the_same_in_every_case() {
     let mut came = BTreeMap::new();
     for ((_, level, group), command) in &kinds {
         let bit = group.map_or(0, |group| i64::from(1i32 << group));
-        for n in 0..11 * 2 * 2 * 2 * 2 {
+        for n in 0..11 * 2 * 2 * 2 * 2 * 3 {
             let (position, n) = (n % 11, n / 11);
+            let (n, way) = (n % 16, n / 16);
             let yes = |bit: i64| n >> bit & 1 != 0;
+            let counts = [
+                Change::Level((i64::from(*level) - i64::from(yes(1))).max(0)),
+                Change::RealTrust(i64::from(yes(2))),
+                Change::Groups(if yes(3) { bit } else { !bit }),
+            ];
+            let everything = [Change::Level(60), Change::RealTrust(10), Change::Groups(-1)];
+            let behind = [Change::Behind(true)];
+            let rights = match way {
+                0 => counts.to_vec(),
+                1 => [&everything[..], &behind, &counts].concat(),
+                _ => [&counts[..], &behind, &everything].concat(),
+            };
+            let position = Change::Position(position);
+            let paralysed = Change::Affected(if yes(0) { PARALYSED } else { 0 });
             let world = World {
-                character: vec![
-                    Change::Position(position),
-                    Change::Affected(if yes(0) { PARALYSED } else { 0 }),
-                    Change::Level((i64::from(*level) - i64::from(yes(1))).max(0)),
-                    Change::Trust(i64::from(yes(2))),
-                    Change::Groups(if yes(3) { bit } else { !bit }),
-                ],
+                character: [vec![position, paralysed], rights].concat(),
+                is_handed_on: way == 2,
                 ..World::default()
             };
             let line = command.name().as_bytes();
@@ -757,10 +778,10 @@ fn check_typing(server: &mut Server, reads: &[Vec<u8>]) {
             cover(matches!(typed, Typed::Cut(_)), "cut");
             cover(typed == Typed::NothingToReplace, "nothing to replace");
             match &typed {
-                Typed::Line(line) => lines.push(line.clone()),
+                Typed::Line(line) => lines.push(line.to_vec()),
                 Typed::Cut(line) => {
                     now.extend(typed.notice().unwrap());
-                    lines.push(line.clone());
+                    lines.push(line.to_vec());
                 }
                 Typed::NothingToReplace => later.push(typed.notice().unwrap()),
             }

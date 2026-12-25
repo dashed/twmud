@@ -166,7 +166,7 @@ impl Rust {
             (Phase::Commands, _) => {
                 let line = client.turn()?;
                 player.prompt = true;
-                String::from_utf8(line).unwrap()
+                String::from_utf8(line.to_vec()).unwrap()
             }
             // There is always something to read here, and whoever is behind gets no more for now.
             (Phase::Output, _) if client.send(|text| text) => {
@@ -261,7 +261,7 @@ impl Heart for Rust {
     }
 
     fn types(&mut self, player: u8, line: u32) {
-        let line = line.to_string().into_bytes();
+        let line = crate::typed::line(line.to_string().as_bytes());
         self.player(player).client.typed(line).expect("room for it");
     }
 

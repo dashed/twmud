@@ -64,7 +64,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #define gmcp_boot noted_gmcp_boot
 #define new_descriptor noted_new_descriptor
 #define process_input noted_process_input
-#define command_interpreter noted_command_interpreter
+#define typed_line noted_typed_line
 #define process_output noted_process_output
 #define gmcp_update noted_gmcp_update
 #define player_prompt noted_player_prompt
@@ -210,7 +210,7 @@ int noted_new_descriptor(int s) { phase("Connections"); return 0; }
 int noted_process_input(struct descriptor_data *d) { part("Input", d, "0"); return 0; }
 int noted_process_output(struct descriptor_data *d) { part("Output", d, "0"); return 1; }
 void noted_player_prompt(struct descriptor_data *d) { part("Prompts", d, "0"); }
-void noted_command_interpreter(struct char_data *ch, char *line, int expand)
+void noted_typed_line(struct char_data *ch, char *line)
 {
     part("Commands", ch->desc, line);
 }

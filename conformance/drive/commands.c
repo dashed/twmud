@@ -24,7 +24,7 @@
  *                        itself ("me"), and returns RETURNS; and a
  *                        special procedure that does THEN (WHAT=VALUE, with set()) and
  *                        returns SPECIAL.
- *   do LINE              command_interpreter. Answers with what happened, a line for each:
+ *   do LINE              they type it (typed_line). Answers with what happened, a line for each:
  *                          text BYTES                      what the character and an onlooker
  *                                                          read since the last line
  *                          special N NUMBER ARGUMENT       owner N was asked
@@ -32,6 +32,8 @@
  *                          log BYTES, recent BYTES         what the two logs got, at the end
  *                          end POSITION ROOM FLAGS AFFECTED EDITING
  *                                                          what the character is like then
+ *
+ *   has LINE             somebody else has them do it (command_interpreter). The same answers.
  *
  * Every answer ends with an empty line. */
 
@@ -181,7 +183,7 @@ template <int N> struct Entry {
         put(argument);
         printf(ch == &hero ? "\n" : " for somebody else\n");
         /* which is what vprint and at do with the rest of their line */
-        if (cmd_list[N].index == VPRINT) command_interpreter(ch, argument, 1);
+        if (cmd_list[N].index == VPRINT) line_goes_on(ch, argument, 1);
     }
     static void take_over(int entries)
     {
@@ -312,7 +314,7 @@ static void logged(char *log)
     }
 }
 
-static void interpret(void)
+static void interpret(bool typed)
 {
     char *line = bytes(word()), *log = 0, *text = (char *)malloc(MAX_STRING_LENGTH);
     size_t size;
@@ -322,7 +324,10 @@ static void interpret(void)
     memset(&RingLog, 0, sizeof RingLog);
     fflush(was);
     stderr = open_memstream(&log, &size);
-    command_interpreter(&hero, text, 1);
+    if (typed)
+        typed_line(&hero, text);
+    else
+        command_interpreter(&hero, text, 1);
     fclose(stderr);
     stderr = was;
 
@@ -428,7 +433,8 @@ int main(int argc, char **argv)
             set(what, number_word());
         } else if (!strcmp(kind, "alias")) alias();
         else if (!strcmp(kind, "owner")) owner();
-        else if (!strcmp(kind, "do")) interpret();
+        else if (!strcmp(kind, "do")) interpret(true);
+        else if (!strcmp(kind, "has")) interpret(false);
         else return 5;
         putchar('\n');
         fflush(stdout);

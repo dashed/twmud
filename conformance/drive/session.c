@@ -27,7 +27,7 @@
  *   hour                   the pulse in which an hour of the game begins
  *   run PULSES             so many pulses, one after the other, with all that is due in them; an
  *                          hour never begins
- *   do NAME LINE           this character does what the line says (command_interpreter), wherever
+ *   do NAME LINE           this character does what the line says (typed_line), wherever
  *                          they are and whoever controls them
  *   kill NAME              they die (die in fight.c)
  *   strikes NAME           how they strike, in the body in which they act: TYPE_ in spells.h, and how
@@ -1102,7 +1102,7 @@ static void answer(char *request)
     } else if (IS("ends", 2)) {
         ends(body(word[1]), word[2]);
     } else if (IS("does", 2)) {
-        command_interpreter(body(word[1]), unhex(word[2]), 1);
+        typed_line(body(word[1]), unhex(word[2]));
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
         return;
@@ -1267,7 +1267,7 @@ static void answer(char *request)
     } else if (n > 1 && !(ch = player(word[1])))
         fprintf(answers, "refused\n");
     else if (IS("do", 2))
-        command_interpreter(curr_character(ch), unhex(word[2]), 1);
+        typed_line(curr_character(ch), unhex(word[2]));
     else if (IS("kill", 1))
         die(curr_character(ch));
     else if (IS("strikes", 1)) {

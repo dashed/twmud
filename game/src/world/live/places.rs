@@ -129,6 +129,8 @@ pub enum CannotFollow {
     Gone,
     /// They would follow themselves, over any number of others.
     Circle,
+    /// A player has gone into this monster, and players are nobody's pets: [`World::may_charm`].
+    Borrowed,
 }
 
 /// Why somebody cannot mount.

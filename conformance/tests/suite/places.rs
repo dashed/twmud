@@ -567,6 +567,7 @@ fn refusal(why: Refused) -> &'static str {
         Refused::Put(CannotPut::Gone | CannotPut::Full)
         | Refused::Follow(CannotFollow::Gone)
         | Refused::Mount(CannotMount::Gone) => panic!("all of them are there, and few came"),
+        Refused::Follow(CannotFollow::Borrowed) => panic!("nobody is charmed here"),
         Refused::Pay(why) => panic!("nobody pays here: {why:?}"),
     }
 }

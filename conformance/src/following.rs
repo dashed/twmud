@@ -2,8 +2,8 @@
 //! [`telling`](crate::telling) on the side of `game`. Orders go through its interpreter.
 
 use game::commands::{
-    self, Actor, BETRAYED, Call, CommandNumber, Group, Groups, Handler, Holder, Log, Real, Watched,
-    Words, interpret,
+    self, Actor, BETRAYED, Call, CommandNumber, Group, Groups, Handler, Holder, Log, Rights,
+    Watched, Whose, Words, interpret,
 };
 use game::effects::change::Flags;
 use game::following::{self, Manner, Obeying};
@@ -52,8 +52,8 @@ pub(crate) fn obey(
 }
 
 impl Obeying for Ours<'_> {
-    fn does(&mut self, who: CharacterId, line: &[u8]) {
-        does(self, who, line);
+    fn does(&mut self, who: CharacterId, line: &[u8], whose: Whose) {
+        does(self, who, line, whose);
     }
 }
 
@@ -82,8 +82,8 @@ pub(crate) trait Commands: Stage {
 }
 
 /// [`Obeying::does`] in such a scene.
-pub(crate) fn does(ours: &mut impl Commands, who: CharacterId, line: &[u8]) {
-    interpret(&mut Body { ours, who }, line);
+pub(crate) fn does(ours: &mut impl Commands, who: CharacterId, line: &[u8], whose: Whose) {
+    interpret(&mut Body { ours, who }, line, whose);
 }
 
 /// Somebody who gets a line. Nothing here has a program or a special procedure, nobody rides who is
@@ -127,11 +127,16 @@ impl<S: Commands> commands::Scene for Body<'_, S> {
         let world = self.ours.world();
         let is = world.character(self.who)?;
         let flags = world.flags_of(self.who)?.affected;
-        let behind = world.who_is(self.who);
-        let real = world.rank(behind);
-        let groups = match real.sees_everybody {
-            true => 1 << Group::High as u32,
-            false => 0,
+        let rights = |who| {
+            let rank = world.rank(who);
+            Some(Rights {
+                level: world.character(who)?.life().level(),
+                trust: rank.trust.number(),
+                groups: Groups(match rank.sees_everybody {
+                    true => 1 << Group::High as u32,
+                    false => 0,
+                }),
+            })
         };
         Some(Actor {
             frozen: false,
@@ -144,11 +149,8 @@ impl<S: Commands> commands::Scene for Body<'_, S> {
                 Kind::Player if world.rank(self.who).trust.is_god() => Watched::AsAGod,
                 _ => Watched::No,
             },
-            real: Real {
-                level: world.character(behind)?.life().level(),
-                trust: real.trust.number(),
-                groups: Groups(groups),
-            },
+            own: rights(self.who)?,
+            behind: rights(world.who_is(self.who))?,
         })
     }
 

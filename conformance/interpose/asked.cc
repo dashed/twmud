@@ -6,8 +6,7 @@
  *
  * ASKED   where these are in the program, in this order: number, dice, number_range, number_percent,
  *         rgiState, get_char_room_vis, get_char_vis_world, get_char_vis, get_char_linear, get_char,
- *         get_char_room, command_interpreter. Hex addresses from nm. Without it this library does
- *         nothing.
+ *         get_char_room, typed_line. Hex addresses from nm. Without it this library does nothing.
  *
  * The server calls its own functions directly, so nothing can come in between. Instead each of
  * these begins with a jump to one here, which then does the same: it is compiled from the
@@ -134,7 +133,7 @@ struct char_data;
 /* How many of them run. What one calls to find somebody says nothing: whoever is not in the room may
  * be in the world. */
 static int looking;
-/* A line is carried out. One that it carries out in turn, as an alias does, belongs to it. */
+/* A line is carried out. Whatever it has others do belongs to it. */
 static bool is_typed;
 
 template <typename F> static F begins(const watched &one)
@@ -172,7 +171,7 @@ typedef char_data *look_and_count(char_data *who, char *name, int *count);
 typedef char_data *look_along(char_data *who, const char *name, int *range, int *way);
 typedef char_data *look_at_all(char *name);
 typedef char_data *look_into(char *name, int room);
-typedef void carry_out(char_data *who, char *line, int expand);
+typedef void carry_out(char_data *who, char *line);
 
 static char_data *say_in_the_room(char_data *who, char *name)
 {
@@ -206,11 +205,11 @@ static char_data *say_in_one_room(char *name, int room)
     return whom ? found(in_one_room, name, whom) : misses(in_one_room);
 }
 
-static void say_typed(char_data *who, char *line, int expand)
+static void say_typed(char_data *who, char *line)
 {
     fprintf(stderr, "types: %s\n", line);
     is_typed = true;
-    begins<carry_out *>(typed)(who, line, expand);
+    begins<carry_out *>(typed)(who, line);
     is_typed = false;
     ends(typed);
     fprintf(stderr, "types: \n");

@@ -1,18 +1,72 @@
 //! How the bytes that a player sends become lines: `process_input` in `comm.c`, after the
 //! telnet commands have been taken out of them.
 
+use std::ops::Deref;
+
 /// The most bytes of a line that count.
 pub const LONGEST_LINE: usize = 254;
 /// The most bytes that wait for the end of their line.
 const LONGEST_WAIT: usize = 4095;
 
+/// Whose line it is that a body is to do, and so whose [`Rights`](super::Rights) count. Whoever hands
+/// on a line has to say it, and only a [`TypedLine`] can say that whoever is behind the body typed it.
+/// A command that has the same body do a part of its own line says what its [`Call`](super::Call) says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Whose {
+    is_typed: bool,
+}
+
+impl Whose {
+    /// Somebody or something else has the body do it, with nothing but its own rights: a god who
+    /// forces it, whom it follows, a program.
+    pub const HANDED_ON: Whose = Whose { is_typed: false };
+
+    pub(super) const fn typed() -> Whose {
+        Whose { is_typed: true }
+    }
+
+    /// Who of the two counts: the body, or whoever is behind it and lends it their rights.
+    pub fn counts<T>(self, body: T, behind: T) -> T {
+        match self.is_typed {
+            true => behind,
+            false => body,
+        }
+    }
+}
+
+/// A line that a player typed. Only [`Typing`] makes one, so nobody else's line can pass for theirs:
+///
+/// ```compile_fail,E0423
+/// let line = game::commands::TypedLine(b"think who, me?".to_vec());
+/// ```
+///
+/// ```compile_fail,E0451
+/// let whose = game::commands::Whose { is_typed: true };
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypedLine(Vec<u8>);
+
+impl TypedLine {
+    pub fn whose(&self) -> Whose {
+        Whose::typed()
+    }
+}
+
+impl Deref for TypedLine {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// What a player has typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typed {
-    Line(Vec<u8>),
+    Line(TypedLine),
     /// A line that was too long, as far as it counts. The player is told so at once, before
     /// anything that waits to be sent: [`Typed::notice`].
-    Cut(Vec<u8>),
+    Cut(TypedLine),
     /// `^old^new`, but the last line has no `old`, or there is no second `^`. There is no line
     /// then, only [`Typed::notice`], which waits its turn.
     NothingToReplace,
@@ -81,6 +135,7 @@ impl Typing {
             return Some(Typed::NothingToReplace);
         };
         self.last.clone_from(&line);
+        let line = TypedLine(line);
         Some(match more {
             Some(_) => Typed::Cut(line),
             None => Typed::Line(line),

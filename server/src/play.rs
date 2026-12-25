@@ -10,7 +10,7 @@ use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Clock, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
-use game::commands::{CommandNumber, ask_specials};
+use game::commands::{CommandNumber, Whose, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
 use game::fight::{self, Fate, Means};
@@ -66,12 +66,19 @@ use crate::texts::Texts;
 /// Both halves of what there is. Whoever has them makes one of these for as long as something is
 /// done.
 ///
-/// `by` is who does it, for what somebody has typed. Where nobody has, there is nothing in it, and
+/// `by` is who does it, for the line of a character. Where there is none, there is nothing in it, and
 /// what asks for a [`Played`] does not compile.
 pub struct Play<'a, P = ()> {
     pub sessions: &'a mut Sessions,
     pub game: &'a mut Game,
     pub by: P,
+}
+
+/// Who does a line, and whose it is.
+#[derive(Clone, Copy, Debug)]
+pub struct Doer {
+    pub who: CharacterId,
+    pub whose: Whose,
 }
 
 impl<P> Play<'_, P> {
@@ -470,8 +477,8 @@ impl<P> Doorkeeping for Play<'_, P> {
 }
 
 impl<P> following::Obeying for Play<'_, P> {
-    fn does(&mut self, who: CharacterId, line: &[u8]) {
-        Acting::of(self, who).does(line);
+    fn does(&mut self, who: CharacterId, line: &[u8], whose: Whose) {
+        Acting::of(self, who, whose).does(line);
     }
 }
 
@@ -552,7 +559,7 @@ impl<P> movement::Arrives for Play<'_, P> {
 impl<P> movement::Scene for Play<'_, P> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         let number = CommandNumber(u16::from(direction.number()) + 1);
-        ask_specials(&mut Acting::of(self, who), number, b"").is_some()
+        ask_specials(&mut Acting::of(self, who, Whose::HANDED_ON), number, b"").is_some()
     }
 
     fn trap(&mut self, who: CharacterId, _: Direction) -> bool {
@@ -726,9 +733,13 @@ impl<P> Magic for Play<'_, P> {
     }
 }
 
-impl Played for Play<'_, CharacterId> {
+impl Played for Play<'_, Doer> {
     fn player(&self) -> CharacterId {
-        self.by
+        self.by.who
+    }
+
+    fn whose(&self) -> Whose {
+        self.by.whose
     }
 }
 

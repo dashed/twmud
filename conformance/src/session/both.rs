@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use game::boards::Ended;
 use game::calendar::UnixTime;
-use game::commands::{Typed, Typing};
+use game::commands::{Typed, TypedLine, Typing};
 use game::player;
 use game::random::{Chances, Random};
 use game::save::{self, InFile, Writable};
@@ -396,7 +396,7 @@ struct Line {
     /// The client has just said that it speaks GMCP.
     speaks: bool,
     /// Read, and not carried out.
-    typed: VecDeque<Vec<u8>>,
+    typed: VecDeque<TypedLine>,
     hung_up: bool,
     /// How many lines the login has answered.
     answered: u64,
@@ -1242,7 +1242,7 @@ impl Both {
             .push(format!("  {number} {at:?}, {shown:?}: {after:?}"));
         self.steps.push(Step {
             client: number,
-            line,
+            line: line.to_vec(),
             before: at,
             after,
         });

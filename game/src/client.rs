@@ -17,6 +17,7 @@
 
 use std::collections::VecDeque;
 
+use crate::commands::TypedLine;
 use crate::session::{Sent, Waiting};
 
 /// Whether the connection goes on.
@@ -33,7 +34,7 @@ pub enum Standing {
 
 #[derive(Clone, Debug, Default)]
 pub struct Client {
-    typed: VecDeque<Vec<u8>>,
+    typed: VecDeque<TypedLine>,
     /// The bytes in `typed`, and one more for each line.
     typed_bytes: usize,
     /// How many pulses until the next command, `wait` in the C++ server. It goes on below 0.
@@ -62,7 +63,7 @@ impl Client {
 
     /// The player has typed a line. If there is no room for it, it comes back, and the program
     /// around the game keeps it and reads no more from this client for now.
-    pub fn typed(&mut self, line: Vec<u8>) -> Result<(), Vec<u8>> {
+    pub fn typed(&mut self, line: TypedLine) -> Result<(), TypedLine> {
         let bytes = self.typed_bytes + line.len() + 1;
         if bytes > Client::MOST_TYPED && !self.typed.is_empty() {
             return Err(line);
@@ -75,7 +76,7 @@ impl Client {
     /// The line that is carried out in this pulse, if the player has a turn: one in each pulse.
     /// While the client is behind it has none, and the time that a command makes the player wait
     /// stands still as well.
-    pub fn turn(&mut self) -> Option<Vec<u8>> {
+    pub fn turn(&mut self) -> Option<TypedLine> {
         if self.is_behind() {
             return None;
         }

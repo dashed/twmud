@@ -1,0 +1,262 @@
+A god who is in a monster lends it nothing for the lines of others
+
+The interpreter asked what whoever is behind a body may do, whosever line it
+was. So what others had a monster do while a god was in it was done with the
+rights of that god.
+
+The rights of whoever is behind a body count for what they typed now, with an
+alias or behind `at` and `vprint`, and for nothing else. Every other line has
+the rights of the body alone, so a new way to hand on a line has them, too.
+`force` asks for the trust of the player who is in the body.
+
+Players are nobody's pets, and the spells and skills that win somebody over
+refuse them. They refuse a monster that a player has gone into now as well.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1786,7 +1786,7 @@
+       }
+    }
+ 
+-   command_interpreter(ch, sb.data, 1);
++   line_goes_on(ch, sb.data, 1);
+    destroy_string_block(&sb);
+ }
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1919,7 +1919,7 @@
+     char_from_room(ch);
+     char_to_room(ch, location);
+ 
+-    command_interpreter(ch, command, 1);
++    line_goes_on(ch, command, 1);
+ 
+     /* check if the guy's still there */
+     for (target_mob = real_roomp(location)->people; target_mob; target_mob =
+@@ -3882,7 +3882,7 @@
+ 
+ 		    else /* if (!vict... */
+ 			{
+-			    if ((TRUST(ch) <= TRUST(vict) && TRUST(ch) != MAX_TRUST) || (!HAS_GCMD(ch,GCMD_SNOOP) && !IS_NPC(vict)))
++			    if ((TRUST(ch) <= TRUST(real_character(vict)) && TRUST(ch) != MAX_TRUST) || (!HAS_GCMD(ch,GCMD_SNOOP) && !IS_NPC(vict)))
+ 				{
+ 				send_to_char("Oh no you don't!!\n\r", ch);
+ 				}
+@@ -3906,7 +3906,7 @@
+ 					{
+ 					    if (!CAN_SEE(ch, vict))
+ 						continue;
+-					    if (TRUST(ch) <= TRUST(vict))
++					    if (TRUST(ch) <= TRUST(real_character(vict)))
+ 						continue;
+ 					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+ 					    act(buf, FALSE, ch, 0, vict, TO_VICT);
+@@ -3926,7 +3926,7 @@
+ 				{
+ 				    if (i->character != ch && !i->connected) {
+ 					vict = i->character;
+-					if (TRUST(ch) <= TRUST(vict))
++					if (TRUST(ch) <= TRUST(real_character(vict)))
+ 					    ;
+ 					else {
+ 					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -205,23 +205,50 @@
+ 
+ static void carry_out(struct char_data *ch, char *argument, int expand);
+ 
++/* The body that does a line now which whoever is behind it typed. */
++static struct char_data *does_its_own = NULL;
++
++struct char_data *whose_rights(struct char_data *ch)
++{
++  return ch == does_its_own ? real_character(ch) : ch;
++}
++
+ /* What a program commands can be to force somebody to do something, and so on.
+    So it counts. What somebody types does not: how long a line is limits it.
+    A program or "vprint" can put a longer line together. That is cut off here,
+    as comm.c does with what is typed. */
+-void command_interpreter(struct char_data *ch, char *argument, int expand)
++static void do_line(struct char_data *ch, char *argument, int expand,
++		    int is_typed)
+ {
++  struct char_data *before = does_its_own;
+   int counts = a_program_runs();
+ 
+   if (strlen(argument) > MAX_LINE_LENGTH - 2)
+     argument[MAX_LINE_LENGTH - 2] = '\0';
+   if (counts && !program_goes_in(NULL))
+     return;
++  does_its_own = is_typed ? ch : NULL;
+   carry_out(ch, argument, expand);
++  does_its_own = before;
+   if (counts)
+     program_comes_out();
+ }
+ 
++void typed_line(struct char_data *ch, char *argument)
++{
++  do_line(ch, argument, 1, TRUE);
++}
++
++void line_goes_on(struct char_data *ch, char *argument, int expand)
++{
++  do_line(ch, argument, expand, ch == does_its_own);
++}
++
++void command_interpreter(struct char_data *ch, char *argument, int expand)
++{
++  do_line(ch, argument, expand, FALSE);
++}
++
+ static void carry_out(struct char_data *ch, char *argument, int expand)
+ {
+   char buf[200];
+@@ -295,7 +322,7 @@
+ 	      strcat(buf, " ");
+ 	      strcat(buf, arg);
+ 
+-	      command_interpreter(ch, buf, 0);
++	      line_goes_on(ch, buf, 0);
+ 	    }
+ 
+ 	  return;
+@@ -321,9 +348,8 @@
+ 	return;
+     }
+ 
+-  real_level = GetRealLevel(ch);
+-
+-  rchar = real_character(ch);
++  rchar = whose_rights(ch);
++  real_level = GetMaxLevel(rchar);
+ 
+   if ((cmd->min_trust && (!HAS_GCMD(rchar,cmd->min_trust))) ||
+       (real_level < cmd->minimum_level && !IS_GOD(rchar)))
+diff --git a/src/interpreter.h b/src/interpreter.h
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -9,6 +9,18 @@
+    a longer line would write behind it. */
+ typedef char a_line_fits_everywhere[MAX_LINE_LENGTH - 1 <= 255 ? 1 : -1];
+ 
++/* Whoever is behind a body, as a god is in a monster, lends it their rights
++   for a line that they typed themselves, and for no other:
++
++   typed_line           they typed it
++   line_goes_on         a command of theirs has a part of its own line done, by
++			the same body: whose line it is stays as it was
++   command_interpreter  somebody or something else has the body do it
++
++   whose_rights says whose rights count for what this body does now. */
++void typed_line(struct char_data *ch, char *argument);
++void line_goes_on(struct char_data *ch, char *argument, int expand);
++struct char_data *whose_rights(struct char_data *ch);
+ void command_interpreter(struct char_data *ch, char *argument, int expand);
+ bool at_menu(struct descriptor_data *d);
+ 
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -4308,7 +4308,7 @@
+     return;
+   }
+ 
+-  if (GET_POS(victim)<=POSITION_SLEEPING) {
++  if (pays_no_attention(victim)) {
+     send_to_char("They are not paying any attention to you.\n\r", ch);
+     return;
+   }
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -443,7 +443,7 @@
+ 		  else
+ 		    {
+ 		      STATE2("do command: %s: %s", STATE_NAME(point), comm);
+-		      command_interpreter(point->character, comm, 1);
++		      typed_line(point->character, comm);
+ 		    }
+ 		}
+ 	      else
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -169,7 +169,7 @@
+   int x, flag=FALSE;
+   int is_switched = 0;
+ 
+-  if (ch->orig != NULL)
++  if (whose_rights(ch) != ch)
+     if (IS_IMMORTAL(ch->orig))
+       is_switched = 1;
+ 
+@@ -2413,7 +2413,7 @@
+     return;
+   }
+ 
+-  if (GET_POS(victim)<=POSITION_SLEEPING) {
++  if (pays_no_attention(victim)) {
+     send_to_char("They are not paying any attention to you.\n\r", ch);
+     return;
+   }
+@@ -3874,7 +3874,7 @@
+     return;
+   }
+ 
+-  if (GET_POS(target)<=POSITION_SLEEPING) {
++  if (pays_no_attention(target)) {
+     send_to_char("They are not paying any attention to you.\n\r", ch);
+     return;
+   }
+diff --git a/src/spell_parser.c b/src/spell_parser.c
+--- a/src/spell_parser.c
++++ b/src/spell_parser.c
+@@ -27,6 +27,7 @@
+ #include "find.h"
+ #include "periodic.h"
+ #include "util_str.h"
++#include "interpreter.h"
+ #include "spell_util.h"
+ #include "utility.h"
+ 
+@@ -238,6 +239,13 @@
+ 	return(FALSE);
+ }
+ 
++/* Whom nobody wins over, by a spell or a skill: whoever sleeps, and a monster
++   that a player has gone into, as players are nobody's pets. */
++bool pays_no_attention(struct char_data *ch)
++{
++	return GET_POS(ch) <= POSITION_SLEEPING || (!IS_PC(ch) && ch->orig);
++}
++
+ /* Called when stop following persons, or stopping charm */
+ /* This will NOT do if a character quits/dies!!          */
+ void stop_follower(struct char_data *ch)
+@@ -560,7 +568,7 @@
+     char	buffer[256];
+     char	*ptr;
+     int is_switched = 0;
+-    if (ch->orig != NULL)
++    if (whose_rights(ch) != ch)
+       if (IS_IMMORTAL(ch->orig))
+         is_switched = 1; 
+ 
+diff --git a/src/spell_util.h b/src/spell_util.h
+--- a/src/spell_util.h
++++ b/src/spell_util.h
+@@ -5,6 +5,7 @@
+ void stop_follower(struct char_data* ch);
+ void leave_group(struct char_data* ch, struct char_data* leader);
+ bool circle_follow(struct char_data* ch, struct char_data* vict);
++bool pays_no_attention(struct char_data* ch);
+ void add_follower(struct char_data* ch, struct char_data* leader, int shadow);
+ void die_follower(struct char_data* ch);
+ bool ImpSaveSpell(struct char_data* ch, sh_int sve_type,

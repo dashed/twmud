@@ -109,7 +109,10 @@ void charge_mana(struct char_data *ch, int skill, int success);
 static struct char_data *told_program;
 static void note_program(struct char_data *mob, struct char_data *, int) { told_program = mob; }
 #define mprog_spell_trigger(mob, ch, spell) note_program(mob, ch, spell)
+/* Whoever casts here has typed it. */
+#define whose_rights(ch) real_character(ch)
 #include "spell_parser.c"
+#undef whose_rights
 #undef mprog_spell_trigger
 #undef ban_list_element
 #undef special_affect_type
@@ -589,7 +592,7 @@ static void able(char *request)
     told_program = 0;
     UpdateMaxLevel(&hero);
     is->command_pointer = only_asks;
-    command_interpreter(&hero, behind + 1, TRUE);
+    typed_line(&hero, behind + 1);
     is->command_pointer = function;
     answer(able_to);
 }
