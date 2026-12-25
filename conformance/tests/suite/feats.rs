@@ -17,6 +17,7 @@ use game::world::code::Sector;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::live::{Conditions, Slot, World};
 use game::world::number::ItemNumber;
+use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::spells::{change, person, rarely, read_in, rig};
@@ -329,6 +330,96 @@ fn whoever_has_learned_something_rages() {
         assert_eq!(scene.ours_lands(seed), theirs, "{which}");
         cover(true, which);
     });
+}
+
+/// Whether somebody is safe from what another one can do to them, by how well that one can do it, by
+/// their levels, and by what keeps it off: the same after the same draws.
+#[test]
+fn as_many_are_safe_as_in_the_server() {
+    const BY: [Skill; 5] = [
+        Skill::Summon,
+        Skill::Charm,
+        Skill::Bind,
+        Skill::Circle,
+        Skill::Backstab,
+    ];
+    let outcomes = [
+        "nobody can do it",
+        "no throw",
+        "one saves them",
+        "one does not",
+        "of two",
+        "of three",
+        "none of two",
+        "none of three",
+    ];
+    let two = |g: &mut Source| {
+        let by = *g.pick(&BY);
+        let who = user(g, by);
+        let mut whom = Person {
+            place: Place::Here,
+            ..person(g, &[])
+        };
+        let mut some = || *g.pick(&[0, 0, Immunities::HOLD.0, Immunities::CHARM.0, u32::MAX]);
+        whom.immunity = Immunity {
+            immune: Immunities(some()),
+            resistant: Immunities(some()),
+            susceptible: Immunities(some()),
+        };
+        let scene = Scene {
+            sector: Sector::Field,
+            is_indoors: false,
+            sky: 0,
+            sun: 1,
+            is_dark: false,
+            people: vec![who, whom],
+            things: Vec::new(),
+            kinds: Kinds::Some,
+        };
+        let against = *g.pick(&[Immunities(0), Immunities::HOLD, Immunities::CHARM]);
+        // More than anything in the game gives. With 320 levels between them the odds of the server
+        // would no longer fit into an `int`.
+        let bonus = *g.weighted(&[(3, 0), (2, 7), (1, -4), (1, 60), (2, -60)]);
+        (scene, by, bonus, against, g.int(0..u64::MAX))
+    };
+    let mut server = rig();
+    reaches(
+        &outcomes,
+        4_000,
+        two,
+        |(scene, by, bonus, against, seed)| {
+            scene.enter(&mut server);
+            server.tell(&format!("seed {seed}"));
+            let request = format!("saves 0 1 {} {bonus} {}", by.number(), against.0);
+            let theirs = server.ask(&request);
+            let (is_safe, drawn) = scene.ours_saves(by, bonus, against, seed);
+            let ours = format!("{} {drawn}", i32::from(is_safe));
+            assert_eq!(ours, theirs, "{by:?}, {bonus}, against {against:?}");
+            let has = |kinds: Immunities| kinds.0 & against.0 != 0;
+            let Immunity {
+                immune,
+                resistant,
+                susceptible,
+            } = scene.people[1].immunity;
+            let throws = match (has(immune), has(resistant)) {
+                (true, _) => 3,
+                (false, true) => 2,
+                (false, false) => 1,
+            } - i32::from(has(susceptible));
+            let outcome = match (is_safe, throws, drawn) {
+                (true, _, 0) => "nobody can do it",
+                (false, 0, 0) => "no throw",
+                (true, 1, _) => "one saves them",
+                (false, 1, _) => "one does not",
+                (true, 2, _) => "of two",
+                (false, 2, _) => "none of two",
+                (true, 3, _) => "of three",
+                (false, 3, _) => "none of three",
+                other => panic!("{other:?}"),
+            };
+            cover(true, outcome);
+        },
+    );
 }
 
 /// All that somebody can read of a feat.

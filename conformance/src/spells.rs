@@ -704,6 +704,17 @@ impl Scene {
         power.draw(&mut ours.random)
     }
 
+    /// Whether the second one is safe from what the first one does to them by this, with
+    /// `World::is_safe`, and how many numbers were drawn for it. The driver says the same for `saves`.
+    pub fn ours_saves(&self, by: Skill, bonus: i32, against: Immunities, seed: u64) -> (bool, u32) {
+        let mut ours = Ours::new(self, seed);
+        let (who, whom) = (ours.ids[0], ours.ids[1]);
+        let is_safe = ours
+            .world
+            .is_safe(whom, who, by, bonus, against, &mut ours.random);
+        (is_safe, ours.random.drawn)
+    }
+
     /// The same with `game::spells`.
     pub fn ours(&self, spell: &Cast) -> Seen {
         let mut ours = Ours::new(self, spell.seed);

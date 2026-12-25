@@ -539,6 +539,7 @@ effects	live	suite	effects::numbers::only_what_is_there_counts	ok	any
 effects	live	suite	effects::numbers::the_own_guild_is_kept	ok	any
 skills	live	suite	feats::a_fight_teaches_a_monster_its_moves	ok	any
 blows	live	suite	feats::whoever_has_learned_something_rages	ok	any
+skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
 skills	live	suite	skills::a_word_means_the_same_spell	ok	any
 skills	live	suite	skills::every_spell_and_skill_is_the_servers	ok	any
 skills	live	suite	skills::one_spell_is_cast_by_nobody_and_nothing	ok	any

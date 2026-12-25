@@ -9,7 +9,7 @@
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
  * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
- * the last three are answered with "done":
+ * the last four are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -53,6 +53,8 @@
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
  *   lands WHO            how much a blow of theirs does that lands
+ *   saves WHO WHOM SKILL BONUS AGAINST
+ *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
  *   learns WHO WHOM      a monster fights somebody with FighterMove until it knows all that this
  *                        teaches. The last line of the answer is "learned", and how well it can go
  *                        berserk, bash, disarm and kick */
@@ -654,6 +656,16 @@ static void learns(void)
 }
 
 /* How much a blow of somebody does that lands. */
+static void saves(void)
+{
+    struct char_data *ch = person[word()].ch, *whom = person[word()].ch;
+    int skill = word(), bonus = word();
+    long against = word();
+    drawn = 0;
+    int is_safe = NewSkillSave(ch, whom, skill, bonus, against);
+    printf("%d %ld", is_safe, drawn);
+}
+
 static void lands(void)
 {
     struct char_data *ch = person[word()].ch;
@@ -685,6 +697,7 @@ int main(int, char **file)
         else if (is_next("types")) types();
         else if (is_next("learns")) learns();
         else if (is_next("lands")) lands();
+        else if (is_next("saves")) saves();
         else {
             if (is_next("scene")) scene();
             else if (is_next("person")) new_person();
