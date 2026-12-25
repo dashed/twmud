@@ -705,6 +705,88 @@ fn a_shift_that_fails_counts_nobody() {
     play.end();
 }
 
+/// Whatever is upon somebody gives them in each shape what it gives in their own body, and takes that
+/// back once. The shape had the numbers of the own body in place of what it gave, and lost as much
+/// again in the end: whoever was strong by a spell was weaker in the pool, and weaker still after it.
+#[test]
+fn what_is_upon_somebody_counts_once_in_each_shape() {
+    /// `APPLY_*` in structs.h, the field of `@set` that shows it, and what the effect gives.
+    const GIVES: [(u32, &str, i64); 11] = [
+        (1, "str", 2),
+        (2, "dex", -1),
+        (3, "int", 1),
+        (4, "wis", -2),
+        (5, "con", 1),
+        (9, "age", 5),
+        (12, "maxmana", 20),
+        (13, "mhitpts", 9),
+        (14, "maxmove", 30),
+        (18, "tohit", 3),
+        (19, "todam", -2),
+    ];
+    let types = |line: &str| format!("do {OTHER} {}", hex(line.as_bytes()));
+    let ways = [
+        (types("melt"), "into a formless pool"),
+        (types("cocoon"), "into an opaque cocoon"),
+        (types("shift corpse"), "shifting!"),
+        (format!("shape {OTHER} {WOLF}"), "You polymorph into"),
+        (format!("tree {OTHER}"), "You polymorph into"),
+    ];
+    let mut wrong = Vec::new();
+    for (way, says) in ways {
+        let [plain, under] = [false, true].map(|is_under| {
+            let mut play = Play::new(0);
+            play.see(&format!("set {OTHER} mana 200"));
+            play.does(GOD, &format!("load mob {WOLF}"));
+            play.does(GOD, "kill wolf");
+            for (place, _, more) in GIVES.iter().filter(|_| is_under) {
+                play.see(&format!(
+                    "under {OTHER} {} {place} {more}",
+                    Skill::Strength.number()
+                ));
+            }
+            let numbers = |play: &mut Play| {
+                let fields = play.0.ask(&format!("fields {OTHER}"));
+                GIVES.map(|(_, name, _)| {
+                    let line = fields
+                        .iter()
+                        .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '));
+                    line.expect(name).parse::<i64>().unwrap()
+                })
+            };
+            let own = numbers(&mut play);
+            let read = play.see(&way) + &play.see("pulse");
+            assert!(read.contains(says), "{way}: {read:?}");
+            let shape = numbers(&mut play);
+            play.see(&format!("free {OTHER}"));
+            let after = numbers(&mut play);
+            play.does(OTHER, "return");
+            let back = numbers(&mut play);
+            play.end();
+            [own, shape, after, back]
+        });
+        let with = |plain: [i64; 11]| std::array::from_fn(|i| plain[i] + GIVES[i].2);
+        let expected = [with(plain[0]), with(plain[1]), plain[2], plain[3]];
+        for (when, (is, wants)) in ["before", "in it", "after it", "back"]
+            .iter()
+            .zip(under.iter().zip(&expected))
+        {
+            for (i, (_, name, _)) in GIVES.iter().enumerate() {
+                // A tree has three quarters of what its druid can have as they cast, with all that is
+                // upon them. No spell gives hit points or years, only what somebody wears.
+                let is_of_the_druid = way.starts_with("tree") && *name == "mhitpts";
+                if is[i] != wants[i] && !is_of_the_druid {
+                    wrong.push(format!(
+                        "{way}, {when}: {name} is {} and not {}",
+                        is[i], wants[i]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Nor is a shape one of its kind, for the zones, as long as somebody has it and afterwards.
 #[test]
 fn a_shape_is_not_one_of_its_kind() {

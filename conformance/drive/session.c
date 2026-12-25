@@ -35,6 +35,11 @@
  *   gone NAME              somebody takes them out of the world, as `purge` does (extract_char)
  *   shape NAME KIND        they take the shape of a new monster of this kind (spell_poly_self), as
  *                          cast_poly_self lets them once it has found one for their word
+ *   tree NAME              they take the shape of a tree, as cast_tree lets them in the wilderness
+ *   under NAME TYPE PLACE MORE
+ *                          an effect of this spell is upon them for some hours, in the body in which they
+ *                          act, and gives so much more at this place, APPLY_ in structs.h
+ *   free NAME              nothing is upon them any more, in the body in which they act
  *   place NAME ROOM        they are in this room now
  *   fails NAME             they fail to break a door, in the body in which they act, and may learn
  *                          from it (LearnFromMistake)
@@ -976,11 +981,11 @@ static void a_god_types(void (*command)(struct char_data *, char *, int), const 
 
 static void answer(char *request)
 {
-    char *word[5];
+    char *word[6];
     struct char_data *ch = 0;
     int n = 0;
 
-    for (word[0] = strtok(request, " "); word[n] && n < 4; word[n] = strtok(0, " "))
+    for (word[0] = strtok(request, " "); word[n] && n < 5; word[n] = strtok(0, " "))
         n++;
     if (!word[0])
         return;
@@ -1261,6 +1266,23 @@ static void answer(char *request)
     else if (IS("shape", 2))
         spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL,
                         make_mobile(atoi(word[2]), VIRTUAL), 0, SPELL_POLY_SELF);
+    else if (IS("tree", 1))
+        spell_poly_self(GetMaxLevel(ch), ch, SPELL_TYPE_SPELL, make_mobile(VMOB_DRUID_TREE, VIRTUAL),
+                        0, SPELL_TREE);
+    else if (IS("under", 4)) {
+        struct affected_type af = {};
+
+        af.type = atoi(word[2]);
+        af.duration = 20;
+        af.location = atoi(word[3]);
+        af.modifier = atol(word[4]);
+        affect_to_char(curr_character(ch), &af);
+    } else if (IS("free", 1)) {
+        struct char_data *acts = curr_character(ch);
+
+        while (acts->affected)
+            affect_remove(acts, acts->affected);
+    }
     else if (IS("lessons", 3))
         lessons(curr_character(ch), word[2], atoi(word[3]), body("teacher"));
     else if (IS("breaks", 1)) {

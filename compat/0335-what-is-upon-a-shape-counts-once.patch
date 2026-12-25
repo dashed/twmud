@@ -1,0 +1,244 @@
+Count what is upon somebody once in each shape
+
+Whoever melts, cocoons, shifts or polymorphs takes the effects of spells along,
+and what they give came to the numbers of the shape. Only then the shape got the
+numbers of the own body, which had lost the effects by that time, in place of
+its own. So nothing was left of what an effect gave, and when it ended, the
+shape lost as much again: somebody strong by a spell was weaker in the pool than
+without it, and weaker still once the spell was over. For whoever was weak it
+was the other way round.
+
+Strength, dexterity, the movement of webs, and what a tree hits with could go
+wrong like this in play. The way back into the own body has no such fault, as it
+writes no numbers.
+
+One function writes the numbers of a shape now. It puts what the effects give on
+top, for all four ways.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2317,6 +2317,7 @@
+     char buf[256];
+     int att, curhp, hp, hroll, droll, ndice, sdice, mob_age;
+     int mstate;
++    struct own_numbers its;
+ 
+     /* added by min to support better polies */
+     int charhp, charmaxhp;
+@@ -2355,6 +2356,9 @@
+     if(poly_type == SPELL_TREE){
+       mob->specials.damnodice = ndice;
+       mob->specials.damsizedice = sdice;
++      mob->points.max_hit = hp;
++      mob->points.hitroll = hroll;
++      mob->points.damroll = droll;
+     }
+     /* give all the chars eq/etc to the poly */
+     SwitchStuff(ch, mob);
+@@ -2397,9 +2401,6 @@
+ 	mob->mult_att=att;
+ 
+ 	mob->points.hit=curhp;
+-	mob->points.max_hit=hp;
+-        mob->points.hitroll=hroll;
+-        mob->points.damroll = droll;
+ 	/* With saving throw being more important, this constitues
+ 	   an unfair advantage - Raist */
+ 	//mob->specials.apply_saving_throw[0] = -2;
+@@ -2412,18 +2413,19 @@
+ 
+ /* added by min for test work */
+ 
+-    mob->points.max_hit = MAX(mob->points.max_hit, charmaxhp);
++    its = get_own_numbers(mob);
++    its.max_hit = MAX(its.max_hit, charmaxhp);
+     mob->points.hit = MAX(mob->points.hit, charhp);
+ 
+-    mob->points.max_mana = MAX(mob->points.max_mana, charmaxmana);
++    its.max_mana = MAX(its.max_mana, charmaxmana);
+     mob->points.mana = MAX(mob->points.mana, charmana);
+ 
+-    mob->points.max_move = MAX(mob->points.max_move, charmaxmove);
++    its.max_move = MAX(its.max_move, charmaxmove);
+     mob->points.move = MAX(mob->points.move, charmove);
+ 
+     mob->player.mpstate = mstate;
+-    mob->player.time.birth = time(0);
+-    mob->player.time.birth -= mob_age;
++    its.birth = time(0) - mob_age;
++    set_own_numbers(mob, &its);
+ /* ------------------------ */
+ 
+     /* this is necessary because the caller is still referring to the old */
+diff --git a/src/magicutils.c b/src/magicutils.c
+--- a/src/magicutils.c
++++ b/src/magicutils.c
+@@ -18,6 +18,7 @@
+ #include "fight.h"
+ #include "db.h"
+ #include "act.h"
++#include "magicutils.h"
+ 
+ void SwitchStuff( struct char_data *giver, struct char_data *taker)
+ {
+@@ -113,6 +114,44 @@
+   trans_affects(giver, taker);
+ }
+ 
++static void count_effects(struct char_data* ch, bool add)
++{
++    struct affected_type* af;
++
++    for(af = ch->affected ; af ; af = af->next)
++	affect_modify(ch, af->location, af->modifier, af->bitvector, add);
++}
++
++/* Of somebody who wears nothing, as after SwitchStuff. */
++struct own_numbers get_own_numbers(struct char_data* ch)
++{
++    struct own_numbers own;
++
++    count_effects(ch, FALSE);
++    own.abilities = ch->abilities;
++    own.max_hit = GET_MAX_HIT(ch);
++    own.max_mana = ch->points.max_mana;
++    own.max_move = ch->points.max_move;
++    own.sex = GET_SEX(ch);
++    own.birth = ch->player.time.birth;
++    count_effects(ch, TRUE);
++    return own;
++}
++
++/* A shape gets numbers when the effects are on it already. What they give comes
++   on top, so that each of them takes back what it gave when it ends. */
++void set_own_numbers(struct char_data* ch, const struct own_numbers* own)
++{
++    count_effects(ch, FALSE);
++    ch->abilities = own->abilities;
++    ch->points.max_hit = own->max_hit;
++    ch->points.max_mana = own->max_mana;
++    ch->points.max_move = own->max_move;
++    GET_SEX(ch) = own->sex;
++    ch->player.time.birth = own->birth;
++    count_effects(ch, TRUE);
++}
++
+ 
+ void FailCharm(struct char_data *victim, struct char_data *ch)
+ {
+diff --git a/src/magicutils.h b/src/magicutils.h
+--- a/src/magicutils.h
++++ b/src/magicutils.h
+@@ -2,6 +2,18 @@
+ #define MAGICUTILS_H
+ 
+ void SwitchStuff(struct char_data* giver, struct char_data* taker);
++
++/* What a body has of its own, without what the effects on it give. */
++struct own_numbers
++{
++    struct char_ability_data abilities;
++    int max_hit;	/* with what a player has by their age */
++    int max_mana, max_move;
++    int sex;
++    time_t birth;
++};
++struct own_numbers get_own_numbers(struct char_data* ch);
++void set_own_numbers(struct char_data* ch, const struct own_numbers* own);
+ void FailCharm(struct char_data* victim, struct char_data* ch);
+ void FailSleep(struct char_data* victim, struct char_data* ch);
+ void FailPara(struct char_data* victim, struct char_data* ch);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4997,6 +4997,24 @@
+   WAIT_STATE(ch, PULSE_VIOLENCE);
+ }
+ 
++/* What the shape of a shifter has of their own body. Charisma is its own, and
++   in a corpse all abilities are. */
++static void shift_numbers(struct char_data *ch, struct char_data *mob,
++			  bool abilities)
++{
++  struct own_numbers own=get_own_numbers(ch), its=get_own_numbers(mob);
++
++  if (abilities)
++    own.abilities.cha=its.abilities.cha;
++  else
++    own.abilities=its.abilities;
++  set_own_numbers(mob, &own);
++
++  GET_MANA(mob)=GET_MANA(ch);
++  GET_MOVE(mob)=GET_MOVE(ch);
++  GET_HIT(mob)=GET_HIT(ch);
++}
++
+ void do_melt(struct char_data *ch, char *arg, int cmd)
+ {
+   struct char_data *mob, *temp_ch;
+@@ -5077,22 +5095,9 @@
+   SET_BIT(mob->specials.mob_act, ACT_SHIFTER);
+   mob->specials.flags = ch->specials.flags;
+ 
+-  GET_MANA(mob)=GET_MANA(ch);
+-  mob->points.max_mana=ch->points.max_mana;
+-  GET_MOVE(mob)=GET_MOVE(ch);
+-  mob->points.max_move=ch->points.max_move;
+-  GET_HIT(mob)=GET_HIT(ch);
+-  mob->points.max_hit=GET_MAX_HIT(ch);
+   GET_RACE(mob)=GET_RACE(ch);
+-  mob->player.sex=ch->player.sex;
+   mob->player.time=ch->player.time;
+-  mob->abilities.str=ch->abilities.str;
+-  mob->abilities.str_add=ch->abilities.str_add;
+-  mob->abilities.wis=ch->abilities.wis;
+-  mob->abilities.intel=ch->abilities.intel;
+-  mob->abilities.dex=ch->abilities.dex;
+-  mob->abilities.con=ch->abilities.con;
+-  mob->player.time.birth=ch->player.time.birth;
++  shift_numbers(ch, mob, TRUE);
+ 
+   WAIT_STATE(mob, PULSE_VIOLENCE*2);
+ }
+@@ -5289,22 +5294,9 @@
+   SET_BIT(mob->specials.mob_act, ACT_SHIFTER);
+   mob->specials.flags = ch->specials.flags;
+ 
+-  GET_MANA(mob)=GET_MANA(ch);
+-  mob->points.max_mana=ch->points.max_mana;
+-  GET_MOVE(mob)=GET_MOVE(ch);
+-  mob->points.max_move=ch->points.max_move;
+-  GET_HIT(mob)=GET_HIT(ch);
+-  mob->points.max_hit=GET_MAX_HIT(ch);
+   GET_RACE(mob)=GET_RACE(ch);
+-  mob->player.sex=ch->player.sex;
+   mob->player.time=ch->player.time;
+-  mob->abilities.str=ch->abilities.str;
+-  mob->abilities.str_add=ch->abilities.str_add;
+-  mob->abilities.wis=ch->abilities.wis;
+-  mob->abilities.intel=ch->abilities.intel;
+-  mob->abilities.dex=ch->abilities.dex;
+-  mob->abilities.con=ch->abilities.con;
+-  mob->player.time.birth=ch->player.time.birth;
++  shift_numbers(ch, mob, TRUE);
+ 
+   WAIT_STATE(mob, PULSE_VIOLENCE*2);
+ }
+@@ -5437,15 +5429,8 @@
+ 
+   GET_POS(mob)=POSITION_STANDING;
+ 
+-  GET_MANA(mob)=GET_MANA(ch);
+-  mob->points.max_mana=ch->points.max_mana;
+-  GET_MOVE(mob)=GET_MOVE(ch);
+-  mob->points.max_move=ch->points.max_move;
+-  GET_HIT(mob)=GET_HIT(ch);
+-  mob->points.max_hit=GET_MAX_HIT(ch);
+   /*  GET_RACE(mob)=GET_RACE(ch); */ /* can't have no-eq forms wearing eq */
+-  mob->player.sex=ch->player.sex;
+-  mob->player.time.birth=ch->player.time.birth;
++  shift_numbers(ch, mob, FALSE);
+ 
+   /*  MakeAffect(mob, mob, SPELL_TYPE_SPELL,
+       SKILL_SHIFT, 0, 0, 0,
