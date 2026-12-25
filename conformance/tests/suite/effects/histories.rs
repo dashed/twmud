@@ -17,7 +17,7 @@ use super::steps::program;
 use crate::{cover, reaches};
 
 /// What has to happen in some of the histories.
-const OUTCOMES: [&str; 22] = [
+const OUTCOMES: [&str; 23] = [
     "a flag has two givers and one goes",
     "a flag is held down",
     "a save brings a flag back",
@@ -26,6 +26,7 @@ const OUTCOMES: [&str; 22] = [
     "one is over",
     "one was paid for",
     "nobody pays",
+    "extra arms let go of something",
     "a charm is over",
     "resisted",
     "dispelled",
@@ -156,8 +157,23 @@ fn cast(g: &mut Source) -> Cast {
     }
 }
 
+fn worn(g: &mut Source) -> Worn {
+    Worn {
+        // No weapon: a monster gets the strength that it needs, and `armed` is for that.
+        kind: *g.pick(&[9, 9, 11, 1]),
+        value: g.int(-2..=12),
+        changes: (0..g.int(1..=3u8))
+            .map(|_| change(g))
+            .map(|change| (change.on, change.by))
+            .collect(),
+    }
+}
+
 /// The spell that sends to sleep.
 const SLEEP: i16 = 38;
+/// The skill that gives extra arms, and the places of what they hold: `do_limb`.
+const ARMS: i16 = 176;
+const IN_ARMS: [usize; 4] = [0, 11, 16, 17];
 
 /// Good, bad or anything in between.
 fn luck(g: &mut Source) -> u8 {
@@ -171,18 +187,7 @@ fn luck(g: &mut Source) -> u8 {
 fn step(g: &mut Source, is_monster: bool) -> Step {
     match g.int(0..if is_monster { 34u8 } else { 40 }) {
         0..6 => Step::Begin(cast(g)),
-        6..12 => Step::Wear(
-            g.int(0..=18),
-            Worn {
-                // No weapon: a monster gets the strength that it needs, and `armed` is for that.
-                kind: *g.pick(&[9, 9, 11, 1]),
-                value: g.int(-2..=12),
-                changes: (0..g.int(1..=3u8))
-                    .map(|_| change(g))
-                    .map(|change| (change.on, change.by))
-                    .collect(),
-            },
-        ),
+        6..12 => Step::Wear(g.int(0..=18), worn(g)),
         12..18 => Step::Pulses(*g.pick(&[1, 12, 150, 299, 299, 598])),
         18 | 19 => Step::End(g.int(0..6)),
         20 => Step::EndAllOf(*g.pick(&SPELLS)),
@@ -312,6 +317,25 @@ fn scene(g: &mut Source, start: &Step) -> Vec<Step> {
                 ..cast(g)
             });
             vec![Step::Peace, asleep, Step::Attack]
+        }
+        // Extra arms, for which nobody has mana when the hour is over: what they hold falls.
+        (12, _) => {
+            let arms = Step::Begin(Cast {
+                of: ARMS,
+                change: Change::default(),
+                mana: g.int(1..=60),
+                by_the_other: true,
+                form: true,
+                ..cast(g)
+            });
+            let holds = Step::Wear(*g.pick(&IN_ARMS), worn(g));
+            vec![
+                arms,
+                holds,
+                Step::Mana(0),
+                Step::Pulses(299),
+                Step::Pulses(299),
+            ]
         }
         _ => vec![step(g, matches!(start, Step::Monster(_)))],
     }
@@ -788,6 +812,11 @@ fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &
         )
     };
     cover(time && costs(after) < costs(before), "nobody pays");
+    let falls = |place: &usize| before.is_worn(*place) && !after.is_worn(*place);
+    cover(
+        time && IN_ARMS.iter().any(falls),
+        "extra arms let go of something",
+    );
     let charms = |of: &Rust| count_of(of, Effect::charms);
     cover(time && charms(after) < charms(before), "a charm is over");
     let sleep = |of: &Rust| of.effects().any_of(SLEEP);
