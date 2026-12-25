@@ -6,7 +6,9 @@ use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside
 use super::password::{Hash, Password, Salt};
 use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
-use super::{Busy, Id, Newcomers, Pager, Reader, Sent, Sessions, Site, Stage, Then, decide};
+use super::{
+    Busy, Id, Newcomers, Pager, Reader, Refusal, Sent, Sessions, Site, Stage, Then, decide,
+};
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::color::colored;
 use crate::commands::{only_a_number, without_space};
@@ -176,7 +178,8 @@ impl<O: Outside> Step<'_, O> {
                 self.answer.say(MENU);
                 if self.sessions.door.locked && player.account().trust == 0 {
                     self.answer.say(texts::LOCKED);
-                    return Some(Stage::Refused(Some(player.name().clone())));
+                    let name = Some(player.name().clone());
+                    return Some(Stage::Refused(name, Refusal::Locked));
                 }
                 Some(Stage::Menu(player))
             }
@@ -205,7 +208,7 @@ impl<O: Outside> Step<'_, O> {
                 }
             },
             Stage::City(player) => self.city(player, line),
-            Stage::Refused(_) => None,
+            Stage::Refused(..) => None,
             // The caller has these two, but a line cannot get lost here either.
             stage @ (Stage::Playing(..) | Stage::Describing(..)) => Some(stage),
         }
@@ -218,7 +221,7 @@ impl<O: Outside> Step<'_, O> {
         // The first line of a web request. A web page can choose its next lines, and one of them
         // could be a name.
         if line.contains(&b'/') {
-            return Some(Stage::Refused(None));
+            return Some(Stage::Refused(None, Refusal::Closed));
         }
         let Some(name) = Name::typed(line) else {
             self.answer.say(texts::ILLEGAL_NAME);
@@ -228,7 +231,7 @@ impl<O: Outside> Step<'_, O> {
         match self.load(&name) {
             Load::Unreadable => {
                 self.answer.say(texts::UNREADABLE);
-                Some(Stage::Refused(None))
+                Some(Stage::Refused(None, Refusal::Closed))
             }
             Load::Found(account) => self.known(account, in_use),
             // Somebody is still making the character.
@@ -239,7 +242,7 @@ impl<O: Outside> Step<'_, O> {
                     self.answer.say("Sorry, ");
                     self.answer.say(name.as_bytes());
                     self.answer.say(", no new characters at this time\n\r");
-                    return Some(Stage::Refused(None));
+                    return Some(Stage::Refused(None, Refusal::Locked));
                 }
                 if self.outside.is_monster(&name) {
                     self.answer.say(texts::ILLEGAL_NAME);
@@ -292,7 +295,7 @@ impl<O: Outside> Step<'_, O> {
         };
         let Some(wrong) = decide::one_more_wrong(wrong) else {
             self.answer.say("Too many attempts.\n\r");
-            return Some(Stage::Refused(Some(account.name)));
+            return Some(Stage::Refused(Some(account.name), Refusal::Locked));
         };
         self.answer.say("Wrong password.\n\rPassword: ");
         self.answer.echo.extend(ECHO_OFF);
@@ -404,7 +407,7 @@ impl<O: Outside> Step<'_, O> {
                 self.answer.say("New character.\n\r");
                 if self.site == Site::NoNewcomers {
                     self.answer.say(texts::NOT_FROM_HERE);
-                    return Some(Stage::Refused(Some(name)));
+                    return Some(Stage::Refused(Some(name), Refusal::Closed));
                 }
                 self.answer.say("Give me a password for ");
                 self.answer.say(name.as_bytes());

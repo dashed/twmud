@@ -7,7 +7,7 @@ use crate::calendar::UnixTime;
 use crate::commands::{begins, first_that_counts, without_space};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
-use crate::session::{Newcomers, Sent, Sessions, Verdict};
+use crate::session::{Id, Newcomers, Sent, Sessions, Verdict};
 use crate::telling::{Act, Phrase, Stage, Telling, To, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, World};
@@ -20,6 +20,8 @@ pub trait Doorkeeping: Obeying + Stage {
     fn sends(&mut self, sent: Vec<Sent>);
     /// Whoever plays in this body reads nothing more than this, and is gone. The body stays.
     fn turns_out(&mut self, who: CharacterId, word: &[u8]);
+    /// This connection ends. If somebody plays there, their body stays.
+    fn closes(&mut self, connection: Id);
     fn bans(&self) -> &Bans;
     /// These count from now on, also when the server starts again. False if they cannot be written, and
     /// then the others still count.

@@ -172,6 +172,7 @@ fn account(name: &Name, room: Room) -> Account {
         name: name.clone(),
         password: Password::Hash(hash_of(PASSWORD.as_bytes())),
         trust: 0,
+        unseen_below: 0,
         level: 1,
         denied: false,
         protected: false,

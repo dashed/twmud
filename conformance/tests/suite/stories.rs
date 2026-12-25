@@ -418,6 +418,18 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "csocket",
+        &[
+            (GOD, "csocket"),
+            (GOD, "csocket propann"),
+            (GOD, "csocket -1"),
+            (GOD, "csocket 99"),
+            // Themselves, and the one above them.
+            (GOD, "csocket 44"),
+            (GOD, "csocket 45"),
+        ],
+    ),
+    (
         "deny",
         &[
             (GOD, "deny nobody"),
@@ -677,6 +689,18 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "unban good.example.org"),
             (GOD, "unban evil.example.org"),
             (GOD, "ban"),
+        ],
+    ),
+    (
+        "users",
+        &[
+            (GOD, "users"),
+            (EVE, "users"),
+            (EVE, "users PROP"),
+            (EVE, "users nobody"),
+            (GOD, "invisible 4"),
+            (EVE, "users"),
+            (GOD, "vis"),
         ],
     ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
@@ -2565,12 +2589,19 @@ fn a_room_for_two(story: History) -> History {
 /// What becomes of those about whom a god decides at the door.
 fn who_may_play(story: History) -> History {
     let decides = |story, lines: Lines| told(story, "a god decides", lines);
+    // Six play, so the next connection has number 46. One is asked for a password there, and then somebody
+    // for that of Ann, who plays.
+    let story = story.connects(CID, &[CID]);
+    let story = decides(story, &[(GOD, "users"), (GOD, "csocket 46")]).connects(ANN, &[ANN]);
+    let story = decides(story, &[(GOD, "users propann")]).hangs_up(ANN, 5);
+    let story = decides(story, &[(GOD, "csocket 41"), (GOD, "users")]).log_in(BOB);
     let waits: [&str; 9] = [GUS, "y", PASSWORD, PASSWORD, "1", "m", "1", "1", ""];
     let story = decides(story, &[(GOD, "auth all ask")]).connects(GUS, &waits);
     let story = decides(
         story,
         &[
             (GOD, "auth list"),
+            (GOD, "users propgus"),
             (GOD, "auth propgus wait  a bit"),
             (GOD, "auth propgus yes"),
         ],

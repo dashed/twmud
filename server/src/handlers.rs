@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{admission, judging, listings, places, seen, snoop, through};
+use game::gods::{admission, judging, links, listings, places, seen, snoop, through};
 use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
@@ -101,6 +101,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.credits);
         },
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
+        Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
@@ -328,6 +329,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
         Handler::Use => lets_out_magic,
+        Handler::Users => |play, given| links::users(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
             let weather = play.game.calendar.weather;
@@ -373,7 +375,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Compare
         | Handler::Contract
         | Handler::Create
-        | Handler::Csocket
         | Handler::Debug
         | Handler::Disarm
         | Handler::Dispel
@@ -483,7 +484,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Thrust
         | Handler::Track
         | Handler::Trip
-        | Handler::Users
         | Handler::Viewfile
         | Handler::Vote
         | Handler::Vprint

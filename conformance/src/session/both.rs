@@ -1477,6 +1477,7 @@ fn of_the_world(save: &mut Save, theirs: &BTreeMap<String, String>) {
     let flags = numbers("may")[1].try_into().unwrap();
     account.denied = flags & DENIED != 0;
     account.reader = reader(flags);
+    account.unseen_below = numbers("may")[2].try_into().unwrap();
     account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
     account.protected = theirs["protected"] == "1";
     save.rests = Some((numbers("rests")[0], numbers("rests")[1] == 1));

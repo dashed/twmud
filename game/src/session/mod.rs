@@ -65,6 +65,10 @@ use texts::{MENU, MORE};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(u64);
 
+/// The first number that a god can name a connection by. In C++ it is the descriptor, and the servers
+/// that are compared with this one have those of their connections from here on: `lockstep.c`.
+const FIRST_NUMBER: i32 = 40;
+
 /// What a connection is in the middle of, with all that is known of it by then. The C++ server
 /// has a number for it, `CON_` in `structs.h`, beside a character of which any part may be missing.
 #[derive(Debug)]
@@ -101,7 +105,37 @@ enum Stage {
     Playing(Seat, Busy),
     /// They have read why they cannot come in. The next line, whatever it is, ends it. Until then
     /// their name is in use.
-    Refused(Option<Name>),
+    Refused(Option<Name>, Refusal),
+}
+
+/// Why somebody cannot come in, as far as a god sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refusal {
+    /// The door is locked for them, or they typed too many wrong passwords.
+    Locked,
+    /// They are none who could play, or their save cannot be read.
+    Closed,
+}
+
+/// A connection as a god sees it.
+#[derive(Clone, Debug)]
+pub struct Seen {
+    pub id: Id,
+    pub number: i32,
+    pub host: Vec<u8>,
+    pub name: Option<Name>,
+    /// What it is in the middle of, in the word of the C++ server.
+    pub stage: &'static str,
+    /// Nothing if somebody plays: then their body has it.
+    pub rank: Option<Rank>,
+}
+
+/// How far somebody is above others: 0 for whoever is no god.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rank {
+    pub trust: i32,
+    /// Only a god who is trusted with so much sees them.
+    pub unseen_below: i32,
 }
 
 /// What somebody in the game reads or writes. As long as they do, their lines are no commands.
@@ -155,6 +189,8 @@ impl Writing {
 #[derive(Debug)]
 struct Session {
     host: Vec<u8>,
+    /// The lowest that was free: `csocket`.
+    number: i32,
     /// A new character's first message of the day has colors if the client speaks GMCP.
     gmcp: bool,
     stage: Stage,
@@ -417,8 +453,10 @@ impl Sessions {
     pub fn connect(&mut self, host: Vec<u8>, greeting: &[u8]) -> Sent {
         let to = Id(self.next);
         self.next += 1;
+        let is_free = |number: &i32| self.all.values().all(|one| one.number != *number);
         let session = Session {
             host,
+            number: (FIRST_NUMBER..).find(is_free).unwrap_or(i32::MAX),
             gmcp: false,
             stage: Stage::Name,
         };
@@ -449,7 +487,12 @@ impl Sessions {
         let Some(session) = self.all.remove(&id) else {
             return Heard::Done(Vec::new());
         };
-        let Session { host, gmcp, stage } = session;
+        let Session {
+            host,
+            number,
+            gmcp,
+            stage,
+        } = session;
         let mut answer = login::Answer::new(id);
         let (stage, heard) = match stage {
             Stage::Playing(seat, busy) => {
@@ -470,7 +513,13 @@ impl Sessions {
         };
         let closed = stage.is_none();
         if let Some(stage) = stage {
-            self.all.insert(id, Session { host, gmcp, stage });
+            let session = Session {
+                host,
+                number,
+                gmcp,
+                stage,
+            };
+            self.all.insert(id, session);
         }
         let sent = answer.finish(closed);
         match heard {
@@ -812,6 +861,24 @@ impl Sessions {
         sent
     }
 
+    /// All connections, the newest first.
+    pub fn all(&self) -> impl Iterator<Item = Seen> {
+        self.all.iter().rev().map(|(id, session)| Seen {
+            id: *id,
+            number: session.number,
+            host: session.host.clone(),
+            name: session.stage.name().cloned(),
+            stage: session.stage.word(),
+            rank: session.stage.rank(),
+        })
+    }
+
+    /// A god closes a connection. If somebody plays there, the body stays.
+    pub fn close(&mut self, id: Id, outside: &mut impl Outside) -> Sent {
+        self.leave(id, false, outside);
+        Sent::end(id, "")
+    }
+
     /// Who waits to be let in, and from where.
     pub fn waiting(&self) -> impl Iterator<Item = (&Name, &[u8])> {
         self.all
@@ -967,8 +1034,50 @@ impl Stage {
             Stage::Deleting(_) => At::Deleting,
             Stage::City(_) => At::City,
             Stage::Playing(..) => At::Playing,
-            Stage::Refused(_) => At::Refused,
+            Stage::Refused(..) => At::Refused,
         }
+    }
+
+    /// What the C++ server calls it, in `do_users`.
+    fn word(&self) -> &'static str {
+        match self {
+            Stage::Name | Stage::NewName(_) => "Q_NAME",
+            Stage::Password { .. } | Stage::NewPassword(_) | Stage::Retype(_) => "Q_PASS",
+            Stage::TakeOver(_) | Stage::Deleting(_) => "UPDATE",
+            Stage::Race(_) => "Q_RACE",
+            Stage::Sex(_) => "Q_SEX",
+            Stage::Class(_) => "Q_CLASS",
+            Stage::Behavior(_) => "Q_ALIGN",
+            Stage::Approval(..) => "AWT_AUTH",
+            Stage::News(_) => "MOTD",
+            Stage::Menu(_) => "MENU",
+            Stage::Describing(..) => "DSCR",
+            Stage::ChangePassword(_) | Stage::RetypeChange(..) => "PASS_CHNGE",
+            Stage::City(_) => "SLCT_CITY",
+            Stage::Playing(..) => "PLAYING",
+            Stage::Refused(_, Refusal::Locked) => "WIZLCK_MSG",
+            Stage::Refused(_, Refusal::Closed) => "CLOSE",
+        }
+    }
+
+    /// That of somebody who does not play, by their save. Whoever is new is no god.
+    fn rank(&self) -> Option<Rank> {
+        let account = match self {
+            Stage::Playing(..) => return None,
+            Stage::Password { account, .. } | Stage::TakeOver(Some(account)) => account,
+            Stage::News(player)
+            | Stage::Menu(player)
+            | Stage::Describing(player, ..)
+            | Stage::ChangePassword(player)
+            | Stage::RetypeChange(player, _)
+            | Stage::Deleting(player)
+            | Stage::City(player) => player.account(),
+            _ => return Some(Rank::default()),
+        };
+        Some(Rank {
+            trust: account.trust,
+            unseen_below: account.unseen_below,
+        })
     }
 
     /// The name that this connection is using, so that another that types it has to give the
@@ -992,7 +1101,7 @@ impl Stage {
             | Stage::Deleting(player)
             | Stage::City(player) => Some(player.name()),
             Stage::Playing(seat, _) => Some(seat.body()),
-            Stage::Refused(name) => name.as_ref(),
+            Stage::Refused(name, _) => name.as_ref(),
         }
     }
 

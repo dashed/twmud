@@ -1,7 +1,7 @@
 //! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
-//! others see them ([`seen`]), acting through others ([`through`]),
-//! listening to them ([`snoop`]) and reading what is programmed ([`listings`]). And here, what they can set: the fields of `@set`, and which numbers go
-//! there.
+//! others see them ([`seen`]), their connections ([`links`]), acting through others ([`through`]),
+//! listening to them ([`snoop`]) and reading what is programmed ([`listings`]). And here, what they can set:
+//! the fields of `@set`, and which numbers go there.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
 //! what is sensible, which is for the gods to say. `set_bounds` in act.wizard.c is the same table, with
@@ -16,6 +16,7 @@
 
 pub mod admission;
 pub mod judging;
+pub mod links;
 pub mod listings;
 pub mod places;
 pub mod seen;

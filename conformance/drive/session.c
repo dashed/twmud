@@ -823,7 +823,7 @@ static void saved(const char *name)
     fprintf(answers, "gold %d\n", GET_GOLD(ch));
     fprintf(answers, "bank %d\n", GET_BANK(ch));
     fprintf(answers, "where %ld %ld\n", (long)ch->in_room, (long)GET_HOME(ch));
-    fprintf(answers, "may %d %lu\n", ch->player.trust, ch->specials.flags);
+    fprintf(answers, "may %d %lu %d\n", ch->player.trust, ch->specials.flags, ch->invis_level);
     fprintf(answers, "level %d\n", GetMaxLevel(ch));
     fprintf(answers, "protected %d\n", !!IS_SET(ch->delete_flag, PROTECT));
     /* Since when they are away, and whether time can heal anything. */

@@ -109,6 +109,8 @@ pub struct Account {
     pub password: Password,
     /// 0 for everybody but a god.
     pub trust: i32,
+    /// Only a god who is trusted with so much sees them.
+    pub unseen_below: i32,
     /// The highest of all classes.
     pub level: i32,
     /// A god lets them play no more.
@@ -132,6 +134,7 @@ impl Account {
             name,
             password: Password::Hash(hash),
             trust: 0,
+            unseen_below: 0,
             level: 0,
             denied: false,
             protected: false,

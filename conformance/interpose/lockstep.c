@@ -222,6 +222,8 @@ static void wait_for(int fd, short events, unsigned long bytes, const char *what
 /* Take connections from the queue until the one from `port` comes. */
 static void take_connection(int listener, unsigned port)
 {
+    int fd;
+
     for (;;) {
         socklen_t length = sizeof arriving_from;
         wait_for(listener, POLLIN, 0, "a connection did not come");
@@ -231,6 +233,12 @@ static void take_connection(int listener, unsigned port)
         REAL(close)(arriving);
     }
     if (connected == MAX_CONNECTIONS) give_up("too many connections");
+    /* A god reads the number of a descriptor, so it must not depend on which other files are open. The server
+       in Rust counts from here on, too: FIRST_NUMBER in game/src/session/mod.rs. */
+    fd = fcntl(arriving, F_DUPFD, 40);
+    if (fd < 0) give_up("a connection cannot have another number");
+    REAL(close)(arriving);
+    arriving = fd;
     connected++;
     connections[connected].fd = arriving;
     connections[connected].open = 1;

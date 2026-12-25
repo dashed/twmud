@@ -18,6 +18,7 @@ pub fn account(save: &Save) -> Account {
         name: Name::saved(is.names.name.as_bytes().to_vec()),
         password: Password::saved(is.password.0.as_bytes()),
         trust: is.trust.into(),
+        unseen_below: is.invisible.into(),
         level: level(save).into(),
         denied: flags.has(PlayerFlags::DENY),
         protected: is.deletion & PROTECTED != 0,

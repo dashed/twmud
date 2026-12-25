@@ -113,6 +113,8 @@ deeds! {
     NoShout to Lower by Body;
     /// `nohassle`, and for others `nohassle NAME`
     NoHassle to NotHigher by Body;
+    /// `csocket NUMBER`
+    CloseSocket to Lower by Body;
     /// `switch NAME`. The body of a player is refused besides, whoever they are.
     Switch to NotHigher by Body;
     /// `snoop NAME`
@@ -145,6 +147,11 @@ impl<D: Deed> Right<D> {
 /// What somebody is trusted with, by the body that they are in.
 pub(super) fn trust(world: &World, who: CharacterId) -> i32 {
     world.rank(who).trust.number().into()
+}
+
+/// Whether one may do this to somebody who has no body in the world, and is trusted with this.
+pub fn may<D: Deed>(world: &World, by: CharacterId, theirs: i32) -> bool {
+    D::TO.may(trust(world, by), theirs)
 }
 
 /// Whether one may do this to the other.

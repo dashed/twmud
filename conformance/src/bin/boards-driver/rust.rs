@@ -321,6 +321,7 @@ fn account(name: &Name) -> Account {
         name: name.clone(),
         password: Password::Hash(hash()),
         trust: 0,
+        unseen_below: 0,
         level: 1,
         denied: false,
         protected: false,

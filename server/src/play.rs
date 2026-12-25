@@ -442,6 +442,11 @@ impl<P> Doorkeeping for Play<'_, P> {
         }
     }
 
+    fn closes(&mut self, connection: Id) {
+        let sent = self.sessions.close(connection, self.game);
+        self.game.sends(sent);
+    }
+
     fn bans(&self) -> &Bans {
         &self.game.bans
     }
