@@ -70,8 +70,9 @@ use rules::position::Position;
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
+use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
-use super::super::{Back, Item, ItemId, Money, Place, Things};
+use super::super::{Back, Item, ItemId, Money, Place, RoomId, Things};
 use super::{Character, CharacterId, Player, World};
 use crate::class::Levels;
 use crate::random::Random;
@@ -88,6 +89,18 @@ pub struct Life {
     levels: Levels,
 }
 
+/// Up to this level, the gold that a player has in hand when they die goes to their bank.
+const LAST_WITH_A_BANK: u8 = 125;
+
+/// Up to this level, the corpse of a player is taken to the [`MORGUE`].
+const LAST_FOR_THE_MORGUE: u8 = 90;
+
+/// `RM_MORGUE_HOLDING`
+pub(crate) const MORGUE: RoomNumber = RoomNumber(3032);
+
+/// Where corpses are taken if there is no morgue: the first of these that there is.
+const INSTEAD: [RoomNumber; 2] = [RoomNumber(3001), RoomNumber(0)];
+
 /// Somebody has died, and nobody has seen to it yet. First whoever killed them gets what they are
 /// worth, with [`World::reward`], or nobody does.
 #[derive(Debug, PartialEq, Eq)]
@@ -101,6 +114,7 @@ pub struct Death {
 #[must_use = "whoever died stays where they are until somebody sees to it"]
 pub struct Settled {
     who: CharacterId,
+    for_the_morgue: bool,
 }
 
 /// What somebody leaves who died.
@@ -114,9 +128,11 @@ pub struct Buried {
     pub back: Option<Back>,
     /// What they had in the bank, and nothing in hand if there is a corpse.
     pub money: Money,
-    /// It is in the room in which they died; none if that was in no room. What they carried is in
-    /// it, and what they wore, the last slot and the last thing first. Their gold comes last.
+    /// What they carried is in it, and what they wore, the last slot and the last thing first. Their
+    /// gold comes last. None if there is no room for it, as when they died in none.
     pub corpse: Option<ItemId>,
+    /// A demon has taken the corpse to this room, and everybody there reads so.
+    pub taken_to: Option<RoomId>,
     /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
     pub rider: Option<CharacterId>,
@@ -130,13 +146,26 @@ impl Death {
 
     /// Nobody gets experience for it: in the arena, or when it was the weather.
     pub fn unrewarded(self) -> Settled {
-        Settled { who: self.who }
+        Settled {
+            who: self.who,
+            for_the_morgue: false,
+        }
     }
 }
 
 impl Settled {
     pub fn who(&self) -> CharacterId {
         self.who
+    }
+
+    /// Another player has killed them, or lightning. If this was a player, their corpse is taken to
+    /// the [`MORGUE`], whatever their level: `pkillinfo.status`. The C++ server keeps that until the
+    /// next blow kills them, so it takes them there for a death by a trap in between, too.
+    pub fn for_the_morgue(self) -> Settled {
+        Settled {
+            for_the_morgue: true,
+            ..self
+        }
     }
 }
 
@@ -318,7 +347,7 @@ impl World {
 
     /// The dead live on, with one hit point: in the arena.
     pub fn revive(&mut self, death: Settled) {
-        let Settled { who } = death;
+        let Settled { who, .. } = death;
         let body = self.body(who);
         if let Some(who) = self.characters.get_mut(who) {
             who.life.settle(who.life.now.risen(body));
@@ -326,26 +355,37 @@ impl World {
     }
 
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
-    /// their corpse, which lies where they died. Whoever died in no room leaves no corpse, and what
-    /// they had goes with them. None if they died in another world than this.
+    /// their corpse. That of a player up to [`LAST_FOR_THE_MORGUE`] is taken away, as after
+    /// [`Settled::for_the_morgue`], and all others lie where they died. The gold of a player up to
+    /// [`LAST_WITH_A_BANK`] goes to their bank, and only what that has no room for is in the corpse.
+    ///
+    /// Whoever died in no room and is not taken away leaves no corpse, and what they had goes with
+    /// them. None if they died in another world than this.
     pub fn bury(
         &mut self,
         death: Settled,
         corpse: Item,
         random: &mut impl Random,
     ) -> Option<Buried> {
-        let died = death.who;
+        let (died, for_the_morgue) = (death.who, death.for_the_morgue);
         self.character(died)?;
         // Whoever comes back out of a shape is not dead in their own body.
         self.revive(death);
         let (who, back) = self.come_back_to_go(died, true);
-        let floor = self.room_of(who).map(Place::Room);
-        let corpse = floor.map(|floor| self.add_item(corpse, floor));
-        let corpse = corpse.map(|corpse| corpse.expect("somebody was in that room"));
+        let taken_to = self.is_taken_to(who, for_the_morgue);
+        let lies = taken_to.or(self.room_of(who)).map(Place::Room);
+        let corpse = lies.map(|floor| self.add_item(corpse, floor));
+        let corpse = corpse.map(|corpse| corpse.expect("the room is there"));
         let things = match corpse {
             Some(corpse) => Things::To(Place::Inside(corpse)),
             None => Things::Go,
         };
+        let of_the_dead = self.character(who)?;
+        if of_the_dead.is_player()
+            && of_the_dead.life.levels.learner().highest() <= LAST_WITH_A_BANK
+        {
+            self.bring_to_the_bank(who);
+        }
         let in_hand = Purse::Hand(who);
         let coins = self.gold_in(in_hand).unwrap_or_default() as u32;
         if let (Things::To(corpse), Some(coins)) = (things, Coins::new(coins)) {
@@ -365,10 +405,22 @@ impl World {
             back,
             money: left.money,
             corpse,
+            taken_to,
             followers: left.followers,
             rider: left.rider,
             attackers: left.attackers,
         })
+    }
+
+    /// The room to which a demon takes the corpse of somebody. None if it lies where they died.
+    fn is_taken_to(&self, who: CharacterId, for_the_morgue: bool) -> Option<RoomId> {
+        let is = self.character(who)?;
+        let is_low = is.life.levels.learner().highest() <= LAST_FOR_THE_MORGUE;
+        if !is.is_player() || !(is_low || for_the_morgue) {
+            return None;
+        }
+        let mut rooms = [MORGUE].into_iter().chain(INSTEAD);
+        rooms.find_map(|room| self.find_room(room))
     }
 
     /// Whether somebody notices what happens around them: `AWAKE`. A number above all positions

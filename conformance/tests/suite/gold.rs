@@ -4,15 +4,20 @@ use std::fs;
 use std::path::Path;
 
 use conformance::compile::Build;
+use conformance::effects::rust::somebody;
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::repo;
+use conformance::save::Save;
 use conformance::session::{Game, hex, login};
 use conformance::world::NOW;
 use ephyra::Source;
+use game::class::{Class, Levels};
 use game::world::live::money::{CannotHeap, CannotPay, Coins, MOST, Money, Outside, Purse};
 use game::world::live::player::Player;
-use game::world::live::{CharacterId, ItemId, Place, Things, World};
+use game::world::live::{CharacterId, Item, ItemId, Life, Place, Things, World};
 use game::world::making;
+use game::world::number::{ItemNumber, RoomNumber};
+use rules::position::Position;
 
 use crate::{cover, places, reaches, spock_test};
 
@@ -92,6 +97,176 @@ fn coins_can_be_dropped() {
     let read = game.types(other, "gold").text();
     assert!(read.contains("You carry 5 gold"), "{read:?}");
     game.end();
+}
+
+/// A bend in a hallway, where nobody lives, and a room of an arena.
+const HALLWAY: i64 = 1531;
+const ARENA: i64 = 452;
+/// Nobody but polymorph makes this kind of wolf.
+const WOLF: u32 = 60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    Alone,
+    /// Another player or lightning has killed them.
+    Murdered,
+    /// They are a wolf.
+    InAShape,
+    InTheArena,
+}
+
+/// What is left of whoever has died.
+#[derive(Debug, PartialEq, Eq)]
+struct Left {
+    /// In hand and in the bank.
+    money: [i64; 2],
+    /// The room in which the corpse lies, and the coins in it.
+    corpse: Option<(i64, i64)>,
+    /// Whether a demon has brought it there.
+    is_brought: bool,
+}
+
+/// The gold of a player who dies goes to their bank up to level 125, and their corpse to room 3032 up to
+/// level 90 or if somebody has murdered them. Without that room it goes to room 3001, and without that
+/// to the void. The Rust server left all of it where they died.
+#[test]
+fn both_leave_the_same_of_the_dead() {
+    use How::{Alone, InAShape, InTheArena, Murdered};
+    let mut game = Game::start(Build::Normal);
+    for (level, how, hand, bank, without) in [
+        (20, Alone, 777, 5, 0),
+        (90, Alone, 777, 5, 0),
+        (91, Alone, 777, 5, 0),
+        (91, Murdered, 777, 5, 0),
+        (125, Alone, 777, 5, 0),
+        (126, Alone, 777, 5, 0),
+        (126, Murdered, 777, 5, 0),
+        (20, InAShape, 777, 5, 0),
+        (91, InAShape, 777, 5, 0),
+        (20, InTheArena, 777, 5, 0),
+        // The rooms are gone for good, so these come last.
+        (20, Alone, 777, 5, 1),
+        (91, Murdered, 777, 5, 1),
+        (20, Alone, 777, 5, 2),
+        (91, Alone, 777, 5, 2),
+    ] {
+        let case = format!("level {level}, {how:?}, {hand} and {bank} coins, {without} rooms gone");
+        let ours = dies(level, how, [hand, bank], without);
+
+        game.start_again(1);
+        let died = if how == InTheArena { ARENA } else { HALLWAY };
+        let [god, _] = ["zorbane", "mirabel"].map(|name| {
+            let client = game.make(name);
+            game.types(client, "1");
+            game.see(&format!("place {name} {died}"));
+            client
+        });
+        game.see("set zorbane trust 9");
+        for room in &MORGUES[..without] {
+            if game.ask(&format!("room {room}")) == ["1"] {
+                game.see(&format!("raze {room}"));
+            }
+            assert_eq!(game.ask(&format!("room {room}")), ["0"]);
+        }
+        let murdered = i64::from(how == Murdered);
+        for (what, value) in [
+            ("level", level),
+            ("gold", hand),
+            ("bank", bank),
+            ("murdered", murdered),
+        ] {
+            game.see(&format!("set mirabel {what} {value}"));
+        }
+        let mut body = "mirabel";
+        if how == InAShape {
+            body = "wolf";
+            game.see(&format!("comes wolf {WOLF} {died}"));
+            game.see("becomes mirabel wolf");
+        }
+        // Whoever stands there sees the demon come, and nothing else is there.
+        let lies = ours.corpse.map_or(died, |(room, _)| room);
+        game.see(&format!("place zorbane {lies}"));
+        game.types(god, "purge");
+        game.see(&format!("ends {body} die"));
+        game.see("set zorbane gold 0");
+        let read = game.types(god, "get coins corpse").text();
+        let is_brought = read.contains("a demon arrives with the corpse of Mirabel");
+        let is_there = !read.contains("You do not see or have the corpse");
+        let has = game.types(god, "gold").text();
+        let coins = has
+            .split_once("You carry ")
+            .map(|(_, rest)| rest.split_once(' '));
+        let coins = coins.flatten().and_then(|(coins, _)| coins.parse().ok());
+        if how == InTheArena {
+            game.see("do mirabel 73617665");
+        }
+        let save = fs::read(game.lib().join("players.d/m/mirabel")).unwrap();
+        let points = Save::decode(&save).expect("a whole save").points;
+        let theirs = Left {
+            money: [points.gold.into(), points.bank.into()],
+            corpse: is_there.then(|| (lies, coins.unwrap())),
+            is_brought,
+        };
+        assert_eq!(theirs, ours, "{case}: {read:?} {has:?}");
+    }
+    game.end();
+}
+
+const MORGUES: [i64; 3] = [3032, 3001, 0];
+
+/// A player of this level dies in Rust, where the first so many rooms for corpses are gone.
+fn dies(level: i64, how: How, [hand, bank]: [i64; 2], without: usize) -> Left {
+    let mut definitions = definitions().clone();
+    let room = definitions.rooms[&RoomNumber(1)].clone();
+    definitions.rooms.insert(RoomNumber(0), room.clone());
+    definitions.rooms.insert(RoomNumber(HALLWAY), room);
+    let mut world = World::new(definitions);
+    for room in &MORGUES[..without] {
+        let room = world.find_room(RoomNumber(*room)).unwrap();
+        let _ = world.remove_room(room).unwrap();
+    }
+    let mut body = somebody(&mut world);
+    let levels = Levels::one(Class::Warrior, level as u8);
+    body.life = Life::new(9, Position::Standing.into(), 0, levels);
+    body.money = Money::new(hand as i32, bank as i32);
+    let who = world.enter_player(login("Somebody"), body, Player::default());
+    let room = world.find_room(RoomNumber(HALLWAY)).unwrap();
+    let _ = world.enter(who, room).unwrap();
+    let mut dies = who;
+    if how == How::InAShape {
+        dies = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+        let _ = world.enter(dies, room).unwrap();
+        let _ = world.take_shape(who, dies, NOW).unwrap();
+    }
+    let mut death = world.kill(dies).unwrap().unrewarded();
+    if how == How::Murdered {
+        death = death.for_the_morgue();
+    }
+    let gold = |money: Money| [money.in_hand(), money.in_bank()].map(i64::from);
+    if how == How::InTheArena {
+        world.revive(death);
+        return Left {
+            money: gold(world.money(who).unwrap()),
+            corpse: None,
+            is_brought: false,
+        };
+    }
+    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
+    let buried = buried.unwrap();
+    let corpse = buried.corpse.unwrap();
+    let mut inside = world.items_in(Place::Inside(corpse));
+    let coins = inside.next().map(|pile| world.gold_in(Purse::Pile(pile)));
+    let Some(Place::Room(lies)) = world.place(corpse) else {
+        panic!("a corpse lies in a room");
+    };
+    assert!(buried.taken_to.is_none_or(|room| room == lies));
+    let mut rooms = MORGUES.into_iter().chain([HALLWAY]);
+    let number = rooms.find(|room| world.find_room(RoomNumber(*room)) == Some(lies));
+    Left {
+        money: gold(buried.money),
+        corpse: number.map(|number| (number, coins.map_or(0, Option::unwrap))),
+        is_brought: buried.taken_to.is_some(),
+    }
 }
 
 /// Of ten coins among three, one was gone. Whoever could not carry any more was named to all who came

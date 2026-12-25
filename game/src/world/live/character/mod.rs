@@ -58,6 +58,7 @@ pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feeling, Feelings};
 pub use hunt::{Hunt, Trace};
+pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Life, Settled};
 pub use login::{AnotherName, Login};
 pub use player::Player;

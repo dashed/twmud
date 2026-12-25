@@ -154,7 +154,7 @@ fn strike(game: &mut impl Scene, who: CharacterId, by: i32) {
     let line =
         |before: &str, after: &str| [before.as_bytes(), name.as_bytes(), after.as_bytes()].concat();
     game.log(&line("Thunderstorm killed ", ""));
-    game.dies(death.unrewarded());
+    game.dies(death.unrewarded().for_the_morgue());
     let told = line(
         "$Cr\n\r   ### ",
         " was just electrocuted to death by lightning!$CN\n\r",

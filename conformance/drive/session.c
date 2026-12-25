@@ -68,6 +68,7 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
+ *   raze NUMBER            the room is gone (purge_one_room), as `purge room` was to do for gods
  *   kind NUMBER            how many monsters of this kind the zones count, and how many are there
  *                          that are no player's shape
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
@@ -139,6 +140,7 @@ void nanny(struct descriptor_data *d, const char *line);
 void gmcp_boot(void);
 void load_next_greet(void);
 void die(struct char_data *ch);
+void purge_one_room(room_num rnum, struct room_data *rp, int *range);
 int isbanned(char *host);
 extern struct Guild guilds[];
 bool glog(char *name, int type, int amount, int gnum);
@@ -532,6 +534,10 @@ static int set(const char *name, const char *what, long value)
         ch->player.godinfo.cmdset = value ? ~0 : 0;
     } else if (!strcmp(what, "gold"))
         GET_GOLD(ch) = value;
+    else if (!strcmp(what, "bank"))
+        GET_BANK(ch) = value;
+    else if (!strcmp(what, "murdered"))    /* another player has killed them, or lightning will */
+        ch->player.pkillinfo.status = value;
     else if (!strcmp(what, "home"))
         GET_HOME(ch) = value;
     else if (!strcmp(what, "flags"))    /* PLR_ in structs.h */
@@ -850,6 +856,10 @@ static void answer(char *request)
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
         return;
+    } else if (IS("raze", 1)) {
+        int number = atoi(word[1]), range[2] = {number, number};
+
+        purge_one_room(number, real_roomp(number), range);
     } else if (IS("kind", 1)) {
         int kind = real_mobile(atoi(word[1])), there = 0;
         struct char_data *one;

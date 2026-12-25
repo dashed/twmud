@@ -8,11 +8,7 @@
 
 use crate::pulse::Heart;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{ItemId, Perishing, Place, World};
-use crate::world::number::RoomNumber;
-
-/// `RM_MORGUE_HOLDING`
-const MORGUE: RoomNumber = RoomNumber(3032);
+use crate::world::live::{ItemId, MORGUE, Perishing, Place, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum How {

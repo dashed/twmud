@@ -185,6 +185,16 @@ impl World {
         Ok(Split { share, without })
     }
 
+    /// What somebody has in hand goes to their bank, and stays with them if there is no room for it:
+    /// `bank_gold` in utility.c.
+    pub(super) fn bring_to_the_bank(&mut self, who: CharacterId) {
+        if let Some(money) = self.money(who) {
+            let fits = money.in_hand().min(MOST - money.in_bank());
+            let paid = self.pay(Purse::Hand(who), Purse::Bank(who), fits);
+            debug_assert_eq!(paid, Ok(()), "they have it, and there is room for it");
+        }
+    }
+
     /// So many coins of somebody become a pile, in a place.
     pub fn new_pile(
         &mut self,

@@ -35,6 +35,7 @@ use places::Places;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use bodies::{Back, CannotChange, Moved, Reformed, STORE, Shaped, ToSave};
+pub(crate) use character::MORGUE;
 pub use character::{
     About, AnotherName, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions,
     Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
