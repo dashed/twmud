@@ -196,9 +196,12 @@ pub(super) fn give_mana(stage: &mut impl Magic, caster: CharacterId, target: Cha
     if let Some(most) = body_of(stage, target).map(|body| body.most_mana()) {
         stage.world_mut().mana_comes_back(target, 50, most);
     }
+    // As others read them, and not the words by which they find a monster.
     let name = |who| {
         let one = stage.world().character(who);
-        one.map_or(Vec::new(), |one| one.name().to_vec())
+        one.map_or(Vec::new(), |one| {
+            one.about().short_description.as_bytes().to_vec()
+        })
     };
     let (from, to) = (name(caster), name(target));
     let theirs = b" restores some of your arcane powers.\n\r";
