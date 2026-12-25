@@ -1,6 +1,6 @@
 //! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
-//! others see them ([`seen`]), acting through others ([`through`])
-//! and listening to them ([`snoop`]). And here, what they can set: the fields of `@set`, and which numbers go
+//! others see them ([`seen`]), acting through others ([`through`]),
+//! listening to them ([`snoop`]) and reading what is programmed ([`listings`]). And here, what they can set: the fields of `@set`, and which numbers go
 //! there.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
@@ -16,6 +16,7 @@
 
 pub mod admission;
 pub mod judging;
+pub mod listings;
 pub mod places;
 pub mod seen;
 pub mod snoop;

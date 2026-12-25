@@ -4,7 +4,7 @@
 
 pub(crate) mod sign;
 
-use sign::{Sign, sign};
+use sign::{Sign, is_twice, sign};
 
 pub(crate) const NORMAL: &str = "\x1b[0m";
 pub(crate) const RED: &str = "\x1b[31m";
@@ -39,6 +39,20 @@ pub fn colored(text: &[u8], sees: bool) -> Vec<u8> {
         out.extend_from_slice(NORMAL.as_bytes());
     }
     out
+}
+
+/// A text of which [`colored`] makes the same text again, without a color.
+///
+/// ```
+/// use game::color::{as_written, colored};
+///
+/// let line = b"say $n has $$5 $CR$";
+/// assert_eq!(colored(&as_written(line), false), line);
+/// ```
+pub fn as_written(text: &[u8]) -> Vec<u8> {
+    let bytes = text.iter().copied();
+    let all = bytes.flat_map(|byte| std::iter::repeat_n(byte, 1 + usize::from(is_twice(byte))));
+    all.collect()
 }
 
 fn code(plane: u8, letter: u8) -> Option<&'static str> {

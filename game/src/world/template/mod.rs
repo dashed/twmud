@@ -28,7 +28,7 @@ pub use deed::{Blow, Deed, Deeds, Pose, Posed, Shown, Social, Towards, WithCodes
 pub(crate) use item::with_the_place_of_a_light;
 pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
-pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger};
+pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger, parameters};
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
 pub(super) use room::empty;
 pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};

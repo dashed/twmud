@@ -40,7 +40,7 @@ use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
 use game::calendar::hour::Pirates;
 use game::class::Class;
-use game::commands::Command;
+use game::commands::{Command, Handler};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
@@ -520,6 +520,22 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "logall nobody"),
             (GOD, "logall propann"),
             (GOD, "logall propann"),
+        ],
+    ),
+    (
+        "mpstat",
+        &[
+            (GOD, "mpstat"),
+            (GOD, "mpstat nobody"),
+            (GOD, "mpstat 31999"),
+            // Whoever is no god reads nothing.
+            (ANN, "mpstat dummy"),
+            (GOD, "mpstat dummy"),
+            // One has programs of the older language, and the other of the newer one.
+            (GOD, "mpstat 15102"),
+            (GOD, ENOUGH),
+            (GOD, "mpstat 1800"),
+            (GOD, ENOUGH),
         ],
     ),
     (
@@ -2749,7 +2765,9 @@ fn slayings_are_the_same() {
 
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].
 fn is_for_programs(what: &Called) -> bool {
-    matches!(what, Called::Command(handler) if format!("{handler:?}").starts_with("Mp"))
+    // With `mpstat` a god reads them.
+    matches!(what, Called::Command(handler) if *handler != Handler::Mpstat
+        && format!("{handler:?}").starts_with("Mp"))
 }
 
 /// All programs that a round of a fight and a killing set off, in both languages, and in the order of the

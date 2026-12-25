@@ -1616,6 +1616,7 @@ effects	refused	doc-tests of game	world::live::places::Entered - compile fail #1
 telling	proof	kani	game::color::sign::proofs::a_sign_goes_on_and_stays_inside	proved	linux
 telling	proof	kani	game::color::sign::proofs::only_a_dollar_means_something	proved	linux
 telling	proof	kani	game::color::sign::proofs::a_dollar_takes_two_bytes	refuted	linux
+telling	proof	kani	game::color::sign::proofs::what_is_there_twice_means_itself	proved	linux
 telling	live	doc-tests of game	telling::Phrase #1	ok	any
 telling	refused	doc-tests of game	telling::Phrase - compile fail #1	ok	any
 telling	refused	doc-tests of game	telling::Phrase - compile fail #2	ok	any
@@ -1773,6 +1774,7 @@ evidence	live	suite	chance::a_property_says_what_it_did	ok	any
 evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
 evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
+programs	live	suite	program_list::a_god_reads_the_programs_of_each_monster	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux

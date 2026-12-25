@@ -28,6 +28,7 @@
  *   command WORD     the command that a monster gives with this word, or -
  *   mob NUMBER       1 if there is one, or 0. The same for object and room.
  *   zone ROOM        the place in the table of the zone with this room
+ *   shows ARGUMENT   what do_mpstat shows to a god, in hexadecimal: "-" if there is no such monster
  *
  * Head and code are in hexadecimal. A procedure is an address, for nm to name. */
 
@@ -47,6 +48,19 @@ static void complain(const char *, int = 0) { complaints++; }
 #undef AGAIN
 #define AGAIN 4
 #include "spec_assign.c"
+#undef AGAIN
+
+/* What a god reads of the programs of a kind. */
+static void shown(struct string_block *text, struct char_data *) { hex(text->data); }
+static void shows_nothing(const char *, struct char_data *) { putchar('-'); }
+
+#define page_string_block shown
+#define send_to_char_formatted shows_nothing
+#define AGAIN 5
+#include "mobcmd.c"
+#undef AGAIN
+#undef send_to_char_formatted
+#undef page_string_block
 
 static int slide_of(struct dl_phdr_info *program, size_t, void *slide)
 {
@@ -181,7 +195,14 @@ static void answer(struct char_data *monster, char *what, char *about)
         puts(real_roomp(atol(about)) ? "1" : "0");
     else if (!strcmp(what, "zone"))
         printf("%d\n", real_roomp(atol(about))->zone);
-    else {
+    else if (!strcmp(what, "shows")) {
+        /* Whoever is no god sees nothing, not even an end of the line. */
+        do_mpstat(monster, about, 0);
+        SET_BIT(monster->specials.mob_act, ACT_IMMORTAL);
+        do_mpstat(monster, about, 0);
+        REMOVE_BIT(monster->specials.mob_act, ACT_IMMORTAL);
+        putchar('\n');
+    } else {
         fprintf(stderr, "program_list: %s?\n", what);
         exit(1);
     }
@@ -204,6 +225,10 @@ int main()
     while (fgets(line, sizeof line, stdin)) {
         char *about = strchr(line, '\t');
         line[strcspn(line, "\n")] = 0;
+        if (!about) {
+            fprintf(stderr, "program_list: no tab in \"%s\"\n", line);
+            exit(1);
+        }
         *about++ = 0;
         answer(monster, line, about);
         fflush(stdout);

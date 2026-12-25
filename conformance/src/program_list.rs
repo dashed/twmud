@@ -11,6 +11,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use crate::commands;
 use crate::compile::{self, Build};
 use crate::inventory::{Symbols, numbers};
 use crate::repo;
@@ -192,6 +193,18 @@ impl Driver {
     fn has(&mut self, what: &str, about: &str) -> bool {
         self.ask(what, about) == "1"
     }
+}
+
+/// What a god reads for each of these arguments of `mpstat`: None if there is no such monster.
+pub fn shown(build: Build, arguments: &[&[u8]]) -> Vec<Option<Vec<u8>>> {
+    let (mut driver, _) = Driver::start(build);
+    let mut show = |argument: &&[u8]| {
+        let line = [b"shows\t", *argument, b"\n"].concat();
+        driver.input.write_all(&line).unwrap();
+        let shown = driver.line();
+        (shown != NONE).then(|| commands::unhex(&shown))
+    };
+    arguments.iter().map(&mut show).collect()
 }
 
 impl Tables {

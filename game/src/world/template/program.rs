@@ -143,6 +143,26 @@ impl Function {
     pub fn is_trigger(&self) -> bool {
         is_trigger(self.name.as_bytes())
     }
+
+    /// Each of its [`parameters`].
+    pub fn each_parameter(&self) -> impl Iterator<Item = &[u8]> {
+        parameters(self.parameters.as_bytes())
+    }
+}
+
+/// What is between the commas, without the space in front. Nothing is behind the last comma.
+pub fn parameters(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        rest = without_space(rest);
+        if rest.is_empty() {
+            return None;
+        }
+        let comma = rest.iter().position(|byte| *byte == b',');
+        let (parameter, after) = rest.split_at(comma.unwrap_or(rest.len()));
+        rest = after.get(1..).unwrap_or_default();
+        Some(parameter)
+    })
 }
 
 fn is_trigger(name: &[u8]) -> bool {

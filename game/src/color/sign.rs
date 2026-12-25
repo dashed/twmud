@@ -19,6 +19,11 @@ pub enum Sign {
     CutOff,
 }
 
+/// Whether this byte is there twice when it means itself, whatever comes behind it.
+pub fn is_twice(byte: u8) -> bool {
+    byte == b'$'
+}
+
 /// What stands at `at`, which is inside the text, and where the next one begins.
 pub fn sign(text: &[u8], at: usize) -> (Sign, usize) {
     let byte = text[at];

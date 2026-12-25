@@ -43,6 +43,29 @@ fn only_a_dollar_means_something() {
     kani::cover!(matches!(sign, Sign::Code(_)), "a code");
 }
 
+/// So a text of any length in which each byte is there as often as it has to be is read as it was before.
+#[kani::proof]
+fn what_is_there_twice_means_itself() {
+    let byte: u8 = kani::any();
+    let [one, two]: [u8; 2] = kani::any();
+    let is_twice = is_twice(byte);
+    let bytes = if is_twice {
+        [byte, byte, one, two]
+    } else {
+        [byte, one, two, 0]
+    };
+    let own = if is_twice { 2 } else { 1 };
+    let behind: usize = kani::any();
+    kani::assume(behind <= 2);
+    kani::cover!(byte == b'$' && behind == 0, "a dollar at the end");
+    kani::cover!(
+        byte == b'$' && one == b'C' && behind == 2,
+        "a color behind it"
+    );
+    kani::cover!(byte != b'$' && one == b'$', "a dollar behind it");
+    assert!(sign(&bytes[..own + behind], 0) == (Sign::Byte(byte), own));
+}
+
 /// A wrong rule, which shows that the proofs can fail: one at the end is not two bytes long.
 #[kani::proof]
 #[kani::should_panic]

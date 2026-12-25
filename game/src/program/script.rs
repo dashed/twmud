@@ -573,15 +573,7 @@ impl<'a> Reader<'a> {
 
     fn parameters(&mut self, triggered: bool) -> Vec<Parameter> {
         let mut parameters = Vec::new();
-        let mut rest = self.source.parameters;
-        loop {
-            rest = without_space(rest);
-            if rest.is_empty() {
-                return parameters;
-            }
-            let comma = rest.iter().position(|byte| *byte == b',');
-            let (text, after) = rest.split_at(comma.unwrap_or(rest.len()));
-            rest = after.get(1..).unwrap_or_default();
+        for text in template::parameters(self.source.parameters) {
             let equals = text.iter().position(|byte| *byte == b'=');
             let parameter = match equals {
                 Some(at) => Parameter {
@@ -607,6 +599,7 @@ impl<'a> Reader<'a> {
             self.variables.push(parameter.name.clone());
             parameters.push(parameter);
         }
+        parameters
     }
 
     /// Reads what is one level further inside. The server never comes so far that there are too many.

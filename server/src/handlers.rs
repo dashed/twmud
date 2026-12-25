@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{admission, judging, places, seen, snoop, through};
+use game::gods::{admission, judging, listings, places, seen, snoop, through};
 use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
@@ -201,6 +201,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mppurge => |play, given| by_a_program(play, given, Deed::Purge),
         Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
         Handler::Mpset => |play, given| by_a_program(play, given, Deed::Set),
+        Handler::Mpstat => |play, given| listings::of_a_monster(play, given.who, given.argument),
         Handler::Mptrackgo => |play, given| {
             let tracked = match given.number {
                 MPOTRACK => Tracked::Something,
@@ -415,7 +416,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Mkick
         | Handler::Mount
         | Handler::Mpquestup
-        | Handler::Mpstat
         | Handler::Mysongs
         | Handler::Myspells
         | Handler::Nominate
