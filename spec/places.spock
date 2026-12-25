@@ -806,6 +806,7 @@ test people_cpp {
     model = people;
     args = ["--cpp", "--people"];
     seeds = 50;
+    coverage = partial; // HOLLOW is empty here: nobody can be in somebody else, by make_inside or put_inside
 }
 
 test people_rust {
