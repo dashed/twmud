@@ -315,13 +315,18 @@ static int told_write(struct char_data *ch, FILE *, FILE *)
 #define CharTrackerIgnore CharTrackerIgnoreForSaves
 #define CharTrackerGroup CharTrackerGroupForSaves
 #define CharTracker CharTrackerForSaves
-/* A save goes into a file without a name, and into no folder. */
+/* A player's save goes into a file without a name, and into no folder. install_save() is in this file as well, which
+ * puts all others in their place. Those of the boards are real, for a test that reads them. */
 #include <fcntl.h>
 #include <unistd.h>
-#define fopen(name, how) tmpfile()
-#define unlink(name) 0
+static bool is_real(const char *file) { return strstr(file, ".messages") != 0; }
+static FILE *open_new(const char *file, const char *how) { return is_real(file) ? fopen(file, how) : tmpfile(); }
+static int remove_file(const char *file) { return is_real(file) ? unlink(file) : 0; }
+static int move_file(const char *from, const char *to) { return is_real(to) ? rename(from, to) : 0; }
+#define fopen(name, how) open_new(name, how)
+#define unlink(name) remove_file(name)
 #define fsync(file) 0
-#define rename(from, to) 0
+#define rename(from, to) move_file(from, to)
 #define open(folder, how) 0
 #define close(file) (void) 0
 #include "recept.c"
