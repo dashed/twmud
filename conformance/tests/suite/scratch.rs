@@ -1,10 +1,10 @@
-//! What tests leave behind when they fail does not stay for ever.
+//! What tests leave behind when they fail does not stay for ever, and what others use does not go.
 
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
 
-use conformance::{delete_abandoned, scratch};
+use conformance::{compile, delete_abandoned, scratch};
 
 #[test]
 fn only_what_ended_runs_left_is_deleted() {
@@ -29,5 +29,30 @@ fn only_what_ended_runs_left_is_deleted() {
     for name in &others {
         assert!(dir.join(name).exists(), "{name}");
     }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// Two processes make the same server at once: whoever comes last uses that of the other one, whose
+/// files stay the same for whoever has begun to use them.
+#[test]
+fn a_build_stays_when_another_process_has_made_it_too() {
+    let dir = scratch("builds");
+    let done = dir.join("done");
+    let server = done.join("src/thievesworld");
+    for who in ["first", "second"] {
+        let staging = dir.join(who);
+        fs::create_dir_all(staging.join("src")).unwrap();
+        fs::write(staging.join("src/thievesworld"), who).unwrap();
+        compile::keep(&staging, &done);
+        assert!(!staging.exists());
+        assert_eq!(fs::read_to_string(&server).unwrap(), "first");
+    }
+
+    // What is no build is not taken for one.
+    fs::remove_file(&server).unwrap();
+    let staging = dir.join("third");
+    fs::create_dir(&staging).unwrap();
+    let kept = std::panic::catch_unwind(|| compile::keep(&staging, &done));
+    assert!(kept.is_err() && staging.exists());
     fs::remove_dir_all(dir).unwrap();
 }

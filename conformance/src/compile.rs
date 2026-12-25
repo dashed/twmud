@@ -280,15 +280,24 @@ fn with_rust_rules(build: Build) -> PathBuf {
     binary
 }
 
-/// Give a build the name under which it is found, and never half of one.
 fn finish(build: Build, staging: &Path, done: &Path) {
     if build.sanitizes() && cfg!(target_os = "macos") {
         // Line numbers for the reports. The binary itself only names the object files, by
         // the path they are about to lose.
         run(Command::new("dsymutil").arg(staging.join("src/thievesworld")));
     }
-    let _ = fs::remove_dir_all(done);
-    fs::rename(staging, done).unwrap();
+    keep(staging, done);
+}
+
+/// Gives a build the name under which it is found, and never half of one. The name says what it was
+/// made from, so another process that was faster has made the same. Then that one stays, since
+/// somebody may use it already, and this one goes.
+pub fn keep(staging: &Path, done: &Path) {
+    if let Err(e) = fs::rename(staging, done) {
+        let there = done.join("src/thievesworld").is_file();
+        assert!(there, "{}: {e}, and it is no build", done.display());
+        fs::remove_dir_all(staging).unwrap();
+    }
 }
 
 /// The server, built if there is no build of these sources yet.
