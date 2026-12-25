@@ -7,6 +7,7 @@
 //! it: the fight, the [`World`] and [`crate::telling`].
 
 use super::blows;
+use super::company::{self, Raises, Summons};
 use super::ends;
 use super::gives::{self, Gives, Ward};
 use super::harm::{self, Harm};
@@ -31,7 +32,8 @@ use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, ItemId, RoomId, World};
+use crate::world::live::{CharacterId, ItemId, Missing, RoomId, World};
+use crate::world::number::MonsterNumber;
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,6 +122,11 @@ pub trait Magic: learning::Scene + Arrives + Breaks + Flees + Strikes {
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 
+    // The rest of the world.
+
+    /// A new monster of this kind, which is nowhere yet: [`newcomers::monster`](crate::newcomers::monster).
+    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing>;
+
     // The programs.
 
     /// A monster may have one for this spell.
@@ -172,6 +179,15 @@ pub enum Doing {
     Unlocks,
     /// The caster wants another weather.
     ChangesTheSky,
+    /// Somebody dead gets up.
+    Raises(&'static Raises),
+    /// A being comes out of a stone.
+    Conjures,
+    Summons(&'static Summons),
+    /// Armor becomes a golem.
+    Assembles,
+    /// The caster sits on a mount that was not there before.
+    Mounts,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -211,6 +227,13 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::Summon => Some(Doing::Moves(Move::Here)),
         Skill::Knock => Some(Doing::Unlocks),
         Skill::ControlWeather => Some(Doing::ChangesTheSky),
+        Skill::AnimateDead => Some(Doing::Raises(&company::ANIMATE)),
+        Skill::Possession => Some(Doing::Raises(&company::POSSESS)),
+        Skill::ConjureElemental => Some(Doing::Conjures),
+        Skill::MonsterSummoning => Some(Doing::Summons(&company::MONSTERS)),
+        Skill::AnimalSummoning => Some(Doing::Summons(&company::ANIMALS)),
+        Skill::Golem => Some(Doing::Assembles),
+        Skill::Mount => Some(Doing::Mounts),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -234,6 +257,10 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
     match (working.source, on) {
         // The server does not ask here what lets it out.
         _ if matches!(doing, Doing::Creates) => makes::create(stage, caster, words),
+        _ if matches!(doing, Doing::Conjures) => company::conjure(stage, &working, words),
+        _ if let Doing::Summons(summons) = doing => {
+            company::summon(stage, &working, summons, words);
+        }
         (Source::Spell | Source::Scroll | Source::Wand, _) if matches!(doing, Doing::Unlocks) => {
             doors::knock(stage, caster, words);
         }
@@ -257,7 +284,9 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
             around(stage, working, doing);
         }
         (_, Some(Goal::Something(item))) => {
-            if let Some(does) = things::of(spell) {
+            if let Doing::Raises(raises) = doing {
+                company::raise(stage, &working, item, raises);
+            } else if let Some(does) = things::of(spell) {
                 things::carry_out(stage, &working, item, does);
             }
         }
@@ -283,7 +312,13 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
 pub(super) fn reads_the_line(spell: Skill) -> bool {
     matches!(
         doing(spell),
-        Some(Doing::Creates | Doing::Unlocks | Doing::ChangesTheSky)
+        Some(
+            Doing::Creates
+                | Doing::Unlocks
+                | Doing::ChangesTheSky
+                | Doing::Conjures
+                | Doing::Summons(_)
+        )
     )
 }
 
@@ -319,6 +354,8 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::Feasts, _) => heals::feast(stage, working),
         (Doing::Blesses, _) => heals::bless(stage, working),
         (Doing::Moves(moves), _) => moves::carry_out(stage, &working, moves),
+        (Doing::Assembles, _) => company::assemble(stage, &working),
+        (Doing::Mounts, _) => company::mount(stage, &working),
         (
             Doing::Gives(_)
             | Doing::Wards(_)
@@ -339,6 +376,9 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
             | Doing::Locates
             | Doing::Unlocks
             | Doing::ChangesTheSky
+            | Doing::Raises(_)
+            | Doing::Conjures
+            | Doing::Summons(_)
             | Doing::OnlyForThings,
             _,
         ) => (),

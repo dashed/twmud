@@ -9,6 +9,7 @@
 //! |---|---|---|
 //! | [`About`] | here | anybody, with [`World::about_mut`] |
 //! | [`Traits`] | here | a zone and its hatreds, for the flags |
+//! | What magic makes of a monster that it calls: its [`Build`] | `built` | the spells of company |
 //! | [`Conditions`] | `conditions` | the hours, food and drink |
 //! | [`Causes`] | `causes` | effects and flags that come and go |
 //! | Whom they obey, and their [`Group`] | [`company`] | charms, and leaders who take others in |
@@ -41,6 +42,7 @@ use crate::effects::change::Flags;
 use crate::save::record::Skills;
 
 mod aliases;
+mod built;
 mod causes;
 mod chosen;
 pub mod company;
@@ -58,6 +60,7 @@ mod reward;
 mod start;
 
 pub use aliases::Aliases;
+pub use built::{Build, Strikes};
 pub use causes::{Causes, EffectsMut, OwnFlags, Unbound};
 pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};

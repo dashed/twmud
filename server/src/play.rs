@@ -36,11 +36,12 @@ use game::telling::{
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
+use game::world::live;
 use game::world::live::{
     CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId, Settled, Things,
     Timer, World,
 };
-use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
@@ -640,6 +641,11 @@ impl<P> Magic for Play<'_, P> {
 
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
         self.is_missing(Part::Charges);
+    }
+
+    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, live::Missing> {
+        let game = &mut *self.game;
+        newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random)
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {

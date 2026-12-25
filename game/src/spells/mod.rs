@@ -8,6 +8,7 @@ pub(crate) use ends::dispel_all;
 mod blows;
 mod caster;
 pub mod casting;
+pub mod company;
 mod ends;
 pub mod gives;
 pub mod harm;

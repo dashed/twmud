@@ -28,6 +28,26 @@ pub fn worn(item: &Item, place: usize) -> Vec<Change> {
     changes
 }
 
+/// What it changes for good in something that is made out of it: `AddAffects` in magic.c. Nothing behind
+/// the first empty place counts.
+pub fn built_in(item: &Item) -> impl Iterator<Item = Change> {
+    let effects = item.effects.iter().take_while(|effect| effect.on != 0);
+    effects.map(|effect| Change {
+        on: effect.on as i8,
+        by: effect.by,
+        flags: 0,
+    })
+}
+
+/// So much better armor.
+pub fn better_armor(by: i32) -> Change {
+    Change {
+        on: ARMOR,
+        by: -i64::from(by),
+        flags: 0,
+    }
+}
+
 /// What a piece of armor is worth: `apply_ac` in handler.c. Around the body three times its first
 /// value, and nothing where no armor goes, such as around a finger.
 pub fn armor(kind: Coded<ItemKind>, value: i32, place: usize) -> i64 {

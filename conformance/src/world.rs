@@ -77,7 +77,7 @@ pub(crate) fn with_rooms(
     monsters: &str,
     goods: &Goods,
 ) -> Definitions {
-    let unused = body(9_999);
+    let unused = body(99_998);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
     let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
     let rooms: BTreeSet<_> = rooms.chain(more).collect();

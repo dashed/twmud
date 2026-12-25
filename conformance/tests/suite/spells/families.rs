@@ -18,7 +18,7 @@ use game::world::template::Immunity;
 use rules::experience::for_next;
 
 use super::{
-    all_that_is_read, around, change, first_hurt, moves, noted, rarely, rig, scene, sings,
+    all_that_is_read, around, change, company, first_hurt, moves, noted, rarely, rig, scene, sings,
     takes_things,
 };
 use crate::seldom::Seldom;
@@ -34,7 +34,7 @@ struct Family {
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 12] = [
+static FAMILIES: [(&str, Family); 13] = [
     (
         "harm",
         Family {
@@ -310,6 +310,20 @@ static FAMILIES: [(&str, Family); 12] = [
             leads_to: &around::READ,
         },
     ),
+    (
+        "company",
+        Family {
+            has: |_, doing| {
+                use Doing::*;
+                matches!(
+                    doing,
+                    Raises(_) | Conjures | Summons(_) | Assembles | Mounts
+                )
+            },
+            likely: company::likely,
+            leads_to: &company::LEADS_TO,
+        },
+    ),
 ];
 
 impl Family {
@@ -394,7 +408,9 @@ fn compare(name: &str) {
             scene.people[who].hit_points = points - wound;
             (theirs, said) = scene.server(&mut server, &cast);
         }
-        seldom.notes(cast.spell, &said, noted(&theirs, &said, &cast));
+        let mut came = noted(&theirs, &said, &cast);
+        came.extend(company::noted(&theirs, &scene.people));
+        seldom.notes(cast.spell, &said, came);
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
     };
@@ -474,6 +490,13 @@ fn moods() {
 #[test]
 fn surroundings() {
     compare("surroundings");
+}
+
+/// Whom a spell calls, what they are like and whom they follow, and what becomes of what they are
+/// made of.
+#[test]
+fn company() {
+    compare("company");
 }
 
 /// With something that they can play, most of the time, and some whom no song charms.

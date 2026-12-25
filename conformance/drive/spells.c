@@ -64,7 +64,9 @@
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
- *                          newcomers N, who are in the game now and were not before
+ *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8 LOOKS
+ *                          for each monster that was not in the game before. It has its line `person`
+ *                          behind those of the others, and is counted on after them
  *                          handled THING WHO HOW, before its program does anything: 0 for put
  *                          on and 1 for taken off
  *                          door ROOM WAY FLAGS, of the first room, its neighbor and the far one
@@ -180,6 +182,10 @@ static struct person {
     struct char_data *own; /* of a player who has another shape */
 } person[MOST];
 
+/* The monsters that a spell has called. */
+static int comers;
+static struct char_data *comer[MOST];
+
 static int things;
 static struct obj_data *thing[MOST];
 static int program[MOST];
@@ -188,6 +194,8 @@ static int number_of(struct char_data *ch)
 {
     for (int i = 0; i < persons; i++)
         if (person[i].ch == ch || (ch && person[i].own == ch)) return i;
+    for (int i = 0; i < comers; i++)
+        if (comer[i] == ch) return persons + i;
     return -1;
 }
 
@@ -570,6 +578,12 @@ static void new_room(int number, int zone, int sector, long flags)
 /* Nothing of the last scene is given back. */
 /* How many kinds of things there are. */
 static int kinds;
+static int kinds_of_monsters;
+
+/* Those that a spell calls. */
+static const int called[] = {10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000,
+                             29001, 29002, 29003, 29004, 29005, 29006, 29604, 29610, 29611, 29612,
+                             29613, 29614, 29615, 29616};
 
 static void scene(void)
 {
@@ -595,8 +609,11 @@ static void scene(void)
     time_info.month = word() ? 1 : 6;
     memset(person, 0, sizeof person);
     memset(program, 0, sizeof program);
-    persons = things = 0;
+    persons = things = comers = 0;
     top_of_objt = kinds;
+    top_of_mobt = kinds_of_monsters;
+    /* Each is the first of its kind again, for which there are more draws. */
+    for (int number : called) mob_index[real_mobile(number)].proto = 0;
 }
 
 static void set_room(void)
@@ -836,8 +853,12 @@ static void new_thing(void)
 
 static void state(void)
 {
-    for (int i = 0; i < persons; i++) {
-        struct char_data *ch = person[i].ch;
+    struct char_data *ch;
+    AITER_F(each, ch, struct char_data *, &character_list)
+        if (number_of(ch) < 0) comer[comers++] = ch;
+    END_AITER(each)
+    for (int i = 0; i < persons + comers; i++) {
+        ch = i < persons ? person[i].ch : comer[i - persons];
         printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
@@ -885,11 +906,16 @@ static void state(void)
         putchar('\n');
     }
     END_AITER(each)
-    struct char_data *ch;
-    int newcomers = 0;
-    AITER_F(each, ch, struct char_data *, &character_list) newcomers += number_of(ch) < 0;
-    END_AITER(each)
-    printf("newcomers %d\n", newcomers);
+    for (int i = 0; i < comers; i++) {
+        ch = comer[i];
+        printf("built %d %d %d %d %d %d %d %d %d %d %d", mob_index[ch->nr].virt, GetMaxLevel(ch),
+               ch->points.max_hit, GET_RACE(ch), GET_SEX(ch), ch->points.hitroll,
+               ch->points.damroll, ch->specials.damnodice, ch->specials.damsizedice,
+               (int)ch->mult_att, GET_AC(ch));
+        printf(" %d %d %d %d %d %d %d %d ", GET_STR(ch), GET_ADD(ch), GET_DEX(ch), GET_CON(ch),
+               GET_INT(ch), GET_WIS(ch), GET_CHA(ch), STRENGTH_APPLY_INDEX(ch));
+        put_text(ch->player.long_descr ? ss_data(ch->player.long_descr) : "");
+    }
     static const int places[] = {HERE, NEAR, FAR};
     for (int i = 0; i < 3; i++)
         for (int way = 0; way < NUM_OF_DIRS; way++) {
@@ -1035,6 +1061,7 @@ int main(int, char **file)
     /* As in the list of spec_assign.c. */
     mob_index[real_mobile(VMOB_68)].func = liquid_proc;
     mob_index[real_mobile(VMOB_69)].func = cocoon_proc;
+    kinds_of_monsters = top_of_mobt;
     top_of_world = LAST;
     assign_spell_pointers();
     assign_command_pointers();
@@ -1081,7 +1108,9 @@ int main(int, char **file)
                 ch->specials.mounted_on = person[word()].ch;
                 ch->specials.mounted_on->specials.ridden_by = ch;
             }
-            else if (is_next("unknown")) top_of_objt = word() ? -1 : kinds;
+            else if (is_next("unknown")) {
+                if (word()) top_of_objt = top_of_mobt = -1;
+            }
             else if (is_next("seed")) {
                 seed = strtoull(rest, 0, 10);
                 init_mm();

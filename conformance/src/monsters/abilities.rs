@@ -12,7 +12,8 @@ use game::recovery;
 use game::skills::{Known, Skill};
 use game::spells::working::{Fate, Magic};
 use game::telling::Stage;
-use game::world::live::{CharacterId, ItemId};
+use game::world::live::{CharacterId, ItemId, Missing};
+use game::world::number::MonsterNumber;
 
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
@@ -270,6 +271,10 @@ impl Magic for Ours<'_> {
     }
 
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
+        unreachable!("nothing goes off");
+    }
+
+    fn calls(&mut self, _: MonsterNumber) -> Result<CharacterId, Missing> {
         unreachable!("nothing goes off");
     }
 

@@ -31,6 +31,7 @@ use game::world::template::{Effect as Property, MOST_EFFECTS};
 use rules::position::Position;
 
 mod around;
+mod company;
 mod families;
 mod moves;
 
@@ -191,7 +192,14 @@ fn can_be_aimed_at(spell: Skill, at: At) -> bool {
 
 /// Whether it does something with the words behind its name.
 fn takes_words(spell: Skill) -> bool {
-    let reads = [Skill::MinorCreation, Skill::Knock, Skill::ControlWeather];
+    let reads = [
+        Skill::MinorCreation,
+        Skill::Knock,
+        Skill::ControlWeather,
+        Skill::ConjureElemental,
+        Skill::MonsterSummoning,
+        Skill::AnimalSummoning,
+    ];
     reads.contains(&spell) || spell.terms().targets.has(Targets::NAME)
 }
 
@@ -264,6 +272,11 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::Moves(_)
             | Doing::Unlocks
             | Doing::ChangesTheSky
+            | Doing::Raises(_)
+            | Doing::Conjures
+            | Doing::Summons(_)
+            | Doing::Assembles
+            | Doing::Mounts
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -385,6 +398,9 @@ fn things(g: &mut Source, people: usize, spell: Skill) -> Vec<Thing> {
 fn words(g: &mut Source, spell: Skill, things: &[Thing]) -> String {
     match spell {
         Skill::ControlWeather => return around::weather(g),
+        Skill::ConjureElemental | Skill::MonsterSummoning | Skill::AnimalSummoning => {
+            return company::words(g, spell);
+        }
         Skill::Knock if rarely(g, 2) => return around::door(g),
         _ => {}
     }
@@ -579,6 +595,13 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
         )
         | None => Vec::new(),
         Some(Doing::Moves(_)) => moves::texts(spell),
+        Some(
+            Doing::Raises(_)
+            | Doing::Conjures
+            | Doing::Summons(_)
+            | Doing::Assembles
+            | Doing::Mounts,
+        ) => company::texts(spell),
     }
 }
 
@@ -764,7 +787,11 @@ fn nothing_is_made_for_who_may_not() {
             seed: 7,
         };
         let (seen, said) = scene.server(&mut server, &cast);
-        assert_eq!((seen.newcomers, seen.drawn), (0, 0), "{spell:?}: {said:?}");
+        assert_eq!(
+            (seen.built.len(), seen.drawn),
+            (0, 0),
+            "{spell:?}: {said:?}"
+        );
     }
 }
 

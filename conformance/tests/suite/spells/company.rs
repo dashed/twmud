@@ -1,0 +1,265 @@
+//! Whom a spell calls: the dead, beings out of a stone or out of armor, and mounts.
+
+use conformance::spells::{At, Event, Person, Place, Scene, Seen, Thing};
+use ephyra::Source;
+use game::skills::Skill;
+use game::slot::Slot;
+use game::world::code::{Code, ItemKind, Sector};
+use game::world::flags::RoomFlags;
+use game::world::number::ItemNumber;
+
+use super::{number, rarely};
+
+/// What there is afterwards, and why there is nobody.
+pub(super) const LEADS_TO: [&str; 25] = [
+    "a zombie",
+    "a possessed one",
+    "with all that was in it",
+    "good, and weaker for it",
+    "bad, and stronger for it",
+    "no corpse",
+    "an elemental",
+    "with a stone of another kind",
+    "without a stone",
+    "no such being",
+    "a monster",
+    "an animal",
+    "no animal here",
+    "too small for it",
+    "a golem",
+    "a golem that has much in it",
+    "not all pieces",
+    "not in the wilderness",
+    "a mount",
+    "a mount for somebody good",
+    "a mount for somebody evil",
+    "a mount for others",
+    "nobody of that kind",
+    "it follows",
+    "it carries the caster",
+];
+
+/// What the functions of the server say, as it stands there.
+pub(super) fn texts(spell: Skill) -> Vec<&'static str> {
+    const NO_MONSTER: &str = "This spell is experiencing technical difficulty.\n\r";
+    match spell {
+        Skill::AnimateDead => vec![
+            "That is not a corpse!\n\r",
+            NO_MONSTER,
+            "With mystic power, $n animates a corpse.",
+            "$N slowly rises from the ground.",
+        ],
+        Skill::Possession => vec![
+            "That is not a corpse!\n\r",
+            NO_MONSTER,
+            "$n summons a spirit from another plane to possess the corpse.",
+            "$N rises and lets out a furiously insane shriek.",
+        ],
+        Skill::ConjureElemental => vec![
+            "$n gestures, and $p dissolves into a large cloud of smoke!",
+            "You gesture, and $p dissolves into a large cloud of smoke!",
+            "The cloud quickly dissipates revealing $n!",
+        ],
+        Skill::MonsterSummoning => vec![
+            "$n waves $s hand, and $N appears!",
+            "You wave your hand, and $N appears!",
+        ],
+        Skill::AnimalSummoning => vec![
+            "$n waves $s hand, and summons $N from the wilds!",
+            "You summon $N from the wilds!",
+        ],
+        Skill::Golem => vec![
+            "You have to be in the wilderness to use mother nature's creation power!",
+            "You don't have all the correct pieces of armor!\n\r",
+            NO_MONSTER,
+            "$n waves $s hands over a pile of armor on the ground...",
+            "You wave your hands over a pile of armor...",
+            "The armor flys together to form a humanoid figure!",
+            "$N is quickly assembled from the pieces of armor!",
+        ],
+        Skill::Mount => vec![
+            NO_MONSTER,
+            "In a flash of light, $n appears.",
+            "You hop on your mount's back.\n\r",
+        ],
+        _ => panic!("{spell:?} calls nobody"),
+    }
+}
+
+/// Entries of the shipped file: something is a corpse if it is called so and closes for good.
+pub(super) const CORPSES: [i32; 4] = [6049, 6824, 21101, 30205];
+
+/// The stones of fire, water, earth and air.
+pub(super) const STONES: [i32; 4] = [5233, 5230, 5239, 5243];
+
+/// Armor of the shipped file, for the head, the feet, the body, the legs, the arms and the hands. The
+/// last five cover more than one of these places.
+pub(super) const ARMOR: [i32; 14] = [
+    1, 61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+];
+
+/// What somebody types who calls a being out of a stone, or an animal or a monster.
+pub(super) fn words(g: &mut Source, spell: Skill) -> String {
+    if spell != Skill::ConjureElemental {
+        return match rarely(g, 4) {
+            true => "",
+            false => *g.pick(&[
+                "goblin",
+                "orc",
+                "kobold",
+                "bugbear",
+                "griffin",
+                "behir",
+                "fox",
+                "the OWL",
+                "stag",
+                "cougar",
+                "treant",
+                "giant",
+                "Giant now",
+                "gob",
+                "zzz",
+            ]),
+        }
+        .to_owned();
+    }
+    let words = [
+        (3, "fire"),
+        (3, "water"),
+        (3, "earth"),
+        (3, "air"),
+        (1, "the FIRE"),
+        (1, "  Air now"),
+        (1, "stone"),
+        (1, ""),
+    ];
+    g.weighted(&words).to_string()
+}
+
+/// A corpse with things in it, a stone in the hand, all pieces of armor on the floor, or a caster of
+/// any alignment, in the wilderness.
+pub(super) fn likely(g: &mut Source, scene: &mut Scene) {
+    let caster = &mut scene.people[0];
+    caster.alignment = *g.pick(&[-1000, -350, -349, -3, 0, 1, 349, 350, 1000]);
+    if !rarely(g, 4) {
+        scene.sector = *g.pick(&[Sector::Forest, Sector::Hills, Sector::Mountain]);
+        scene.flags = match rarely(g, 4) {
+            true => RoomFlags::INDOORS,
+            false => RoomFlags::default(),
+        };
+    }
+    if rarely(g, 4) {
+        return;
+    }
+    // What the spell is cast on stays where it is, and is a corpse.
+    let first = scene.things.first().map(|thing| thing.at);
+    let at = first.unwrap_or(At::OnTheFloor(Place::Here));
+    match at {
+        At::Worn(..) => {
+            let mut stone = Thing::new(at, ItemNumber(*g.pick(&STONES)));
+            stone.effects = Default::default();
+            scene.things[0] = stone;
+        }
+        _ if scene.things.is_empty() => scene.things.push(Thing::new(at, a_corpse(g))),
+        _ => scene.things[0] = Thing::new(at, a_corpse(g)),
+    }
+    for thing in scene.things.iter_mut().skip(1) {
+        if !matches!(thing.at, At::Worn(..)) && !rarely(g, 3) {
+            thing.at = At::Inside(0);
+        }
+    }
+    if matches!(at, At::Worn(_, Slot::Held)) {
+        // One of each, and more than one of some.
+        let more: Vec<_> = (0..g.int(0..5)).map(|_| *g.pick(&ARMOR)).collect();
+        let without = rarely(g, 5).then(|| g.int(0..6));
+        let pieces = (ARMOR.iter().copied().take(6).enumerate())
+            .filter(|(place, _)| Some(*place) != without)
+            .map(|(_, piece)| piece);
+        let mut pieces: Vec<_> = pieces.chain(more).collect();
+        if rarely(g, 2) {
+            pieces.reverse();
+        }
+        for piece in pieces {
+            let mut piece = Thing::new(At::OnTheFloor(Place::Here), ItemNumber(piece));
+            piece.values[0] = *g.pick(&[0, 1, 9, 10, 25, 60]);
+            if rarely(g, 3) {
+                let effect = &mut piece.effects[g.int(0..5)];
+                (effect.on, effect.by) =
+                    *g.pick(&[(18, 3), (17, -20), (13, 40), (29, 128), (1, 2)]);
+            }
+            scene.things.push(piece);
+        }
+    }
+}
+
+fn a_corpse(g: &mut Source) -> ItemNumber {
+    match rarely(g, 8) {
+        true => number(g, ItemKind::ALL),
+        false => ItemNumber(*g.pick(&CORPSES)),
+    }
+}
+
+pub(super) fn noted(seen: &Seen, before: &[Person]) -> Vec<&'static str> {
+    let mut noted = Vec::new();
+    let read = |part: &str| {
+        seen.events.iter().any(|event| match event {
+            Event::Reads { text, .. } => text.contains(part),
+            _ => false,
+        })
+    };
+    for (outcome, part) in [
+        ("no corpse", "That is not a corpse!"),
+        ("with a stone of another kind", "You must have the correct"),
+        ("without a stone", "You must be holding the correct"),
+        ("no such being", "There are no elementals"),
+        ("no such being", "Could not find anything like that"),
+        ("no animal here", "in the wilderness to summon"),
+        ("too small for it", "area is too small for it"),
+        ("not all pieces", "all the correct pieces of armor"),
+        ("not in the wilderness", "in the wilderness"),
+        ("nobody of that kind", "technical difficult"),
+    ] {
+        if read(part) {
+            noted.push(outcome);
+        }
+    }
+    let Some(built) = seen.built.first() else {
+        return noted;
+    };
+    let new = i64::try_from(before.len()).unwrap();
+    let is = &seen.people[before.len()];
+    let good = before[0].alignment;
+    noted.push(match built.kind {
+        109 => "a zombie",
+        666 => "a possessed one",
+        10..=13 => "an elemental",
+        300..=306 => "a monster",
+        29000..=29006 => "an animal",
+        29604 => "a golem",
+        29610..=29616 => "a mount",
+        other => panic!("nothing calls {other}"),
+    });
+    let is_dead = matches!(built.kind, 109 | 666);
+    for (outcome, is_so) in [
+        ("good, and weaker for it", is_dead && good > 3),
+        ("bad, and stronger for it", is_dead && good < -3),
+        (
+            "with all that was in it",
+            seen.things.iter().any(|thing| thing.at == [-1, new]),
+        ),
+        (
+            "a golem that has much in it",
+            built.kind == 29604 && built.to_damage != built.to_hit,
+        ),
+        ("a mount for somebody good", built.kind == 29614),
+        ("a mount for somebody evil", built.kind == 29615),
+        ("a mount for others", built.kind == 29616),
+        ("it follows", is.leader == 0),
+        ("it carries the caster", seen.people[0].mount == new),
+    ] {
+        if is_so {
+            noted.push(outcome);
+        }
+    }
+    noted
+}

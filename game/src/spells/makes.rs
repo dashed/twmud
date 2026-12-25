@@ -195,6 +195,8 @@ fn shows_up(
     }
 }
 
+const FAILS: &str = "This spell is experiencing technical difficulty.\n\r";
+
 /// Something of this kind that the caster has now, exactly as its file describes it. If the world
 /// has no such kind, or it cannot come, they read so. The log says in which spell there is no such kind.
 fn bring(
@@ -203,12 +205,10 @@ fn bring(
     kind: ItemNumber,
     spell: &str,
 ) -> Option<ItemId> {
-    const FAILS: &str = "This spell is experiencing technical difficulty.\n\r";
     let Some(template) = stage.world().item_kinds().find(kind).cloned() else {
         let text = format!("Object (V) {} does not exist in database.", kind.0);
         stage.log(text.as_bytes());
-        stage.log(format!("screwup in {spell}.").as_bytes());
-        reads(stage, caster, FAILS);
+        has_no_such_kind(stage, caster, spell);
         return None;
     };
     let item = exact_item(&template, stage.random());
@@ -219,6 +219,13 @@ fn bring(
         reads(stage, caster, FAILS);
     }
     comes.ok()
+}
+
+/// The world has no such thing or monster as this spell makes. The caster reads so, and the log says in
+/// which spell.
+pub(super) fn has_no_such_kind(stage: &mut impl Magic, caster: CharacterId, spell: &str) {
+    stage.log(format!("screwup in {spell}.").as_bytes());
+    reads(stage, caster, FAILS);
 }
 
 /// Minor creation, which makes what the first of these words says: `cast_creation` in spells.c.

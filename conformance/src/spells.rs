@@ -47,7 +47,9 @@ use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
     ItemId, Life, Money, Monster, OwnFlags,
 };
-use game::world::live::{Place as ItemPlace, Player, RoomId, Things, Unbound, World};
+use game::world::live::{
+    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Unbound, World,
+};
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Definitions, Effect as Property, Exit, Immunity, MOST_EFFECTS};
@@ -55,6 +57,7 @@ use game::zones::Sweeps;
 use rules::position::Position;
 
 use crate::drive::{Program, numbers};
+use crate::effects::counted;
 use crate::effects::rust::timer_of;
 use crate::land::strike;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
@@ -250,6 +253,8 @@ impl Thing {
             effects: [Property::default(); MOST_EFFECTS],
             program: None,
         };
+        let is_there = Kinds::All.known().items.find(number).is_some();
+        assert!(is_there || number == ItemNumber::NONE, "no {number:?}");
         let is_worn = matches!(at, At::Worn(..));
         if let Some(kind) = Kinds::Some.known().items.find(number).filter(|_| !is_worn) {
             thing.flags = kind.flags;
@@ -404,8 +409,8 @@ pub struct Seen {
     pub people: Vec<After>,
     /// All in the game, the oldest first.
     pub things: Vec<ThingAfter>,
-    /// How many are in the game who were not there before.
-    pub newcomers: i64,
+    /// The monsters that were not there before. In [`Seen::people`] they come behind the others.
+    pub built: Vec<Built>,
     /// Each exit of the three rooms: where it is, on which way, and its flags.
     pub doors: Vec<[i64; 3]>,
     pub sky: i64,
@@ -447,6 +452,26 @@ pub struct After {
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
     pub effects: Vec<[i64; 11]>,
+}
+
+/// What a monster is like that a spell has called: what [`After`] does not say.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Built {
+    pub kind: i64,
+    pub level: i64,
+    pub most_hit_points: i64,
+    pub race: i64,
+    pub sex: i64,
+    pub to_hit: i64,
+    pub to_damage: i64,
+    pub dice: i64,
+    pub sides: i64,
+    pub blows: i64,
+    pub armor: i64,
+    /// As [`counted`] has them.
+    pub abilities: Vec<i64>,
+    /// What stands in the room where it is.
+    pub looks: String,
 }
 
 /// Something afterwards.
@@ -515,16 +540,26 @@ fn items_file() -> PathBuf {
     repo().join("lib/tinyworld.obj")
 }
 
-/// This program, which is `drive/spells.c`, with all kinds of items and monsters that there are.
-pub fn start(program: &Path) -> Program {
-    let monsters = repo().join("lib/tinyworld.mob");
-    Program::start(Command::new(program).arg(items_file()).arg(monsters))
+fn monsters_file() -> PathBuf {
+    repo().join("lib/tinyworld.mob")
 }
 
-/// The kinds of items that a spell makes, or asks for.
-const WANTED: [i32; 20] = [
+/// This program, which is `drive/spells.c`, with all kinds of items and monsters that there are.
+pub fn start(program: &Path) -> Program {
+    Program::start(Command::new(program).arg(items_file()).arg(monsters_file()))
+}
+
+/// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
+const WANTED: [i32; 42] = [
     20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
-    32316, 6705, 6720, 6722, 6778,
+    32316, 6705, 6720, 6722, 6778, 6049, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1, 61, 9, 112,
+    113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+];
+
+/// The kinds of monsters that a spell calls.
+const CALLED: [i32; 28] = [
+    10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
+    29005, 29006, 29604, 29610, 29611, 29612, 29613, 29614, 29615, 29616,
 ];
 
 /// How many of each kind of the shipped file are among [`Kinds::Some`].
@@ -539,31 +574,46 @@ impl Kinds {
 
     fn load(self) -> Definitions {
         let file = fs::read_to_string(items_file()).unwrap();
-        // Each entry begins with # and its number. The file has nothing behind the last one.
-        let starts = file.match_indices("\n#").map(|(at, _)| at + 1);
-        let ends: Vec<usize> = (iter::once(0).chain(starts)).chain([file.len()]).collect();
-        let entries = ends.windows(2).map(|ends| &file[ends[0]..ends[1]]);
+        let entries = entries(&file);
+        let monsters = fs::read_to_string(monsters_file()).unwrap();
+        let called = { self::entries(&monsters).into_iter() }
+            .filter(|(number, _)| CALLED.contains(number))
+            .map(|(_, entry)| entry);
+        let called: String = called.collect();
         match self {
             // No server starts without any.
-            Kinds::None => with_items(entries.clone().next().unwrap()),
-            Kinds::All => with_items(&file),
+            Kinds::None => with_kinds("", entries[0].1),
+            Kinds::All => with_kinds(&called, &file),
             Kinds::Some => {
                 let mut left = BTreeMap::new();
-                let is_among = |entry: &&str| {
-                    let number = entry[1..].lines().next().unwrap().trim().parse().unwrap();
+                let is_among = |(number, _): &(i32, &str)| {
+                    let number = *number;
                     let kind = Kinds::All.known().items.find(ItemNumber(number));
                     let left = left.entry(kind.unwrap().kind.number()).or_insert(OF_EACH);
                     let is_one = *left > 0;
                     *left = left.saturating_sub(1);
                     is_one || WANTED.contains(&number)
                 };
-                with_items(&entries.filter(is_among).collect::<String>())
+                let some = entries.into_iter().filter(is_among);
+                with_kinds(&called, &some.map(|(_, entry)| entry).collect::<String>())
             }
         }
     }
 }
 
-fn with_items(items: &str) -> Definitions {
+/// Each entry begins with # and its number. The file has nothing behind the last one.
+fn entries(file: &str) -> Vec<(i32, &str)> {
+    let starts = file.match_indices("\n#").map(|(at, _)| at + 1);
+    let ends: Vec<usize> = (iter::once(0).chain(starts)).chain([file.len()]).collect();
+    let entries = ends.windows(2).map(|ends| &file[ends[0]..ends[1]]);
+    let number = |entry: &str| entry[1..].lines().next().unwrap().trim().parse();
+    entries
+        .map(|entry| (number(entry).unwrap(), entry))
+        .collect()
+}
+
+/// [`KINDS`], these monsters, whose numbers are higher, [`POOL`] and [`COCOON`], and these items.
+fn with_kinds(monsters: &str, items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         format!(
             "#{number}\nbody~\na body~\nA body.\n~\n~\n0 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
@@ -571,7 +621,12 @@ fn with_items(items: &str) -> Definitions {
         )
     };
     let skills = [POOL, COCOON].map(|number| (number, 1, 0));
-    let kinds = [&KINDS.map(kind)[..], &skills.map(kind)].concat();
+    let kinds = [
+        &KINDS.map(kind)[..],
+        &[monsters.to_owned()],
+        &skills.map(kind),
+    ]
+    .concat();
     let gates = GATES.map(|gate| usize::try_from(gate.0).unwrap());
     let goods = Goods {
         items: items.to_owned(),
@@ -1067,7 +1122,7 @@ impl Seen {
             events: Vec::new(),
             people: Vec::new(),
             things: Vec::new(),
-            newcomers: 0,
+            built: Vec::new(),
             doors: Vec::new(),
             sky: 0,
             charges: Vec::new(),
@@ -1177,7 +1232,21 @@ impl Seen {
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "door" => seen.doors.push([0, 1, 2].map(number)),
                 "sky" => seen.sky = number(0),
-                "newcomers" => seen.newcomers = number(0),
+                "built" => seen.built.push(Built {
+                    kind: number(0),
+                    level: number(1),
+                    most_hit_points: number(2),
+                    race: number(3),
+                    sex: number(4),
+                    to_hit: number(5),
+                    to_damage: number(6),
+                    dice: number(7),
+                    sides: number(8),
+                    blows: number(9),
+                    armor: number(10),
+                    abilities: (11..19).map(number).collect(),
+                    looks: text(words[19]),
+                }),
                 "fights" => seen.fights.push((number(0), number(1))),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
                 _ => panic!("what is {line}?"),
@@ -1426,6 +1495,12 @@ impl<'a> Ours<'a> {
         of(&self.ids).or_else(|| of(&self.owns)).unwrap()
     }
 
+    /// Whether they were not there before the spell.
+    fn is_called(&self, who: CharacterId) -> bool {
+        let body = self.world.body_of(who);
+        !self.ids.contains(&body) && !self.owns.contains(&body)
+    }
+
     fn number(&self, who: CharacterId) -> i64 {
         self.place(who).try_into().unwrap()
     }
@@ -1507,13 +1582,27 @@ impl<'a> Ours<'a> {
         self.happens(None);
         let mut waits = Waits::default();
         waits.take(&mut self.world);
+        let comers = (self.world.characters())
+            .filter(|(id, _)| self.is_called(*id))
+            // A god who was in a monster that is dead is nowhere, as before.
+            .filter(|(id, is)| !is.is_player() || self.world.room_of(*id).is_some());
+        let mut comers: Vec<_> = comers.map(|(id, _)| id).collect();
+        // The driver counts them from the oldest on.
+        comers.reverse();
+        let all: Vec<_> = self.ids.iter().chain(&comers).copied().collect();
+        let whose = |who: CharacterId| {
+            let place = all.iter().position(|id| *id == self.world.body_of(who));
+            place.unwrap_or_else(|| self.place(who)) as i64
+        };
         let after = |id: &CharacterId| {
             let Some(character) = self.world.character(*id) else {
                 return DEAD;
             };
-            // A monster waits by itself.
-            let person = self.person(*id);
-            let is_connected = person.is_monster() || !person.is_away;
+            // A monster waits by itself, also if a player stands in for it.
+            let is_connected = !self.ids.contains(id) || {
+                let person = self.person(*id);
+                person.is_monster() || !person.is_away
+            };
             let room = self
                 .world
                 .room_of(*id)
@@ -1541,7 +1630,7 @@ impl<'a> Ours<'a> {
                         on.into(),
                         flags,
                         mana.into(),
-                        effect.caster.map_or(-1, |caster| self.number(caster)),
+                        effect.caster.map_or(-1, whose),
                         effect.bonus.into(),
                         matches!(effect.lasts, Lasts::Rounds).into(),
                         effect.lasts.is_a_form().into(),
@@ -1564,18 +1653,17 @@ impl<'a> Ours<'a> {
                 alignment: character.traits().alignment.into(),
                 conditions: [Condition::Drunk, Condition::Full, Condition::Quenched]
                     .map(|which| character.conditions().of(which).into()),
-                mount: (self.world.mount(*id)).map_or(-1, |mount| self.number(mount)),
-                leader: (self.world.leader(*id)).map_or(-1, |leader| self.number(leader)),
+                mount: self.world.mount(*id).map_or(-1, whose),
+                leader: self.world.leader(*id).map_or(-1, whose),
                 nature: MonsterFlags(character.traits().flags.0 & TAMED.0),
                 effects: effects.collect(),
             }
         };
         assert_eq!(self.world.check(), Vec::<String>::new());
-        let whose = |who: &CharacterId| self.ids.iter().position(|id| id == who).unwrap() as i64;
         let thing = |(id, item): (ItemId, &Item)| ThingAfter {
             at: match self.world.place(id) {
-                Some(ItemPlace::Carried(who)) => [-1, whose(&who)],
-                Some(ItemPlace::Worn(who, slot)) => [slot.number() as i64, whose(&who)],
+                Some(ItemPlace::Carried(who)) => [-1, whose(who)],
+                Some(ItemPlace::Worn(who, slot)) => [slot.number() as i64, whose(who)],
                 Some(ItemPlace::Room(room)) => [-2, self.world.room(room).unwrap().number().0],
                 Some(ItemPlace::Inside(other)) => {
                     let place = self.things.iter().position(|id| *id == other);
@@ -1612,7 +1700,7 @@ impl<'a> Ours<'a> {
             let known = |skill: &Skill| Some((*skill, self.world.skill_of(*id, *skill)?));
             let known = Skill::ALL.iter().filter_map(known);
             let known = known.filter(|(_, percent)| *percent > 0);
-            Some(known.map(|(skill, percent)| [whose(id), skill.number().into(), percent.into()]))
+            Some(known.map(|(skill, percent)| [whose(*id), skill.number().into(), percent.into()]))
         });
         let known = known.flatten().collect();
         let items: Vec<_> = self.world.items().collect();
@@ -1635,18 +1723,39 @@ impl<'a> Ours<'a> {
             things: (items.filter(|(id, _)| !self.corpses.contains(id)))
                 .map(thing)
                 .collect(),
-            people: self.ids.iter().map(after).collect(),
-            newcomers: (self.world.characters())
-                .filter(|(id, _)| !self.ids.contains(&self.world.body_of(*id)))
-                // A god who was in a monster that is dead is nowhere, as before.
-                .filter(|(id, _)| self.world.room_of(*id).is_some())
-                .count() as i64,
+            people: all.iter().map(after).collect(),
+            built: comers.iter().map(|id| built(&self.world, *id)).collect(),
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
             known,
             drawn: std::mem::take(&mut self.random.drawn),
             fights: Vec::new(),
         }
+    }
+}
+
+fn built(world: &World, id: CharacterId) -> Built {
+    let is = world.character(id).unwrap();
+    let numbers = world.numbers_of(id).unwrap();
+    let Kind::Monster(kind) = is.kind() else {
+        panic!("somebody new plays");
+    };
+    Built {
+        kind: kind.0.into(),
+        level: is.life().level().into(),
+        most_hit_points: numbers.most_hit_points.into(),
+        race: is.traits().race.into(),
+        sex: numbers.sex.into(),
+        to_hit: numbers.hit_bonus.into(),
+        to_damage: numbers.damage_bonus.into(),
+        dice: numbers.dice.into(),
+        sides: numbers.sides.into(),
+        blows: is.traits().attacks.into(),
+        armor: numbers.armor.into(),
+        abilities: counted(&world.abilities_of(id).unwrap())
+            .map(i64::from)
+            .to_vec(),
+        looks: String::from_utf8_lossy(is.about().long_description.as_bytes()).into(),
     }
 }
 
@@ -1663,8 +1772,10 @@ impl View for Ours<'_> {
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
         let is_left = |is: &Character| is.is_shape() && self.world.who_is(who) == who;
-        // Nobody is in a shape any more once its player has gone back.
-        match self.person(who).is_away || self.world.character(who).is_some_and(is_left) {
+        // Nobody is behind whom a spell has called, or in a shape any more once its player has
+        // gone back.
+        let is_left = self.world.character(who).is_some_and(is_left);
+        match self.is_called(who) || is_left || self.person(who).is_away {
             true => Attention::Away,
             false => Attention::Reads,
         }
@@ -1923,6 +2034,10 @@ impl Magic for Ours<'_> {
             // The server puts each before those that it has.
             self.charges.insert(0, (of, self.number(on)));
         }
+    }
+
+    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing> {
+        self.world.new_monster(kind, NOW, &mut self.random)
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
