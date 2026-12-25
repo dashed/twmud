@@ -1,0 +1,22 @@
+Hear a thing that the world does not know when it is back.
+
+Something that plays music has a timer from the moment on that it is in the
+game, if its first value says how often it is heard. An item whose number is in
+no file of the world is made of what the save or the letter says, but it came
+into the game before it had its values. So it had no timer, and was silent for
+as long as it was there.
+
+It has the first value by then now. All the others still come after it.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2528,6 +2528,8 @@
+ 	obj->obj_flags.type_flag = 0;
+     }
+     obj->obj_flags.type_flag = tmpl->obj_flags.type_flag;
++    /* how often it is heard, if it makes sounds */
++    obj->obj_flags.value[0] = tmpl->obj_flags.value[0];
+     enter_object(obj);
+     if(ch) {
+       snprintf(buf, sizeof(buf), "%s: Made %s from whole cloth!",

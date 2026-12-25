@@ -38,7 +38,7 @@ fn item(vnum: i16, name: &str) -> Object {
 }
 
 /// What a dagger, a note and a relic can have that is not in the file of items: all that is here,
-/// also a number (32060) that the world does not know.
+/// also numbers (from 32060 on) that the world does not know.
 fn things() -> Vec<Object> {
     let mut things = vec![
         Object {
@@ -63,8 +63,7 @@ fn things() -> Vec<Object> {
             type_flag: 23,        // it is heard,
             value: [10, 0, 0, 0], // every so many pulses, one time in six
             action: TUNE.into(),
-            // The C++ server hears nothing of an item that the world does not know.
-            ..item(7822, "box")
+            ..item(32062, "box")
         },
     ];
     for (ident, thing) in (1..).zip(&mut things) {
