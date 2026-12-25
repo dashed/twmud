@@ -346,6 +346,11 @@ committed; with the patches applied some of them move by a few lines.
 - **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
   draws how patient it is, and an `if` that has only an `assert` behind it
   forgets what came of that. Mended, some would forgive.
+- **Some code makes a monster or a thing without asking whether there is such a
+  kind** and would end the server if a file lost it: a corpse (thing 21,
+  `make_corpse`), scraps (30) and what else procedures and the weather make
+  (things 3052 and 18510, monsters 529, 21124, 21138 and 21139). The shipped
+  files have each of them. Only the hunter of 0304 was missing.
 - **What comes into a zone that sleeps lies there until its next sweep**
   (`obj_to_room`, `handler.c`). Only a player who walks in wakes a zone, and a
   sweep takes everything in it. So it would take the corpse that a demon

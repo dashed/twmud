@@ -1,0 +1,20 @@
+Send no hunter who does not exist
+
+Whoever counts as a killer and uses the bank is hunted, 9 times in 100. For
+somebody of level 50 the hunter is a monster of kind 10760, and no file has one.
+"launch_hunter" wrote that into the log, and then put nobody into the guard
+hall: it read through a null pointer, and the server ended for everybody.
+
+Now nobody comes, and the log says why, as before.
+
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2718,6 +2718,7 @@
+     {
+ 	sprintf(buf, "Problem loading bounty hunter: %d", hunter->vnum);
+ 	log_msg(buf);
++	return;
+     }
+ 
+     char_to_room(mob, GUARD_HALL);

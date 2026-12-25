@@ -507,6 +507,36 @@ fn a_word_of_any_length_stays_where_it_belongs() {
     game.end();
 }
 
+/// The bank sends somebody to hunt whoever kills players. For level 50 that is a kind of monster that no
+/// file has, and the server ended.
+#[test]
+fn a_hunter_who_does_not_exist_ends_no_server() {
+    const BANK: i64 = 2638;
+    const PKILLER: i64 = 1 << 3;
+
+    let mut game = Game::start(Build::Sanitize);
+    game.start_again(1);
+    let killer = game.make("mirabel");
+    game.types(killer, "1");
+    game.see(&format!("place mirabel {BANK}"));
+    game.see("set mirabel level 50");
+    game.see(&format!("set mirabel flags {PKILLER}"));
+    // It is so 9 times in 100. That it never is in so many is less likely than 1 in a million.
+    let is_hunted = (0..200).any(|_| {
+        let read = game.types(killer, "balance").text();
+        assert!(read.contains("a poster on the wall"), "{read:?}");
+        game.log().contains("Problem loading bounty hunter: 10760")
+    });
+    assert!(is_hunted, "{}", game.log());
+    let read = game.types(killer, "look").text();
+    assert!(read.contains("Bank of Sanctuary"), "{read:?}");
+
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    assert_eq!(reports, Vec::<String>::new());
+    game.end();
+}
+
 /// The marks behind a name, for a god with colors and without. An earlier `who` wrote each of them into
 /// the text that it was made from, and the C library may have emptied that first.
 #[test]
