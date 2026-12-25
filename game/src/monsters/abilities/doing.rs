@@ -41,6 +41,8 @@ enum Named {
     Nobody,
     /// Whom it is of use for. If it fights already, it names nobody and goes on with that one.
     Target,
+    /// Whom it is of use for, also while it fights.
+    TargetInAnyCase,
 }
 
 /// As likely to go well as it knows it, and two rounds long either way.
@@ -120,6 +122,7 @@ const fn way(what: Skill) -> Option<Way> {
         | Skill::IllusionaryShroud
         | Skill::Tolerance => Way::Uses(Named::Nobody),
         Skill::Blast | Skill::Thrust => Way::Uses(Named::Target),
+        Skill::Backstab => Way::Uses(Named::TargetInAnyCase),
         Skill::AnimalSummoning => {
             Way::Calls("$n conjures assistance from the wilds with an utterance of 'ansum'.")
         }
@@ -297,13 +300,13 @@ pub fn goes_off(
         Way::Attempts(attempt) => tries(stage, what, attempt),
         Way::Uses(named) => {
             let world = stage.world();
-            let name = match named {
-                Named::Target if world.opponent(who).is_none() => {
-                    world.name_of(world.who_is(target)).unwrap_or_default()
-                }
-                Named::Target | Named::Nobody => b"",
+            let names = match named {
+                Named::Nobody => false,
+                Named::Target => world.opponent(who).is_none(),
+                Named::TargetInAnyCase => true,
             };
-            let name = name.to_vec();
+            let name = names.then(|| world.name_of(world.who_is(target)));
+            let name = name.flatten().unwrap_or_default().to_vec();
             feats::uses(stage, what, &name).map_err(|_| NotHere(what))?;
         }
     }

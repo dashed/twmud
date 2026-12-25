@@ -1,0 +1,21 @@
+Let a thief that is a monster stab from behind
+
+`backstab` and `circle` are one function, which knows one from the other by the
+number of the command. The engine of the monsters handed over 0, and by that a
+monster asked whether it could circle. No thief below level 26 can. So those
+who chose to stab somebody before a fight did nothing in that turn.
+
+diff --git a/src/engprecall.c b/src/engprecall.c
+--- a/src/engprecall.c
++++ b/src/engprecall.c
+@@ -489,7 +489,9 @@
+ 
+ void pre_backstab (struct char_data *ch, struct char_data *vict)
+ {
+-   do_backstab (ch, GET_REAL_NAME(vict), 0);
++   /* By any other number it is asked whether it can circle, which only thieves
++      of level 26 can. */
++   do_backstab (ch, GET_REAL_NAME(vict), 154);
+ }
+ 
+ void pre_trip (struct char_data *ch, struct char_data *vict)

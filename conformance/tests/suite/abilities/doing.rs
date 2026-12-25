@@ -5,11 +5,12 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use conformance::monsters::abilities::ALL;
-use conformance::spells::{Body, Event, KINDS, Person, Place, Scene, Seen};
+use conformance::spells::{At, Body, Event, KINDS, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
 use game::skills::feats::feat;
 use game::skills::{Skill, Targets};
+use game::slot::Slot;
 use game::spells::working::{Doing, NotHere, doing};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 
@@ -18,8 +19,7 @@ use crate::{cover, reaches};
 
 /// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
 /// for nothing then.
-const MISSING: [Skill; 9] = [
-    Skill::Backstab,
+const MISSING: [Skill; 8] = [
     Skill::Bash,
     Skill::Disarm,
     Skill::Kick,
@@ -86,6 +86,15 @@ fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
         let other = &mut scene.people[whom];
         other.is_away |= other.is_monster();
     }
+    let held = scene.things.iter_mut();
+    let mut held = held.filter(|thing| matches!(thing.at, At::Worn(0, Slot::Wielded)));
+    // Hardly any weapon stabs.
+    if what == Skill::Backstab
+        && let Some(weapon) = held.next()
+        && g.bool()
+    {
+        weapon.values[3] = g.int(5..=9);
+    }
     gives_each_flag_once(&mut scene.people);
     (scene, whom, seed)
 }
@@ -147,8 +156,12 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
     let mut server = rig();
     // Three things that a druid can do say nothing.
     let is_silent = [Skill::Sunray, Skill::CreepingDoom, Skill::Geyser].contains(&what);
-    let seen = "somebody sees it do something";
-    let expected = if is_silent { &[][..] } else { &[seen] };
+    let expected: &[_] = match what {
+        // Whatever is read of a stab belongs to the blow.
+        Skill::Backstab => &["it names whom it attacks"],
+        _ if is_silent => &[],
+        _ => &["somebody sees it do something"],
+    };
     let occasions = move |g: &mut Source| occasion(g, what);
     reaches(expected, cases, occasions, |(scene, whom, seed)| {
         let (theirs, _) = scene.server_goes(&mut server, what, whom, seed);
@@ -168,7 +181,7 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
 
 /// A monster names whom it does this to, if it does not fight yet.
 fn is_blow(what: Skill) -> bool {
-    matches!(what, Skill::Thrust | Skill::Blast)
+    matches!(what, Skill::Thrust | Skill::Blast | Skill::Backstab)
 }
 
 fn is_healing(what: Skill) -> bool {
@@ -200,6 +213,9 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
     let strikes_whom = |who: usize| {
         (seen.events.iter()).any(|event| match event {
             Event::Hurt {
+                by: 0, who: hurt, ..
+            }
+            | Event::Struck {
                 by: 0, who: hurt, ..
             } => usize::try_from(*hurt) == Ok(who),
             _ => false,
