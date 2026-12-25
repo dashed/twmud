@@ -75,6 +75,10 @@ impl shops::Scene for Play<'_> {
         let texts = self.texts();
         socials::act_out(self, &texts.deeds, who, command, argument);
     }
+
+    fn saves(&mut self, who: CharacterId) {
+        presence::saves(self, who, false);
+    }
 }
 
 impl bank::Scene for Play<'_> {
