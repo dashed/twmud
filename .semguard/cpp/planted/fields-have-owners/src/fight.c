@@ -15,6 +15,8 @@ static void planted_field(struct char_data* ch, struct char_data* other)
     (*ch).specials.attackers++; //~ fields-have-owners
     MOUNTED(ch) = 0; //~ fields-have-owners
     ch->equipment[WIELD] = 0; //~ fields-have-owners
+    auction->item = 0; //~ fields-have-owners
     ch->specials.timer = 0;
+    node->item = other;
     set_fighting(ch, other);
 }

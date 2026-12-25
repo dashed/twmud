@@ -39,6 +39,8 @@ own("sstr", "begin_text"). own("sstr", "end_text"). own("sstr", "stop_writing_in
 own("max_str", "begin_text").
 own("character", "push_character"). own("character", "pop_character"). own("character", "nanny").
 own("desc", "set_descriptor"). own("desc", "push_character"). own("desc", "pop_character").
+% What is on sale is nowhere else: only the auction can tell that it has left the game (0328).
+own("item", "take_from_sale"). own("item", "do_auction"). own("item", "boot_auction").
 owned(Field) :- own(Field, _).
 % These make a new one, or empty one that nobody has, with nothing in any list yet.
 begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").
@@ -47,5 +49,7 @@ allowed(W) :- write(W, _, Field, _, _), own(Field, In), in(W, In).
 allowed(W) :- write(W, _, _, _, _), begins(In), in(W, In).
 allowed(W) :- of_new(W).
 allowed(W) :- of_event(W).
+% The nodes of an area spell have an `item` too.
+allowed(W) :- write(W, P, "item", _, _), root(P, V), !cpp:text(V, "auction").
 found(Field, In, Line) :- write(W, _, Field, _, Line), owned(Field), !allowed(W), in(W, In).
 found(Field, In, Line), cpp:file(File)
