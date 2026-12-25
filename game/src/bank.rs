@@ -47,9 +47,8 @@ pub fn most_for(level: u8) -> i64 {
     i64::from(level) * 1_800_000
 }
 
-/// Somebody has typed a command in the bank, and this behind it. Whether the bank takes it. It does
-/// not take the wish of somebody who has too much in hand, so that they read of that, and then what
-/// everybody reads who wants to take gold out anywhere else.
+/// Somebody has typed a command in the bank, and this behind it. Whether it is one for the bank, which
+/// takes it then, also when it refuses.
 pub fn command(
     scene: &mut impl Scene,
     who: CharacterId,
@@ -78,7 +77,7 @@ pub fn command(
     let coins = i64::from(number(argument).unwrap_or(0));
     match command.0 {
         DEPOSIT => deposit(scene, who, coins, most),
-        WITHDRAW => return withdraw(scene, who, coins),
+        WITHDRAW => withdraw(scene, who, coins),
         _ => tell_balance(scene, who),
     }
     true
@@ -125,8 +124,7 @@ fn deposit(scene: &mut impl Scene, who: CharacterId, coins: i64, most: i64) {
     scene.tell(who, refusal);
 }
 
-/// Whether the bank takes the command: see [`command`].
-fn withdraw(scene: &mut impl Scene, who: CharacterId, coins: i64) -> bool {
+fn withdraw(scene: &mut impl Scene, who: CharacterId, coins: i64) {
     let (hand, bank) = (Purse::Hand(who), Purse::Bank(who));
     let in_hand = has(scene, hand);
     if in_hand > MOST_IN_HAND {
@@ -141,17 +139,11 @@ fn withdraw(scene: &mut impl Scene, who: CharacterId, coins: i64) -> bool {
         () if may_carry_more && coins <= fits => {
             scene.tell(who, b"Thank you.\n\r");
             moves(scene, bank, hand, coins);
-            tell_balance(scene, who);
-            return true;
+            return tell_balance(scene, who);
         }
-        () => {
-            let text = b"You can not possibly carry any more coins!  Make a deposit.\n\r";
-            scene.tell(who, text);
-            return false;
-        }
+        () => b"You can not possibly carry any more coins!  Make a deposit.\n\r",
     };
     scene.tell(who, refusal);
-    true
 }
 
 fn tell_balance(scene: &mut impl Scene, who: CharacterId) {
