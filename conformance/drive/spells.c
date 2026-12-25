@@ -61,7 +61,7 @@
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE EXPERIENCE ALIGNMENT DRUNK FULL QUENCHED MOUNT LEADER NATURE ROAMS (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
  *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT HOURS (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
@@ -545,6 +545,19 @@ static void note_handled(struct obj_data *obj, struct char_data *ch, int how)
 #undef oprog_wear_trigger
 #undef oprog_remove_trigger
 
+/* A monster strikes in its turn, and what comes of a blow is asked elsewhere. */
+#define ban_list_element ban_list_element_for_procedures
+#define special_affect_type special_affect_type_for_procedures
+#define specialaffects specialaffects_for_procedures
+#define attack_hit_type attack_hit_type_for_procedures
+#define hit(ch, victim, type) note_hit(ch, victim, type)
+#include "spec_mobs.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#undef hit
+
 /* ---- The scene ---- */
 
 static char *rest; /* of the request */
@@ -603,6 +616,7 @@ static void scene(void)
     /* The log is told to whoever is on it, and those of the last scene are gone. */
     list_init(&descriptor_list, 0);
     character_list.first = character_list.last = 0;
+    list_init(&descriptor_list, 0);
     object_list.first = object_list.last = 0;
     /* Where the server puts whoever would be nowhere. The world in Rust has no such room, and here no
      * magic leads to it. */
@@ -652,7 +666,8 @@ static void new_door(void)
 static void be(struct person *one)
 {
     struct char_data *ch = one->ch;
-    if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
+    if (is_next("kind")) ch->nr = real_mobile(word());
+    else if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
     else if (is_next("ways")) ch->specials.mob_act |= word();
     else if (is_next("trust")) ch->player.trust = word();
     else if (is_next("shape")) {
@@ -710,6 +725,7 @@ static void be(struct person *one)
     else if (is_next("bonus")) ch->points.damroll = word();
     else if (is_next("avenged")) one->avenged = word();
     else if (is_next("away")) { if (word()) ch->desc = 0; }
+    else if (is_next("kills")) { if (word()) ch->specials.flags |= PLR_PKILLER; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
     else if (is_next("more")) AFF2_FLAGS(ch) = word();
@@ -775,7 +791,9 @@ static void new_person(void)
     ch->desc = &one->line;
     one->line.character = ch;
     CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+    ch->specials.flags = PLR_ECHO; /* as everybody who is made */
     while (has_word()) be(one);
+    if (ch->desc) list_push(&descriptor_list, &one->line.link);
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
     if (ch->orig) {
@@ -878,7 +896,7 @@ static void state(void)
     END_AITER(each)
     for (int i = 0; i < persons + comers; i++) {
         ch = i < persons ? person[i].ch : comer[i - persons];
-        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d",
+        printf("person %ld %d %lu %lu %lu %lu %d %d %d %d %ld %d %d %d %d %d %d %d %d",
                (long)ch->in_room, GET_POS(ch),
                (unsigned long)AFF_FLAGS(ch), (unsigned long)AFF2_FLAGS(ch),
                (unsigned long)ch->immune, (unsigned long)ch->M_immune, GET_MANA(ch),
@@ -887,7 +905,8 @@ static void state(void)
                ch->specials.conditions[0], ch->specials.conditions[1],
                ch->specials.conditions[2], number_of(ch->specials.mounted_on),
                number_of(ch->master),
-               (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL)));
+               (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL)),
+               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
                    (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,

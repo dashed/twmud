@@ -10,7 +10,7 @@ use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
 
 use super::abilities::{self, Start, begins, table};
-use super::{Procedure, habits};
+use super::{Procedure, guards, habits};
 use Compiled::*;
 
 macro_rules! procedures {
@@ -84,6 +84,9 @@ pub fn turn(
     if let Some(habit) = habits::of(procedure) {
         return habits::turn(scene, who, habit);
     }
+    if let Some(guard) = guards::of(procedure) {
+        return guards::turn(scene, who, &guard);
+    }
     let fights = scene.world().opponent(who).is_some();
     let does = does_nothing(procedure, fights)?;
     Some(scene.world().still_there(who).map(does))
@@ -94,7 +97,7 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
     Some(match procedure {
         // They wait for somebody who types a command.
         Blocker | MonkGuildmasters | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
-        ShopKeeper | BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,
+        BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,
     })

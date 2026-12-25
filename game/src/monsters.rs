@@ -22,6 +22,7 @@ use prey::Prey;
 
 pub mod abilities;
 pub mod guard;
+mod guards;
 mod habits;
 pub mod prey;
 pub mod procedures;

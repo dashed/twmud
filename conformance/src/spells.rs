@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::carrying::Handling;
+use game::channels::Listening;
 use game::class::{Class, Classes, Levels};
 use game::commands::{Actor, Handler};
 use game::effects::Effects;
@@ -172,6 +173,8 @@ pub struct Person {
     pub sex: Sex,
     /// They read colors.
     pub sees_colors: bool,
+    /// They are known to kill players.
+    pub kills: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
     /// What befalls whoever hurts them first.
@@ -458,6 +461,8 @@ pub struct After {
     pub leader: i64,
     /// Of what a monster is like, what a spell can change: [`TAMED`].
     pub nature: MonsterFlags,
+    /// A monster that goes anywhere, as one does that has been sent to hunt somebody.
+    pub roams: bool,
     /// For each effect, the newest first: spell, hours, by how much, on what, flags, mana,
     /// caster, how much it helps a saving throw against it, whether it goes by rounds, whether more
     /// has to be done at its end, and how bare hands strike by it.
@@ -525,20 +530,25 @@ const DEAD: After = After {
     mount: -1,
     leader: -1,
     nature: MonsterFlags(0),
+    roams: false,
     effects: Vec::new(),
 };
 
 /// The kinds of monsters that are here, by their levels and their race. The devils attack whomever they meet.
-pub const KINDS: [(MonsterNumber, u8, i16); 4] = [
+pub const KINDS: [(MonsterNumber, u8, i16); 6] = [
     (MonsterNumber(1), 1, 0),
     (MonsterNumber(2), 20, DRAGON),
     (MonsterNumber(3), 60, PLANAR),
     (MonsterNumber(4), 125, 0),
+    (MonsterNumber(FELLOWS[0]), 30, 0),
+    (MonsterNumber(FELLOWS[1]), 40, 0),
 ];
 
 /// What a shifter melts into, and what they heal in.
 pub const POOL: MonsterNumber = MonsterNumber(29901);
 pub const COCOON: MonsterNumber = MonsterNumber(29902);
+/// Two kinds of guards, whom others call: one of Sanctuary, and one of the sultan.
+pub const FELLOWS: [i32; 2] = [3069, 3661];
 
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
@@ -586,13 +596,12 @@ impl Kinds {
         let file = fs::read_to_string(items_file()).unwrap();
         let entries = entries(&file);
         let monsters = fs::read_to_string(monsters_file()).unwrap();
-        let called = { self::entries(&monsters).into_iter() }
+        let called: Vec<(i32, &str)> = { self::entries(&monsters).into_iter() }
             .filter(|(number, _)| CALLED.contains(number))
-            .map(|(_, entry)| entry);
-        let called: String = called.collect();
+            .collect();
         match self {
             // No server starts without any.
-            Kinds::None => with_kinds("", entries[0].1),
+            Kinds::None => with_kinds(&[], entries[0].1),
             Kinds::All => with_kinds(&called, &file),
             Kinds::Some => {
                 let mut left = BTreeMap::new();
@@ -630,28 +639,32 @@ fn entries(file: &str) -> Vec<(i32, &str)> {
         .collect()
 }
 
-/// [`KINDS`], these monsters, whose numbers are higher, [`POOL`] and [`COCOON`], and these items.
-fn with_kinds(monsters: &str, items: &str) -> Definitions {
+/// [`KINDS`], these monsters, [`POOL`] and [`COCOON`], and these items.
+fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         let ways = ways_of(race).0;
-        format!(
+        let entry = format!(
             "#{number}\nbody~\na body~\nA body.\n~\n~\n{ways} 0 0 S\n{level} 20 10 1d1+400 1d2+0\n\
                  -1 10 50 {race}\n8 8 0\n"
-        )
+        );
+        (number, entry)
     };
     let skills = [POOL, COCOON].map(|number| (number, 1, 0));
-    let kinds = [
-        &KINDS.map(kind)[..],
-        &[monsters.to_owned()],
-        &skills.map(kind),
-    ]
-    .concat();
+    let monsters = monsters
+        .iter()
+        .map(|(number, entry)| (*number, (*entry).to_owned()));
+    // A file of the server has them in this order.
+    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(skills))
+        .map(kind)
+        .chain(monsters)
+        .collect();
+    let kinds: String = kinds.into_values().collect();
     let gates = GATES.map(|gate| usize::try_from(gate.0).unwrap());
     let goods = Goods {
         items: items.to_owned(),
         ..Goods::default()
     };
-    with_rooms(gates, &kinds.concat(), &goods)
+    with_rooms(gates, &kinds, &goods)
 }
 
 impl Person {
@@ -831,6 +844,11 @@ impl Scene {
             if person.is_shape() {
                 line += " shape";
             }
+            if let Body::OfKind(MonsterNumber(kind)) = person.body
+                && FELLOWS.contains(&kind)
+            {
+                write!(line, " kind {kind}").unwrap();
+            }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body
                 && let Some((_, _, race)) = KINDS.iter().find(|(is, _, _)| *is == kind)
             {
@@ -874,6 +892,7 @@ impl Scene {
                 ("experience", person.experience),
                 ("sex", person.sex as i64),
                 ("colors", person.sees_colors.into()),
+                ("kills", person.kills.into()),
                 ("flees", person.flees.into()),
                 ("shield", person.shield as i64),
                 ("dice", person.hands.dice.into()),
@@ -1326,7 +1345,8 @@ impl Seen {
                     mount: number(15),
                     leader: number(16),
                     nature: MonsterFlags(words[17].parse().unwrap()),
-                    effects: numbers(&words[18..].join(" "))
+                    roams: number(18) != 0,
+                    effects: numbers(&words[19..].join(" "))
                         .chunks(11)
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
@@ -1488,6 +1508,7 @@ impl<'a> Ours<'a> {
                     id
                 }
             };
+            assert!(world.choose(id, PlayerFlags::ECHO, true));
             assert!(world.choose(id, PlayerFlags::COLOR, person.sees_colors));
             if person.is_monster() {
                 for class in Class::ALL {
@@ -1501,6 +1522,7 @@ impl<'a> Ours<'a> {
                     world.teach(id, *spell, Known(*percent));
                 }
             }
+            assert!(world.choose(id, PlayerFlags::PKILLER, person.kills));
             // As in the server, nothing gives them these: the first effect that gives the same takes
             // it with it when it ends.
             world.effects_mut(id).unwrap().set(flags);
@@ -1773,6 +1795,8 @@ impl<'a> Ours<'a> {
                 mount: self.world.mount(*id).map_or(-1, whose),
                 leader: self.world.leader(*id).map_or(-1, whose),
                 nature: MonsterFlags(character.traits().flags.0 & TAMED.0),
+                roams: character.kind() != Kind::Player
+                    && character.traits().flags.has(MonsterFlags::ROAM),
                 effects: effects.collect(),
             }
         };
@@ -2051,6 +2075,16 @@ impl Arrives for Ours<'_> {
 impl Peace for Ours<'_> {
     fn has_peace(&self) -> bool {
         true
+    }
+}
+
+impl Listening for Ours<'_> {
+    fn has_quests(&self) -> bool {
+        false
+    }
+
+    fn set_quests(&mut self, _: bool) {
+        unreachable!("no god is asked");
     }
 }
 

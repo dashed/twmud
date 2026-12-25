@@ -15,7 +15,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 55;
+const HERE: usize = 59;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -76,6 +76,9 @@ fn occasion(g: &mut Source) -> (Scene, u64) {
     if rarely(g, 12) {
         own.affected = own.affected.with(AffectFlags::PARALYSIS);
     }
+    if rarely(g, 12) {
+        own.affected = own.affected.with(AffectFlags::SILENCE);
+    }
     if !here.is_empty() && !rarely(g, 5) {
         own.fights = Some(*g.pick(&here));
         own.falls = match g.weighted(&[(7, 0), (1, 1), (1, 2)]) {
@@ -85,11 +88,15 @@ fn occasion(g: &mut Source) -> (Scene, u64) {
         };
     }
     scene.people[0] = own;
-    for who in here {
+    for who in here.iter().copied() {
+        let foe = *g.pick(&here);
         let other = &mut scene.people[who];
         if rarely(g, 3) {
             other.fights = Some(0);
+        } else if foe != who && rarely(g, 3) {
+            other.fights = Some(foe);
         }
+        other.kills = rarely(g, 8);
         if rarely(g, 4) {
             other.affected = other.affected.with(AffectFlags::SANCTUARY);
         }
@@ -146,6 +153,8 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         "it cannot move",
         "it dies of it",
         "its enemy dies",
+        "a guard is sent out",
+        "it saves the good",
     ];
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
     let mut missing = 0;
@@ -185,6 +194,10 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
             Event::Hurt { by: 0, .. } | Event::Attacked { who: 0, .. }
         )
     });
+    let reads = |what| {
+        let mut all = seen.events.iter();
+        all.any(|event| matches!(event, Event::Reads { text, .. } if text.contains(what)))
+    };
     let attackers = scene.people.iter().filter(|other| other.fights == Some(0));
     let cannot_move = own.affected.has(AffectFlags::PARALYSIS);
     let lies = own.falls.is_some() && !cannot_move;
@@ -204,6 +217,11 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         ("it cannot move", cannot_move),
         ("it dies of it", is_gone(0)),
         ("its enemy dies", own.fights.is_some_and(is_gone)),
+        (
+            "a guard is sent out",
+            seen.people.iter().any(|person| person.roams),
+        ),
+        ("it saves the good", reads("PROTECT THE INNOCENT")),
     ]
     .into_iter()
     .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
