@@ -16,9 +16,11 @@ use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
 use game::movement::come_into;
+use game::newcomers::CannotMake;
 use game::notes::{Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
+use game::plants::{self, Garden};
 use game::player::{self, ToWrite};
 use game::program::Handled;
 use game::random::{Chances, Random};
@@ -324,6 +326,18 @@ impl<P> Stage for Play<'_, P> {
 impl<P> Making for Play<'_, P> {
     fn parts(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.game.world, &mut self.game.random)
+    }
+}
+
+impl<P> Garden for Play<'_, P> {
+    fn grows(&mut self, kind: ItemNumber) -> Result<ItemId, CannotMake> {
+        let Game {
+            world,
+            heart,
+            random,
+            ..
+        } = &mut *self.game;
+        newcomers::item_somewhere(kind, plants::in_the_wild, world, heart, random)
     }
 }
 

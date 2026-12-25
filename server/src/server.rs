@@ -24,7 +24,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Trigger};
 use game::zones::Zones;
-use game::{monsters, recovery};
+use game::{monsters, plants, recovery};
 
 use crate::acting::Acting;
 use crate::files::{Banned, Files};
@@ -525,7 +525,7 @@ impl<H: Host> Server<H> {
             match event {
                 Hour::Told(told) => self.play().tell_all(told.line, told.to),
                 Hour::Logged(line) => self.game.log(line.as_bytes()),
-                Hour::PlantsGrow => self.game.is_missing(Part::Plants),
+                Hour::PlantsGrow => plants::grow(&mut self.play()),
                 Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
                 Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
                     self.game.is_missing(Part::Pirates);

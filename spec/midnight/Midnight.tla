@@ -95,7 +95,8 @@ Strike ==
   /\ sky' = None
   /\ UNCHANGED <<day, month>>
 
-\* 164 to 542: what belongs to this hour. It comes before all the others.
+\* 164 to 542: what belongs to this hour. It comes before all the others. At 3
+\* and at 20 plants grow: game/src/plants.rs.
 HourHappens ==
   /\ striking
   /\ ~moved

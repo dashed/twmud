@@ -19,7 +19,10 @@ def state(v):
     if not v["striking"]:
         return "Players act, and the clock shows an hour from 0 to 23"
     if not _at_midnight(v):
-        return "Another hour strikes: programs run, then the weather changes"
+        return (
+            "Another hour strikes: what belongs to it happens, such as plants that grow, "
+            "then programs run, then the weather changes"
+        )
     ran = [g for g in v["given"].values() if g != "None"]
     if not v["moved"]:
         if not ran:

@@ -50,7 +50,6 @@ parts! {
     Messages "gods read what others have left for them",
     MonsterPrograms "programs of monsters that run by chance or for what they saw",
     Pirates "the pirates land and leave",
-    Plants "plants grow",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",
     Riding "whether a rider stays on their mount",
     RoomPrograms "programs of rooms that run by chance",

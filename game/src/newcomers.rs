@@ -74,6 +74,8 @@ pub fn player<T>(who: CharacterId, world: &mut World, heart: &Heart<T>, random: 
 pub enum CannotMake {
     /// No file describes such an item.
     Missing(Missing),
+    /// Nobody has a place for it.
+    Nowhere,
     /// It cannot come to its place.
     Put(CannotPut),
 }
@@ -87,7 +89,19 @@ pub fn item<T>(
     heart: &Heart<T>,
     random: &mut impl Random,
 ) -> Result<ItemId, CannotMake> {
+    item_somewhere(number, |_, _| Some(place), world, heart, random)
+}
+
+/// The same, but its place is asked for once it is made, so that luck decides in the order of the server.
+pub fn item_somewhere<T, R: Random>(
+    number: ItemNumber,
+    place: impl FnOnce(&World, &mut R) -> Option<Place>,
+    world: &mut World,
+    heart: &Heart<T>,
+    random: &mut R,
+) -> Result<ItemId, CannotMake> {
     let rolled = roll(number, world, heart, random).map_err(CannotMake::Missing)?;
+    let place = place(world, random).ok_or(CannotMake::Nowhere)?;
     let added = world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
     sounds::wait(Source::Item(id), rolled.first_sound, world);

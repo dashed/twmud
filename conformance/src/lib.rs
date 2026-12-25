@@ -31,6 +31,7 @@ pub mod monsters;
 pub mod movement;
 pub mod notes;
 pub mod places;
+pub mod plants;
 pub mod playable;
 pub mod players;
 pub mod position;
