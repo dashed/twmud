@@ -11,6 +11,7 @@ use game::commands::{CommandNumber, ask_specials};
 use game::effects::texts;
 use game::effects::{EffectId, lasting::Due};
 use game::fight::{Blow, Flees, Strikes};
+use game::idle::{self, Absent};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::movement::come_into;
@@ -521,10 +522,25 @@ impl recovery::Scene for Play<'_> {
     }
 
     fn idles(&mut self, who: CharacterId) {
-        let hours = self.game.idle.entry(who).or_default();
-        *hours += 1;
-        if *hours > 8 {
-            self.is_missing(Part::Idling);
+        idle::hour(self, who);
+    }
+}
+
+impl idle::Scene for Play<'_> {
+    fn absent(&mut self) -> &mut Absent {
+        &mut self.game.absent
+    }
+
+    fn pirates_are_here(&self) -> bool {
+        self.game.calendar.pirates_are_here()
+    }
+
+    fn leaves_the_board(&mut self, who: CharacterId) {
+        let Some(name) = self.player_in(who).cloned() else {
+            return;
+        };
+        if let Some(sent) = self.sessions.leaves_the_board(&name, self.game) {
+            self.game.sends(sent);
         }
     }
 }

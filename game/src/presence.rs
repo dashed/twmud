@@ -62,7 +62,7 @@ pub trait Scene: movement::Scene + Eyes {
 
 const WELCOME: &str = "\n\rEnjoy The Thieves World. Have fun... but watch your back!\n\r\n\r";
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
-const IN_THE_GAME: i32 = -2;
+pub const IN_THE_GAME: i32 = -2;
 /// The effects of whoever is away for so long are over.
 const A_DAY: i64 = 24 * 60 * 60;
 /// `TRUST_LORD`: whoever has more comes back without a word to the others.

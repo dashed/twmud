@@ -5,6 +5,7 @@ use game::commands::{
     Actor, Alias, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
     Watched, Words, interpret,
 };
+use game::idle;
 use game::movement::{self, come_into};
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
@@ -208,7 +209,7 @@ impl Scene for Acting<'_> {
     }
 
     fn come_back(&mut self) {
-        handlers::afk(&mut self.play, self.who);
+        idle::goes_away(&mut self.play, self.who);
     }
 
     fn betray(&mut self) {
@@ -220,13 +221,14 @@ impl Scene for Acting<'_> {
     }
 
     fn log(&mut self, log: Log, line: &[u8]) {
-        // What was typed last is for the report of a crash, which is missing: `Part::CrashSaves`.
+        let game = &mut *self.play.game;
+        let world = &game.world;
         if log == Log::Recent {
-            return;
+            let entry = log.entry(world.name_of(self.who).unwrap_or_default(), line);
+            return game.last_lines.add(entry);
         }
-        let world = &self.play.game.world;
         let name = world.name_of(world.who_is(self.who)).unwrap_or_default();
-        self.play.game.log(&log.entry(name, line));
+        game.log(&log.entry(name, line));
     }
 
     fn run(&mut self, call: Call) {

@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use game::boards::{BoardNumber, Shelf};
@@ -17,6 +18,8 @@ use rules::install::Step;
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
 const LISTS: &str = "eqlist.d";
+/// `tw` looks here at each start.
+const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
 
@@ -88,6 +91,30 @@ impl Files {
         };
         let save = fs::read(self.place(name).name)?;
         place.install(&save).map(drop)
+    }
+
+    /// The save of somebody from a world that is broken, beside their last one and never over it. `tw`
+    /// compares both at the next start.
+    pub fn keep_beside(&self, save: ToWrite) -> Result<(), String> {
+        let folder = self.lib.join(CRASHED);
+        let place = |name: &FileName| Place {
+            name: folder.join(name.as_str()),
+            new: folder.join(format!("{}.tmp", name.as_str())),
+            from: None,
+        };
+        let installed = save.install(place);
+        installed.map(drop).map_err(|not| format!("{:?}", not.why))
+    }
+
+    /// There is a folder for the saves of a crash. Nobody has to make it then.
+    pub fn is_ready_for_a_crash(&self) -> io::Result<()> {
+        let made = fs::DirBuilder::new()
+            .mode(0o700)
+            .create(self.lib.join(CRASHED));
+        match made {
+            Err(why) if why.kind() != ErrorKind::AlreadyExists => Err(why),
+            _ => Ok(()),
+        }
     }
 
     /// The save goes, and what else there is of this player.

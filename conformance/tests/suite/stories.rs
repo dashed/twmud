@@ -10,16 +10,17 @@
 //! bounds where the C++ server names none, as in `random() % 3`. What else a story came to and is not
 //! ported is in the list beside it.
 //!
-//! A command or a procedure that the server in Rust does now gets a step in [`commands`], or in a story
-//! of its own with the world that it needs, as [`trade`]:
+//! A command or a procedure that the server in Rust does now gets a line in [`COMMANDS`], or in a story
+//! of its own with what it needs, as [`trade`]:
 //!
 //! ```text
-//! .step("ann eats", &[(ANN, "eat bread"), (ANN, "eat sword")], 4)
+//! ("they eat", &[(ANN, "eat {thing:bread}"), (ANN, "eat {thing:sword}")]),
 //! ```
 //!
-//! Four pulses are one for each line of whoever types most, and what the last one takes. Until somebody
-//! adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the word: the command
-//! has to be done, and not refused because of their level or because they lie there.
+//! This is `eat bread` and `eat sword` here. [`dealt`](crate::dealt) deals the same lines out to anybody
+//! in any order, with other things in the braces. Until somebody adds a line, [`commands_do_the_same`]
+//! fails. It is not enough that the server knows the word: the command has to be done, and not refused
+//! because of their level or because they lie there.
 //!
 //! The first number that is drawn differently changes all that are drawn later. So a failure says what
 //! differs in the first pulse in which anything does, and what was typed last. Everything that was
@@ -39,12 +40,13 @@ use conformance::server::World;
 use game::commands::Command;
 use server::game::Called;
 
+use crate::knowing::Changes;
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
 
-const ANN: &str = "propann";
-const BOB: &str = "propbob";
-const CID: &str = "propcid";
-const GOD: &str = "propgod";
+pub const ANN: &str = "propann";
+pub const BOB: &str = "propbob";
+pub const CID: &str = "propcid";
+pub const GOD: &str = "propgod";
 /// A god as well.
 const DEE: &str = "propdee";
 
@@ -128,12 +130,12 @@ fn comings_and_goings(seed: u64) -> History {
 }
 
 /// The guards of the city, where a door with a lock leads to the road, and the road to the park.
-const GUARDS: i32 = 3110;
+pub const GUARDS: i32 = 3110;
 const KEY: i16 = 3120;
 const ROAD: i32 = 3111;
-const PARK: i32 = 3112;
-const BANK: i32 = 2638;
-const GROCER: i32 = 3010;
+pub const PARK: i32 = 3112;
+pub const BANK: i32 = 2638;
+pub const GROCER: i32 = 3010;
 
 /// The board where players write to each other. One hangs in the bank of this city.
 const BOARD: i32 = 3096;
@@ -147,7 +149,7 @@ const ENOUGH: &str = "look";
 /// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer.
 /// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
 /// themselves is not in the server in Rust yet.
-fn city(label: &str) -> World {
+pub fn city(label: &str) -> World {
     let board = format!("O 0 {BOARD} 1 {BANK}");
     let world = world_with(label, &["M 0 545 1 3110", "M 0 3002 1 3010", &board]);
     fs::remove_file(world.lib().join(format!("{BOARD}.messages"))).unwrap();
@@ -167,235 +169,321 @@ fn city(label: &str) -> World {
     world
 }
 
-/// Of the door of the guards.
-fn key() -> Object {
-    Object {
-        vnum: KEY,
-        type_flag: 18,
-        ..item(0, -1)
-    }
+/// Who types what in a step of a story. What is in braces is something of this kind, and this one if
+/// nobody deals.
+type Lines = &'static [(&'static str, &'static str)];
+
+/// Every command that the server in Rust does.
+pub const COMMANDS: &[(&str, Lines)] = &[
+    (
+        "what is there",
+        &[
+            (ANN, "look"),
+            (ANN, "look {who:dummy}"),
+            (ANN, "examine {who:bob}"),
+            (ANN, "exits"),
+            (BOB, "scan"),
+            (BOB, "farlook {who:dummy}"),
+            (GOD, "where"),
+            (GOD, "where {who:dummy}"),
+        ],
+    ),
+    (
+        "what they are and have",
+        &[
+            (ANN, "inventory"),
+            (ANN, "equipment"),
+            (ANN, "gold"),
+            (ANN, "score"),
+            (ANN, "affects"),
+            (BOB, "attribute"),
+            (BOB, "points"),
+            (BOB, "levels {words:}"),
+            (BOB, "allspells"),
+            (BOB, "allskills {words:}"),
+            (GOD, "wizhelp"),
+            (GOD, "name {words:}"),
+        ],
+    ),
+    (
+        "they size each other up",
+        &[
+            (ANN, "consider {who:bob}"),
+            (ANN, "consider {who:self}"),
+            (ANN, "consider {who:nobody}"),
+            (ANN, "consider {who:dummy}"),
+            (ANN, "pkill on"),
+            (ANN, "pkill stat"),
+            // Nobody is meant by what somebody types.
+            (BOB, "emote {words:waves at $N}"),
+            (BOB, ": {words:bows}"),
+            (BOB, "score"),
+        ],
+    ),
+    (
+        "the door",
+        &[
+            (ANN, "open {door:door}"),
+            (ANN, "unlock {door:door}"),
+            (ANN, "open {door:door}"),
+        ],
+    ),
+    (
+        "bob is behind it",
+        &[(BOB, "{way:east}"), (ANN, "farlook {who:bob}")],
+    ),
+    (
+        "they lock it",
+        &[
+            (BOB, "{way:west}"),
+            (ANN, "look {way:east}"),
+            (ANN, "close {door:door}"),
+            (ANN, "lock {door:door}"),
+        ],
+    ),
+    (
+        "they talk",
+        &[
+            (ANN, "say {words:hello}"),
+            (ANN, "rpsay {words:hello}"),
+            (ANN, "ask {who:bob} {words:why}"),
+            (ANN, "whisper {who:bob} {words:psst}"),
+            (ANN, "tell {who:bob} {words:where}"),
+            (BOB, "{social:yawn}"),
+            (BOB, "{social:smile} {who:ann}"),
+            (BOB, "insult {who:ann}"),
+            (BOB, "pose"),
+            // Without paper, which comes with the letters.
+            (GOD, "write {words:}"),
+        ],
+    ),
+    ("bob answers", &[(BOB, "reply {words:here}")]),
+    (
+        "the channels",
+        &[
+            (ANN, "channels"),
+            (ANN, "{channel:rumor} {words:hear me}"),
+            (ANN, "{channel:shout} {words:hear me}"),
+            (BOB, "deafen"),
+            (ANN, "{channel:rumor} {words:bob is deaf}"),
+            (BOB, "{channel:rumor} {words:I am not}"),
+            (BOB, "deafen"),
+            (GOD, "qcontrol {who:}"),
+        ],
+    ),
+    (
+        "they are a group",
+        &[
+            (BOB, "follow {who:ann}"),
+            (ANN, "group"),
+            (ANN, "group {who:bob}"),
+            (ANN, "gtell {words:now}"),
+            (ANN, "split {number:10}"),
+            // It obeys nobody. Nobody can charm yet.
+            (ANN, "order {who:dummy} {line:smile}"),
+            (ANN, "order followers {line:smile}"),
+            (BOB, "group"),
+            (ANN, "lose {who:bob}"),
+            (BOB, "follow {who:bob}"),
+        ],
+    ),
+    (
+        "a god writes the news",
+        &[
+            (GOD, "fsave"),
+            (GOD, "fedit news"),
+            // Both words are commands as well, for whoever writes nothing.
+            (GOD, "look out, it rains.@"),
+            (GOD, "fedit report"),
+            (GOD, "fsave"),
+        ],
+    ),
+    (
+        "they read",
+        &[
+            (ANN, "help"),
+            (ANN, ENOUGH),
+            (ANN, "help {words:look}"),
+            (ANN, ENOUGH),
+            (ANN, "commands"),
+            (ANN, ENOUGH),
+            (ANN, "time"),
+            (ANN, "weather"),
+            (ANN, "terrain"),
+            (BOB, "helptopics"),
+            (BOB, ENOUGH),
+            (BOB, "news"),
+            (BOB, ENOUGH),
+            (BOB, "motd"),
+            (BOB, ENOUGH),
+            (GOD, "imotd"),
+            (GOD, ENOUGH),
+        ],
+    ),
+    (
+        "they read on",
+        &[
+            (ANN, "info"),
+            (ANN, ENOUGH),
+            (ANN, "credits"),
+            (ANN, ENOUGH),
+            (BOB, "policy"),
+            (BOB, ENOUGH),
+            (BOB, "zonehelp {number:}"),
+            (BOB, ENOUGH),
+            (BOB, "twstory"),
+            (BOB, ENOUGH),
+        ],
+    ),
+    (
+        "they stay or go",
+        &[
+            (ANN, "afk"),
+            (ANN, "say {words:back}"),
+            (BOB, "qui"),
+            (BOB, "buy {thing:}"),
+            (BOB, "save"),
+            (GOD, "quit"),
+        ],
+    ),
+];
+
+pub const AT_THE_BANK: Lines = &[
+    (ANN, "balance"),
+    (ANN, "deposit {number:2000}"),
+    (ANN, "deposit {number:900}"),
+    (ANN, "withdraw {number:901}"),
+    (ANN, "withdraw {number:100}"),
+    (ANN, "list"),
+];
+
+pub const AT_THE_BOARD: Lines = &[
+    (ANN, "look at board"),
+    (ANN, "read {number:1}"),
+    (ANN, "write {words:for friends}"),
+    (ANN, "look out, it rains.@"),
+    (BOB, "read {number:1}"),
+    (BOB, "remove {number:1}"),
+];
+
+pub const AT_THE_GROCER: Lines = &[
+    (ANN, "balance"),
+    (ANN, "list"),
+    (ANN, "buy {thing:crown}"),
+    (ANN, "buy {thing:torch}"),
+    (ANN, "value {thing:torch}"),
+    (ANN, "sell {thing:torch}"),
+    (ANN, "sell {thing:torch}"),
+    (ANN, "sell {thing:key}"),
+    (ANN, "cast 'light'"),
+];
+
+/// Two parts of a line in turn: what stands there, and what is in braces, if there is any.
+pub fn parts(line: &str) -> impl Iterator<Item = (&str, Option<(&str, &str)>)> {
+    line.split_inclusive('}').map(|part| {
+        let Some((before, braces)) = part.split_once('{') else {
+            return (part, None);
+        };
+        let braces = braces.strip_suffix('}').and_then(|it| it.split_once(':'));
+        (before, Some(braces.expect("{kind:one}")))
+    })
 }
 
-/// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
-/// nothing. All have slept for an hour before they come: one who had more of everything than they can
-/// have, one in a room that is gone from the world, and the god in room 0, which means none.
-fn commands(seed: u64) -> History {
-    let someone = |name| in_room(GUARDS, name);
-    let mut ann = someone(ANN);
+/// These lines as they stand there, and time for what the last one takes.
+fn told(story: History, name: &str, lines: Lines) -> History {
+    let as_it_stands = |line| -> String {
+        let parts = parts(line).map(|(text, one)| [text, one.map_or("", |(_, one)| one)].concat());
+        parts.collect()
+    };
+    let lines = lines.iter().map(|(who, line)| (*who, as_it_stands(line)));
+    let lines: Vec<_> = lines.collect();
+    let lines: Vec<_> = lines
+        .iter()
+        .map(|(who, line)| (*who, line.as_str()))
+        .collect();
+    let pulses = most_of_one(&lines) + 3;
+    story.step(name, &lines, pulses)
+}
+
+/// How many lines whoever types most has.
+pub fn most_of_one(lines: &[(&str, &str)]) -> usize {
+    let of = |who| lines.iter().filter(|(one, _)| *one == who).count();
+    lines.iter().map(|(who, _)| of(*who)).max().unwrap_or(0)
+}
+
+/// Three mortals and a god who slept in these rooms for an hour. One has the key of the guards, and one
+/// had more of everything than they can have.
+pub fn people(story: History, rooms: [i32; 4]) -> History {
+    let [mut ann, mut bob, cid, god] = {
+        let mut rooms = rooms.into_iter();
+        [ANN, BOB, CID, GOD].map(|name| Save {
+            in_room: rooms.next().unwrap(),
+            home: GUARDS,
+            ..in_room(GUARDS, name)
+        })
+    };
     ann.objects = vec![key()];
-    let mut bob = someone(BOB);
+    ann.points.gold = 1000;
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
-    let mut cid = someone(CID);
-    cid.in_room = 31_999;
     let god = Save {
         trust: 9,
         god_info: [1, -1],
         // What gods read of the log is missing: `Part::GodsLog`.
         log_flags: 0,
-        in_room: 0,
-        ..someone(GOD)
+        ..god
     };
-    let dee = Save {
-        trust: 9,
-        ..someone(DEE)
-    };
-    History::new("commands", seed, city)
+    story
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .player(GOD, god, false)
+}
+
+/// Rooms where nobody can sleep: one that is gone from the world, and 0, which means none.
+pub const GONE: i32 = 31_999;
+pub const NONE: i32 = 0;
+
+fn commands(seed: u64) -> History {
+    let dee = Save {
+        trust: 9,
+        ..in_room(GUARDS, DEE)
+    };
+    let story = History::new("commands", seed, city);
+    let story = people(story, [GUARDS, GUARDS, GONE, NONE])
         .player(DEE, dee, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
         .log_in(GOD)
         // Dee only looks at the menu.
-        .connects(DEE, &[DEE, PASSWORD, "", "0"])
-        .step(
-            "what is there",
-            &[
-                (ANN, "look"),
-                (ANN, "look dummy"),
-                (ANN, "examine bob"),
-                (ANN, "exits"),
-                (BOB, "scan"),
-                (BOB, "farlook dummy"),
-                (GOD, "where"),
-                (GOD, "where dummy"),
-            ],
-            12,
-        )
-        .step(
-            "what they are and have",
-            &[
-                (ANN, "inventory"),
-                (ANN, "equipment"),
-                (ANN, "gold"),
-                (ANN, "score"),
-                (ANN, "affects"),
-                (BOB, "attribute"),
-                (BOB, "points"),
-                (BOB, "levels"),
-                (BOB, "allspells"),
-                (BOB, "allskills"),
-                (GOD, "wizhelp"),
-                (GOD, "name"),
-            ],
-            12,
-        )
-        .step(
-            "they size each other up",
-            &[
-                (ANN, "consider bob"),
-                (ANN, "consider self"),
-                (ANN, "consider nobody"),
-                (ANN, "consider dummy"),
-                (ANN, "pkill on"),
-                (ANN, "pkill stat"),
-                // Nobody is meant by what somebody types.
-                (BOB, "emote waves at $N"),
-                (BOB, ": bows"),
-                (BOB, "score"),
-            ],
-            9,
-        )
-        .step(
-            "the door",
-            &[(ANN, "open door"), (ANN, "unlock door"), (ANN, "open door")],
-            5,
-        )
-        .step(
-            "bob is behind it",
-            &[(BOB, "east"), (ANN, "farlook bob")],
-            4,
-        )
-        .step(
-            "they lock it",
-            &[
-                (BOB, "west"),
-                (ANN, "look"),
-                (ANN, "close door"),
-                (ANN, "lock door"),
-            ],
-            6,
-        )
-        .step(
-            "they talk",
-            &[
-                (ANN, "say hello"),
-                (ANN, "rpsay hello"),
-                (ANN, "ask bob why"),
-                (ANN, "whisper bob psst"),
-                (ANN, "tell bob where"),
-                (BOB, "yawn"),
-                (BOB, "smile ann"),
-                (BOB, "insult ann"),
-                (BOB, "pose"),
-                // Without paper, which comes with the letters.
-                (GOD, "write"),
-            ],
-            14,
-        )
-        .step("bob answers", &[(BOB, "reply here")], 3)
-        .step(
-            "the channels",
-            &[
-                (ANN, "channels"),
-                (ANN, "rumor hear me"),
-                (ANN, "shout hear me"),
-                (BOB, "deafen"),
-                (ANN, "rumor bob is deaf"),
-                (BOB, "rumor I am not"),
-                (BOB, "deafen"),
-                (GOD, "qcontrol"),
-            ],
-            10,
-        )
-        .step(
-            "they are a group",
-            &[
-                (BOB, "follow ann"),
-                (ANN, "group"),
-                (ANN, "group bob"),
-                (ANN, "gtell now"),
-                (ANN, "split 10"),
-                // It obeys nobody. Nobody can charm yet.
-                (ANN, "order dummy smile"),
-                (ANN, "order followers smile"),
-                (BOB, "group"),
-                (ANN, "lose bob"),
-                (BOB, "follow bob"),
-            ],
-            12,
-        )
-        .step(
-            "a god writes the news",
-            &[
-                (GOD, "fsave"),
-                (GOD, "fedit news"),
-                (GOD, "look out, it rains.@"),
-                (GOD, "fedit report"),
-                (GOD, "fsave"),
-            ],
-            7,
-        )
-        .step(
-            "they read",
-            &[
-                (ANN, "help"),
-                (ANN, ENOUGH),
-                (ANN, "help look"),
-                (ANN, ENOUGH),
-                (ANN, "commands"),
-                (ANN, ENOUGH),
-                (ANN, "time"),
-                (ANN, "weather"),
-                (ANN, "terrain"),
-                (BOB, "helptopics"),
-                (BOB, ENOUGH),
-                (BOB, "news"),
-                (BOB, ENOUGH),
-                (BOB, "motd"),
-                (BOB, ENOUGH),
-                (GOD, "imotd"),
-                (GOD, ENOUGH),
-            ],
-            12,
-        )
-        .step(
-            "they read on",
-            &[
-                (ANN, "info"),
-                (ANN, ENOUGH),
-                (ANN, "credits"),
-                (ANN, ENOUGH),
-                (BOB, "policy"),
-                (BOB, ENOUGH),
-                (BOB, "zonehelp"),
-                (BOB, ENOUGH),
-                (BOB, "twstory"),
-                (BOB, ENOUGH),
-            ],
-            8,
-        )
-        .step(
-            "they stay or go",
-            &[
-                (ANN, "afk"),
-                (ANN, "say back"),
-                (BOB, "qui"),
-                (BOB, "buy"),
-                (BOB, "save"),
-                (GOD, "quit"),
-            ],
-            8,
-        )
-        .step("time passes", &[], 320)
-        .stop()
+        .connects(DEE, &[DEE, PASSWORD, "", "0"]);
+    let story = COMMANDS
+        .iter()
+        .fold(story, |story, (name, lines)| told(story, name, lines));
+    story.step("time passes", &[], 320).stop()
 }
 
-/// Tells it to both servers, and says what differs and nobody knows of.
-fn tell(history: &History) -> Seen {
+/// The first pulse in which the servers were not the same, and the worlds of both to look at.
+pub struct Different {
+    pub text: String,
+    worlds: [World; 2],
+}
+
+impl Different {
+    pub fn delete(self) {
+        self.worlds.into_iter().for_each(World::delete);
+    }
+}
+
+/// What is left of a story that both servers told in the same way.
+pub struct Told {
+    pub seen: Seen,
+    /// What each of them knew, the one in C++ first.
+    pub changes: [Changes; 2],
+}
+
+/// Tells it to both servers. Whatever differs and nobody knows of is an error.
+pub fn tell(history: &History) -> Result<Told, Different> {
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -411,29 +499,36 @@ fn tell(history: &History) -> Seen {
     let all = findings(&there, &here);
     let is_needed: BTreeSet<usize> = all.iter().filter_map(known).collect();
     let new: Vec<_> = all.iter().filter(|one| known(one).is_none()).collect();
+    let mut text = String::new();
     if let Some(first) = new.first().map(|one| one.at()) {
         if let Some((pulse, typed)) = history.typed_before(first) {
-            println!("In pulse {pulse} {typed}.");
+            text += &format!("In pulse {pulse} {typed}.\n");
         }
         let in_the_same = new.iter().filter(|one| one.at().pulse == first.pulse);
         for finding in in_the_same.take(12) {
-            println!("{finding}");
+            text += &format!("{finding}\n");
         }
-        for (side, record) in [("C++", &there), ("Rust", &here)] {
+    }
+    for (place, (what, why)) in KNOWN.iter().enumerate() {
+        if new.is_empty() && !is_needed.contains(&place) {
+            text += &format!("no longer different: {what} ({why})\n");
+        }
+    }
+    let seen = here.seen.clone();
+    let changes = [&there, &here].map(|side| side.changes.clone());
+    let worlds = [("C++", there), ("Rust", here)].map(|(side, record)| {
+        if !text.is_empty() {
             let file = record.world.root.join("record");
             fs::write(&file, record.dump()).unwrap();
-            println!("{side}: {}", file.display());
+            text += &format!("{side}: {}\n", file.display());
         }
+        record.world
+    });
+    if !text.is_empty() {
+        return Err(Different { text, worlds });
     }
-    let (name, seed) = (history.name, history.seed);
-    assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
-    for (place, (what, why)) in KNOWN.iter().enumerate() {
-        let is_needed = is_needed.contains(&place);
-        assert!(is_needed, "no longer different: {what} ({why})");
-    }
-    there.world.delete();
-    here.world.delete();
-    here.seen
+    worlds.into_iter().for_each(World::delete);
+    Ok(Told { seen, changes })
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
@@ -448,13 +543,22 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Seen {
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Seen::default();
     for seed in SEEDS {
-        let seen = tell(&story(seed));
-        all.called.extend(seen.called);
-        all.missing.extend(seen.missing);
+        let told = tell(&story(seed)).unwrap_or_else(|it| panic!("seed {seed}\n{}", it.text));
+        all.called.extend(told.seen.called);
+        all.missing.extend(told.seen.missing);
     }
     let missing: Vec<&str> = all.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
     all
+}
+
+/// Of the door of the guards.
+fn key() -> Object {
+    Object {
+        vnum: KEY,
+        type_flag: 18,
+        ..item(0, -1)
+    }
 }
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
@@ -472,25 +576,14 @@ fn trade(seed: u64) -> History {
     };
     let [bob, cid] = [(BOB, 5), (CID, 50)].map(|(name, level)| wanted(name, level));
     let often = [(BOB, "balance"), (CID, "balance")].repeat(40);
-    History::new("trade", seed, city)
+    let story = History::new("trade", seed, city)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .log_in(ANN)
         .log_in(BOB)
-        .log_in(CID)
-        .step(
-            "the bank",
-            &[
-                (ANN, "balance"),
-                (ANN, "deposit 2000"),
-                (ANN, "deposit 900"),
-                (ANN, "withdraw 901"),
-                (ANN, "withdraw 100"),
-                (ANN, "list"),
-            ],
-            8,
-        )
+        .log_in(CID);
+    let story = told(story, "the bank", AT_THE_BANK)
         .step("the wanted", &often, 42)
         .step(
             "ann writes on the board",
@@ -528,23 +621,57 @@ fn trade(seed: u64) -> History {
             ],
             6,
         )
-        .step("to the grocer", &[(ANN, "down"), (ANN, "down")], 6)
+        .step("to the grocer", &[(ANN, "down"), (ANN, "down")], 6);
+    let story = told(story, "the grocer", AT_THE_GROCER);
+    story.step("time passes", &[], 320).stop()
+}
+
+/// Something breaks in the server. Everybody in the game has a new save beside their last one: whoever
+/// plays, whoever has lost their link, and a god. Whoever is at the menu has none.
+fn crash(seed: u64) -> History {
+    people(
+        History::new("crash", seed, city),
+        [GUARDS, PARK, GONE, GUARDS],
+    )
+    .log_in(ANN)
+    .log_in(BOB)
+    .log_in(GOD)
+    .connects(CID, &[CID, PASSWORD, ""])
+    .step(
+        "they walk",
+        &[(ANN, "open door"), (BOB, "west"), (ANN, "rumor hear me")],
+        9,
+    )
+    .hangs_up(BOB, 5)
+    .step("time passes", &[], 45)
+    .crash()
+}
+
+/// Nobody types anything for so long that they are taken to the void, and learn there. One is in the middle
+/// of a message for a board, one has lost their link, and a god does not count as idle. It takes hours of
+/// the game, so plants grow as well.
+fn waiting(seed: u64) -> History {
+    const HOUR: usize = 300;
+    let story = History::new("waiting", seed, city);
+    let story = people(story, [BANK, PARK, GONE, GUARDS])
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
         .step(
-            "the grocer",
-            &[
-                (ANN, "balance"),
-                (ANN, "list"),
-                (ANN, "buy crown"),
-                (ANN, "buy torch"),
-                (ANN, "value torch"),
-                (ANN, "sell torch"),
-                (ANN, "sell torch"),
-                (ANN, "sell key"),
-                (ANN, "cast 'light'"),
-            ],
-            10,
+            "one stays, one goes",
+            &[(ANN, "write for later"), (ANN, "look up"), (BOB, "look")],
+            4,
         )
-        .step("time passes", &[], 320)
+        .hangs_up(BOB, 5);
+    let hours = (0..19).fold(story, |story, _| story.step("an hour", &[], HOUR));
+    hours
+        .step(
+            "in the void",
+            &[(ANN, "look"), (GOD, "look"), (ANN, "say me")],
+            5,
+        )
+        .log_in(BOB)
+        .step("where they were", &[(BOB, "look"), (BOB, "points")], 5)
         .stop()
 }
 
@@ -562,6 +689,32 @@ fn in_room(room: i32, name: &str) -> Save {
 fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     tell_all(comings_and_goings, &not_yet);
+}
+
+#[test]
+fn a_crash_leaves_the_same_saves() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+        "Part(SpecialProcedures)",
+    ];
+    tell_all(crash, &not_yet);
+}
+
+#[test]
+fn whoever_waits_goes_to_the_same_void() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+        "Part(SpecialProcedures)",
+    ];
+    tell_all(waiting, &not_yet);
 }
 
 /// Each of these has been done in what was seen.

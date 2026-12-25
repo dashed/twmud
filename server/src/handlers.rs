@@ -6,11 +6,12 @@ use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::socials;
 use game::speech::{self, Aside, Tone};
-use game::telling::{Act, Telling, To};
-use game::world::flags::PlayerFlags;
+use game::telling::Telling;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
-use game::{asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells};
+use game::{
+    asking, fight, idle, looking, movement, notices, oneself, pkill, presence, reading, tells,
+};
 
 use crate::missing::Part;
 use crate::play::Play;
@@ -39,7 +40,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
         },
         Handler::Affect => |play, given| oneself::affects(play, given.who),
-        Handler::Afk => |play, given| afk(play, given.who),
+        Handler::Afk => |play, given| idle::goes_away(play, given.who),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
@@ -446,30 +447,4 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Zreset => return None,
     };
     Some(does)
-}
-
-/// Somebody goes away from their keyboard, or is back: `do_afk`.
-pub fn afk(play: &mut Play<'_>, who: CharacterId) {
-    let world = &mut play.game.world;
-    let is_away = !world.has_chosen(who, PlayerFlags::AFK);
-    world.choose(who, PlayerFlags::AFK, is_away);
-    let (own, others) = match is_away {
-        true => ("You are now AFK.\n\r", "$n steps away from the keyboard."),
-        false => (
-            "You return to the keyboard.\n\r",
-            "$n returns to the keyboard.",
-        ),
-    };
-    play.tell(who, own);
-    let rank = play.game.world.rank(who);
-    let Some(room) = play.game.world.room_of(who) else {
-        return;
-    };
-    let people: Vec<CharacterId> = play.game.world.people(room).collect();
-    for one in people {
-        let may_know = !rank.stealthy || play.game.world.rank(one).trust >= rank.unseen_below;
-        if one != who && may_know {
-            play.act(&Act::new(others, who).towards(one), To::Other);
-        }
-    }
 }

@@ -10,17 +10,20 @@ use std::io::{self, BufRead, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
+use std::process;
 use std::rc::Rc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use game::calendar::UnixTime;
 use game::random::generators::{Asked, Generators, Given, Library, MitchellMoore};
+use server::crash::Crashed;
 use server::host::machine;
 use server::host::{Host, Line, Read};
 use server::options::Options;
 use server::server::Server;
 
+use crate::known::{self, Change, Known};
 use crate::lockstep::PULSES_PER_SECOND;
 
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -40,6 +43,8 @@ struct Shared {
     connections: Vec<Connection>,
     /// The last one, which the server has not taken yet.
     arrives: Option<usize>,
+    /// The harness wants to see what is left when something breaks.
+    is_to_break: bool,
 }
 
 struct Held(Rc<RefCell<Shared>>);
@@ -54,6 +59,7 @@ impl Host for Held {
 
     fn accept(&mut self) -> io::Result<Option<(Counted, Vec<u8>)>> {
         let mut shared = self.0.borrow_mut();
+        assert!(!shared.is_to_break, "the harness breaks it");
         let Some(number) = shared.arrives.take() else {
             return Ok(None);
         };
@@ -99,6 +105,8 @@ struct Harness {
     shared: Rc<RefCell<Shared>>,
     /// How many numbers had been asked for at the last stop.
     told: usize,
+    /// What the server knew then, if it is to say that.
+    knew: Option<Known>,
 }
 
 impl Harness {
@@ -138,6 +146,12 @@ impl Harness {
                 writeln!(text, "missing {what:?}").unwrap();
             }
         }
+        if let Some(knew) = self.knew.as_mut().filter(|_| last == "stop") {
+            // They count from 1 in the library, too.
+            let now = known::of(server, |line| line.number + 1);
+            text.extend(known::changes(knew, &now).iter().map(Change::write));
+            *knew = now;
+        }
         writeln!(text, "{last}").unwrap();
         self.channel.get_mut().write_all(text.as_bytes()).unwrap();
     }
@@ -148,6 +162,10 @@ impl Harness {
         let mut line = String::new();
         if self.channel.read_line(&mut line).unwrap() == 0 {
             return false;
+        }
+        if line == "crash\n" {
+            self.shared.borrow_mut().is_to_break = true;
+            return true;
         }
         let mut words = line.split_whitespace();
         assert_eq!(words.next(), Some("go"), "{line:?}");
@@ -231,6 +249,7 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
         port,
         shared: Rc::clone(&shared),
         told: 0,
+        knew: env::var_os("KNOWS").map(|_| Known::new()),
     };
     let mut server = Server::start(Held(shared), options, UnixTime(start), random)?;
     let mut pulse = 0;
@@ -240,7 +259,10 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
             return Err("the harness is gone".to_owned());
         }
         pulse += 1;
-        server.pulse(UnixTime(start + pulse / PULSES_PER_SECOND as i64));
+        let now = UnixTime(start + pulse / PULSES_PER_SECOND as i64);
+        if let Err(Crashed) = server.or_crashes(|server| server.pulse(now)) {
+            process::abort();
+        }
     }
     server.ends();
     harness.report(&server, "end");

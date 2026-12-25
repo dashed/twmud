@@ -188,7 +188,7 @@ fn a_death_ends_the_effects_that_come_next() {
         time: TIME as u64,
         seed: 1,
     };
-    let (mut held, _) = Held::start(&world, Build::Sanitize, outside, None);
+    let (mut held, _) = Held::start(&world, Build::Sanitize, outside, None, false);
     let mut heard = [String::new(), String::new()];
     let mut pulses = |held: &mut Held, count: i64| {
         for _ in 0..count {

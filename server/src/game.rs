@@ -11,6 +11,7 @@ use game::client::Client;
 use game::commands::{Command, Handler};
 use game::decay::Decaying;
 use game::effects::EffectId;
+use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::notices::Ready;
 use game::player::{self, away};
@@ -31,6 +32,7 @@ use game::world::template::{Notice, Trigger};
 use game::zones::{Waiting, Zones};
 use game::{find, newcomers, presence};
 
+use crate::crash::LastLines;
 use crate::files::{self, Bans, Files, NotSure};
 use crate::handlers;
 use crate::missing::{Asked, Missing, Part};
@@ -102,13 +104,13 @@ pub struct Game {
     /// Somebody who comes in or comes back, and what they have read since. No connection controls
     /// them until that is over: [`Outside::enter`] and [`Outside::back`].
     pub arrives: Option<(CharacterId, Vec<u8>)>,
-    /// For how many hours a player has typed nothing: `timer` in structs.h.
-    pub idle: BTreeMap<CharacterId, u32>,
+    pub absent: Absent,
     /// `questinfo`
     pub has_quests: bool,
     pub missing: Asked,
     /// What has been done at least once.
     pub called: BTreeSet<Called>,
+    pub last_lines: LastLines,
     pub files: Files,
 }
 
@@ -190,17 +192,6 @@ impl Game {
             .take()
             .map(|(_, text)| text)
             .unwrap_or_default()
-    }
-
-    /// Everybody who has typed nothing is as they were an hour ago, but for this one.
-    pub fn has_typed(&mut self, who: CharacterId) {
-        self.idle.remove(&who);
-    }
-
-    /// Whoever is gone is not idle.
-    pub fn forgets_the_gone(&mut self) {
-        let world = &self.world;
-        self.idle.retain(|who, _| world.character(*who).is_some());
     }
 }
 
@@ -365,13 +356,13 @@ impl Outside for Game {
         let Some(who) = self.body(seat.body()) else {
             return Back::default();
         };
-        self.has_typed(who);
         let mut play = Play {
             sessions,
             game: self,
         };
         play.game.arrives = Some((who, Vec::new()));
         let host = presence::is_back(&mut play, who, host);
+        idle::is_back(&mut play, who);
         Back {
             told: self.has_read(),
             host,

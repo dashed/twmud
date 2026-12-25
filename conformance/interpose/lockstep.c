@@ -26,6 +26,7 @@
  *                               all, and whether it is open
  *   second STATE                a hash of the state of the other generator
  *   counts NUMBER...            what LOCKSTEP_COUNTS names, in that order
+ *   known KEY LINE              what knows.cc says, if it is loaded
  *   stop                        or `end`, when the server exits
  *
  * and goes on when it reads
@@ -178,6 +179,11 @@ static int connection_of(int fd)
     return 0;
 }
 
+int connection_number(int fd) { return connection_of(fd); }
+
+/* knows.cc has it, if that is loaded too. */
+__attribute__((weak)) void say_what_is_known(FILE *out);
+
 static void report(const char *last)
 {
     for (int i = 1; i <= connected; i++)
@@ -196,6 +202,8 @@ static void report(const char *last)
                 fprintf(to_harness, " %lu", counts[i].at[n]);
         fprintf(to_harness, "\n");
     }
+    /* As the server ends, it lets go of what it has, a list after the other. */
+    if (say_what_is_known && !strcmp(last, "stop")) say_what_is_known(to_harness);
     fprintf(to_harness, "%s\n", last);
     fflush(to_harness);
 }
@@ -244,6 +252,10 @@ static void stop(int listener)
     int used;
     report("stop");
     if (!fgets(line, sizeof line, from_harness)) _exit(1); /* the harness is gone */
+    if (!strcmp(line, "crash\n")) {
+        pulse++;
+        raise(SIGSEGV);
+    }
     if (strncmp(line, "go", 2) != 0) give_up("not a `go`");
     at = line + 2;
     for (int i = 1; sscanf(at, " %u:%lu%n", &port, &bytes, &used) == 2; i++, at += used) {

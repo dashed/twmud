@@ -1,6 +1,7 @@
 //! What `tw` and the game server in Rust both need of the operating system, so that there is one of
 //! each: how a save takes the place of the last one ([`install`]), signals ([`signals`]), the
-//! `crypt` with which the game keeps passwords ([`crypt`]), and how a time is written ([`ctime`]).
+//! `crypt` with which the game keeps passwords ([`crypt`]), how a time is written ([`ctime`]), and how long the
+//! processor has worked ([`worked`]).
 
 pub mod install;
 pub mod signals;
@@ -8,5 +9,5 @@ pub mod signals;
 mod clock;
 mod password;
 
-pub use clock::ctime;
+pub use clock::{ctime, worked};
 pub use password::crypt;

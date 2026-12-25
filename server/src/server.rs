@@ -12,6 +12,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
 use game::commands::{Typed, Typing};
+use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
@@ -24,9 +25,10 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Trigger};
 use game::zones::Zones;
-use game::{monsters, recovery};
+use game::{monsters, plants, recovery};
 
 use crate::acting::Acting;
+use crate::crash::LastLines;
 use crate::files::{Banned, Files};
 use crate::game::{Called, Game};
 use crate::host::{Host, Line, Read};
@@ -41,9 +43,9 @@ const MOST_CONNECTIONS: usize = 120;
 const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
 
 pub struct Server<H: Host> {
-    host: H,
+    pub(crate) host: H,
     sessions: Sessions,
-    game: Game,
+    pub(crate) game: Game,
     connections: BTreeMap<Id, Connection<H::Line>>,
     /// How many have connected.
     greeted: usize,
@@ -115,12 +117,16 @@ impl<H: Host> Server<H> {
             notice: None,
             clients: BTreeMap::new(),
             arrives: None,
-            idle: BTreeMap::new(),
+            absent: Absent::default(),
             has_quests: false,
             missing: Asked::default(),
             called: BTreeSet::new(),
+            last_lines: LastLines::default(),
             files,
         };
+        if let Err(why) = game.files.is_ready_for_a_crash() {
+            game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
+        }
         for note in &loaded.notes {
             game.log(note.to_string().as_bytes());
         }
@@ -149,6 +155,18 @@ impl<H: Host> Server<H> {
     /// the game they have seen.
     pub fn seen(&self) -> (&BTreeSet<Called>, &Asked) {
         (&self.game.called, &self.game.missing)
+    }
+
+    pub fn world(&self) -> &World {
+        &self.game.world
+    }
+
+    /// Each connection with what it is in the middle of, and the body that it controls.
+    pub fn connections(&self) -> impl Iterator<Item = (&H::Line, At, Option<&Name>)> {
+        self.connections.iter().filter_map(|(id, connection)| {
+            let at = self.sessions.at(*id)?;
+            Some((&connection.line, at, self.sessions.body_of(*id)))
+        })
     }
 
     /// The server is to end. Everybody is saved, and all connections are closed.
@@ -203,7 +221,7 @@ impl<H: Host> Server<H> {
             Phase::Hour => {
                 self.cannot_write_addresses = false;
                 self.an_hour_begins();
-                self.game.forgets_the_gone();
+                self.game.absent.forgets_the_gone(&self.game.world);
             }
             Phase::Regeneration => recovery::hour(&mut self.play()),
             Phase::MonstersRecover => self.game.world.monsters_recover(),
@@ -364,6 +382,11 @@ impl<H: Host> Server<H> {
             Banned::No => Site::Open,
             Banned::Newcomers | Banned::Select | Banned::Everybody => Site::NoNewcomers,
         };
+        // Whatever the line is for, also if it only turns a page.
+        let body = self.sessions.body_of(id);
+        if let Some(who) = body.and_then(|name| self.game.body(name)) {
+            idle::types(&mut self.play(), who);
+        }
         let sent = match self.sessions.line(id, line, site, &mut self.game) {
             Heard::Done(sent) => sent,
             Heard::Command(name, line) => {
@@ -386,7 +409,6 @@ impl<H: Host> Server<H> {
             let text = format!("{name} plays, and is not in the world");
             return self.game.log(text.as_bytes());
         };
-        self.game.has_typed(who);
         Acting::of(&mut self.play(), who).does(line);
     }
 
@@ -502,6 +524,27 @@ impl<H: Host> Server<H> {
 
     // ---- An hour ----
 
+    fn plants_grow(&mut self) {
+        let Game {
+            heart,
+            random,
+            world,
+            ..
+        } = &mut self.game;
+        for plant in plants::grow(world, heart, random) {
+            match plant {
+                Ok(grown) => {
+                    self.play().tell_room(grown.room, &grown.line(), &[]);
+                    self.game.log(&grown.logged());
+                }
+                Err((number, why)) => {
+                    let line = format!("Plant {number} does not grow: {why:?}");
+                    self.game.log(line.as_bytes());
+                }
+            }
+        }
+    }
+
     fn an_hour_begins(&mut self) {
         loop {
             let Game {
@@ -518,7 +561,7 @@ impl<H: Host> Server<H> {
             match event {
                 Hour::Told(told) => self.play().tell_all(told.line, told.to),
                 Hour::Logged(line) => self.game.log(line.as_bytes()),
-                Hour::PlantsGrow => self.game.is_missing(Part::Plants),
+                Hour::PlantsGrow => self.plants_grow(),
                 Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
                 Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
                     self.game.is_missing(Part::Pirates);

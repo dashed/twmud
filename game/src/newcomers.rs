@@ -55,6 +55,8 @@ pub enum CannotMake {
     Missing(Missing),
     /// It cannot come to its place.
     Put(CannotPut),
+    /// There is no place for it.
+    NoPlace,
 }
 
 /// One that differs a little from others of its kind, and comes to this place: `make_object`
@@ -66,7 +68,19 @@ pub fn item<T: From<Sounding>>(
     heart: &mut Heart<T>,
     random: &mut impl Random,
 ) -> Result<ItemId, CannotMake> {
+    item_somewhere(number, |_, _| Some(place), world, heart, random)
+}
+
+/// The same for one whose place is looked for only when it is made.
+pub fn item_somewhere<T: From<Sounding>, R: Random>(
+    number: ItemNumber,
+    place: impl FnOnce(&World, &mut R) -> Option<Place>,
+    world: &mut World,
+    heart: &mut Heart<T>,
+    random: &mut R,
+) -> Result<ItemId, CannotMake> {
     let rolled = roll(number, world, heart, random).map_err(CannotMake::Missing)?;
+    let place = place(world, random).ok_or(CannotMake::NoPlace)?;
     let added = world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
     sounds::wait(Source::Item(id), rolled.first_sound, heart);

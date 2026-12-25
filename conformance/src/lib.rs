@@ -22,6 +22,7 @@ pub mod find;
 pub mod following;
 pub mod held;
 pub mod inventory;
+pub mod known;
 pub mod land;
 pub mod life;
 pub mod lockstep;

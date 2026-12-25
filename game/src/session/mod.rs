@@ -837,6 +837,14 @@ impl Sessions {
         played.chain(adrift).collect()
     }
 
+    /// The body that a connection controls.
+    pub fn body_of(&self, id: Id) -> Option<&Name> {
+        match &self.all.get(&id)?.stage {
+            Stage::Playing(seat, _) => Some(seat.body()),
+            _ => None,
+        }
+    }
+
     /// What the connection is in the middle of, or nothing if it is gone.
     pub fn at(&self, id: Id) -> Option<At> {
         self.all.get(&id).map(|session| session.stage.at())

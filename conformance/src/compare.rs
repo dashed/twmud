@@ -22,6 +22,7 @@ use std::sync::Arc;
 use game::random::generators::Given;
 
 use crate::compile::{self, Build};
+use crate::known::{self, Change, Known};
 use crate::lockstep::{
     Calls, Draw, Fault, Held, Outside, PULSES_PER_SECOND, Place, Report, Seen, places,
 };
@@ -55,6 +56,7 @@ pub enum Act {
     /// next one a pulse later, as the server takes one line of each player in a pulse.
     Type(Vec<(String, String)>),
     Stop,
+    Crash,
 }
 
 pub struct Step {
@@ -84,7 +86,7 @@ impl Step {
 
 fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
     let pulses = steps.into_iter().map(|step| match step.act {
-        Act::Stop => 1,
+        Act::Stop | Act::Crash => 1,
         _ => step.pulses as u64,
     });
     pulses.sum::<u64>() + 1
@@ -98,6 +100,9 @@ pub struct History {
     pub world: fn(&str) -> World,
     pub players: Vec<Player>,
     pub steps: Vec<Step>,
+    /// The server says after each pulse what it knows of everybody and everything. In a whole world
+    /// that takes long.
+    pub knows: bool,
 }
 
 impl History {
@@ -108,8 +113,15 @@ impl History {
             world,
             players: Vec::new(),
             steps: Vec::new(),
+            knows: false,
         }
         .then("the server starts", Act::Start, 0)
+    }
+
+    /// What the servers know is compared, too: [`known`](crate::known).
+    pub fn that_says_what_it_knows(mut self) -> History {
+        self.knows = true;
+        self
     }
 
     /// Someone who last played an hour before.
@@ -203,6 +215,11 @@ impl History {
         self.stop().then("the server starts again", Act::Start, 0)
     }
 
+    /// Something breaks in the server, and it saves everybody beside their last save.
+    pub fn crash(self) -> History {
+        self.then("the server crashes", Act::Crash, 0)
+    }
+
     pub fn stop(self) -> History {
         self.then("the server stops", Act::Stop, 0)
     }
@@ -269,6 +286,8 @@ pub enum Value {
     Text(Vec<u8>),
     Gmcp(Vec<String>),
     Save(Box<Save>),
+    /// What it knows no more and what it knows now: [`known::change`].
+    Known(Vec<String>),
     /// A hash of each file.
     Files(BTreeMap<String, u64>),
 }
@@ -337,6 +356,7 @@ pub const GMCP: &str = "GMCP";
 pub const CONNECTION: &str = "connection";
 pub const SAVE: &str = "save";
 pub const FILES: &str = "files";
+pub const KNOWN: &str = "what it knows";
 
 pub struct Record {
     /// What was run: which sources, program, world and input.
@@ -347,6 +367,8 @@ pub struct Record {
     /// is not compared, because two servers may differ in this. The tests look at it.
     pub calls: Vec<Calls>,
     pub seen: Seen,
+    /// What each server knew after each pulse that it did not know before, with its own keys.
+    pub changes: Vec<(u64, Vec<Change>)>,
     /// Where the server ran, for whoever has the record to delete.
     pub world: World,
 }
@@ -382,6 +404,11 @@ impl Record {
                         writeln!(out, "{at}: {draw}").unwrap();
                     }
                 }
+                Ok(Value::Known(lines)) => {
+                    for line in lines {
+                        writeln!(out, "{at}: {line}").unwrap();
+                    }
+                }
                 Ok(Value::Files(files)) => {
                     for (name, hash) in files {
                         writeln!(out, "{at}: {hash:016x} {name}").unwrap();
@@ -409,6 +436,8 @@ struct Recorder<'h> {
     draws: Vec<(usize, Build, Vec<Draw>)>,
     calls: Vec<Calls>,
     seen: Seen,
+    known: Known,
+    changes: Vec<(u64, Vec<Change>)>,
 }
 
 impl Recorder<'_> {
@@ -435,6 +464,11 @@ impl Recorder<'_> {
         self.seen.missing.extend(report.seen.missing);
         self.see(SERVER, DRAWS, Ok(Value::Draws(Vec::new())));
         self.see(SERVER, SECOND, report.second.map(Value::Said));
+        if self.history.knows {
+            let lines = known::change(&mut self.known, &report.known);
+            self.see(SERVER, KNOWN, Ok(Value::Known(lines)));
+            self.changes.push((self.pulse, report.known));
+        }
         for (who, heard) in self.connected.clone().iter().zip(report.heard) {
             let (text, gmcp, connection) = match heard {
                 Ok(heard) => (
@@ -488,6 +522,8 @@ pub fn record(history: &History, side: &Side) -> Record {
         draws: Vec::new(),
         calls: Vec::new(),
         seen: Seen::default(),
+        known: Known::new(),
+        changes: Vec::new(),
     };
     let mut outside = Outside {
         time: START + history.seed,
@@ -507,9 +543,11 @@ pub fn record(history: &History, side: &Side) -> Record {
                     pulse: f.pulse - r.pulse,
                     ..f
                 });
-                let (server, report) = Held::start(&world, r.build, outside, fault.as_ref());
+                let (server, report) =
+                    Held::start(&world, r.build, outside, fault.as_ref(), history.knows);
                 held = Some(server);
                 r.connected.clear();
+                r.known.clear();
                 started = r.pulse;
                 running = r.report(report);
             }
@@ -526,9 +564,13 @@ pub fn record(history: &History, side: &Side) -> Record {
                 held.as_mut().unwrap().hang_up(connection);
             }
             Act::Type(_) => {}
-            Act::Stop => {
+            Act::Stop | Act::Crash => {
                 r.pulse += 1;
-                let report = held.take().unwrap().stop();
+                let held = held.take().unwrap();
+                let report = match step.act {
+                    Act::Crash => held.crash(),
+                    _ => held.stop(),
+                };
                 r.report(report);
                 outside.time += (r.pulse - started) / PULSES_PER_SECOND + DOWN;
                 outside.seed = outside.seed.wrapping_add(1);
@@ -553,7 +595,7 @@ pub fn record(history: &History, side: &Side) -> Record {
             break;
         }
         r.read_saves(&world);
-        if matches!(step.act, Act::Stop) {
+        if matches!(step.act, Act::Stop | Act::Crash) {
             r.see(SERVER, FILES, Ok(Value::Files(files(&world.lib()))));
         }
     }
@@ -566,6 +608,7 @@ pub fn record(history: &History, side: &Side) -> Record {
         observed: r.observed,
         calls: r.calls,
         seen: r.seen,
+        changes: r.changes,
         world,
     }
 }
@@ -596,7 +639,8 @@ fn files(dir: &Path) -> BTreeMap<String, u64> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 walk(top, &path, out);
-            } else {
+            // Whether the disk has room, which the C++ server asks before it saves in a crash.
+            } else if !path.ends_with("CheckSpace.junk") {
                 let name = path.strip_prefix(top).unwrap().display().to_string();
                 out.insert(name, hash(fs::read(&path).unwrap()));
             }
@@ -748,6 +792,7 @@ fn parts(a: &Value, b: &Value) -> Vec<(String, String, String)> {
             })
         }
         (Value::Gmcp(a), Value::Gmcp(b)) => places_of("message", a, b, String::clone),
+        (Value::Known(a), Value::Known(b)) => places_of("line", a, b, String::clone),
         (Value::Files(a), Value::Files(b)) => {
             let names: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
             let side = |files: &BTreeMap<String, u64>, name: &String| {

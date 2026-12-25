@@ -23,6 +23,7 @@ use game::random::generators::Given;
 use rules_bridge::KEPT;
 
 use crate::compile::{self, Build};
+use crate::known::Change;
 use crate::server::{Client, Server, World, tail};
 
 /// `PULSE_PER_REAL_SEC` in src/structs.h.
@@ -133,6 +134,8 @@ pub struct Report {
     pub read: Vec<u64>,
     /// What the server in Rust says of itself as it ends.
     pub seen: Seen,
+    /// What it knows now and did not know before, if it was asked to say so.
+    pub known: Vec<Change>,
     /// How the server ended, if it did.
     pub ended: Option<String>,
 }
@@ -194,6 +197,7 @@ impl<'w> Held<'w> {
         build: Build,
         outside: Outside,
         fault: Option<&Fault>,
+        knows: bool,
     ) -> (Held<'w>, Report) {
         static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
         let socket = world.root.join("lockstep");
@@ -208,6 +212,9 @@ impl<'w> Held<'w> {
                     command,
                     LIBRARY.get_or_init(|| crate::interposer("lockstep")),
                 );
+            }
+            if knows {
+                says_what_it_knows(command, build);
             }
             command
                 .env("LOCKSTEP_SOCKET", &socket)
@@ -310,12 +317,19 @@ impl<'w> Held<'w> {
         self.pulse()
     }
 
+    /// In its next pulse something breaks: a signal in C++, and a panic in Rust.
+    pub fn crash(mut self) -> Report {
+        let _ = self.channel.get_mut().write_all(b"crash\n");
+        self.report()
+    }
+
     fn report(&mut self) -> Report {
         let mut draws = Vec::new();
         let mut between = None;
         let mut second = Err("the server has no such generator".to_owned());
         let mut calls = Calls::default();
         let mut written: Vec<(u64, bool)> = Vec::new();
+        let mut known = Vec::new();
         let mut read = Vec::new();
         let mut seen = Seen::default();
         let mut stopped = false;
@@ -369,6 +383,7 @@ impl<'w> Held<'w> {
                 }
                 Some("called") => seen.called.extend(words.next().map(str::to_owned)),
                 Some("missing") => seen.missing.extend(words.next().map(str::to_owned)),
+                Some("known") => known.push(Change::read(&line).expect("a key")),
                 Some("stop") => stopped = true,
                 Some("end") => exited = true,
                 _ => panic!("not a report: {line:?}"),
@@ -399,6 +414,7 @@ impl<'w> Held<'w> {
             heard,
             read,
             seen,
+            known,
             ended,
         }
     }
@@ -445,7 +461,6 @@ impl Connection {
 
 /// Have the C++ server say between which bounds it wants each number: `interpose/asked.cc`.
 fn names_bounds(command: &mut Command, build: Build) {
-    static LIBRARIES: Mutex<BTreeMap<Build, PathBuf>> = Mutex::new(BTreeMap::new());
     const WHERE: [&str; 5] = [
         "_Z6numberii",
         "_Z4diceii",
@@ -453,16 +468,44 @@ fn names_bounds(command: &mut Command, build: Build) {
         "_Z14number_percentv",
         "rgiState",
     ];
-    if build == Build::Port || !cfg!(target_arch = "x86_64") {
-        return;
+    if build != Build::Port && cfg!(target_arch = "x86_64") {
+        adds(command, build, "asked", &WHERE);
     }
+}
+
+/// The server tells after each pulse what it knows of everybody and everything: `interpose/knows.cc`,
+/// or [`known`](crate::known) in the server in Rust.
+fn says_what_it_knows(command: &mut Command, build: Build) {
+    const WHERE: [&str; 7] = [
+        "character_list",
+        "object_list",
+        "descriptor_list",
+        "mob_index",
+        "obj_index",
+        "room_db",
+        "top_of_world",
+    ];
+    if build == Build::Port {
+        command.env("KNOWS", "");
+    } else {
+        adds(command, build, "knows", &WHERE);
+    }
+}
+
+/// Load `interpose/NAME.cc` into the server, and tell it where these are, in a variable of its name.
+fn adds(command: &mut Command, build: Build, name: &'static str, names: &[&str]) {
+    static LIBRARIES: Mutex<BTreeMap<(Build, &str), PathBuf>> = Mutex::new(BTreeMap::new());
     let mut libraries = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());
     let library = libraries
-        .entry(build)
-        .or_insert_with(|| crate::interposer_with_sources("asked", build));
+        .entry((build, name))
+        .or_insert_with(|| crate::interposer_with_sources(name, build));
     crate::insert(command, library);
-    let at = WHERE.map(|name| address(build, name).unwrap_or_else(|| panic!("no {name}")));
-    command.env("ASKED", at.map(|at| format!("{at:x} ")).concat());
+    let at = |name: &&str| address(build, name).unwrap_or_else(|| panic!("no {name}"));
+    let at: String = names
+        .iter()
+        .map(|name| format!("{:x} ", at(name)))
+        .collect();
+    command.env(name.to_uppercase(), at);
 }
 
 fn run(command: &mut Command) -> String {

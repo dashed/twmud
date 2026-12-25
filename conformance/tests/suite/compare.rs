@@ -574,7 +574,7 @@ fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
         time: 1_750_000_000,
         seed: 1,
     };
-    let (mut held, _) = Held::start(&world, Build::Normal, outside, None);
+    let (mut held, _) = Held::start(&world, Build::Normal, outside, None, false);
     let mut steps = vec![("init", json!([]), json!({}))];
     let mut strangers = 0;
     // For each player, how many bytes there were after each time that they sent something.
@@ -729,6 +729,7 @@ fn a_missing_read_is_found(whole: Record, history: &History) {
         observed: without(&whole),
         calls: Vec::new(),
         seen: Seen::default(),
+        changes: Vec::new(),
         bound: Vec::new(),
         world: World::new("forgetful"),
     };

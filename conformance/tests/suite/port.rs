@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -80,6 +80,73 @@ fn a_request_to_end_saves_everybody() {
         assert_eq!(code, Some(0), "{build:?}");
         save_of(world, ANN);
     });
+}
+
+/// SIGABRT breaks the server: everybody has a new save beside their last one, and it aborts.
+#[test]
+fn an_abort_saves_everybody_beside() {
+    const ANN: &str = "propann";
+    both("aborts", |world, build| {
+        fs::write(world.save_path(ANN), plain_character(ANN).encode()).unwrap();
+        let mut server = ready(world, build, |_| ());
+        let mut client = server.connect();
+        client.log_in(ANN, PASSWORD);
+        client.enter_game();
+        let last = fs::read(world.save_path(ANN)).unwrap();
+        server.signal(libc::SIGABRT);
+        let ended = server.wait(Duration::from_secs(30));
+        let signal = ended
+            .unwrap_or_else(|| panic!("{build:?} goes on"))
+            .signal();
+        assert_eq!(signal, Some(libc::SIGABRT), "{build:?}");
+        let beside = fs::read(world.lib().join("panic.d").join(ANN)).unwrap();
+        Save::decode(&beside).unwrap();
+        assert_eq!(fs::read(world.save_path(ANN)).unwrap(), last, "{build:?}");
+    });
+}
+
+/// Whoever does no pulse any more is ended. Whoever does goes on, however long the processor works.
+/// Only in Rust: the C++ server has 15 minutes that nobody can change.
+#[test]
+fn a_server_that_hangs_ends() {
+    let world = World::new("hangs");
+    let launch = |hangs: bool| {
+        world.launch(Build::Port, |command| {
+            // So the processor has always something to do.
+            World::hurry(command, 1);
+            command.env("PATIENCE_MS", "1000");
+            if hangs {
+                command.env("HANGS", "yes");
+            }
+        })
+    };
+    let mut server = launch(false);
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    assert_eq!(server.wait(Duration::from_secs(5)), None, "ended");
+    server.stop();
+
+    let mut server = launch(true);
+    let start = Instant::now();
+    let client = loop {
+        match server.try_connect() {
+            Some(client) => break client,
+            None => sleep(Duration::from_millis(50)),
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(90),
+            "it does not start"
+        );
+    };
+    let ended = server.wait(Duration::from_secs(60)).expect("it hangs");
+    assert_eq!(ended.signal(), Some(libc::SIGABRT));
+    assert!(
+        world.log().contains("CHECKPOINT"),
+        "{}",
+        tail(&world.log(), 30)
+    );
+    drop(client);
+    drop(server);
+    world.delete();
 }
 
 /// The disk of the log is full. The game goes on all the same.

@@ -249,8 +249,13 @@ login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 boards	live	suite	port::a_message_stays_on_the_board	ok	any
 notices	live	suite	port::gods_write_the_news	ok	any
 saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
+saves	live	suite	port::an_abort_saves_everybody_beside	ok	any
+supervisor	live	suite	port::a_server_that_hangs_ends	ok	any
 login	live	suite	stories::comings_and_goings_are_the_same	ok	any
 telling	live	suite	stories::commands_do_the_same	ok	any
+telling	live	suite	dealt::anything_does_the_same	ok	any
+bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
+saves	live	suite	stories::a_crash_leaves_the_same_saves	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
