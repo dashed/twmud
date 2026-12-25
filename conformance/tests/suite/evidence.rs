@@ -173,6 +173,30 @@ fn every_test_is_asked_for() {
     );
 }
 
+/// And so can a model.
+#[test]
+fn every_model_is_asked_for() {
+    let asked: BTreeSet<Id> = list().into_iter().map(|need| need.id).collect();
+    let mut all = 0;
+    let mut forgotten = Vec::new();
+    for (file, models) in specs() {
+        let source = format!("spec/{file}");
+        for name in models.into_keys() {
+            all += 1;
+            let id = Id {
+                source: source.clone(),
+                name,
+            };
+            forgotten.extend((!asked.contains(&id)).then_some(id));
+        }
+    }
+    assert!(all > 390, "{all} models");
+    assert!(
+        forgotten.is_empty(),
+        "give these a line in conformance/evidence.tsv: {forgotten:#?}"
+    );
+}
+
 /// An example that is refused for no reason in particular shows nothing: a typo would do.
 #[test]
 fn whatever_must_not_compile_says_why() {
@@ -544,12 +568,7 @@ fn logs_of_another_commit_are_refused() {
 #[test]
 fn whatever_a_mistake_breaks_the_design_keeps() {
     let mut broken = 0;
-    for entry in fs::read_dir(repo().join("spec")).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "spock") {
-            continue;
-        }
-        let models = models(&fs::read_to_string(&path).unwrap());
+    for (file, models) in specs() {
         let kept: BTreeSet<&String> = models
             .values()
             .filter(|m| m.breaks.is_none())
@@ -558,7 +577,6 @@ fn whatever_a_mistake_breaks_the_design_keeps() {
         for (name, model) in &models {
             let promised = !name.starts_with("limit_") && !name.starts_with("witness_");
             if let Some(rule) = model.breaks.as_ref().filter(|_| promised) {
-                let file = path.display();
                 assert!(
                     kept.contains(rule),
                     "{file}: {name} breaks {rule}, which no other keeps"
@@ -568,6 +586,18 @@ fn whatever_a_mistake_breaks_the_design_keeps() {
         }
     }
     assert!(broken > 40, "{broken} models that break a rule");
+}
+
+/// Each spec with its models.
+fn specs() -> Vec<(String, BTreeMap<String, Model>)> {
+    let paths = fs::read_dir(repo().join("spec")).unwrap();
+    let paths = paths.map(|entry| entry.unwrap().path());
+    let specs = paths.filter(|path| path.extension().is_some_and(|e| e == "spock"));
+    let specs = specs.map(|path| {
+        let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+        (file, models(&fs::read_to_string(&path).unwrap()))
+    });
+    specs.collect()
 }
 
 #[derive(Clone, Default)]

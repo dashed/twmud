@@ -18,6 +18,7 @@ saves	model	spec/save.spock	trace_fixed_cut	ok	any
 saves	model	spec/save.spock	trace_fixed_cut_god	ok	any
 saves	model	spec/save.spock	bug_restore_without_atomic_replace	invariant(State::never_missing)	any
 saves	model	spec/save.spock	tw_alone_keeps_the_character	ok	any
+saves	model	spec/save.spock	tw_alone_keeps_the_gods_copy	ok	any
 saves	model	spec/save.spock	bug_tw_alone_and_a_damaging_crash	invariant(State::good_save_survives)	any
 saves	model	spec/save.spock	bug_restore_without_sweep	invariant(State::deleted_stays_deleted)	any
 saves	model	spec/save.spock	bug_write_in_place	invariant(State::never_half_written)	any
@@ -1597,6 +1598,7 @@ evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 evidence	live	suite	evidence::whatever_must_not_compile_says_why	ok	any
 evidence	live	suite	evidence::every_test_is_asked_for	ok	any
+evidence	live	suite	evidence::every_model_is_asked_for	ok	any
 evidence	live	suite	scratch::a_build_stays_when_another_process_has_made_it_too	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any

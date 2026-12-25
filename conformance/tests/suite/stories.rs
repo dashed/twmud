@@ -10,16 +10,16 @@
 //! bounds where the C++ server names none, as in `random() % 3`. What else a story came to and is not
 //! ported is in the list beside it.
 //!
-//! A command or a procedure that the server in Rust does now gets a step in [`commands`], or in a story
-//! of its own with the world that it needs, as [`trade`]:
+//! A command that the server in Rust does now gets an entry in [`COMMANDS`], where its name stands in the
+//! alphabet:
 //!
 //! ```text
-//! .step("ann eats", &[(ANN, "eat bread"), (ANN, "eat sword")], 4)
+//! ("eat", &[(ANN, "eat bread"), (ANN, "eat sword")]),
 //! ```
 //!
-//! Four pulses are one for each line of whoever types most, and what the last one takes. Until somebody
-//! adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the word: the command
-//! has to be done, and not refused because of their level or because they lie there.
+//! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
+//! word: the command has to be done, and not refused because of their level or because they lie there.
+//! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
 //!
 //! The first number that is drawn differently changes all that are drawn later. So a failure says what
 //! differs in the first pulse in which anything does, and what was typed last. Everything that was
@@ -30,7 +30,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
-use conformance::compare::{FILES, Finding, History, Side, findings, record};
+use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
 use conformance::lockstep::Seen;
 use conformance::playable::{PASSWORD, item, plain_character};
@@ -59,6 +59,24 @@ const KNOWN: [(&str, &str); 4] = [
     ("OBJECTSBYSITE.LOG", READINGS),
 ];
 const READINGS: &str = "whoever is read, and what they have, goes into a log for the gods";
+
+/// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
+const BARE: [&str; 1] = ["do_insult"];
+
+/// Who types what.
+type Lines = &'static [(&'static str, &'static str)];
+
+/// What a command does that is in no other step of [`commands`]: each by its name, in the order of the
+/// alphabet, so that two who add one do not meet. Ann, Bob and Cid are with the guards, and a god is. Each
+/// entry is a step of its own, and whatever it changes is so for those after it.
+const COMMANDS: &[(&str, Lines)] = &[("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")])];
+
+/// Time for all of these lines, and for what the last one takes.
+fn told(story: History, name: &str, lines: Lines) -> History {
+    let of = |who| lines.iter().filter(|(one, _)| *one == who).count();
+    let most = lines.iter().map(|(who, _)| of(*who)).max().unwrap_or(0);
+    story.step(name, lines, most + 3)
+}
 
 /// The world as it is shipped, but nobody and nothing is in it until these commands bring them, which
 /// are for the zone where the guards of the city are.
@@ -199,7 +217,7 @@ fn commands(seed: u64) -> History {
         trust: 9,
         ..someone(DEE)
     };
-    History::new("commands", seed, city)
+    let story = History::new("commands", seed, city)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -222,9 +240,6 @@ fn commands(seed: u64) -> History {
                 (BOB, "farlook dummy"),
                 (GOD, "where"),
                 (GOD, "where dummy"),
-                (ANN, "who"),
-                (BOB, "whozone"),
-                (GOD, "who"),
             ],
             12,
         )
@@ -380,7 +395,9 @@ fn commands(seed: u64) -> History {
                 (BOB, ENOUGH),
             ],
             8,
-        )
+        );
+    let each = COMMANDS.iter();
+    each.fold(story, |story, (name, lines)| told(story, name, lines))
         .step(
             "they stay or go",
             &[
@@ -397,8 +414,22 @@ fn commands(seed: u64) -> History {
         .stop()
 }
 
-/// Tells it to both servers, and says what differs and nobody knows of.
-fn tell(history: &History) -> Seen {
+/// The bounds of every other number are known, or nothing would compare them.
+fn names_its_bounds(there: &Record) {
+    let drawn = there.observed.iter().filter_map(|(_, seen)| match seen {
+        Ok(Value::Draws(drawn)) => Some(drawn),
+        _ => None,
+    });
+    let (bounded, bare): (Vec<_>, Vec<_>) = drawn.flatten().partition(|one| one.between.is_some());
+    assert!(!bounded.is_empty(), "no number has bounds");
+    let places: BTreeSet<_> = bare.iter().map(|one| one.place.function.as_str()).collect();
+    let new: Vec<_> = places.iter().filter(|it| !BARE.contains(it)).collect();
+    assert!(new.is_empty(), "nobody knows between what {new:?} draws");
+}
+
+/// Tells it to both servers, and says what differs and nobody knows of. If nothing does, what the server
+/// in Rust wrote to its log comes back as well.
+fn tell(history: &History) -> (Seen, String) {
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -434,14 +465,19 @@ fn tell(history: &History) -> Seen {
         let is_needed = is_needed.contains(&place);
         assert!(is_needed, "no longer different: {what} ({why})");
     }
+    // Only there: see `interpose/asked.cc`.
+    if cfg!(target_arch = "x86_64") {
+        names_its_bounds(&there);
+    }
+    let log = here.world.log();
     there.world.delete();
     here.world.delete();
-    here.seen
+    (here.seen, log)
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
-/// less: whoever ports a part takes it off the list.
-fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Seen {
+/// less: whoever ports a part takes it off the list. The logs come back as well, one after the other.
+fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> (Seen, String) {
     let unknown: Vec<_> = story(1)
         .commands()
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
@@ -449,15 +485,16 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Seen {
         .filter(|word| word.parse::<u32>().is_err() && Command::find(word.as_bytes()).is_none())
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
-    let mut all = Seen::default();
+    let (mut all, mut logs) = (Seen::default(), String::new());
     for seed in SEEDS {
-        let seen = tell(&story(seed));
+        let (seen, log) = tell(&story(seed));
+        logs += &log;
         all.called.extend(seen.called);
         all.missing.extend(seen.missing);
     }
     let missing: Vec<&str> = all.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
-    all
+    (all, logs)
 }
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
@@ -567,11 +604,10 @@ fn comings_and_goings_are_the_same() {
     tell_all(comings_and_goings, &not_yet);
 }
 
-/// Each of these has been done in what was seen.
-fn are_done(seen: &Seen, all: impl Iterator<Item = Called>) {
+/// Which of these are never done in what was seen.
+fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
     let all: BTreeSet<_> = all.map(|what| format!("{what:?}")).collect();
-    let never: Vec<_> = all.difference(&seen.called).collect();
-    assert_eq!(never, [""; 0], "are never done");
+    all.difference(&seen.called).cloned().collect()
 }
 
 /// Whoever connects a command to the server in Rust adds it to this story.
@@ -585,9 +621,18 @@ fn commands_do_the_same() {
         "Part(Readings)",
         "Part(SpecialProcedures)",
     ];
-    let seen = tell_all(commands, &not_yet);
+    assert!(
+        COMMANDS.is_sorted_by_key(|(name, _)| name),
+        "COMMANDS in conformance/tests/suite/stories.rs is in the order of the alphabet"
+    );
+    let (seen, _) = tell_all(commands, &not_yet);
     let is_command = |what: &Called| matches!(what, Called::Command(_));
-    are_done(&seen, Called::all().filter(is_command));
+    let never = never_done(&seen, Called::all().filter(is_command));
+    assert!(
+        never.is_empty(),
+        "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
+         an entry in COMMANDS, in conformance/tests/suite/stories.rs. If it has one, it was refused there."
+    );
 }
 
 /// And whoever connects a procedure to this one.
@@ -600,7 +645,19 @@ fn procedures_do_the_same() {
         "Part(Readings)",
         "Part(SpecialProcedures)",
     ];
-    let seen = tell_all(trade, &not_yet);
+    let (seen, log) = tell_all(trade, &not_yet);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
-    are_done(&seen, Called::all().filter(is_procedure));
+    let never = never_done(&seen, Called::all().filter(is_procedure));
+    assert!(
+        never.is_empty(),
+        "The server in Rust does these procedures, and nothing compares them with C++: {never:?}. Give \
+         each a step in a story in conformance/tests/suite/stories.rs."
+    );
+    // The bank sends them now and then, and 160 times in all somebody is wanted there.
+    for line in [
+        "Launching bounty hunter 12010",
+        "Problem loading bounty hunter: 10760",
+    ] {
+        assert!(log.contains(line), "never in a log: {line}");
+    }
 }
