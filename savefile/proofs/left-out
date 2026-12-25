@@ -17,3 +17,5 @@ savefile::whole::_
 # An item without a character, for a letter. It is made of the reader and the writer that are proved, and
 # no theorem speaks of it: `conformance` compares it with the server.
 savefile::alone::_
+# The copy of a corpse. The same holds for it: it has another heading, and then the items of a save.
+savefile::corpse::_
