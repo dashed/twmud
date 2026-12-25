@@ -31,6 +31,7 @@ use game::zones::Zones;
 use game::{fight, monsters, plants, recovery};
 
 use crate::acting::Acting;
+use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
 use crate::host::{Host, Line, Read};
@@ -48,9 +49,9 @@ const HAS_GUILDS: bool = false;
 const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
 
 pub struct Server<H: Host> {
-    host: H,
+    pub(crate) host: H,
     sessions: Sessions,
-    game: Game,
+    pub(crate) game: Game,
     connections: BTreeMap<Id, Connection<H::Line>>,
     /// How many have connected.
     greeted: usize,
@@ -141,8 +142,12 @@ impl<H: Host> Server<H> {
             has_quests: false,
             missing: Asked::default(),
             called: BTreeSet::new(),
+            last_lines: LastLines::default(),
             files,
         };
+        if let Err(why) = game.files.is_ready_for_a_crash() {
+            game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
+        }
         for note in &loaded.notes {
             game.log(note.to_string().as_bytes());
         }
@@ -214,7 +219,7 @@ impl<H: Host> Server<H> {
         self.game.log(b"Normal termination of game.");
     }
 
-    fn play(&mut self) -> Play<'_> {
+    pub(crate) fn play(&mut self) -> Play<'_> {
         Play {
             sessions: &mut self.sessions,
             game: &mut self.game,

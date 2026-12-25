@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io;
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -116,6 +116,108 @@ fn a_day_away_ends_every_effect() {
         let kinds: Vec<_> = bob.iter().map(|effect| effect.kind).collect();
         assert_eq!(kinds, [ARMOR.kind], "{build:?}");
     });
+}
+
+/// SIGABRT breaks the server: everybody has a new save beside their last one, and it aborts.
+#[test]
+fn an_abort_saves_everybody_beside() {
+    // Whoever cannot be saved is neither the first nor the last, in whatever order it goes.
+    const NOT_SAVED: &str = "propbob";
+    const PLAYERS: [&str; 3] = ["propann", NOT_SAVED, "propcid"];
+    both("aborts", |world, build| {
+        for name in PLAYERS {
+            fs::write(world.save_path(name), plain_character(name).encode()).unwrap();
+        }
+        let mut server = ready(world, build, |_| ());
+        let mut clients = PLAYERS.map(|name| {
+            let mut client = server.connect();
+            client.log_in(name, PASSWORD);
+            client.enter_game();
+            client
+        });
+        clients[0].send("say these are my last words");
+        clients[1].expect("my last words");
+        let saves = || PLAYERS.map(|name| fs::read(world.save_path(name)).unwrap());
+        let last = saves();
+        let beside = world.lib().join("panic.d");
+        fs::create_dir_all(beside.join(format!("{NOT_SAVED}.tmp"))).unwrap();
+        match build {
+            // It hears the signal between two pulses, whenever it comes.
+            Build::Port => {
+                server.signal(libc::SIGABRT);
+                let ended = server.wait(Duration::from_secs(30)).expect("it goes on");
+                assert_eq!(ended.signal(), Some(libc::SIGABRT));
+            }
+            _ => server.crash(),
+        }
+        for name in PLAYERS {
+            let saved = fs::read(beside.join(name)).ok();
+            let saved = saved.map(|save| Save::decode(&save).unwrap());
+            assert_eq!(saved.is_some(), name != NOT_SAVED, "{build:?}: {name}");
+        }
+        assert_eq!(saves(), last, "{build:?}");
+        let log = world.log();
+        assert!(
+            log.contains("my last words"),
+            "{build:?}: {}",
+            tail(&log, 60)
+        );
+    });
+}
+
+/// Whoever does no pulse any more is ended. Whoever does goes on, however long the processor works.
+/// Only in Rust: the C++ server has 15 minutes that nobody can change.
+#[test]
+fn a_server_that_hangs_ends() {
+    let world = World::new("hangs");
+    let launch = |adjust: &dyn Fn(&mut Command)| {
+        world.launch(Build::Port, |command| {
+            // So the processor has always something to do.
+            World::hurry(command, 1);
+            adjust(command);
+        })
+    };
+    let is_short = |command: &mut Command| {
+        command.env("PATIENCE_MS", "1000");
+    };
+    let mut server = launch(&is_short);
+    assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+    assert_eq!(server.wait(Duration::from_secs(5)), None, "ended");
+    server.stop();
+
+    let hangs = |adjust: &dyn Fn(&mut Command)| {
+        let mut server = launch(&|command| {
+            command.env("HANGS", "yes");
+            adjust(command);
+        });
+        assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
+        let client = server.dial(false);
+        let start = Instant::now();
+        while !world.log().contains("It hangs.") {
+            sleep(Duration::from_millis(50));
+            assert!(start.elapsed() < Duration::from_secs(30), "it goes on");
+        }
+        (server, client)
+    };
+    let ends = |mut server: Server<'_>| {
+        let ended = server.wait(Duration::from_secs(60)).expect("it hangs");
+        assert_eq!(ended.signal(), Some(libc::SIGABRT));
+    };
+    let (server, _client) = hangs(&is_short);
+    ends(server);
+    assert!(
+        world.log().contains("CHECKPOINT"),
+        "{}",
+        tail(&world.log(), 30)
+    );
+
+    // Whoever does not want to wait for 15 minutes sends it two signals.
+    let (mut server, _client) = hangs(&|_| ());
+    server.signal(libc::SIGABRT);
+    assert_eq!(server.wait(Duration::from_secs(2)), None, "ended");
+    server.signal(libc::SIGABRT);
+    ends(server);
+    world.delete();
 }
 
 /// The disk of the log is full. The game goes on all the same.

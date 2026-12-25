@@ -40,6 +40,8 @@ struct Shared {
     connections: Vec<Connection>,
     /// The last one, which the server has not taken yet.
     arrives: Option<usize>,
+    /// The harness wants to see what is left when something breaks.
+    is_to_break: bool,
 }
 
 struct Held(Rc<RefCell<Shared>>);
@@ -54,6 +56,7 @@ impl Host for Held {
 
     fn accept(&mut self) -> io::Result<Option<(Counted, Vec<u8>)>> {
         let mut shared = self.0.borrow_mut();
+        assert!(!shared.is_to_break, "the harness breaks it");
         let Some(number) = shared.arrives.take() else {
             return Ok(None);
         };
@@ -129,16 +132,20 @@ impl Harness {
             .unwrap();
         }
         writeln!(text, "second {:016x}", state(&random.second)).unwrap();
-        if last == "end" {
-            let (called, missing) = server.seen();
-            for what in called {
-                writeln!(text, "called {what:?}").unwrap();
-            }
-            for (what, _) in missing.iter() {
-                writeln!(text, "missing {what:?}").unwrap();
-            }
-        }
         writeln!(text, "{last}").unwrap();
+        self.channel.get_mut().write_all(text.as_bytes()).unwrap();
+    }
+
+    /// What has been done in all this time, before the last report.
+    fn tells_all(&mut self, server: &Server<Held>) {
+        let mut text = String::new();
+        let (called, missing) = server.seen();
+        for what in called {
+            writeln!(text, "called {what:?}").unwrap();
+        }
+        for (what, _) in missing.iter() {
+            writeln!(text, "missing {what:?}").unwrap();
+        }
         self.channel.get_mut().write_all(text.as_bytes()).unwrap();
     }
 
@@ -148,6 +155,10 @@ impl Harness {
         let mut line = String::new();
         if self.channel.read_line(&mut line).unwrap() == 0 {
             return false;
+        }
+        if line == "crash\n" {
+            self.shared.borrow_mut().is_to_break = true;
+            return true;
         }
         let mut words = line.split_whitespace();
         assert_eq!(words.next(), Some("go"), "{line:?}");
@@ -239,10 +250,16 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
         if !harness.waits() {
             return Err("the harness is gone".to_owned());
         }
+        if harness.shared.borrow().is_to_break {
+            // There is no report after this pulse.
+            harness.tells_all(&server);
+        }
         pulse += 1;
-        server.pulse(UnixTime(start + pulse / PULSES_PER_SECOND as i64));
+        let now = UnixTime(start + pulse / PULSES_PER_SECOND as i64);
+        (server, ()) = server.or_crashes(|server| server.pulse(now));
     }
     server.ends();
+    harness.tells_all(&server);
     harness.report(&server, "end");
     Ok(())
 }

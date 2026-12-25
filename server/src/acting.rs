@@ -210,15 +210,15 @@ impl Scene for Acting<'_> {
     }
 
     fn log(&mut self, log: Log, line: &[u8]) {
-        // What was typed last is for the report of a crash, which is missing: `Part::CrashSaves`.
+        let game = &mut *self.play.game;
+        let world = &game.world;
         if log == Log::Recent {
-            return;
+            let entry = log.entry(world.name_of(self.play.by).unwrap_or_default(), line);
+            return game.last_lines.add(entry);
         }
-        let world = &self.play.game.world;
-        let name = world
-            .name_of(world.who_is(self.play.by))
-            .unwrap_or_default();
-        self.play.game.log(&log.entry(name, line));
+        let who = world.who_is(self.play.by);
+        let entry = log.entry(world.name_of(who).unwrap_or_default(), line);
+        game.log(&entry);
     }
 
     fn run(&mut self, call: Call) {

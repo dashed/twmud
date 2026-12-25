@@ -310,6 +310,16 @@ impl<'w> Held<'w> {
         self.pulse()
     }
 
+    /// In its next pulse something breaks: a signal in C++, and a panic in Rust. No server says anything
+    /// after that, also not what numbers would come next.
+    pub fn crash(mut self) -> Report {
+        let _ = self.channel.get_mut().write_all(b"crash\n");
+        Report {
+            second: Ok("not known after a crash".to_owned()),
+            ..self.report()
+        }
+    }
+
     fn report(&mut self) -> Report {
         let mut draws = Vec::new();
         let mut between = None;

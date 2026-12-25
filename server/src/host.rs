@@ -14,6 +14,9 @@ pub trait Host {
     ///
     /// Nobody can be let in now, such as when too many files are open. Whoever has connected waits.
     fn accept(&mut self) -> io::Result<Option<(Self::Line, Vec<u8>)>>;
+
+    /// The game is broken, and everybody is about to be saved. That may take a minute, and no longer.
+    fn crashes(&mut self) {}
 }
 
 /// The connection of one client. It ends when this is dropped.

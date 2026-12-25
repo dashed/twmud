@@ -32,6 +32,7 @@ use game::world::template::Notice;
 use game::zones::Zones;
 use game::{find, guilds, newcomers, presence};
 
+use crate::crash::LastLines;
 use crate::files::{self, Files};
 use crate::handlers;
 use crate::missing::{Asked, Missing, Part};
@@ -64,6 +65,7 @@ pub struct Game {
     pub missing: Asked,
     /// What has been done at least once.
     pub called: BTreeSet<Called>,
+    pub last_lines: LastLines,
     pub files: Files,
 }
 

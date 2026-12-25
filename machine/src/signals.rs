@@ -6,7 +6,7 @@
 
 use std::io;
 use std::os::fd::{FromRawFd, OwnedFd};
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 pub use libc::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR2};
 
@@ -43,19 +43,45 @@ extern "C" fn on_signal(_: libc::c_int) {
 
 /// Route `signals` to the counter (and the wake pipe, if one was made).
 pub fn install(signals: &[libc::c_int]) -> io::Result<()> {
-    for &sig in signals {
-        // SAFETY: sigaction is zeroable plain data; the handler is async-signal-safe.
-        unsafe {
-            let mut action: libc::sigaction = std::mem::zeroed();
-            action.sa_sigaction = on_signal as *const () as libc::sighandler_t;
-            action.sa_flags = libc::SA_RESTART;
-            libc::sigemptyset(&mut action.sa_mask);
-            if libc::sigaction(sig, &action, std::ptr::null_mut()) != 0 {
-                return Err(io::Error::last_os_error());
-            }
+    signals
+        .iter()
+        .try_for_each(|&sig| handle(sig, on_signal, libc::SA_RESTART))
+}
+
+/// `handler` does only what is safe in one, such as to store in an atomic.
+fn handle(
+    sig: libc::c_int,
+    handler: extern "C" fn(libc::c_int),
+    flags: libc::c_int,
+) -> io::Result<()> {
+    // SAFETY: sigaction is zeroable plain data; both handlers here are async-signal-safe.
+    unsafe {
+        let mut action: libc::sigaction = std::mem::zeroed();
+        action.sa_sigaction = handler as *const () as libc::sighandler_t;
+        action.sa_flags = flags;
+        libc::sigemptyset(&mut action.sa_mask);
+        match libc::sigaction(sig, &action, std::ptr::null_mut()) {
+            0 => Ok(()),
+            _ => Err(io::Error::last_os_error()),
         }
     }
-    Ok(())
+}
+
+static ABORTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_abort(_: libc::c_int) {
+    ABORTED.store(true, Ordering::SeqCst);
+}
+
+/// The first SIGABRT from somebody else does not end this program, but [`aborted`] says that it came. If
+/// it hears nothing any more, a second one ends it. An `abort` of its own ends it as before.
+pub fn hear_abort() -> io::Result<()> {
+    let flags = libc::SA_RESTART | libc::SA_RESETHAND;
+    handle(libc::SIGABRT, on_abort, flags)
+}
+
+pub fn aborted() -> bool {
+    ABORTED.load(Ordering::SeqCst)
 }
 
 /// How many handled signals have arrived since start.

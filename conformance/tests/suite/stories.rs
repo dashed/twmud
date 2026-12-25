@@ -2364,6 +2364,25 @@ fn ways_to_other_rooms(seed: u64) -> History {
         .stop()
 }
 
+/// Something breaks in the server. Everybody in the game has a new save beside their last one: whoever
+/// plays, whoever has lost their link, and a god. Whoever is at the menu has none.
+fn crash(seed: u64) -> History {
+    let story = History::new("crash", seed, city);
+    with(story, people([GUARDS, PARK, GONE, GUARDS]))
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .connects(CID, &[CID, PASSWORD, ""])
+        .step(
+            "they walk",
+            &[(ANN, "open door"), (BOB, "west"), (ANN, "rumor hear me")],
+            9,
+        )
+        .hangs_up(BOB, 5)
+        .step("time passes", &[], 45)
+        .crash()
+}
+
 /// Nobody types anything for so long that they are taken to the void, and learn there. One is in the middle
 /// of a message for a board, one has lost their link, and a god does not count as idle. It takes hours of
 /// the game, so plants grow as well.
@@ -2511,6 +2530,17 @@ fn in_room(room: i32, name: &str) -> Save {
 fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     tell_all(comings_and_goings, &not_yet);
+}
+
+#[test]
+fn a_crash_leaves_the_same_saves() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Messages)",
+        "Part(Readings)",
+    ];
+    tell_all(crash, &not_yet);
 }
 
 #[test]

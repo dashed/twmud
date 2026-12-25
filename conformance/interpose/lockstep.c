@@ -244,6 +244,10 @@ static void stop(int listener)
     int used;
     report("stop");
     if (!fgets(line, sizeof line, from_harness)) _exit(1); /* the harness is gone */
+    if (!strcmp(line, "crash\n")) {
+        pulse++;
+        raise(SIGSEGV);
+    }
     if (strncmp(line, "go", 2) != 0) give_up("not a `go`");
     at = line + 2;
     for (int i = 1; sscanf(at, " %u:%lu%n", &port, &bytes, &used) == 2; i++, at += used) {

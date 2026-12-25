@@ -15,12 +15,14 @@
 //! | [`acting`] | one line of one character |
 //! | [`handlers`] | which function does a command |
 //! | [`specials`] | keepers, the bank, boards, and what else is compiled in for a kind of monster or item, or for a room |
+//! | [`crash`] | everybody is saved when something is broken |
 //! | [`missing`] | what is not ported yet, and how often somebody wanted it |
 
 // They panic when nobody can write there, such as to a full disk: see `Game::log`.
 #![deny(clippy::print_stderr, clippy::print_stdout)]
 
 pub mod acting;
+pub mod crash;
 mod dying;
 mod fighting;
 pub mod files;

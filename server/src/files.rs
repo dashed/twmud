@@ -3,6 +3,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use game::bans::Bans;
@@ -22,11 +23,15 @@ const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
 const LISTS: &str = "eqlist.d";
 const LETTERS: &str = "mail";
+/// `tw` looks here at each start.
+const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
 
 pub struct Files {
     lib: PathBuf,
+    /// Something is broken, and no save goes over a last one any more.
+    is_crash: bool,
 }
 
 /// The last file may still be the one that counts.
@@ -41,6 +46,7 @@ impl Files {
     pub fn of(lib: &Path) -> Files {
         Files {
             lib: lib.to_owned(),
+            is_crash: false,
         }
     }
 
@@ -69,19 +75,48 @@ impl Files {
         there(fs::read(self.place(&name).name))
     }
 
+    /// The one file of this player, which each save of theirs goes to.
     fn place(&self, name: &FileName) -> Place {
-        Place::of_player(&self.lib, name.as_str())
+        match self.is_crash {
+            true => Files::place_in(&self.lib.join(CRASHED), name),
+            false => Place::of_player(&self.lib, name.as_str()),
+        }
     }
 
-    /// The folder of gods gets the save that a god has now, for whoever wants it back.
-    pub fn copy_to_gods(&self, god: &Installed) -> io::Result<()> {
-        let name = god.of();
-        let folder = self.lib.join(GODS).join(name.letter());
-        let mut place = Place {
+    fn place_in(folder: &Path, name: &FileName) -> Place {
+        Place {
             name: folder.join(name.as_str()),
             new: folder.join(format!("{}.tmp", name.as_str())),
             from: None,
-        };
+        }
+    }
+
+    /// The world is broken. From now on every save goes beside the last one of its player and never over
+    /// it, and `tw` compares both at the next start: `panic_saving` in recept.c.
+    pub fn saves_beside(&mut self) {
+        self.is_crash = true;
+    }
+
+    /// There is a folder for the saves of a crash. Nobody has to make it then.
+    pub fn is_ready_for_a_crash(&self) -> io::Result<()> {
+        let made = fs::DirBuilder::new()
+            .mode(0o700)
+            .create(self.lib.join(CRASHED));
+        match made {
+            Err(why) if why.kind() != ErrorKind::AlreadyExists => Err(why),
+            _ => Ok(()),
+        }
+    }
+
+    /// The folder of gods gets the save that a god has now, for whoever wants it back. In a crash it stays
+    /// as it is.
+    pub fn copy_to_gods(&self, god: &Installed) -> io::Result<()> {
+        if self.is_crash {
+            return Ok(());
+        }
+        let name = god.of();
+        let folder = self.lib.join(GODS).join(name.letter());
+        let mut place = Files::place_in(&folder, name);
         let save = fs::read(self.place(name).name)?;
         place.install(&save).map(drop)
     }

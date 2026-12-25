@@ -55,6 +55,7 @@ pub enum Act {
     /// next one a pulse later, as the server takes one line of each player in a pulse.
     Type(Vec<(String, String)>),
     Stop,
+    Crash,
 }
 
 pub struct Step {
@@ -84,7 +85,7 @@ impl Step {
 
 fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
     let pulses = steps.into_iter().map(|step| match step.act {
-        Act::Stop => 1,
+        Act::Stop | Act::Crash => 1,
         _ => step.pulses as u64,
     });
     pulses.sum::<u64>() + 1
@@ -201,6 +202,11 @@ impl History {
     /// The server is asked to stop, saves everyone, and starts again.
     pub fn restart(self) -> History {
         self.stop().then("the server starts again", Act::Start, 0)
+    }
+
+    /// Something breaks in the server, and it saves everybody beside their last save.
+    pub fn crash(self) -> History {
+        self.then("the server crashes", Act::Crash, 0)
     }
 
     pub fn stop(self) -> History {
@@ -526,9 +532,13 @@ pub fn record(history: &History, side: &Side) -> Record {
                 held.as_mut().unwrap().hang_up(connection);
             }
             Act::Type(_) => {}
-            Act::Stop => {
+            Act::Stop | Act::Crash => {
                 r.pulse += 1;
-                let report = held.take().unwrap().stop();
+                let held = held.take().unwrap();
+                let report = match step.act {
+                    Act::Crash => held.crash(),
+                    _ => held.stop(),
+                };
                 r.report(report);
                 outside.time += (r.pulse - started) / PULSES_PER_SECOND + DOWN;
                 outside.seed = outside.seed.wrapping_add(1);
@@ -553,7 +563,7 @@ pub fn record(history: &History, side: &Side) -> Record {
             break;
         }
         r.read_saves(&world);
-        if matches!(step.act, Act::Stop) {
+        if matches!(step.act, Act::Stop | Act::Crash) {
             r.see(SERVER, FILES, Ok(Value::Files(files(&world.lib()))));
         }
     }
@@ -596,7 +606,8 @@ fn files(dir: &Path) -> BTreeMap<String, u64> {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 walk(top, &path, out);
-            } else {
+            // Whether the disk has room, which the C++ server asks before it saves in a crash.
+            } else if !path.ends_with("CheckSpace.junk") {
                 let name = path.strip_prefix(top).unwrap().display().to_string();
                 out.insert(name, hash(fs::read(&path).unwrap()));
             }
