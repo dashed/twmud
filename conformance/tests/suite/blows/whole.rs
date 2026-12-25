@@ -262,17 +262,7 @@ pub(super) fn somebody_has_a_shape(
         return None;
     }
     let (own, body) = (*g.pick(&players), *g.pick(&monsters));
-    let at = people[own].at;
-    let is = &mut setting.people[body];
-    (is.at, is.shape_of) = (at, Some(own));
-    // It has just been made for them, and is under nothing yet.
-    is.under.clear();
-    is.flags = MonsterFlags(is.flags.0 & !(MonsterFlags::SPEC.0 | MonsterFlags::IMMORTAL.0));
-    is.hit_points = is.most_hit_points;
-    is.position = Position::Standing;
-    // Nobody takes a shape who is badly hurt, and the own body waits as it was then.
-    let is = &mut setting.people[own];
-    is.hit_points = is.hit_points.max(1);
+    takes_shape(&mut setting.people, own, body);
 
     let mut begun = Vec::new();
     steps.retain(|step| {
@@ -293,6 +283,20 @@ pub(super) fn somebody_has_a_shape(
         *step = step.with(|who| if who == own { body } else { who });
     }
     Some([own, body])
+}
+
+fn takes_shape(people: &mut [Person], own: usize, body: usize) {
+    let at = people[own].at;
+    let is = &mut people[body];
+    (is.at, is.shape_of) = (at, Some(own));
+    // It has just been made for them, and is under nothing yet.
+    is.under.clear();
+    is.flags = MonsterFlags(is.flags.0 & !(MonsterFlags::SPEC.0 | MonsterFlags::IMMORTAL.0));
+    is.hit_points = is.most_hit_points;
+    is.position = Position::Standing;
+    // Nobody takes a shape who is badly hurt, and the own body waits as it was then.
+    let is = &mut people[own];
+    is.hit_points = is.hit_points.max(1);
 }
 
 fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
@@ -570,8 +574,33 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         }],
         comes_last: false,
     });
+    if g.bool() {
+        in_another_body(g, setting);
+        return vec![Step::Hurts(0, 1, hit_points, Means::Suffering)];
+    }
     let points = hit_points + *g.pick(&[-2, -1, -1, 0]);
     vec![Step::Hurts(0, 1, points, Means::Suffering)]
+}
+
+/// The second one is a monster now, in whose body somebody is who comes from anywhere.
+fn in_another_body(g: &mut Source, setting: &mut Setting) {
+    let people = &mut setting.people;
+    let own = people.len();
+    let mut comes = people[1].clone();
+    comes.most_hit_points = 300;
+    comes.hit_points = 300;
+    comes.played = Some(Played {
+        is_god: false,
+        ..played(g)
+    });
+    let body = &mut people[1];
+    body.played = None;
+    body.most_hit_points = body.hit_points;
+    for other in people.iter_mut().filter(|other| other.rides == Some(1)) {
+        (other.rides, other.position) = (None, Position::Standing);
+    }
+    people.push(comes);
+    takes_shape(people, own, 1);
 }
 
 const KILLS: &str = "somebody dies";
@@ -579,6 +608,7 @@ const LIFTS: &str = "somebody lay there and gets up by their shield";
 const TAKES_NOTHING: &str = "a shield finds less than nothing";
 const SNAPS: &str = "a weapon snaps in a backstab";
 const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
+const SHAPE: &str = "the life of somebody in another shape is saved";
 const FREE: &str = "somebody avoids a blow in a crowd, and fights back";
 const ARMED: &str = "a monster strikes who has just taken up a weapon";
 const FULL: &str = "somebody avoids a blow in a crowd, and has no room to fight back";
@@ -628,14 +658,23 @@ impl Mark {
 #[test]
 fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
-    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL, ARMED]);
+    outcomes.extend([
+        LIFTS,
+        TAKES_NOTHING,
+        SNAPS,
+        LAST_POINT,
+        SHAPE,
+        FREE,
+        FULL,
+        ARMED,
+    ]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         let steps = match g.int(0..24) {
             0..4 => duel(g, &mut setting),
             4 | 5 => crowd(g, &mut setting),
             6 => snap(g, &mut setting),
-            7 => last_point(g, &mut setting),
+            7 | 8 => last_point(g, &mut setting),
             _ => steps(g, &setting.people),
         };
         let choices: Vec<u32> = (0..80).map(|_| g.int(0..100_000)).collect();
@@ -678,6 +717,8 @@ fn a_whole_blow_is_as_in_the_server() {
             for (outcome, mark) in OUTCOMES {
                 cover(mark.is_in(&ours.events), outcome);
             }
+            let is_saved = Mark::Part("look").is_in(&ours.events);
+            cover(to.shape_of.is_some() && is_saved, SHAPE);
             let Some(then) = ours.then else {
                 break;
             };

@@ -243,6 +243,13 @@ impl World {
         self.character(self.whose(body))?.player()
     }
 
+    /// Where they are at home, also in another shape: `GET_HOME`. None for a player who has no home of
+    /// their own, and for a monster: whoever asks says where these go.
+    pub fn home_of(&self, body: CharacterId) -> Option<RoomNumber> {
+        let town = self.player_of(body)?.home.town;
+        (town != 0).then(|| RoomNumber(town.into()))
+    }
+
     fn is_shape(&self, body: CharacterId) -> bool {
         self.character(body).is_some_and(Character::is_shape)
     }

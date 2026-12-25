@@ -335,11 +335,10 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     scene.breaks(who, saver);
 
     let world = scene.world();
-    let Some(is) = world.character(who) else {
+    if world.character(who).is_none() {
         return;
-    };
-    let home = is.player().map_or(0, |player| player.home.town);
-    let home = RoomNumber(if home == 0 { TEMPLE.0 } else { home.into() });
+    }
+    let home = world.home_of(who).unwrap_or(TEMPLE);
     let room = world.find_room(home);
     if room.is_none() {
         let mut text = b"Recalling ".to_vec();
