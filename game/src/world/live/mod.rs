@@ -251,8 +251,8 @@ impl World {
     /// Where somebody is whom a program sends to this room: in the void if there is none with this
     /// number: `char_to_room`.
     pub fn find_room_or_void(&self, number: RoomNumber) -> Option<RoomId> {
-        const VOID: RoomNumber = RoomNumber(0);
-        self.find_room(number).or_else(|| self.find_room(VOID))
+        self.find_room(number)
+            .or_else(|| self.find_room(RoomNumber::VOID))
     }
 
     pub fn room(&self, id: RoomId) -> Option<&Room> {

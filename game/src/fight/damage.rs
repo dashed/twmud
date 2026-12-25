@@ -9,7 +9,7 @@ use rules::blows::{
 use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
-use super::death::{TEMPLE, is_taken_to};
+use super::death::is_taken_to;
 use super::killed::killed;
 use super::words::{MISSES, Said, of_a_hit};
 use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
@@ -22,6 +22,7 @@ use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, Gone, Here, ItemId, World};
+use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
 const TO_GET_UP: u32 = 2 * ROUND;
@@ -340,7 +341,7 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     if world.character(who).is_none() {
         return;
     }
-    let home = world.home_of(who).unwrap_or(TEMPLE);
+    let home = world.home_of(who).unwrap_or(RoomNumber::PORTAL);
     if world.find_room(home).is_none() {
         let mut text = b"Recalling ".to_vec();
         text.extend(name_of(world, who));

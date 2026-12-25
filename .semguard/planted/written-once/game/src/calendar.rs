@@ -67,6 +67,11 @@ mod planted {
         }
     }
 
+    const INN: crate::world::number::RoomNumber = crate::world::number::RoomNumber(1800); //~ written-once
+    // Allowed: a room without a name, and what is no room.
+    const CELLAR: crate::world::number::RoomNumber = crate::world::number::RoomNumber(1801);
+    const COINS: i32 = 3001;
+
     #[cfg(test)]
     mod tests {
         fn is_sunday(day: u8) -> bool {

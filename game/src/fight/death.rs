@@ -81,9 +81,6 @@ pub trait Dying: Stage + Sweeps {
 /// In these rooms, a shape goes on after a death, if they are an arena now.
 const SHAPES_GO_ON: std::ops::RangeInclusive<i64> = 33300..=33399;
 
-/// Whoever dies in an arena comes to themselves here.
-pub(super) const TEMPLE: RoomNumber = RoomNumber(3001);
-
 const HEAD: ItemNumber = ItemNumber(15);
 
 /// The third value of a corpse and of a piece of one: `NPC_CORPSE` and `PC_CORPSE`.
@@ -104,7 +101,7 @@ pub(super) const NO_RENT: i32 = -1;
 const SATED: i32 = 24;
 
 /// Somebody has died, and whoever killed them has what they get for it: `die`. In an arena, a player
-/// loses nothing and wakes up in the temple. Everybody else leaves the game, and what this gives back:
+/// loses nothing and wakes up at the portal. Everybody else leaves the game, and what this gives back:
 /// a corpse with all that they had, which may lie elsewhere than they died.
 pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let died = death.who();
@@ -204,7 +201,7 @@ fn lives_again(scene: &mut impl Dying, death: Settled) {
     everything_ends(scene, who);
     let world = scene.world_mut();
     world.has_hit_points(who, Living::nearest(1, 1));
-    is_taken_to(scene, who, TEMPLE);
+    is_taken_to(scene, who, RoomNumber::PORTAL);
     scene.tell(who, MAN_IN_BLACK);
     scene.looks(who);
     scene.saves(who);
@@ -360,17 +357,19 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     let left = scene.world_mut().starts_again(laid);
     stop_all(scene, left);
     let player = scene.world().player_of(who);
-    let home = player.map_or(TEMPLE, |player| RoomNumber(player.home.as_saved().into()));
+    let home = player.map_or(RoomNumber::PORTAL, |player| {
+        RoomNumber(player.home.as_saved().into())
+    });
     is_taken_to(scene, who, home);
     scene.tell(who, SAVE_FAILED);
     scene.looks(who);
 }
 
 /// Somebody is taken out of where they died, or would have died, to this room. If there is none of
-/// this number, or its zone does not wake, they come to the temple. `char_to_room` refuses nobody: it
+/// this number, or its zone does not wake, they come to the portal. `char_to_room` refuses nobody: it
 /// takes room 0 where even that is missing. Here they stay where they are then, and the log says so.
 pub(super) fn is_taken_to(scene: &mut (impl Stage + Sweeps), who: CharacterId, home: RoomNumber) {
-    for number in [home, TEMPLE] {
+    for number in [home, RoomNumber::PORTAL] {
         if let Some(room) = scene.world().find_room(number)
             && come_into(scene, who, room).is_ok()
         {

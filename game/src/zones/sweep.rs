@@ -44,10 +44,9 @@ pub(super) struct Sweep {
 
 impl Sweep {
     pub(super) fn new(zone: ZoneNumber, world: &World) -> Sweep {
-        // The void stays as it is.
         let rooms = world.rooms().filter(|(_, room)| {
             let number = room.number();
-            room.zone == zone && number != RoomNumber(0)
+            room.zone == zone && number != RoomNumber::VOID
         });
         let mut rooms: Vec<_> = rooms.map(|(id, _)| id).collect();
         rooms.reverse();

@@ -14,6 +14,15 @@ pub struct RoomNumber(pub i64);
 impl RoomNumber {
     /// What the files write for an exit that leads nowhere.
     pub const NOWHERE: RoomNumber = RoomNumber(-1);
+
+    // Where the server itself takes somebody, by the names that the rooms have in the world.
+
+    /// Whoever is in the way of a sweep, or is sent to a room that is not there. No zone cleans it.
+    pub const VOID: RoomNumber = RoomNumber(0);
+    /// "The Phoenix", where whoever plays for the first time begins. It is their town, too.
+    pub const PHOENIX: RoomNumber = RoomNumber(1800);
+    /// "Portal of Creation", for whoever has no other home, and in place of a room that is not there.
+    pub const PORTAL: RoomNumber = RoomNumber(3001);
 }
 
 /// The number of a monster: of the kind, not of one of them. The C++ code says `virt`.

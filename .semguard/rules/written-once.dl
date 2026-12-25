@@ -22,4 +22,10 @@ named(C, N, K, V) :- symbol(C, "const", N), N != "_", parent(C, M), symbol(M, mo
   rust:literal(C, K, V, _, _), V != "0", V != "1", !has_more(C).
 has_more(C) :- rust:literal(C, _, V, _, _), rust:literal(C, _, W, _, _), V != W.
 again(C, D) :- named(C, N, K, V), named(D, N, K, V), C != D.
+% A room with a name in `world::number` has no other number and no other name: room 3001 was the temple in two
+% modules, and 3005 was about to be it in a third.
+numbers_room(F, V) :- ref(F, "game::world::number::RoomNumber", call, File, Line),
+  rust:literal(F, _, V, File, Line), V != "0", V != "1".
+again(F, C) :- numbers_room(C, V), within(C, "game::world::number"), numbers_room(F, V), runs(F, _),
+  !within(F, "game::world::number").
 again(F, _), defined_at(F, File, Line)

@@ -113,7 +113,7 @@ const LAST_FOR_THE_MORGUE: u8 = 90;
 pub(crate) const MORGUE: RoomNumber = RoomNumber(3032);
 
 /// Where corpses are taken if there is no morgue: the first of these that there is.
-const INSTEAD: [RoomNumber; 2] = [RoomNumber(3001), RoomNumber(0)];
+const INSTEAD: [RoomNumber; 2] = [RoomNumber::PORTAL, RoomNumber::VOID];
 
 /// Somebody has died, and nobody has seen to it yet. First whoever killed them gets what they are
 /// worth, with [`World::reward`], or nobody does.

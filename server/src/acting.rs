@@ -21,8 +21,6 @@ use crate::missing::Missing;
 use crate::play::Play;
 use crate::specials;
 
-/// Where somebody is put who types something and is nowhere.
-const TEMPLE: RoomNumber = RoomNumber(3001);
 /// The trust from which on the log keeps no commands: `HIGH_LOG_ALL` is one less.
 const NOT_WATCHED: i8 = 10;
 
@@ -199,9 +197,9 @@ impl Scene for Acting<'_> {
     }
 
     fn place(&mut self) {
-        if let Some(temple) = self.play.game.world.find_room(TEMPLE) {
+        if let Some(portal) = self.play.game.world.find_room(RoomNumber::PORTAL) {
             let who = self.play.by;
-            let _ = come_into(&mut self.play, who, temple);
+            let _ = come_into(&mut self.play, who, portal);
         }
     }
 

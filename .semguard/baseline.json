@@ -263,12 +263,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::fight::death::TEMPLE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::looking::items::MOST_KINDS"
       }
     },
@@ -312,12 +306,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::presence::TRUST_OF_A_LORD"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::presence::start::START"
       }
     },
     {
@@ -371,12 +359,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::world::live::character::start::START"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::world::making::property::ARMOR"
       }
     },
@@ -396,12 +378,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::world::template::program::LONGEST_NAME"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "server::acting::TEMPLE"
       }
     }
   ]

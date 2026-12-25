@@ -10,12 +10,11 @@ use crate::random::Random;
 use crate::save::record::Tongues;
 use crate::save::{Skill, Skills};
 use crate::world::flags::PlayerFlags;
+use crate::world::number::RoomNumber;
 use crate::world::trust::{self, Trust};
 
 /// `GetMaxLevel` at which the old rule for hit points counts for whoever has none: `hpsystem`.
 const OLD_FROM: u8 = 28;
-/// The town in which everybody begins, which is the number of the room, too.
-const START: i32 = 1800;
 const NO_ARMOR: i16 = 200;
 
 /// Whoever begins to play, by what the world does not know.
@@ -108,7 +107,7 @@ impl World {
         own.saving_throws = [0; 5];
 
         let own_trust = Trust::from_number(player.rank.trust);
-        player.home.town = START;
+        player.home.town = RoomNumber::PHOENIX.0 as i32;
         player.account.played = 0;
         player.account.logon = beginner.now.0;
         player.learned.tongues = Tongues::default();

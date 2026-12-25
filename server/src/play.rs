@@ -54,9 +54,6 @@ use crate::handlers::MISSING;
 use crate::missing::{Missing, Part};
 use crate::texts::Texts;
 
-/// Where whoever is in the way of a sweep goes.
-const VOID: RoomNumber = RoomNumber(0);
-
 /// Both halves of what there is. Whoever has them makes one of these for as long as something is
 /// done.
 ///
@@ -172,7 +169,7 @@ impl<P> Play<'_, P> {
                 self.game
                     .log(b"clean_one_room: Sending character to the void");
                 self.game.world.leave(who);
-                if let Some(void) = self.game.world.find_room(VOID) {
+                if let Some(void) = self.game.world.find_room(RoomNumber::VOID) {
                     // If they cannot go there, they stay, and the zone is reset around them.
                     let _ = come_into(self, who, void);
                 }

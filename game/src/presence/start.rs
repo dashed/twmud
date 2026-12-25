@@ -10,8 +10,6 @@ use crate::world::number::{ItemNumber, RoomNumber};
 
 /// Something to eat and to drink, some light, and clothes.
 const THINGS: [i32; 6] = [12, 12, 1, 14, 8, 13];
-/// Where beginners are.
-const START: RoomNumber = RoomNumber(1800);
 
 pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool) {
     let welcome = "Welcome to Thieves World.  Enjoy the game...\n\r";
@@ -31,9 +29,9 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
         game.gets(who, ItemNumber(thing));
     }
     recovery::is_well(game, who, now);
-    if let Some(start) = game.world().find_room(START) {
+    if let Some(phoenix) = game.world().find_room(RoomNumber::PHOENIX) {
         // They stay where they are if they cannot go there.
-        let _ = come_into(game, who, start);
+        let _ = come_into(game, who, phoenix);
     }
 }
 
