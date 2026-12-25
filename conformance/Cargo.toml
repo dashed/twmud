@@ -145,6 +145,11 @@ path = "src/bin/stand-in-server.rs"
 test = false
 
 [[bin]]
+name = "boards-driver"
+path = "src/bin/boards-driver.rs"
+test = false
+
+[[bin]]
 name = "prepare"
 path = "src/bin/prepare.rs"
 test = false

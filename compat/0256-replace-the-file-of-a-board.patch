@@ -1,0 +1,483 @@
+Replace the file of a board in one step, and keep what is whole.
+
+A board wrote its file over in place, from the first byte. Whoever killed the
+server in the middle left a file of which the start was new and the rest old,
+and the next server read it all the same: it took the number of messages and of
+bytes as they stood. A number below 0 was "There are -5 messages", and the next
+message went to memory before the board. A number of messages over 70 or a text
+of -1 bytes ended the server, and it ended again after each start as soon as
+somebody looked at that board. When the file could not be written, nobody was
+told.
+
+- The new file takes the place of the old one through install_save of patch
+  0240, flushed, so there is always a whole one.
+- What is read is checked against the size of the file. Of a damaged one the
+  messages before the damage are on the board. The file is kept as
+  NAME.messages.damaged.1, up to 10, and never one over another; the log says
+  so. When it cannot be kept, the board is not saved, so that nobody writes
+  over what may be all that is left.
+- Whoever writes or removes a message is told when the board could not be
+  saved. It is on the board, and goes into the file with the next one.
+- A headline or a text of any length can be read. They were written into
+  buffers of 2,088 and 4,096 bytes.
+
+Bytes behind the last message are no damage: the old way left them there, and
+seven of the shipped files have some. A file of 0 bytes is a board on which
+nobody has written.
+
+diff --git a/src/board.c b/src/board.c
+--- a/src/board.c
++++ b/src/board.c
+@@ -4,6 +4,8 @@
+ #include <stdio.h>
+ #include <ctype.h>
+ #include <time.h>
++#include <errno.h>
++#include <unistd.h>
+ #if USE_stdlib
+ #include <stdlib.h>
+ #endif
+@@ -21,6 +23,10 @@
+ #include "spec.h"
+ #include "proto.h"
+ #include "sblock.h"
++#include "recept.h"
++
++/* How many damaged files of one board are kept. */
++#define MAX_DAMAGED 10
+ 
+ /* forward declarations */
+ void board_load_board(struct Board *b);
+@@ -30,11 +36,6 @@
+ int board_remove_msg(struct char_data *ch, char *arg, struct Board *b);
+ void board_fix_long_desc(struct Board *b);
+ void error_log(const char *str);
+-void board_reset_board(struct Board *b);
+-
+-
+-int OpenBoardFile(struct Board *b);
+-int CloseBoardFile(struct Board *b);
+ 
+ struct Board *board_list;
+ 
+@@ -56,19 +57,6 @@
+    *  this is called at the very beginning, like shopkeepers
+    */
+ 
+-  /*
+-   * ON OPENING AND CLOSING BOARD FILES:
+-   * OpenBoardFile() calls fopen() on a filesystem file. CloseBoardFile()
+-   * calls fclose() on the same file.  It is important that we don't fclose()
+-   * a file that hasn't been opened. Thus:
+-   * 
+-   * It is your responsibility to open and close a board  when you want to
+-   * write to it.  Do open a board for a function you call.  Do not close
+-   * a board for a function you call.  If you open a board, close it.
+-   * 
+-   * If you have questions.  Ask me.  -smw
+-   */
+-
+     board_list = 0;
+ }
+ 
+@@ -113,50 +101,6 @@
+     return next;
+ }
+ 
+-int OpenBoardFile(struct Board *b)
+-{
+-  if ( !(b->file = fopen(b->filename, "r+") ))
+-    if( !(b->file= fopen(b->filename, "w") ))
+-    {
+-      perror("OpenBoardFile(fopen)");
+-      return FALSE;
+-    }
+-    else
+-    {
+-      fclose(b->file);
+-      if ( !(b->file = fopen(b->filename, "r+") ))
+-      {
+-	perror("OpenBoardFile(fopen)");
+-	return FALSE;
+-      }
+-	  
+-    }
+-              
+-  if (!b->file) {
+-    perror("OpenBoardFile(fopen)");
+-  }
+-  return TRUE;
+-}
+-
+-int CloseBoardFile(struct Board *b)
+-{
+-  if ( !(b->file) ) {
+-    perror("board.c: CloseBoardFile -- no file to close");
+-    return FALSE;
+-  }
+-  
+-  fclose(b->file);
+-  return TRUE; 
+-}
+-
+-
+-
+-
+-
+-
+-
+-
+-
+ struct Board *FindBoardInRoom(int room)
+ {
+     struct obj_data *o;
+@@ -264,18 +208,19 @@
+ 
+ /* Nobody writes this text any more.  If it is for a board, it is a message
+    there from now on, and somebody else can write.  There is place for it:
+-   while it was written nobody else could. */
+-void board_gets_text(char **text)
++   while it was written nobody else could.  Returns what board_save_board
++   does. */
++int board_gets_text(char **text)
+ {
+     struct Board *b = board_of(text);
+ 
+     if (!b || !b->draft_head)
+-	return;
++	return 0;
+     b->head[b->msg_num] = b->draft_head;
+     b->msgs[b->msg_num] = b->draft ? b->draft : strdup("");
+     b->msg_num++;
+     b->draft_head = b->draft = NULL;
+-    board_save_board(b);
++    return board_save_board(b);
+ }
+ 
+ 
+@@ -299,7 +244,8 @@
+ 	send_to_char("Sorry, but someone has stolen the pen.. wait a few minutes.\n\r",ch);
+ 	return;
+     }
+-    board_gets_text(&b->draft);
++    if (board_gets_text(&b->draft))
++	send_to_char(BOARD_NOT_SAVED, ch);
+   
+     /* skip blanks */
+   
+@@ -359,8 +305,7 @@
+   
+     ind = msg - 1;
+     FREE(b->head[ind]);
+-    if (b->msgs[ind] && *b->msgs[ind])
+-	FREE(b->msgs[ind]);
++    FREE(b->msgs[ind]);
+     for (; ind < b->msg_num -1; ind++) {
+ 	b->head[ind] = b->head[ind + 1];
+ 	b->msgs[ind] = b->msgs[ind + 1];
+@@ -369,88 +314,148 @@
+     send_to_char("Message removed.\n\r", ch);
+     sprintf(buf, "$n just removed message %d.", msg);
+     act(buf, FALSE, ch, 0, 0, TO_ROOM);
+-    board_save_board(b);
++    if (board_save_board(b))
++	send_to_char(BOARD_NOT_SAVED, ch);
+   
+     return(1);
+ }
+ 
+-void board_save_board(struct Board *b) 
++/* The file of a board has the number of messages, and for each its headline
++   and its text: how many bytes, and those, of which only the last is 0.  What
++   is behind the last message means nothing. */
++
++static void write_part(FILE *fp, const char *part)
+ {
+-    int ind, len;
+-  
+-    if (!b) return;
+-    if (! OpenBoardFile(b) ) return;
+-  
+-    fwrite(&b->msg_num, sizeof(int), 1, b->file);
++    int len = strlen(part) + 1;
++
++    fwrite(&len, sizeof(len), 1, fp);
++    fwrite(part, 1, len, fp);
++}
++
++static int write_board(FILE *fp, void *what)
++{
++    struct Board *b = (struct Board *) what;
++    int ind;
++
++    fwrite(&b->msg_num, sizeof(b->msg_num), 1, fp);
+     for (ind = 0; ind < b->msg_num; ind++) {
+-	len = strlen(b->head[ind]) + 1;
+-	fwrite(&len, sizeof(int), 1, b->file);
+-	fwrite(b->head[ind], sizeof(char), len, b->file);
+-	if (!b->msgs[ind]) {
+-	    CREATE(b->msgs[ind], char, 50);
++	write_part(fp, b->head[ind]);
++	write_part(fp, b->msgs[ind]);
++    }
++    return ferror(fp);
++}
++
++/* Returns 0 if all of the board is in its file, and -1 if that is not sure.
++   The reason is in the log.  The next one saves all of it again. */
++int board_save_board(struct Board *b)
++{
++    if (!b->loaded)
++	return -1;
++    return install_save(b->filename, write_board, b, FLUSH_SAVE);
++}
++
++/* The next headline or text, or NULL if there is no whole one in the bytes
++   that are left. */
++static char *read_part(FILE *fp, long *left)
++{
++    int len;
++    char *part;
++
++    if (*left < (long) sizeof(len) || fread(&len, sizeof(len), 1, fp) != 1)
++	return NULL;
++    *left -= sizeof(len);
++    if (len < 1 || len > *left)
++	return NULL;
++    CREATE(part, char, len);
++    if (fread(part, 1, len, fp) != (size_t) len ||
++	memchr(part, 0, len) != part + len - 1) {
++	FREE(part);
++	return NULL;
++    }
++    *left -= len;
++    return part;
++}
++
++/* Gives a damaged file one more name, which no other file has.  Returns 0, or
++   -1 if it has none: then nobody may write over it. */
++static int put_aside(const char *file)
++{
++    char name[80], buf[256];
++    int n;
++
++    for (n = 1; n <= MAX_DAMAGED; n++) {
++	snprintf(name, sizeof(name), "%s.damaged.%d", file, n);
++	if (!link(file, name)) {
++	    snprintf(buf, sizeof(buf), "The damaged file is kept as %s.", name);
++	    log_msg(buf);
++	    return 0;
+ 	}
+-	len = strlen(b->msgs[ind]) + 1;
+-	fwrite(&len, sizeof(int), 1, b->file);
+-	fwrite(b->msgs[ind], sizeof(char), len, b->file);
++	if (errno != EEXIST)
++	    break;
+     }
+-    CloseBoardFile(b);
+-    board_fix_long_desc(b);
++    snprintf(buf, sizeof(buf), "Can't keep it under another name: %s. "
++	     "Nothing on this board is saved until %s is away.",
++	     n > MAX_DAMAGED ? "there are too many already" : strerror(errno),
++	     file);
++    log_msg(buf);
++    return -1;
+ }
+ 
++/* What is on a new board comes from its file.  If that is damaged, it is what
++   comes before the damage. */
+ void board_load_board(struct Board *b) 
+ {
+-    int ind, len = 0;
+-  
+-    if(b->loaded)
+-	return;
+-    
+-    if (! OpenBoardFile(b) ) return;
+-    board_reset_board(b);
+-  
+-    if(b->file)
+-    {
+-	fread(&b->msg_num, sizeof(int), 1, b->file);
+-  
+-	if (b->msg_num < 1 || b->msg_num > MAX_MSGS || feof(b->file)) {
+-	    error_log("Board-message file corrupt or nonexistent.\n\r");
+-	    fclose(b->file);
+-	    return;
++    FILE *fp = fopen(b->filename, "rb");
++    char *head, *text, buf[256];
++    int count = 0, whole;
++    long left;
++
++    if (!fp) {
++	b->loaded = errno == ENOENT;
++	if (!b->loaded) {
++	    snprintf(buf, sizeof(buf), "Can't read %s: %s. "
++		     "Nothing on this board is saved.",
++		     b->filename, strerror(errno));
++	    log_msg(buf);
+ 	}
+-	for (ind = 0; ind < b->msg_num; ind++) {
+-	    fread(&len, sizeof(int), 1, b->file);
+-	    CREATE(b->head[ind], char, len + 1);
+-	    fread(b->head[ind], sizeof(char), len,b->file);
+-	    b->head[ind][len] = 0;
+-
+-	    fread(&len, sizeof(int), 1, b->file);
+-	    CREATE(b->msgs[ind], char, len + 1);
+-	    fread(b->msgs[ind], sizeof(char), len, b->file);
+-	    b->msgs[ind][len] = 0;
++	return;
++    }
++    fseek(fp, 0, SEEK_END);
++    left = ftell(fp);
++    rewind(fp);
++    whole = !left;		/* nobody has written on it yet */
++    if (left >= (long) sizeof(count) &&
++	fread(&count, sizeof(count), 1, fp) == 1) {
++	left -= sizeof(count);
++	whole = count >= 0 && count <= MAX_MSGS;
++	while (whole && b->msg_num < count) {
++	    head = read_part(fp, &left);
++	    text = head ? read_part(fp, &left) : NULL;
++	    if (text) {
++		b->head[b->msg_num] = head;
++		b->msgs[b->msg_num] = text;
++		b->msg_num++;
++	    } else {
++		if (head)
++		    FREE(head);
++		whole = FALSE;
++	    }
+ 	}
+-	fclose(b->file);
+     }
+-    else
+-	b->msg_num = 0;
+-	
++    fclose(fp);
+     b->loaded = TRUE;
+-    
+-    board_fix_long_desc(b);
++    if (!whole) {
++	snprintf(buf, sizeof(buf), "%s is damaged: %d of %d messages are whole.",
++		 b->filename, b->msg_num, count);
++	log_msg(buf);
++	b->loaded = !put_aside(b->filename);
++	board_save_board(b);
++    }
+ }
+ 
+-void board_reset_board(struct Board *b) 
++/* for mobile_ui.c */
++void board_fix_long_desc(struct Board *b) 
+ {
+-    int ind;
+-  
+-    for (ind = 0; ind < MAX_MSGS; ind++) {
+-	if (b->head[ind])
+-	    FREE(b->head[ind]);
+-	if (b->msgs[ind])
+-	    FREE(b->msgs[ind]);
+-	b->head[ind] = b->msgs[ind] = NULL;
+-    }
+-    b->msg_num = 0;
+-    b->loaded = FALSE;
+-    board_fix_long_desc(b);
+ }
+ 
+ void error_log(const char *str) 
+@@ -461,8 +466,9 @@
+ 
+ int board_display_msg(struct char_data *ch, char *arg, struct Board *b) 
+ {
+-    char buf[2*MAX_INPUT_LENGTH+40], number[MAX_INPUT_LENGTH], buffer[MAX_STRING_LENGTH];
++    char number[MAX_INPUT_LENGTH];
+     int msg;
++    struct string_block sb;
+   
+     one_argument(arg, number);
+     if (!*number || !isdigit(*number))
+@@ -487,25 +493,25 @@
+ 	return(1);
+     }
+   
+-    sprintf(buf, "$n reads message %d titled : %s.",
+-	    msg, escape(b->head[msg - 1]));
+-    act(buf, TRUE, ch, 0, 0, TO_ROOM); 
++    init_string_block(&sb);
++    add_to_string_block(&sb, "$n reads message %d titled : ", msg);
++    append_as_written(&sb, b->head[msg - 1]);
++    append_to_string_block(&sb, ".");
++    act(sb.data, TRUE, ch, 0, 0, TO_ROOM); 
++    destroy_string_block(&sb);
+   
+     /* Bad news */
+   
+-    sprintf(buffer, "Message %d : %s\n\r\n\r%s", msg, b->head[msg - 1],
+-	    b->msgs[msg - 1]);
+-    page_string(ch->desc, buffer, 1);
++    init_string_block(&sb);
++    add_to_string_block(&sb, "Message %d : %s\n\r\n\r%s", msg,
++			b->head[msg - 1], b->msgs[msg - 1]);
++    page_string_block(&sb, ch);
++    destroy_string_block(&sb);
+     return(1);
+ }
+ 
+ 
+ 
+-void board_fix_long_desc(struct Board *b) 
+-{
+-}
+-
+-
+ int board_show_board(struct char_data *ch, char *arg, struct Board *b)
+ {
+     int i;
+diff --git a/src/board.h b/src/board.h
+--- a/src/board.h
++++ b/src/board.h
+@@ -11,9 +11,11 @@
+     char *draft_head;		/* of what somebody is writing, and what there is */
+     char *draft;		/* of it.  It is no message before it ends */
+     char filename[40];
+-    FILE *file;			/* file that is opened */
++    FILE *file;			/* only for mobile_ui.c */
+     int Rnum;			/* Real # of object that this board hooks to */
+-    char loaded;
++    char loaded;		/* whether all that the file had is on the board,
++				   or in a file that is put aside.  Otherwise
++				   nobody may write over the file */
+     int min_read;
+     int min_write;
+     int min_remove;
+@@ -26,9 +28,13 @@
+ SPECIAL(board);
+ 
+ struct Board* InitABoard(struct obj_data* obj);
+-void board_save_board(struct Board* board);
++/* for whoever has changed a board that could not be saved */
++#define BOARD_NOT_SAVED "The board could not be saved, and what is new on it may be gone some day.\n\r"\
++	"Please tell a god.\n\r"
++
++int board_save_board(struct Board* board);
+ int is_for_a_board(char** text);
+-void board_gets_text(char** text);
++int board_gets_text(char** text);
+ struct Board* FindBoardInRoom(int room);
+ 
+ #endif
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -752,7 +752,8 @@
+ 
+     d->str = 0;
+     d->sstr = 0;
+-    board_gets_text(text);
++    if(board_gets_text(text) && d->character)
++	send_to_char(BOARD_NOT_SAVED, d->character);
+ }
+ 
+ /* ch leaves the game or loses the link.  They write no more, and there is no

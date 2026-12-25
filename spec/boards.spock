@@ -1,0 +1,528 @@
+// What somebody writes on a board. It is a message when it ends, and not before: with everything that
+// they have typed, and nothing else. Only one can write at a time, and whoever writes can finish, or
+// the pen comes back by itself.
+//
+// The text belongs to the player, whatever body they have. It ends with the last line, when it is full,
+// when they are in the game no more, in whatever way, and when they are pulled into the void. Whoever
+// kills the server takes a text that has not ended, and nothing else.
+//
+// This is about one board. How its file is replaced is in spec/install.spock.
+//
+// Writers of each field:
+//   here, shaped   the people, and a stop
+//   writes         beginning and ending a text, and a stop
+//   on_board       ending a text, removing a message, and a stop
+//   in_file        saving, whenever on_board changes
+//   typed, has     a line
+//   can_save       the disk
+
+type Person;
+
+// A text, from its headline on. Each is another one, also when two have the same words.
+type Text;
+
+type Line;
+
+type Fault =
+    | NoFault
+    // The text has a place in the list of the messages from the beginning, and when one before it is
+    // removed the next line goes somewhere else.
+    | PlaceInTheList
+    // Whoever is back from a shape has given the pen back, and still writes.
+    | PenOfTheBody
+    // Whoever leaves the game has the pen for ever.
+    | PenIsGone
+    // What somebody has written goes with them.
+    | GoesWithTheWriter
+    // The file is written over in its place.
+    | InPlace
+    // Nobody hears of it when the file cannot be written.
+    | NobodyIsTold
+
+const FAULT: Fault;
+
+struct Board {
+    here: Set<Person>,
+    shaped: Set<Person>,
+    // Who writes which text.
+    writes: Set<(Person, Text)>,
+    // Texts that were begun, now or before.
+    begun: Set<Text>,
+    // Lines that somebody has typed for any text.
+    typed: Set<Line>,
+    // The lines that a text has.
+    has: Set<(Text, Line)>,
+    on_board: Set<Text>,
+    in_file: Set<Text>,
+    can_save: Bool,
+    // The last change could not be saved. Whoever made it has read so, or, if they are gone, it is in
+    // the log.
+    told: Bool,
+    // The last step was a stop of the server.
+    stopped: Bool,
+    // The lines that its writer typed for each text.
+    #wrote: Set<(Text, Line)>,
+    // ---- Only with a fault ----
+    // The writer's next line goes astray.
+    astray: Bool,
+    // The board believes that nobody writes, or that somebody does who is gone.
+    pen_is_back: Bool,
+    pen_is_gone: Bool,
+}
+
+impl Board {
+    action init() -> Board {
+        Board {
+            here: {},
+            shaped: {},
+            writes: {},
+            begun: {},
+            typed: {},
+            has: {},
+            on_board: {},
+            in_file: {},
+            can_save: true,
+            told: false,
+            stopped: false,
+            #wrote: {},
+            astray: false,
+            pen_is_back: false,
+            pen_is_gone: false,
+        }
+    }
+
+    fn somebody_writes(self) -> Bool {
+        exists p: Person,
+        t: Text {
+            (p, t) in self.writes
+        }
+    }
+
+    fn is_shut(self) -> Bool {
+        self.pen_is_gone || self.somebody_writes() && !self.pen_is_back
+    }
+
+    // ---- What people do ----
+
+    action comes(self, p: Person) -> Board {
+        require !(p in self.here);
+        Self {
+            ..self,
+            here: self.here | {p},
+            stopped: false,
+        }
+    }
+
+    action takes_shape(self, p: Person) -> Board {
+        require p in self.here && !(p in self.shaped);
+        Self {
+            ..self,
+            shaped: self.shaped | {p},
+            stopped: false,
+        }
+    }
+
+    // Their own body is back, and they go on with what they wrote.
+    action is_back(self, p: Person) -> Board {
+        require p in self.shaped;
+        let writes = exists t: Text {
+            (p, t) in self.writes
+        };
+        Self {
+            ..self,
+            shaped: self.shaped - {p},
+            pen_is_back: self.pen_is_back || FAULT == PenOfTheBody && writes,
+            stopped: false,
+        }
+    }
+
+    action begins(self, p: Person, t: Text) -> Board {
+        require p in self.here && !(t in self.begun) && !self.is_shut();
+        require all u: Text {
+            !((p, u) in self.writes)
+        };
+        Self {
+            ..self,
+            writes: self.writes | {(p, t)},
+            begun: self.begun | {t},
+            astray: false,
+            pen_is_back: false,
+            stopped: false,
+        }
+    }
+
+    action types(self, p: Person, t: Text, l: Line) -> Board {
+        require (p, t) in self.writes;
+        require !(l in self.typed);
+        any to: Text {
+            self.gets(p, t, to, l)
+        }
+    }
+
+    // The line goes to the text that they write.
+    action gets(self, p: Person, t: Text, to: Text, l: Line) -> Board {
+        require to == t || self.astray;
+        Self {
+            ..self,
+            typed: self.typed | {l},
+            has: self.has | {(to, l)},
+            #wrote: self.#wrote | {(t, l)},
+            stopped: false,
+        }
+    }
+
+    // The board has these messages from now on, and so has the file if it can be written.
+    fn saved(self, now: Set<Text>) -> Board {
+        Self {
+            ..self,
+            on_board: now,
+            in_file: if self.can_save { now } else { self.in_file },
+            told: !self.can_save && FAULT != NobodyIsTold,
+            stopped: false,
+        }
+    }
+
+    fn ended(self, p: Person, t: Text) -> Board {
+        let saved = self.saved(self.on_board | {t});
+        Self {
+            ..saved,
+            writes: self.writes - {(p, t)},
+            astray: false,
+            pen_is_back: false,
+        }
+    }
+
+    // The last line, or one for which there is no room.
+    action ends(self, p: Person, t: Text) -> Board {
+        require (p, t) in self.writes;
+        self.ended(p, t)
+    }
+
+    // They have done nothing for so long that they are pulled into the void. They stay in the game.
+    action idles(self, p: Person, t: Text) -> Board {
+        require (p, t) in self.writes;
+        self.ended(p, t)
+    }
+
+    fn gone(self, p: Person) -> Board {
+        Self {
+            ..self,
+            here: self.here - {p},
+            shaped: self.shaped - {p},
+            stopped: false,
+        }
+    }
+
+    // They lose the link, quit, die, or a god takes them out.
+    action leaves(self, p: Person) -> Board {
+        require p in self.here;
+        require all t: Text {
+            !((p, t) in self.writes)
+        };
+        self.gone(p)
+    }
+
+    action leaves_a_text(self, p: Person, t: Text) -> Board {
+        require p in self.here && (p, t) in self.writes;
+        let gone = self.gone(p);
+        if FAULT == GoesWithTheWriter {
+            Self {
+                ..gone,
+                writes: self.writes - {(p, t)},
+            }
+        } else {
+            let ended = gone.ended(p, t);
+            Self {
+                ..ended,
+                pen_is_gone: FAULT == PenIsGone,
+            }
+        }
+    }
+
+    // Every board of the world asks for a god, and nobody is one in a shape.
+    action removes(self, p: Person, t: Text) -> Board {
+        require p in self.here && !(p in self.shaped) && t in self.on_board;
+        require all u: Text {
+            !((p, u) in self.writes)
+        };
+        let saved = self.saved(self.on_board - {t});
+        Self {
+            ..saved,
+            astray: self.astray || FAULT == PlaceInTheList && self.somebody_writes(),
+        }
+    }
+
+    // ---- What happens to the server ----
+
+    action disk_is(self, can_save: Bool) -> Board {
+        require can_save != self.can_save;
+        Self {
+            ..self,
+            can_save: can_save,
+            stopped: false,
+        }
+    }
+
+    // Somebody kills it, and it starts again with what is in the file.
+    fn started(self, in_file: Set<Text>) -> Board {
+        Self {
+            ..self,
+            here: {},
+            shaped: {},
+            writes: {},
+            on_board: in_file,
+            in_file: in_file,
+            told: false,
+            stopped: true,
+            astray: false,
+            pen_is_back: false,
+            pen_is_gone: false,
+        }
+    }
+
+    action stops(self) -> Board {
+        self.started(self.in_file)
+    }
+
+    // The same while the file is written, for a text that ends. The new file is in its place then, or
+    // the old one still is.
+    action stops_while_it_saves(self, p: Person, t: Text, new: Bool) -> Board {
+        require (p, t) in self.writes && self.can_save;
+        if FAULT == InPlace {
+            self.started({})
+        } else {
+            self.started(if new { self.on_board | {t} } else { self.in_file })
+        }
+    }
+
+    action next(self) -> Board {
+        any {
+            any p: Person { self.comes(p), self.takes_shape(p), self.is_back(p), self.leaves(p), },
+            any p: Person,
+            t: Text {
+                self.begins(p, t),
+                self.ends(p, t),
+                self.idles(p, t),
+                self.leaves_a_text(p, t),
+                self.removes(p, t),
+            },
+            any p: Person,
+            t: Text,
+            l: Line {
+                self.types(p, t, l)
+            },
+            any p: Person,
+            t: Text,
+            new: Bool {
+                self.stops_while_it_saves(p, t, new)
+            },
+            any can_save: Bool {
+                self.disk_is(can_save)
+            },
+            self.stops(),
+        }
+    }
+
+    // ---- What must be so ----
+
+    // A text has all that its writer typed for it, and nothing of anybody else.
+    fn each_text_is_whole(self) -> Bool {
+        self.has == self.#wrote
+    }
+
+    fn one_writes_at_a_time(self) -> Bool {
+        all p: Person,
+        t: Text,
+        q: Person,
+        u: Text {
+            (p, t) in self.writes && (q, u) in self.writes ==> p == q && t == u
+        }
+    }
+
+    // Nobody waits for a pen that somebody has who does not write.
+    fn it_is_shut_while_somebody_writes(self) -> Bool {
+        self.is_shut() == self.somebody_writes()
+        && (
+            all p: Person,
+            t: Text {
+                (p, t) in self.writes ==> p in self.here
+            }
+        )
+    }
+
+    fn nobody_reads_half_a_text(self) -> Bool {
+        all p: Person,
+        t: Text {
+            (p, t) in self.writes ==> !(t in self.on_board) && !(t in self.in_file)
+        }
+    }
+
+    // What was not saved, somebody knows.
+    fn it_is_in_the_file(self) -> Bool {
+        self.told || self.in_file == self.on_board
+    }
+
+    fn only_what_was_begun(self) -> Bool {
+        (
+            all t: Text {
+                t in self.on_board || t in self.in_file ==> t in self.begun
+            }
+        )
+        && (
+            all p: Person,
+            t: Text {
+                (p, t) in self.writes ==> t in self.begun
+            }
+        )
+    }
+
+    // A text that nobody writes any more is on the board, unless the server was killed.
+    fn no_text_is_lost(self, next: Board) -> Bool {
+        next.stopped
+        || (
+            all p: Person,
+            t: Text {
+                (p, t) in self.writes && !((p, t) in next.writes) ==> t in next.on_board
+            }
+        )
+    }
+
+    // What is on the board stays until somebody takes it off, one at a time. A stop takes only what
+    // could not be saved.
+    fn no_message_is_lost(self, next: Board) -> Bool {
+        all t: Text,
+        u: Text {
+            t in self.on_board
+            && !(t in next.on_board)
+            ==> if next.stopped {
+                !(t in self.in_file)
+            } else {
+                u in self.on_board && !(u in next.on_board) ==> t == u
+            }
+        }
+    }
+
+    // Whoever writes and does nothing more gives the pen back at last.
+    fn the_pen_comes_back() -> Temporal {
+        leads_to(fn(s: Board) { s.is_shut() }, fn(s: Board) { !s.is_shut() },)
+    }
+
+    action somebody_idles(self) -> Board {
+        any p: Person,
+        t: Text {
+            self.idles(p, t)
+        }
+    }
+
+    fn no_fault_shows(self) -> Bool {
+        !self.astray && !self.pen_is_back && !self.pen_is_gone
+    }
+}
+
+// Any number of people, texts and lines.
+model any_board {
+    const FAULT = NoFault;
+    init = Board::init;
+    next = Board::next;
+    inductive = [
+        Board::no_fault_shows,
+        Board::each_text_is_whole,
+        Board::one_writes_at_a_time,
+        Board::it_is_shut_while_somebody_writes,
+        Board::nobody_reads_half_a_text,
+        Board::only_what_was_begun,
+        Board::it_is_in_the_file,
+    ];
+    invariants = [
+        Board::each_text_is_whole,
+        Board::one_writes_at_a_time,
+        Board::it_is_shut_while_somebody_writes,
+        Board::nobody_reads_half_a_text,
+        Board::it_is_in_the_file,
+    ];
+    step_properties = [
+        Board::no_text_is_lost,
+        Board::no_message_is_lost,
+    ];
+    deadlock = false;
+}
+
+model board {
+    ..any_board;
+    inductive = [];
+    type Person = {ann, ben};
+    type Text = {t1, t2, t3};
+    type Line = {l1, l2};
+}
+
+// Whoever has the pen may do nothing at all from then on.
+model pen {
+    ..board;
+    type Text = {t1, t2};
+    type Line = {l1};
+    invariants = [];
+    step_properties = [];
+    properties = [Board::the_pen_comes_back];
+    fairness = [weakly_fair(fn(s: Board) { s.somebody_idles() },),];
+}
+
+// The C++ server, step by step.
+test board_cpp {
+    model = board;
+    mode = drive;
+    runtime = exec;
+    entry = "boards-driver";
+    seeds = 20;
+    steps = 40;
+    disabled_every = 5;
+}
+
+// ---- Deliberate mistakes. All but the last are what the original did ----
+
+model original_place_in_the_list {
+    ..board;
+    const FAULT = PlaceInTheList;
+    invariants = [Board::each_text_is_whole];
+    step_properties = [];
+    expect = invariant(Board::each_text_is_whole);
+}
+
+model original_pen_of_the_body {
+    ..board;
+    const FAULT = PenOfTheBody;
+    invariants = [Board::one_writes_at_a_time];
+    step_properties = [];
+    expect = invariant(Board::one_writes_at_a_time);
+}
+
+model original_pen_is_gone {
+    ..board;
+    const FAULT = PenIsGone;
+    invariants = [Board::it_is_shut_while_somebody_writes];
+    step_properties = [];
+    expect = invariant(Board::it_is_shut_while_somebody_writes);
+}
+
+model original_nobody_is_told {
+    ..board;
+    const FAULT = NobodyIsTold;
+    invariants = [Board::it_is_in_the_file];
+    step_properties = [];
+    expect = invariant(Board::it_is_in_the_file);
+}
+
+model original_in_place {
+    ..board;
+    const FAULT = InPlace;
+    invariants = [];
+    step_properties = [Board::no_message_is_lost];
+    expect = step_property(Board::no_message_is_lost);
+}
+
+model bug_goes_with_the_writer {
+    ..board;
+    const FAULT = GoesWithTheWriter;
+    invariants = [];
+    step_properties = [Board::no_text_is_lost];
+    expect = step_property(Board::no_text_is_lost);
+}
