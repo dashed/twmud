@@ -11,10 +11,10 @@ use ephyra::Source;
 use game::class::{Class, ClassSet};
 use game::skills::Skill;
 use game::world::code::{ItemKind, Sector};
-use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
+use game::world::flags::{AffectFlags, ItemFlags, MoreAffectFlags, RoomFlags, WearFlags};
 use game::world::live::Slot;
 use game::world::number::ItemNumber;
-use game::world::template::ItemTemplate;
+use game::world::template::{Immunity, ItemTemplate};
 use rules::position::Position;
 
 use crate::feats::grown;
@@ -66,7 +66,11 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
         mana: 100,
         ..person(g, &[])
     };
+    // What a thing can give as well: the server takes it away with the thing, whoever else gave it, and
+    // `game` does not (compat/README.md).
     who.affected = AffectFlags::default();
+    who.more = MoreAffectFlags::default();
+    who.immunity = Immunity::default();
     who.abilities[0] = *g.pick(&[3, 10, 18, 18]);
     if rarely(g, 4) {
         // They can carry few things.
