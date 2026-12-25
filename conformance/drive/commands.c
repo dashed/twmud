@@ -30,7 +30,7 @@
  *                          special N NUMBER ARGUMENT       owner N was asked
  *                          run PLACE NUMBER ARGUMENT       a handler, by its place in the table
  *                          log BYTES, recent BYTES         what the two logs got, at the end
- *                          end POSITION ROOM FLAGS AFFECTED RIDING EDITING
+ *                          end POSITION ROOM FLAGS AFFECTED EDITING
  *                                                          what the character is like then
  *
  * Every answer ends with an empty line. */
@@ -95,7 +95,7 @@ static long number_word(void) { return atol(word()); }
 /* ---- What is there ---- */
 
 static struct descriptor_data connection;
-static struct char_data hero, behind, onlooker[ROOMS], elsewhere;
+static struct char_data hero, behind, onlooker[ROOMS];
 static struct room_data rooms[ROOMS];
 static struct affected_type chameleon;
 
@@ -146,11 +146,6 @@ static void set(const char *what, long value)
     else if (!strcmp(what, "real_trust")) real->player.trust = value;
     else if (!strcmp(what, "level")) real->player.maxlevel = value;
     else if (!strcmp(what, "groups")) GCMD_FLAGS(real) = value;
-    /* 0 on foot, 1 on a mount in the room, 2 on one that is elsewhere */
-    else if (!strcmp(what, "mount")) {
-        MOUNTED(&hero) = value ? &elsewhere : 0;
-        elsewhere.in_room = value == 1 ? hero.in_room : FIRST_ROOM + 100;
-    }
     else if (!strcmp(what, "editing")) fedit.ch = value ? &hero : 0;
     else {
         fprintf(stdout, "no such thing: %s\n", what);
@@ -216,7 +211,6 @@ static void begin_again(void)
     }
     clear_char(&hero);
     clear_char(&behind);
-    clear_char(&elsewhere);
     hero.player.short_descr = ss_make("Shape");
     hero.player.name = ss_make("Hero");
     hero.player.sex = SEX_NEUTRAL;
@@ -336,9 +330,9 @@ static void interpret(void)
     logged(log);
     printf("recent ");
     put(RingLog.lines);
-    printf("\nend %d %ld %lu %lu %d %d\n", GET_POS(&hero),
+    printf("\nend %d %ld %lu %lu %d\n", GET_POS(&hero),
            hero.in_room == NOWHERE ? -1 : (long)hero.in_room - FIRST_ROOM, hero.specials.flags,
-           AFF_FLAGS(&hero), MOUNTED(&hero) != 0, fedit.ch == &hero);
+           AFF_FLAGS(&hero), fedit.ch == &hero);
     free(log);
     free(text);
     free(line);

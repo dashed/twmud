@@ -254,7 +254,8 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         ours.enter(&mut server, &choices);
         let mut has_died = vec![false; setting.people.len()];
         let mut is_gone = has_died.clone();
-        let mut mounts: Vec<_> = setting.people.iter().map(|one| one.rides).collect();
+        let everybody = 0..setting.people.len();
+        let mut mounts: Vec<_> = everybody.map(|who| setting.mount_of(who)).collect();
         for step in steps {
             if let Step::Dies { who, .. } | Step::IsTrapped(who) = step {
                 all += 1;

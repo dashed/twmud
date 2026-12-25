@@ -630,9 +630,6 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         if !Walker::new(scene, mount).is_some_and(up) {
             return refuse(scene, Refusal::MountIsDown);
         }
-        if scene.world().room_of(mount) != Some(from) {
-            scene.world_mut().dismount(who, Position::Standing);
-        }
     }
 
     let Some((exit, to)) = way else {
@@ -679,13 +676,15 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         scene.tell(who, b"You seep through the cracks and crevices...\n\r");
     }
     // Whoever cannot come in stays where they are, and has paid for the attempt.
-    come_into(scene, who, to).ok()?;
-    if let Some(mount) = scene.world().mount(who)
-        && come_into(scene, mount, to).is_err()
-    {
-        // The two are in different rooms.
-        scene.world_mut().dismount(who, Position::Standing);
-    }
+    let comes = together(scene, |scene| {
+        come_into(scene, who, to)?;
+        if let Some(mount) = scene.world().mount(who) {
+            // One that cannot come is left behind.
+            let _ = come_into(scene, mount, to);
+        }
+        Ok::<_, CannotEnter>(())
+    });
+    comes.ok()?;
     scene.look(who);
     if there.deadly && !walker.immortal {
         scene.die(who);
@@ -763,6 +762,15 @@ pub fn come_into(
             Err(why)
         }
     }
+}
+
+/// Some go somewhere together, one after the other, as a rider and the mount do, or a group that a
+/// spell takes along: whoever rides stays on their mount, if both have come in the end.
+pub fn together<S: Stage + ?Sized, T>(scene: &mut S, go: impl FnOnce(&mut S) -> T) -> T {
+    let journey = scene.world_mut().sets_out();
+    let done = go(scene);
+    scene.world_mut().has_come(journey);
+    done
 }
 
 /// The spells that do not last when somebody moves.

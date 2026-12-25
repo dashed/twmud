@@ -1,0 +1,209 @@
+Get off a mount that is in another room
+
+A spell, a god or a trap that took somebody out of the saddle left them the
+rider. The question came later: at the next line that they typed, or at their
+next step. Until then others read that they ride, nobody else could mount the
+beast, and when it was made to walk its rider walked instead, wherever they
+were. For somebody whose connection was lost that had no end.
+
+Whoever comes into a room without their mount, or without their rider, is no
+longer with them: char_to_room sees to that, and nothing has to ask later.
+Whoever sat in the saddle stands then, and one who sleeps or fights goes on
+with that.
+
+Some go together, one after the other: a rider with the mount, by a step or
+down a river, all in a room that sends everybody on, a group by a spell, or
+those whom a keeper lets through a gate. They say so with Together, and ride
+on if both are there in the end.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -94,9 +94,6 @@ int ValidMove( struct char_data *ch, int cmd)
+       send_to_char("Your mount must be standing.\n\r", ch);
+       return(FALSE);
+     }
+-    if (ch->in_room != MOUNTED(ch)->in_room) {
+-      Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+-    }
+   }
+   
+   if (!exit_ok(exitp,NULL)) {
+@@ -389,6 +386,8 @@ int RawMove(struct char_data *ch, int dir)
+     }
+ 
+     if (MOUNTED(ch)) {  
++	Together both;
++
+ 	char_from_room(ch);
+ 	char_to_room(ch, new_r);
+ 	char_from_room(MOUNTED(ch));
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -144,6 +144,22 @@ public:
+   Visit(struct char_data *who, struct room_data *there);
+   ~Visit();
+ };
++
++/* As long as it exists, some go somewhere together, one after the other, and
++   whoever rides stays on their mount. After that it is as always: whoever is
++   in another room than their mount gets off. */
++class Together
++{
++  static int journeys;
++
++  Together(const Together&);
++  void operator=(const Together&);
++
++public:
++  static bool under_way() { return journeys > 0; }
++  Together();
++  ~Together();
++};
+ void AffRoomContLight(struct char_data *ch, struct room_data *rp);
+ void AffRoomContDark(struct char_data *ch, struct room_data *rp);
+ 
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -326,6 +326,9 @@ int tele_event_proc(tele_event_t* event, long now)
+ 	obj_to_room(obj, rp->tele_targ);
+     }
+     
++    {
++    Together everybody;
++
+     while((ch = rp->people))
+     {
+ 	char_from_room(ch);
+@@ -337,6 +340,7 @@ int tele_event_proc(tele_event_t* event, long now)
+ 	if(IS_SET(dest->room_flags, DEATH) && !IS_IMMORTAL(ch))
+ 	    do_death_trap(ch);
+     }
++    }
+ 
+     if(IS_SET(rp->tele_mask, TELE_RANDOM))
+     {
+@@ -423,6 +427,8 @@ int river_event_proc(tele_event_t* event, long now)
+ 	   IS_AFFECTED(ch, AFF_FLYING)) /* flyers don't drift */
+ 	    continue;
+ 
++	Together both;
++
+ 	for(c = ch ; c ; c = RIDDEN(c))
+ 	{
+ 	    if(c->specials.fighting) /* stop combat */
+@@ -610,6 +616,34 @@ Visit::~Visit()
+   ch->in_room = here;
+ }
+ 
++/* Nobody rides from afar. One who sleeps or fights goes on with that. */
++static void gets_off_if_apart(struct char_data *ch)
++{
++  struct char_data *mount = MOUNTED(ch);
++
++  if (mount && mount->in_room != ch->in_room)
++    Dismount(ch, mount, GET_POS(ch) == POSITION_MOUNTED ?
++	     POSITION_STANDING : GET_POS(ch));
++}
++
++int Together::journeys = 0;
++
++Together::Together()
++{
++  journeys++;
++}
++
++Together::~Together()
++{
++  struct char_data *k;
++
++  if (--journeys)
++    return;
++  EACH_CHARACTER(iter, k)
++    gets_off_if_apart(k);
++  END_AITER(iter);
++}
++
+ /* place a character in a room */
+ void char_to_room(struct char_data *ch, room_num room)
+ {
+@@ -634,6 +668,11 @@ void char_to_room(struct char_data *ch, room_num room)
+   ch->next_in_room = rp->people;
+   rp->people = ch;
+   ch->in_room = room;
++  if (!Together::under_way()) {
++    gets_off_if_apart(ch);
++    if (RIDDEN(ch))
++      gets_off_if_apart(RIDDEN(ch));
++  }
+   
+   if(IS_AFFECTED(ch, AFF_CONTINUAL_DARK))
+     AffRoomContDark(ch,rp);
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -238,11 +238,6 @@ static void carry_out(struct char_data *ch, char *argument, int expand)
+ 
+   ring_log("%s: %s\n", GET_NAME(ch), loggable_line(ch, argument, expand));
+ 
+-  if (MOUNTED(ch)) {
+-    if (ch->in_room != MOUNTED(ch)->in_room)
+-      Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+-  }
+-
+   if(ch->freeze)
+     {
+       send_to_char("You can't do anything, you are frozen from "
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -5502,6 +5502,7 @@ void spell_recall_group(ubyte level, struct char_data *ch, int type,
+         return;
+       }
+     
++    Together everybody;
+ 
+     for (tch=real_roomp(ch->in_room)->people; tch; tch=next)
+     {
+@@ -6080,6 +6081,8 @@ void spell_astral_group(ubyte level, struct char_data *ch, int type,
+     return;
+   }
+ 
++  Together everybody;
++
+   for(k=real_roomp(ch->in_room)->people;k;k=next)
+   {
+     next = k->next_in_room;	/* k's own is that of the other room soon */
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -574,6 +574,8 @@ ACMD(do_mpteleport)
+       return;
+     }
+ 
++    Together everybody;
++
+     for (vict = real_roomp(ch->in_room)->people; vict; vict = next_ch) {
+       next_ch = vict->next_in_room;
+       if (!IS_IMMORTAL(vict)) {
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -4043,6 +4043,7 @@ SPECIAL(guardian)
+ 		act("$N opens the gate and guides you through.",
+ 		    FALSE, ch, 0, g, TO_CHAR);
+ 		rp = real_roomp(ch->in_room);
++		Together everybody;
+ 
+ 		char_from_room(ch);
+ 		char_to_room(ch,rp->dir_option[2]->to_room);
+@@ -4082,6 +4083,7 @@ SPECIAL(guardian)
+ 		    act("$N recognizes $n, and escorts them through the gate.",
+ 			FALSE, ch, 0, g, TO_ROOM);
+ 		    rp = real_roomp(ch->in_room);
++		    Together everybody;
+ 		    char_from_room(ch);
+ 		    char_to_room(ch,rp->dir_option[2]->to_room);
+ 		    do_look(ch, "\0", 0);

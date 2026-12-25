@@ -428,7 +428,8 @@ pub fn makes_sense(seen: &Seen, step: &Step) -> bool {
         Step::Mount(who, mount) => {
             let mut up = std::iter::successors(Some(mount), |w| seen.characters[w].mount);
             let free = seen.characters[&who].mount.is_none();
-            free && seen.characters[&mount].rider.is_none() && !up.any(|w| w == who)
+            let beside = seen.characters[&who].room == seen.characters[&mount].room;
+            free && beside && seen.characters[&mount].rider.is_none() && !up.any(|w| w == who)
         }
         // Whoever has less than what a program takes loses all in the C++ server.
         Step::Gold(who, by) => seen.characters[&who].in_hand + i64::from(by) >= 0,

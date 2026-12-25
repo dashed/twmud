@@ -422,7 +422,13 @@ fn meant(ours: &Ours, now: &Seen, (kind, a, b, c): Choice) -> Option<Step> {
             let who = who(a)?;
             match now.characters[&who].mount {
                 Some(_) if b % 2 == 0 => Step::Dismount(who),
-                _ => Step::Mount(who, pick_other(ours, who, b)),
+                _ => {
+                    // Whoever is in the same room, as nobody can ride from afar.
+                    let is = &now.characters[&who];
+                    let beside = |n: &usize| *n != who && now.characters[n].room == is.room;
+                    let beside = few(ours.characters.keys().copied().filter(beside).collect(), c);
+                    Step::Mount(who, beside.unwrap_or_else(|| pick_other(ours, who, b)))
+                }
             }
         }
     };
@@ -458,7 +464,7 @@ pub fn without_what_is_given(mut seen: Seen) -> Seen {
     seen
 }
 
-const OUTCOMES: [&str; 18] = [
+const OUTCOMES: [&str; 21] = [
     "refused: in itself",
     "refused: something is worn there",
     "refused: a circle",
@@ -477,6 +483,9 @@ const OUTCOMES: [&str; 18] = [
     "somebody who is there loses magic",
     "somebody dies who wears something and carries more",
     "a mount goes from under its rider",
+    "refused: the mount is in another room",
+    "somebody is taken off their mount",
+    "a mount is taken from under its rider",
 ];
 
 /// Generated histories: after each step, every list, every pointer, every weight and count and the
@@ -554,6 +563,7 @@ fn refusal(why: Refused) -> &'static str {
         Refused::Follow(CannotFollow::Circle) | Refused::Mount(CannotMount::Circle) => OUTCOMES[2],
         Refused::Mount(CannotMount::Riding) => OUTCOMES[3],
         Refused::Mount(CannotMount::Ridden) => OUTCOMES[4],
+        Refused::Mount(CannotMount::Apart) => OUTCOMES[18],
         Refused::Put(CannotPut::Gone | CannotPut::Full)
         | Refused::Follow(CannotFollow::Gone)
         | Refused::Mount(CannotMount::Gone) => panic!("all of them are there, and few came"),
@@ -586,6 +596,12 @@ fn note(reached: &mut BTreeSet<&'static str>, now: &Seen, step: &Step) {
             cover(middle, OUTCOMES[9]);
             cover(gone.followers.len() > 1, OUTCOMES[10]);
             cover(gone.rider.is_some(), OUTCOMES[17]);
+        }
+        Step::Go(who, Some(room)) => {
+            let is = &now.characters[&who];
+            let goes = is.room != Some(room);
+            cover(goes && is.mount.is_some(), OUTCOMES[19]);
+            cover(goes && is.rider.is_some(), OUTCOMES[20]);
         }
         Step::Dies(who) => {
             let dead = &now.characters[&who];

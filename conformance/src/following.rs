@@ -128,8 +128,6 @@ impl commands::Scene for Body<'_, '_> {
         None
     }
 
-    fn begin(&mut self) {}
-
     fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false
     }

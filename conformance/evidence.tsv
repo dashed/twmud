@@ -1348,6 +1348,7 @@ places	model	spec/company.spock	bug_joins_in_a_circle	invariant(Company::no_circ
 places	model	spec/company.spock	bug_ride_each_other	invariant(Company::no_circle)	any
 places	model	spec/company.spock	bug_stays_with_the_first	invariant(Company::with_one_at_most)	any
 places	model	spec/company.spock	bug_two_ride_one	invariant(Company::one_rider)	any
+places	model	spec/company.spock	original_rides_from_afar	invariant(Company::nobody_rides_from_afar)	any
 places	model	spec/company.spock	bug_joins_at_the_end	step_property(Company::newest_first)	any
 places	model	spec/company.spock	bug_leaves_them_pointing	invariant(Company::only_with_those_there)	any
 places	model	spec/company.spock	bug_stays_in_the_list	invariant(Company::both_ends_agree)	any
@@ -1573,7 +1574,7 @@ items	live	suite	telling::carrying::things_go_where_the_server_puts_them	ok	any
 items	live	suite	telling::carrying::the_thousandth_scene_is_as_the_first	ok	any
 items	live	suite	telling::meals::everybody_eats_and_drinks_as_in_the_server	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
-movement	live	suite	movement::a_god_leads_a_horse_and_its_rider_to_their_end	ok	any
+movement	live	suite	movement::a_god_leads_a_horse_to_its_end_and_not_its_rider	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
 movement	live	suite	movement::a_pool_seeps_only_into_rooms_that_are_for_it	ok	any
 movement	proof	kani	game::sight::proofs::whoever_sees_people_sees_things	proved	linux
@@ -1595,7 +1596,7 @@ find	proof	kani	game::find::proofs::the_nth_is_the_nth	proved	linux
 find	proof	kani	game::find::proofs::any_word_can_be_read	proved	linux
 find	live	doc-tests of game	find::name::Wanted #1	ok	any
 find	live	doc-tests of game	find::name::Asked #1	ok	any
-movement	live	suite	movement::a_mount_and_its_rider_who_die_together_follow_no_more	ok	any
+movement	live	suite	movement::no_rider_dies_with_a_mount_that_goes_without_them	ok	any
 movement	live	suite	movement::monsters_are_told_of_by_one_who_lives	ok	any
 movement	live	suite	movement::whoever_has_come_can_still_end	ok	any
 movement	live	suite	movement::whoever_leads_can_end_before_all_have_come	ok	any
@@ -1606,6 +1607,8 @@ movement	live	suite	movement::everybody_sees_whom_they_see_in_the_server	ok	any
 movement	live	suite	movement::mazes_are_those_of_the_server	ok	any
 movement	live	suite	movement::the_mazes_of_the_world_are_those_of_the_server	ok	any
 movement	live	suite	movement::whoever_is_thrown_out_is_on_no_mount	ok	any
+movement	live	suite	movement::nobody_rides_from_afar	ok	any
+movement	live	suite	movement::a_rider_and_the_mount_are_taken_along_together	ok	any
 doors	live	suite	doors::every_door_and_container_works_as_in_the_server	ok	any
 doors	live	suite	doors::a_door_has_one_name_on_both_sides	ok	any
 doors	live	suite	doors::somebody_works_doors_as_in_the_server	ok	any

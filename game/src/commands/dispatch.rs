@@ -112,10 +112,6 @@ pub trait Scene: Hearers {
     /// Those of the player whose character it is.
     fn aliases(&self) -> Option<&Aliases>;
 
-    /// What any line ends, before it is looked at: somebody whose mount is in another room is no
-    /// longer on it and stands. What they are writing stays theirs until that text ends.
-    fn begin(&mut self);
-
     /// Call the special procedure of `owner`, if there is one. Whether it takes the line.
     fn special(&mut self, owner: Self::Owner, number: CommandNumber, argument: &[u8]) -> bool;
 
@@ -225,7 +221,6 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
     let kept = loggable(line, scene.aliases().filter(|_| aliases));
     scene.log(Log::Recent, &kept);
 
-    scene.begin();
     if actor.frozen {
         scene.tell(FROZEN);
         return Outcome::Frozen;

@@ -1,13 +1,13 @@
 //! Spells that take somebody elsewhere: the caster, somebody else, or everybody in the group.
 //!
-//! Whoever rides leaves their mount behind. It is still theirs, until they type something.
+//! Whoever rides leaves their mount behind, unless it is of the group that goes.
 
 use super::saving::Saving;
 use super::working::{
     Around, Goal, Magic, People, Source, Working, is_around, is_god, level_of, reads, saves, show,
 };
 use crate::fight::{Blow, name_of};
-use crate::movement::{come_into, may_be_in, may_go_home, may_travel};
+use crate::movement::{come_into, may_be_in, may_go_home, may_travel, together};
 use crate::random::Random;
 use crate::sight::{can_see, is_player};
 use crate::skills::Skill;
@@ -201,13 +201,15 @@ fn take_all_home(stage: &mut impl Magic, caster: CharacterId) {
     let Some(home) = way_home(stage, caster, Some(caster)) else {
         return;
     };
-    let mut there = People::around(stage, caster);
-    while let Some(who) = there.next(stage) {
-        if who != caster && stage.world().are_grouped(caster, who) {
-            goes_along(stage, who, home);
+    together(stage, |stage| {
+        let mut there = People::around(stage, caster);
+        while let Some(who) = there.next(stage) {
+            if who != caster && stage.world().are_grouped(caster, who) {
+                goes_along(stage, who, home);
+            }
         }
-    }
-    goes_along(stage, caster, home);
+        goes_along(stage, caster, home);
+    });
 }
 
 fn goes_along(stage: &mut impl Magic, who: CharacterId, home: RoomId) {
@@ -280,13 +282,15 @@ fn take_all_to_the_stars(stage: &mut impl Magic, caster: CharacterId) {
         Ok(gate) => gate,
         Err(number) => return is_closed(stage, caster, number),
     };
-    let mut there = People::around(stage, caster);
-    while let Some(who) = there.next(stage) {
-        if who != caster && stage.world().are_grouped(who, caster) {
-            arrives(stage, who, gate, FLASH);
+    together(stage, |stage| {
+        let mut there = People::around(stage, caster);
+        while let Some(who) = there.next(stage) {
+            if who != caster && stage.world().are_grouped(who, caster) {
+                arrives(stage, who, gate, FLASH);
+            }
         }
-    }
-    arrives(stage, caster, gate, FLASH);
+        arrives(stage, caster, gate, FLASH);
+    });
 }
 
 fn walk_through_the_wilds(stage: &mut impl Magic, caster: CharacterId, target: CharacterId) {

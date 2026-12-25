@@ -7,6 +7,8 @@
 % Coming into a room (B7): a zone that sleeps wakes first, or a mortal stays where they were, and what waits
 % for them there hears of it. A zone that is reset is awake, and `Play::is_reset` tells of it.
 owner("enter", "game::movement"). owner("enter", "game::zones::reset").
+% Some travel together: whoever rides is on their mount again, or off it, when all have come.
+owner("sets_out", "game::movement::together"). owner("has_come", "game::movement::together").
 % Who follows whom, and is in which group (B11): all sides read of it, and a group without its leader ends.
 owner("follow", "game::following"). owner("stop_following", "game::following").
 owner("take_in", "game::following"). owner("put_out", "game::following").

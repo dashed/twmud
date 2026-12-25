@@ -140,8 +140,18 @@ pub enum CannotMount {
     Riding,
     /// Somebody else sits on the mount.
     Ridden,
+    /// The mount is in another room.
+    Apart,
     /// The mount sits on the rider, or on somebody who does.
     Circle,
+}
+
+/// Some are on their way together, until all have come: [`World::sets_out`].
+#[must_use = "`World::has_come` ends it"]
+#[derive(Debug)]
+pub(crate) struct Journey {
+    /// It is a part of another one, which goes on.
+    is_a_part: bool,
 }
 
 /// What a character gives to the room, by a light or by magic.
@@ -254,8 +264,10 @@ pub(super) struct Places {
     people: Within<CharacterId, RoomId>,
     /// By leader.
     followers: Within<CharacterId, CharacterId>,
-    /// By mount, which has one rider at most.
+    /// By mount, which has one rider at most. Both are in the same room, but while they travel.
     riders: Within<CharacterId, CharacterId>,
+    /// Some are on their way together: see [`Journey`].
+    travels: bool,
 }
 
 /// Where the characters are, and with whom.
@@ -275,7 +287,8 @@ impl World {
     }
 
     /// The character comes into the room, and is the first of those there, also if they were there
-    /// before. Light and darkness that meet by this end each other: [`cuts::meet`].
+    /// before. Light and darkness that meet by this end each other: [`cuts::meet`]. Whoever is now in
+    /// another room than their mount is no longer on it.
     pub fn enter(&mut self, character: CharacterId, room: RoomId) -> Result<Entered, CannotEnter> {
         self.character(character).ok_or(CannotEnter::Gone)?;
         self.room(room).ok_or(CannotEnter::Gone)?;
@@ -284,6 +297,12 @@ impl World {
         }
         let put = self.places.people.put(character, room);
         let from = put.expect("a room is in nobody");
+        if !self.places.travels {
+            let rider = self.rider(character);
+            for rider in [Some(character), rider].into_iter().flatten() {
+                self.gets_off_if_apart(rider);
+            }
+        }
         let flags = |who| Some((who, self.flags_of(who)?.affected));
         let mut faded = Vec::new();
         for (who, flag) in cuts::meet(self.people(room).filter_map(flags)) {
@@ -301,7 +320,46 @@ impl World {
         Ok(Entered { from, faded })
     }
 
-    /// The character is in no room any more. Whom they follow and what they ride stays.
+    /// Some go somewhere together, one after the other, and whoever rides stays on their mount for so
+    /// long. [`together`](crate::movement::together) alone calls this.
+    pub(crate) fn sets_out(&mut self) -> Journey {
+        let is_a_part = std::mem::replace(&mut self.places.travels, true);
+        Journey { is_a_part }
+    }
+
+    /// All have come, and whoever is in another room than their mount is no longer on it.
+    pub(crate) fn has_come(&mut self, journey: Journey) {
+        if journey.is_a_part {
+            return;
+        }
+        self.places.travels = false;
+        let riders: Vec<_> = self.places.riders.all().map(|(rider, _)| rider).collect();
+        for rider in riders {
+            self.gets_off_if_apart(rider);
+        }
+    }
+
+    fn is_apart(&self, rider: CharacterId, mount: CharacterId) -> bool {
+        self.room_of(rider) != self.room_of(mount)
+    }
+
+    /// Nobody rides from afar. One who sleeps or fights goes on with that.
+    fn gets_off_if_apart(&mut self, rider: CharacterId) {
+        if self
+            .mount(rider)
+            .is_none_or(|mount| !self.is_apart(rider, mount))
+        {
+            return;
+        }
+        self.parts_with_the_mount(rider);
+        let is = self.character(rider).map(|is| is.life().position());
+        if is.is_some_and(|is| is.known() == Some(Position::Mounted)) {
+            self.take_position(rider, Position::Standing);
+        }
+    }
+
+    /// The character is in no room any more. Whom they follow and what they ride stays, until one of
+    /// the two comes into a room.
     pub fn leave(&mut self, character: CharacterId) -> Option<RoomId> {
         self.places.people.take(character)
     }
@@ -398,6 +456,9 @@ impl World {
         }
         if self.rider(mount).is_some() {
             return Err(CannotMount::Ridden);
+        }
+        if self.is_apart(rider, mount) {
+            return Err(CannotMount::Apart);
         }
         let put = self.places.riders.put(rider, mount);
         put.map(|_| ()).map_err(|Circle| CannotMount::Circle)
@@ -687,11 +748,18 @@ impl World {
             people,
             followers,
             riders,
+            travels,
         } = &self.places;
+        // One who is in no room is on the way to one, as the C++ server has it.
+        let is_beside = |(rider, mount)| match (self.room_of(rider), self.room_of(mount)) {
+            (Some(one), Some(other)) => one == other,
+            _ => true,
+        };
         let checked = [
             ("people", people.check(character, room)),
             ("followers", followers.check(character, character)),
             ("riders", riders.check(character, character)),
+            ("riders and mounts", !travels && riders.all().all(is_beside)),
             ("items", self.items().all(is_somewhere)),
         ];
         let wrong = checked.into_iter().filter(|(_, right)| !right);

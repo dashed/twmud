@@ -175,14 +175,6 @@ impl Scene for Acting<'_> {
         player.map(|player| &player.settings.aliases)
     }
 
-    fn begin(&mut self) {
-        let world = &mut self.play.game.world;
-        let mount = world.mount(self.play.by);
-        if mount.is_some_and(|mount| world.room_of(mount) != world.room_of(self.play.by)) {
-            world.dismount(self.play.by, Position::Standing);
-        }
-    }
-
     fn special(&mut self, owner: Owner, command: CommandNumber, argument: &[u8]) -> bool {
         let who = self.play.by;
         specials::takes(&mut self.play, owner, who, command, argument)

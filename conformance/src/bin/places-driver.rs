@@ -38,7 +38,7 @@ enum About {
     Riding,
 }
 
-/// The rooms, characters and slots of the models `places` and `people`.
+/// The rooms, characters and slots of the models.
 const FLOORS: [&str; 3] = ["floor", "yard", "hall"];
 const HANDS: [&str; 2] = ["ann", "ben"];
 const HEAD: (&str, usize, usize) = ("head", 0, 6);
@@ -142,17 +142,13 @@ impl Driver {
                 Step::Item(item, place)
             }
             (About::Items, None) => return false,
-            (About::People, Some(Place::Room(room))) => Step::Character {
+            (_, Some(Place::Room(room))) => Step::Character {
                 monster: true,
                 room: Some(room),
             },
-            (About::People, _) => Step::Character {
+            (_, _) => Step::Character {
                 monster: true,
                 room: None,
-            },
-            (About::Following | About::Riding, _) => Step::Character {
-                monster: true,
-                room: Some(0),
             },
         };
         if !self.does(&step) {
@@ -243,6 +239,12 @@ impl Driver {
                         _ => Step::Stop(one),
                     })
             }
+            "goes" => match self.there(&name(1)) {
+                Some(Place::Room(room)) if self.seen.characters[&one].room != Some(room) => {
+                    self.does(&Step::Go(one, Some(room)))
+                }
+                _ => false,
+            },
             "go" => self.does(&ends),
             _ => panic!("no such step: {action}"),
         };
@@ -346,16 +348,22 @@ impl Driver {
         })
     }
 
+    /// Who is in which room.
+    fn at(&self) -> Vec<(&str, &str)> {
+        let known = self.known.iter();
+        let at = known.filter_map(|(name, n)| {
+            let room = self.seen.characters[n].room?;
+            Some((name.as_str(), FLOORS[room]))
+        });
+        at.collect()
+    }
+
     fn people(&self) -> Value {
         let nobody: [(); 0] = [];
         let rooms = FLOORS.iter().zip(&self.seen.rooms);
         let holds = rooms.flat_map(|(room, seen)| {
             let people = seen.people.iter();
             people.map(move |who| (*room, self.name(*who)))
-        });
-        let held = self.known.iter().filter_map(|(name, n)| {
-            let room = self.seen.characters[n].room?;
-            Some((name.as_str(), FLOORS[room]))
         });
         let nowhere = self.known.iter().filter(|(_, n)| self.place(**n).is_none());
         let lists: Vec<_> = self
@@ -367,7 +375,7 @@ impl Driver {
         json!({
             "there": self.known.keys().collect::<Vec<_>>(),
             "nowhere": nowhere.map(|(name, _)| name).collect::<Vec<_>>(),
-            "held": held.collect::<Vec<_>>(),
+            "held": self.at(),
             "inside": nobody,
             "holds": holds.collect::<Vec<_>>(),
             "contains": nobody,
@@ -400,6 +408,7 @@ impl Driver {
         let joined = self.known.iter().filter(|(_, n)| with(n).is_some());
         json!({
             "there": self.known.keys().collect::<Vec<_>>(),
+            "at": self.at(),
             "joined": joined.map(|(name, _)| name).collect::<Vec<_>>(),
             "with": pointers.collect::<Vec<_>>(),
             "has": has.collect::<Vec<_>>(),

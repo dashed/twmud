@@ -164,8 +164,8 @@ fn nobody_comes_into_a_zone_that_sleeps_on() {
 
 // ---- What patch 0142 mended ----------------------------------------------------------------
 
-/// A god (0) goes into a room that kills. With them go a mount (1) and its rider (2), who end
-/// together there, and one more (3). Only the god is told to go.
+/// A god (0) goes into a room that kills. A mount (1), its rider (2) and one more (3) follow them.
+/// Only the god is told to go.
 fn into_death(follow: &[(usize, usize)]) -> Land {
     let mut land = street_and_house();
     land.rooms[1].flags = DEATH;
@@ -186,12 +186,20 @@ fn walk_sanitized(land: &Land) -> Walked {
     both(&mut Server::new(program), land, 0, NORTH)
 }
 
-/// Whichever of the two has the first turn to follow, the other is gone when theirs comes.
+/// The mount follows by itself, and the server still tells the one after it to go when it is gone. Its
+/// rider is not taken there in the saddle. If their turn is after that of the mount, they go on foot. Until
+/// patch 0355 the others died with the mount, in the room before.
 #[test]
-fn a_mount_and_its_rider_who_die_together_follow_no_more() {
-    for order in [[1, 2, 3], [2, 1, 3], [3, 2, 1], [3, 1, 2]] {
+fn no_rider_dies_with_a_mount_that_goes_without_them() {
+    // The last one in the list has the first turn.
+    for (order, stays) in [
+        ([1, 2, 3], vec![2]),
+        ([2, 1, 3], vec![]),
+        ([3, 2, 1], vec![]),
+        ([3, 1, 2], vec![2]),
+    ] {
         let walked = walk_sanitized(&into_death(&order.map(|who| (who, 0))));
-        assert_eq!(walked.after.people, [vec![], vec![0]], "{order:?}");
+        assert_eq!(walked.after.people, [stays, vec![0]], "{order:?}");
     }
 }
 
@@ -249,7 +257,7 @@ fn monsters_are_told_of_by_one_who_lives() {
 
 /// The whole game, with its own death trap: east of room 373 is one that kills.
 #[test]
-fn a_god_leads_a_horse_and_its_rider_to_their_end() {
+fn a_god_leads_a_horse_to_its_end_and_not_its_rider() {
     let mut game = Game::start(Build::Sanitize);
     let before = game.sanitizer_reports();
     for horse_first in [true, false] {
@@ -289,10 +297,121 @@ fn a_god_leads_a_horse_and_its_rider_to_their_end() {
         });
         assert!(rides);
         let (read, bodies) = does("zorbane", "east");
-        assert_eq!(bodies, [("Zorbane".to_string(), 374)], "{read:?}");
+        // Whoever follows last has the first turn. In the saddle the rider is refused, and stays when the
+        // horse goes. If that is gone before their turn, they go there on foot.
+        let mut left = vec![("Zorbane".to_string(), 374)];
+        if horse_first {
+            left.push(("Mirabel".to_string(), 373));
+        }
+        left.sort_by_key(|(_, room)| *room);
+        assert_eq!(bodies, left, "{read:?}");
     }
     assert_eq!(game.sanitizer_reports(), before);
     game.end();
+}
+
+/// A god, a mortal and a pony in the whole game.
+struct Stable {
+    game: Game,
+    god: u32,
+    rider: u32,
+}
+
+impl Stable {
+    const PONY: i64 = 29610;
+
+    /// All three are in this room, and nobody else.
+    fn new(room: i64) -> Stable {
+        let mut game = Game::start(Build::Normal);
+        game.start_again(1);
+        let [god, rider] = ["zorbane", "mirabel"].map(|name| {
+            let client = game.make(name);
+            game.types(client, "1");
+            game.see(&format!("place {name} {room}"));
+            client
+        });
+        game.see("set zorbane trust 9");
+        game.see("set mirabel level 30");
+        game.see("set mirabel ride 100");
+        // Whoever the zone has there would be asked, too.
+        game.types(god, "purge");
+        let pony = Stable::PONY;
+        game.see(&format!("comes pony {pony} {room}"));
+        Stable { game, god, rider }
+    }
+
+    fn mounts(&mut self) {
+        let read = self.reads(self.rider, "mount pony");
+        assert!(read.contains("You hop on"), "{read}");
+    }
+
+    fn reads(&mut self, who: u32, line: &str) -> String {
+        self.game.types(who, line).text()
+    }
+
+    /// Whether the god, who stands beside the pony, sees somebody on it.
+    fn is_ridden(&mut self) -> bool {
+        self.reads(self.god, "look pony").contains("is ridden by")
+    }
+
+    /// The room of the rider.
+    fn room(&mut self) -> i64 {
+        let bodies = self.game.see("pulse").bodies;
+        let mut bodies = bodies.into_iter();
+        bodies.find(|body| body.name == "Mirabel").unwrap().room
+    }
+}
+
+/// Whoever was taken away from their mount, or it from them, was still its rider until they typed
+/// something or took a step (patch 0355). When the pony was sent down, its rider went down, who stood
+/// somewhere else.
+#[test]
+fn nobody_rides_from_afar() {
+    // The only way out leads down.
+    const PORTAL: i64 = 3001;
+    const HERE: i64 = 1011;
+    let mut stable = Stable::new(HERE);
+    let god = stable.god;
+    stable.mounts();
+    assert!(stable.is_ridden());
+    stable.reads(god, &format!("teleport mirabel {PORTAL}"));
+    assert_eq!(stable.room(), PORTAL);
+    let is_ridden = stable.is_ridden();
+    stable.reads(god, "force pony down");
+    assert_eq!((is_ridden, stable.room()), (false, PORTAL));
+    stable.game.end();
+
+    // The same when the pony is taken away.
+    let mut stable = Stable::new(HERE);
+    let god = stable.god;
+    stable.mounts();
+    stable.reads(god, &format!("teleport pony {PORTAL}"));
+    let read = stable.reads(god, "look mirabel");
+    assert!(!read.contains("is mounted on"), "{read}");
+    stable.reads(god, &format!("goto {PORTAL}"));
+    assert!(!stable.is_ridden());
+    stable.game.end();
+}
+
+/// A room that sends everybody on and a river take a rider and the mount along one after the other, and
+/// they stay together.
+#[test]
+fn a_rider_and_the_mount_are_taken_along_together() {
+    // It sends everybody on to room 569, and the river flows from here to the next room. It is light in
+    // both, or nobody would find the pony.
+    const SENDS_ON: i64 = 586;
+    const RIVER: i64 = 13648;
+    for room in [SENDS_ON, RIVER] {
+        let mut stable = Stable::new(room);
+        stable.mounts();
+        let before = stable.room();
+        // It takes both of them 30 pulses.
+        stable.game.see("run 34");
+        assert_ne!(stable.room(), before);
+        let read = stable.reads(stable.rider, "dismount");
+        assert!(read.contains("You dismount from"), "{room}: {read}");
+        stable.game.end();
+    }
 }
 
 /// The guardian of Alkian throws out whoever may not pass, so that they sit there. Whoever came on a
@@ -301,39 +420,17 @@ fn a_god_leads_a_horse_and_its_rider_to_their_end() {
 fn whoever_is_thrown_out_is_on_no_mount() {
     const GUARDIAN: i64 = 32200;
     const BEFORE_THE_GUARDIAN: i64 = 1011;
-    const PONY: i64 = 29610;
-    let mut game = Game::start(Build::Normal);
-    game.start_again(1);
-    let [god, rider] = ["zorbane", "mirabel"].map(|name| {
-        let client = game.make(name);
-        game.types(client, "1");
-        game.see(&format!("place {name} {BEFORE_THE_GUARDIAN}"));
-        client
-    });
-    game.see("set zorbane trust 9");
-    game.see("set mirabel level 30");
-    game.see("set mirabel ride 100");
-    // Whoever the zone has there would be asked, too.
-    game.types(god, "purge");
-    game.see(&format!("comes guard {GUARDIAN} {BEFORE_THE_GUARDIAN}"));
-    game.see(&format!("comes pony {PONY} {BEFORE_THE_GUARDIAN}"));
-    let rides = (0..40).any(|_| {
-        game.types(rider, "stand");
-        let read = game.types(rider, "mount pony").text();
-        read.contains("You hop on")
-    });
-    assert!(rides);
-    let ridden = |game: &mut Game| {
-        let read = game.types(god, "look pony").text();
-        read.contains("is ridden by")
-    };
-    assert!(ridden(&mut game));
-    let read = game.types(rider, "up").text();
+    let mut stable = Stable::new(BEFORE_THE_GUARDIAN);
+    let guard = format!("comes guard {GUARDIAN} {BEFORE_THE_GUARDIAN}");
+    stable.game.see(&guard);
+    stable.mounts();
+    assert!(stable.is_ridden());
+    let read = stable.reads(stable.rider, "up");
     assert!(read.contains("tosses you onto the street"), "{read:?}");
-    assert!(!ridden(&mut game));
-    let read = game.types(rider, "stand").text();
+    assert!(!stable.is_ridden());
+    let read = stable.reads(stable.rider, "stand");
     assert!(read.contains("You stand up"), "{read:?}");
-    game.end();
+    stable.game.end();
 }
 
 /// The whole game, with two doors of its own world: under a tombstone is the house of the brotherhood,
@@ -499,7 +596,7 @@ fn some_character(g: &mut Source, rooms: usize) -> Character {
 /// Who walks is the first or the second, who may lead, follow, ride and be ridden.
 fn some_land(g: &mut Source) -> (Land, usize, usize) {
     let rooms = g.int(1..=4);
-    let characters: Vec<_> = (0..g.int(1..=8))
+    let mut characters: Vec<_> = (0..g.int(1..=8))
         .map(|_| some_character(g, rooms))
         .collect();
     // Nobody follows or rides somebody who came after them, so there are no circles.
@@ -521,6 +618,9 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
     // Only one of the two is on any mount, and nobody rides somebody who rides them.
     let mut riding = BTreeSet::new();
     mount.retain(|(rider, mount)| riding.insert(*rider) & riding.insert(*mount));
+    for (rider, mount) in &mount {
+        characters[*rider].room = characters[*mount].room;
+    }
     let mut land = Land {
         rooms: (0..rooms).map(|_| some_room(g, rooms)).collect(),
         characters,
@@ -538,6 +638,11 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
         for one in &mut land.characters {
             *one = one.clone().possible();
         }
+        // Nobody rides from afar.
+        let room = |who: &usize| land.characters[*who].room;
+        let mut mount = std::mem::take(&mut land.mount);
+        mount.retain(|(rider, mount)| room(rider) == room(mount));
+        land.mount = mount;
     }
     (land, who, way)
 }

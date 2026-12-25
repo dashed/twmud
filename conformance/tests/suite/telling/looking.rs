@@ -680,19 +680,19 @@ fn some_company(g: &mut Source, characters: &mut [Character]) {
 fn pair_up(g: &mut Source, characters: &mut [Character]) {
     let count = characters.len();
     let mut ridden = vec![false; count];
-    let is_there: Vec<_> = characters.iter().map(|who| who.room.is_some()).collect();
+    let rooms: Vec<_> = characters.iter().map(|who| who.room).collect();
     for (n, who) in characters.iter_mut().enumerate() {
         let other = g.int(0..=count - 1);
         // Nobody rides or fights a body that waits, and it does neither.
-        if !is_there[n] || !is_there[other] {
+        if rooms[n].is_none() || rooms[other].is_none() {
             continue;
         }
         if who.position == 7 && g.bool_with(0.8) && other != n {
             who.opponent = Some(other);
         }
-        // Earlier ones ride later ones, so that nobody rides in a circle.
+        // Earlier ones ride later ones, so that nobody rides in a circle, and nobody rides from afar.
         let rides = who.position == 9 || g.bool_with(0.05);
-        if rides && other > n && !ridden[other] {
+        if rides && other > n && !ridden[other] && rooms[n] == rooms[other] {
             who.mount = Some(other);
             ridden[other] = true;
         }

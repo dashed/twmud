@@ -19,6 +19,7 @@ use game::following::{by_magic, charm, part, stop};
 use game::guilds::{self, File};
 use game::hunt;
 use game::looking::{self, Eyes};
+use game::movement::together;
 use game::notes::{self, Note};
 use game::oneself;
 use game::pkill;
@@ -43,7 +44,6 @@ use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
 use game::zones::{Sweeps, wake_for};
-use rules::position::Position;
 use serde_json::Value;
 
 use crate::boards;
@@ -738,23 +738,19 @@ impl<'a> Ours<'a> {
         }
     }
 
-    /// Somebody comes into a room, and whom they ride after them if they walk. Whoever has got
-    /// away from their mount rides it no more.
+    /// Somebody comes into a room, and whom they ride after them if they walk.
     pub fn come(&mut self, way: Way, who: usize, room: usize) -> Vec<Event> {
         let who = self.land.characters[who];
-        let world = &mut self.land.world;
-        let mut mount = world.mount(who).filter(|_| way == Way::Walk);
-        if mount.is_some_and(|mount| world.room_of(mount) != world.room_of(who)) {
-            mount = None;
-            world.dismount(who, Position::Standing);
-        }
-        for who in [Some(who), mount].into_iter().flatten() {
-            let from = self.land.world.room_of(who);
-            let to = self.land.rooms[room];
-            wake_for(self, who, to);
-            let entered = self.land.world.enter(who, to);
-            assert_eq!(self.arrived(entered.expect("both are there")), from);
-        }
+        let mount = self.land.world.mount(who).filter(|_| way == Way::Walk);
+        together(self, |ours| {
+            for who in [Some(who), mount].into_iter().flatten() {
+                let from = ours.land.world.room_of(who);
+                let to = ours.land.rooms[room];
+                wake_for(ours, who, to);
+                let entered = ours.land.world.enter(who, to);
+                assert_eq!(ours.arrived(entered.expect("both are there")), from);
+            }
+        });
         std::mem::take(&mut self.events)
     }
 

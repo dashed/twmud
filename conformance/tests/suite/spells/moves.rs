@@ -96,13 +96,6 @@ pub(super) fn noted(seen: &Seen, said: &[String]) -> Vec<&'static str> {
     {
         outcomes.push("several go");
     }
-    let is_apart = |one: &conformance::spells::After| {
-        let mount = usize::try_from(one.mount).ok().and_then(there);
-        one.room.is_some() && mount.is_some() && mount != one.room
-    };
-    if seen.people.iter().any(is_apart) {
-        outcomes.push("the mount stays");
-    }
     for (outcome, part) in [
         ("not to be called", "cannot be summoned."),
         ("aggressive", "summoned aggressive"),
@@ -115,6 +108,27 @@ pub(super) fn noted(seen: &Seen, said: &[String]) -> Vec<&'static str> {
         });
         if said.iter().chain(logs).any(|text| text.contains(part)) {
             outcomes.push(outcome);
+        }
+    }
+    outcomes
+}
+
+/// What becomes of those who rode before, when they are in another room than before, or their mount is.
+pub(super) fn of_riders(seen: &Seen, before: &[Person]) -> Vec<&'static str> {
+    let mut outcomes = Vec::new();
+    for (who, was) in before.iter().enumerate() {
+        let Some(mount) = was.rides else {
+            continue;
+        };
+        let there = |who: usize| seen.people.get(who).and_then(|one| one.room);
+        let (Some(rider), Some(beast)) = (there(who), there(mount)) else {
+            continue;
+        };
+        if rider != beast {
+            assert_eq!(seen.people[who].mount, -1, "nobody rides from afar");
+            outcomes.push("the mount stays");
+        } else if rider != was.place.room().0 && seen.people[who].mount == mount as i64 {
+            outcomes.push("the mount comes along");
         }
     }
     outcomes

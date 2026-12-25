@@ -373,7 +373,10 @@ static FAMILIES: [(&str, Family); 14] = [
             likely: moves::on_the_way,
             leads_to: &[
                 Brings::Each(&["looks around", "the mount stays"]),
-                Brings::These(&[Skill::GroupRecall, Skill::GroupAstral], &["several go"]),
+                Brings::These(
+                    &[Skill::GroupRecall, Skill::GroupAstral],
+                    &["several go", "the mount comes along"],
+                ),
                 Brings::These(&[Skill::Teleport], &["in a deadly room", "a fight"]),
                 Brings::These(&[Skill::AstralWalk, Skill::GroupAstral], &["no gate"]),
                 Brings::These(&[Skill::NatureWalk], &["no target"]),
@@ -525,6 +528,7 @@ fn compare(name: &str) {
             }
             _ => company::noted(&theirs, &scene.people),
         });
+        came.extend(moves::of_riders(&theirs, &scene.people));
         seldom.notes(cast.spell, &said, came);
         scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);

@@ -108,10 +108,13 @@ fn scene(g: &mut Source) -> (Scene, usize) {
     if g.bool() {
         people[who].fights = Some(*g.pick(&others));
     }
-    if rarely(g, 6) {
-        people[*g.pick(&others)].rides = Some(who);
-    } else if rarely(g, 6) {
-        people[who].rides = Some(*g.pick(&others));
+    // Nobody rides who is in another room.
+    let is_beside = |other: &usize| people[*other].place == people[who].place;
+    let beside: Vec<usize> = others.iter().copied().filter(is_beside).collect();
+    if !beside.is_empty() && rarely(g, 6) {
+        people[*g.pick(&beside)].rides = Some(who);
+    } else if !beside.is_empty() && rarely(g, 6) {
+        people[who].rides = Some(*g.pick(&beside));
     }
     let numbers = [3022, 3032, 3042, 3050].map(ItemNumber);
     let slots = [Slot::Wielded, Slot::Held, Slot::Body, Slot::Light];

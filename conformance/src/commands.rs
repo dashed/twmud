@@ -43,8 +43,6 @@ pub enum Change {
     RealTrust(i64),
     Level(i64),
     Groups(i64),
-    /// 0 for none, 1 in the room, 2 elsewhere.
-    Mount(i64),
     Editing(bool),
 }
 
@@ -64,7 +62,6 @@ impl Change {
             Change::RealTrust(trust) => ("real_trust", trust),
             Change::Level(level) => ("level", level),
             Change::Groups(groups) => ("groups", groups),
-            Change::Mount(mount) => ("mount", mount),
             Change::Editing(on) => ("editing", on.into()),
         }
     }
@@ -141,8 +138,8 @@ pub struct Result {
     /// What the server's log keeps, and what the log for a crash does.
     pub log: Vec<String>,
     pub recent: String,
-    /// Position, room, flags, what affects them, whether they ride, and whether they edit a file.
-    pub end: [i64; 6],
+    /// Position, room, flags, what affects them, and whether they edit a file.
+    pub end: [i64; 5],
 }
 
 /// Bytes, for a person to read: each byte is one character.
@@ -386,9 +383,8 @@ pub fn interpreted(world: &World, line: &[u8]) -> (Outcome, Result) {
     let mut port = Port::new(world);
     let outcome = interpret(&mut port, line);
     let Port { is, mut result, .. } = port;
-    let riding = i64::from(is.mount.is_some());
     let editing = i64::from(is.editing);
-    result.end = [is.position, is.room, is.flags, is.affected, riding, editing];
+    result.end = [is.position, is.room, is.flags, is.affected, editing];
     (outcome, result)
 }
 
@@ -404,8 +400,6 @@ struct Is {
     position: i64,
     own: Real,
     behind: Option<Real>,
-    /// The room that the mount is in.
-    mount: Option<i64>,
     editing: bool,
 }
 
@@ -431,9 +425,6 @@ impl Is {
             Change::RealTrust(trust) => real.trust = trust as i8,
             Change::Level(level) => real.level = level as u8,
             Change::Groups(groups) => real.groups = Groups(groups),
-            Change::Mount(0) => self.mount = None,
-            Change::Mount(1) => self.mount = Some(self.room),
-            Change::Mount(_) => self.mount = Some(100),
             Change::Editing(on) => self.editing = on,
         }
     }
@@ -470,7 +461,6 @@ impl<'a> Port<'a> {
             position: Position::Standing as i64,
             own,
             behind: None,
-            mount: None,
             editing: false,
         };
         for change in &world.character {
@@ -594,13 +584,6 @@ impl Scene for Port<'_> {
 
     fn aliases(&self) -> Option<&Aliases> {
         Some(&self.aliases)
-    }
-
-    fn begin(&mut self) {
-        if self.is.mount.is_some_and(|room| room != self.is.room) {
-            self.is.mount = None;
-            self.is.position = Position::Standing as i64;
-        }
     }
 
     fn special(&mut self, owner: usize, number: CommandNumber, argument: &[u8]) -> bool {

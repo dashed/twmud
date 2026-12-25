@@ -2,18 +2,23 @@
 // leader can have any number of followers and a mount has one rider.
 //
 // Source: add_follower, stop_follower, die_follower and circle_follow in src/spell_parser.c, do_mount
-// and Dismount in src/act.other.c, and extract_char in src/handler.c, of the patched source. A
-// follower points to the leader, who has a list of followers. A rider and a mount point to each other.
+// and Dismount in src/act.other.c, extract_char in src/handler.c, and char_to_room in
+// src/db.relate.c, of the patched source. A follower points to the leader, who has a list of followers.
+// A rider and a mount point to each other.
 //
 // Writers of each field:
 //   there   come and go
 //   all the others  join, part and go
 //
-// Left out: in which room they are, which is as with items on a floor (places.spock); who may follow or
-// ride whom, by skill, charm or kind; and the flags of a group.
+// Left out: who may follow or ride whom, by skill, charm or kind; the flags of a group; the order of
+// those in a room (places.spock); and that a rider and the mount can go together, one after the other
+// (`Together` in src/db.h). For that time they are apart, and then as after `goes` if one of them has
+// not come.
 
 // A proof leaves open how many there are.
 type Body;
+
+type Room;
 
 // Riding, where whoever has one has no place for another.
 const ONE_EACH: Bool;
@@ -32,11 +37,15 @@ type Mistake =
     | LeavesThemPointing
     // Who parts from somebody stays in the list there.
     | StaysInTheList
+    // Whoever is taken away from their mount is still its rider: char_to_room before patch 0355.
+    | RidesFromAfar
 
 const MISTAKE: Mistake;
 
 struct Company {
     there: Set<Body>,
+    // Where each of them is.
+    at: Set<(Body, Room)>,
     // Those who are with somebody.
     joined: Set<Body>,
     // The pointer, from the follower to the leader or from the rider to the mount: master, riding.
@@ -51,7 +60,7 @@ struct Company {
 
 impl Company {
     action init() -> Company {
-        Company { there: {}, joined: {}, with: {}, has: {}, before: {}, under: {} }
+        Company { there: {}, at: {}, joined: {}, with: {}, has: {}, before: {}, under: {} }
     }
 
     fn up_to(self, x: Body, b: Body) -> Bool {
@@ -62,11 +71,49 @@ impl Company {
         b == y || (b, y) in self.under
     }
 
-    action come(self, b: Body) -> Company {
+    fn beside(self, b: Body, l: Body) -> Bool {
+        all r: Room {
+            ((b, r) in self.at) == ((l, r) in self.at)
+        }
+    }
+
+    // Nobody is with them, and they with nobody.
+    fn alone(self, b: Body) -> Company {
+        Company {
+            ..self,
+            joined: {x for x: Body if x in self.joined && x != b && !((x, b) in self.with)},
+            with: {(x, y) for x: Body, y: Body if (x, y) in self.with && x != b && y != b},
+            has: {(y, x) for y: Body, x: Body if (y, x) in self.has && x != b && y != b},
+            before:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.before && x != b && y != b && !((x, b) in self.with)
+                },
+            under:
+                {
+                    (x, y) for x: Body,
+                    y: Body if (x, y) in self.under && !(self.up_to(x, b) && self.from(b, y))
+                },
+        }
+    }
+
+    action come(self, b: Body, r: Room) -> Company {
         require !(b in self.there);
         Company {
             ..self,
             there: self.there | {b},
+            at: self.at | {(b, r)},
+        }
+    }
+
+    // char_to_room, by themselves. Who follows somebody does so from afar as well.
+    action goes(self, b: Body, r: Room) -> Company {
+        require b in self.there;
+        require !((b, r) in self.at);
+        let left = if ONE_EACH && MISTAKE != RidesFromAfar { self.alone(b) } else { self };
+        Company {
+            ..left,
+            at: {(x, y) for x: Body, y: Room if (x, y) in self.at && x != b} | {(b, r)},
         }
     }
 
@@ -76,6 +123,7 @@ impl Company {
         require l in self.there;
         require !(b in self.joined) || MISTAKE == StaysWithTheFirst;
         require !self.up_to(l, b) || MISTAKE == JoinsInACircle;
+        require !ONE_EACH || self.beside(b, l);
         require !ONE_EACH
         || MISTAKE == TwoRideOne
         || (
@@ -129,37 +177,27 @@ impl Company {
     // them part from them.
     action go(self, b: Body) -> Company {
         require b in self.there;
+        let left = self.alone(b);
         Company {
+            ..left,
             there: self.there - {b},
-            joined:
-                {
-                    x for x: Body if x in self.joined
-                    && x != b
-                    && (MISTAKE == LeavesThemPointing || !((x, b) in self.with))
-                },
+            at: {(x, y) for x: Body, y: Room if (x, y) in self.at && x != b},
+            joined: if MISTAKE == LeavesThemPointing { self.joined - {b} } else { left.joined },
             with:
-                {
-                    (x, y) for x: Body,
-                    y: Body if (x, y) in self.with
-                    && x != b
-                    && (MISTAKE == LeavesThemPointing || y != b)
-                },
-            has: {(y, x) for y: Body, x: Body if (y, x) in self.has && x != b && y != b},
-            before:
-                {
-                    (x, y) for x: Body,
-                    y: Body if (x, y) in self.before && x != b && y != b && !((x, b) in self.with)
-                },
-            under:
-                {
-                    (x, y) for x: Body,
-                    y: Body if (x, y) in self.under && !(self.up_to(x, b) && self.from(b, y))
+                if MISTAKE == LeavesThemPointing {
+                    {(x, y) for x: Body, y: Body if (x, y) in self.with && x != b}
+                } else {
+                    left.with
                 },
         }
     }
 
     action next(self) -> Company {
-        any b: Body { self.come(b), self.go(b), any l: Body { self.join(b, l), self.part(b, l) }, }
+        any b: Body {
+            self.go(b),
+            any r: Room { self.come(b, r), self.goes(b, r) },
+            any l: Body { self.join(b, l), self.part(b, l) },
+        }
     }
 
     // ---- What must hold ----
@@ -184,6 +222,32 @@ impl Company {
         l: Body {
             ((l, b) in self.has) == ((b, l) in self.with)
         }
+    }
+
+    fn in_one_room(self) -> Bool {
+        (
+            all b: Body,
+            r: Room {
+                (b, r) in self.at ==> b in self.there
+            }
+        )
+        && (
+            all b: Body,
+            q: Room,
+            r: Room {
+                (b, q) in self.at && (b, r) in self.at ==> q == r
+            }
+        )
+    }
+
+    fn nobody_rides_from_afar(self) -> Bool {
+        ONE_EACH
+        ==> (
+            all b: Body,
+            l: Body {
+                (b, l) in self.with ==> self.beside(b, l)
+            }
+        )
     }
 
     fn one_rider(self) -> Bool {
@@ -345,6 +409,8 @@ model any_company {
         Company::with_one_at_most,
         Company::only_with_those_there,
         Company::both_ends_agree,
+        Company::in_one_room,
+        Company::nobody_rides_from_afar,
         Company::one_rider,
         Company::no_circle,
         Company::under_is_the_way_up,
@@ -361,12 +427,15 @@ model any_company {
 model following {
     ..any_company;
     type Body = {ann, ben, cat, dog};
+    type Room = {yard, hall};
     const ONE_EACH = false;
     inductive = [];
     invariants = [
         Company::with_one_at_most,
         Company::only_with_those_there,
         Company::both_ends_agree,
+        Company::in_one_room,
+        Company::nobody_rides_from_afar,
         Company::one_rider,
         Company::no_circle,
         Company::under_is_the_way_up,
@@ -454,6 +523,15 @@ model bug_two_ride_one {
     invariants = [Company::one_rider];
     step_properties = [];
     expect = invariant(Company::one_rider);
+}
+
+// Others read that they ride, nobody else can mount the beast, and when it walks, its rider does.
+model original_rides_from_afar {
+    ..riding;
+    const MISTAKE = RidesFromAfar;
+    invariants = [Company::nobody_rides_from_afar];
+    step_properties = [];
+    expect = invariant(Company::nobody_rides_from_afar);
 }
 
 model bug_joins_at_the_end {

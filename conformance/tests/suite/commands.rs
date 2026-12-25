@@ -329,7 +329,6 @@ fn character(g: &mut Source) -> Vec<Change> {
         let one = 1i64 << g.int(0..=40);
         Change::Groups(*g.pick(&[-1, 0xffff_ffff, one, !one]))
     });
-    maybe(g, 0.1, &|g| Change::Mount(g.int(1..=2)));
     maybe(g, 0.05, &|_| Change::Editing(true));
     maybe(g, 0.05, &|_| Change::Frozen(true));
     maybe(g, 0.05, &|_| Change::Connected(false));

@@ -91,8 +91,6 @@ impl<S: Telling> Scene for Typed<'_, S> {
         None
     }
 
-    fn begin(&mut self) {}
-
     fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false
     }

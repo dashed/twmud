@@ -388,8 +388,8 @@ impl World {
     /// theirs is with the shape from now on: `SwitchStuff` in magicutils.c. Their own body waits in the
     /// [store](RoomNumber::STORAGE) until they [come back](World::come_back).
     ///
-    /// Nobody follows them by then, and they nobody: [`CannotChange::InCompany`]. A mount or a rider
-    /// stays with the own body. Who sees it has to be told now.
+    /// Nobody follows them by then, and they nobody: [`CannotChange::InCompany`]. Who rode or was
+    /// ridden no longer is, once the own body is in the store. Who sees it has to be told now.
     pub fn take_shape(
         &mut self,
         own: CharacterId,

@@ -179,6 +179,7 @@ pub struct Person {
     /// Those with lower numbers.
     pub follows: Option<Who>,
     pub bond: Bond,
+    /// See [`Setting::mount_of`].
     pub rides: Option<Who>,
     /// Whether they stay up, each time that it is asked.
     pub stays_mounted: bool,
@@ -220,6 +221,15 @@ pub struct Setting {
     pub is_chaos_night: bool,
     pub people: Vec<Person>,
     pub things: Vec<Thing>,
+}
+
+impl Setting {
+    /// Whom somebody rides at the beginning. Nobody rides who is not where their mount is.
+    pub fn mount_of(&self, who: Who) -> Option<Who> {
+        let rider = &self.people[who];
+        let is_with = |mount: &Who| self.people[*mount].at == rider.at;
+        rider.rides.filter(is_with)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -644,7 +654,7 @@ impl<'a> Ours<'a> {
                 items.push(world.add_item(item, Place::Carried(ids[who])).unwrap());
             }
         }
-        for (id, person) in ids.iter().zip(&setting.people) {
+        for (who, (id, person)) in ids.iter().zip(&setting.people).enumerate() {
             if let Some(leader) = person.follows.map(|leader| ids[leader]) {
                 match person.bond {
                     Bond::Charmed => {
@@ -660,7 +670,7 @@ impl<'a> Ours<'a> {
                     let _ = world.take_in(leader, *id);
                 }
             }
-            if let Some(mount) = person.rides {
+            if let Some(mount) = setting.mount_of(who) {
                 world.ride(*id, ids[mount]).unwrap();
             }
             let mut effects = world.effects_mut(*id).unwrap();
@@ -801,7 +811,7 @@ impl<'a> Ours<'a> {
             if let Some(leader) = person.follows {
                 server.set(format_args!("follow {who} {leader}"));
             }
-            if let Some(mount) = person.rides {
+            if let Some(mount) = self.setting.mount_of(who) {
                 server.set(format_args!("mount {who} {mount}"));
             }
             for (of, Change { on, by, flags }) in &person.under {
