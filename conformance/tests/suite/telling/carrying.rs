@@ -313,6 +313,9 @@ fn some_case(g: &mut Source) -> Case {
             0..5 => (who, "get", *g.pick(&GETS)),
             5..7 => (who, "drop", *g.pick(&DROPS)),
             7..9 => (who, "put", *g.pick(&PUTS)),
+            // Few carry two, of which only the second is cursed: without this, chance alone failed the test
+            // once in 60 runs.
+            9 if g.bool_with(0.5) => (who, "junk", " all.lamp"),
             9 => (who, "junk", *g.pick(&JUNKS)),
             _ => (who, "donate", *g.pick(&DONATIONS)),
         }
