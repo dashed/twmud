@@ -1,0 +1,23 @@
+Say of somebody in the same room that they are here.
+
+get_char_linear finds them at a distance of 0, and gives the first direction
+with that, so farlook said "Immediately to the north, you spot" somebody who
+stood next to whoever looked. scan has other words for them already.
+
+The line had no end either, and the prompt stood behind it.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1781,7 +1781,10 @@
+       send_to_char("You peer around, but can't find anyone of that description.\n\r",ch);
+       return;
+    } else {
+-      sprintf(buf,"%s %s, you spot %s.",rng_desc[rng],dir_desc[dr],GET_NAME(targ));
++      if (rng == 0)	/* and in no direction */
++	 sprintf(buf,"Right here, you spot %s.\n\r",GET_NAME(targ));
++      else
++	 sprintf(buf,"%s %s, you spot %s.\n\r",rng_desc[rng],dir_desc[dr],GET_NAME(targ));
+       send_to_char(buf,ch);
+    }
+    return;

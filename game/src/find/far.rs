@@ -16,10 +16,16 @@ pub const FURTHEST: usize = 6;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Spotted {
     pub who: CharacterId,
-    /// Whoever is in the same room is north, as the server has it.
-    pub way: Direction,
-    /// How many rooms ahead. 0 is the same room.
-    pub rooms: usize,
+    pub there: Distance,
+}
+
+/// How far away somebody was seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distance {
+    /// In the same room.
+    Here,
+    /// With so many rooms between, fewer than [`FURTHEST`]: 0 is next door.
+    Ahead { way: Direction, between: usize },
 }
 
 /// The rooms that one sees from here in this direction, the nearest first. A closed door ends it, and
@@ -49,12 +55,12 @@ pub fn in_sight(view: &impl View, finder: CharacterId, wanted: Wanted) -> Option
     let world = view.world();
     let here = world.room_of(finder)?;
     let ahead = Direction::ALL.into_iter().flat_map(|way| {
-        let rooms = (1..).zip(rooms_ahead(world, here, way));
-        rooms.map(move |(rooms, room)| (way, rooms, room))
+        let rooms = (0..).zip(rooms_ahead(world, here, way));
+        rooms.map(move |(between, room)| (Distance::Ahead { way, between }, room))
     });
-    let all = [(Direction::North, 0, here)].into_iter().chain(ahead);
-    let everybody = all.flat_map(|(way, rooms, room)| {
-        let spotted = move |who| Spotted { who, way, rooms };
+    let all = [(Distance::Here, here)].into_iter().chain(ahead);
+    let everybody = all.flat_map(|(there, room)| {
+        let spotted = move |who| Spotted { who, there };
         world.people(room).map(spotted)
     });
     wanted.among(everybody, |Spotted { who, .. }| {

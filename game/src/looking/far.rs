@@ -3,7 +3,7 @@
 use super::Eyes;
 use crate::commands::without_space;
 use crate::find::Wanted;
-use crate::find::far::{in_sight, rooms_ahead};
+use crate::find::far::{Distance, in_sight, rooms_ahead};
 use crate::movement::heading;
 use crate::sight::{View, can_see};
 use crate::telling::{Act, Connections, Phrase, Telling, To};
@@ -20,16 +20,8 @@ const FAR: [&str; 6] = [
     "quite far",
 ];
 
-/// The same for `farlook`, which has other words, and one for whoever is in the same room.
-const SPOTTED: [&str; 7] = [
-    "Immediately",
-    "Immediately",
-    "Nearby",
-    "A ways",
-    "A ways",
-    "Far",
-    "Far",
-];
+/// The same for `farlook`, which has other words.
+const SPOTTED: [&str; 6] = ["Immediately", "Nearby", "A ways", "A ways", "Far", "Far"];
 
 /// Everybody in sight from here in this direction, or in all of them. Gives for how many pulses whoever
 /// does it gets no other command (`WAIT_STATE`).
@@ -97,14 +89,19 @@ pub fn far_look(game: &mut impl Connections, who: CharacterId, argument: &[u8]) 
     let wanted = Wanted::read(without_space(argument));
     let spotted = in_sight(game, who, wanted);
     let Some((there, is)) =
-        spotted.and_then(|there| Some((there, game.world().character(there.who)?)))
+        spotted.and_then(|one| Some((one.there, game.world().character(one.who)?)))
     else {
         let text = "You peer around, but can't find anyone of that description.\n\r";
         return game.tell(who, text);
     };
-    let far = SPOTTED.get(there.rooms).copied().unwrap_or_default();
-    let mut text = format!("{far} {}, you spot ", heading(there.way)).into_bytes();
-    text.extend_from_slice(is.about().short_description.as_bytes());
-    text.push(b'.');
+    let place = match there {
+        Distance::Here => "Right here".to_owned(),
+        Distance::Ahead { way, between } => {
+            let far = SPOTTED.get(between).copied().unwrap_or_default();
+            format!("{far} {}", heading(way))
+        }
+    };
+    let name = is.about().short_description.as_bytes();
+    let text = [place.as_bytes(), b", you spot ", name, b".\n\r"].concat();
     game.tell(who, &text);
 }

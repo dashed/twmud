@@ -309,3 +309,44 @@ fn people_are_seen_from_afar_as_in_the_server() {
         }
     });
 }
+
+/// Whoever stands beside the one who looks was "Immediately to the north", and no line had an end.
+#[test]
+fn whoever_is_here_is_in_no_direction() {
+    let mut scene = scene(vec![
+        somebody("Alia"),
+        Character {
+            words: "guard".into(),
+            ..somebody("a guard")
+        },
+        Character {
+            words: "captain".into(),
+            room: Some(1),
+            ..somebody("a captain")
+        },
+    ]);
+    let exit = |to, way| Room {
+        exits: vec![(
+            way,
+            Exit {
+                to,
+                ..Exit::default()
+            },
+        )],
+        ..Room::default()
+    };
+    scene.land.rooms = vec![exit(2, Direction::East), exit(1, Direction::West)];
+    let mut server = Server::new(program());
+    server.lay_out(&scene);
+    let mut ours = Ours::new(&scene);
+    for (whom, text) in [
+        ("guard", "Right here, you spot a guard.\n\r"),
+        (
+            "captain",
+            "Immediately to the east, you spot a captain.\n\r",
+        ),
+    ] {
+        let events = shown(&mut server, &mut ours, &does(0, "farlook", whom));
+        assert_eq!(events, [Event::Read(0, text.into())]);
+    }
+}

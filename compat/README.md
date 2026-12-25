@@ -249,3 +249,7 @@ committed; with the patches applied some of them move by a few lines.
   (`fight.c:2929`). A backstab counts the bonus of strength and items once,
   and what the dice give as often as the thief is good. It takes the bonus
   off after the weapon is gone. Only a weapon without sides snaps.
+- **Two oddities of looking far.** `scan` takes a letter with an accent for the
+  end of the word (`argument_split_2`, `act.info.c:401`, which nothing else
+  calls). And nobody sees into the room with the number 0 or out of it
+  (`clearpath`, `act.obj1.c:807`).
