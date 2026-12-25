@@ -199,6 +199,29 @@ impl History {
         typed.flatten().map(|(_, line)| line.as_str())
     }
 
+    /// The same with another name, but before each line for which `other` gives one, that one is typed too.
+    pub fn typed_also(
+        mut self,
+        name: &'static str,
+        other: impl Fn(&str) -> Option<String>,
+    ) -> History {
+        self.name = name;
+        let played = self.steps.iter_mut();
+        for step in played.filter(|step| !step.name.ends_with(ANSWERS)) {
+            let Act::Type(lines) = &mut step.act else {
+                continue;
+            };
+            let before = lines.len();
+            let both = std::mem::take(lines).into_iter().flat_map(|(who, line)| {
+                let first = other(&line).map(|other| (who.clone(), other));
+                first.into_iter().chain([(who, line)])
+            });
+            *lines = both.collect();
+            step.pulses += lines.len() - before;
+        }
+        self
+    }
+
     /// The server is asked to stop, saves everyone, and starts again.
     pub fn restart(self) -> History {
         self.stop().then("the server starts again", Act::Start, 0)

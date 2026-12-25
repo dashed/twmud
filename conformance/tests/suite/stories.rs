@@ -19,7 +19,8 @@
 //!
 //! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
 //! word: the command has to be done, and not refused because of their level or because they lie there.
-//! A skill gets a line in [`SKILLS`].
+//! A skill gets a line in [`SKILLS`]. A word by which a line means somebody or something, and that is no player,
+//! is in [`NAMES`]: such lines are typed in two more ways ([`named_otherwise`]).
 //! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
 //! What only programs can type is in [`programs`].
 //!
@@ -2727,23 +2728,31 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
     all.difference(&seen.called).cloned().collect()
 }
 
+/// What the stories [`commands`] and [`gods`] come to that is not ported yet.
+const NOT_YET_IN_COMMANDS: [&str; 5] = [
+    "Part(Gmcp)",
+    "Part(Lists)",
+    "Part(Messages)",
+    "Part(Readings)",
+    "Part(SpecialProcedures)",
+];
+const NOT_YET_IN_GODS: [&str; 4] = [
+    "Part(Gmcp)",
+    "Part(Lists)",
+    "Part(Messages)",
+    "Part(Readings)",
+];
+
 /// Whoever connects a command to the server in Rust adds it to this story.
 #[test]
 fn commands_do_the_same() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-        "Part(SpecialProcedures)",
-    ];
     for all in [COMMANDS, OF_GODS] {
         assert!(
             all.is_sorted_by_key(|(name, _)| name),
             "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
         );
     }
-    let mut seen = tell_all(commands, &not_yet).seen;
+    let mut seen = tell_all(commands, &NOT_YET_IN_COMMANDS).seen;
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let told = tell_all(skills, &not_yet);
     let mut wrong = Vec::new();
@@ -2984,13 +2993,7 @@ fn programs_do_the_same() {
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
-    let told = tell_all(gods, &not_yet);
+    let told = tell_all(gods, &NOT_YET_IN_GODS);
     // The steps on which more depends than that both servers say the same.
     let shows = [
         // The prompt of a monster.
@@ -3030,6 +3033,75 @@ fn a_ban_that_cannot_be_written_is_none() {
         "Part(Readings)",
     ];
     tell_all(banning, &not_yet);
+}
+
+/// What the lines of [`commands`] and [`gods`] mean somebody or something by, besides the players.
+const NAMES: [&str; 21] = [
+    "all",
+    "bag",
+    "board",
+    "bread",
+    "coins",
+    "cup",
+    "door",
+    "dummy",
+    "followers",
+    "home",
+    "jug",
+    "key",
+    "potion",
+    "room",
+    "scroll",
+    "self",
+    "stat",
+    "thing",
+    "torch",
+    "wand",
+    "water",
+];
+
+/// Each line of a story that names somebody or something is also typed in another way: with one seed as
+/// `the NAME`, and with the next one as `NAME more`. The server has two ways to read a name, and a command
+/// that takes the first word that counts finds them by both, one that takes all of the line by neither.
+fn named_otherwise(name: &'static str, story: impl Fn(u64) -> History) -> impl Fn(u64) -> History {
+    move |seed| {
+        let story = story(seed);
+        let players: Vec<_> = story.players.iter().map(|one| one.name.clone()).collect();
+        let is_name = |word: &str| {
+            // `2.torch` is a torch.
+            let word = word.rsplit('.').next().unwrap_or(word);
+            NAMES.contains(&word) || players.iter().any(|name| name == word)
+        };
+        let the = |line: &str| {
+            let words = line.split(' ').enumerate();
+            let words = words.map(|(place, word)| match place > 0 && is_name(word) {
+                true => format!("the {word}"),
+                false => word.to_owned(),
+            });
+            words.collect::<Vec<_>>().join(" ")
+        };
+        let more = |line: &str| {
+            let last = line.rsplit(' ').next();
+            let ends = line.contains(' ') && last.is_some_and(is_name);
+            format!("{line}{}", if ends { " more" } else { "" })
+        };
+        let is_first = seed == SEEDS[0];
+        story.typed_also(name, |line| {
+            let other = if is_first { the(line) } else { more(line) };
+            (other != line).then_some(other)
+        })
+    }
+}
+
+/// How each command reads whom or what it is for: see [`named_otherwise`].
+#[test]
+fn names_are_read_the_same() {
+    tell_all(named_otherwise("names", commands), &NOT_YET_IN_COMMANDS);
+}
+
+#[test]
+fn gods_read_names_the_same() {
+    tell_all(named_otherwise("names-of-gods", gods), &NOT_YET_IN_GODS);
 }
 
 /// What has an entry in [`OF_GODS`].
