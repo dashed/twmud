@@ -77,6 +77,10 @@
  *                          and so on, N times
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
  *   items                  what does not fit together about the items in the game, see items() below
+ *   bounds                 each field of @set, with the least and the most that goes there
+ *   fields NAME            what each of them is now, in the body in which they act: see fields() below
+ *   kinds                  the same for one monster of each kind, each after a line `kind NUMBER`
+ *   casino COINS           the bank of the casino has so many more
  *
  * `connect` to `tear` have the answer
  *
@@ -526,6 +530,83 @@ static void start_again(void)
         ;
 }
 
+/* What @set writes, by its names. */
+static void fields(struct char_data *ch)
+{
+    int level = GET_LEVEL(ch, 0), i;
+
+    /* -1 if not the same in all classes */
+    for (i = 1; i <= MAX_LEVEL_IND; i++)
+        if (GET_LEVEL(ch, i) != level)
+            level = -1;
+#define FIELD(name, value) fprintf(answers, "%s %ld\n", name, (long)(value))
+    FIELD("chaos", CHAOS);
+    FIELD("pkill", PKILLABLE);
+    FIELD("fountlev", FOUNTAIN_LEVEL);
+    FIELD("fountgold", FOUNTAIN_GOLD);
+    FIELD("group", GROUP_RES);
+    FIELD("areafx", AREA_FX_DEADLY);
+    FIELD("disaster", DISASTER);
+    FIELD("pirate", PIRATEQST);
+    FIELD("casino", CASINO_BANK);
+    FIELD("seeinvis", ch->specials.see_invis_level);
+    FIELD("glevel", ch->guild_level);
+    FIELD("guild", ch->in_guild);
+    FIELD("gnumber", ch->player.guildinfo.guildnumber);
+    FIELD("gflags", ch->player.guildinfo.guildflags);
+    FIELD("timer", ch->specials.timer);
+    FIELD("alignment", GET_ALIGNMENT(ch));
+    FIELD("class", ch->player.clss);
+    FIELD("experience", GET_EXP(ch));
+    FIELD("level", level);
+    FIELD("sex", GET_SEX(ch));
+    FIELD("hitpts", GET_HIT(ch));
+    FIELD("mhitpts", ch->points.max_hit);
+    FIELD("tohit", GET_HITROLL(ch));
+    FIELD("todam", GET_DAMROLL(ch));
+    FIELD("armorclass", GET_AC(ch));
+    FIELD("bank", GET_BANK(ch));
+    FIELD("gold", GET_GOLD(ch));
+    FIELD("practice", ch->specials.spells_to_learn);
+    FIELD("age", (now - ch->player.time.birth) / SECS_PER_MUD_YEAR + 17);
+    FIELD("str", ch->abilities.str);
+    FIELD("stradd", ch->abilities.str_add);
+    FIELD("int", ch->abilities.intel);
+    FIELD("wis", ch->abilities.wis);
+    FIELD("dex", ch->abilities.dex);
+    FIELD("con", ch->abilities.con);
+    FIELD("chr", ch->abilities.cha);
+    FIELD("peaceful", PeacefulFlag);
+    FIELD("mana", ch->points.mana);
+    FIELD("maxmana", ch->points.max_mana);
+    FIELD("move", ch->points.move);
+    FIELD("maxmove", ch->points.max_move);
+    FIELD("bhdice", ch->specials.damnodice);
+    FIELD("bhsize", ch->specials.damsizedice);
+    FIELD("thirst", ch->specials.conditions[THIRST]);
+    FIELD("hunger", ch->specials.conditions[FULL]);
+    FIELD("drunk", ch->specials.conditions[DRUNK]);
+    FIELD("trust", ch->player.trust);
+    FIELD("home", GET_HOME(ch));
+    FIELD("mpstate", ch->player.mpstate);
+#undef FIELD
+}
+
+/* One of each kind comes, and goes again. */
+static void each_kind(void)
+{
+    struct char_data *one;
+    int kind;
+
+    for (kind = 0; kind <= top_of_mobt; kind++) {
+        one = read_mobile(kind);
+        char_to_room(one, 0);
+        fprintf(answers, "kind %d\n", mob_index[kind].virt);
+        fields(one);
+        extract_char(one);
+    }
+}
+
 static int set(const char *name, const char *what, long value)
 {
     struct char_data *ch = player(name);
@@ -600,6 +681,12 @@ static int set(const char *name, const char *what, long value)
         ram->affected[0].modifier = value;
         equip_char(curr_character(ch), ram, HOLD);
     }
+    else if (!strcmp(what, "stabbing"))
+        ch->skills[SKILL_BACKSTAB].learned = value;
+    else if (!strcmp(what, "exploding"))
+        ch->skills[SKILL_EXPLODE].learned = value;
+    else if (!strcmp(what, "exp"))
+        GET_EXP(ch) = value;
     else
         return 0;
     return 1;
@@ -866,6 +953,20 @@ static void answer(char *request)
     } else if (IS("items", 0)) {
         items();
         return;
+    } else if (IS("fields", 1)) {
+        fields(curr_character(body(word[1])));
+        return;
+    } else if (IS("kinds", 0)) {
+        each_kind();
+        return;
+    } else if (IS("casino", 1)) {
+        casino_gets(atoi(word[1]));
+    } else if (IS("bounds", 0)) {
+        const struct set_bound *bound;
+
+        for (bound = set_bounds; bound->field; bound++)
+            fprintf(answers, "%s %d %d\n", bound->field, bound->least, bound->most);
+        return;
     } else if (IS("comes", 3)) {
         monster_comes(word[1], atoi(word[2]), atoi(word[3]));
         return;
@@ -875,7 +976,7 @@ static void answer(char *request)
     } else if (IS("ends", 2)) {
         ends(body(word[1]), word[2]);
     } else if (IS("does", 2)) {
-        command_interpreter(body(word[1]), word[2], 1);
+        command_interpreter(body(word[1]), unhex(word[2]), 1);
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
         return;

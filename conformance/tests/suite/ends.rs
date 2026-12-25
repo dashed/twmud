@@ -13,10 +13,10 @@ use game::skills::Skill;
 
 use crate::sweep::KNOWN_UNDEFINED;
 
-const ROOM: i64 = 373;
+pub const ROOM: i64 = 373;
 
 /// A god who may do everything, alone in a room.
-fn god(game: &mut Game) -> u32 {
+pub fn god(game: &mut Game) -> u32 {
     game.start_again(1);
     let god = game.make("zorbane");
     game.types(god, "1");
@@ -209,7 +209,7 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
 }
 
 /// Somebody else who plays, in the same room.
-fn mortal(game: &mut Game) -> u32 {
+pub fn mortal(game: &mut Game) -> u32 {
     let player = game.make("mira");
     game.types(player, "1");
     game.see(&format!("place mira {ROOM}"));

@@ -12,7 +12,7 @@ ForEachMobInZone in the same programs.
 diff --git a/src/mobprog2.c b/src/mobprog2.c
 --- a/src/mobprog2.c
 +++ b/src/mobprog2.c
-@@ -6155,19 +6155,11 @@
+@@ -6160,19 +6160,11 @@
  //    Zone Triggers
  ////////////////////////////////////////
  

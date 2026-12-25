@@ -122,7 +122,7 @@ fn a_god_can_only_set_a_race_that_the_character_can_have() {
     let mut god = enter(&server, GOD);
     let mut mortal = enter(&server, MORTAL);
     for (number, answer) in [
-        ("99", "There is no race with that number."),
+        ("99", "race goes from 0 to 59."),
         ("24", "A mortal can only have a player race."),
     ] {
         let said = shown(&mut god, &format!("@set race {MORTAL} {number}"));

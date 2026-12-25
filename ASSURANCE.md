@@ -56,6 +56,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B13 | A monster has one turn in thirty pulses, whoever comes or goes in between, and whoever dies in their turn does nothing more | `game::monsters` | `turns` | L3 | L3 | L3 | done |
 | B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L3 | L4 | 6 |
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
+| B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -526,6 +527,11 @@ player who goes on changing, and may promise this and no more:
   of an arena that the rule is the one of the server and that the reason given is true.
   Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
   not in the C++ server; that is only read there, and nothing compares it.
+- **B16** Only `Field::number` and `Field::added` make a `Number`, from what was typed, and an example
+  of the way around them does not compile. The bounds are one table in each server, and a test says that
+  they are the same. Shown for the server: every field with what is next to its bounds and with what is
+  no number, and then somebody with the least and the most of it who fights, is saved and lives on.
+  Missing: `@set` itself in Rust, which has to take a `Number` (#22).
 
 ## Order
 

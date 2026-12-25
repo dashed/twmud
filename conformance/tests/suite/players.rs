@@ -16,6 +16,7 @@ use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
+use game::gods::Field;
 use game::player::{Adjustment, Departed, Entered, ToWrite, away, enter, leave, save};
 use game::save::FileName;
 use game::session::{Name, NotRenamed};
@@ -165,6 +166,23 @@ fn a_player_enters_and_leaves_as_in_the_cpp_server() {
             "changed at the login",
         );
     });
+    both.stop();
+}
+
+/// A god could give them more, before patch 0247.
+#[test]
+fn nobody_comes_with_more_hit_points_than_a_god_can_set() {
+    let mut both = Both::start();
+    let most = *Field::MostHitPoints.bounds().end();
+    assert_eq!(*Field::HitPoints.bounds().end(), most);
+    for hits in [most, most + 1, i32::MAX] {
+        let mut save = plain_character(NAME);
+        (save.points.hit, save.points.max_hit) = (hits, hits);
+        let adjustments = both.compare(&save.encode()).unwrap();
+        assert_eq!(adjustments.contains(&Adjustment::HitPoints), hits > most);
+        let next = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap()).unwrap();
+        assert_eq!(next.points.max_hit, most, "{hits}");
+    }
     both.stop();
 }
 

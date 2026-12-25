@@ -38,6 +38,7 @@ mod find;
 mod following;
 mod game;
 mod gmcp;
+mod gods;
 mod goes_round;
 mod gold;
 mod gone;

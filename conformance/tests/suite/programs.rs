@@ -10,6 +10,7 @@ use std::ops::RangeInclusive;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use ephyra::Source;
+use game::gods::Field;
 use game::world::template;
 
 use conformance::compile::Build;
@@ -767,8 +768,9 @@ fn the_last_room_of_a_zone_has_its_programs() {
     assert!(rooms > 160, "{rooms}");
 }
 
-/// Patch 0237. A flag that says something of somebody else, or of what somebody is, stays as it is,
-/// and nobody gets a number that they cannot have. Without it the program does as it is told.
+/// Patches 0237 and 0247. A flag that says something of somebody else, or of what somebody is, stays
+/// as it is, and nobody gets a number that they cannot have. Without them the program does as it is
+/// told.
 #[test]
 fn a_program_leaves_what_belongs_to_others() {
     const NPC: i64 = 1 << 3;
@@ -795,6 +797,12 @@ fn a_program_leaves_what_belongs_to_others() {
             "'SetFlags' gives anna {gets} {what} and not {asked}"
         )]
     };
+    let home = |asked: i64| {
+        vec![format!(
+            "'SetFlags' leaves the home of anna, as room {asked} is none"
+        )]
+    };
+    let last_room = i64::from(*Field::Home.bounds().end());
     let more = NPC | HATEFUL | AFRAID;
     let cases = [
         ("me", "NPC", NPC, 0, NPC, guards(&["isnpc"])),
@@ -855,6 +863,17 @@ fn a_program_leaves_what_belongs_to_others() {
         ("who", "Exp", 500, -1, 0, number(0, "experience", -1)),
         ("who", "Exp", 500, 499, 499, vec![]),
         ("who", "Exp", -7, -9, -7, number(-7, "experience", -9)),
+        ("who", "Home", 3001, last_room, last_room, vec![]),
+        (
+            "who",
+            "Home",
+            3001,
+            last_room + 1,
+            3001,
+            home(last_room + 1),
+        ),
+        ("who", "Home", 3001, -1, 3001, home(-1)),
+        ("who", "Home", 3001, 1 << 32, 3001, home(1 << 32)),
     ];
     for (whose, which, had, asked, gets, wrong) in cases {
         let program = format!(
@@ -865,6 +884,7 @@ fn a_program_leaves_what_belongs_to_others() {
             "NPC" => "act",
             "Aff" => "aff",
             "MANA" => "mana",
+            "Home" => "home",
             _ => "exp",
         };
         let mut history = guard(&program);

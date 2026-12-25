@@ -16,6 +16,7 @@ pub mod feelings;
 pub mod fight;
 pub mod find;
 pub mod following;
+pub mod gods;
 pub mod gold;
 pub mod hunt;
 pub mod lightning;

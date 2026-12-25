@@ -1,0 +1,950 @@
+Hold what a god types for @set to what the server can hold
+
+"@set" took any number for most of its fields, and none at all as well. Three
+things came of it:
+
+- Memory that is not the server's own. "@set level MONSTER 5 all" wrote in
+  front of the levels. Whoever has level 255, which a god can set and a save or
+  the file of a monster can have, found their blow, their backstab and a saving
+  throw behind the end of tables with 255 lines, and the next title and the
+  experience for it behind the end of tables with 256. "@set fountlev 1000"
+  adds up what is behind the table of experience. This can end the server.
+- A number that nobody typed. Without one, or with a word in its place, the
+  field got whatever the memory held: 544,438,134 hit points once, and as much
+  trust as there is, just as well. "exp NAME" had the same.
+- A number that goes round. "@set level MONSTER 256" made it 0, and so on for
+  each field with less than 32 bits. 2,147,483,647 hit points are more than the
+  server can take a percentage of; so many years of age go round in the save.
+
+Now set_bounds, in act.wizard.c, has the least and the most for each field, and
+typed_number asks it. For any other number, or none, the god reads "hitpts goes
+from -21474836 to 21474836." and nothing is changed. The bounds are what the
+server can hold and reckon with, and not what is sensible:
+
+- hit points: a hundred times as many still fit into an int, for the percentage
+  in "look" and the health programs, which is the largest thing done with them.
+  Most hit points are at least 1. Alignment has the same bounds.
+- tohit, todam, armorclass and the abilities: what fits, less some room for the
+  items and effects that add to it. bhdice and bhsize: what fits, since a
+  monster of the shipped world has 126.
+- age: the years that somebody then has, 0 to 5000. A save has 32 bits for the
+  day of birth.
+- level: 0 to 255. Tables with a line less use their last one for more: that is
+  level_line, in utility.h, and it holds for a save and a file as well.
+- thirst, hunger and drunk: -1, which is never, to 24, as the server itself has.
+- peaceful, chaos, pkill, group, areafx, disaster, pirate: what has a meaning.
+  "group" and "areafx" refused all others, but had set them.
+
+Who else writes these fields: the function SetFlags of programs has bounds for
+hit points, mana and experience since patch 0237, and asks this table for the
+home. "mpset" writes none of them; "mpset state" divided by 0 if told to, which
+ends the server, and does not now. reset_char
+holds the hit points of a save to the table. Monsters get theirs from files,
+and a test reads all of those. "exp NAME NUMBER" takes no more than somebody
+has, and its answers have room for a number of any length. "exp amount" shows
+that number now, and not how to use "exp".
+
+The bank of the casino grows by itself and stops at the most that it can hold.
+A shape keeps more than 32,767 hit points of whoever is in it, which went round.
+A god of level 0 in a shape who explodes does not divide by it. The fountain adds up what
+all levels take in a longlong, and gives the most that goes into a save.
+"practice" is a field now, as "@set help" says. Only "prac" was.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -58,6 +58,7 @@
+ #include "varfunc.h"
+ #include "trackchar.h"
+ #include "db.random.h"
++#include <limits.h>
+ 
+ #ifdef __cplusplus
+ extern "C"
+@@ -2808,6 +2809,108 @@
+     page_string(ch->desc,bigbuf,1);
+ }
+ 
++/* What a number may be that a god types for a field of @set. Whatever takes it can
++   hold it, and the server can reckon with it: see compat/0247. game::gods has the
++   same table. */
++#define MOST_PERCENT    (INT_MAX / 100)
++
++const struct set_bound set_bounds[] = {
++  { "chaos",      0, 1 },
++  { "pkill",      0, 2 },
++  { "fountlev",   0, ABS_MAX_LVL },
++  { "fountgold",  0, MOST_GOLD },
++  { "group",      1, 2 },
++  { "areafx",     1, 2 },
++  { "disaster",   0, 5 },
++  { "pirate",     0, 3 },
++  { "casino",     0, MOST_GOLD },
++  { "seeinvis",   0, 9 },
++  { "glevel",     0, 127 },
++  { "guild",      0, 127 },
++  { "gnumber",    0, MAXGUILD },
++  { "gflags",     INT_MIN, INT_MAX },
++  { "timer",      -1000000000, 1000000000 },
++  { "alignment",  -MOST_PERCENT, MOST_PERCENT },
++  { "class",      0, 65535 },
++  { "experience", 0, INT_MAX },
++  { "level",      0, ABS_MAX_LVL },
++  { "sex",        0, 2 },
++  { "hitpts",     -MOST_PERCENT, MOST_PERCENT },
++  { "mhitpts",    1, MOST_PERCENT },
++  { "tohit",      -30000, 30000 },
++  { "todam",      -30000, 30000 },
++  { "armorclass", -30000, 30000 },
++  { "bank",       0, MOST_GOLD },
++  { "gold",       0, MOST_GOLD },
++  { "practice",   0, 127 },
++  { "age",        0, 5000 },
++  { "str",        0, 100 },
++  { "stradd",     0, 100 },
++  { "int",        0, 100 },
++  { "wis",        0, 100 },
++  { "dex",        0, 100 },
++  { "con",        0, 100 },
++  { "chr",        0, 100 },
++  { "peaceful",   0, 1 },
++  { "mana",       -32768, 32767 },
++  { "move",       -32768, 32767 },
++  { "maxmove",    -32768, 32767 },
++  { "bhdice",     0, 127 },
++  { "bhsize",     0, 127 },
++  { "thirst",     -1, 24 },
++  { "hunger",     -1, 24 },
++  { "drunk",      -1, 24 },
++  { "trust",      0, MAX_TRUST },
++  { "home",       0, WORLD_SIZE - 1 },
++  { NULL, 0, 0 }
++};
++
++static const struct set_bound *bound_of(const char *field)
++{
++  const struct set_bound *bound;
++
++  for (bound = set_bounds; strcmp(bound->field, field); bound++)
++    ;
++  return bound;
++}
++
++bool can_be_set(const char *field, long number)
++{
++  const struct set_bound *bound = bound_of(field);
++
++  return (number >= bound->least) && (number <= bound->most);
++}
++
++int most_that_can_be_set(const char *field)
++{
++  return bound_of(field)->most;
++}
++
++/* The number that is typed, if it is one from least to most. If not, whoever typed it
++   reads these, and *number stays as it is. */
++static bool typed_between(struct char_data *ch, const char *what, const char *typed,
++			  long least, long most, int *number)
++{
++  char buf[MAX_INPUT_LENGTH], *end;
++  long is = strtol(typed, &end, 10);
++
++  if ((end == typed) || *end || (is < least) || (is > most)) {
++    sprintf(buf, "%s goes from %ld to %ld.\n\r", what, least, most);
++    send_to_char(buf, ch);
++    return FALSE;
++  }
++  *number = (int) is;
++  return TRUE;
++}
++
++static bool typed_number(struct char_data *ch, const char *field, const char *typed,
++			 int *number)
++{
++  const struct set_bound *bound = bound_of(field);
++
++  return typed_between(ch, field, typed, bound->least, bound->most, number);
++}
++
+ void do_set(struct char_data *ch, char *argument, int cmd)
+ {
+   char field[MAX_INPUT_LENGTH], name[MAX_INPUT_LENGTH], parmstr[MAX_INPUT_LENGTH], buf[80], buf2[MAX_INPUT_LENGTH], str[MAX_INPUT_LENGTH];
+@@ -2846,7 +2949,8 @@
+   }
+ 
+   if (is_abbrev(field,"chaos")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "chaos", name, &parm))
++      return;
+     CHAOS=parm;
+     if(CHAOS==1) {
+       send_to_char("Chaos Night variables set.  This will turn on auto-restore for deaths,\n\r", ch);
+@@ -2860,7 +2964,8 @@
+     return;
+   }
+   if (is_abbrev(field,"pkill")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "pkill", name, &parm))
++      return;
+     PKILLABLE=parm;
+     if(PKILLABLE==1) {
+       send_to_char("Pkill is now turned on for players.\n\r", ch);
+@@ -2878,14 +2983,16 @@
+     return;
+   }
+   if (is_abbrev(field,"fountlev")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "fountlev", name, &parm))
++      return;
+     FOUNTAIN_LEVEL=parm;
+     sprintf(buf, "The fountain will now give experience up to level %d.\n\r", FOUNTAIN_LEVEL);
+     send_to_char(buf, ch);
+     return;
+   }
+   if (is_abbrev(field,"fountgold")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "fountgold", name, &parm))
++      return;
+     FOUNTAIN_GOLD=parm;
+     sprintf(buf, "The fountain will now give %d coins.\n\r", FOUNTAIN_GOLD);
+     send_to_char(buf, ch);
+@@ -2893,14 +3000,13 @@
+   }
+ 
+   if (is_abbrev(field,"group")) {
+-    sscanf(name,"%d",&parm);
+-    GROUP_RES = parm;
+-    if (!parm || parm > 2 || parm < 0) {
++    if (!typed_number(ch, "group", name, &parm)) {
+       send_to_char("You must provide one of the following values:\n\r", ch);
+       send_to_char("1 - Turns group restrictions off.\n\r", ch);
+       send_to_char("2 - Turns group restrictions on.\n\r", ch);
+       return;
+     }
++    GROUP_RES = parm;
+     if (GROUP_RES == 1) {
+       send_to_char("Group restrictions have been turned off.\n\r", ch);
+       do_system(ch, "$CWThe gods favor the young and inexperienced - $CRTrains are GO!.$CN", 0);      
+@@ -2913,14 +3019,13 @@
+   }
+ 
+   if (is_abbrev(field,"areafx")) {
+-    sscanf(name,"%d",&parm);
+-    AREA_FX_DEADLY = parm;
+-    if (!parm || parm > 2 || parm < 0) {
++    if (!typed_number(ch, "areafx", name, &parm)) {
+       send_to_char("You must provide one of the following values:\n\r", ch);
+       send_to_char("1 - Makes Area FX safe for players.\n\r", ch);
+       send_to_char("2 - Makes Area FX hurt players not following.\n\r", ch);
+       return;
+     }
++    AREA_FX_DEADLY = parm;
+     if (AREA_FX_DEADLY == 1) {
+       send_to_char("Area FX is now harmless to players.\n\r", ch);
+       do_system(ch, "$CWThe gods have claimed enough deaths, you may now travel in peace, unharmed from area effects.$CN", 0);      
+@@ -2934,7 +3039,8 @@
+   }
+ 
+   if (is_abbrev(field,"disaster")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "disaster", name, &parm))
++      return;
+     DISASTER=parm;
+     if(DISASTER==1)
+       send_to_char("An earthquake will occur at 11am game time.\n\r",ch);
+@@ -2949,7 +3055,8 @@
+     return;
+   }
+   if (is_abbrev(field,"pirate")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "pirate", name, &parm))
++      return;
+     PIRATEQST = parm;
+     if(PIRATEQST==1)
+       send_to_char("Ok.  A pirate quest of HARD difficulty will occur at 4am game time.\n\r", ch);
+@@ -2960,7 +3067,8 @@
+     return;
+   }
+   if (is_abbrev(field,"casino")) {
+-    sscanf(name,"%d",&parm);
++    if (!typed_number(ch, "casino", name, &parm))
++      return;
+     CASINO_BANK = parm;
+     send_to_char("Casino bank set.\n\r", ch);
+     return;
+@@ -2972,9 +3080,8 @@
+     return;
+   }
+   if (is_abbrev(field, "seeinvis")) {
+-  	sscanf(parmstr, "%d", &parm);
+-  	parm = MAX(0, parm);
+-  	parm = MIN(9, parm);
++  	if (!typed_number(ch, "seeinvis", parmstr, &parm))
++  		return;
+   	if (parm > TRUST(ch))
+   		mob->specials.see_invis_level = TRUST(ch);
+         else
+@@ -2985,19 +3092,24 @@
+   	return;
+   }
+   if (is_abbrev(field,"glevel")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "glevel", parmstr, &parm))
++      return;
+     mob->guild_level = parm;
+   } else if (is_abbrev(field,"guild")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "guild", parmstr, &parm))
++      return;
+     mob->in_guild = parm;
+   } else if (is_abbrev(field,"gnumber")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "gnumber", parmstr, &parm))
++      return;
+     mob->player.guildinfo.guildnumber = parm;  /* by maarek */
+   } else if (is_abbrev(field,"gflags")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "gflags", parmstr, &parm))
++      return;
+     mob->player.guildinfo.guildflags = parm;   /* by maarek */
+   } else if (is_abbrev(field,"timer")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "timer", parmstr, &parm))
++      return;
+     mob->specials.timer = parm;
+   } else if (is_abbrev(field, "nowiz")) {
+     if (!IS_PC(mob)) {
+@@ -3013,24 +3125,25 @@
+     }
+   } else if (is_abbrev(field,"alignment")) {
+       if (IS_PC(ch)) {
+-	  sscanf(parmstr,"%d",&parm);
++	  if (!typed_number(ch, "alignment", parmstr, &parm))
++	    return;
+ 	  GET_ALIGNMENT(mob) = parm;
+       }
+ 
+   } else if (is_abbrev(field,"class")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "class", parmstr, &parm))
++      return;
+     /*
+      ** this will do almost nothing. (hopefully);
+      */
+     mob->player.clss = parm;
+   } else if (is_abbrev(field,"experience")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "experience", parmstr, &parm))
++      return;
+     GET_EXP(mob) = (EXP) parm;
+   } else if (is_abbrev(field, "level")) {
+     parm2 = -1;			/* mage */
+-    sscanf(parmstr,"%d", &parm);
+-    argument=one_argument(argument, parmstr);
+-    sscanf(parmstr,"%s", str);
++    argument=one_argument(argument, str);
+ 
+     if (is_abbrev(str, "mage")) parm2 = MAGE_LEVEL_IND;
+     else if (is_abbrev(str, "cleric")) parm2 = CLERIC_LEVEL_IND;
+@@ -3050,22 +3163,18 @@
+       return;
+     }
+ 
++    if (!typed_number(ch, "level", parmstr, &parm))
++      return;
++
+     if (!IS_NPC(mob)) {
+       if ((TRUST(mob) > TRUST(ch)) && (ch != mob)) {
+ 	send_to_char(GET_NAME(ch), mob);
+ 	send_to_char(" just tried to change your level.\n\r",mob);
+ 	return;
+       }
+-    } else {
+-      GET_LEVEL(mob, parm2) = parm;
+-      UpdateMaxLevel(mob);
+-      UpdateMinLevel(mob);
+-      return;
+     }
+-    if (TRUST(ch) >= TRUST_IMP)
++    if (IS_NPC(mob) || (TRUST(ch) >= TRUST_IMP))
+     {
+-	if (parm > ABS_MAX_LVL)
+-	    parm = ABS_MAX_LVL;
+ 	if(parm2 == -1)
+ 	{
+ 	    for (parm2 = 0; parm2 <= MAX_LEVEL_IND; parm2++)
+@@ -3081,38 +3190,32 @@
+ 	send_to_char("You can't do that quite yet\n\r", ch);
+ 
+   } else if (is_abbrev(field, "sex")) {
+-    if (is_number(parmstr)) {
+-      sscanf(parmstr,"%d",&parm);
+-      GET_SEX(mob) = parm;
+-    } else {
+-      send_to_char("argument must be a number\n\r", ch);
+-    }
++    if (!typed_number(ch, "sex", parmstr, &parm))
++      return;
++    GET_SEX(mob) = parm;
+   } else if (is_abbrev(field, "race")) {
+-    if (is_number(parmstr)) {
+-      int races, i, player_race = FALSE;
++    int races, i, player_race = FALSE;
+ 
+-      sscanf(parmstr,"%d",&parm);
+-      for (races = 0; *RaceName[races] != '\n'; races++)
+-	;
+-      for (i = 0; i < MAX_PLAYER_RACE; i++)
+-	if (playerraces[i] == parm)
+-	  player_race = TRUE;
+-      /* a race must have a name, and a mortal a player race */
+-      if ((parm < 0) || (parm >= races))
+-	send_to_char("There is no race with that number.\n\r", ch);
+-      else if (!IS_NPC(mob) && !IS_GOD(mob) && !player_race)
+-	send_to_char("A mortal can only have a player race.\n\r", ch);
+-      else
+-	GET_RACE(mob) = parm;
+-    } else {
+-      send_to_char("argument must be a number\n\r", ch);
+-    }
++    /* a race must have a name, and a mortal a player race */
++    for (races = 0; *RaceName[races] != '\n'; races++)
++      ;
++    if (!typed_between(ch, "race", parmstr, 0, races - 1, &parm))
++      return;
++    for (i = 0; i < MAX_PLAYER_RACE; i++)
++      if (playerraces[i] == parm)
++	player_race = TRUE;
++    if (!IS_NPC(mob) && !IS_GOD(mob) && !player_race)
++      send_to_char("A mortal can only have a player race.\n\r", ch);
++    else
++      GET_RACE(mob) = parm;
+   } else if (is_abbrev(field, "hitpts")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "hitpts", parmstr, &parm))
++      return;
+     GET_HIT(mob) = parm;
+     update_pos(mob);
+   } else if (is_abbrev(field, "mhitpts")) {
+-    sscanf(parmstr,"%d",&parm);
++    if (!typed_number(ch, "mhitpts", parmstr, &parm))
++      return;
+     mob->points.max_hit = parm;
+     update_pos(mob);
+ #if 0
+@@ -3120,36 +3223,57 @@
+     board_kludge_char = ch;
+ #endif
+   } else if (is_abbrev(field, "tohit")) {
+-    sscanf(parmstr,"%d", &parm);
++    if (!typed_number(ch, "tohit", parmstr, &parm))
++      return;
+     GET_HITROLL(mob)=parm;
+   } else if (is_abbrev(field, "todam")) {
+-    sscanf(parmstr,"%d", &parm);
++    if (!typed_number(ch, "todam", parmstr, &parm))
++      return;
+     GET_DAMROLL(mob)=parm;
+   } else if (is_abbrev(field, "armorclass")) {
+-    sscanf(parmstr,"%d", &parm);
++    if (!typed_number(ch, "armorclass", parmstr, &parm))
++      return;
+     GET_AC(mob)=parm;
+   } else if (is_abbrev(field, "bank")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "bank", parmstr, &parm))
++      return;
+     GET_BANK(mob) = parm;
+   } else if (is_abbrev(field, "gold")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "gold", parmstr, &parm))
++      return;
+     GET_GOLD(mob) = parm;
+-  } else if (is_abbrev(field, "prac")) {
+-    sscanf(parmstr, "%d", &parm);
++  } else if (is_abbrev(field, "practice")) {
++    if (!typed_number(ch, "practice", parmstr, &parm))
++      return;
+     mob->specials.spells_to_learn = parm;
+   } else if (is_abbrev(field, "age")) {
+-    sscanf(parmstr, "%d", &parm);
+-    mob->player.time.birth -= SECS_PER_MUD_YEAR*parm;
++    const struct set_bound *years = bound_of("age");
++    long now = (time(0) - mob->player.time.birth) / SECS_PER_MUD_YEAR + 17;
++
++    /* so many years are added */
++    if (!typed_between(ch, "age", parmstr, years->least - now, years->most - now, &parm))
++      return;
++    mob->player.time.birth -= (long) SECS_PER_MUD_YEAR*parm;
+   } else if (is_abbrev(field, "str")) {
+     int add = 0;
+-    sscanf(parmstr, "%d%d", &parm, &add);
++    char *plus = strchr(parmstr, '+');
++
++    /* 18+50 is 18 with 50 more */
++    if (plus && (plus != parmstr)) {
++      *plus = '\0';
++      if (!typed_number(ch, "stradd", plus + 1, &add))
++	return;
++    }
++    if (!typed_number(ch, "str", parmstr, &parm))
++      return;
+     mob->abilities.str = parm;
+     if(mob->abilities.str == 18)
+       mob->abilities.str_add = add;
+     else
+       mob->abilities.str_add = 0;
+   } else if (is_abbrev(field, "stradd")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "stradd", parmstr, &parm))
++      return;
+     if (mob->abilities.str == 18) {
+       mob->abilities.str_add = parm;
+     } else {
+@@ -3157,19 +3281,24 @@
+       return;
+     }
+   } else if (is_abbrev(field, "int")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "int", parmstr, &parm))
++      return;
+     mob->abilities.intel = parm;
+   } else if (is_abbrev(field, "wis")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "wis", parmstr, &parm))
++      return;
+     mob->abilities.wis = parm;
+   } else if (is_abbrev(field, "dex")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "dex", parmstr, &parm))
++      return;
+     mob->abilities.dex = parm;
+   } else if (is_abbrev(field, "con")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "con", parmstr, &parm))
++      return;
+     mob->abilities.con = parm;
+   } else if (is_abbrev(field, "chr")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "chr", parmstr, &parm))
++      return;
+     mob->abilities.cha = parm;
+ 
+   } else if (is_abbrev(field, "deny")) {
+@@ -3185,7 +3314,8 @@
+     }
+ 
+   } else if (is_abbrev(field, "peaceful")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "peaceful", parmstr, &parm))
++      return;
+     PeacefulFlag = parm;
+ 
+   } else if (is_abbrev(field, "brujah")){
+@@ -3225,34 +3355,42 @@
+ 	cprintf(ch,"notrack flag added\n");
+      }
+   } else if (is_abbrev(field, "mana")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "mana", parmstr, &parm))
++      return;
+     mob->points.max_mana = parm;
+     mob->points.mana = parm;
+ 
+   } else if (is_abbrev(field, "move"))  {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "move", parmstr, &parm))
++      return;
+     mob->points.move = parm;
+ 
+   } else if (is_abbrev(field, "maxmove")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "maxmove", parmstr, &parm))
++      return;
+     mob->points.max_move = parm;
+ 
+   } else if (is_abbrev(field, "bhdice")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "bhdice", parmstr, &parm))
++      return;
+     mob->specials.damnodice = parm;
+ 
+   } else if (is_abbrev(field, "bhsize")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "bhsize", parmstr, &parm))
++      return;
+     mob->specials.damsizedice = parm;
+ 
+   } else if (is_abbrev(field, "thirst")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "thirst", parmstr, &parm))
++      return;
+     mob->specials.conditions[THIRST] = parm;
+   } else if (is_abbrev(field, "hunger")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "hunger", parmstr, &parm))
++      return;
+     mob->specials.conditions[FULL] = parm;
+   } else if (is_abbrev(field, "drunk")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "drunk", parmstr, &parm))
++      return;
+     mob->specials.conditions[DRUNK] = parm;
+   } else if (is_abbrev(field, "trust")) {
+       if ((!HAS_GCMD(ch,GCMD_WIZSET)) || (TRUST(ch) < MAX_TRUST))
+@@ -3260,12 +3398,14 @@
+ 	  send_to_char("The IMPs laugh at you.\n\r", ch);
+           return;
+       }
+-      sscanf(parmstr, "%d", &parm);
+-      mob->player.trust = MIN(TRUST(ch), MAX(0, parm));
++      if (!typed_number(ch, "trust", parmstr, &parm))
++	return;
++      mob->player.trust = MIN(TRUST(ch), parm);
+       sprintf(buf, "%s trust set to %d.\n\r", GET_NAME(mob), TRUST(mob));
+       send_to_char(buf, ch);
+   } else if (is_abbrev(field, "home")) {
+-    sscanf(parmstr, "%d", &parm);
++    if (!typed_number(ch, "home", parmstr, &parm))
++      return;
+     GET_HOME(mob) = parm;
+   } else if (is_abbrev(field, "delete")) {
+     if(IS_MOB(mob))
+@@ -3814,7 +3954,7 @@
+ 
+ void do_expset(struct char_data *ch, char *argument, int cmd)
+ {
+-    char name[MAX_INPUT_LENGTH], parmstr[MAX_INPUT_LENGTH], message[30];
++    char name[MAX_INPUT_LENGTH], parmstr[MAX_INPUT_LENGTH], message[80];
+     struct char_data *mob;
+     int parm;
+ 
+@@ -3824,9 +3964,7 @@
+     argument = one_argument(argument, name);
+     argument = one_argument(argument, parmstr);
+ 
+-    sscanf(parmstr,"%d",&parm);
+-
+-    if (!name[0] || !parmstr[0] || !strcmp(name,"help"))
++    if (!name[0] || (!parmstr[0] && strcmp(name,"amount")) || !strcmp(name,"help"))
+     {
+ 	send_to_char(" exp player value  adds on to players experience the amount of value.\n\r",ch);
+ 	send_to_char(" exp amount will give you the current max.\n\r",ch);
+@@ -3835,6 +3973,8 @@
+     }
+     else if ((!strcmp(name,"auth")) && (TRUST(ch) >= TRUST_LORD))
+     {
++	if (!typed_number(ch, "experience", parmstr, &parm))
++	    return;
+ 	MAX_EXP_REIMB = parm;
+ 	sprintf(message,"Max exp reimb set to %d. \n\r",MAX_EXP_REIMB);
+ 	send_to_char(message,ch);
+@@ -3857,6 +3997,10 @@
+ 	return;
+     }
+ 
++    /* nobody has less than none */
++    if (!typed_between(ch, "exp", parmstr, -GET_EXP(mob), INT_MAX, &parm))
++	return;
++
+     if (parm > MAX_EXP_REIMB) {
+ 	send_to_char("Value is too high. \n\r",ch);
+ 	return;
+diff --git a/src/casino.c b/src/casino.c
+--- a/src/casino.c
++++ b/src/casino.c
+@@ -262,7 +262,7 @@
+ 	 ((bj_data[inx].dealer[0] & 0x0f)>= 10) ))
+     {
+       send_to_char ( "The dealer grins evilly as he gets a blackjack!\n\r", ch );
+-      CASINO_BANK += bj_data[inx].bet;
++      casino_gets(bj_data[inx].bet);
+       bj_data[inx].bet = 0;
+     }
+ 
+@@ -357,7 +357,7 @@
+     } else
+     {
+       send_to_char ( "You lose.\n\r", ch );
+-      CASINO_BANK += bj_data[inx].bet;
++      casino_gets(bj_data[inx].bet);
+     }
+     bj_data[inx].bet = 0;
+ 
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -259,6 +259,10 @@
+     if (TRUST(ch) > MAX_TRUST)
+ 	ch->player.trust = 0;
+ 
++    /* A god could set more than the server can reckon with. */
++    ch->points.max_hit = MIN(ch->points.max_hit, most_that_can_be_set("mhitpts"));
++    GET_HIT(ch) = MIN(GET_HIT(ch), most_that_can_be_set("hitpts"));
++
+     ch->hatefield = 0;
+     ch->fearfield = 0;
+     ch->hates.clist = 0;
+diff --git a/src/englogic.c b/src/englogic.c
+--- a/src/englogic.c
++++ b/src/englogic.c
+@@ -48,7 +48,7 @@
+    save = vict->specials.apply_saving_throw[save_type];
+ 
+    if (!IS_NPC(vict))
+-      save += saving_throws[BestMagicClass(vict)][save_type][(int)GET_LEVEL(vict,BestMagicClass(vict))];
++      save += saving_throws[BestMagicClass(vict)][save_type][level_line(GET_LEVEL(vict,BestMagicClass(vict)))];
+ 
+    save = MAX(1, save);
+ 
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2879,7 +2879,7 @@
+   int calc_thaco;
+ 
+   if (!IS_NPC(ch))
+-   calc_thaco=thaco[BestFightingClass(ch)][(int)GET_LEVEL(ch,BestFightingClass(ch))];
++   calc_thaco=thaco[BestFightingClass(ch)][level_line(GET_LEVEL(ch,BestFightingClass(ch)))];
+   else
+    calc_thaco = 30; /* mob thaco is in their hitroll */
+ 
+@@ -3096,7 +3096,7 @@
+ 
+ 
+   if (type == SKILL_BACKSTAB) {
+-    mult = backstab_mult[(int)GET_LEVEL(ch, THIEF_LEVEL_IND)];
++    mult = backstab_mult[level_line(GET_LEVEL(ch, THIEF_LEVEL_IND))];
+     dam = dam * mult - (mult-1) *
+       ( str_app[STRENGTH_APPLY_INDEX(ch)].todam + GET_DAMROLL(ch));
+     /* the old way was a tad powerful
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2323,8 +2323,9 @@
+     int mstate;
+ 
+     /* added by min to support better polies */
+-    sh_int charhp, charmana, charmove;
+-    sh_int charmaxhp, charmaxmana, charmaxmove;
++    int charhp, charmaxhp;
++    sh_int charmana, charmove;
++    sh_int charmaxmana, charmaxmove;
+     
+     assert(ch);
+     
+@@ -2363,7 +2364,7 @@
+     SwitchStuff(ch, mob);
+    
+ 
+-    curhp=(hp*GET_HIT(ch))/GET_MAX_HIT(ch);
++    curhp=(int) (((longlong) hp*GET_HIT(ch))/GET_MAX_HIT(ch));
+ 
+     charhp = GET_HIT(ch);
+     charmana = GET_MANA(ch);
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -1263,7 +1263,7 @@
+         break;
+       case '/':
+         var=atoi(++vbufp);
+-        vict->player.mpstate /= var;
++        if(var) vict->player.mpstate /= var;
+         break;
+       default:
+         var=atoi(vbufp);
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -3597,6 +3597,11 @@
+ 	       GET_EXP(mtmp) = GiveNumber(F, mtmp, "experience", VarList[2].Value(), MIN(GET_EXP(mtmp), 0L), GET_EXP(mtmp));
+ 	       break;
+ 	     case 11:
++	       if(!can_be_set("home", VarList[2].Value())) {
++		  mlog(F, "'SetFlags' leaves the home of %s, as room %ld is none (%s)", GET_NAME(mtmp),
++		       VarList[2].Value(), F->name);
++		  break;
++	       }
+ 	       GET_HOME(mtmp) = VarList[2].Value();
+ 	       break;
+ 	     default:
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -6356,7 +6356,7 @@
+   if (ch->gone)
+     return;
+   if(enemies) {
+-    dam = enemies * 50 / GetMaxLevel(ch);
++    dam = enemies * 50 / MAX(1, GetMaxLevel(ch));
+     send_to_char("\n\rYou are hurt from the effort of exploding yourself.\n\r", ch);
+     GET_HIT(ch) -= DamageTrivia(ch, ch, dam, SKILL_EXPLODE);
+     if(GET_HIT(ch) < 0) GET_POS(ch) = POSITION_DEAD;
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -413,7 +413,8 @@
+ 
+ SPECIAL(Fountain)
+ {
+-    int bits, water, max_exp;
++    int bits, water;
++    EXP max_exp;
+     char buf[MAX_INPUT_LENGTH];
+     struct char_data *tmp_char;
+     struct obj_data *obj;
+@@ -530,7 +531,7 @@
+ 	    return TRUE;
+ 	}
+ 
+-	max_exp = total_exp(FOUNTAIN_LEVEL);
++	max_exp = MIN(total_exp(FOUNTAIN_LEVEL), (EXP) most_that_can_be_set("experience"));
+ 
+ 	GET_EXP(ch) = max_exp;
+ 	add_gold(ch, FOUNTAIN_GOLD);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2348,8 +2348,8 @@
+ 	level = GetMinLevel(ch);
+ 
+ 	/* Possible over flow here ? */
+-	need = exp_table[level] + exp_table[level + 1];
+-	if ((need < exp_table[level]) && (need < exp_table[level + 1]))
++	need = exp_table[level] + exp_table[MIN(level + 1, ABS_MAX_LVL)];
++	if ((need < exp_table[level]) && (need < exp_table[MIN(level + 1, ABS_MAX_LVL)]))
+ 	{
+ 	  wasted = need + 1; /* Lost due to overflow */
+ 	  need = ULONG_MAX;
+@@ -2374,6 +2374,7 @@
+ 
+ 	for(i = 0 ; i <= MAX_LEVEL_IND ; ++i) {
+ 	  int level = GET_LEVEL(ch, i);
++	  int higher = MIN(level + 1, ABS_MAX_LVL);
+ 
+ 	  if(level &&
+ 	     (exp < exp_table[level]) &&
+@@ -2382,13 +2383,13 @@
+ 	      if (!count)
+ 		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
+ 			ch->player.sex == SEX_FEMALE ?
+-			titles[i][level + 1].title_f :
+-			titles[i][level + 1].title_m);
++			titles[i][higher].title_f :
++			titles[i][higher].title_m);
+ 	      else
+ 		sprintf(buf, "$Cg  Or a(an)$CG %s$CN\n\r",
+ 			ch->player.sex == SEX_FEMALE ?
+-			titles[i][level + 1].title_f :
+-			titles[i][level + 1].title_m);
++			titles[i][higher].title_f :
++			titles[i][higher].title_m);
+ 	      send_to_char_formatted(buf, ch);
+ 	      count++;
+ 
+@@ -2517,8 +2518,8 @@
+ 	level = GetMinLevel(ch);
+ 
+ 	/* Possible over flow here ? */
+-	need = exp_table[level] + exp_table[level + 1];
+-	if ((need < exp_table[level]) && (need < exp_table[level + 1]))
++	need = exp_table[level] + exp_table[MIN(level + 1, ABS_MAX_LVL)];
++	if ((need < exp_table[level]) && (need < exp_table[MIN(level + 1, ABS_MAX_LVL)]))
+ 	{
+ 	  wasted = need + 1; /* Lost due to overflow */
+ 	  need = ULONG_MAX;
+@@ -2556,6 +2557,7 @@
+ 
+ 	for(i = 0 ; i <= MAX_LEVEL_IND ; ++i) {
+ 	  int level = GET_LEVEL(ch, i);
++	  int higher = MIN(level + 1, ABS_MAX_LVL);
+ 
+ 	  if(level &&
+ 	     (exp < exp_table[level]) &&
+@@ -2564,13 +2566,13 @@
+ 	      if (!count)
+ 		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
+ 			ch->player.sex == SEX_FEMALE ?
+-			titles[i][level + 1].title_f :
+-			titles[i][level + 1].title_m);
++			titles[i][higher].title_f :
++			titles[i][higher].title_m);
+ 	      else
+ 		sprintf(buf, "$Cg  Or a(an)$CG %s$CN\n\r",
+ 			ch->player.sex == SEX_FEMALE ?
+-			titles[i][level + 1].title_f :
+-			titles[i][level + 1].title_m);
++			titles[i][higher].title_f :
++			titles[i][higher].title_m);
+ 	      send_to_char_formatted(buf, ch);
+ 	      count++;
+ 
+@@ -2713,6 +2715,16 @@
+     log_msg(buf);
+ }
+ 
++void casino_gets(int amount)
++{
++    CASINO_BANK = (int) MIN((longlong) CASINO_BANK + amount, (longlong) MOST_GOLD);
++}
++
++int level_line(int level)
++{
++    return MIN(level, ABS_MAX_LVL - 1);
++}
++
+ EXP total_exp(int level)
+ {
+     int		i;
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -22,6 +22,8 @@
+ int gold_room(struct char_data* ch);
+ void add_gold(struct char_data* ch, int amount);
+ int bank_gold(struct char_data* ch, int amount);
++/* The bank of the casino has so much more, as far as there is room for it. */
++void casino_gets(int amount);
+ int apply_soundproof(struct char_data* ch);
+ int check_soundproof(struct char_data* ch);
+ int check_nomagic(struct char_data* ch);
+@@ -109,6 +111,16 @@
+ struct time_info_data real_time_passed(time_t t2, time_t t1);
+ 
+ EXP total_exp(int level);
++/* What a god can set, in act.wizard.c. The last one has no field. */
++struct set_bound {
++  const char *field;
++  int least, most;
++};
++extern const struct set_bound set_bounds[];
++bool can_be_set(const char *field, long number);
++int most_that_can_be_set(const char *field);
++/* The line for a level in a table with ABS_MAX_LVL lines, the first for level 0. */
++int level_line(int level);
+ 
+ int travel_check(struct char_data* ch, struct char_data* vict);
+ int track_to_room(struct char_data* ch, room_num room_nr,
+diff --git a/src/weather.c b/src/weather.c
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -318,7 +318,7 @@
+ 	case 9 :
+ 	    if (number(1,7)==1) {
+ send_to_all_formatted(" $CgThe Casino owner$CN shouts, 'Come try the CASINO!'\n\r");
+-		CASINO_BANK += 150000;
++		casino_gets(150000);
+ 	    }
+ 	    break;
+ 	case 10 :
+@@ -395,7 +395,7 @@
+ 	case 16 :
+ 	    if (number(1,7)==2) {
+ send_to_all_formatted("$CgCasino owner$CN shouts, 'I stole gold!! Come and gamble yours'\n\r");
+-		CASINO_BANK += 136850;
++		casino_gets(136850);
+ 	    }
+ 	    break;
+ 	case 17 :

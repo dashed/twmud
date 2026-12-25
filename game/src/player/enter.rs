@@ -10,6 +10,7 @@ use crate::channels::Blocked;
 use crate::class::{Class, Levels};
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
+use crate::gods::Field;
 use crate::random::Random;
 use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
 use crate::save::{Holder, Items, LongText, Save, Skills, Writable};
@@ -58,6 +59,8 @@ pub enum Adjustment {
     HitPointRule,
     /// They were dead or had no mana or movement left: 1 of it.
     Exhausted,
+    /// They had more hit points, or could have more, than the server can reckon with.
+    HitPoints,
     /// They had less than nothing in hand or in the bank, or a pile of less than no coins: they have
     /// nothing there.
     Debt,
@@ -71,7 +74,7 @@ pub enum Adjustment {
     Shoots,
 }
 
-const MOST_TRUST: i8 = 10;
+pub(crate) const MOST_TRUST: i8 = 10;
 const GOLD_OF_A_GOD: i32 = 100_000;
 /// `CLASS_MONK` and `CLASS_BARD`, who can have what is not for their classes.
 const ANY_SKILL: u16 = 512 | 1024;
@@ -159,9 +162,15 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
         adjusted.push(Adjustment::Trust);
     }
     let is_god = player.is_god();
-    let own = numbers(c, player.limit(c.race));
+    let mut own = numbers(c, player.limit(c.race));
 
     let (mut hit, mut mana, mut movement) = (c.points.hit, c.points.mana, c.points.movement);
+    let most = |field: Field| *field.bounds().end();
+    if hit > most(Field::HitPoints) || own.most_hit_points > most(Field::MostHitPoints) {
+        hit = hit.min(most(Field::HitPoints));
+        own.most_hit_points = own.most_hit_points.min(most(Field::MostHitPoints));
+        adjusted.push(Adjustment::HitPoints);
+    }
     if hit <= 0 || mana <= 0 || movement <= 0 {
         (hit, mana, movement) = (hit.max(1), mana.max(1), movement.max(1));
         adjusted.push(Adjustment::Exhausted);

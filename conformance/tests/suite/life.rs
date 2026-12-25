@@ -227,6 +227,8 @@ fn hit_points_come_from_one_place() {
         calls += usize::from(line.contains("heal(") || line.contains("heal_fully("));
     }
     let owner = [
+        // This only takes some away, from a save with more than a god can give.
+        "db.player.c: GET_HIT(ch)=MIN(GET_HIT(ch),most_that_can_be_set(\"hitpts\"));",
         "fight.c: GET_HIT(ch)=MAX(had,MIN(had+points,most));",
         "interpreter.c: GET_HIT(ch)=come_back(GET_HIT(ch),gain,time_off,limit);",
         "periodic.c: GET_HIT(i)=come_back(GET_HIT(i),hit_gain(i),1,hit_limit(i));",

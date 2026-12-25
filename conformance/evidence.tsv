@@ -1498,3 +1498,17 @@ spells	refused	doc-tests of game	skills::using - compile fail #1	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #2	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #3	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #4	ok	any
+gods	live	suite	gods::both_have_the_same_bounds	ok	any
+gods	live	suite	gods::what_does_not_go_there_changes_nothing	ok	any
+gods	live	suite	gods::whoever_has_the_least_of_something_goes_on	ok	any
+gods	live	suite	gods::whoever_has_the_most_of_something_goes_on	ok	any
+gods	live	suite	gods::the_highest_level_has_its_line_in_each_table	ok	any
+gods	live	suite	gods::exp_gives_what_was_typed	ok	any
+gods	live	suite	gods::a_fountain_gives_the_most_that_a_god_can_set	ok	any
+gods	live	suite	gods::the_bank_of_the_casino_stays_full	ok	any
+gods	live	suite	gods::each_monster_has_what_a_god_could_give_it	ok	any
+gods	live	suite	gods::a_shape_has_all_hit_points_of_its_player	ok	any
+gods	live	suite	gods::a_god_of_level_0_explodes	ok	any
+gods	live	suite	gods::a_program_does_not_divide_by_nothing	ok	any
+gods	refused	doc-tests of game	gods - compile fail #1	ok	any
+players	live	suite	players::nobody_comes_with_more_hit_points_than_a_god_can_set	ok	any

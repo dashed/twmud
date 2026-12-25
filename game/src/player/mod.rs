@@ -22,5 +22,6 @@ mod item;
 mod leave;
 
 pub use away::{NotInstalled, ToWrite};
+pub(crate) use enter::MOST_TRUST;
 pub use enter::{Adjustment, Entered, enter};
 pub use leave::{CannotSave, Departed, Saved, leave, save};

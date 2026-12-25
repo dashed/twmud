@@ -169,7 +169,7 @@ impl Server for Cpp {
     fn comes_back(&mut self, body: &str) {
         // Also for whoever has lost the link, as if a god forced them.
         let body = self.known(body);
-        self.see(&format!("does {body} return"));
+        self.see(&format!("does {body} {}", hex(b"return")));
         self.see("pulse");
     }
 

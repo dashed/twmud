@@ -1,0 +1,445 @@
+//! What gods set: `@set` in the whole C++ server, and the table of its fields in both.
+
+use std::collections::BTreeMap;
+
+use conformance::compile::{Build, lines};
+use conformance::session::{Game, hex};
+use game::gods::{Field, Number, Refused};
+
+use crate::ends::{ROOM, god, mortal};
+use crate::sweep::KNOWN_UNDEFINED;
+
+/// What the sanitizers have found that nobody knows yet.
+fn found(game: &Game) -> Vec<String> {
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|report| !KNOWN_UNDEFINED.iter().any(|file| report.starts_with(file)));
+    reports
+}
+
+/// A monster in the room of the others.
+fn sailor(game: &mut Game) {
+    game.see(&format!("comes sailor 3007 {ROOM}"));
+}
+
+fn fields(game: &mut Game, who: &str) -> BTreeMap<String, i64> {
+    let lines = game.ask(&format!("fields {who}"));
+    let field = |line: &String| {
+        let (name, number) = line.split_once(' ').unwrap();
+        (name.to_owned(), number.parse().unwrap())
+    };
+    lines.iter().map(field).collect()
+}
+
+/// These come before the fields of somebody, and name nobody.
+fn is_for_everybody(field: Field) -> bool {
+    use Field::*;
+    [
+        Chaos,
+        PlayersKill,
+        FountainLevel,
+        FountainGold,
+        Groups,
+        DeadlyAreas,
+        Disaster,
+        Pirates,
+        CasinoBank,
+    ]
+    .contains(&field)
+}
+
+fn line(field: Field, who: &str, typed: &str) -> String {
+    let name = field.name();
+    match field {
+        _ if is_for_everybody(field) => format!("@set {name} {typed}"),
+        Field::Level => format!("@set level {who} {typed} all"),
+        _ => format!("@set {name} {who} {typed}"),
+    }
+}
+
+/// What it is for the Rust server, for somebody whose fields are these.
+fn reads(field: Field, typed: &str, was: &BTreeMap<String, i64>) -> Result<Number, Refused> {
+    match field {
+        Field::Age => field.added(typed.as_bytes(), was["age"]),
+        _ => field.number(typed.as_bytes()),
+    }
+}
+
+/// The numbers next to the bounds of a field, and what is no number.
+fn words(field: Field, was: &BTreeMap<String, i64>) -> Vec<String> {
+    let has = if field == Field::Age { was["age"] } else { 0 };
+    let bounds = field.bounds();
+    let (least, most) = (
+        i64::from(*bounds.start()) - has,
+        i64::from(*bounds.end()) - has,
+    );
+    let numbers = [least - 1, least, least + 1, 0, 1, most - 1, most, most + 1];
+    let far = [1 << 31, -(1 << 31) - 1, i64::MAX, i64::MIN];
+    let mut words = Vec::from_iter(numbers.into_iter().chain(far).map(|n| n.to_string()));
+    let odd = [
+        "x",
+        "5x",
+        "x5",
+        "-",
+        "+",
+        "+1",
+        "--1",
+        "0x1",
+        "1.5",
+        "1e0",
+        "0001",
+        "99999999999999999999999",
+        "-99999999999999999999999",
+    ];
+    words.extend(odd.map(str::to_owned));
+    // Without a number, "all" would be the number.
+    if field != Field::Level {
+        words.push(String::new());
+    }
+    words
+}
+
+#[test]
+fn both_have_the_same_bounds() {
+    let mut game = Game::start(Build::Normal);
+    let bounds = |field: &Field| {
+        let bounds = field.bounds();
+        format!("{} {} {}", field.name(), bounds.start(), bounds.end())
+    };
+    assert_eq!(
+        game.ask("bounds"),
+        Vec::from_iter(Field::ALL.iter().map(bounds))
+    );
+    game.end();
+}
+
+/// Whatever a god types is what the field then has, or they read the bounds and nothing is changed.
+#[test]
+fn what_does_not_go_there_changes_nothing() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see("set zorbane trust 10");
+    mortal(&mut game);
+    sailor(&mut game);
+    let (mut taken, mut refused) = (0, 0);
+    for who in ["mira", "sailor"] {
+        for field in Field::ALL {
+            // With less strength, nobody has more on top of it.
+            game.types(god, &format!("@set str {who} 18"));
+            let was = fields(&mut game, who);
+            for typed in words(field, &was) {
+                let before = fields(&mut game, who);
+                let line = line(field, who, &typed);
+                let read = game.types(god, &line).text();
+                let mut then = before.clone();
+                match reads(field, &typed, &before) {
+                    Ok(number) => {
+                        assert!(!read.contains(" goes from "), "{line}: {read:?}");
+                        let has = if field == Field::Age {
+                            before["age"]
+                        } else {
+                            0
+                        };
+                        let number = i64::from(number.number()) + has;
+                        then.insert(field.name().to_owned(), number);
+                        match field {
+                            Field::Mana => drop(then.insert("maxmana".to_owned(), number)),
+                            Field::Strength => drop(then.insert("stradd".to_owned(), 0)),
+                            _ => {}
+                        }
+                        taken += 1;
+                    }
+                    Err(refusal) => {
+                        assert!(read.contains(&refusal.to_string()), "{line}: {read:?}");
+                        refused += 1;
+                    }
+                }
+                assert_eq!(fields(&mut game, who), then, "{line}: {read:?}");
+            }
+        }
+    }
+    println!("{taken} taken, {refused} refused");
+    assert!(taken > 500 && refused > 1000);
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// Each number that goes into a field does no harm there. A mortal and a monster have it, are looked
+/// at, fight and get older, the hour comes for everybody, and the mortal is saved and read again.
+fn goes_on_with(numbers: impl Fn(Field) -> i32) {
+    let mut found_with = Vec::new();
+    let mut game = Game::start(Build::Sanitize);
+    for field in Field::ALL {
+        let god = god(&mut game);
+        game.see("set zorbane trust 10");
+        let mira = mortal(&mut game);
+        let number = numbers(field);
+        sailor(&mut game);
+        for line in [
+            "@set level mira 10 warrior",
+            "@set mhitpts mira 100",
+            "@set hitpts mira 100",
+        ] {
+            game.types(god, line);
+        }
+        let known = found(&game).len();
+        for who in ["mira", "sailor"] {
+            let has = if field == Field::Age {
+                fields(&mut game, who)["age"]
+            } else {
+                0
+            };
+            let typed = (i64::from(number) - has).to_string();
+            let read = game.types(god, &line(field, who, &typed)).text();
+            assert!(!read.contains(" goes from "), "{read:?}");
+            for look in ["stat", "consider", "look"] {
+                game.types(god, &format!("{look} {who}"));
+            }
+        }
+        for line in [
+            "score",
+            "attribute",
+            "look sailor",
+            "consider sailor",
+            "who",
+            "kill sailor",
+        ] {
+            game.types(mira, line);
+        }
+        for request in ["run 60", "hour"] {
+            game.see(request);
+        }
+        // Whoever died of it is in the menu, and has a save, too.
+        game.types(mira, "save");
+        let saved = game.ask("saved mira");
+        assert!(!saved.is_empty(), "{field:?} {number}");
+        for report in &found(&game)[known..] {
+            found_with.push(format!("{} {number}: {report}", field.name()));
+        }
+    }
+    assert_eq!(found_with, Vec::<String>::new());
+    game.end();
+}
+
+#[test]
+fn whoever_has_the_least_of_something_goes_on() {
+    goes_on_with(|field| *field.bounds().start());
+}
+
+#[test]
+fn whoever_has_the_most_of_something_goes_on() {
+    goes_on_with(|field| *field.bounds().end());
+}
+
+/// 255 is the highest level that somebody can have, and most tables have 255 lines, from level 0.
+#[test]
+fn the_highest_level_has_its_line_in_each_table() {
+    let mut game = Game::start(Build::Sanitize);
+    for class in [
+        "mage", "cleric", "warrior", "thief", "knight", "druid", "psionist", "ranger", "shifter",
+        "monk", "bard",
+    ] {
+        let god = god(&mut game);
+        let mira = mortal(&mut game);
+        let known = found(&game).len();
+        game.see("set mira stabbing 100");
+        sailor(&mut game);
+        for line in [
+            "@set mhitpts mira 10000",
+            "@set hitpts mira 10000",
+            "@set level mira 0 all",
+            &format!("@set level mira 255 {class}"),
+            // One less than what takes somebody to the next level, whom the server has a title for.
+            "@set experience mira 999999999",
+            "load obj 3020",
+            "give dagger mira",
+        ] {
+            game.types(god, line);
+        }
+        assert_eq!(fields(&mut game, "mira")["experience"], 999_999_999);
+        game.types(mira, "wield dagger");
+        let mut read = game.types(mira, "backstab sailor").text();
+        game.see("run 60");
+        game.types(god, "@set hitpts sailor 1");
+        read += &game.types(mira, "kill sailor").text();
+        for _ in 0..20 {
+            read += &game.see("run 12").clients[&mira].text();
+        }
+        // They have to save themselves from this one.
+        game.types(god, "cast 'fireball' mira");
+        assert!(
+            read.contains("received enough exp to be"),
+            "{class}: {read}"
+        );
+        assert_eq!(found(&game)[known..], Vec::<String>::new(), "{class}");
+    }
+    game.end();
+}
+
+/// Without a number of their own, a god gave away what the memory held.
+#[test]
+fn exp_gives_what_was_typed() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    mortal(&mut game);
+    game.see("set mira exp 100");
+    for (line, answer, then) in [
+        ("exp mira 50", "Done", 150),
+        ("exp mira -150", "Done", 0),
+        ("exp mira -1", "exp goes from 0 to 2147483647.", 0),
+        ("exp mira x", "exp goes from 0 to", 0),
+        ("exp mira 5x", "exp goes from 0 to", 0),
+        ("exp mira 100001", "Value is too high.", 0),
+        ("exp auth x", "experience goes from 0 to", 0),
+        ("exp auth 2147483647", "Max exp reimb set to 2147483647.", 0),
+        ("exp amount", "Max exp reimb is 2147483647.", 0),
+        ("exp mira 100001", "Done", 100_001),
+    ] {
+        let read = game.types(god, line).text();
+        assert!(read.contains(answer), "{line}: {read:?}");
+        assert_eq!(fields(&mut game, "mira")["experience"], then, "{line}");
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// The fountain adds up the lines of all levels before this one.
+#[test]
+fn a_fountain_gives_the_most_that_a_god_can_set() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    let mira = mortal(&mut game);
+    for line in [
+        "@set fountlev 255",
+        "@set fountgold 2147483647",
+        "@set level mira 1 all",
+    ] {
+        game.types(god, line);
+    }
+    game.see("place mira 3005");
+    let read = game.types(mira, "beg").text();
+    assert!(read.contains("The gods take pity"), "{read:?}");
+    let has = fields(&mut game, "mira");
+    assert!(has["experience"] == i64::from(i32::MAX), "{has:?}");
+    assert_eq!(has["gold"], i64::from(i32::MAX));
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// The bank of the casino has nearly the most that it can hold, and gets more.
+#[test]
+fn the_bank_of_the_casino_stays_full() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    let full = *Field::CasinoBank.bounds().end();
+    game.types(god, &format!("@set casino {}", full - 150_001));
+    for then in [full - 1, full, full] {
+        game.see("casino 150000");
+        assert_eq!(fields(&mut game, "zorbane")["casino"], i64::from(then));
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+    // Nothing else puts anything there.
+    let adds = |(_, line): &(String, String)| {
+        let line: String = line.split_whitespace().collect();
+        line.contains("CASINO_BANK+=") || line.contains("=CASINO_BANK+")
+    };
+    let mut lines = lines(Build::Normal);
+    lines.retain(adds);
+    assert_eq!(lines, Vec::<(String, String)>::new());
+}
+
+/// A monster has its numbers from a file, and not from a god: no kind that comes with the server has
+/// more or less than a god could give it.
+#[test]
+fn each_monster_has_what_a_god_could_give_it() {
+    let mut game = Game::start(Build::Normal);
+    let (mut kinds, mut kind, mut beyond) = (0, String::new(), Vec::new());
+    for line in game.ask("kinds") {
+        let (name, number) = line.split_once(' ').unwrap();
+        if name == "kind" {
+            (kinds, kind) = (kinds + 1, number.to_owned());
+            continue;
+        }
+        let field = Field::ALL.into_iter().find(|field| field.name() == name);
+        let number: i64 = number.parse().unwrap();
+        // It is -1 for a level that is not the same in all classes.
+        let is_level = field == Some(Field::Level);
+        if let Some(field) = field.filter(|field| !is_level && !is_for_everybody(*field)) {
+            let bounds = field.bounds();
+            // Some kinds have none, and `hit_limit` makes 1 of that for all who ask.
+            let least = match field {
+                Field::MostHitPoints => 0,
+                _ => i64::from(*bounds.start()),
+            };
+            if !(least..=i64::from(*bounds.end())).contains(&number) {
+                beyond.push(format!("{kind}: {name} {number}"));
+            }
+        }
+    }
+    assert!(kinds > 1000, "only {kinds} kinds of monsters");
+    assert_eq!(beyond, Vec::<String>::new());
+    game.end();
+}
+
+/// A shape has as many hit points as whoever is in it, up to the most that a god can set. Its most are
+/// theirs with what their age adds.
+#[test]
+fn a_shape_has_all_hit_points_of_its_player() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    let mira = mortal(&mut game);
+    let most = i64::from(*Field::HitPoints.bounds().end());
+    for hits in [32_767, 32_768, 100_000, most] {
+        for field in ["mhitpts", "hitpts"] {
+            game.types(god, &format!("@set {field} mira {hits}"));
+        }
+        game.see("shape mira 3007");
+        // They can do nothing for a while.
+        game.see("run 40");
+        let has = fields(&mut game, "mira");
+        assert_eq!(has["hitpts"], hits);
+        let for_age = has["mhitpts"] - hits;
+        assert!((2..=17).contains(&for_age), "{hits}: {for_age}");
+        game.types(mira, "return");
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// What it costs to explode depends on the level. A god can make their own 0, and a shape has the
+/// levels of whoever is in it.
+#[test]
+fn a_god_of_level_0_explodes() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see("set zorbane trust 10");
+    game.see("set zorbane exploding 100");
+    game.types(god, "@set level zorbane 0 all");
+    game.see("shape zorbane 3007");
+    game.see("run 40");
+    assert_eq!(fields(&mut game, "zorbane")["level"], 0);
+    sailor(&mut game);
+    let read = game.types(god, "explode").text();
+    assert!(
+        read.contains("You are hurt from the effort of exploding yourself."),
+        "{read:?}"
+    );
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// `mpset state` of a program can divide, and leaves the number as it is when told to divide by 0.
+#[test]
+fn a_program_does_not_divide_by_nothing() {
+    let mut game = Game::start(Build::Sanitize);
+    god(&mut game);
+    mortal(&mut game);
+    sailor(&mut game);
+    for (value, then) in [("7", 7), ("/0", 7), ("/x", 7), ("/2", 3)] {
+        let line = format!("mpset state mira {value}");
+        game.see(&format!("does sailor {}", hex(line.as_bytes())));
+        assert_eq!(fields(&mut game, "mira")["mpstate"], then, "{line}");
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
