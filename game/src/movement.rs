@@ -181,7 +181,7 @@ impl Walker {
     fn new(scene: &impl Scene, who: CharacterId) -> Option<Walker> {
         let world = scene.world();
         let is = world.character(who)?;
-        let rank = scene.rank(who);
+        let rank = scene.world().rank(who);
         let flag = |flag| is.traits().flags.has(flag);
         let flags = world.flags_of(who)?.affected;
         let affected = |flag| flags.has(flag);

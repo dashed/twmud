@@ -105,7 +105,8 @@ fn some_case(g: &mut Source) -> Case {
         sex: g.int(0..=2),
         position: g.int(0..=9),
         ..somebody("Alia")
-    };
+    }
+    .possible();
     let other = Character {
         level: who.level,
         ..somebody("Borin")

@@ -14,13 +14,13 @@ use game::effects::lasting::Lasts;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
 use game::hunt;
-use game::looking::{self, Eyes, Face, Habits};
+use game::looking::{self, Eyes};
 use game::oneself;
 use game::random::generators::{Generators, Library};
 use game::random::{Chances, Random};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::Skill;
 use game::socials;
 use game::telling::{
@@ -42,7 +42,7 @@ use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::following;
 use crate::land::{self, Land, or_none};
-use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
+use crate::movement::flag::ACT_ISNPC;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 use crate::shops::Goods;
 use crate::speech::{self, Voices};
@@ -517,8 +517,6 @@ pub struct Ours<'a> {
     pub(crate) scene: &'a Scene,
     pub land: land::Ours<'a>,
     pub(crate) events: Vec<Event>,
-    /// Who was away from the keyboard at the beginning, and is back.
-    pub(crate) back: Vec<CharacterId>,
     pub(crate) voices: speech::Ours,
     zones: EmptyZones,
     /// What a command needs besides.
@@ -546,10 +544,9 @@ impl<'a> Ours<'a> {
         Ours {
             scene,
             zones: EmptyZones::new(&mut land.world),
-            voices: speech::Ours::new(scene, &mut land.world),
+            voices: speech::Ours::new(scene, &mut land),
             land,
             events: Vec::new(),
-            back: Vec::new(),
             deeds: None,
             calendar: None,
             writings: None,
@@ -802,10 +799,6 @@ impl View for Ours<'_> {
         self.land.world()
     }
 
-    fn rank(&self, who: CharacterId) -> Rank {
-        self.land.rank(who)
-    }
-
     fn night(&self, room: RoomId) -> bool {
         self.land.night(room)
     }
@@ -832,7 +825,7 @@ impl Pages for Ours<'_> {
             return self.tell(who, Line::Colored(text));
         }
         let reader = Reader {
-            colors: self.sees_colors(who),
+            colors: self.world().sees_colors(who),
             pages: true,
             compact: false,
         };
@@ -842,28 +835,8 @@ impl Pages for Ours<'_> {
 }
 
 impl Eyes for Ours<'_> {
-    fn face(&self, who: CharacterId) -> Face {
-        let is = self.land.about(who);
-        Face {
-            title: is.title.clone(),
-            is_afk: is.flags & PLR_AFK != 0,
-            // The players of a land are older than anybody in the game, for which they have three
-            // more: `graf` in limits.c.
-            most_hit_points: match is.body & (ACT_ISNPC | ACT_SHIFTER) {
-                0 => is.most_hit_points as i32 + 3,
-                _ => is.most_hit_points.max(1) as i32,
-            },
-        }
-    }
-
-    fn habits(&self, who: CharacterId) -> Habits {
-        let is = self.land.about(who);
-        Habits {
-            is_brief: is.flags & PLR_BRIEF != 0,
-            lists_exits: is.flags & PLR_AUTOEXIT != 0,
-            is_paladin: is.classes & CLASS_PALADIN != 0,
-            is_thief: is.classes & CLASS_THIEF != 0,
-        }
+    fn now(&self) -> UnixTime {
+        NOW
     }
 
     fn follow_trail(&mut self, who: CharacterId) {
@@ -889,10 +862,6 @@ impl Connections for Ours<'_> {
             (true, false) => Attention::Reads,
             (true, true) => Attention::Writes,
         }
-    }
-
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.land.about(who).flags & PLR_COLOR != 0
     }
 
     fn playing(&self) -> Vec<CharacterId> {

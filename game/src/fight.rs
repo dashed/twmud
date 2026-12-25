@@ -215,7 +215,7 @@ fn shown(scene: &impl Scene, striker: CharacterId, text: Phrase, damage: i32) ->
         return text;
     }
     let number = damage.to_string();
-    if !scene.sees_colors(striker) {
+    if !scene.world().sees_colors(striker) {
         return text.then(" -=").words(number.as_bytes()).then("=-");
     }
     let color = match damage {

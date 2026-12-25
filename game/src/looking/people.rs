@@ -1,6 +1,7 @@
 //! How people are shown: at a glance, closely, and all who are in a room.
 
-use super::{Eyes, Habits, items};
+use super::{Eyes, has_class, items, sees_auras};
+use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::effects::lasting::Hands;
 use crate::random::Random;
@@ -8,7 +9,7 @@ use crate::sight::{can_see, can_see_item, is_player, trust};
 use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name};
-use crate::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags};
+use crate::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, Kind, Place, RoomId};
 use rules::position::Position;
 
@@ -86,7 +87,7 @@ struct Sight<'a> {
     flags: Flags,
     /// Of the one who looks.
     own: Flags,
-    habits: Habits,
+    sees_auras: bool,
 }
 
 impl Sight<'_> {
@@ -96,7 +97,7 @@ impl Sight<'_> {
 
     /// `(dark aura)` or `(light aura)`, for who sees such a thing.
     fn aura(&self) -> &'static str {
-        if !self.own.affected.has(AffectFlags::SENSE_AURA) && !self.habits.is_paladin {
+        if !self.sees_auras {
             return "";
         }
         match self.is.traits().alignment {
@@ -119,13 +120,13 @@ fn sight<'a>(game: &'a impl Eyes, who: CharacterId, other: CharacterId) -> Optio
         is: world.character(other)?,
         flags: world.flags_of(other)?,
         own: world.flags_of(who)?,
-        habits: game.habits(who),
+        sees_auras: sees_auras(world, who),
     })
 }
 
 /// `show_char_to_char` with mode 0.
 fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
-    let (own, rank) = (game.rank(who), game.rank(other));
+    let (own, rank) = (game.world().rank(who), game.world().rank(other));
     let (Some(looker), Some(sight)) = (game.world().character(who), sight(game, who, other)) else {
         return;
     };
@@ -154,13 +155,12 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
         line.extend_from_slice(about.long_description.as_bytes());
         game.tell(who, Line::Colored(&line));
     } else {
-        let face = game.face(other);
         let attention = game.attention(other);
         let mut line = about.short_description.as_bytes().to_vec();
         let player = sight.is.kind() == Kind::Player;
         if player {
             line.push(b' ');
-            line.extend_from_slice(face.title.as_bytes());
+            line.extend_from_slice(game.world().title_of(other));
         }
         let polymorphed = sight.is.is_shape();
         let level = format!(" (I: {})", rank.unseen_below);
@@ -171,7 +171,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
             (sight.has(AffectFlags::HIDE), " (hidden)"),
             (sight.has(AffectFlags::CHARM), " (charmed)"),
             (rank.unseen_below > 0 && own.trust != 0, &level),
-            (face.is_afk, " (AFK)"),
+            (game.world().has_chosen(other, PlayerFlags::AFK), " (AFK)"),
             (attention == Attention::Writes, " (WRITING)"),
         ] {
             if shown {
@@ -198,7 +198,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
 
 /// `show_mult_char_to_char` with mode 0, for monsters that look the same.
 fn several_at_a_glance(game: &mut impl Eyes, who: CharacterId, first: CharacterId, count: usize) {
-    let (own, rank) = (game.rank(who), game.rank(first));
+    let (own, rank) = (game.world().rank(who), game.world().rank(first));
     let (Some(looker), Some(sight)) = (game.world().character(who), sight(game, who, first)) else {
         return;
     };
@@ -335,8 +335,8 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
     let (Some(looker), Some(is)) = (world.character(who), world.character(other)) else {
         return;
     };
-    let own = game.rank(who);
-    if trust(looker, &own) < game.rank(other).unseen_below {
+    let own = game.world().rank(who);
+    if trust(looker, &own) < game.world().rank(other).unseen_below {
         return game.tell(who, "You do not see that here.\n\r");
     }
     let level = i32::from(looker.life().level());
@@ -358,7 +358,7 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
         let act = Act::new("$n is ridden by $N.", other).towards(rider);
         game.act_for(&act, who);
     }
-    let health = health(hit_points, game.face(other).most_hit_points);
+    let health = health(hit_points, game.world().most_hit_points(other, game.now()));
     let line = [name(game, other, who), health.as_bytes()].concat();
     game.tell(who, Line::Colored(&line));
     if wings {
@@ -377,7 +377,7 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
     let mut found = false;
     if is_god {
         game.tell(who, "Inventory:\n\r");
-    } else if game.habits(who).is_thief && who != other {
+    } else if has_class(game.world(), who, Class::Thief) && who != other {
         game.tell(who, "\n\rYou attempt to peek at the inventory:\n\r");
     } else {
         return;

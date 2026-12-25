@@ -44,7 +44,7 @@ pub fn begin(game: &mut impl Stage, who: CharacterId, whom: CharacterId) {
     let world = game.world_mut();
     world.takes_on(who, MonsterFlags::ROAM);
     let begins = world.begins_to_hunt(who, Quarry::Somebody(whom), range, patience);
-    if !begins || game.rank(whom).trust == 0 {
+    if !begins || game.world().rank(whom).trust == 0 {
         return;
     }
     let world = game.world();

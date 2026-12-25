@@ -67,7 +67,7 @@ fn one(game: &mut impl Scene, who: CharacterId) {
     }
     wear_down(game.world_mut(), who);
     let is = game.world().character(who);
-    if is.is_some_and(|is| sight::trust(is, &game.rank(who)) < DEMIGOD) {
+    if is.is_some_and(|is| sight::trust(is, &game.world().rank(who)) < DEMIGOD) {
         game.idles(who);
     }
     let world = game.world();

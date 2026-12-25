@@ -11,7 +11,7 @@ use std::fmt::Write;
 use game::class::{Class, ClassSet, Classes, Levels};
 use game::effects::numbers::{Numbers, Strength};
 use game::random::{Chances, Random};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::{Known, Learner, Learning, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Silence, cast};
 use game::spells::target::{Aim, Around, Target, Where};
@@ -559,10 +559,6 @@ impl View for Ours<'_> {
         &self.world
     }
 
-    fn rank(&self, _: CharacterId) -> Rank {
-        Rank::default()
-    }
-
     fn night(&self, _: RoomId) -> bool {
         false
     }
@@ -572,10 +568,6 @@ impl View for Ours<'_> {
 impl Connections for Ours<'_> {
     fn attention(&self, _: CharacterId) -> Attention {
         Attention::Reads
-    }
-
-    fn sees_colors(&self, _: CharacterId) -> bool {
-        false
     }
 
     fn playing(&self) -> Vec<CharacterId> {

@@ -1,8 +1,9 @@
 //! A look into another room.
 
-use super::{Eyes, Face, Habits, rooms, sees_a_room};
+use super::{Eyes, rooms, sees_a_room};
+use crate::calendar::UnixTime;
 use crate::random::{Chances, Random};
-use crate::sight::{Rank, View};
+use crate::sight::View;
 use crate::telling::{Attention, Connections, Noticed, Pages};
 use crate::world::live::{CharacterId, Light, RoomId, World};
 use crate::world::number::ZoneNumber;
@@ -30,10 +31,6 @@ struct Afar<'a, G> {
 impl<G: Eyes> View for Afar<'_, G> {
     fn world(&self) -> &World {
         self.game.world()
-    }
-
-    fn rank(&self, who: CharacterId) -> Rank {
-        self.game.rank(who)
     }
 
     fn night(&self, room: RoomId) -> bool {
@@ -67,10 +64,6 @@ impl<G: Eyes> Connections for Afar<'_, G> {
         self.game.attention(who)
     }
 
-    fn sees_colors(&self, who: CharacterId) -> bool {
-        self.game.sees_colors(who)
-    }
-
     fn playing(&self) -> Vec<CharacterId> {
         self.game.playing()
     }
@@ -99,12 +92,8 @@ impl<G: Eyes> Pages for Afar<'_, G> {
 }
 
 impl<G: Eyes> Eyes for Afar<'_, G> {
-    fn face(&self, who: CharacterId) -> Face {
-        self.game.face(who)
-    }
-
-    fn habits(&self, who: CharacterId) -> Habits {
-        self.game.habits(who)
+    fn now(&self) -> UnixTime {
+        self.game.now()
     }
 
     /// One reads a trail where one stands, and it does not end there.

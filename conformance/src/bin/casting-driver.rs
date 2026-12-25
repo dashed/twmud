@@ -18,7 +18,7 @@ use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::world::NOW;
 use game::class::{Class, ClassSet, Classes};
 use game::random::{Chances, Random};
-use game::sight::{Rank, View};
+use game::sight::View;
 use game::skills::{Known, Learner, Skill, User, UserScene};
 use game::spells::casting::{Art, Caster, Page, Scene, cast};
 use game::spells::target::{Aim, Around, Target, Where};
@@ -214,10 +214,6 @@ impl View for Room {
         &self.world
     }
 
-    fn rank(&self, _: CharacterId) -> Rank {
-        Rank::default()
-    }
-
     fn night(&self, _: RoomId) -> bool {
         false
     }
@@ -231,10 +227,6 @@ impl Connections for Room {
         } else {
             Attention::Away
         }
-    }
-
-    fn sees_colors(&self, _: CharacterId) -> bool {
-        false
     }
 
     fn playing(&self) -> Vec<CharacterId> {

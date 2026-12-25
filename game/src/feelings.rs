@@ -8,7 +8,7 @@ use crate::world::live::{CharacterId, Feeling};
 /// From now on `who` hates or fears `whom` in person. Only gods read that. `AddHated` and `AddFeared`.
 pub fn begin(game: &mut impl Stage, feeling: Feeling, who: CharacterId, whom: CharacterId) {
     let begins = game.world_mut().begins_to_feel(feeling, who, whom);
-    let is_god = |is| is_immortal(is, &game.rank(whom));
+    let is_god = |is| is_immortal(is, &game.world().rank(whom));
     if begins && game.world().character(whom).is_some_and(is_god) {
         let text = match feeling {
             Feeling::Hate => "---Someone hates you.\n\r",

@@ -79,6 +79,7 @@ fn some_character(g: &mut Source, asks: bool, rooms: usize) -> Character {
         sex: g.int(0..=2),
         ..Character::default()
     }
+    .possible()
 }
 
 /// A door, mostly open, or something that is none.
@@ -160,7 +161,11 @@ fn some_case(g: &mut Source) -> Case {
     let is_shape = asks > 0 && g.bool_with(0.15);
     if is_shape {
         characters[0].body = 0;
-        (characters[asks].body, characters[asks].trust) = (ACT_ISNPC, 0);
+        characters[asks] = Character {
+            body: ACT_ISNPC,
+            ..characters[asks].clone()
+        }
+        .possible();
         takes_shape(&mut characters, 0, asks, None);
     }
     let connections = (usize::from(is_shape)..=asks).map(Some).collect();

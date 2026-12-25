@@ -455,7 +455,7 @@ impl<S: Scene> Deal<'_, S> {
 
     fn is_a_demigod(&self) -> bool {
         let is = self.scene.world().character(self.who);
-        is.is_some_and(|is| trust(is, &self.scene.rank(self.who)) >= TRUST_DEMIGOD)
+        is.is_some_and(|is| trust(is, &self.scene.world().rank(self.who)) >= TRUST_DEMIGOD)
     }
 
     /// `lamp : You can't carry that much weight.`

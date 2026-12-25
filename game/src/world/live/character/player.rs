@@ -163,13 +163,6 @@ impl World {
         }
     }
 
-    /// Only a trust from here on sees them: `invis_level`.
-    pub fn is_unseen_below(&mut self, body: CharacterId, trust: i8) {
-        if let Some(player) = self.player_mut(body) {
-            player.rank.invisible = trust;
-        }
-    }
-
     /// They have left the inn, which kept what is theirs: the flag `HOUSED`.
     pub fn has_checked_out(&mut self, body: CharacterId) {
         if let Some(player) = self.player_mut(body) {
@@ -183,6 +176,12 @@ impl World {
             Who::Player(_, player) => Some(player),
             Who::Monster(_) | Who::Shape(_) => None,
         }
+    }
+
+    /// What stands behind the name of a player: nothing for a monster, nor for the shape of a player.
+    pub fn title_of(&self, who: CharacterId) -> &[u8] {
+        let player = self.character(who).and_then(|is| is.player());
+        player.map_or(b"", |player| player.title.as_bytes())
     }
 
     /// The server does two things with somebody whom it saves. The time that they have played is

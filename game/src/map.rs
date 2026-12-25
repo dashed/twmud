@@ -40,7 +40,7 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Op
     let world = view.world();
     let at = world.room_of(who)?;
     let room = world.room(at)?;
-    let immortal = is_immortal(world.character(who)?, &view.rank(who));
+    let immortal = is_immortal(world.character(who)?, &view.world().rank(who));
     let tells = |to: RoomId| immortal || (view.light(to).shows_people() && !mazes.contains(&to));
     let exit = |exit: &Exit| {
         let has = |flag| exit.flags.has(flag);

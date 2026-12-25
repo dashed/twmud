@@ -40,7 +40,7 @@ pub fn silence(view: &impl View, who: CharacterId) -> Option<Silence> {
     if is_silenced(world, who) {
         return Some(Silence::Theirs);
     }
-    let heard = is_immortal(is, &view.rank(who)) || !is_in_silence(world, who);
+    let heard = is_immortal(is, &view.world().rank(who)) || !is_in_silence(world, who);
     (!heard).then_some(Silence::Around)
 }
 

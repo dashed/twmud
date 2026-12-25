@@ -29,6 +29,7 @@
 use rules::abilities::Limit;
 use rules::position::Position;
 
+use self::chosen::Chosen;
 use super::super::code::Coded;
 use super::super::flags::MonsterFlags;
 use super::super::number::{Direction, MonsterNumber};
@@ -40,6 +41,7 @@ use crate::effects::change::Flags;
 use crate::save::record::Skills;
 
 mod causes;
+mod chosen;
 pub mod company;
 mod conditions;
 mod energy;
@@ -112,6 +114,7 @@ pub struct Character {
     hunt: Option<Hunt>,
     /// The way that a monster took when it wandered last.
     wandered: Option<Direction>,
+    sees_unseen: i32,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -168,6 +171,7 @@ pub struct Monster {
     pub name: Text,
     /// Its file says nothing of them: see [`World::teach`].
     skills: Skills,
+    chosen: Chosen,
 }
 
 impl Monster {
@@ -176,6 +180,7 @@ impl Monster {
             number,
             name,
             skills: Skills::default(),
+            chosen: Chosen::default(),
         }
     }
 }
@@ -225,6 +230,7 @@ impl Character {
             heard_from: None,
             hunt: None,
             wandered: Some(Direction::North),
+            sees_unseen: 0,
         };
         (character, money)
     }
@@ -245,6 +251,8 @@ impl Character {
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
             wandered: _,
+            // No save has it.
+            sees_unseen: _,
         } = self;
         Newcomer {
             about,
@@ -355,6 +363,12 @@ impl Character {
         &self.traits
     }
 
+    /// Up to which trust they see gods who do not want to be seen, whatever trust they have themselves:
+    /// `see_invis_level`.
+    pub fn sees_unseen(&self) -> i32 {
+        self.sees_unseen
+    }
+
     pub fn conditions(&self) -> &Conditions {
         &self.conditions
     }
@@ -392,6 +406,13 @@ impl World {
             set: ClassSet(bits),
             levels: self.character(who)?.life.levels(),
         })
+    }
+
+    /// A god lets somebody see gods who do not want to be seen, up to this trust, until they leave the
+    /// game or are in another body. False if they are gone.
+    pub fn lets_see(&mut self, who: CharacterId, up_to: i32) -> bool {
+        let is = self.characters.get_mut(who);
+        is.map(|is| is.sees_unseen = up_to).is_some()
     }
 
     /// What anybody may write.

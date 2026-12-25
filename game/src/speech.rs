@@ -4,13 +4,13 @@
 use crate::commands::{first_that_counts, halves, without_space};
 use crate::find::{self, People, Things, Wanted};
 use crate::sounds::{is_deaf, silence};
-use crate::telling::{Act, Attention, GREEN, Line, NORMAL, Phrase, RED, Telling, To};
-use crate::tells::Talking;
+use crate::telling::{Act, Attention, GREEN, Line, NORMAL, Phrase, RED, Stage, Telling, To};
 use crate::world::code::ItemKind;
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, ItemId};
 
 /// What speaking needs besides telling and the world.
-pub trait Speaking: Talking {
+pub trait Speaking: Stage {
     /// The programs of the monsters and of the room hear what somebody has said there, with the
     /// space before it.
     fn overhear(&mut self, speaker: CharacterId, words: &[u8]);
@@ -50,7 +50,7 @@ pub fn say(game: &mut impl Speaking, who: CharacterId, argument: &[u8], tone: To
     }
     let text = Phrase::from(says).words(words).then("'$CN");
     game.act(&Act::new(text, who).unnoticed(), To::Room);
-    if game.manners(who).reads_own_words {
+    if game.world().has_chosen(who, PlayerFlags::ECHO) {
         let text = [own, words, b"'\n\r"].concat();
         game.tell(who, Line::Colored(&text));
     }
@@ -68,7 +68,7 @@ pub fn emote(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
     }
     let does = Act::new(Phrase::from("$n ").words(words), who);
     game.act(&does, To::Room);
-    if game.manners(who).reads_own_words {
+    if game.world().has_chosen(who, PlayerFlags::ECHO) {
         game.act(&does, To::Actor);
     } else {
         game.tell(who, "Ok.\n\r");
@@ -141,20 +141,24 @@ pub fn aside(game: &mut impl Speaking, who: CharacterId, argument: &[u8], how: A
     if is_deaf(game.world(), other) {
         return;
     }
-    let text = match game.sees_colors(other) {
+    let text = match game.world().sees_colors(other) {
         true => Phrase::from(RED).then("$n").then(GREEN).then(texts.heard),
         false => Phrase::from("$n").then(texts.heard),
     };
-    let end = if game.sees_colors(other) { NORMAL } else { "" };
+    let end = if game.world().sees_colors(other) {
+        NORMAL
+    } else {
+        ""
+    };
     let text = text.words(words).then("'").then(end);
     game.act(&Act::new(text, who).towards(other), To::Other);
 
     let is = game.world().character(other);
     let name = is.map_or(&b""[..], |is| is.about().short_description.as_bytes());
-    let own = if game.manners(other).is_away {
+    let own = if game.world().has_chosen(other, PlayerFlags::AFK) {
         let delivered = b"Your message was delivered, but ";
         Some([delivered, name, b" is AFK\n\r"].concat())
-    } else if game.manners(who).reads_own_words {
+    } else if game.world().has_chosen(who, PlayerFlags::ECHO) {
         let [before, behind] = texts.own.map(str::as_bytes);
         Some([before, name, behind, words, b"'\n\r"].concat())
     } else {

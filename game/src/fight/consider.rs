@@ -89,7 +89,7 @@ pub fn consider(
     let (Some(mine), Some(theirs)) = (world.character(who), world.character(other)) else {
         return;
     };
-    if theirs.is_player() || is_immortal(theirs, &game.rank(other)) {
+    if theirs.is_player() || is_immortal(theirs, &game.world().rank(other)) {
         return game.tell(who, "Would you like to borrow a cross and a shovel?\n\r");
     }
     let (Some(my_blow), Some(their_blow)) = (power(world, who), power(world, other)) else {

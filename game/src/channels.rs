@@ -8,10 +8,9 @@ use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::unseen::real_names;
 use crate::sight::{can_see, is_immortal, trust};
 use crate::sounds::{is_deaf, silence};
-use crate::telling::{Attention, Line, Telling};
-use crate::tells::Talking;
+use crate::telling::{Attention, Line, Stage, Telling};
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
-use crate::world::text::Text;
 use rules::position::Position;
 
 mod blocked;
@@ -148,12 +147,7 @@ impl Channel {
 }
 
 /// What the channels need besides telling and the world.
-pub trait Listening: Talking {
-    /// Of the body that somebody is in.
-    fn blocked(&self, who: CharacterId) -> Blocked;
-    fn block(&mut self, who: CharacterId, blocked: Blocked);
-    /// What stands behind the name of a player.
-    fn title(&self, who: CharacterId) -> Text;
+pub trait Listening: Stage {
     /// Whether the gods have quests on: `questinfo`.
     fn has_quests(&self) -> bool;
     fn set_quests(&mut self, on: bool);
@@ -183,7 +177,7 @@ fn listens(game: &impl Listening, channel: Channel, voice: Voice, who: Character
         Voice::Of(speaker) => reaches(game, channel, speaker, who),
         Voice::OfTheGame => true,
     };
-    reaches && game.blocked(who).hears(channel)
+    reaches && game.world().blocked(who).hears(channel)
 }
 
 /// Whether what one says on it can reach the other, whatever that one has blocked: the functions
@@ -205,13 +199,13 @@ fn reaches(
         has_ears() && now >= Position::Resting as i8
     };
     match channel {
-        Channel::Think | Channel::Log => game.rank(who).trust != 0,
-        Channel::Imp => trust(hears, &game.rank(who)) > TRUST_GRGOD,
+        Channel::Think | Channel::Log => world.rank(who).trust != 0,
+        Channel::Imp => trust(hears, &world.rank(who)) > TRUST_GRGOD,
         Channel::Guild => {
             let guild = world.guild_of(speaker);
             guild.is_some() && guild == world.guild_of(who)
         }
-        Channel::Brujah => game.rank(speaker).brujah && game.rank(who).brujah,
+        Channel::Brujah => world.rank(speaker).brujah && world.rank(who).brujah,
         Channel::Auction | Channel::Vote => has_ears(),
         Channel::Holler => is_awake() && zone(speaker) == zone(who),
         Channel::Rumor => speaks.life().level() > NO_RUMORS && is_awake(),
@@ -232,22 +226,22 @@ pub fn speak(game: &mut impl Listening, who: CharacterId, channel: Channel, argu
     if game.world().obeys(who).is_some() {
         return game.tell(who, "You are charmed!\n\r");
     }
-    if game.manners(who).may_not_shout {
+    if game.world().has_chosen(who, PlayerFlags::NOSHOUT) {
         return game.tell(who, "You've been noshouted, remember?\n\r");
     }
     let start = argument.iter().position(|byte| *byte != b' ');
     let words = &argument[start.unwrap_or(argument.len())..];
 
-    let mut blocked = game.blocked(who);
+    let mut blocked = game.world().blocked(who);
     let name = channel.about().name;
     if !blocked.hears(channel) {
         blocked.listen(channel);
-        game.block(who, blocked);
+        game.world_mut().block(who, blocked);
         let text = format!("You will now hear the {name} channel.\n\r");
         game.tell(who, &text);
     } else if words.is_empty() {
         blocked.block(channel);
-        game.block(who, blocked);
+        game.world_mut().block(who, blocked);
         let text = format!("You will not hear the {name} channel anymore.\n\r");
         game.tell(who, &text);
     }
@@ -266,7 +260,7 @@ fn say(game: &mut impl Listening, who: CharacterId, channel: Channel, words: &[u
     let Some(is) = game.world().character(who) else {
         return;
     };
-    let is_god = is_immortal(is, &game.rank(who));
+    let is_god = is_immortal(is, &game.world().rank(who));
     let mana = is.energy().mana();
     let about = channel.about();
     if !is_god {
@@ -280,7 +274,7 @@ fn say(game: &mut impl Listening, who: CharacterId, channel: Channel, words: &[u
         }
         game.world_mut().pay_mana(who, about.mana);
     }
-    if game.manners(who).reads_own_words {
+    if game.world().has_chosen(who, PlayerFlags::ECHO) {
         let before = [b"$CgYou ", about.name.as_bytes(), b"$Cy '"].concat();
         let text = [&before, words, b"'$CN\n\r"].concat();
         game.tell(who, Line::Colored(&text));
@@ -308,7 +302,7 @@ impl Said {
         let shown = is.map_or(&b""[..], |is| is.about().short_description.as_bytes());
         let real = real_names(game.world(), who);
         let is_monster = is.is_some_and(|is| matches!(is.kind(), Kind::Monster(_)));
-        let is_god = is.is_some_and(|is| is_immortal(is, &game.rank(who)));
+        let is_god = is.is_some_and(|is| is_immortal(is, &game.world().rank(who)));
         let name = if is_monster || is_god { shown } else { real };
         let name_for_gods = match is_monster {
             true => [real, b"$Cg (", shown, b")$CN"].concat(),
@@ -324,7 +318,7 @@ impl Said {
 
     fn to(&self, game: &impl Listening, channel: Channel, who: CharacterId) -> Vec<u8> {
         let is = game.world().character(who);
-        let is_god = is.is_some_and(|is| is_immortal(is, &game.rank(who)));
+        let is_god = is.is_some_and(|is| is_immortal(is, &game.world().rank(who)));
         let (name, color) = if !can_see(game, who, self.by) {
             (&b"Someone"[..], &b"$Cm"[..])
         } else if is_god {
@@ -351,7 +345,7 @@ fn without_codes(words: &[u8]) -> Vec<u8> {
 
 /// Who listens to a channel and could hear them now, of those whom they see: `who_channel`.
 fn list(game: &mut impl Listening, who: CharacterId, channel: Channel) {
-    let is_god = game.rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust != 0;
     for other in game.playing() {
         if !listens(game, channel, Voice::Of(who), other) || !can_see(game, who, other) {
             continue;
@@ -363,7 +357,7 @@ fn list(game: &mut impl Listening, who: CharacterId, channel: Channel) {
                 [shown.as_bytes(), b" (", real, b")\n\r"].concat()
             }
             Some((Kind::Monster(_), _)) => [real, b"\n\r"].concat(),
-            _ => [real, b" ", game.title(other).as_bytes(), b"\n\r"].concat(),
+            _ => [real, b" ", game.world().title_of(other), b"\n\r"].concat(),
         };
         game.tell(who, &text);
     }
@@ -371,7 +365,7 @@ fn list(game: &mut impl Listening, who: CharacterId, channel: Channel) {
 
 /// Somebody types `channels`: `do_channels`.
 pub fn channels(game: &mut impl Listening, who: CharacterId) {
-    let blocked = game.blocked(who);
+    let blocked = game.world().blocked(who);
     for channel in Channel::ALL {
         if reaches(game, channel, who, who) {
             let is = if blocked.hears(channel) {
@@ -388,12 +382,12 @@ pub fn channels(game: &mut impl Listening, who: CharacterId) {
 /// Somebody types `deafen`: `do_deafen`. Whoever has blocked one of the channels for all hears all
 /// of them again.
 pub fn deafen(game: &mut impl Listening, who: CharacterId) {
-    let mut blocked = game.blocked(who);
+    let mut blocked = game.world().blocked(who);
     let text = match blocked.deafen() {
         true => "You will not hear mortal channels now\n\r",
         false => "You will hear mortal channels now\n\r",
     };
-    game.block(who, blocked);
+    game.world_mut().block(who, blocked);
     game.tell(who, text);
 }
 

@@ -25,5 +25,5 @@ pub fn may_give_who_has(game: &impl Telling, from: CharacterId, to: CharacterId,
 
 fn is_free(game: &impl Telling, who: CharacterId) -> bool {
     let is = game.world().character(who);
-    is.is_some_and(|is| trust(is, &game.rank(who)) > TRUST_SAINT)
+    is.is_some_and(|is| trust(is, &game.world().rank(who)) > TRUST_SAINT)
 }

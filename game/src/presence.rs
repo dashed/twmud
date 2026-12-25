@@ -32,7 +32,6 @@ mod start;
 
 /// What this needs besides walking and looking around.
 pub trait Scene: movement::Scene + Eyes {
-    fn now(&self) -> UnixTime;
     /// Both at once, for what draws while it changes the world.
     fn parts(&mut self) -> (&mut World, &mut impl Random);
     /// This takes the place of their last save, for good. If it cannot, that one stays: false.
@@ -166,7 +165,7 @@ fn warning(dropped: i32) -> Option<&'static str> {
 
 fn is_god(game: &impl Scene, who: CharacterId) -> bool {
     let is = game.world().character(who);
-    is.is_some_and(|is| sight::is_immortal(is, &game.rank(who)))
+    is.is_some_and(|is| sight::is_immortal(is, &game.world().rank(who)))
 }
 
 /// They are saved as they are, to be found in no inn. Whether that is in their file now.
@@ -278,7 +277,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     following::part(game, who);
     let trust = game.world().player_of(who).map(|is| is.rank.trust);
     let unseen = trust.filter(|trust| *trust >= TRUST_OF_A_GREAT_GOD);
-    game.world_mut().is_unseen_below(who, unseen.unwrap_or(1));
+    game.world_mut().hides_below(who, unseen.unwrap_or(1));
 }
 
 /// Somebody controls a body again that has waited for them. They read in [`Attention::Reads`] by
@@ -286,7 +285,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
 pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<Vec<u8>> {
     let is_god = is_god(game, who);
     if !is_god {
-        game.world_mut().is_unseen_below(who, 0);
+        game.world_mut().hides_below(who, 0);
     }
     let trust = game
         .world()

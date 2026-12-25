@@ -65,7 +65,7 @@ fn some_case(g: &mut Source) -> Case {
         }
     }
     let asks = &mut scene.land.characters[0];
-    if g.bool() {
+    if !asks.is_monster() && g.bool() {
         asks.trust = *g.pick(&[1, 1, 7, 8, 10]);
     }
     let words =

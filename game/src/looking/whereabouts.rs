@@ -52,7 +52,7 @@ pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     let Some(is) = game.world().character(who) else {
         return;
     };
-    let rank = game.rank(who);
+    let rank = game.world().rank(who);
     let is_god = rank.trust != 0;
     let word = without_space(argument);
     let text = if !word.is_empty() {
@@ -81,7 +81,7 @@ fn all_who_play(game: &impl Pages, trust: i32) -> Vec<u8> {
             continue;
         };
         let is_own = world.who_is(body) == body;
-        if is_own && trust < game.rank(body).unseen_below {
+        if is_own && trust < game.world().rank(body).unseen_below {
             continue;
         }
         padded(&mut text, real_names(world, body), 20);
@@ -115,7 +115,7 @@ fn of_kind(game: &impl Pages, who: CharacterId, number: i32) -> Vec<u8> {
 fn named(game: &impl Pages, who: CharacterId, name: &[u8], nth: Option<i32>) -> Vec<u8> {
     let world = game.world();
     let zone_of = |who| Some(world.room(world.room_of(who)?)?.zone);
-    let is_god = game.rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust != 0;
     let mut text = Vec::new();
     // How many there are up to now, or how many are left up to the one.
     let mut count = nth.unwrap_or(0);
@@ -170,7 +170,7 @@ fn named(game: &impl Pages, who: CharacterId, name: &[u8], nth: Option<i32>) -> 
 fn person(game: &impl Pages, who: CharacterId, other: CharacterId, text: &mut Vec<u8>) {
     let world = game.world();
     let (room, number) = room_and_number(world, world.room_of(other));
-    let is_god = game.rank(who).trust != 0;
+    let is_god = game.world().rank(who).trust != 0;
     let number = if is_god { &number[..] } else { b"" };
     padded(text, name(game, other, who), 30);
     text.extend([b"- ", room, b" ", number, b"\n\r"].concat());
@@ -223,7 +223,7 @@ fn numbered(game: &impl Pages, who: CharacterId, other: CharacterId) -> Vec<u8> 
             .character(other)
             .is_some_and(|is| is.kind() != Kind::Player)
     };
-    if !is_monster(other) || game.rank(who).trust == 0 {
+    if !is_monster(other) || game.world().rank(who).trust == 0 {
         return name(game, other, who).to_vec();
     }
     let mut text = format!("{}.", number_of(world, other).unwrap_or(0)).into_bytes();

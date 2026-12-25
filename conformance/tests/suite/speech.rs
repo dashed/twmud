@@ -77,13 +77,15 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         }),
         words: words.into(),
         name: name.into(),
+        guild: if monster { 0 } else { g.int(0..=2) },
         title: if monster { "" } else { "the $CGreen, 5$ a day" }.into(),
         body: match monster {
             true => ACT_ISNPC | some_of(g, &[(ACT_IMMORTAL, 0.1)]),
             false => 0,
         },
         flags: match monster {
-            true => 0,
+            // The server gives it to each.
+            true => PLR_ECHO,
             false => some_of(
                 g,
                 &[
@@ -116,7 +118,6 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
             g.int(3..=8)
         },
         sex: g.int(0..=2),
-        guild: if monster { 0 } else { g.int(0..=2) },
         ..Character::default()
     }
 }

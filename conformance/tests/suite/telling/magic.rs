@@ -272,7 +272,7 @@ fn possible(ours: &Ours, way: Way, who: usize, room: usize) -> Way {
         Way::Goto => from.is_some() && !monster,
         Way::Summon => {
             let there = world.room_of(ours.land.characters[last]);
-            let immortal = sight::is_immortal(is, &ours.rank(id));
+            let immortal = sight::is_immortal(is, &ours.world().rank(id));
             from.is_some() && !monster && !immortal && there == Some(ours.land.rooms[room])
         }
     };

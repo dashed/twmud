@@ -245,7 +245,7 @@ fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32>
 /// They choose what others read as their name, or read what it is. Their real name stays in it,
 /// but for the highest gods: where they write `~N`, or else at its end.
 pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let trust = game.rank(who).trust;
+    let trust = game.world().rank(who).trust;
     let Some(they) = game.world().character(who) else {
         return;
     };
