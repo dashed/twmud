@@ -20,6 +20,8 @@ const ITEM_NODROP: i64 = 1 << 7;
 const CONTAINER: i64 = 15;
 const MONEY: i64 = 20;
 const CLOSED: i32 = 1 << 2;
+/// `TRUST_SAINT`: they take also what stays where it is.
+const SAINT: i64 = 3;
 
 pub(super) const FULL: i32 = i32::MAX;
 const HANDS: i32 = 2_000_000;
@@ -29,12 +31,17 @@ const PLAYERS: [usize; 2] = [0, 1];
 pub(super) const SHAPE: usize = 2;
 const BAGS: usize = 3;
 
-/// A killer takes this out of the corpse in the scene, which is the first of its things: `get_out_of`.
+/// A killer takes this out of the corpse in the scene: `get_out_of`.
 const LOOTS: &str = "what a killer takes";
+
+/// A command, and what is typed behind it.
+type Line = (&'static str, &'static str);
 
 #[derive(Clone, Debug)]
 struct Case {
     scene: Scene,
+    /// The corpse, if there is one.
+    dead: usize,
     lines: Vec<(usize, &'static str, &'static str)>,
 }
 
@@ -281,37 +288,141 @@ pub(super) fn some_scene(
     (scene, plays)
 }
 
-/// What hardly ever comes about by itself, since much has to fit: the things for it, and the line that they type
-/// before anything else has moved.
-fn begins(g: &mut Source, scene: &mut Scene) -> Option<(usize, &'static str, &'static str)> {
+/// What hardly ever comes about by itself, since much has to fit. Whoever types it has nothing but the things
+/// that are named here, and nothing has moved yet.
+const STICKS: [Line; 5] = [
+    ("junk", " all.gem"),
+    ("drop", " gem"),
+    ("donate", " gem"),
+    ("junk", " gem"),
+    ("drop", " all"),
+];
+const OF_A_GOD: [Line; 3] = [("put", " gem box"), ("get", " altar"), ("get", " hoard")];
+const OF_THE_DEAD: [Line; 4] = [
+    (LOOTS, "gold"),
+    ("get", " all.gem zoe"),
+    ("get", " zoe"),
+    (LOOTS, "all"),
+];
+const WITH_BAGS: [Line; 6] = [
+    ("put", " sack sack"),
+    ("put", " sack pouch"),
+    ("get", " gem box"),
+    ("put", " gem box"),
+    ("get", " anvil sack"),
+    ("junk", " all.gem"),
+];
+const ALONE: [Line; 4] = [
+    ("donate", " gift"),
+    ("get", " all"),
+    ("drop", " 9*pea"),
+    ("drop", " all"),
+];
+
+/// Brings the things for one of these now and then, and says what is typed first.
+fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
+    let begins = g.int(0..14);
+    if begins > 4 {
+        return &[];
+    }
     let who = PLAYERS[0];
-    let has = |words: &str, flags: i64| Thing {
-        place: Place::Carried(who),
-        flags,
+    let land = &mut case.scene.land;
+    let is = &mut land.characters[who];
+    (is.trust, is.affected) = (0, is.affected & GROUP);
+    if let Some(own) = &mut is.own {
+        own.gold[0] = 10;
+    }
+    for item in &mut land.items {
+        let is_alone = begins == 4 && item.place == Place::Room(0);
+        if is_alone || item.place == Place::Carried(who) {
+            item.place = Place::Room(1);
+        }
+    }
+    let next = land.items.len();
+    let (here, hands) = (Place::Room(0), Place::Carried(who));
+    let is = |place, words: &str| Thing {
+        place,
+        can_be_taken: true,
         cost: 100,
-        ..thing(words, &format!("the {words}"))
+        ..thing(words, &format!("thing: {words}"))
     };
-    match g.int(0..16) {
+    let holds = |place, words: &str, mark: i32| Thing {
+        kind: CONTAINER,
+        values: [50, mark, -1, 0],
+        ..is(place, words)
+    };
+    let coins = |place, words: &str, coins: i32| Thing {
+        kind: MONEY,
+        values: [coins, 0, 0, 0],
+        ..is(place, words)
+    };
+    let cursed = Thing {
+        flags: ITEM_NODROP,
+        ..is(hands, "gem")
+    };
+    let (things, lines): (Vec<_>, &[Line]) = match begins {
         // One that can go comes before the one that is cursed, from whichever end they are taken.
         0 => {
-            let lamps = [0, ITEM_NODROP, 0].map(|flags| has("lamp", flags));
-            scene.land.items.extend(lamps);
-            Some((who, "junk", " all.lamp"))
+            let unseen = Thing {
+                invisible: true,
+                ..is(hands, "pearl")
+            };
+            let all = vec![is(hands, "gem"), cursed, is(hands, "gem"), unseen];
+            (all, &STICKS)
         }
-        // Somebody is with the chests.
         1 => {
-            scene.land.items.push(has("gift", 0));
-            scene.land.items.push(Thing {
-                place: Place::Room(1),
-                kind: CONTAINER,
-                values: [1000, 0, 0, 0],
-                ..thing("chest donate misc", "the chest for misc")
-            });
-            scene.land.characters[SHAPE].room = Some(1);
-            Some((who, "donate", " gift"))
+            let is_god = &mut land.characters[who];
+            is_god.trust = SAINT;
+            is_god.flags |= PLR_AUTOSPLIT;
+            let altar = Thing {
+                can_be_taken: false,
+                ..is(here, "altar")
+            };
+            let hoard = coins(here, "hoard", 600_000);
+            (vec![cursed, holds(here, "box", 0), altar, hoard], &OF_A_GOD)
         }
-        _ => None,
-    }
+        2 => {
+            case.dead = next;
+            let of = Place::Inside(next);
+            let corpse = Thing {
+                remains: Some("zoe".into()),
+                ..holds(here, "corpse zoe", 0)
+            };
+            let gold = coins(of, "coins gold", 100);
+            (
+                vec![corpse, is(of, "gem"), is(of, "gem"), gold],
+                &OF_THE_DEAD,
+            )
+        }
+        3 => {
+            let anvil = Thing {
+                weight: 130,
+                ..is(Place::Inside(next), "anvil")
+            };
+            let all = vec![
+                holds(hands, "sack", 0),
+                anvil,
+                holds(hands, "pouch", 0),
+                holds(here, "box", CLOSED),
+                is(Place::Inside(next + 3), "gem"),
+                is(hands, "gem"),
+                is(hands, "gem"),
+            ];
+            (all, &WITH_BAGS)
+        }
+        // But somebody is with the chests.
+        _ => {
+            land.characters[SHAPE].room = Some(1);
+            let chest = Thing {
+                values: [1000, 0, 0, 0],
+                ..holds(Place::Room(1), "chest donate misc", 0)
+            };
+            let all = vec![is(hands, "gift"), chest, is(hands, "pea"), is(hands, "pea")];
+            (all, &ALONE)
+        }
+    };
+    land.items.extend(things);
+    lines
 }
 
 fn some_case(g: &mut Source) -> Case {
@@ -342,7 +453,7 @@ fn some_case(g: &mut Source) -> Case {
         }
     }
     for of in ["weapon", "armor", "misc", "misc"] {
-        if g.bool_with(0.6) {
+        if g.bool_with(0.5) {
             let words = format!("chest donate {of}");
             scene.land.items.push(Thing {
                 place: Place::Room(1),
@@ -352,8 +463,13 @@ fn some_case(g: &mut Source) -> Case {
             });
         }
     }
-    let first = begins(g, &mut scene);
-    let others = (0..12 - usize::from(first.is_some())).map(|_| {
+    let mut case = Case {
+        scene,
+        dead: 0,
+        lines: Vec::new(),
+    };
+    let first = begins(g, &mut case);
+    let others = (first.len()..12).map(|_| {
         let who = match g.bool_with(0.06) {
             true => SHAPE,
             false => plays[usize::from(g.bool_with(0.35))],
@@ -372,10 +488,11 @@ fn some_case(g: &mut Source) -> Case {
             _ => (who, "donate", *g.pick(&DONATIONS)),
         }
     });
-    Case {
-        lines: first.into_iter().chain(others).collect(),
-        scene,
-    }
+    let first = first
+        .iter()
+        .map(|(command, rest)| (PLAYERS[0], *command, *rest));
+    case.lines = first.chain(others).collect();
+    case
 }
 
 const SEEN: [&str; 61] = [
@@ -445,7 +562,7 @@ const SEEN: [&str; 61] = [
 #[test]
 fn things_go_where_the_server_puts_them() {
     let mut server = server();
-    reaches(&SEEN, 2000, some_case, |case| {
+    reaches(&SEEN, 800, some_case, |case| {
         server.lay_out(&case.scene);
         server.has_a_disk(true);
         let mut ours = Ours::new(&case.scene);
@@ -454,11 +571,12 @@ fn things_go_where_the_server_puts_them() {
         assert_eq!(ours.stores(), had, "before anybody does anything");
         let people = &case.scene.land.characters;
         let mut had_gold = purses(&mut server, people);
+        let dead = i64::try_from(case.dead).unwrap();
         for (who, command, argument) in &case.lines {
             let is = |name: &str| *command == name;
             let is_loot = is(LOOTS);
             // A corpse can be junk by now.
-            if is_loot && !had.iter().flatten().any(|all| all.contains(&0)) {
+            if is_loot && !had.iter().flatten().any(|all| all.contains(&dead)) {
                 continue;
             }
             let say = (*who, *command, *argument);
@@ -467,7 +585,8 @@ fn things_go_where_the_server_puts_them() {
                     "all" => Loot::Everything,
                     _ => Loot::Gold,
                 };
-                let [theirs, our] = [server.loots(*who, what, 0), ours.loots(*who, what, 0)];
+                let theirs = server.loots(*who, what, case.dead);
+                let our = ours.loots(*who, what, case.dead);
                 assert_eq!(our, theirs, "{say:?}");
                 our
             } else {
@@ -515,7 +634,7 @@ fn things_go_where_the_server_puts_them() {
             // Somebody blind does not find the dead at their feet either.
             let is_beside = people[*who]
                 .room
-                .is_some_and(|room| had[0][room].contains(&0));
+                .is_some_and(|room| had[0][room].contains(&dead));
             cover(
                 is_loot && says("You do not see or have the") && !is_beside,
                 "the dead are elsewhere",
