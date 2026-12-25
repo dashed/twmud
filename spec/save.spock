@@ -1055,7 +1055,8 @@ impl State {
     }
 
     fn recovering(self) -> Bool {
-        self.has_source() || self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
+        self.has_source()
+        || self.pc in {Restored, Kept, Settled, Cleaned, CutKept, MendOpened, MendWritten}
     }
 
     // No server runs: it died, or `tw` is recovering before it starts one.

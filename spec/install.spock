@@ -207,7 +207,8 @@ impl Disk {
         Self {
             ..self,
             at: Flushed,
-            flushed: if self.new() in self.lost { self.flushed } else { self.flushed | {self.new()} },
+            flushed:
+                if self.new() in self.lost { self.flushed } else { self.flushed | {self.new()} },
         }
     }
 
