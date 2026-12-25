@@ -69,6 +69,7 @@
  *   effect C SPELL          affected by it
  *   go C ROOM               they are somewhere else
  *   item TYPE V0 V1 V2 V3 EXTRA RENT WEIGHT        then carry I C, wear I C SLOT, fall I ROOM
+ *   arm I SLOT              whoever carries it puts it on, with all that it does (raw_equip)
  *   apply I LOCATION MODIFIER
  *   put I J                 into another item
  *   folder PATH             from now on the copy of a player's corpse is written, in this folder
@@ -1219,6 +1220,11 @@ static bool sets(const char *kind)
         ch->equipment[slot] = obj;
         obj->equipped_by = ch;
         obj->eq_pos = slot;
+    } else if (!strcmp(kind, "arm")) {
+        struct obj_data *obj = something();
+        struct char_data *ch = obj->carried_by;
+        obj_from_char(obj);
+        raw_equip(ch, obj, given());
     } else if (!strcmp(kind, "fall")) {
         struct obj_data *obj = something();
         obj_to_room(obj, FIRST_ROOM + given());

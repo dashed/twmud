@@ -5,8 +5,9 @@
 
 use super::change::{Change, Flags};
 use super::lasting::{Caster, Effect, Lasts};
-use super::numbers::Strength;
+use super::numbers::{Numbers, Strength};
 use super::{Effects, LONGEST_ABSENCE};
+use crate::abilities::heaviest_weapon;
 
 fn any_change() -> Change {
     Change {
@@ -154,6 +155,32 @@ fn a_step_of_strength_has_one_back() {
     kani::cover!(own.points == 17, "into 18");
     kani::cover!(own.points == 18 && own.percent == 50, "within 18");
     kani::cover!(own.points == 18 && own.percent == 100, "out of 18");
+}
+
+/// A monster whom nothing changes can wield whatever weapon they put on, if it is not too heavy for
+/// everybody, and gets no more strength for it than they need.
+#[kani::proof]
+#[kani::unwind(11)]
+fn whoever_is_armed_can_wield_it() {
+    let own = Numbers {
+        strength: Strength {
+            points: kani::any(),
+            percent: kani::any(),
+        },
+        ..Numbers::default()
+    };
+    let weight: i32 = kani::any();
+    let now = own.armed(weight, &[]).strength;
+    let less = Strength {
+        points: now.points - 1,
+        ..now
+    };
+    assert!(16 <= now.points && now.points <= 26 && now.percent == own.strength.percent);
+    assert!(weight > 25 || weight <= heaviest_weapon(now));
+    assert!(now.points == 16 || weight > heaviest_weapon(less));
+    kani::cover!(now.points == 16 && own.strength.points > 16, "weaker");
+    kani::cover!(now.points == 26, "too heavy for everybody");
+    kani::cover!(now.points == 18 && weight == 23, "with all percent");
 }
 
 /// Luck is asked exactly when it matters: when it is not, both answers do the same, and when it is,

@@ -213,7 +213,7 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
     }
 }
 
-fn weapon(g: &mut Source, by: usize, on: Slot) -> Thing {
+fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
     let mut effects = Vec::new();
     for _ in 0..g.int(0..3) {
         effects.push(match g.int(0..5) {
@@ -242,12 +242,14 @@ fn weapon(g: &mut Source, by: usize, on: Slot) -> Thing {
             ItemKind::Weapon
         },
         values: [0, g.int(1..=5), sides, g.int(0..=13)],
+        weight: g.int(1..=30),
         flags: if once(g, 5) {
             ItemFlags::BRITTLE
         } else {
             ItemFlags(0)
         },
         effects,
+        comes_last,
     }
 }
 
@@ -256,12 +258,12 @@ pub(super) fn setting(g: &mut Source) -> Setting {
     let many = g.int(2..=4);
     let mut people: Vec<Person> = (0..many).map(|who| person(g, who, &mut mounts)).collect();
     let mut things = Vec::new();
-    for by in 0..many {
-        if g.bool() {
-            things.push(weapon(g, by, Slot::Wielded));
-        }
-        if once(g, 3) {
-            things.push(weapon(g, by, Slot::Held));
+    for (by, person) in people.iter().enumerate() {
+        for (on, times) in [(Slot::Wielded, 2), (Slot::Held, 3)] {
+            if once(g, times) {
+                let comes_last = person.played.is_none() && g.bool();
+                things.push(weapon(g, by, on, comes_last));
+            }
         }
         for (on, times) in [(Slot::Shield, 2), (Slot::Body, 3), (Slot::Head, 5)] {
             if !once(g, times) {
@@ -276,6 +278,7 @@ pub(super) fn setting(g: &mut Source) -> Setting {
                 on,
                 kind: ItemKind::Armor,
                 values: [g.int(0..=5), 0, 0, 0],
+                weight: 1,
                 flags: if once(g, 6) {
                     ItemFlags::BRITTLE
                 } else {
@@ -286,6 +289,7 @@ pub(super) fn setting(g: &mut Source) -> Setting {
                 } else {
                     Vec::new()
                 },
+                comes_last: false,
             });
         }
     }
@@ -391,7 +395,7 @@ fn duel(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
     }
     let things = &mut setting.things;
     things.retain(|thing| (thing.by, thing.on) != (0, Slot::Wielded));
-    let mut weapon = weapon(g, 0, Slot::Wielded);
+    let mut weapon = weapon(g, 0, Slot::Wielded, false);
     weapon.effects.push(Effect { on: SPELL, by: 5 });
     things.push(weapon);
     let step = |g: &mut Source| {
@@ -454,7 +458,7 @@ fn snap(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
     one.hit_bonus = 40;
     let things = &mut setting.things;
     things.retain(|thing| (thing.by, thing.on) != (0, Slot::Wielded));
-    let mut weapon = weapon(g, 0, Slot::Wielded);
+    let mut weapon = weapon(g, 0, Slot::Wielded, false);
     weapon.kind = ItemKind::Weapon;
     weapon.values[2] = 0;
     weapon.effects = vec![Effect {
@@ -486,11 +490,13 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         on: Slot::Body,
         kind: ItemKind::Armor,
         values: [0; 4],
+        weight: 1,
         flags: ItemFlags(0),
         effects: vec![Effect {
             on: FLAGS,
             by: AffectFlags::LIFE_PROT.0.cast_signed(),
         }],
+        comes_last: false,
     });
     let points = hit_points + *g.pick(&[-2, -1, -1, 0]);
     vec![Step::Hurts(0, 1, points, Means::Suffering)]
@@ -502,6 +508,7 @@ const TAKES_NOTHING: &str = "a shield finds less than nothing";
 const SNAPS: &str = "a weapon snaps in a backstab";
 const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
 const FREE: &str = "somebody avoids a blow in a crowd, and fights back";
+const ARMED: &str = "a monster strikes who has just taken up a weapon";
 const FULL: &str = "somebody avoids a blow in a crowd, and has no room to fight back";
 
 /// What comes of a blow and is not so in every other one: by a part of the game that it asks, or a text
@@ -549,7 +556,7 @@ impl Mark {
 #[test]
 fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
-    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL]);
+    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL, ARMED]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         let steps = match g.int(0..24) {
@@ -607,6 +614,12 @@ fn a_whole_blow_is_as_in_the_server() {
             let lies = |is: &Option<Body>| is.as_ref().is_some_and(|is| is.position <= stunned);
             let still: Vec<_> = then.people.iter().map(lies).collect();
             cover(down[one] && !still[one] && !gone[one], LIFTS);
+            let has_just = |thing: &Thing| {
+                thing.by == one && thing.comes_last && thing.kind == ItemKind::Weapon
+            };
+            if matches!(step, Step::Strikes(..)) {
+                cover(things.iter().any(has_just), ARMED);
+            }
             if step == Step::Strikes(Blow::Backstab, one, other) {
                 cover(Mark::Part("scrap").is_in(&ours.events), SNAPS);
             }

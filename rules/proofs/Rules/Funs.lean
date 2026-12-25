@@ -312,6 +312,19 @@ def abilities.cut (ability : Std.I8) (most : Std.U8) : Result Std.U8 := do
     then ok most
     else ok (IScalar.hcast .U8 ability)
 
+/-- [rules::abilities::cut_percent]:
+ -/
+def abilities.cut_percent (percent : Std.I16) : Result Std.U8 := do
+  if percent <= 0#i16
+  then ok 0#u8
+  else
+    if 1#i16 <= percent
+    then
+      if percent <= 99#i16
+      then ok (IScalar.hcast .U8 percent)
+      else ok 100#u8
+    else ok 100#u8
+
 /-- [rules::abilities::{rules::abilities::CutAbilities}::of]:
 
     Visibility: public -/
@@ -330,16 +343,7 @@ def abilities.CutAbilities.of
   let wisdom ← Array.index_usize a 4#usize
   let charisma ← Array.index_usize a 5#usize
   let i ← abilities.cut numbers.strength.points strength
-  let i1 ←
-    if numbers.strength.percent <= 0#i16
-    then ok 0#u8
-    else
-      if 1#i16 <= numbers.strength.percent
-      then
-        if numbers.strength.percent <= 99#i16
-        then ok (IScalar.hcast .U8 numbers.strength.percent)
-        else ok 100#u8
-      else ok 100#u8
+  let i1 ← abilities.cut_percent numbers.strength.percent
   let i2 ← abilities.cut numbers.dexterity dexterity
   let i3 ← abilities.cut numbers.constitution constitution
   let i4 ← abilities.cut numbers.intelligence intelligence
@@ -405,152 +409,154 @@ def abilities.CutAbilities.impl.charisma
   (self : abilities.CutAbilities) : Result Std.U8 := do
   ok self.charisma
 
+/-- [rules::abilities::step]:
+ -/
+def abilities.step (strength : Std.U8) (percent : Std.U8) : Result Std.U8 := do
+  match strength with
+  | 18#uscalar =>
+    if 1#u8 <= percent
+    then
+      if percent <= 50#u8
+      then ok 26#u8
+      else
+        if 51#u8 <= percent
+        then
+          if percent <= 75#u8
+          then ok 27#u8
+          else
+            if 76#u8 <= percent
+            then
+              if percent <= 90#u8
+              then ok 28#u8
+              else
+                if 91#u8 <= percent
+                then
+                  if percent <= 99#u8
+                  then ok 29#u8
+                  else if 100#u8 <= percent
+                       then ok 30#u8
+                       else ok strength
+                else if 100#u8 <= percent
+                     then ok 30#u8
+                     else ok strength
+            else
+              if 91#u8 <= percent
+              then
+                if percent <= 99#u8
+                then ok 29#u8
+                else if 100#u8 <= percent
+                     then ok 30#u8
+                     else ok strength
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+        else
+          if 76#u8 <= percent
+          then
+            if percent <= 90#u8
+            then ok 28#u8
+            else
+              if 91#u8 <= percent
+              then
+                if percent <= 99#u8
+                then ok 29#u8
+                else if 100#u8 <= percent
+                     then ok 30#u8
+                     else ok strength
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+          else
+            if 91#u8 <= percent
+            then
+              if percent <= 99#u8
+              then ok 29#u8
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+            else if 100#u8 <= percent
+                 then ok 30#u8
+                 else ok strength
+    else
+      if 51#u8 <= percent
+      then
+        if percent <= 75#u8
+        then ok 27#u8
+        else
+          if 76#u8 <= percent
+          then
+            if percent <= 90#u8
+            then ok 28#u8
+            else
+              if 91#u8 <= percent
+              then
+                if percent <= 99#u8
+                then ok 29#u8
+                else if 100#u8 <= percent
+                     then ok 30#u8
+                     else ok strength
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+          else
+            if 91#u8 <= percent
+            then
+              if percent <= 99#u8
+              then ok 29#u8
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+            else if 100#u8 <= percent
+                 then ok 30#u8
+                 else ok strength
+      else
+        if 76#u8 <= percent
+        then
+          if percent <= 90#u8
+          then ok 28#u8
+          else
+            if 91#u8 <= percent
+            then
+              if percent <= 99#u8
+              then ok 29#u8
+              else if 100#u8 <= percent
+                   then ok 30#u8
+                   else ok strength
+            else if 100#u8 <= percent
+                 then ok 30#u8
+                 else ok strength
+        else
+          if 91#u8 <= percent
+          then
+            if percent <= 99#u8
+            then ok 29#u8
+            else if 100#u8 <= percent
+                 then ok 30#u8
+                 else ok strength
+          else if 100#u8 <= percent
+               then ok 30#u8
+               else ok strength
+  | _ => ok strength
+
 /-- [rules::abilities::{rules::abilities::CutAbilities}::strength_step]:
 
     Visibility: public -/
 def abilities.CutAbilities.strength_step
   (self : abilities.CutAbilities) : Result Std.U8 := do
-  match self.strength with
-  | 18#uscalar =>
-    if 1#u8 <= self.strength_percent
-    then
-      if self.strength_percent <= 50#u8
-      then ok 26#u8
-      else
-        if 51#u8 <= self.strength_percent
-        then
-          if self.strength_percent <= 75#u8
-          then ok 27#u8
-          else
-            if 76#u8 <= self.strength_percent
-            then
-              if self.strength_percent <= 90#u8
-              then ok 28#u8
-              else
-                if 91#u8 <= self.strength_percent
-                then
-                  if self.strength_percent <= 99#u8
-                  then ok 29#u8
-                  else
-                    if 100#u8 <= self.strength_percent
-                    then ok 30#u8
-                    else ok self.strength
-                else
-                  if 100#u8 <= self.strength_percent
-                  then ok 30#u8
-                  else ok self.strength
-            else
-              if 91#u8 <= self.strength_percent
-              then
-                if self.strength_percent <= 99#u8
-                then ok 29#u8
-                else
-                  if 100#u8 <= self.strength_percent
-                  then ok 30#u8
-                  else ok self.strength
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-        else
-          if 76#u8 <= self.strength_percent
-          then
-            if self.strength_percent <= 90#u8
-            then ok 28#u8
-            else
-              if 91#u8 <= self.strength_percent
-              then
-                if self.strength_percent <= 99#u8
-                then ok 29#u8
-                else
-                  if 100#u8 <= self.strength_percent
-                  then ok 30#u8
-                  else ok self.strength
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-          else
-            if 91#u8 <= self.strength_percent
-            then
-              if self.strength_percent <= 99#u8
-              then ok 29#u8
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-            else
-              if 100#u8 <= self.strength_percent
-              then ok 30#u8
-              else ok self.strength
-    else
-      if 51#u8 <= self.strength_percent
-      then
-        if self.strength_percent <= 75#u8
-        then ok 27#u8
-        else
-          if 76#u8 <= self.strength_percent
-          then
-            if self.strength_percent <= 90#u8
-            then ok 28#u8
-            else
-              if 91#u8 <= self.strength_percent
-              then
-                if self.strength_percent <= 99#u8
-                then ok 29#u8
-                else
-                  if 100#u8 <= self.strength_percent
-                  then ok 30#u8
-                  else ok self.strength
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-          else
-            if 91#u8 <= self.strength_percent
-            then
-              if self.strength_percent <= 99#u8
-              then ok 29#u8
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-            else
-              if 100#u8 <= self.strength_percent
-              then ok 30#u8
-              else ok self.strength
-      else
-        if 76#u8 <= self.strength_percent
-        then
-          if self.strength_percent <= 90#u8
-          then ok 28#u8
-          else
-            if 91#u8 <= self.strength_percent
-            then
-              if self.strength_percent <= 99#u8
-              then ok 29#u8
-              else
-                if 100#u8 <= self.strength_percent
-                then ok 30#u8
-                else ok self.strength
-            else
-              if 100#u8 <= self.strength_percent
-              then ok 30#u8
-              else ok self.strength
-        else
-          if 91#u8 <= self.strength_percent
-          then
-            if self.strength_percent <= 99#u8
-            then ok 29#u8
-            else
-              if 100#u8 <= self.strength_percent
-              then ok 30#u8
-              else ok self.strength
-          else
-            if 100#u8 <= self.strength_percent
-            then ok 30#u8
-            else ok self.strength
-  | _ => ok self.strength
+  abilities.step self.strength self.strength_percent
+
+/-- [rules::abilities::heaviest_weapon]:
+
+    Visibility: public -/
+def abilities.heaviest_weapon
+  (strength : effects.numbers.Strength) : Result Std.I32 := do
+  let i ← abilities.cut strength.points abilities.MOST
+  let i1 ← abilities.cut_percent strength.percent
+  let step ← abilities.step i i1
+  let weight ← if step > abilities.MOST
+                 then step - 7#u8
+                 else ok step
+  ok (UScalar.hcast .I32 weight)
 
 /-- [rules::aims::{impl core::clone::Clone for rules::aims::Aim}::clone]:
 
@@ -5766,6 +5772,83 @@ def effects.numbers.Strength.by
   let (strength, left) ← effects.numbers.Strength.by_loop0 self steps
   effects.numbers.Strength.by_loop1 strength left
 
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::before]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Strength.before_loop0.body
+  (self : effects.numbers.Strength) (before : effects.numbers.Strength)
+  (after : effects.numbers.Strength) :
+  Result (ControlFlow (effects.numbers.Strength × effects.numbers.Strength)
+    (Std.I8 × effects.numbers.Strength × Std.I8 × Std.I16))
+  := do
+  if after.points < self.points
+  then
+    let before1 ← effects.numbers.Strength.up before
+    let after1 ← effects.numbers.Strength.up after
+    ok (cont (before1, after1))
+  else ok (done (self.points, before, after.points, after.percent))
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::before]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Strength.before_loop0
+  (self : effects.numbers.Strength) (before : effects.numbers.Strength)
+  (after : effects.numbers.Strength) :
+  Result (Std.I8 × effects.numbers.Strength × Std.I8 × Std.I16)
+  := do
+  loop
+    (fun (before1, after1) => effects.numbers.Strength.before_loop0.body self
+      before1 after1)
+    (before, after)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::before]: loop body 1:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Strength.before_loop1.body
+  (i : Std.I8) (before : effects.numbers.Strength)
+  (after : effects.numbers.Strength) :
+  Result (ControlFlow (effects.numbers.Strength × effects.numbers.Strength)
+    effects.numbers.Strength)
+  := do
+  if after.points > i
+  then
+    let before1 ← effects.numbers.Strength.down before
+    let after1 ← effects.numbers.Strength.down after
+    ok (cont (before1, after1))
+  else ok (done before)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::before]: loop 1:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Strength.before_loop1
+  (i : Std.I8) (before : effects.numbers.Strength)
+  (after : effects.numbers.Strength) :
+  Result effects.numbers.Strength
+  := do
+  loop
+    (fun (before1, after1) => effects.numbers.Strength.before_loop1.body i
+      before1 after1)
+    (before, after)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Strength}::before]:
+
+    Visibility: public -/
+def effects.numbers.Strength.before
+  (self : effects.numbers.Strength) (steps : Std.I64) :
+  Result effects.numbers.Strength
+  := do
+  let i ← lift (core.num.I64.wrapping_sub 0#i64 steps)
+  let before ← effects.numbers.Strength.by self i
+  let after ← effects.numbers.Strength.by before steps
+  let (i1, before1, i2, i3) ←
+    effects.numbers.Strength.before_loop0 self before after
+  effects.numbers.Strength.before_loop1 i1 before1
+    { points := i2, percent := i3 }
+
 /-- [rules::effects::numbers::steps]:
  -/
 def effects.numbers.steps
@@ -5811,6 +5894,44 @@ def effects.numbers.steps
   | effects.change.On.Susceptible => ok 0#i64
   | effects.change.On.FlagsOfMore => ok 0#i64
   | effects.change.On.Nothing => ok 0#i64
+
+/-- [rules::effects::numbers::strength_steps]: loop body 0:
+ -/
+@[rust_loop_body]
+def effects.numbers.strength_steps_loop.body
+  (changes : Slice effects.change.Change) (all : Std.I64) («at» : Std.Usize)
+  :
+  Result (ControlFlow (Std.I64 × Std.Usize) Std.I64)
+  := do
+  let i := Slice.len changes
+  if «at» < i
+  then
+    let c ← Slice.index_usize changes «at»
+    let i1 ← effects.numbers.steps c
+    let all1 ← lift (core.num.I64.wrapping_add all i1)
+    let at1 ← «at» + 1#usize
+    ok (cont (all1, at1))
+  else ok (done all)
+
+/-- [rules::effects::numbers::strength_steps]: loop 0:
+ -/
+@[rust_loop]
+def effects.numbers.strength_steps_loop
+  (changes : Slice effects.change.Change) (all : Std.I64) («at» : Std.Usize)
+  :
+  Result Std.I64
+  := do
+  loop
+    (fun (all1, at1) => effects.numbers.strength_steps_loop.body changes all1
+      at1)
+    (all, «at»)
+
+/-- [rules::effects::numbers::strength_steps]:
+ -/
+@[reducible]
+def effects.numbers.strength_steps
+  (changes : Slice effects.change.Change) : Result Std.I64 := do
+  effects.numbers.strength_steps_loop changes 0#i64 0#usize
 
 /-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::add]: loop body 0:
  -/
@@ -6018,6 +6139,51 @@ def effects.numbers.Numbers.changed
     effects.numbers.Numbers.changed_loop changes self 0#i64 0#usize
   let s ← effects.numbers.Strength.by numbers.strength strength
   ok { numbers with strength := s }
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::armed]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Numbers.armed_loop.body
+  (weight : Std.I32) (i : Std.I16) (i1 : Std.I8) :
+  Result (ControlFlow Std.I8 Std.I8)
+  := do
+  if i1 <= 25#i8
+  then
+    let i2 ← abilities.heaviest_weapon { points := i1, percent := i }
+    if weight > i2
+    then let i3 ← i1 + 1#i8
+         ok (cont i3)
+    else ok (done i1)
+  else ok (done i1)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::armed]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Numbers.armed_loop
+  (weight : Std.I32) (i : Std.I8) (i1 : Std.I16) : Result Std.I8 := do
+  loop
+    (fun i2 => effects.numbers.Numbers.armed_loop.body weight i1 i2)
+    i
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::armed]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.armed
+  (self : effects.numbers.Numbers) (weight : Std.I32)
+  (changes : Slice effects.change.Change) :
+  Result effects.numbers.Numbers
+  := do
+  let n ← effects.numbers.Numbers.changed self changes
+  let i ← effects.numbers.Numbers.armed_loop weight 16#i8 n.strength.percent
+  if i = n.strength.points
+  then ok self
+  else
+    let i1 ← effects.numbers.strength_steps changes
+    let s ←
+      effects.numbers.Strength.before { n.strength with points := i } i1
+    ok { self with strength := s }
 
 /-- [rules::effects::numbers::skill]: loop body 0:
 

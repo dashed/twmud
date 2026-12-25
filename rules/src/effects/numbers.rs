@@ -5,6 +5,7 @@
 //! can stay behind.
 
 use super::change::{Change, On};
+use crate::abilities::heaviest_weapon;
 
 /// Seconds that pass while a year does in the game: `SECS_PER_MUD_YEAR`.
 const YEAR: i64 = 12 * 30 * 24 * 75;
@@ -91,6 +92,24 @@ impl Strength {
         }
         strength
     }
+
+    /// The strength from which so many steps lead to one with the points of this one.
+    ///
+    /// The way back is not always the way there. Two steps down from 20 are 18, and two up from 18
+    /// are 18 and 20 percent: it takes 18 and 100 percent to be at 20 again.
+    pub fn before(self, steps: i64) -> Strength {
+        let mut before = self.by(0i64.wrapping_sub(steps));
+        let mut after = before.by(steps);
+        while after.points < self.points {
+            before = before.up();
+            after = after.up();
+        }
+        while after.points > self.points {
+            before = before.down();
+            after = after.down();
+        }
+        before
+    }
 }
 
 /// The steps of strength that one change makes: no more than 128, which is further than any strength
@@ -102,6 +121,17 @@ fn steps(change: Change) -> i64 {
         (On::Strength, _) => 128,
         _ => 0,
     }
+}
+
+/// So many steps of strength do all of these make together: those that [`Numbers::changed`] takes.
+fn strength_steps(changes: &[Change]) -> i64 {
+    let mut all: i64 = 0;
+    let mut at = 0;
+    while at < changes.len() {
+        all = all.wrapping_add(steps(changes[at]));
+        at += 1;
+    }
+    all
 }
 
 impl Numbers {
@@ -119,6 +149,27 @@ impl Numbers {
         }
         numbers.strength = numbers.strength.by(strength);
         numbers
+    }
+
+    /// The own numbers of a monster who has just put on a weapon of this weight, if these were theirs
+    /// and all of this changes them now: `GiveMinStrToWield` in db.relate.c.
+    ///
+    /// Whatever their strength was, it is seen as 16 from now on, or as much more as the weapon needs,
+    /// up to 26.
+    #[must_use]
+    pub fn armed(self, weight: i32, changes: &[Change]) -> Numbers {
+        let seen = self.changed(changes).strength;
+        let mut needs = Strength { points: 16, ..seen };
+        while needs.points <= 25 && weight > heaviest_weapon(needs) {
+            needs.points += 1;
+        }
+        if needs.points == seen.points {
+            return self;
+        }
+        Numbers {
+            strength: needs.before(strength_steps(changes)),
+            ..self
+        }
     }
 
     /// All but strength and the skills.

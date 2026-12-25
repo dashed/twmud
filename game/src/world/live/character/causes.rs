@@ -13,6 +13,7 @@ use crate::effects::race;
 use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
 use crate::slot::Slot;
+use crate::world::code::ItemKind;
 use crate::world::flags::AffectFlags;
 
 #[cfg(kani)]
@@ -228,6 +229,27 @@ impl World {
         };
         if let (Some(item), Some(who)) = (self.things.get(item), self.characters.get_mut(who)) {
             who.causes.effects.put_on(&worn(item, slot.number()));
+        }
+    }
+
+    /// An item is put on: if it is a weapon, and whoever wears it a monster, their own strength is
+    /// what they need for it from now on, whatever it was, and stays so when the weapon goes. Nobody
+    /// who plays gets any: `raw_equip` in db.relate.c.
+    pub(in super::super) fn gives_strength(&mut self, item: ItemId, place: Place) {
+        let Place::Worn(who, _) = place else {
+            return;
+        };
+        let is_weapon = self
+            .item(item)
+            .is_some_and(|item| item.kind.known() == Some(ItemKind::Weapon));
+        let is_monster = self.character(who).is_some_and(|who| !who.is_player());
+        if !is_weapon || !is_monster {
+            return;
+        }
+        let (weight, worn) = (self.weight(item), self.worn_changes(who));
+        if let Some(who) = self.characters.get_mut(who) {
+            let changes = who.causes.effects.changes(&worn);
+            who.causes.own = who.causes.own.armed(weight, &changes);
         }
     }
 

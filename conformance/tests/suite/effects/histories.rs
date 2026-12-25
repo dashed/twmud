@@ -174,7 +174,7 @@ fn step(g: &mut Source, is_monster: bool) -> Step {
         6..12 => Step::Wear(
             g.int(0..=18),
             Worn {
-                // A monster gets the strength that its weapon needs, which is not an effect.
+                // No weapon: a monster gets the strength that it needs, and `armed` is for that.
                 kind: *g.pick(&[9, 9, 11, 1]),
                 value: g.int(-2..=12),
                 changes: (0..g.int(1..=3u8))

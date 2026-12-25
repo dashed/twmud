@@ -4,7 +4,7 @@
 //! and at most what the race can have. So a potion of strength gives nothing to somebody who is as
 //! strong as their race can be, and yet takes nothing away when it ends.
 
-use crate::effects::numbers::Numbers;
+use crate::effects::numbers::{Numbers, Strength};
 
 /// The most that any ability counts.
 const MOST: u8 = 25;
@@ -63,11 +63,7 @@ impl CutAbilities {
         };
         CutAbilities {
             strength: cut(numbers.strength.points, strength),
-            strength_percent: match numbers.strength.percent {
-                ..=0 => 0,
-                percent @ 1..=99 => percent as u8,
-                _ => 100,
-            },
+            strength_percent: cut_percent(numbers.strength.percent),
             dexterity: cut(numbers.dexterity, dexterity),
             constitution: cut(numbers.constitution, constitution),
             intelligence: cut(numbers.intelligence, intelligence),
@@ -109,14 +105,35 @@ impl CutAbilities {
     /// The row of what strength is good for, from 1 to 30: 26 to 30 are for a strength of 18 and
     /// something. `STRENGTH_APPLY_INDEX`.
     pub fn strength_step(&self) -> u8 {
-        match (self.strength, self.strength_percent) {
-            (18, 1..=50) => 26,
-            (18, 51..=75) => 27,
-            (18, 76..=90) => 28,
-            (18, 91..=99) => 29,
-            (18, 100..) => 30,
-            (strength, _) => strength,
-        }
+        step(self.strength, self.strength_percent)
+    }
+}
+
+/// The heaviest weapon that a monster with this strength can wield: `wield_w` of `str_app` in
+/// constants.c.
+pub fn heaviest_weapon(strength: Strength) -> i32 {
+    let step = step(cut(strength.points, MOST), cut_percent(strength.percent));
+    // The five that are for 18 and something come behind 25, and go on from 18.
+    let weight = if step > MOST { step - 7 } else { step };
+    weight as i32
+}
+
+fn step(strength: u8, percent: u8) -> u8 {
+    match (strength, percent) {
+        (18, 1..=50) => 26,
+        (18, 51..=75) => 27,
+        (18, 76..=90) => 28,
+        (18, 91..=99) => 29,
+        (18, 100..) => 30,
+        (strength, _) => strength,
+    }
+}
+
+fn cut_percent(percent: i16) -> u8 {
+    match percent {
+        ..=0 => 0,
+        percent @ 1..=99 => percent as u8,
+        _ => 100,
     }
 }
 

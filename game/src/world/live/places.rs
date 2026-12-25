@@ -404,7 +404,10 @@ impl World {
     /// The item goes from where it is to this place, with all that is in it, and is the first of
     /// those there, also if it was there before. Says where it was.
     ///
-    /// Whoever puts it on has the flags that it gives, also if something had taken them away.
+    /// Whoever puts it on has the flags that it gives, also if something had taken them away, and a
+    /// monster is as strong as a weapon needs: `World::gives_strength`. Armor and what an item gives are
+    /// worked out anew each time that somebody asks, so this strength is the only thing that stays
+    /// when the item goes.
     pub fn put(&mut self, item: ItemId, place: Place) -> Result<Option<Place>, CannotPut> {
         self.item(item).ok_or(CannotPut::Gone)?;
         if self.place(item) != Some(place) {
@@ -413,6 +416,7 @@ impl World {
         let put = self.places.items.put(item, place);
         let before = put.map_err(|Circle| CannotPut::InItself)?;
         self.gives_flags(item, place);
+        self.gives_strength(item, place);
         Ok(before)
     }
 

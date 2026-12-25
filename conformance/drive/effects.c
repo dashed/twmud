@@ -265,6 +265,8 @@ static void set(const char *what, long value)
     else if (!strcmp(what, "sex")) hero->player.sex = value;
     else if (!strcmp(what, "guild")) hero->in_guild = value;
     else if (!strcmp(what, "armor")) GET_AC(hero) = value;
+    /* a monster is the shape of a player */
+    else if (!strcmp(what, "shape")) hero->specials.mob_act |= value ? ACT_POLYSELF : 0;
     /* AFF_* and AFF2_* that something else gives or takes, as a skill or a program does */
     else if (!strcmp(what, "on")) SET_BIT(AFF_FLAGS(hero), value);
     else if (!strcmp(what, "off")) REMOVE_BIT(AFF_FLAGS(hero), value);

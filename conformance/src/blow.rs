@@ -169,8 +169,12 @@ pub struct Thing {
     pub on: Slot,
     pub kind: ItemKind,
     pub values: [i32; 4],
+    pub weight: i32,
     pub flags: ItemFlags,
     pub effects: Vec<template::Effect>,
+    /// They have it with them, and put it on when all else is said. Then a weapon makes a monster as
+    /// strong as it needs in both, and not only here.
+    pub comes_last: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -485,11 +489,16 @@ impl<'a> Ours<'a> {
             item.short_description = format!("thing{what}").as_str().into();
             item.kind = thing.kind.into();
             item.values = thing.values;
+            item.weight = thing.weight;
             item.flags = thing.flags;
             for (place, effect) in item.effects.iter_mut().zip(&thing.effects) {
                 *place = *effect;
             }
-            let place = Place::Worn(ids[thing.by], thing.on);
+            let by = ids[thing.by];
+            let place = match thing.comes_last {
+                true => Place::Carried(by),
+                false => Place::Worn(by, thing.on),
+            };
             items.push(world.add_item(item, place).unwrap());
         }
         for (id, person) in ids.iter().zip(&setting.people) {
@@ -591,12 +600,18 @@ impl<'a> Ours<'a> {
         for (what, thing) in self.setting.things.iter().enumerate() {
             let [a, b, c, d] = thing.values;
             let (kind, flags) = (thing.kind as i64, thing.flags.0);
-            server.set(format_args!("item {kind} {a} {b} {c} {d} {flags} 0 1"));
+            let weight = thing.weight;
+            server.set(format_args!(
+                "item {kind} {a} {b} {c} {d} {flags} 0 {weight}"
+            ));
             for effect in &thing.effects {
                 server.set(format_args!("apply {what} {} {}", effect.on, effect.by));
             }
-            let slot = thing.on.number();
-            server.set(format_args!("wear {what} {} {slot}", thing.by));
+            let by = thing.by;
+            server.set(match thing.comes_last {
+                true => format!("carry {what} {by}"),
+                false => format!("wear {what} {by} {}", thing.on.number()),
+            });
         }
         for (who, person) in self.setting.people.iter().enumerate() {
             if let Some(leader) = person.follows {
@@ -612,6 +627,13 @@ impl<'a> Ours<'a> {
         }
         for (who, person) in self.setting.people.iter().enumerate() {
             self.set_numbers(server, who, person);
+        }
+        for (what, thing) in self.setting.things.iter().enumerate() {
+            if thing.comes_last {
+                server.set(format_args!("arm {what} {}", thing.on.number()));
+                let place = Place::Worn(self.ids[thing.by], thing.on);
+                self.world.put(self.items[what], place).unwrap();
+            }
         }
         let choices: Vec<String> = choices.iter().map(u32::to_string).collect();
         server.set(format_args!("choices {}", choices.join(" ")));

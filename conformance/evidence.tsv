@@ -576,6 +576,8 @@ effects	refused	doc-tests of game	world::live::character::energy::Energy - compi
 effects	live	suite	effects::abilities::each_race_has_its_most	ok	any
 effects	live	suite	effects::abilities::they_count_as_there	ok	any
 effects	live	suite	effects::abilities::the_world_cuts_by_who_it_is	ok	any
+effects	live	suite	effects::armed::a_weapon_makes_a_monster_as_strong_as_there	ok	any
+effects	live	suite	effects::armed::some_strength_leads_to_each	ok	any
 effects	live	suite	effects::armed::whoever_is_armed_stays_strong_enough	ok	any
 effects	live	suite	effects::energy::a_drain_takes_what_is_there	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
@@ -602,6 +604,7 @@ effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	an
 effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	any
 effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on_one_side	proved	any
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	any
+effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	any
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	any
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	any
