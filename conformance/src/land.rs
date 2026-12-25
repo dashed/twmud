@@ -530,8 +530,9 @@ impl Land {
             ask(format!("room {} {}", room.flags, i64::from(room.night)));
             let [name, text] = [&room.name, &room.description].map(|text| hex(text.as_bytes()));
             ask(format!("shown {n} {} {name} {text}", room.sector));
-            if room.zone != 0 {
-                ask(format!("zone {n} {}", room.zone));
+            // Also one that was swept and is awake.
+            if room.zone(n) != 0 {
+                ask(format!("zone {n} {}", room.zone(n)));
             }
             for (direction, exit) in &room.exits {
                 let texts = [&exit.keyword, &exit.description];

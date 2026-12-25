@@ -25,7 +25,8 @@
  *   extra room|item N KEYWORDS TEXT
  *                                the next description that a word is for
  *   swept R                      this room is in a zone of its own, R + 1, which was swept, and sleeps.
- *                                The others are in zone 0. Whoever is put there later wakes it
+ *                                Whoever is put there later wakes it. The other rooms are in the
+ *                                zone that `zone` says, or in 0
  *   vitals C HIT MOST MANA MORE MOVEMENT MORE DRUNK FULL THIRST BIRTH CONSTITUTION RACE MEDITATE
  *                                hit points and the most of them, mana and what is added to the most,
  *                                the same of movement, the Unix time of the birth, and how well they
@@ -116,7 +117,10 @@ static void start_again(void)
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
-    for (int r = 0; r < rooms; r++) room_db[first_room + r] = 0;
+    for (int r = 0; r < rooms; r++) {
+        room_db[first_room + r] = 0;
+        zone_table[1 + r].swapped = 0;
+    }
     rooms = characters = items = 0;
     first_room = number();
 }
