@@ -18,5 +18,6 @@ all=${#tests[@]}
 # A list that was not understood would leave tests out in silence.
 [ "$all" -gt 0 ] && [ "$all" = "$(grep -c . <<< "$listed")" ] || { echo "suite-part: what is this list?" >&2; exit 1; }
 from=$((all * (part - 1) / parts)) to=$((all * part / parts))
+cargo run -q -p conformance --locked --bin servers
 echo "suite-part: tests $((from + 1)) to $to of $all"
 "${suite[@]}" --exact "${tests[@]:from:to-from}"

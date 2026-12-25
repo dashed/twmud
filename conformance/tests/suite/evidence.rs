@@ -6,7 +6,7 @@ use std::fs;
 use std::process::Command;
 
 use conformance::evidence::{
-    Id, Need, On, Outcome, Ran, folder, from_inventory, judge, log, needs,
+    Id, Need, On, Outcome, Ran, folder, from_inventory, judge, log, may_be_slow, needs, too_slow,
 };
 use conformance::{inventory, repo, scratch};
 
@@ -64,6 +64,7 @@ fn each_is_missed(list: &[Need], whole: &Ran) {
         for (outcome, why) in [
             (Outcome::Ignored("a reason".into()), "was ignored: a reason"),
             (Outcome::Failed("FAILED".into()), "FAILED"),
+            (Outcome::Slow, "did not end"),
             (
                 Outcome::As("invariant(Other)".into()),
                 "invariant(Other), and must be",
@@ -348,6 +349,7 @@ fn logs_are_read() {
             Outcome::As(outcome) => format!("{id}: {outcome}"),
             Outcome::Failed(why) => format!("{id}: failed: {why}"),
             Outcome::Ignored(why) => format!("{id}: ignored: {why}"),
+            Outcome::Slow => format!("{id}: slow"),
         };
         ran.into_iter().map(line).collect::<Vec<_>>()
     };
@@ -357,6 +359,7 @@ fn logs_are_read() {
             "tw serve::tests::a_limit: ok",
             "tw serve::tests::a_save: ok",
             "tw serve::tests::a_panic: ok",
+            "suite login::logins_conform: slow",
             "suite login::logins_conform: ok",
             "suite play::a_long_run: ignored: a long run, see README.md",
             "suite play::no_reason: ignored: no reason",
@@ -379,6 +382,41 @@ fn logs_are_read() {
             "login BrokenTries.cfg: invariant(Tries)",
         ]
     );
+}
+
+/// A test that takes more than a minute is named, unless slow.tsv has it: `logins_conform` does in the log
+/// above. What slow.tsv has is a test that must run, so none stays there that is gone, and there are
+/// never more than now.
+#[test]
+fn what_takes_too_long_is_named() {
+    const HEAD: &str = "source\tname\twhy\n";
+    const LINE: &str = "suite\tlogin::logins_conform\tit is long\n";
+    let ran = log("suite.txt", CARGO).unwrap();
+    let named = |lines: &str| too_slow(&may_be_slow(&format!("{HEAD}{lines}")).unwrap(), &ran);
+    let it = ["suite login::logins_conform: took more than a minute"];
+    assert_eq!(named(""), it);
+    assert_eq!(named(&LINE.replace("suite", "play")), it);
+    assert_eq!(named(LINE), Vec::<String>::new());
+    for (text, why) in [
+        (LINE.to_owned(), "the first line"),
+        (format!("{HEAD}{LINE}{LINE}"), "is there twice"),
+        (
+            format!("{HEAD}{}", LINE.replace("it is long", "")),
+            "empty cell",
+        ),
+    ] {
+        let wrong = may_be_slow(&text).expect_err(why);
+        assert!(wrong.contains(why), "{wrong}");
+    }
+
+    let mut needs = list();
+    needs.extend(from_inventory(&needs, &inventory::list()));
+    let text = fs::read_to_string(repo().join("conformance/slow.tsv")).unwrap();
+    let mut gone = may_be_slow(&text).unwrap();
+    // Make this smaller when a test has gone from the list. One more is one more minute for everybody.
+    assert_eq!(gone.len(), 12);
+    gone.retain(|id, _| !needs.iter().any(|need| need.id == *id));
+    assert!(gone.is_empty(), "{gone:?}");
 }
 
 /// A log that breaks off, wherever that is, is refused, or shows the first part of what ran: the

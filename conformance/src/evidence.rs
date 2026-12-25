@@ -25,6 +25,10 @@ const EXAMPLES: &str = "doc-tests of ";
 const NO_REASON: &str = "no reason";
 /// The file in each folder of logs that says which commit they are about.
 const COMMIT: &str = "commit";
+/// What the test harness of Rust says of a test after a minute, and cannot be told to say sooner.
+const OVER_A_MINUTE: &str = " has been running for over 60 seconds";
+/// The first line of `slow.tsv`.
+const SLOW_COLUMNS: &str = "source\tname\twhy";
 
 /// What a piece of evidence can show. One kind does not replace another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -125,6 +129,8 @@ pub enum Outcome {
     Failed(String),
     /// It was there and did not run, for this reason.
     Ignored(String),
+    /// It took more than a minute, whatever came of it. Only [`too_slow`] looks at that.
+    Slow,
 }
 
 pub type Ran = Vec<(Id, Outcome)>;
@@ -248,6 +254,8 @@ fn cargo(text: &str) -> Result<Ran, String> {
             if line != "failures:" {
                 left = None;
             }
+        } else if let (Some(name), Some(program)) = (slow(&line), &program) {
+            ran.push((id(program, name), Outcome::Slow));
         } else if let Some(left @ 1..) = &mut left {
             // `test NAME ... ` and its result are printed one after the other, and what another
             // test prints itself may get between them.
@@ -306,6 +314,11 @@ fn numbered(mut ran: Ran) -> Result<Ran, String> {
         ran[at].0.name = format!("{numbered}{count}");
     }
     Ok(ran)
+}
+
+/// The test that `test NAME has been running for over 60 seconds` is about.
+fn slow(line: &str) -> Option<&str> {
+    line.strip_prefix("test ")?.strip_suffix(OVER_A_MINUTE)
 }
 
 /// `NAME ... RESULT`, but not `NAME has been running for over 60 seconds`.
@@ -472,7 +485,7 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
             match outcome {
                 Outcome::Failed(why) => problems.push(format!("{id}: {why}")),
                 Outcome::As(_) => more.entry(&id.source).or_default().push(&id.name),
-                Outcome::Ignored(_) => {}
+                Outcome::Ignored(_) | Outcome::Slow => {}
             }
         }
     }
@@ -524,6 +537,32 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
     (problems, report)
 }
 
+/// Read `slow.tsv`: the tests that may take more than a minute, and why each does.
+pub fn may_be_slow(text: &str) -> Result<BTreeMap<Id, String>, String> {
+    let mut lines = text.lines();
+    if lines.next() != Some(SLOW_COLUMNS) {
+        return Err(format!("the first line is not {SLOW_COLUMNS:?}"));
+    }
+    let mut slow = BTreeMap::new();
+    for line in lines {
+        let [source, name, why] = cells(line).map_err(|why| format!("{line:?}: {why}"))?;
+        if slow.insert(id(source, name), why.to_owned()).is_some() {
+            return Err(format!("{source} {name} is there twice"));
+        }
+    }
+    Ok(slow)
+}
+
+/// The tests that took more than a minute and are not among those that may.
+pub fn too_slow(may_be: &BTreeMap<Id, String>, ran: &Ran) -> Vec<String> {
+    let slow = ran.iter().filter(|(_, outcome)| *outcome == Outcome::Slow);
+    let slow: BTreeSet<&Id> = slow.map(|(id, _)| id).collect();
+    slow.into_iter()
+        .filter(|id| !may_be.contains_key(id))
+        .map(|id| format!("{id}: took more than a minute"))
+        .collect()
+}
+
 /// Why this is not the evidence that `need` asks for. A test may be ignored in one run when
 /// another runs it.
 fn wrong(need: &Need, outcomes: Option<&Vec<&Outcome>>) -> Option<String> {
@@ -538,7 +577,12 @@ fn wrong(need: &Need, outcomes: Option<&Vec<&Outcome>>) -> Option<String> {
             Outcome::As(found) => return Some(format!("{found}, and must be {}", need.outcome)),
             Outcome::Failed(why) => return Some(why.clone()),
             Outcome::Ignored(why) => ignored = Some(format!("was ignored: {why}")),
+            Outcome::Slow => {}
         }
     }
-    if good { None } else { ignored }
+    if good {
+        None
+    } else {
+        Some(ignored.unwrap_or_else(|| "did not end".into()))
+    }
 }

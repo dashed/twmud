@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use conformance::evidence::{On, folder, from_inventory, judge, needs};
+use conformance::evidence::{On, folder, from_inventory, judge, may_be_slow, needs, too_slow};
 use conformance::{inventory, repo};
 
 fn main() -> ExitCode {
@@ -18,6 +18,9 @@ fn main() -> ExitCode {
                 eprintln!("  {problem}");
             }
             eprintln!("If that is meant, change conformance/evidence.tsv in the same commit.");
+            eprintln!(
+                "A test over a minute: \"How long a test may take\" in conformance/README.md."
+            );
             ExitCode::FAILURE
         }
         Err(why) => {
@@ -28,10 +31,8 @@ fn main() -> ExitCode {
 }
 
 fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
-    let list = Path::new(env!("CARGO_MANIFEST_DIR")).join("evidence.tsv");
-    let text =
-        std::fs::read_to_string(&list).map_err(|why| format!("{}: {why}", list.display()))?;
-    let mut needs = needs(&text).map_err(|why| format!("{}: {why}", list.display()))?;
+    let mut needs = list("evidence.tsv", needs)?;
+    let may_be_slow = list("slow.tsv", may_be_slow)?;
     needs.extend(from_inventory(&needs, &inventory::list()));
 
     let commit = commit()?;
@@ -40,9 +41,22 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
         ran.extend(folder(logs, &commit)?);
     }
     let system = On::here();
-    let (problems, report) = judge(&needs, &ran, system);
+    let (mut problems, report) = judge(&needs, &ran, system);
     println!("### Evidence for {commit} on {system}\n\n{report}");
+    let slow = too_slow(&may_be_slow, &ran);
+    for test in &slow {
+        println!("- **{test}**");
+    }
+    problems.extend(slow);
     Ok(problems)
+}
+
+/// One of the lists in `conformance/`.
+fn list<T>(name: &str, read: impl Fn(&str) -> Result<T, String>) -> Result<T, String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    let text = std::fs::read_to_string(&path).map_err(|why| why.to_string());
+    let list = text.and_then(|text| read(&text));
+    list.map_err(|why| format!("{}: {why}", path.display()))
 }
 
 /// The commit of this checkout, and `-dirty` when a file that git knows was changed since.

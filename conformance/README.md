@@ -521,6 +521,17 @@ each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tes
 from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh`, `prove.sh` and `prove-lean.sh`. Anything else in it is an error, and so are logs of two commits.
 
+## How long a test may take
+
+A minute, on the machines of GitHub. Of one that takes longer the test harness says that it "has been
+running for over 60 seconds", and the job Evidence refuses a log that says so, unless
+[slow.tsv](slow.tsv) has the test, with the reason. That list only gets shorter. If a test of yours is
+refused, it does too much: what goes through thousands of cases is mostly about something that a proof says
+for all of them. On the list are also some that take three quarters of a minute, as the machines differ.
+
+The time that a test waits counts too, so `suite-part.sh` builds the C++ servers before the first one:
+`src/bin/servers.rs`.
+
 ## The inventory
 
 [inventory.tsv](inventory.tsv) is everything that the server answers to or does by itself, and how
