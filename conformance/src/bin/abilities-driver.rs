@@ -113,7 +113,7 @@ impl Driver {
     }
 
     fn paladin() -> usize {
-        let is = |(name, _): &(&str, _)| *name == "generic_paladin";
+        let is = |(name, _): &(String, _)| name == "generic_paladin";
         ALL.iter().position(is).expect("it is there")
     }
 

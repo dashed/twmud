@@ -6,11 +6,11 @@
 
 use crate::class::Class;
 use crate::shops;
-use crate::world::live::{CharacterId, Kind, World};
+use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
 
-use super::abilities::table::{self, More};
-use super::abilities::{Start, begins};
+use super::abilities::{self, Start, begins, table};
+use super::{Procedure, habits};
 use Compiled::*;
 
 macro_rules! procedures {
@@ -23,8 +23,13 @@ macro_rules! procedures {
             $($name,)*
         }
 
-        /// Of a kind that is in two lines the first one counts, and the compiler warns of the other.
-        const fn listed(MonsterNumber(kind): MonsterNumber) -> Option<Compiled> {
+        impl Compiled {
+            pub const ALL: &[Compiled] = &[ShopKeeper, $($name),*];
+        }
+
+        /// What the list says of this kind, also for one that keeps a shop. Of a kind that is in two lines
+        /// the first one counts, and the compiler warns of the other.
+        pub const fn listed(MonsterNumber(kind): MonsterNumber) -> Option<Compiled> {
             Some(match kind {
                 $($($kind)|+ => $name,)*
                 _ => return None,
@@ -39,6 +44,10 @@ pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
     let Kind::Monster(kind) = world.character(who)?.kind() else {
         return None;
     };
+    of_kind(world, who, kind)
+}
+
+fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> Option<Compiled> {
     match shops::kept_by(world, who) {
         Some(_) => Some(ShopKeeper),
         None => listed(kind),
@@ -50,112 +59,93 @@ pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
 pub fn start(world: &mut World, who: CharacterId) {
     let kind = world.character(who).map(|is| is.kind());
     if let Some(Kind::Monster(kind)) = kind
-        && let Some(procedure) = of(world, who)
+        && let Some(procedure) = of_kind(world, who, kind)
         && let Some(start) = start_of(procedure, kind)
     {
         begins(world, who, start);
     }
 }
 
-const fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
-    use Class::*;
+/// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
+/// nothing here can do yet what it does then.
+pub fn turn(
+    scene: &mut impl abilities::Scene,
+    who: CharacterId,
+    kind: MonsterNumber,
+) -> Option<Result<Procedure, Gone>> {
+    let procedure = match of_kind(scene.world(), who, kind) {
+        Some(Blocker) => blocks_as(kind),
+        Some(procedure) => procedure,
+        None => return Some(Ok(Procedure::Missing)),
+    };
+    if let Some(table) = table::of(procedure) {
+        return Some(abilities::turn(scene, who, table));
+    }
+    if let Some(habit) = habits::of(procedure) {
+        return habits::turn(scene, who, habit);
+    }
+    let fights = scene.world().opponent(who).is_some();
+    let does = does_nothing(procedure, fights)?;
+    Some(scene.world().still_there(who).map(does))
+}
+
+/// Whether the rest of its turn is left, for one that does nothing by itself. None if it does something.
+const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
-        GenericMage => table::MAGE.start,
-        OldGenericCleric => table::CLERIC.start,
-        GenericWarrior => table::WARRIOR.start,
-        GenericThief => table::THIEF.start,
-        GenericPaladin => table::PALADIN.start,
-        GenericDruid => table::DRUID.start,
-        GenericPsi => table::PSIONICIST.start,
-        GenericRanger => table::RANGER.start,
-        // These have something else to do, and besides that they are as those.
-        ShopKeeper | Receptionist | RepairGuy | Cityguard | SultanGuard | MordGuard
-        | Ringwraith => table::WARRIOR.start,
-        BountyHunter => return start_of(AlkianWarrior, kind),
-        Blocker => return blocks_as(kind),
-        GenericShifter => Start::new(500, 500, &[Shifter]),
-        AllClasses => Start::new(
-            100,
-            100,
-            &[
-                Mage,
-                Cleric,
-                Warrior,
-                Psionicist,
-                Druid,
-                Bard,
-                Monk,
-                Shifter,
-                Ranger,
-                Class::Thief,
-                Paladin,
-            ],
-        ),
-        MageGuildmasters => master(10, &[Mage]),
-        ClericGuildmasters => master(10, &[Cleric]),
-        DruidGuildmasters => master(10, &[Druid]),
-        PsiGuildmasters => master(10, &[Psionicist]),
-        PaladinGuildmasters => master(5, &[Paladin]),
-        RangerGuildmasters => Start {
-            movement: More::ForEachLevel(5),
-            ..master(5, &[Ranger])
-        },
-        ThiefGuildmasters => table::THIEF.start,
-        WarriorGuildmasters => table::WARRIOR.start,
-        BardGuildmasters => Start::new(100, 100, &[Bard]),
-        RivendellGuard => table::PALADIN.start,
-        RivendellGandalf => Start::new(200, 100, &[Cleric, Mage]),
-        Nightmare => Start::new(
-            200,
-            200,
-            &[Druid, Mage, Psionicist, Cleric, Ranger, Class::Thief],
-        ),
-        GithyankiKnight => Start::new(300, 300, &[Cleric, Ranger, Warrior]),
-        GithyankiMage => Start::new(300, 300, &[Cleric, Mage]),
-        AstralBeholder => Start::new(500, 500, &[Mage, Warrior, Psionicist, Cleric, Ranger]),
-        AstralSpy => Start::new(200, 200, &[Class::Thief]),
-        AstralRanger => Start::new(400, 400, &[Ranger, Cleric, Warrior]),
-        AlkianWarrior | AlkianFetch | AlkianDemonspawn | DeepWarrior => Start::new(
-            500,
-            500,
-            &[Mage, Psionicist, Cleric, Ranger, Warrior, Druid],
-        ),
-        AlkianHolly => Start::new(
-            500,
-            500,
-            &[Cleric, Paladin, Mage, Psionicist, Warrior, Ranger],
-        ),
-        AlkianUndertaker => Start::new(500, 500, &[Cleric, Mage, Druid, Ranger]),
-        GenericAlkian | AlkianMaster => Start::new(
-            500,
-            500,
-            &[Cleric, Mage, Druid, Ranger, Class::Thief, Psionicist],
-        ),
+        // They wait for somebody who types a command.
+        Blocker | MonkGuildmasters | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
+        ShopKeeper | BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,
+        AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,
     })
 }
 
-/// Mana for each of their levels.
-const fn master(mana: i16, classes: &'static [Class]) -> Start {
-    Start {
-        mana: More::ForEachLevel(mana),
-        ..Start::new(0, 100, classes)
+const fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
+    use Class::*;
+    let begins_as = match procedure {
+        // These have something else to do, and besides that they are as those.
+        ShopKeeper | Receptionist | RepairGuy | Cityguard | SultanGuard | MordGuard
+        | Ringwraith => GenericWarrior,
+        RivendellGuard => GenericPaladin,
+        BountyHunter => AlkianWarrior,
+        Blocker => blocks_as(kind),
+        _ => procedure,
+    };
+    let all = &[
+        Mage,
+        Cleric,
+        Warrior,
+        Psionicist,
+        Druid,
+        Bard,
+        Monk,
+        Shifter,
+        Ranger,
+        Class::Thief,
+        Paladin,
+    ];
+    match table::of(begins_as) {
+        Some(table) => Some(table.start),
+        None if matches!(procedure, GenericShifter) => Some(Start::new(500, 500, &[Shifter])),
+        None if matches!(procedure, AllClasses) => Some(Start::new(100, 100, all)),
+        None => None,
     }
 }
 
-/// Those who bar a way are of the class that may pass them: `blockers` in block.c. The clerics among them
-/// (3025, 18211 and 25142) can do nothing that a new monster could not.
-const fn blocks_as(MonsterNumber(kind): MonsterNumber) -> Option<Start> {
-    Some(match kind {
-        3024 | 18210 | 25139 => table::MAGE.start,
-        3026 | 18212 | 25141 => table::THIEF.start,
-        3028 | 18206 | 25143 => table::PALADIN.start,
-        3029 | 18207 | 25144 => table::RANGER.start,
-        3030 | 18208 | 25145 => table::DRUID.start,
-        3031 | 18209 | 25146 => table::PSIONICIST.start,
-        3027 | 3032 | 18213 | 25017 | 25140 | 32200 => table::WARRIOR.start,
-        _ => return None,
-    })
+/// Those who bar a way are of the class that may pass them, and do in their turns what that does:
+/// `blockers` in block.c. One of them does nothing.
+const fn blocks_as(MonsterNumber(kind): MonsterNumber) -> Compiled {
+    match kind {
+        3024 | 18210 | 25139 => GenericMage,
+        3025 | 18211 | 25142 => GenericCleric,
+        3026 | 18212 | 25141 => GenericThief,
+        3028 | 18206 | 25143 => GenericPaladin,
+        3029 | 18207 | 25144 => GenericRanger,
+        3030 | 18208 | 25145 => GenericDruid,
+        3031 | 18209 | 25146 => GenericPsi,
+        3027 | 3032 | 18213 | 25017 | 25140 | 32200 => GenericWarrior,
+        _ => Blocker,
+    }
 }
 
 procedures! {

@@ -1173,6 +1173,7 @@ abilities	live	suite	abilities::doing::what_a_monster_chooses_does_what_it_does_
 abilities	live	suite	procedures::each_kind_has_the_procedure_of_the_server	ok	any
 items	live	suite	procedures::fountains_and_chests_are_in_the_rooms_of_the_server	ok	any
 abilities	live	suite	procedures::each_kind_begins_as_in_the_server	ok	any
+abilities	live	suite	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	ok	any
 abilities	model	spec/abilities.spock	any_table	proved	any
 abilities	model	spec/abilities.spock	paladin	ok	any
 abilities	model	spec/abilities.spock	paladin_in_a_fight	ok	any
@@ -1195,6 +1196,7 @@ abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_back_is_wor
 abilities	proof	kani	game::monsters::abilities::reckoning::proofs::a_paladin_judges_as_in_the_server	proved	linux
 abilities	proof	kani	game::monsters::abilities::reckoning::proofs::who_needs_something_needs_it_in_the_server	proved	linux
 abilities	proof	kani	game::monsters::abilities::reckoning::proofs::levels_and_feet_count_as_in_the_server	proved	linux
+abilities	proof	kani	game::monsters::habits::proofs::nothing_better_is_left_for_its_level	proved	linux
 duels	live	suite	duels::who_may_attack_whom_is_as_in_the_server	ok	any
 duels	live	suite	telling::settings::what_is_set_is_the_same	ok	any
 duels	proof	kani	game::pkill::proofs::only_gods_decide_for_others	proved	linux

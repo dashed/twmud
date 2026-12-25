@@ -147,6 +147,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
+        falls: None,
         grown: Vec::new(),
         under: under
             .into_iter()
@@ -940,6 +941,7 @@ pub(super) fn somebody() -> Person {
         follows: None,
         rides: None,
         fights: None,
+        falls: None,
         under: Vec::new(),
         grown: Vec::new(),
         home: 0,

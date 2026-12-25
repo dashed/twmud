@@ -30,6 +30,7 @@
  *   follows WHO WHOM     they follow somebody already
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
+ *   falls WHO POSITION   they lie like this, also in a fight
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
  *                        there is something: thing 0, 1 and so on. It is as the file has this
  *                        NUMBER, or of no kind for -1, but for what comes behind it. Of PLACE: from
@@ -84,6 +85,9 @@
  *                        the same
  *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
  *                        once do_abilities() has chosen that. The answer is the same
+ *   turns KIND           the first one has its turn, by the procedure that spec_assign.c has for this kind
+ *                        of monster, in a round if it fights and in peace if not. The answer is the same,
+ *                        and then "all 1" if it says that this was all of its turn, or "all 0"
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -649,6 +653,7 @@ static void be(struct person *one)
 {
     struct char_data *ch = one->ch;
     if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
+    else if (is_next("ways")) ch->specials.mob_act |= word();
     else if (is_next("trust")) ch->player.trust = word();
     else if (is_next("shape")) {
         /* The own body of a player who has this one is nowhere. */
@@ -1023,6 +1028,31 @@ static void passes(void)
 }
 
 /* What a monster does that has chosen a spell or a skill: the functions of engprecall.c. */
+/* As in spec_assign.c. */
+struct special_proc_entry
+{
+    int vnum;
+    spec_proc_func proc;
+};
+extern struct special_proc_entry mob_specials[];
+
+static void turns(void)
+{
+    struct char_data *ch = person[0].ch;
+    int kind = word();
+    spec_proc_func procedure = 0;
+
+    /* As assign_mobiles has it, the last one counts. */
+    for (struct special_proc_entry *one = mob_specials; one->vnum; one++)
+        if (one->vnum == kind) procedure = one->proc;
+    if (!procedure) exit(5);
+    drawn = 0;
+    int is_all = procedure(ch, 0, 0, (char *)"", ch->specials.fighting ? SPEC_FIGHT : SPEC_IDLE);
+    told();
+    state();
+    printf("all %d\n", is_all != 0);
+}
+
 static void goes(void)
 {
     int number = word();
@@ -1103,6 +1133,7 @@ int main(int, char **file)
         else if (is_next("suffers")) suffers();
         else if (is_next("learns")) learns();
         else if (is_next("goes")) goes();
+        else if (is_next("turns")) turns();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
         else {
@@ -1134,6 +1165,10 @@ int main(int, char **file)
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;
                 ch->specials.mounted_on->specials.ridden_by = ch;
+            }
+            else if (is_next("falls")) {
+                struct char_data *ch = person[word()].ch;
+                GET_POS(ch) = word();
             }
             else if (is_next("unknown")) {
                 if (word()) top_of_objt = top_of_mobt = -1;
