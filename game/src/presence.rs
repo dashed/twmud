@@ -23,7 +23,6 @@ use crate::sight;
 use crate::telling::{Act, Attention, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
-use crate::world::live::player::Player;
 use crate::world::live::{CharacterId, Kind, RoomId, World};
 use crate::world::number::{ItemNumber, RoomNumber};
 
@@ -258,7 +257,8 @@ pub enum Lost {
     TakenOver,
 }
 
-/// The body stays where it is, and is saved: `close_socket`.
+/// The body stays where it is, and is saved: `close_socket`. A god in another shape is no god here, nor
+/// in [`is_back`].
 pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     if why == Lost::TakenOver {
         let text = "$n suddenly keels over in pain, surrounded by a white aura...\r\n\
@@ -276,9 +276,19 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     }
     game.stops_writing(who);
     following::part(game, who);
-    let trust = game.world().player_of(who).map(|is| is.rank.trust);
-    let unseen = trust.filter(|trust| *trust >= TRUST_OF_A_GREAT_GOD);
-    game.world_mut().hides_below(who, unseen.unwrap_or(1));
+    let trust = trust_of(game, who);
+    let below = if trust >= TRUST_OF_A_GREAT_GOD {
+        trust
+    } else {
+        1
+    };
+    game.world_mut().hides_below(who, below);
+}
+
+/// That of this body, which is 0 in another shape.
+fn trust_of(game: &impl Scene, who: CharacterId) -> i8 {
+    let player = game.world().character(who).and_then(|is| is.player());
+    player.map_or(0, |player| player.rank.trust)
 }
 
 /// Somebody controls a body again that has waited for them. They read in [`Attention::Reads`] by
@@ -288,11 +298,7 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<V
     if !is_god {
         game.world_mut().hides_below(who, 0);
     }
-    let trust = game
-        .world()
-        .player_of(who)
-        .map_or(0, |is: &Player| is.rank.trust);
-    if trust <= TRUST_OF_A_LORD {
+    if trust_of(game, who) <= TRUST_OF_A_LORD {
         let act = Act::new("$n has reconnected.", who).hidden();
         game.act(&act, To::Room);
     }
