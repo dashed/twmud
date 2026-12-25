@@ -1589,6 +1589,8 @@ programs	live	suite	programs::entries::every_way_to_have_something	ok	linux
 programs	live	suite	programs::entries::some_numbers_have_32_bits	ok	linux
 programs	live	suite	programs::entries::a_block_goes_on_with_who_is_there	ok	linux
 programs	live	suite	programs::entries::a_name_in_a_line_has_an_end	ok	linux
+programs	live	suite	programs::entries::do_at_brings_back_who_is_still_there	ok	linux
+programs	live	suite	programs::entries::what_cannot_be_read_is_what_came_before	ok	linux
 programs	live	suite	programs::entries::a_command_is_heard_by_who_is_still_there	ok	linux
 programs	live	suite	programs::entries::every_function_gives_what_the_server_gives	ok	linux
 programs	live	suite	programs::entries::every_word_that_a_function_knows	ok	linux

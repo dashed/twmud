@@ -80,6 +80,7 @@ fn scene(lines: &[String]) -> Vec<Request> {
         Request::Mob(OTHER_GUARD, ROOM),
         bert(),
         Request::Set(5, "shape", "4".into()),
+        Request::Set(4, "trust", "1".into()),
         Request::Variable("c1".into(), "shape".into(), "2:4".into()),
         Request::Watch(EMPTY),
         Request::Time(7, 3, 11, 460),
@@ -306,6 +307,60 @@ fn a_block_goes_on_with_who_is_there() {
     assert!(turns.iter().all(of_room), "{turns:?}");
 }
 
+/// `DoAt` brings back who is still where it took them, and nobody whom the program has moved on.
+#[test]
+fn do_at_brings_back_who_is_still_there() {
+    const ELSEWHERE: i64 = 1846;
+    let goes = |room: i64| format!("SendCharToRoom(me, {room})");
+    let to_and_fro = format!("{}\n {}", goes(ELSEWHERE), goes(EMPTY));
+    let inside = format!("DoAt({ELSEWHERE}) {{\n {}\n }}", goes(EMPTY));
+    for (does, room) in [
+        (String::new(), ROOM),
+        (goes(ELSEWHERE), ELSEWHERE),
+        (goes(ROOM), ROOM),
+        (to_and_fro, ROOM),
+        (inside, ROOM),
+    ] {
+        let lines = [
+            format!("DoAt({EMPTY}) {{\n {does}\n Log(\"in\")\n }}"),
+            "Log(Str(GetNum(GetInRoom(me))))".into(),
+        ];
+        let said = compare(&lines);
+        assert_eq!(said, ["in", &room.to_string(), TO_THE_END], "{does}");
+    }
+}
+
+/// Where the value of an argument cannot be read, the function gets the one before it once more.
+#[test]
+fn what_cannot_be_read_is_what_came_before() {
+    const SHOW: &str =
+        ">show(first, second) {\n Log(second)\n SetVar(me, \"second\", second)\n}\n\n";
+    let mut twice = 0;
+    for unreadable in [
+        "5 +",
+        "me + 1",
+        "\"a\" * 2",
+        "nosuch(1)",
+        "GetLevel(me",
+        "nosuch",
+        "()",
+        "",
+    ] {
+        let speech = format!(
+            ">speech_prog(any, me=$t) {{\n show(\"before\", {unreadable})\n Log(\"{TO_THE_END}\")\n}}"
+        );
+        let history = [
+            Request::Program(Owner::Mob, GUARD, format!("{SHOW}{speech}")),
+            Request::Mob(GUARD, ROOM),
+            anna(),
+            says(2, "hi"),
+        ];
+        let said = both().same(1, &history).said;
+        twice += usize::from(said.iter().any(|said| said == b"before"));
+    }
+    assert!(twice >= 2, "{twice}");
+}
+
 /// In a line of commands a name has at most 99 letters.
 #[test]
 fn a_name_in_a_line_has_an_end() {
@@ -394,7 +449,7 @@ fn every_word_that_a_function_knows() {
         "NPC", "PC", "Aff", "Aff2", "Level", "HP", "Mana", "MaxHP", "MaxMana", "Exp", "Home",
         "Clan", "Wear", "Extra", "Type", "Flags", "Room", "Exits", "Door", "npc", "",
     ];
-    let things = ["me", "who", "loaf", "here", "nobody", "nothing"];
+    let things = ["me", "who", "shape", "loaf", "here", "nobody", "nothing"];
     let mut kinds: Vec<String> = flags.iter().map(|word| format!("\"{word}\"")).collect();
     kinds.extend((-1..14).map(|number| format!("({number})")));
     for thing in things {
