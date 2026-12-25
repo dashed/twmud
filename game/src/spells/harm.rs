@@ -922,8 +922,8 @@ pub(super) fn as_felt(world: &World, who: CharacterId, points: i32, against: Imm
     }
 }
 
-/// `poison_effect`
-pub(super) fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who: CharacterId) {
+/// Poison runs through somebody, as strong as this level makes it, if nothing saves them: `poison_effect`.
+pub fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who: CharacterId) {
     if saves(stage, who, Saving::Paralysis, 4) {
         return;
     }

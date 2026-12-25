@@ -20,12 +20,33 @@
  *   meals                  for each item its words, its four values and what it weighs, or null when it is
  *                          gone, and for each character how drunk, full and quenched they are, and what
  *                          they are under: the spell, the hours, what it changes, by how much and its flags
+ *   quiet                  from now on the spells in EATEN do nothing, and only tell that they go off, each
+ *                          with an event "spell": its level, its SPELL_TYPE_* and its number
  *   loots C WHAT I         the character takes this out of the item, which is what is left of whom they have
  *                          killed (get_out_of), and what happens is told
  *   stores                 what lies in each room, what each character carries, what they wear from the
  *                          first slot to the last, and what is in each item, each from the first to the
  *                          last. An item that is new is -1 minus the first of its values: the coins of
  *                          a pile */
+
+template <int SPELL>
+static void told_spell(ubyte level, struct char_data *ch, char *, int type, struct char_data *victim,
+                       struct obj_data *)
+{
+    if (victim != ch) abort();
+    char text[40];
+    snprintf(text, sizeof text, "%d %d %d", level, type, SPELL);
+    new_event("spell", text)->who = ch;
+}
+
+#define EATEN(tell) tell(3) tell(16) tell(28)
+
+static void quiet(void)
+{
+#define TELL(spell) spell_list[spell].spell_pointer = told_spell<spell>;
+    EATEN(TELL)
+#undef TELL
+}
 
 static void handle(void)
 {
@@ -189,6 +210,7 @@ static bool things_obey(char *kind, void (*tell)(void))
     else if (!strcmp(kind, "disk")) disk();
     else if (!strcmp(kind, "alms")) alms();
     else if (!strcmp(kind, "chaos")) CHAOS = number();
+    else if (!strcmp(kind, "quiet")) quiet();
     else return false;
     puts("done");
     return true;

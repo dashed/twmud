@@ -633,6 +633,7 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
             | Event::Saved(..)
             | Event::Timers(_)
             | Event::Gone(_)
+            | Event::LetsOut { .. }
             | Event::Takes => continue,
         };
         let reader = &land.characters[who];

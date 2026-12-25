@@ -286,8 +286,18 @@ CharTrackerForOther TrackingSystemForOther;
 #define slog logged
 #define log_msg logged
 #include "act.obj1.c"
-#undef log_msg
 #undef slog
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+/* So can what is in food. */
+#define ban_list_element ban_list_element_for_meals
+#define special_affect_type special_affect_type_for_meals
+#define specialaffects specialaffects_for_meals
+#define attack_hit_type attack_hit_type_for_meals
+#include "act.obj2.c"
+#undef log_msg
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects

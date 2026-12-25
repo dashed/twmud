@@ -663,6 +663,7 @@ const TAKES_NOTHING: &str = "a shield finds less than nothing";
 const SNAPS: &str = "a weapon snaps in a backstab";
 const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
 const SAVED: &str = "the life of somebody in another shape is saved";
+const AWAY: &str = "a spell finds somebody where the one before it has sent them";
 const ARMED: &str = "a monster strikes who has just taken up a weapon";
 const SHAPE: &str = "somebody strikes in another shape";
 const STRUCK: &str = "somebody is struck in another shape";
@@ -713,7 +714,7 @@ impl Mark {
 fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, ARMED]);
-    outcomes.extend([SAVED, SHAPE, STRUCK]);
+    outcomes.extend([SAVED, SHAPE, STRUCK, AWAY]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
         let steps = match g.int(0..27) {
@@ -767,6 +768,12 @@ fn a_whole_blow_is_as_in_the_server() {
             for (outcome, mark) in OUTCOMES {
                 cover(mark.is_in(&ours.events), outcome);
             }
+            let is_sent = |event: &&Event| match event {
+                Event::Part(part, about) => part == "spell" && about[2] == other as i64,
+                _ => false,
+            };
+            let spells = ours.events.iter().filter(is_sent).count();
+            cover(spells > 1 && matches!(to.flight, Flight::Gets(_)), AWAY);
             let is_saved = Mark::Part("look").is_in(&ours.events);
             cover(to.shape_of.is_some() && is_saved, SAVED);
             let then = ours.then;

@@ -6,6 +6,7 @@
 
 use conformance::bank::Visit;
 use conformance::land::Own;
+use conformance::things::FOR_MEALS;
 use game::world::live::Alms;
 
 use super::carrying::{FULL, SHAPE, some_player, some_scene};
@@ -15,6 +16,8 @@ use super::*;
 
 const DRINK_CONTAINER: i64 = 17;
 const FOOD: i64 = 19;
+/// `APPLY_EAT_SPELL` in structs.h.
+const EAT_SPELL: i64 = 31;
 
 /// A room with a fountain.
 const TEMPLE: i64 = 3005;
@@ -94,6 +97,17 @@ fn some_eater(g: &mut Source, name: &str) -> Character {
     Character { own, ..is }
 }
 
+/// What somebody gets from food, or from something else that a god eats. Most of the numbers are spells.
+fn some_spell(g: &mut Source) -> (i64, i64) {
+    const FOR_WEAPONS: i64 = 30;
+    let on = *g.pick(&[EAT_SPELL, EAT_SPELL, EAT_SPELL, FOR_WEAPONS]);
+    let by = match g.bool_with(0.2) {
+        true => *g.pick(&[-1, 0, 100_000, 2_102_272]),
+        false => *g.pick(&FOR_MEALS),
+    };
+    (on, by)
+}
+
 /// Food, or a container for drinks. Of its kind each weighs less than what it holds, as most do, or more. One
 /// from an old save has more in it than it holds.
 fn some_meal(g: &mut Source, n: usize, holders: [usize; 4]) -> Thing {
@@ -125,6 +139,10 @@ fn some_meal(g: &mut Source, n: usize, holders: [usize; 4]) -> Thing {
             false => [holds, has, g.int(-1..18), marks],
         },
         empty: (!is_food).then_some(empty),
+        effects: match is_food && g.bool_with(0.4) {
+            true => (0..g.int(1..=3)).map(|_| some_spell(g)).collect(),
+            false => Vec::new(),
+        },
         weight: 1,
         can_be_taken: true,
         ..thing(words, &format!("thing {n}"))
@@ -144,6 +162,7 @@ fn some_case(g: &mut Source) -> Case {
     scene.land.items.push(Thing {
         place: Place::Carried(*g.pick(&[ann, ben])),
         can_be_taken: true,
+        effects: vec![some_spell(g)],
         ..thing("crown", "a crown")
     });
     let lines = (0..12).map(|_| {
@@ -168,7 +187,7 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 35] = [
+const SEEN: [&str; 38] = [
     "a bad taste",
     "a cup is emptied",
     "a cup is filled",
@@ -179,8 +198,11 @@ const SEEN: [&str; 35] = [
     "a newcomer has no room for the gold",
     "a sip",
     "a sip is poisoned",
+    "a spell in food",
+    "a spell in food that is none",
     "a taste",
     "another drink is in it",
+    "another spell in the same food",
     "eaten",
     "food from the fountain",
     "food is poisoned",
@@ -209,6 +231,7 @@ const SEEN: [&str; 35] = [
 #[test]
 fn everybody_eats_and_drinks_as_in_the_server() {
     let mut server = server();
+    server.is_quiet();
     reaches(&SEEN, 1000, some_case, |case| {
         let mut ours = both(&mut server, &case.scene, case.seed);
         server.has_a_disk(true);
@@ -269,6 +292,15 @@ fn everybody_eats_and_drinks_as_in_the_server() {
                 says("But it also had a strange taste!"),
                 "a sip is poisoned",
             );
+            let spells = { events.iter() }.filter(|event| matches!(event, Event::LetsOut { .. }));
+            let spells = spells.count();
+            cover(spells > 0, "a spell in food");
+            cover(spells > 1, "another spell in the same food");
+            let is_none = |event: &Event| match event {
+                Event::Log(text) => text.as_bytes().starts_with(b"Illegal EAT_SPELL: "),
+                _ => false,
+            };
+            cover(events.iter().any(is_none), "a spell in food that is none");
             cover(says("You taste the "), "a taste");
             cover(
                 says("There is already another liquid"),

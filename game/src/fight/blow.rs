@@ -11,9 +11,9 @@ use crate::class::Class;
 use crate::effects::lasting::Hands;
 use crate::find::unseen::real_names;
 use crate::random::Random;
-use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::slot::Slot;
+use crate::spells::within;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::RoomFlags;
@@ -424,46 +424,40 @@ fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, 
     if fate == Fate::Lives && scene.random().number(1, 10) < 3 && weapon.strike != Strike::Hit {
         let wields = || scene.world().worn(by, Slot::Wielded);
         let spells = spells.or_else(|| Some(spells_of(scene.world(), wields()?)));
-        let (name, spells) = spells.unwrap_or_default();
-        for spell in spells {
-            lets_out(scene, by, who, &name, spell);
+        let world = scene.world();
+        if let Some((words, spells)) = spells
+            && world.room_of(by) == world.room_of(who)
+        {
+            for spell in spells {
+                lets_out(scene, by, who, &words, spell);
+            }
         }
     }
 }
 
-/// What a weapon is called, and the numbers of the spells in it.
+/// The words for a weapon, and the numbers of the spells in it.
 fn spells_of(world: &World, weapon: ItemId) -> (Vec<u8>, Vec<i64>) {
     let Some(is) = world.item(weapon) else {
         return Default::default();
     };
     let spells = is.effects.iter().filter(|effect| effect.on == WEAPON_SPELL);
-    let name = is.short_description.as_bytes().to_vec();
+    let name = is.name.as_bytes().to_vec();
     (name, spells.map(|effect| effect.by).collect())
 }
 
-/// One of the spells of a weapon goes off: `WeaponSpell`.
-fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, weapon: &[u8], spell: i64) {
+/// One of the spells of a weapon goes off, if none before it was the end of either: `WeaponSpell`. One can have
+/// taken them to different rooms, and the next finds them there.
+fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, words: &[u8], spell: i64) {
     let world = scene.world();
-    let (Some(is), Some(_)) = (world.character(by), world.character(who)) else {
-        return;
-    };
-    let here = world.room_of(by);
-    if here != world.room_of(who) {
+    if ![by, who].iter().all(|one| world.character(*one).is_some()) {
         return;
     }
-    let is_god = is_immortal(is, &scene.world().rank(by));
-    let known = i32::try_from(spell).ok().and_then(Skill::from_number);
-    let Some(known) = known else {
+    let Some(unleashed) = within::of_a_weapon(world, spell, by, who) else {
         let mut text = format!("Illegal weapon spell: {spell} on ").into_bytes();
-        text.extend(weapon);
+        text.extend(words);
         return scene.log(&text);
     };
-    let free = here.filter(|here| {
-        let room = world.room(*here);
-        !is_god && room.is_some_and(|room| room.flags.has(RoomFlags::NO_MAGIC))
-    });
-    match free {
-        Some(room) => scene.tell_room(room, "The magic fades away.\n\r", &[]),
-        None => scene.lets_out(known, by, who),
+    if !within::fades(scene, by) {
+        scene.lets_out(unleashed);
     }
 }

@@ -24,6 +24,8 @@ use game::random::{Chances, Random};
 use game::sight::View;
 use game::skills::Skill;
 use game::slot::Slot;
+use game::spells::working::{Goal, Working};
+use game::spells::{LetsOut, Unleashed};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{ItemKind, Sector};
 use game::world::flags::{
@@ -75,7 +77,7 @@ impl Where {
     }
 }
 
-/// What becomes of somebody who flees.
+/// What becomes of somebody who flees, or who gets the spell of a weapon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Flight {
     /// They find no way.
@@ -941,10 +943,6 @@ impl<'a> Ours<'a> {
         self.place(who).try_into().unwrap()
     }
 
-    fn level(&self, who: CharacterId) -> i64 {
-        self.world.character(who).unwrap().life().level().into()
-    }
-
     fn part(&mut self, name: &str, about: Vec<i64>) {
         self.random.events.push(Event::Part(name.to_owned(), about));
     }
@@ -1150,7 +1148,7 @@ fn in_the_driver(RoomNumber(room): RoomNumber) -> usize {
 fn nothing_much(what: usize) -> Item {
     let mut item = blank(ItemNumber::NONE);
     let name = format!("thing{what}");
-    item.name = name.as_str().into();
+    item.name = format!("{name} word").as_str().into();
     item.short_description = name.as_str().into();
     item.weight = 1.into();
     item
@@ -1310,11 +1308,24 @@ impl fight::Scene for Ours<'_> {
         let about = vec![level.into(), self.number(by), self.number(who)];
         self.part("poison", about);
     }
+}
 
-    fn lets_out(&mut self, spell: Skill, by: CharacterId, on: CharacterId) {
-        let spell = spell.number().into();
-        let about = vec![self.level(by), self.number(by), self.number(on), spell];
+impl LetsOut for Ours<'_> {
+    fn lets_out(&mut self, spell: Unleashed) {
+        let &Working {
+            spell,
+            level,
+            source,
+            caster,
+            on: Some(Goal::Somebody(on)),
+        } = spell.working()
+        else {
+            panic!("a weapon strikes somebody: {spell:?}");
+        };
+        let mut about = vec![level.into(), self.number(caster), self.number(on)];
+        about.extend([spell.number().into(), source as i64]);
         self.part("spell", about);
+        self.comes(on, self.setting.people[self.place(on)].flight);
     }
 }
 

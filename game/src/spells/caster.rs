@@ -183,14 +183,19 @@ pub(super) fn goes_off(
     source: Source,
     on: Option<Goal>,
 ) {
-    let caster = stage.player();
     let working = Working {
         spell,
         level,
         source,
-        caster,
+        caster: stage.player(),
         on,
     };
+    comes_out(stage, working);
+}
+
+/// The spell does what it does. Anybody and anything can be gone after it.
+pub(super) fn comes_out(stage: &mut impl Magic, working: Working) {
+    let caster = working.caster;
     // TODO(#20): when all spells are here, this goes.
     if let Err(NotHere(spell)) = work(stage, working) {
         stage.lacks(caster, spell);

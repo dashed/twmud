@@ -3,8 +3,8 @@
 //! act.other.c.
 
 use super::caster::goes_off;
-use super::casting::Scene as _;
 use super::target::{Target, find};
+use super::within::{self, fades};
 use super::working::{Goal, Source, classes_of, reads};
 use crate::class::Class;
 use crate::commands::first_that_counts;
@@ -41,7 +41,7 @@ fn spell_of(
     item: &ItemTraits,
     complaint: &str,
 ) -> Option<Skill> {
-    let spell = spell(number);
+    let spell = within::spell(number);
     if spell.is_none() {
         complain(stage, complaint, number, item);
     }
@@ -52,10 +52,6 @@ fn spell_of(
 /// them, or kill one who takes them along.
 fn is_here(stage: &impl Played, who: CharacterId) -> bool {
     stage.world().character(who).is_some()
-}
-
-fn spell(number: i32) -> Option<Skill> {
-    Skill::from_number(number).filter(|spell| spell.terms().is_cast)
 }
 
 fn complain(stage: &mut impl Played, complaint: &str, number: i32, item: &ItemTraits) {
@@ -82,16 +78,6 @@ fn shows(stage: &mut impl Played, item: ItemId, own: &'static str, others: &'sta
     let act = |text: &'static str| Act::new(text, me).with(item);
     stage.act(&act(others).hidden(), To::Room);
     stage.act(&act(own), To::Actor);
-}
-
-/// Whether magic fades away here, which everybody reads: `check_nomagic`.
-fn fades(stage: &mut impl Played) -> bool {
-    let me = stage.player();
-    let is_free = stage.is_magic_free() && stage.caster().is_some_and(|caster| !caster.is_god);
-    if is_free && let Some(room) = stage.world().room_of(me) {
-        stage.tell_room(room, "The magic fades away.\n\r", &[]);
-    }
-    is_free
 }
 
 /// Whether this is an attack where nobody may begin one, which they read.
@@ -153,7 +139,7 @@ pub fn quaff<S: Played>(stage: &mut S, argument: &[u8]) {
         let Some(spell) = spell_of(stage, number, &potion, "Illegal Potion Spell:") else {
             continue;
         };
-        if !potion.flags.has(ItemFlags::MAGIC) || !fades(stage) {
+        if !potion.flags.has(ItemFlags::MAGIC) || !fades(stage, me) {
             let on = Some(Goal::Somebody(me));
             goes_off(stage, spell, level(&potion), Source::Potion, on);
         }
@@ -199,7 +185,7 @@ pub fn recite<S: Played>(stage: &mut S, argument: &[u8]) {
     };
     let own = "You recite $p which bursts into flame.";
     shows(stage, id, own, "$n recites $p.");
-    if !fades(stage) {
+    if !fades(stage, me) {
         for spell in spells {
             if is_impolite(stage, spell) {
                 continue;
@@ -255,7 +241,7 @@ fn tap<S: Played>(stage: &mut S, id: ItemId, staff: &ItemTraits) {
     let Some(spell) = spell_of(stage, number, staff, "Illegal Staff Spell:") else {
         return;
     };
-    if is_impolite(stage, spell) || fades(stage) {
+    if is_impolite(stage, spell) || fades(stage, stage.player()) {
         return;
     }
     goes_off(stage, spell, level(staff), Source::Staff, None);
@@ -304,7 +290,7 @@ fn point<S: Played>(stage: &mut S, id: ItemId, wand: &ItemTraits, rest: &[u8]) {
     if charges <= 0 {
         return reads(stage, me, powerless);
     }
-    if fades(stage) {
+    if fades(stage, me) {
         return;
     }
     uses_a_charge(stage, id);

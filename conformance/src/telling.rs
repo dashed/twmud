@@ -188,6 +188,13 @@ pub enum Event {
     Timers(usize),
     /// `extract_char`
     Gone(usize),
+    /// A spell of something goes off, and is for whoever has it: how strong it is, and which `SPELL_TYPE_*`.
+    LetsOut {
+        who: usize,
+        level: u8,
+        source: i32,
+        spell: u16,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -576,6 +583,19 @@ fn event(event: &Value) -> Option<Event> {
         "save" => Event::Saved(who.expect("somebody who is there"), !text.is_empty()),
         "timers" => Event::Timers(who.expect("somebody who is there")),
         "gone" => Event::Gone(who.expect("somebody who is there")),
+        "spell" => {
+            let text = String::from_utf8_lossy(text.as_bytes());
+            let numbers: Vec<i32> = text.split(' ').map(|word| word.parse().unwrap()).collect();
+            let [level, source, spell] = numbers[..] else {
+                panic!("a level, a kind and a number: {text}");
+            };
+            Event::LetsOut {
+                who: who.expect("somebody who is there"),
+                level: level.try_into().unwrap(),
+                source,
+                spell: spell.try_into().unwrap(),
+            }
+        }
         "mistake" => return None,
         kind => panic!("{kind}"),
     })

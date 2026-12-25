@@ -21,6 +21,7 @@ use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::spells::harm::DRAINS_LIFE;
+use crate::spells::{LetsOut, within};
 use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::{ItemKind, Liquid};
 use crate::world::flags::AffectFlags;
@@ -68,11 +69,9 @@ pub const FOUNTAINS: [RoomNumber; 15] = [
 const FROM_A_FOUNTAIN: i32 = 12;
 
 /// What else happens when somebody eats.
-pub trait Scene: Making + Eyes {
-    /// Food has a spell with this number, which begins for whoever has eaten it. After it anybody and
-    /// anything can be gone.
-    fn begins(&mut self, who: CharacterId, spell: i64, food: ItemId);
-}
+pub trait Scene: Making + Eyes + LetsOut {}
+
+impl<S: Making + Eyes + LetsOut> Scene for S {}
 
 /// Somebody types `drink` and this behind it: `do_drink`.
 pub fn drink(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
@@ -200,13 +199,21 @@ pub fn eat(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         return;
     };
     let (gives, marks, effects) = (is.values[FOOD], is.values[MARKS], is.effects);
+    let words = is.name.clone();
     gains(game, who, Condition::Full, gives);
     if feels(game, who, Condition::Full) > 20 {
         reads(game, who, "You are full.");
     }
     for effect in effects.iter().filter(|effect| effect.on == EAT_SPELL) {
-        if game.world().character(who).is_some() {
-            game.begins(who, effect.by, item);
+        if game.world().character(who).is_none() {
+            break;
+        }
+        match within::of_food(effect.by, who) {
+            Some(spell) => game.lets_out(spell),
+            None => {
+                let text = format!("Illegal EAT_SPELL: {} on ", effect.by);
+                game.log(&[text.as_bytes(), words.as_bytes()].concat());
+            }
         }
     }
     let world = game.world();

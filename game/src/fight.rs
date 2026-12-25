@@ -13,8 +13,7 @@
 
 use crate::effects::cuts::Disguise;
 use crate::find::unseen::real_names;
-use crate::skills::Skill;
-use crate::spells::together;
+use crate::spells::{LetsOut, together};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId};
@@ -96,7 +95,7 @@ pub trait Breaks: Stage {
 }
 
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
-pub trait Scene: Breaks + Flees + Killing {
+pub trait Scene: Breaks + Flees + Killing + LetsOut {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
@@ -114,14 +113,12 @@ pub trait Scene: Breaks + Flees + Killing {
     /// They go their own way from now on: `stop_follower`.
     fn stops_following(&mut self, who: CharacterId);
 
-    // Items and spells.
+    // Items and poison.
 
     /// What somebody has on may suffer as they do: `DamageStuff`.
     fn wears(&mut self, who: CharacterId, with: Means, damage: i32);
     /// `poison_effect`: poison as strong as this level makes it.
     fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId);
-    /// A spell goes off that is in a weapon. It may be the end of either.
-    fn lets_out(&mut self, spell: Skill, by: CharacterId, on: CharacterId);
 }
 
 /// Somebody begins to fight somebody: `set_fighting`. Neither of them hides any more, also when

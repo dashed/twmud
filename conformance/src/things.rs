@@ -10,6 +10,8 @@ use game::pulse::Heart;
 use game::random::Random;
 use game::sight::View;
 use game::slot::Slot;
+use game::spells::working::Goal;
+use game::spells::{LetsOut, Unleashed};
 use game::world::live::money::Purse;
 use game::world::live::{Alms, CharacterId, Condition, ItemId, Place, Timer};
 
@@ -33,6 +35,11 @@ impl Server {
         self.0.tell(&format!("disk {}", i32::from(works)));
     }
 
+    /// From here on the spells that are in [food](FOR_MEALS) are only told.
+    pub fn is_quiet(&mut self) {
+        self.0.tell("quiet");
+    }
+
     /// The killer takes this out of a corpse, which is an item of the land.
     pub fn loots(&mut self, killer: usize, what: Loot, corpse: usize) -> Vec<Event> {
         let what: &[u8] = match what {
@@ -50,6 +57,9 @@ impl Server {
 /// What somebody carries, from the first to the last: its name, how many hours it has, and whether it fades
 /// then.
 pub type Lent = Vec<(String, i32, bool)>;
+/// The spells that food may have in it, besides numbers that are none.
+pub const FOR_MEALS: [i64; 3] = [3, 16, 28];
+
 /// The words of an item, its four values and what it weighs. None for one that is gone.
 pub type Meal = Option<(String, [i32; 4], i32)>;
 /// How drunk, full and quenched somebody is, and what they are under: the spell, the hours, what it
@@ -110,10 +120,18 @@ impl Handling for Ours<'_> {
     fn handled(&mut self, _: CharacterId, _: ItemId, _: Handled) {}
 }
 
-/// No food in a land has a spell.
-impl drinking::Scene for Ours<'_> {
-    fn begins(&mut self, _: CharacterId, spell: i64, _: ItemId) {
-        panic!("a spell in food: {spell}");
+/// What the spells in food do is a matter of their own. Here it is only told that they go off.
+impl LetsOut for Ours<'_> {
+    fn lets_out(&mut self, spell: Unleashed) {
+        let working = spell.working();
+        let who = self.land.number(working.caster);
+        assert_eq!(working.on, Some(Goal::Somebody(working.caster)));
+        self.events.push(Event::LetsOut {
+            who,
+            level: working.level,
+            source: working.source as i32,
+            spell: working.spell.number(),
+        });
     }
 }
 

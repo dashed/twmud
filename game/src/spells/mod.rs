@@ -5,6 +5,8 @@ use crate::skills::Played;
 pub(crate) use caster::{monster_casts, of_a_monster};
 use casting::{Art, cast};
 pub(crate) use ends::dispel_all;
+pub use harm::poison;
+pub use within::{LetsOut, Unleashed};
 
 mod blows;
 mod caster;
@@ -29,6 +31,7 @@ mod songs;
 pub mod target;
 pub mod things;
 pub mod together;
+pub(crate) mod within;
 mod words;
 pub mod working;
 

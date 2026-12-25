@@ -5,7 +5,7 @@ use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
 use game::program::Handled;
 use game::scraps::{self, Harm};
-use game::skills::Skill;
+use game::spells::{self, LetsOut, Unleashed};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Gone, Here, ItemId, Settled};
 use game::world::number::Direction;
@@ -95,11 +95,13 @@ impl<P> fight::Scene for Play<'_, P> {
         scraps::falls_on(self, who, with, damage);
     }
 
-    fn poisons(&mut self, _: u8, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::PoisonedBlows);
+    fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId) {
+        spells::poison(self, level, by, who);
     }
+}
 
-    fn lets_out(&mut self, _: Skill, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::SpellsOfWeapons);
+impl<P> LetsOut for Play<'_, P> {
+    fn lets_out(&mut self, spell: Unleashed) {
+        spell.goes_off(self);
     }
 }

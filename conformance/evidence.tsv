@@ -279,6 +279,7 @@ gods	live	suite	stories::a_message_is_for_whom_it_names	ok	any
 bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 programs	live	suite	stories::programs_of_fights_do_the_same	ok	any
+fights	live	suite	stories::arms_do_the_same	ok	any
 fights	live	suite	stories::deaths_are_the_same	ok	any
 fights	live	suite	stories::fights_are_the_same	ok	any
 fights	live	suite	stories::slayings_are_the_same	ok	any

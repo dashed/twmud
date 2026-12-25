@@ -46,7 +46,7 @@ use game::posture::{self, Own, Posture};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
-use game::world::flags::{AffectFlags, PlayerFlags};
+use game::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
 use rules::position::Position;
 use server::game::Called;
 
@@ -1182,6 +1182,24 @@ fn torch() -> Object {
     }
 }
 
+/// `APPLY_*` in structs.h, for a spell that goes off when a weapon strikes, and when somebody eats this.
+const WEAPON_SPELL: i16 = 30;
+const EAT_SPELL: i16 = 31;
+/// The same, for flags of [`MoreAffectFlags`], and for all saving throws.
+const MORE: u8 = 48;
+const SAVING_THROWS: u8 = 25;
+
+/// Whoever eats it can breathe under water.
+fn berry(number: i16) -> Object {
+    let mut berry = Object {
+        name: b"berry".to_vec(),
+        value: [1, 0, 0, 0],
+        ..bread(number)
+    };
+    berry.affects[0] = (EAT_SPELL, Skill::WaterBreath.number().into());
+    berry
+}
+
 fn bread(number: i16) -> Object {
     Object {
         vnum: 3_010,
@@ -1261,6 +1279,7 @@ fn commands(seed: u64) -> History {
         saxophone(),
         bread(1),
         bread(2),
+        berry(5),
         cup(3, "water cup", 9, 0),
         cup(4, "jug", 0, 0),
     ];
@@ -1375,6 +1394,7 @@ fn commands(seed: u64) -> History {
         .step(
             "bob has a meal",
             &[
+                (BOB, "eat berry"),
                 (BOB, "taste bread"),
                 (BOB, "eat bread"),
                 (BOB, "eat bread"),
@@ -1385,7 +1405,7 @@ fn commands(seed: u64) -> History {
                 (BOB, "drink jug"),
                 (BOB, "drink cup"),
             ],
-            11,
+            12,
         )
         .step(
             "they talk",
@@ -2704,6 +2724,60 @@ fn meteors(seed: u64) -> History {
         .stop()
 }
 
+/// Ann strikes with a weapon that has the same spell in it in each place for one, and a monster has a ring
+/// that is a shield of poison. It strikes at Bob twenty times in each round, one blow in fifty poisons, and
+/// nothing saves them from it: in 33 rounds it comes 13 times, and never once in 500,000 tellings.
+fn arms(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let ring = format!("E 1 {RING} 5 1");
+        let world = city_with(label, &["M 0 545 2 3106", &ring]);
+        edit(&world, "tinyworld.mob", DUMMY, |monster| {
+            let own = "2 0 0 A 1\n50 20 -30 30000 1d1+0\n";
+            assert!(monster.contains(own), "{monster}");
+            monster.replace(own, "2 0 0 A 20\n2 1 20 30000 1d1+0\n")
+        });
+        edit(&world, "tinyworld.obj", RING.into(), |ring| {
+            let own = "A\n12 20\n";
+            assert!(ring.contains(own), "{ring}");
+            let shield = MoreAffectFlags::POISONSHIELD.0;
+            ring.replace(own, &format!("A\n{MORE} {shield}\n"))
+        });
+        world
+    }
+    let strong = |name, level| {
+        let mut save = in_room(CAFE, name);
+        (save.points.hit, save.points.max_hit) = (9_000, 9_000);
+        (save.level, save.max_level) = ([level; 16], [level; 16]);
+        save
+    };
+    let mut ann = strong(ANN, 50);
+    let mut sword = Object {
+        type_flag: ItemKind::Weapon.number() as u8,
+        value: [0, 1, 6, 3],
+        name: b"sword".to_vec(),
+        ..item(7, Slot::Wielded as i16)
+    };
+    sword.affects = [(WEAPON_SPELL, Skill::ChillTouch.number().into()); 5];
+    ann.objects = vec![sword];
+    let mut bob = strong(BOB, 5);
+    bob.affects = vec![Affect {
+        kind: Skill::Curse.number() as i16,
+        duration: 100,
+        modifier: 20,
+        location: SAVING_THROWS,
+        bitvector: 0,
+    }];
+    History::new("arms", seed, world)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("bob is struck", &[(BOB, "hit dummy")], 20)
+        .step("ann strikes", &[(ANN, "hit dummy")], 400)
+        .step("what is left", &[(ANN, "look"), (BOB, "score")], 4)
+        .stop()
+}
+
 /// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
 /// corpse lies there again, but not once somebody has taken something out of it.
 fn slayings(seed: u64) -> History {
@@ -3953,7 +4027,10 @@ fn commands_do_the_same() {
             "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
         );
     }
-    let mut seen = tell_all(commands, &NOT_YET_IN_COMMANDS).seen;
+    let mut told = tell_all(commands, &NOT_YET_IN_COMMANDS);
+    // From the berry of bob.
+    told.are_read(&["You make a face like a fish."]);
+    let seen = &mut told.seen;
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let mut wrong = Vec::new();
     for (told, all) in [
@@ -3990,7 +4067,7 @@ fn commands_do_the_same() {
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     let of_players =
         |what: &Called| is_command(what) && !is_for_programs(what) && !of_gods.contains(what);
-    let never = never_done(&seen, Called::all().filter(of_players));
+    let never = never_done(seen, Called::all().filter(of_players));
     assert!(
         never.is_empty(),
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
@@ -4042,6 +4119,17 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
         "Did I get that right, Propbob",
         "Did I get that right, Propgod",
     ]);
+}
+
+#[test]
+fn arms_do_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let texts = [
+        "You chill ",
+        "shield of poison engulfs you",
+        " is poisoned!",
+    ];
+    tell_all(arms, &not_yet).are_read(&texts);
 }
 
 #[test]

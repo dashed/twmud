@@ -91,7 +91,8 @@
  *   then N go C ROOM        or move them
  *   be C listens 1          from now on, everybody reads through the server's own act: `read C TEXT`
  *                           stands behind what is told
- *   be C flees HOW          whoever flees leaves the game (1), has whom they fight leave it (2), or
+ *   be C flees HOW          whoever flees, or gets the spell of a weapon, leaves the game (1), has whom
+ *                           they fight leave it (2), or
  *                           goes to the room HOW - 3. The same comes of `does_0` to `does_4`: a
  *                           special procedure, a program of a monster for its health, one of the older
  *                           and one of the newer kind for a fight, and the programs of items. `does_5` is
@@ -689,12 +690,13 @@ static int told_special(void *monster, struct char_data *, int, char *, int)
 /* The one that was asked for last. */
 static int spell_number;
 
-static void told_spell(ubyte level, struct char_data *ch, char *, int, struct char_data *v,
+static void told_spell(ubyte level, struct char_data *ch, char *, int type, struct char_data *v,
                        struct obj_data *)
 {
     event("spell");
-    printf(",%d,%d,%d,%d", level, character(ch), character(v), spell_number);
+    printf(",%d,%d,%d,%d,%d", level, character(ch), character(v), spell_number, type);
     done();
+    if (character(v) >= 0) comes(v, fate[character(v)].flees);
 }
 
 static struct spell_info *asked_spell(int number)
@@ -1218,9 +1220,10 @@ static void new_character(void)
 static void new_item(void)
 {
     struct obj_data *obj = create_object();
-    char name[16];
+    char name[16], words[24];
     sprintf(name, "thing%d", items);
-    obj->name = ss_make(name);
+    snprintf(words, sizeof words, "%s word", name);
+    obj->name = ss_make(words);
     obj->short_description = ss_make(name);
     obj->item_number = obj->saved_number = NOTHING;
     obj->in_room = NOWHERE;
