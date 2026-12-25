@@ -112,7 +112,7 @@ pub trait Scene: Hearers {
     fn aliases(&self) -> &[Alias];
 
     /// What any line ends, before it is looked at: somebody whose mount is in another room is no
-    /// longer on it and stands, and a file that a god was editing is closed.
+    /// longer on it and stands. What they are writing stays theirs until that text ends.
     fn begin(&mut self);
 
     /// Call the special procedure of `owner`, if there is one. Whether it takes the line.

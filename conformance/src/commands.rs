@@ -596,7 +596,6 @@ impl Scene for Port<'_> {
             self.is.mount = None;
             self.is.position = Position::Standing as i64;
         }
-        self.is.editing = false;
     }
 
     fn special(&mut self, owner: usize, number: CommandNumber, argument: &[u8]) -> bool {
