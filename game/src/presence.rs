@@ -182,6 +182,15 @@ fn keep(game: &mut impl Scene, who: CharacterId) -> Option<ToSee> {
     game.keeps(save).then_some(see)
 }
 
+/// The same, for whoever leaves the game right after it, as the dead do.
+pub fn is_kept(game: &mut impl Scene, who: CharacterId) -> bool {
+    let Some(ToSee { name, standing }) = keep(game, who) else {
+        return false;
+    };
+    game.is_now(&name, standing);
+    true
+}
+
 /// What the lists of the gods have of somebody who was saved.
 struct ToSee {
     name: Name,

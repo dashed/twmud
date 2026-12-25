@@ -22,7 +22,7 @@ use crate::fight::{Breaks, Means, Strikes};
 use crate::learning;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
-use crate::telling::{Act, Line, Telling, To};
+use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, RoomId, World};
@@ -400,7 +400,7 @@ pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
 }
 
 /// `IS_IMMORTAL`
-pub(crate) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
+pub(crate) fn is_god(stage: &impl Stage, who: CharacterId) -> bool {
     let character = stage.world().character(who);
     character.is_some_and(|character| is_immortal(character, &stage.world().rank(who)))
 }
@@ -437,14 +437,15 @@ pub(super) fn show_actor(stage: &mut impl Magic, text: &'static str, actor: Char
 }
 
 /// Whether somebody saves themselves from this: `ImpSaveSpell`.
-pub(super) fn saves(stage: &mut impl Magic, who: CharacterId, saving: Saving, bonus: i32) -> bool {
+pub fn saves(stage: &mut impl Stage, who: CharacterId, saving: Saving, bonus: i32) -> bool {
+    let is_immortal = is_god(stage, who);
     let Some(numbers) = stage.world().numbers_of(who) else {
         return true;
     };
     let saver = Saver {
         levels: &classes_of(stage.world(), who).levels,
         throws: &numbers.saving_throws,
-        is_immortal: is_god(stage, who),
+        is_immortal,
     };
     saver.saves(saving, bonus, stage.random())
 }

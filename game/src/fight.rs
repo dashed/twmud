@@ -35,8 +35,8 @@ mod words;
 
 pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
-pub use damage::{damage, shot};
-pub use death::{Dying, cries, dies};
+pub use damage::{damage, shot, strikes_back};
+pub use death::{Dying, cries, dies, is_slain};
 pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};
@@ -170,6 +170,20 @@ pub fn stop_all(scene: &mut impl Stage, attackers: Attackers) {
     for one in attackers.into_each() {
         stop(scene, one);
     }
+}
+
+/// Somebody has no part in any fight of this room any more: `stop_opponents` and `stop_fighting`.
+pub fn leave(scene: &mut impl Stage, who: CharacterId) {
+    let world = scene.world();
+    let room = world.room_of(who);
+    let others = room.into_iter().flat_map(|room| world.people(room));
+    let others: Vec<_> = others
+        .filter(|one| world.opponent(*one) == Some(who))
+        .collect();
+    for other in others {
+        stop(scene, other);
+    }
+    stop(scene, who);
 }
 
 const SENSES: &str = "You come to your senses.\n\r";

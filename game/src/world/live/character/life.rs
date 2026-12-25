@@ -559,6 +559,15 @@ impl World {
         Lost { death, has_paid }
     }
 
+    /// A god has ended them, and they pay nothing for it. Whoever held something against them does so
+    /// still.
+    pub fn loses_nothing(&mut self, AtHome(death): AtHome) -> Lost {
+        Lost {
+            death,
+            has_paid: false,
+        }
+    }
+
     /// A player is called what they are, whatever title they had taken: `set_title`.
     pub(super) fn takes_title(&mut self, who: CharacterId) {
         let numbers = self.numbers_of(who);

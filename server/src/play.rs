@@ -11,7 +11,7 @@ use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::texts;
 use game::effects::{EffectId, lasting::Due};
-use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Strikes};
+use game::fight::{self, Fate, Means};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::movement::come_into;
@@ -20,16 +20,15 @@ use game::peace::Peace;
 use game::player::{self, ToWrite};
 use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
-use game::sight::View;
+use game::sight::{self, View};
 use game::skills::{Played, Skill};
+use game::spells::saving::{Saver, Saving};
 use game::spells::working::Magic;
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
 use game::who::Crowd;
 use game::world::flags::MonsterFlags;
 use game::world::live::due::Now;
-use game::world::live::{
-    CharacterId, Feeling, Gone, Here, ItemId, Place, RoomId, Settled, Things, World,
-};
+use game::world::live::{CharacterId, Feeling, Gone, Here, Place, RoomId, Settled, Things, World};
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
@@ -93,6 +92,11 @@ impl<P> Play<'_, P> {
 
     fn reader(&self, who: CharacterId) -> Reader {
         player::reader(self.game.world.chosen(who))
+    }
+
+    fn is_immortal(&self, who: CharacterId) -> bool {
+        let is = self.game.world.character(who);
+        is.is_some_and(|is| sight::is_immortal(is, &self.game.world.rank(who)))
     }
 
     /// Whoever has something to wait for gets no command until then. The loop asks for it before it
@@ -214,12 +218,17 @@ impl<P> Play<'_, P> {
     }
 
     fn effect_is_due(&mut self, who: CharacterId, id: EffectId) {
-        let mut asked = false;
-        let now = self.game.world.effect_is_due(who, id, |_, _| {
-            asked = true;
+        let is_immortal = self.is_immortal(who);
+        let Game { world, random, .. } = &mut *self.game;
+        let mut holds = false;
+        let now = world.effect_is_due(who, id, |world, effect| {
+            if effect.due() == Due::InARound {
+                return comes_round(world, who, effect.bonus, is_immortal, random);
+            }
+            holds = true;
             false
         });
-        if asked {
+        if holds {
             self.is_missing(Part::CharmHolds);
         }
         match now {
@@ -229,12 +238,33 @@ impl<P> Play<'_, P> {
             }
             Some(Now::Ended(ended)) => {
                 texts::tell(self, who, &ended);
-                if ended.effect.due() == Due::InARound {
-                    self.is_missing(Part::Fights);
+                if ended.effect.due() == Due::InARound
+                    && let Some(attacker) = fight::attacker(&self.game.world, who)
+                {
+                    fight::begin(self, who, attacker);
                 }
             }
         }
     }
+}
+
+/// Whether somebody comes round from a stun before its time: `stun_event`.
+fn comes_round(
+    world: &World,
+    who: CharacterId,
+    bonus: i32,
+    is_immortal: bool,
+    random: &mut impl Random,
+) -> bool {
+    let (Some(classes), Some(numbers)) = (world.classes_of(who), world.numbers_of(who)) else {
+        return true;
+    };
+    let saver = Saver {
+        levels: &classes.levels,
+        throws: &numbers.saving_throws,
+        is_immortal,
+    };
+    saver.saves(Saving::Paralysis, bonus, random)
 }
 
 // ---- What is so ----
@@ -510,7 +540,7 @@ impl<P> movement::Scene for Play<'_, P> {
     }
 
     fn die(&mut self, _: CharacterId) {
-        self.is_missing(Part::Death);
+        self.is_missing(Part::DeathTraps);
     }
 
     fn run_entry(&mut self, who: CharacterId) {
@@ -551,29 +581,8 @@ impl<P> recovery::Scene for Play<'_, P> {
 }
 
 impl<P> lightning::Scene for Play<'_, P> {
-    fn dies(&mut self, _: Settled) {
-        self.is_missing(Part::Death);
-    }
-}
-
-/// Without what sees to the dead there are no fights: `game::fight::Scene`.
-impl<P> Strikes for Play<'_, P> {
-    fn strikes(&mut self, who: CharacterId, _: CharacterId, _: Blow) -> Result<Here, Gone> {
-        self.is_missing(Part::Fights);
-        self.game.world.still_there(who)
-    }
-}
-
-impl<P> Breaks for Play<'_, P> {
-    fn breaks(&mut self, _: CharacterId, _: ItemId) {
-        self.is_missing(Part::Fights);
-    }
-}
-
-impl<P> Flees for Play<'_, P> {
-    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
-        self.is_missing(Part::Fights);
-        self.game.world.still_there(who)
+    fn dies(&mut self, death: Settled) {
+        fight::dies(self, death);
     }
 }
 
@@ -599,25 +608,26 @@ impl<P> Magic for Play<'_, P> {
         self.game.calendar.shows().sunlight() == Sunlight::Dark
     }
 
-    fn attacks(&mut self, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
+        if self.game.world.opponent(who).is_none() {
+            fight::begin(self, who, whom);
+        }
     }
 
-    fn strikes_back(&mut self, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {
+        fight::strikes_back(self, who, whom);
     }
 
-    fn leaves_the_fight(&mut self, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn leaves_the_fight(&mut self, who: CharacterId) {
+        fight::leave(self, who);
     }
 
     fn hates(&mut self, who: CharacterId, whom: CharacterId) {
         feelings::begin(self, Feeling::Hate, who, whom);
     }
 
-    fn hurt(&mut self, _: CharacterId, _: CharacterId, _: i32, _: Means) -> Fate {
-        self.is_missing(Part::Fights);
-        Fate::Lives
+    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate {
+        fight::damage(self, by, who, points, with)
     }
 
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
@@ -726,7 +736,9 @@ impl<P> presence::Scene for Play<'_, P> {
         self.is_missing(Part::Messages);
     }
 
-    fn dies(&mut self, _: CharacterId) {
-        self.is_missing(Part::Death);
+    fn dies(&mut self, who: CharacterId) {
+        if let Some(death) = self.game.world.kill(who) {
+            fight::dies(self, death.unrewarded());
+        }
     }
 }

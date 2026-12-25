@@ -4,6 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::skills::feats::use_skill;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -12,10 +13,11 @@ use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
 use game::{
-    asking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells, who,
+    asking, attacking, fight, looking, movement, notices, oneself, pkill, presence, reading, tells,
+    who,
 };
 
-use crate::missing::Part;
+use crate::missing::{Missing, Part};
 use crate::play::Play;
 
 /// What whoever types a command reads that nothing does yet.
@@ -45,13 +47,16 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
         },
+        Handler::Adrenalize => uses_a_skill,
         Handler::Affect => |play, given| oneself::affects(play, given.who),
         Handler::Afk => |play, given| afk(play, given.who),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
+        Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Berserk => uses_a_skill,
         Handler::Cast => lets_out_magic,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
@@ -79,6 +84,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
+        Handler::Flee => |play, given| attacking::flee(play, given.who),
         Handler::Follow => |play, given| {
             let manner = match given.number {
                 SHADOW => Manner::Shadowing,
@@ -88,6 +94,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Fsave => |play, given| notices::saves(play, given.who),
         Handler::Gold => |play, given| oneself::gold(play, given.who),
+        Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Help => |play, given| {
             let texts = play.texts();
@@ -97,16 +104,23 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
+        Handler::Hide => uses_a_skill,
+        Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
+        Handler::IllusionaryShroud => uses_a_skill,
         Handler::Info => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.info);
         },
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
+        Handler::Invisibility => uses_a_skill,
+        Handler::Kill => |play, given| attacking::kill(play, given.who, given.argument),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
+        Handler::Levitate => uses_a_skill,
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
+        Handler::Meditation => uses_a_skill,
         Handler::Move => |play, given| {
             let way = i64::from(given.number.0) - 1;
             if let Some(way) = Direction::from_number(way) {
@@ -137,6 +151,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             socials::pose(play, &texts.deeds, given.who);
         },
+        Handler::PsiAttack => uses_a_skill,
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
         }
@@ -156,6 +171,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Recite => lets_out_magic,
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
+        Handler::Rescue => |play, given| attacking::rescue(play, given.call),
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
@@ -170,6 +186,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::score(play, given.who, now);
         },
         Handler::Sing => lets_out_magic,
+        Handler::Sneak => uses_a_skill,
+        Handler::SpellShield => uses_a_skill,
         Handler::Spells => {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
@@ -177,10 +195,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),
+        Handler::Thrust => uses_a_skill,
         Handler::Time => |play, given| {
             let shown = play.game.calendar.shows();
             asking::time(play, given.who, shown);
         },
+        Handler::Tolerance => uses_a_skill,
         Handler::Twstory => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
@@ -208,13 +228,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::zones(play, given.who, given.argument, &texts.writings.guides);
         },
         Handler::Absolve
-        | Handler::Adrenalize
         | Handler::Advance
         | Handler::Alias
         | Handler::Allow
         | Handler::AnimalFriendship
         | Handler::Appraise
-        | Handler::Assist
         | Handler::At
         | Handler::Auction
         | Handler::Aura
@@ -224,7 +242,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ban
         | Handler::Bash
         | Handler::Beep
-        | Handler::Berserk
         | Handler::Bet
         | Handler::Bind
         | Handler::Blessing
@@ -268,7 +285,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Fire
         | Handler::Flags
         | Handler::Flail
-        | Handler::Flee
         | Handler::Force
         | Handler::Forge
         | Handler::Form
@@ -283,36 +299,29 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Goto
         | Handler::Gouge
         | Handler::Grab
-        | Handler::GreatSight
         | Handler::GroupAttack
         | Handler::Guard
         | Handler::Guild
         | Handler::HeroicRescue
         | Handler::Herolist
         | Handler::Hi
-        | Handler::Hide
         | Handler::Highfive
-        | Handler::Hit
         | Handler::HolyWarcry
         | Handler::Home
         | Handler::Hunt
         | Handler::Hypnosis
         | Handler::Idea
         | Handler::Ident
-        | Handler::IllusionaryShroud
         | Handler::InscribeSpellbook
         | Handler::Instazone
         | Handler::Invis
-        | Handler::Invisibility
         | Handler::Judge
         | Handler::Junk
         | Handler::Kick
         | Handler::Kil
-        | Handler::Kill
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Leave
-        | Handler::Levitate
         | Handler::Limb
         | Handler::Load
         | Handler::Logall
@@ -321,7 +330,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::MailSend
         | Handler::Make
         | Handler::Mask
-        | Handler::Meditation
         | Handler::Melt
         | Handler::Mkick
         | Handler::More
@@ -362,7 +370,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Pour
         | Handler::Practice
         | Handler::Probe
-        | Handler::PsiAttack
         | Handler::PulseSkill
         | Handler::Purge
         | Handler::Push
@@ -377,7 +384,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Remove
         | Handler::Report
         | Handler::Reroll
-        | Handler::Rescue
         | Handler::Rest
         | Handler::Restore
         | Handler::Restring
@@ -404,9 +410,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Sit
         | Handler::Sleep
         | Handler::Slownames
-        | Handler::Sneak
         | Handler::Snoop
-        | Handler::SpellShield
         | Handler::Stand
         | Handler::Stat
         | Handler::Stats
@@ -426,9 +430,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Teleport
         | Handler::Temple
         | Handler::Throw
-        | Handler::Thrust
         | Handler::Title
-        | Handler::Tolerance
         | Handler::Track
         | Handler::Trans
         | Handler::Trip
@@ -463,6 +465,15 @@ fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
     play.is_missing(Part::EffectsEnd);
     let is_known = use_magic(play, &given.call);
     debug_assert!(is_known, "a command that lets out no magic");
+}
+
+/// What somebody has learned to do. The skills without an entry in `feats` are not there yet.
+fn uses_a_skill(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+    let handler = given.call.command().handler();
+    if use_skill(play, given.call).is_err() {
+        play.game.missing.asks(Missing::Commands(handler));
+        play.tell(given.who, MISSING);
+    }
 }
 
 /// Somebody goes away from their keyboard, or is back: `do_afk`.

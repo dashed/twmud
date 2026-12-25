@@ -140,6 +140,12 @@ impl Game {
         Ok(Some(save))
     }
 
+    /// Who somebody is by their file, if it can be read.
+    pub fn account_of(&self, name: &Name) -> Option<Account> {
+        let save = self.save_of(name).ok()??;
+        Some(player::account(save.save()))
+    }
+
     pub fn keep(&mut self, save: player::ToWrite) -> bool {
         if save.save().character.trust > 0 {
             self.is_missing(Part::GodsSaves);

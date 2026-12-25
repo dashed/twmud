@@ -24,7 +24,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Trigger};
 use game::zones::Zones;
-use game::{monsters, recovery};
+use game::{fight, monsters, recovery};
 
 use crate::acting::Acting;
 use crate::files::{Banned, Files};
@@ -223,9 +223,7 @@ impl<H: Host> Server<H> {
                     !game.world.programs().rooms.is_empty()
                 });
             }
-            Phase::Fights => {
-                self.misses(Part::Fights, |game| game.world.fights().next().is_some());
-            }
+            Phase::Fights => fight::round(&mut self.play()),
             // Nobody can begin one yet.
             Phase::Auction | Phase::Vote => {}
         }
