@@ -23,7 +23,7 @@ use game::session::{Name, NotRenamed};
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{AnotherName, CharacterId, World};
+use game::world::live::{AnotherName, CharacterId, Guild, World};
 use game::world::number::ItemNumber;
 use game::world::template;
 use game::world::text::Text;
@@ -36,6 +36,9 @@ mod bodies;
 mod hours;
 /// A pile of coins: `ITEM_MONEY` in structs.h.
 const MONEY: u8 = 20;
+
+/// The numbers of the guilds that there are. All others are closed, or were never founded.
+const GUILDS: [i32; 5] = [1, 2, 7, 9, 25];
 
 /// Two logins, in both servers, from the same file: what is in the game after each login and after a
 /// save, in every field, and every byte that is written by the save and when they leave. As the bytes
@@ -50,12 +53,17 @@ struct Both {
 impl Both {
     fn start() -> Both {
         let files_of_server = server::World::new("saved");
-        let server = Server::start(&files_of_server, Build::Normal);
+        let mut server = Server::start(&files_of_server, Build::Normal);
         let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+        let mut world = World::new(loaded.definitions);
+        for guild in GUILDS {
+            server.found(guild);
+            world.found_guild(Guild::from_number(guild).unwrap());
+        }
         Both {
             files: files_of_server,
             server,
-            world: World::new(loaded.definitions),
+            world,
         }
     }
 
@@ -396,6 +404,31 @@ fn what_shows_a_guild_changes_none() {
         let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
         assert_eq!(there.unwrap().guild, own, "{effects:?} {items:?}");
     }
+    both.stop();
+}
+
+/// A save has two numbers of a guild. The one that the commands of the guilds write says in which guild
+/// somebody is, whatever the older one says.
+#[test]
+fn whoever_comes_is_in_the_guild_of_their_papers() {
+    const OLDER: [u8; 5] = [0, 1, 2, 9, 255];
+    const PAPERS: [i32; 10] = [0, 1, 2, 7, 8, 25, 26, -1, i32::MAX, i32::MIN];
+    let mut both = Both::start();
+    let mut are_in_one = 0;
+    for (older, number) in OLDER
+        .into_iter()
+        .flat_map(|one| PAPERS.map(|other| (one, other)))
+    {
+        let mut save = plain_character(NAME);
+        (save.guild, save.guild_info) = (older, [number, 1, 0]);
+        // It compares the guild after each login.
+        both.compare(&save.encode()).unwrap();
+        // Whoever is not asked keeps the number, also that of a guild that there is not.
+        let there = Save::decode(&fs::read(both.files.save_path(NAME)).unwrap());
+        assert_eq!(there.unwrap().guild_info[0], number);
+        are_in_one += usize::from(GUILDS.contains(&number));
+    }
+    assert_eq!(are_in_one, 4 * OLDER.len());
     both.stop();
 }
 

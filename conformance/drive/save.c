@@ -17,6 +17,7 @@
  *   rename NAME          RenameChar, as a god does it. Answers "done" or "refused", and what the
  *                        server holds
  *   count NUMBER         how many items of this number the server believes to exist
+ *   found NUMBER         there is a guild with this number from now on. Until then there is none
  *
  * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
  * in no room here.
@@ -64,12 +65,15 @@
 #include "act.h"
 #include "array.h"
 #include "events.h"
+#include "guilds.h"
 #include "handler.h"
 #include "race.h"
 #include "recept.h"
 #include "spells.h"
 #include "spelltab.h"
 #include "utility.h"
+
+extern struct Guild guilds[];
 
 #ifndef __THROW
 #define __THROW
@@ -254,6 +258,8 @@ static void print(struct char_data *ch)
     N("guild number", player.guildinfo.guildnumber);
     N("guild flags", player.guildinfo.guildflags);
     N("guild spare", player.guildinfo.spare);
+    GuildInfo asked = ch->player.guildinfo; /* which takes a number away from it */
+    printf("in guild\t%d\n", asked.inguild());
     N("god position", player.godinfo.position);
     N("god commands", player.godinfo.cmdset);
     N("log", log_flags);
@@ -593,6 +599,9 @@ int main(void)
         } else if (sscanf(line, "count %ld", &number) == 1) {
             i = real_object(number);
             printf("count\t%d\n", i < 0 ? -1 : obj_index[i].number);
+        } else if (sscanf(line, "found %ld", &number) == 1) {
+            guilds[number].guildflags = GUILD_ACTIVE;
+            puts("done");
         } else if (!strcmp(line, "fresh\n")) {
             fresh();
             puts("done");

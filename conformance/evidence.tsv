@@ -165,6 +165,7 @@ saves	live	suite	players::two_logins_change_only_what_they_should	ok	any
 saves	live	suite	players::what_is_in_a_save_still_counts	ok	any
 saves	live	suite	players::what_no_save_keeps_is_lost_with_all_in_it	ok	any
 saves	live	suite	players::what_shows_a_guild_changes_none	ok	any
+saves	live	suite	players::whoever_comes_is_in_the_guild_of_their_papers	ok	any
 saves	live	suite	saved::a_character_is_read_exactly	ok	any
 saves	live	suite	saved::a_note_says_where_the_value_is	ok	any
 saves	live	suite	saved::an_error_says_where_the_file_ends	ok	any
@@ -1010,6 +1011,7 @@ duels	live	suite	duels::the_pet_of_a_shape_may_attack_nobody	ok	any
 duels	live	suite	duels::nobody_is_in_a_guild_whose_number_cannot_be	ok	any
 duels	live	doc-tests of game	world::live::duels #1	ok	any
 duels	refused	doc-tests of game	world::live::duels - compile fail #1	ok	any
+duels	refused	doc-tests of game	world::live::guilds - compile fail #1	ok	any
 duels	proof	kani	game::world::live::duels::proofs::it_is_the_rule_of_the_server	proved	any
 duels	proof	kani	game::world::live::duels::proofs::a_refusal_says_what_is_so	proved	any
 duels	proof	kani	game::world::live::duels::proofs::an_attack_can_be_answered	proved	any

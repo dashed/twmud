@@ -13,7 +13,7 @@ use conformance::movement::flag::{
 };
 use conformance::places::Place;
 use conformance::speech::Voices;
-use conformance::telling::{Does, Event, Listener, Ours, PLR_COLOR, Say, Scene, Server};
+use conformance::telling::{Does, Event, Ours, PLR_COLOR, Say, Scene, Server};
 use ephyra::Source;
 use game::channels::Announced;
 use game::commands::Command;
@@ -116,6 +116,7 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
             g.int(3..=8)
         },
         sex: g.int(0..=2),
+        guild: if monster { 0 } else { g.int(0..=2) },
         ..Character::default()
     }
 }
@@ -129,7 +130,6 @@ fn some_scene(g: &mut Source) -> Scene {
     let is_shape = characters.len() > RAT && g.bool_with(0.2);
     if is_shape {
         takes_shape(&mut characters, 1, RAT, None);
-        characters[RAT].flags = characters[1].flags;
     }
     let all = 0..characters.len();
     let connections = all
@@ -142,14 +142,11 @@ fn some_scene(g: &mut Source) -> Scene {
         true => vec![(RAT, 0)],
         false => Vec::new(),
     };
-    let listeners = all.clone().map(|_| Listener {
-        blocks: match g.bool_with(0.4) {
-            true => BITS.iter().filter(|_| g.bool_with(0.2)).sum(),
-            false => 0,
-        },
-        guild: g.int(0..=2),
+    let blocks = all.clone().map(|_| match g.bool_with(0.4) {
+        true => BITS.iter().filter(|_| g.bool_with(0.2)).sum(),
+        false => 0,
     });
-    let listeners = listeners.collect();
+    let blocks = blocks.collect();
     let room = |g: &mut Source| Room {
         flags: some_of(g, &[(SILENCE, 0.08)]),
         is_swept: g.bool_with(0.4),
@@ -166,7 +163,7 @@ fn some_scene(g: &mut Source) -> Scene {
     let watching = all.filter(|who| *who >= RAT && g.bool_with(0.5)).collect();
     Scene {
         watching,
-        listeners,
+        blocks,
         has_quests: g.bool_with(0.7),
         land: Land {
             rooms: (0..rooms).map(|_| room(g)).collect(),
@@ -451,10 +448,10 @@ fn a_name_of_any_length_is_heard() {
 #[test]
 fn whoever_is_in_no_guild_that_there_is_speaks_to_none() {
     for guild in [1_000_000, -1, 26, i32::MAX, i32::MIN] {
-        let scene = Scene {
-            listeners: vec![Listener { blocks: 0, guild }; 2],
-            ..hall(&[("ann", "Ann"), ("zeus", "Zeus")])
-        };
+        let mut scene = hall(&[("ann", "Ann"), ("zeus", "Zeus")]);
+        for who in &mut scene.land.characters {
+            who.guild = guild;
+        }
         let (mut server, mut ours) = both(&scene);
         let events = answer(&mut server, &mut ours, &types(0, "gcomm", "hello"));
         let vain = "You wouldn't be able to hear yourself.\n\r";

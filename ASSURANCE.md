@@ -533,9 +533,11 @@ player who goes on changing, and may promise this and no more:
   Ways around it: whoever has the connections can tell somebody anything, so a new part of the game that
   speaks to all has to ask here: the news of a death and the log of the gods, once they are ported.
 - **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no
-  is refused. What the gods have set and the numbers of the guilds are private to the same file. Shown:
-  the same answers as `can_pkill` for generated people, and Kani proves for every two players outside
-  of an arena that the rule is the one of the server and that the reason given is true.
+  is refused. What the gods have set is private to the same file, and who is in which guild comes from
+  `World::guild_of` alone, whose `Guild` is not the older number that a save has as well. Shown: the
+  same answers as `can_pkill` for generated people, the same guild for every pair of the two numbers in
+  a save, and Kani proves for every two players outside of an arena that the rule is the one of the
+  server and that the reason given is true.
   Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
   not in the C++ server; that is only read there, and nothing compares it.
 - **B16** Only `Field::number` and `Field::added` make a `Number`, from what was typed, and an example

@@ -1,16 +1,15 @@
 //! What Kani proves for every value: `conformance/prove.sh`.
 
-use super::{CannotAttack, Duellist, Duels, between};
+use super::{CannotAttack, Duellist, Duels, Guild, between};
 
 fn any_duels() -> Duels {
     Duels::from_number(kani::any())
 }
 
 fn anybody() -> Duellist {
-    let guild: i32 = kani::any();
     Duellist {
         level: kani::any(),
-        guild: kani::any::<bool>().then_some(guild),
+        guild: Guild::from_number(kani::any()),
         has_agreed: kani::any(),
         is_killer: kani::any(),
     }

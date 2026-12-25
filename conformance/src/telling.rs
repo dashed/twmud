@@ -64,19 +64,11 @@ pub struct Scene {
     pub watching: Vec<usize>,
     /// Who follows whom. Each comes to the head of the list of the leader.
     pub follows: Vec<(usize, usize)>,
-    /// Of the first of the characters. Whoever is not among them listens to everything, and is in no
-    /// guild.
-    pub listeners: Vec<Listener>,
+    /// What the first of the characters have blocked, as `COM_*` in channels.h. All others listen to
+    /// everything.
+    pub blocks: Vec<i32>,
     /// The gods have quests on.
     pub has_quests: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Listener {
-    /// `COM_*` in channels.h.
-    pub blocks: i32,
-    /// The number of their guild, or 0. Only those from 1 to 25 are of one that there is.
-    pub guild: i32,
 }
 
 /// Something that is said or done.
@@ -223,10 +215,12 @@ impl Server {
         }));
         let follows = scene.follows.iter();
         requests.extend(follows.map(|(who, leader)| format!("follow {who} {leader}")));
-        for (who, listener) in scene.listeners.iter().enumerate() {
-            requests.push(format!("blocks {who} {}", listener.blocks));
-            requests.push(format!("guild {who} {}", listener.guild));
-        }
+        let blocks = scene.blocks.iter().enumerate();
+        requests.extend(blocks.map(|(who, blocks)| format!("blocks {who} {blocks}")));
+        // There is a guild for each number that one can have.
+        let people = scene.land.characters.iter().enumerate();
+        let of_guilds = people.filter(|(_, who)| who.guild != 0);
+        requests.extend(of_guilds.map(|(n, who)| format!("guild {n} {}", who.guild)));
         requests.push(format!("quests {}", i64::from(scene.has_quests)));
         self.0.tell_all(&requests);
     }
@@ -536,10 +530,10 @@ impl<'a> Ours<'a> {
         Ours {
             scene,
             zones: EmptyZones::new(&mut land.world),
+            voices: speech::Ours::new(scene, &mut land.world),
             land,
             events: Vec::new(),
             back: Vec::new(),
-            voices: speech::Ours::new(scene),
             deeds: None,
             calendar: None,
             writings: None,

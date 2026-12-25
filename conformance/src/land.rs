@@ -260,6 +260,7 @@ impl Character {
         player.settings.flags = PlayerFlags(self.flags.cast_unsigned());
         player.rank.god.commands = self.groups;
         player.kills.flags = self.has_agreed.into();
+        player.guild.papers.number = self.guild;
         player.learned.classes = self.classes as u16;
         let mut skills = vec![Skill::default(); Skills::MOST];
         skills[usize::from(Search.number())].learned = self.search;
@@ -279,7 +280,7 @@ impl Character {
 /// What somebody may ask about themselves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Own {
-    /// Their sex is that of the [`Character`], and no guild counts.
+    /// Their sex is that of the [`Character`], and they seem to be in no guild.
     pub numbers: Numbers,
     pub race: i16,
     pub immunity: Immunity,
@@ -786,14 +787,6 @@ impl<'a> Ours<'a> {
                 let (alive, position) = (is.hit_points().max(1), is.position as i8);
                 let position = Coded::from_number(position);
                 player.life = Life::new(alive, position, own.experience, is.levels());
-            }
-            if is.guild != 0 {
-                let own = Numbers {
-                    guild: is.guild,
-                    ..*player.causes.own()
-                };
-                let own_flags = OwnFlags::OfRecord(Flags::default());
-                player.causes = Causes::new(own, own_flags, Effects::default());
             }
             id = world.enter_player(login(is.words.as_bytes()), player, is.player());
         } else {

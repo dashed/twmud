@@ -7,7 +7,7 @@ use game::effects::numbers::skill;
 use game::save::Skills;
 use game::skills::Skill;
 use game::slot::Slot;
-use game::world::live::{CharacterId, Condition, ItemId, Place, World};
+use game::world::live::{CharacterId, Condition, Guild, ItemId, Place, World};
 use game::world::number::ItemNumber;
 
 use crate::effects::counted;
@@ -181,6 +181,7 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("guild number", p.guild.papers.number);
     l.number("guild flags", p.guild.papers.flags);
     l.number("guild spare", p.guild.papers.spare);
+    l.number("in guild", world.guild_of(who).map_or(0, Guild::number));
     l.number("god position", p.rank.god.position);
     l.number("god commands", p.rank.god.commands);
     l.number("log", p.rank.log);

@@ -33,8 +33,10 @@ pub enum Field {
     // For one.
     SeesInvisible,
     GuildLevel,
+    /// The older number, that of the guild that somebody seems to be in.
+    SeemsOfGuild,
+    /// Their guild: see [`World::guild_of`](crate::world::live::World::guild_of).
     Guild,
-    GuildNumber,
     GuildFlags,
     Idle,
     Alignment,
@@ -110,8 +112,8 @@ impl Field {
             CasinoBank,
             SeesInvisible,
             GuildLevel,
+            SeemsOfGuild,
             Guild,
-            GuildNumber,
             GuildFlags,
             Idle,
             Alignment,
@@ -168,8 +170,8 @@ impl Field {
             Field::CasinoBank => ("casino", 0..=MOST_GOLD as i32),
             Field::SeesInvisible => ("seeinvis", 0..=9),
             Field::GuildLevel => ("glevel", 0..=i8::MAX as i32),
-            Field::Guild => ("guild", 0..=i8::MAX as i32),
-            Field::GuildNumber => ("gnumber", 0..=25),
+            Field::SeemsOfGuild => ("guild", 0..=i8::MAX as i32),
+            Field::Guild => ("gnumber", 0..=25),
             Field::GuildFlags => ("gflags", i32::MIN..=i32::MAX),
             Field::Idle => ("timer", -1_000_000_000..=1_000_000_000),
             Field::Alignment => ("alignment", -MOST_PERCENT..=MOST_PERCENT),

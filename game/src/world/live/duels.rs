@@ -24,11 +24,9 @@
 //! }
 //! ```
 
-use std::collections::BTreeSet;
-
 use crate::world::flags::{PlayerFlags, RoomFlags};
 
-use super::{Character, CharacterId, Player, World};
+use super::{Character, CharacterId, Guild, Player, World};
 
 #[cfg(kani)]
 mod proofs;
@@ -68,8 +66,6 @@ impl Duels {
 pub(super) struct Decrees {
     /// `PKILLABLE`
     duels: Duels,
-    /// The numbers of the guilds that there are: `GUILD_ACTIVE` in `guilds`.
-    guilds: BTreeSet<i32>,
 }
 
 /// Why nobody comes to harm here.
@@ -97,7 +93,7 @@ pub enum CannotAttack {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Duellist {
     level: u8,
-    guild: Option<i32>,
+    guild: Option<Guild>,
     has_agreed: bool,
     is_killer: bool,
 }
@@ -139,16 +135,6 @@ impl World {
     /// A god says which players may attack each other from now on.
     pub fn allow_duels(&mut self, duels: Duels) {
         self.decrees.duels = duels;
-    }
-
-    /// There is a guild with this number from now on.
-    pub fn found_guild(&mut self, number: i32) {
-        self.decrees.guilds.insert(number);
-    }
-
-    /// There is no guild with this number any more, and whoever was in it is in none.
-    pub fn close_guild(&mut self, number: i32) {
-        self.decrees.guilds.remove(&number);
     }
 
     /// Whether the first may attack the second, where they are now: `can_pkill`.
@@ -199,11 +185,9 @@ impl World {
 
     fn duellist(&self, who: CharacterId) -> Option<Duellist> {
         let is = self.character(who)?;
-        // It stays with the own body.
-        let guild = self.character(self.whose(who))?.causes().own().guild;
         Some(Duellist {
             level: is.life().level(),
-            guild: self.decrees.guilds.contains(&guild).then_some(guild),
+            guild: self.guild_of(who),
             // The server keeps it with the own body alone, and asks the shape that leads a monster.
             has_agreed: is
                 .player()

@@ -117,6 +117,11 @@ impl Server {
         self.ask(&format!("pass {now}"))
     }
 
+    /// There is a guild with this number from now on.
+    pub fn found(&mut self, guild: i32) {
+        assert_eq!(self.ask(&format!("found {guild}")).unwrap(), ["done"]);
+    }
+
     /// How many items of this kind the server believes to exist, in the game and in saves.
     pub fn count(&mut self, kind: i32) -> i32 {
         let answer = self.ask(&format!("count {kind}")).unwrap();

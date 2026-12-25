@@ -103,8 +103,7 @@ pub struct Settings {
     pub aliases: Aliases,
 }
 
-/// What they are in their guild, which itself is one of their
-/// [`Numbers`](crate::effects::numbers::Numbers).
+/// Their guild and what they are in it. [`World::guild_of`] says in which they are now.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GuildRank {
     pub level: i8,

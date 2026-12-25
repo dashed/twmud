@@ -4,10 +4,11 @@
 use game::channels::{self, Blocked, Channel, Listening};
 use game::commands::{CommandNumber, Handler};
 use game::speech::{self, Aside, Speaking, Tone};
-use game::world::live::{CharacterId, ItemId};
+use game::world::live::{CharacterId, ItemId, World};
 use game::world::text::Text;
 use serde_json::Value;
 
+use crate::duels::all_guilds;
 use crate::land;
 use crate::telling::{self, Event, Scene};
 
@@ -53,11 +54,10 @@ pub(crate) struct Ours {
 }
 
 impl Ours {
-    pub(crate) fn new(scene: &Scene) -> Ours {
-        let listeners = scene.listeners.iter();
-        let mut blocked: Vec<_> = listeners
-            .map(|one| Blocked::from_bits(one.blocks))
-            .collect();
+    pub(crate) fn new(scene: &Scene, world: &mut World) -> Ours {
+        all_guilds().for_each(|guild| world.found_guild(guild));
+        let blocks = scene.blocks.iter();
+        let mut blocked: Vec<_> = blocks.map(|blocks| Blocked::from_bits(*blocks)).collect();
         blocked.resize(scene.land.characters.len(), Blocked::default());
         Ours {
             papers: vec![None; blocked.len()],
@@ -132,12 +132,6 @@ impl Listening for telling::Ours<'_> {
 
     fn title(&self, who: CharacterId) -> Text {
         self.land.about(who).title.clone()
-    }
-
-    fn guild(&self, who: CharacterId) -> Option<i32> {
-        let listener = self.scene.listeners.get(self.land.number(who));
-        let guild = listener.map(|one| one.guild);
-        guild.filter(|guild| (1..=25).contains(guild))
     }
 
     fn has_quests(&self) -> bool {

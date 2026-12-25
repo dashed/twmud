@@ -18,7 +18,8 @@ pub enum CharacterNumber {
     MostMana,
     Experience,
     Home,
-    /// The clan that they are in, or 0.
+    /// The number of the guild that they are in, or 0: see
+    /// [`World::guild_of`](crate::world::live::World::guild_of).
     Clan,
     Gold,
     Alignment,

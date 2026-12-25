@@ -154,8 +154,6 @@ pub trait Listening: Talking {
     fn block(&mut self, who: CharacterId, blocked: Blocked);
     /// What stands behind the name of a player.
     fn title(&self, who: CharacterId) -> Text;
-    /// The number of the guild that somebody is in, if there still is one with it.
-    fn guild(&self, who: CharacterId) -> Option<i32>;
     /// Whether the gods have quests on: `questinfo`.
     fn has_quests(&self) -> bool;
     fn set_quests(&mut self, on: bool);
@@ -210,8 +208,8 @@ fn reaches(
         Channel::Think | Channel::Log => game.rank(who).trust != 0,
         Channel::Imp => trust(hears, &game.rank(who)) > TRUST_GRGOD,
         Channel::Guild => {
-            let guild = game.guild(speaker);
-            guild.is_some() && guild == game.guild(who)
+            let guild = world.guild_of(speaker);
+            guild.is_some() && guild == world.guild_of(who)
         }
         Channel::Brujah => game.rank(speaker).brujah && game.rank(who).brujah,
         Channel::Auction | Channel::Vote => has_ears(),
