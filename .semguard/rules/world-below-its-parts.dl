@@ -15,6 +15,9 @@ table("game::skills::chance"). table("game::recovery::amounts"). table("game::ch
 known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_GONE").
 % What a part gives the world to keep until its time comes: the list of all that waits is one, and in the world.
 known("game::zones::Waiting"). known("game::sounds::Sounding"). known("game::decay::Decaying").
+% What somebody writes for a board is with their connection until it ends, and only then a message there.
+known("game::boards::Draft"). known("game::boards::Ended"). known("game::boards::BoardNumber").
+known("game::boards::LONGEST_TEXT").
 % Parts that stand beside what they tell of.
 teller(From) :- tells(M), within(From, M).
 tells("game::effects::texts"). tells("game::calendar::hour").
