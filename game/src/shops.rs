@@ -13,8 +13,9 @@ use crate::drinks::Drink;
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
 use crate::player::saving::{Saving, save};
+use crate::socials::Acting;
 use crate::speech::{self, Speaking, Tone};
-use crate::telling::{Act, Telling, To};
+use crate::telling::{Act, To};
 use crate::tells;
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
@@ -39,12 +40,9 @@ const PUKE: CommandNumber = CommandNumber(30);
 const NOT_WANTED: [ItemNumber; 2] = [ItemNumber(3050), ItemNumber(4102)];
 
 /// What a keeper needs besides speech, the world and the files of players.
-pub trait Scene: Speaking + Saving {
+pub trait Scene: Speaking + Saving + Acting {
     /// The hour of the day, from 0 on.
     fn hour(&self) -> u8;
-    /// Somebody does what this command stands for, which means nothing to the game:
-    /// [`act_out`](crate::socials::act_out).
-    fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]);
 }
 
 /// The shop of a keeper, if they have one.

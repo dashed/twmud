@@ -308,6 +308,7 @@ impl Character {
         player.learned.skills = skills.into_iter().collect();
         if let Some(own) = &self.own {
             (player.account.played, player.account.logon) = (own.played, own.since);
+            player.account.dropped = own.dropped;
             player.learned.hero = own.hero;
             (player.settings.wimpy, player.rank.god.position) = (own.wimpy, own.office);
             [player.kills.count, player.kills.killed] = own.kills;
@@ -331,6 +332,8 @@ pub struct Own {
     pub played: i32,
     /// Since when they play, in seconds since 1970.
     pub since: i64,
+    /// How often they have lost their link, one time after the other.
+    pub dropped: i32,
     pub mana: i16,
     pub movement: i16,
     /// How drunk, full and quenched they are.
@@ -399,7 +402,7 @@ impl Own {
             .chain([is.dice, is.sides].map(i64::from))
             .chain(self.feels.map(i64::from))
             .chain([self.experience, self.wimpy.into(), self.office.into()])
-            .chain([self.poofs.into()]);
+            .chain([self.poofs.into(), self.dropped.into()]);
         let numbers: Vec<_> = numbers.map(|number| number.to_string()).collect();
         format!("own {who} {}", numbers.join(" "))
     }
@@ -544,6 +547,8 @@ pub struct Thing {
     pub empty: Option<i32>,
     /// The name of a player whose corpse it is.
     pub remains: Option<Text>,
+    /// What it costs a day in an inn, which keeps none below 0.
+    pub rent: i32,
     /// Where it lies.
     pub description: Text,
     /// What is written on it.
@@ -569,6 +574,7 @@ impl Default for Thing {
             cost: 0,
             empty: None,
             remains: None,
+            rent: 0,
             description: Text::default(),
             action: Text::default(),
             extras: Vec::new(),
@@ -677,6 +683,9 @@ impl Land {
             ask(format!(
                 "like {n} {kind} {level} {a} {b} {c} {d} {text} {action}"
             ));
+            if item.rent != 0 {
+                ask(format!("costs {n} {}", item.rent));
+            }
             for is in &item.extras {
                 ask(extra("item", n, is));
             }
@@ -1012,6 +1021,7 @@ impl<'a> Ours<'a> {
         if thing.can_be_taken {
             item.wear = WearFlags::TAKE;
         }
+        item.rent = thing.rent;
         item.flags = ItemFlags(thing.flags.cast_unsigned());
         if thing.invisible {
             item.flags = item.flags.with(ItemFlags::INVISIBLE);

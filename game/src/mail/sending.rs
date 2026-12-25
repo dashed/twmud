@@ -161,7 +161,7 @@ fn may_be_sent(world: &World, item: ItemId, by_god: bool) -> Result<(), Refused>
         (is.flags.has(ItemFlags::NODROP) && !by_god, Refused::Cursed),
         (is_container(is), Refused::Container),
         (holds, Refused::HoldsSomething),
-        (is.rent < 0, Refused::Odd),
+        (!is.is_kept(), Refused::Odd),
         (world.weight(item) > MOST_WEIGHT, Refused::Heavy),
     ];
     let why = refused.into_iter().find(|(is_so, _)| *is_so);

@@ -22,6 +22,7 @@
  *                                TO is the number of a room; EX_*
  *   like I TYPE LEVEL V0 V1 V2 V3 DESCRIPTION ACTION
  *                                ITEM_*, and what one sees of an item where it lies
+ *   costs I RENT                 the item costs so much a day in an inn, which keeps none below 0
  *   extra room|item N KEYWORDS TEXT
  *                                the next description that a word is for
  *   swept R                      this room is in a zone of its own, R + 1, which was swept, and sleeps.
@@ -35,11 +36,13 @@
  *   own C STR DEX INT WIS CON CHA MORE BIRTH SINCE WEIGHT HEIGHT PLAYED HERO GOLD BANK
  *       PARA ROD PETRI BREATH SPELL IMMUNE RESISTANT SUSCEPTIBLE RACE MOST MANA MANA+ MOVEMENT
  *       MOVEMENT+ ARMOR HIT DAMAGE DICE SIDES DRUNK FULL THIRST EXPERIENCE WIMPY OFFICE POOFS
+ *       DROPPED
  *                                what else somebody may ask about themselves: MORE is behind a strength
  *                                of 18, they play SINCE this Unix time and PLAYED seconds before, MOST
  *                                is of hit points, MANA+ is added to the most, HIT and DAMAGE are what
- *                                they have besides, OFFICE is what a god is, and POOFS are
- *                                the BIT_POOF_* of a god */
+ *                                they have besides, OFFICE is what a god is, POOFS are the
+ *                                BIT_POOF_* of a god, and they have lost their link so often as
+ *                                DROPPED says */
 
 #include "fight.h"
 #include "find.h"
@@ -428,6 +431,7 @@ static void own(void)
     GET_WIMPY(ch) = number();
     ch->player.godinfo.position = number();
     ch->specials.pmask = number();
+    ch->drop_count = number();
 }
 
 /* Whether it was one of these requests. Each is answered with "done". */
@@ -447,7 +451,10 @@ static bool land_happens(char *kind)
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "like")) like();
     else if (!strcmp(kind, "of_a_kind")) what[number()]->item_number = 0;
-    else if (!strcmp(kind, "extra")) new_extra();
+    else if (!strcmp(kind, "costs")) {
+        struct obj_data *obj = what[number()];
+        obj->obj_flags.cost_per_day = number();
+    } else if (!strcmp(kind, "extra")) new_extra();
     else if (!strcmp(kind, "swept")) swept();
     else if (!strcmp(kind, "vitals")) vitals();
     else if (!strcmp(kind, "own")) own();

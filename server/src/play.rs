@@ -52,7 +52,7 @@ use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, Zone
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, drinking, feelings, following, hunt, leaving, lightning, monsters, movement,
+    carrying, drinking, feelings, following, hunt, inn, leaving, lightning, monsters, movement,
     newcomers, presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
@@ -743,6 +743,14 @@ impl<P> monsters::Scene for Play<'_, P> {
             // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
             // until `procedures` can do it.
             Some(Compiled::ShopKeeper) => {}
+            Some(Compiled::Receptionist) => {
+                let did = inn::idles(self, who);
+                let here = self.game.world.still_there(who)?;
+                return Ok(match did {
+                    true => Procedure::Everything(here),
+                    false => Procedure::GoesOn(here),
+                });
+            }
             Some(_) => self.is_missing(Part::SpecialProcedures),
         }
         Ok(Procedure::GoesOn(here))

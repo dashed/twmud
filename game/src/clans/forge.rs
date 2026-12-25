@@ -181,7 +181,7 @@ fn forge(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> Result<(),
         return Err(text.into());
     }
     let (name, their) = named(game, who);
-    if weapons.iter().any(|weapon| weapon.rent < 0) {
+    if !weapons.iter().all(|weapon| weapon.is_kept()) {
         let start = b"You can't forge godly items, ";
         return Err([start, &name[..], b"!\n\r"].concat());
     }

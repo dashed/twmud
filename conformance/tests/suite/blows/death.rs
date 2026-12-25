@@ -8,7 +8,7 @@ use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::race;
 use game::skills::Skill;
-use game::world::flags::{AffectFlags, DoorFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::number::Direction;
 
 use super::round::beginning;
@@ -55,7 +55,9 @@ pub(super) fn estate(g: &mut Source) -> Estate {
         experience: *g.pick(&[0, 1, 5_000, 90_000_000, 999_999_999]),
         weight: g.int(1..=255),
         conditions: [condition(g), condition(g), condition(g)],
-        carried: (0..g.int(0..4)).map(|_| *g.pick(&[-1, 0, 5])).collect(),
+        carried: (0..g.int(0..4))
+            .map(|_| *g.pick(&[-1, 0, 5, 40_000]))
+            .collect(),
         spares: once(g, 12),
         sees_to: *g.pick(&[
             Verdict::Taken,
@@ -64,7 +66,6 @@ pub(super) fn estate(g: &mut Source) -> Estate {
             Verdict::Nothing,
             Verdict::Nothing,
         ]),
-        rent: g.int(0..=2_000),
         alignment: *g.pick(&[-1000, -600, 0, 0, 600, 1000]),
         is_unsaved: once(g, 5),
         hears_no_shouts: false,
@@ -126,7 +127,10 @@ fn deaths(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
         }
     }
     for thing in &mut setting.things {
-        thing.rent = *g.pick(&[-1, 0, 5]);
+        thing.rent = *g.pick(&[-1, 0, 5, 700]);
+        if once(g, 3) {
+            thing.flags = thing.flags.with(ItemFlags::RARE);
+        }
     }
     let mut steps = beginning(g, &setting);
     steps.retain(|step| !matches!(step, Step::Holds(_)));
@@ -189,6 +193,7 @@ const REMAINS: &str = "somebody leaves remains";
 const GOLD: &str = "there is gold in a corpse";
 const FULL: &str = "there are things in a corpse";
 const LEFT_OUT: &str = "a thing that nobody can keep is not in the corpse";
+const DEAR: &str = "a corpse costs something in the morgue";
 const TAKEN: &str = "a program takes somebody out of the game who has died in an arena";
 const RESTORED: &str = "somebody stays in a night of chaos, with all their strength";
 const AGAIN: &str = "somebody dies twice";
@@ -217,6 +222,9 @@ fn note(setting: &Setting, who: usize, came: &Came) {
         lie(came).any(|lies| is_thing(lies) && lies.rent < 0),
         LEFT_OUT,
     );
+    // `PC_CORPSE`, and a tenth of what a day there costs.
+    let is_dear = |lies: &Lying| lies.values[2] == 2 && lies.values[3] > 1;
+    cover(lie(came).any(is_dear), DEAR);
     let is_there = came.then.people[who].is_some();
     let is_out = !is_there && !Mark::Part("left").is_in(&came.events);
     cover(is_out, TAKEN);
@@ -238,6 +246,7 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         GOLD,
         FULL,
         LEFT_OUT,
+        DEAR,
         TAKEN,
         RESTORED,
         AGAIN,

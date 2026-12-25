@@ -296,6 +296,8 @@ static int told_write(struct char_data *ch, FILE *, FILE *)
     new_event("save", ch->in_room == AUTO_RENT ? "" : "here")->who = ch;
     return 0;
 }
+static void told_extract(struct char_data *ch) { new_event("gone", "")->who = ch; }
+static void told_timers(struct char_data *ch) { new_event("timers", "")->who = ch; }
 
 #undef attack_hit_type
 #define ban_list_element ban_list_element_for_saves
@@ -303,6 +305,8 @@ static int told_write(struct char_data *ch, FILE *, FILE *)
 #define specialaffects specialaffects_for_saves
 #define attack_hit_type attack_hit_type_for_saves
 #define write_player told_write
+#define extract_char told_extract
+#define spevent_remove_all_char told_timers
 /* trackchar.h declares these a third time. The list of who comes from the same address has a driver of
  * its own: nothing is written into this one. */
 #define TrackingSystem TrackingSystemForSaves
@@ -348,6 +352,8 @@ int CharTrackerForSaves::UpdateCharFull(char_data *) { return 0; }
 void CharTrackerForSaves::DeleteCharConst(const char *) {}
 void CharTrackerForSaves::RenameChar(const char *, const char *) {}
 CharTrackerForSaves TrackingSystemForSaves;
+#undef spevent_remove_all_char
+#undef extract_char
 #undef write_player
 #undef attack_hit_type
 #undef specialaffects
@@ -396,6 +402,7 @@ static void told_to_gods(const char *, int, int = 0) {}
 #include "guildhall.h"
 #include "keeps.h"
 #include "mail.h"
+#include "rent.h"
 
 extern int questinfo;
 
@@ -957,7 +964,8 @@ static bool obey(char *kind)
     else
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
                keeps_obey(kind, tell_events) || things_obey(kind, tell_events) ||
-               guilds_obey(kind, tell_events) || mail_obey(kind, tell_events);
+               guilds_obey(kind, tell_events) || mail_obey(kind, tell_events) ||
+               rent_obey(kind, tell_events);
     return true;
 }
 

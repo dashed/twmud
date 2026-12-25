@@ -94,6 +94,7 @@ pub(super) fn some_own(g: &mut Source) -> Own {
     (numbers.hit_bonus, numbers.damage_bonus) = (small(g), small(g));
     (numbers.dice, numbers.sides) = (g.int(-1..=12), g.int(0..=20));
     Own {
+        dropped: 0,
         numbers,
         race: g.int(0..=60),
         immunity,

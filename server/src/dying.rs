@@ -40,11 +40,6 @@ impl<P> Dying for Play<'_, P> {
         self.is_missing(Part::Lists);
     }
 
-    fn rent(&mut self, _: CharacterId) -> i32 {
-        self.is_missing(Part::RentOfCorpses);
-        0
-    }
-
     fn looks(&mut self, who: CharacterId) {
         looking::look(self, who, b"");
     }

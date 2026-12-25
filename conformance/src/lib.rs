@@ -46,6 +46,7 @@ pub mod properties;
 pub mod pulse;
 pub mod random;
 pub mod recovery;
+pub mod rent;
 pub mod reward;
 pub mod save;
 pub mod saved;

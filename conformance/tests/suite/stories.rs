@@ -63,6 +63,8 @@ const EVE: &str = "propeve";
 const FAY: &str = "propfay";
 /// Somebody who has never played.
 const GUS: &str = "propgus";
+/// Somebody who sleeps in the inn.
+const HAL: &str = "prophal";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -849,6 +851,11 @@ const RING: i16 = 1597;
 const DONATIONS: i32 = 2625;
 const FOUNTAIN: i32 = 3005;
 
+/// The city, where somebody has rooms.
+fn city_with_an_inn(label: &str) -> World {
+    city_with(label, &[&format!("M 0 {RECEPTIONIST} 1 {INN}")])
+}
+
 /// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
 /// and what they type there. Nobody else comes there.
 const KEEPS: [(&str, i32, Lines); 3] = [
@@ -864,6 +871,10 @@ const KEEPS: [(&str, i32, Lines); 3] = [
     ),
     ("propgil", 9, &[("propgil", "list"), ("propgil", "forge")]),
 ];
+
+/// The inn, and who has the rooms there.
+const INN: i32 = 3008;
+const RECEPTIONIST: i32 = 3005;
 
 /// The board where players write to each other. One hangs in the bank of this city.
 const BOARD: i32 = 3096;
@@ -1649,13 +1660,33 @@ fn trade(seed: u64) -> History {
     let [bob, cid] = [(BOB, 5), (CID, 50)].map(|(name, level)| wanted(name, level));
     let often = [(BOB, "balance"), (CID, "balance")].repeat(40);
     let story = KEEPS.iter().fold(
-        History::new("trade", seed, city),
+        History::new("trade", seed, city_with_an_inn),
         |story, (name, room, _)| story.player(name, in_room(*room, name), false).log_in(name),
     );
     let story = KEEPS
         .iter()
         .fold(story, |story, (name, _, lines)| told(story, name, lines));
+    let mut hal = in_room(INN, HAL);
+    hal.points.gold = 1000;
+    let stays = Object {
+        cost_per_day: -1,
+        ..item(2, -1)
+    };
+    hal.objects = vec![key(), stays];
     story
+        .player(HAL, hal, false)
+        .log_in(HAL)
+        .step("the inn", &[(HAL, "offer"), (HAL, "rent")], 8)
+        .step(
+            "hal is back",
+            &[(HAL, "1"), (HAL, "inventory"), (HAL, "checkin")],
+            8,
+        )
+        .step(
+            "hal is back again",
+            &[(HAL, "1"), (HAL, "get all"), (HAL, "score")],
+            8,
+        )
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -2918,7 +2949,6 @@ fn slayings_are_the_same() {
         "Part(Lists)",
         "Part(Messages)",
         "Part(Readings)",
-        "Part(RentOfCorpses)",
     ];
     tell_all(slayings, &not_yet);
 }
@@ -3054,7 +3084,6 @@ fn programs_of_fights_do_the_same() {
         "Part(Gmcp)",
         "Part(Lists)",
         "Part(Readings)",
-        "Part(RentOfCorpses)",
     ];
     let told = tell_all(programs_of_fights, &not_yet);
     told.are_read(&[

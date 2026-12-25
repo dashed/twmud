@@ -43,6 +43,7 @@ mod notes;
 mod oneself;
 mod plants;
 mod reading;
+mod rent;
 mod score;
 mod settings;
 mod shops;
@@ -626,6 +627,8 @@ fn nobody_reads_too_much(scene: &Scene, ours: &Ours, act: &Act, events: &[Event]
             | Event::Wakes(_)
             | Event::Waits(..)
             | Event::Saved(..)
+            | Event::Timers(_)
+            | Event::Gone(_)
             | Event::Takes => continue,
         };
         let reader = &land.characters[who];

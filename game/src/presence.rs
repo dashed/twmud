@@ -201,7 +201,7 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
 
 /// Out of the world, once their save is in their file: `UpdateCharFull` and `extract_char`. What `find`
 /// says of the dead stays as it was.
-fn leaves(game: &mut impl Scene, who: CharacterId, kept: Kept) {
+pub fn leaves(game: &mut impl Scene, who: CharacterId, kept: Kept) {
     let Kept {
         file,
         account,

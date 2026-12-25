@@ -49,8 +49,6 @@ pub struct Estate {
     /// What the programs of the zone say to their death, and to one in an arena.
     pub spares: bool,
     pub sees_to: Verdict,
-    /// What the inn would ask for all that they have.
-    pub rent: i32,
     /// How good they are, or below 0 how bad.
     pub alignment: i32,
     /// Nobody can write their file.
@@ -253,11 +251,6 @@ impl Dying for Ours<'_> {
         self.part("hall", vec![self.number(who)]);
     }
 
-    fn rent(&mut self, who: CharacterId) -> i32 {
-        self.part("rent", vec![self.number(who)]);
-        self.estate(who).rent
-    }
-
     // Whoever looks around here has just been taken somewhere.
     fn looks(&mut self, who: CharacterId) {
         let is = self.world.character(who).unwrap();
@@ -318,7 +311,6 @@ pub(super) fn be(estate: &Estate, mut be: impl FnMut(&str, i64)) {
     let verdict = |verdict: Verdict| verdict as i64;
     be("dies", estate.spares.into());
     be("survives", verdict(estate.sees_to));
-    be("rent", estate.rent.into());
     be("unsaved", estate.is_unsaved.into());
     be("channels", shouts(estate).bits().into());
 }

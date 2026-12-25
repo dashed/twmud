@@ -17,6 +17,7 @@ use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
+use crate::rent::Rates;
 use crate::save::InFile;
 use crate::session::Account;
 use crate::skills::Skill;
@@ -54,8 +55,6 @@ pub trait Dying: Saving + Sweeps {
     fn is_back(&mut self, back: &Back);
     /// They have a place among the heroes, or another one: `add_char_to_hero_list`.
     fn enters_the_hall(&mut self, who: CharacterId);
-    /// What the inn would ask for all that they have: `OfferChar`.
-    fn rent(&mut self, who: CharacterId) -> i32;
     /// They see what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
     fn most(&self, who: CharacterId) -> Most;
@@ -102,7 +101,7 @@ pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let died = death.who();
     let world = scene.world();
     let plays = is_player(world, world.who_is(died));
-    drop_what_is_not_to_keep(scene.world_mut(), died);
+    scene.world_mut().drops_unkept(died);
     let death = match goes_on_as_a_shape(scene.world(), died) {
         true => death,
         false => comes_home(scene, death).spared(),
@@ -131,22 +130,6 @@ pub(super) fn is_arena(world: &World, who: CharacterId) -> bool {
 fn goes_on_as_a_shape(world: &World, who: CharacterId) -> bool {
     let room = world.room_of(who).and_then(|room| world.room(room));
     is_arena(world, who) && room.is_some_and(|room| SHAPES_GO_ON.contains(&room.number().0))
-}
-
-/// What nobody can rent with lies where they died, and is not in the corpse: `RemNonRent`.
-fn drop_what_is_not_to_keep(world: &mut World, who: CharacterId) {
-    let Some(floor) = world.room_of(who).map(Place::Room) else {
-        return;
-    };
-    let carried: Vec<_> = world.items_in(Place::Carried(who)).collect();
-    let worn = world.belongings(who).into_iter();
-    let worn: Vec<_> = worn.filter(|item| !carried.contains(item)).collect();
-    for item in carried.into_iter().chain(worn) {
-        if world.item(item).is_some_and(|item| item.rent < 0) {
-            let put = world.put(item, floor);
-            debug_assert!(put.is_ok(), "the room is there");
-        }
-    }
 }
 
 /// Whoever died in a shape is in their own body: `back_to_go`. Whoever follows the shape or fights it
@@ -241,7 +224,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
         let _ = world.gain_condition(who, sated, lacks);
     }
     let plays = is_player(scene.world(), who);
-    let rent = plays.then(|| scene.rent(who));
+    let rent = plays.then(|| Rates::MORGUE.asks(scene.world(), who));
     let died_in = scene.world().room_of(who);
     // With all that they have on, before it is in the corpse.
     let restores = scene.world().is_chaos_night().then(|| scene.most(who));

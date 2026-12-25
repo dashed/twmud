@@ -55,6 +55,7 @@ use crate::mail;
 use crate::movement::flag::ACT_ISNPC;
 use crate::notes::Notebook;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
+use crate::rent::Auction;
 use crate::shops::Goods;
 use crate::speech::{self, Voices};
 use crate::world::NOW;
@@ -178,6 +179,10 @@ pub enum Event {
     Waits(usize, u8),
     /// `SaveChar`, and whether they come back where they are now.
     Saved(usize, bool),
+    /// What waits for a pulse of its own ends: `spevent_remove_all_char`
+    Timers(usize),
+    /// `extract_char`
+    Gone(usize),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -559,6 +564,8 @@ fn event(event: &Value) -> Option<Event> {
             Event::Waits(who.expect("they play"), pulses.unwrap())
         }
         "save" => Event::Saved(who.expect("somebody who is there"), !text.is_empty()),
+        "timers" => Event::Timers(who.expect("somebody who is there")),
+        "gone" => Event::Gone(who.expect("somebody who is there")),
         "mistake" => return None,
         kind => panic!("{kind}"),
     })
@@ -588,6 +595,8 @@ pub struct Ours<'a> {
     pub(crate) files: Vec<(File, Vec<u8>)>,
     pub cannot_write: Vec<guilds::File>,
     pub notebook: Notebook,
+    /// For whom an [inn](crate::rent) has no room now.
+    pub auction: Auction,
     pub random: Generators,
 }
 
@@ -619,6 +628,7 @@ impl<'a> Ours<'a> {
             files: Vec::new(),
             cannot_write: Vec::new(),
             notebook: Notebook::default(),
+            auction: [None; 2],
             random: seeded(0),
         }
     }

@@ -11,7 +11,7 @@ use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, ItemTemplate, Table, with_the_place_of_a_light};
 use crate::world::text::Text;
 
-fn number(saved: &Saved) -> ItemNumber {
+pub(super) fn number(saved: &Saved) -> ItemNumber {
     match saved.number {
         Saved::OF_NO_KIND => ItemNumber::NONE,
         number => ItemNumber(number.into()),

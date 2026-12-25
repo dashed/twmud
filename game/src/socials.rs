@@ -11,6 +11,12 @@ use crate::world::template::{Deeds, Pose, Shown};
 /// `MAX_MORT`: a god has every pose.
 const HIGHEST_LEVEL: i32 = 125;
 
+/// Where a monster can do such a thing by itself.
+pub trait Acting: Telling {
+    /// Somebody does what this command stands for: [`act_out`] with the texts of the world.
+    fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]);
+}
+
 /// Somebody does what one of these commands stands for, to nobody or to whom they name:
 /// `do_action`.
 pub fn act_out(

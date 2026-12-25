@@ -391,6 +391,8 @@ player who goes on changing, and may promise this and no more:
   compile. `World::pay` is the one way, and it takes from one what it gives to the other. What
   somebody comes with and leaves with (`Money`) is a copy that nobody in the game has. `Gold` cannot
   be copied, nor a whole world: whoever put an old one back would have again what they paid since.
+  Whoever leaves by an inn pays before their save is written, and what they get for it (`Lodged`) goes
+  to the one function that writes it, which gives the gold back if there is no save.
 - **Shown, the code:** `rules::gold`, by Lean, for any number of purses: a payment moves what it says
   or changes nothing, nobody has less than nothing or more than a number can hold, all purses and the
   world outside together have 0, and a purse goes only when it is empty. That `World` opens a purse for
@@ -402,7 +404,7 @@ player who goes on changing, and may promise this and no more:
   a monster, and near the end of the number. Of a player who dies both servers leave the same in
   hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
   refused changes nothing in the whole world.
-- **Missing:** rent, loot, mail, the auction and all else that is not ported yet: each of the
+- **Missing:** what the time away costs, loot, mail, the auction and all else that is not ported yet: each of the
   84 lines becomes a payment then, or gets its reason. How much a mortal may carry is a rule of
   `gold`, and how much the bank holds for them one of `bank`. Neither is one of the table: whoever
   calls `World::pay` has to ask.

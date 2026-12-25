@@ -241,7 +241,7 @@ static struct obj_data *what[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What somebody is told to do, or has done to them. */
 static struct {
-    long rides, saves, flees, clear, dozes, sees, dies, survives, wears, rent, unsaved, loots;
+    long rides, saves, flees, clear, dozes, sees, dies, survives, wears, unsaved, loots;
     /* In a turn: with a special procedure, with one of three programs of a monster, and with the
      * programs of items. Then as they kill, and with two programs as they die. */
     long does[8];
@@ -731,14 +731,6 @@ static event_t *told_timer(event_t *event_, long, event_func how, char *)
     return event_;
 }
 
-static int told_rent(struct char_data *ch, struct obj_cost *, int, int)
-{
-    int n = character(ch);
-    about("rent", ch);
-    if (n >= 0) ch->rent_cost = fate[n].rent;
-    return 1;
-}
-
 static void told_hall(struct char_data *ch) { about("hall", ch); }
 
 /* There is a folder for the copy of a corpse. */
@@ -932,7 +924,6 @@ static void pass_hour(void)
 #define spell_by_number asked_spell
 #define make_object told_make
 #define event_queue_pulse told_timer
-#define OfferChar told_rent
 #define savecorpse told_corpse
 #define add_char_to_hero_list told_hall
 #define extract_dead_char told_dead
@@ -1374,7 +1365,6 @@ static void be(void)
     else if (!strcmp(of, "sees")) fate[n].sees = value;
     else if (!strcmp(of, "dies")) fate[n].dies = value;
     else if (!strcmp(of, "survives")) fate[n].survives = value;
-    else if (!strcmp(of, "rent")) fate[n].rent = value;
     else if (!strcmp(of, "unsaved")) fate[n].unsaved = value;
     else if (!strcmp(of, "loots")) fate[n].loots = value;
     else {

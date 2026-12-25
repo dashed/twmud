@@ -9,7 +9,7 @@ use game::pulse::Heart;
 use game::random::generators::{Generators, Library, MitchellMoore};
 use game::shops;
 use game::sight::View;
-use game::socials;
+use game::socials::{self, Acting};
 use game::sounds::Sounding;
 use game::telling::Stage;
 use game::world::code::Coded;
@@ -149,7 +149,9 @@ impl shops::Scene for Ours<'_> {
     fn hour(&self) -> u8 {
         self.calendar.expect("a clock").shows().hour()
     }
+}
 
+impl Acting for Ours<'_> {
     fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]) {
         let deeds = self.deeds.expect("the texts of the files");
         socials::act_out(self, deeds, who, command, argument);

@@ -1,10 +1,12 @@
 //! What the login and the lists of the gods know of somebody by their save.
 
+use super::item;
 use crate::calendar::UnixTime;
 use crate::class::Class;
+use crate::rent;
 use crate::save::{Item, Save};
 use crate::session::{Account, Name, Password, Reader, Room, Standing};
-use crate::world::code::{Coded, ItemKind};
+use crate::world::code::Coded;
 use crate::world::flags::PlayerFlags;
 
 /// `PROTECT` in structs.h.
@@ -42,8 +44,10 @@ pub fn reader(flags: PlayerFlags) -> Reader {
 /// What `find` says of them: `UpdateCharFull` in trackchar.c.
 pub fn standing(save: &Save) -> Standing {
     let is = &save.character;
+    let counts = |item: &Item| rent::counts(item::number(item), Coded::from_number(item.kind));
     Standing {
         level: level(save).into(),
+        // What an inn does not keep is in no save.
         things: save.items.iter().filter(|(.., item)| counts(item)).count() as i64,
         last_on: Some(UnixTime(is.times.logon.into())),
         host: is.host.0.as_bytes().to_vec(),
@@ -54,19 +58,4 @@ pub fn standing(save: &Save) -> Standing {
 fn level(save: &Save) -> u8 {
     let levels = &save.character.levels.now[..Class::ALL.len()];
     levels.iter().copied().max().unwrap_or_default()
-}
-
-/// Whether an inn counts it: `excluded_item` in recept.c. What it does not keep is in no save.
-fn counts(item: &Item) -> bool {
-    let is_eaten = matches!(
-        Coded::<ItemKind>::from_number(item.kind).known(),
-        Some(ItemKind::Food | ItemKind::Potion | ItemKind::DrinkContainer | ItemKind::Scroll)
-    );
-    let is_kept_apart = match item.number {
-        22006 | 22051 => true, // The tokens for quests and trivia.
-        5230..=5244 => true,
-        8716..=8749 => true, // Plants.
-        _ => false,
-    };
-    !is_eaten && !is_kept_apart
 }

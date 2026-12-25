@@ -46,7 +46,6 @@ parts! {
     Pirates "the pirates land and leave",
     PoisonedBlows "a blow that poisons",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",
-    RentOfCorpses "what a corpse in the morgue costs",
     Riding "whether a rider stays on their mount",
     SpecialProcedures "special procedures, but for those of boards and banks",
     SpellsOfWeapons "a spell that a weapon lets out",

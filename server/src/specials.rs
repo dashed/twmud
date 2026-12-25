@@ -1,5 +1,6 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
-//! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, a board
+//! commands before the game looks what these do for everybody. A keeper sells, a receptionist has rooms, the
+//! bank keeps gold, a board
 //! has messages, a fountain has water, nobody gets all that is donated at once, and a portal leads to another
 //! room.
 //!
@@ -9,12 +10,14 @@
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
 use game::gateways::{self, Gateway};
+use game::monsters::procedures::{self, Compiled};
 use game::movement::come_into;
+use game::player::saving::Kept;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, ItemId, Place};
 use game::world::number::{ItemNumber, RoomNumber};
-use game::{bank, carrying, clans, drinking, guilds, newcomers, shops, socials};
+use game::{bank, carrying, clans, drinking, guilds, inn, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -69,6 +72,8 @@ procedures! {
     GuildBank,
     /// The monster has a shop.
     Keeper,
+    /// The monster has rooms for whoever leaves.
+    Receptionist,
     /// Here somebody gives a thing other words.
     Renamer,
 }
@@ -79,6 +84,7 @@ enum Found {
     Of(Procedure),
     Gateway(Gateway),
     Keeper(CharacterId),
+    Receptionist(CharacterId),
 }
 
 /// What this one has.
@@ -102,9 +108,10 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
         }
         // Without this flag a monster has no procedure, whatever its kind has.
         Owner::Character(who) if !play.has_flag(who, MonsterFlags::SPEC) => None,
-        Owner::Character(who) => match shops::kept_by(world, who) {
-            Some(_) => Some(Found::Keeper(who)),
-            None => Gateway::of_monster(world, who).map(Found::Gateway),
+        Owner::Character(who) => match procedures::of(world, who)? {
+            Compiled::ShopKeeper => Some(Found::Keeper(who)),
+            Compiled::Receptionist => Some(Found::Receptionist(who)),
+            _ => Gateway::of_monster(world, who).map(Found::Gateway),
         },
         Owner::Item(item) => {
             let item = world.item(item)?;
@@ -131,6 +138,10 @@ pub fn takes<P>(
             Procedure::Keeper,
             shops::command(play, keeper, who, command, argument),
         ),
+        Some(Found::Receptionist(receptionist)) => (
+            Procedure::Receptionist,
+            inn::command(play, receptionist, who, command),
+        ),
         Some(Found::Gateway(gateway)) => (
             Procedure::Gateway,
             gateways::hears(play, gateway, who, command, argument),
@@ -145,7 +156,7 @@ pub fn takes<P>(
                 Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
                 Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
                 Procedure::Renamer => clans::renames(play, who, command, argument),
-                Procedure::Gateway | Procedure::Keeper => false,
+                Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist => false,
             };
             (procedure, takes)
         }
@@ -160,10 +171,25 @@ impl<P> shops::Scene for Play<'_, P> {
     fn hour(&self) -> u8 {
         self.game.calendar.shows().hour()
     }
+}
 
+impl<P> socials::Acting for Play<'_, P> {
     fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]) {
         let texts = self.texts();
         socials::act_out(self, &texts.deeds, who, command, argument);
+    }
+}
+
+impl<P> inn::Scene for Play<'_, P> {
+    fn is_at_auction(&self, who: CharacterId) -> bool {
+        presence::Scene::is_in_the_auction(self, who)
+    }
+
+    // TODO(#19): the spells that go on by themselves end here.
+    fn ends_timers(&mut self, _: CharacterId) {}
+
+    fn leaves(&mut self, who: CharacterId, kept: Kept) {
+        presence::leaves(self, who, kept);
     }
 }
 
