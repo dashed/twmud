@@ -443,15 +443,23 @@ impl Connection {
     }
 }
 
-/// Have the C++ server say between which bounds it wants each number: `interpose/asked.cc`.
+/// Begins a line of the C++ server's output, before the name by which somebody looked for a person.
+pub const FINDS_NOBODY: &str = "finds nobody: ";
+
+/// Have the C++ server say between which bounds it wants each number, and who is not found:
+/// `interpose/asked.cc`.
 fn names_bounds(command: &mut Command, build: Build) {
     static LIBRARIES: Mutex<BTreeMap<Build, PathBuf>> = Mutex::new(BTreeMap::new());
-    const WHERE: [&str; 5] = [
+    const WHERE: [&str; 9] = [
         "_Z6numberii",
         "_Z4diceii",
         "_Z12number_rangeii",
         "_Z14number_percentv",
         "rgiState",
+        "_Z17get_char_room_visP9char_dataPc",
+        "_Z18get_char_vis_worldP9char_dataPcPi",
+        "_Z12get_char_visP9char_dataPc",
+        "_Z15get_char_linearP9char_dataPKcPiS3_",
     ];
     if build == Build::Port || !cfg!(target_arch = "x86_64") {
         return;

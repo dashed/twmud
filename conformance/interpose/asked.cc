@@ -1,8 +1,10 @@
 /* Loaded into the server (interpose.h) with lockstep.c, which says what random() gave. This says
- * between which bounds a number was wanted, and the same of the server's other generator. Only on
- * Linux with an x86-64 processor.
+ * between which bounds a number was wanted, and the same of the server's other generator. And it writes
+ * a line for each name by which somebody looked for a person and found nobody. Only on Linux with an
+ * x86-64 processor.
  *
- * ASKED   where the functions below are in the program, in that order, and then `rgiState`: hex
+ * ASKED   where these are in the program, in this order: number, dice, number_range, number_percent,
+ *         rgiState, get_char_room_vis, get_char_vis_world, get_char_vis, get_char_linear. Hex
  *         addresses from nm. Without it this library does nothing.
  *
  * The server calls its own functions directly, so nothing can come in between. Instead each of
@@ -81,36 +83,119 @@ static int where(struct dl_phdr_info *program, size_t, void *at)
     return 1; /* the program comes first */
 }
 
-/* mov $there, %rax; jmp *%rax */
-static void jump(size_t from, void *there)
+const size_t JUMP = 12;
+
+static void may_change(size_t from, int how)
 {
-    unsigned char code[12] = {0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0};
     size_t page = sysconf(_SC_PAGESIZE), start = from / page * page;
-    size_t length = from + sizeof code - start;
-    memcpy(code + 2, &there, sizeof there);
-    if (mprotect((void *)start, length, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+    if (mprotect((void *)start, from + JUMP - start, how) != 0) {
         perror("asked: mprotect");
         _exit(1);
     }
+}
+
+/* mov $there, %rax; jmp *%rax */
+static void write_jump(size_t from, void *there)
+{
+    unsigned char code[JUMP] = {0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xe0};
+    memcpy(code + 2, &there, sizeof there);
     memcpy((void *)from, code, sizeof code);
-    mprotect((void *)start, length, PROT_READ | PROT_EXEC);
+}
+
+static void jump(size_t from, void *there)
+{
+    may_change(from, PROT_READ | PROT_WRITE | PROT_EXEC);
+    write_jump(from, there);
+    may_change(from, PROT_READ | PROT_EXEC);
+}
+
+/* Here the server's own function does the work: it has its own beginning again as long as it runs. */
+struct watched {
+    size_t at;
+    void *mine;
+    unsigned char own[JUMP];
+};
+static watched in_the_room, in_the_world, in_both, in_a_line;
+
+/* So its page stays open to be changed: what jumps from there must be in place before. */
+static void watch(watched &one, size_t at, void *mine)
+{
+    one.at = at;
+    one.mine = mine;
+    memcpy(one.own, (void *)at, JUMP);
+    may_change(at, PROT_READ | PROT_WRITE | PROT_EXEC);
+    write_jump(at, mine);
+}
+
+struct char_data;
+
+/* How many of them run. What one calls to find somebody says nothing: whoever is not in the room may
+ * be in the world. */
+static int looking;
+
+template <typename F> static F begins(const watched &one)
+{
+    memcpy((void *)one.at, one.own, JUMP);
+    looking++;
+    return (F)one.at;
+}
+
+static char_data *found(const watched &one, const char *name, char_data *whom)
+{
+    write_jump(one.at, one.mine);
+    looking--;
+    if (!whom && !looking) fprintf(stderr, "finds nobody: %s\n", name);
+    return whom;
+}
+
+typedef char_data *look(char_data *who, char *name);
+typedef char_data *look_and_count(char_data *who, char *name, int *count);
+typedef char_data *look_along(char_data *who, const char *name, int *range, int *way);
+
+static char_data *say_in_the_room(char_data *who, char *name)
+{
+    return found(in_the_room, name, begins<look *>(in_the_room)(who, name));
+}
+
+static char_data *say_in_the_world(char_data *who, char *name, int *count)
+{
+    return found(in_the_world, name, begins<look_and_count *>(in_the_world)(who, name, count));
+}
+
+static char_data *say_in_both(char_data *who, char *name)
+{
+    return found(in_both, name, begins<look *>(in_both)(who, name));
+}
+
+static char_data *say_in_a_line(char_data *who, const char *name, int *range, int *way)
+{
+    return found(in_a_line, name, begins<look_along *>(in_a_line)(who, name, range, way));
 }
 
 __attribute__((constructor)) static void set_up(void)
 {
     const char *places = getenv("ASKED");
-    size_t slide = 0, at[5];
+    size_t slide = 0, at[9];
     if (!places) return;
     dl_iterate_phdr(where, &slide);
-    if (sscanf(places, "%zx %zx %zx %zx %zx", &at[0], &at[1], &at[2], &at[3], &at[4]) != 5) {
-        fprintf(stderr, "asked: %s\n", places);
-        _exit(1);
+    const char *rest = places;
+    for (int one = 0; one < 9; one++) {
+        int read = 0;
+        if (sscanf(rest, "%zx%n", &at[one], &read) != 1) {
+            fprintf(stderr, "asked: %s\n", places);
+            _exit(1);
+        }
+        rest += read;
     }
     jump(slide + at[0], (void *)say_number);
     jump(slide + at[1], (void *)say_dice);
     jump(slide + at[2], (void *)say_number_range);
     jump(slide + at[3], (void *)say_number_percent);
     asked_state = (int(*)[2 + 55])(slide + at[4]);
+    watch(in_the_room, slide + at[5], (void *)say_in_the_room);
+    watch(in_the_world, slide + at[6], (void *)say_in_the_world);
+    watch(in_both, slide + at[7], (void *)say_in_both);
+    watch(in_a_line, slide + at[8], (void *)say_in_a_line);
     /* A shell that the server runs loads this too. */
     unsetenv("ASKED");
 }

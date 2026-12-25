@@ -34,7 +34,7 @@ use std::fs;
 
 use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
-use conformance::lockstep::Seen;
+use conformance::lockstep::{FINDS_NOBODY, Seen};
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
@@ -75,6 +75,10 @@ const KNOWN: [(&str, &str); 5] = [
     ("corpsedata.dat", "Part(CopiesOfCorpses)"),
 ];
 
+/// Which line of a story names a player whom nobody finds, because that is what it is for. Each other line
+/// that names one has to find them, or it compares two servers that say "nobody is here".
+const NOBODY_THERE: [(&str, &str); 0] = [];
+
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 1] = ["do_insult"];
 
@@ -89,20 +93,20 @@ const COMMANDS: &[(&str, Lines)] = &[
         "alias",
         &[
             (ANN, "alias hey say hello"),
-            (ANN, "hey bob"),
+            (ANN, "hey propbob"),
             (ANN, "alias"),
             (ANN, "unalias hey"),
             (ANN, "hey"),
         ],
     ),
-    ("assist", &[(BOB, "assist cid")]),
+    ("assist", &[(BOB, "assist propcid")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
     (
         "cast",
         &[
             (ANN, "cast armor"),
-            (ANN, "cast 'armor' bob"),
+            (ANN, "cast 'armor' propbob"),
             (BOB, "affects"),
         ],
     ),
@@ -135,12 +139,12 @@ const COMMANDS: &[(&str, Lines)] = &[
             (BOB, ENOUGH),
         ],
     ),
-    ("hi", &[(ANN, "hi bob")]),
+    ("hi", &[(ANN, "hi propbob")]),
     // Without anything on, which would suffer from it. This fight goes on to the end of the story.
     ("hit", &[(CID, "hit dummy")]),
     ("hold", &[(ANN, "hold torch"), (ANN, "equipment")]),
     ("idea", &[(BOB, "idea more doors")]),
-    ("kil", &[(ANN, "kil bob")]),
+    ("kil", &[(ANN, "kil propbob")]),
     // It is another word for a god alone: see [`slayings`].
     ("kill", &[(CID, "kill dummy")]),
     ("leave", &[(ANN, "leave")]),
@@ -158,7 +162,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("quaff", &[(ANN, "quaff potion")]),
     ("receive", &[(BOB, "receive")]),
-    ("recite", &[(ANN, "recite scroll bob")]),
+    ("recite", &[(ANN, "recite scroll propbob")]),
     (
         "remove",
         &[
@@ -176,16 +180,19 @@ const COMMANDS: &[(&str, Lines)] = &[
     (
         "tag",
         &[
-            (ANN, "tag bob"),
-            (GOD, "tag bob"),
+            (ANN, "tag propbob"),
+            (GOD, "tag propbob"),
             (BOB, "score"),
-            (BOB, "tag ann"),
+            (BOB, "tag propann"),
         ],
     ),
     ("temple", &[(ANN, "temple")]),
-    ("title", &[(ANN, "title of the guards"), (BOB, "look ann")]),
+    (
+        "title",
+        &[(ANN, "title of the guards"), (BOB, "look propann")],
+    ),
     ("typo", &[(GOD, "typo dore"), (ANN, "typo two words")]),
-    ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),
+    ("use", &[(ANN, "use wand propbob"), (ANN, "affects")]),
     (
         "wear",
         &[
@@ -926,7 +933,7 @@ fn commands(seed: u64) -> History {
             &[
                 (ANN, "look"),
                 (ANN, "look dummy"),
-                (ANN, "examine bob"),
+                (ANN, "examine propbob"),
                 (ANN, "exits"),
                 (BOB, "scan"),
                 (BOB, "farlook dummy"),
@@ -956,7 +963,7 @@ fn commands(seed: u64) -> History {
         .step(
             "they size each other up",
             &[
-                (ANN, "consider bob"),
+                (ANN, "consider propbob"),
                 (ANN, "consider self"),
                 (ANN, "consider nobody"),
                 (ANN, "consider dummy"),
@@ -976,7 +983,7 @@ fn commands(seed: u64) -> History {
         )
         .step(
             "bob is behind it",
-            &[(BOB, "east"), (ANN, "farlook bob")],
+            &[(BOB, "east"), (ANN, "farlook propbob")],
             4,
         )
         .step(
@@ -1039,12 +1046,12 @@ fn commands(seed: u64) -> History {
             &[
                 (ANN, "say hello"),
                 (ANN, "rpsay hello"),
-                (ANN, "ask bob why"),
-                (ANN, "whisper bob psst"),
-                (ANN, "tell bob where"),
+                (ANN, "ask propbob why"),
+                (ANN, "whisper propbob psst"),
+                (ANN, "tell propbob where"),
                 (BOB, "yawn"),
-                (BOB, "smile ann"),
-                (BOB, "insult ann"),
+                (BOB, "smile propann"),
+                (BOB, "insult propann"),
                 (BOB, "pose"),
                 // Without paper, which comes with the letters.
                 (GOD, "write"),
@@ -1059,7 +1066,7 @@ fn commands(seed: u64) -> History {
                 (ANN, "rumor hear me"),
                 (ANN, "shout hear me"),
                 (BOB, "deafen"),
-                (ANN, "rumor bob is deaf"),
+                (ANN, "rumor they are deaf"),
                 (BOB, "rumor I am not"),
                 (BOB, "deafen"),
                 (GOD, "qcontrol"),
@@ -1069,19 +1076,23 @@ fn commands(seed: u64) -> History {
         .step(
             "they are a group",
             &[
-                (BOB, "follow ann"),
+                (BOB, "follow propann"),
                 (ANN, "group"),
-                (ANN, "group bob"),
+                (ANN, "group propbob"),
                 (ANN, "gtell now"),
                 (ANN, "split 10"),
                 // It obeys nobody. Nobody can charm yet.
                 (ANN, "order dummy smile"),
                 (ANN, "order followers smile"),
                 (BOB, "group"),
-                (ANN, "lose bob"),
-                (BOB, "follow bob"),
             ],
             12,
+        )
+        .step("bob is lost", &[(ANN, "lose propbob")], 4)
+        .step(
+            "bob goes his own way",
+            &[(BOB, "follow propann"), (BOB, "follow propbob")],
+            5,
         )
         .step(
             "a god writes the news",
@@ -1212,6 +1223,45 @@ fn names_its_bounds(there: &Record) {
     assert!(new.is_empty(), "nobody knows between what {new:?} draws");
 }
 
+/// A name is found by whole words alone, so nobody is found by half of one.
+fn names_nobody_by_half(history: &History) {
+    let is_half = |word: &str| {
+        let mut names = history.players.iter().map(|player| &player.name);
+        names.any(|name| name.strip_prefix("prop") == Some(word))
+    };
+    let by_half: Vec<_> = history
+        .commands()
+        .filter(|line| line.split(' ').any(is_half))
+        .collect();
+    assert_eq!(by_half, [""; 0], "{}: names a player by half", history.name);
+}
+
+/// Whoever is named by a line is found in the server in C++, but for [`NOBODY_THERE`].
+fn finds_whom_it_names(history: &History, there: &Record) {
+    let is_player = |word: &&str| {
+        let mut names = history.players.iter().map(|player| &player.name);
+        names.any(|name| name == word)
+    };
+    let log = there.world.log();
+    let mut lost: Vec<&str> = log
+        .lines()
+        .filter_map(|line| line.strip_prefix(FINDS_NOBODY))
+        .filter(is_player)
+        .collect();
+    let mut meant: Vec<&str> = history
+        .commands()
+        .filter(|line| NOBODY_THERE.contains(&(history.name, *line)))
+        .flat_map(|line| line.split(' ').filter(is_player))
+        .collect();
+    lost.sort_unstable();
+    meant.sort_unstable();
+    assert_eq!(
+        lost, meant,
+        "{}: who is named and not found, and of whom NOBODY_THERE says so",
+        history.name
+    );
+}
+
 /// What is known of the server in Rust after a story in which nothing differs.
 #[derive(Default)]
 struct Told {
@@ -1223,6 +1273,7 @@ struct Told {
 
 /// Tells it to both servers, and says what differs and nobody knows of.
 fn tell(history: &History) -> Told {
+    names_nobody_by_half(history);
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -1263,6 +1314,7 @@ fn tell(history: &History) -> Told {
     // Only there: see `interpose/asked.cc`.
     if cfg!(target_arch = "x86_64") {
         names_its_bounds(&there);
+        finds_whom_it_names(history, &there);
     }
     let log = here.world.log();
     let steps = history.steps.iter().enumerate();
