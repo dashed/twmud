@@ -1,0 +1,11 @@
+--- a/src/timers.rs
++++ b/src/timers.rs
+@@ -125,7 +125,7 @@
+         now: i64,
+         is_there: impl Fn(&T) -> bool,
+     ) -> Option<(Timer, T)> {
+-        while let Some((timer, what)) = self.first(pulse, now) {
++        if let Some((timer, what)) = self.first(pulse, now) {
+             if is_there(&what) {
+                 return Some((timer, what));
+             }

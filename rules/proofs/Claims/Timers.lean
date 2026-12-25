@@ -156,31 +156,44 @@ def NoneGoesOffThatWasTakenBack (T : Type) : Prop :=
     After (before ++ .cancel timer :: after) (answers ++ answers') t → Answer.asked timer ∈ answers →
       ∀ what, Answer.next (some (timer, what)) ∉ answers'
 
-/-- What goes off is due, and what it is for is in the game. -/
+/-- After these steps, with these answers, the timer is for this: it was asked for with it, or that is what
+it was changed to last. -/
+def IsFor (done : List (Step T × Answer T)) (timer : Timer) (what : T) : Prop :=
+  ∃ before step answer later, done = before ++ (step, answer) :: later ∧
+    (step = .ask timer.due what ∧ answer = .asked timer ∨ step = .change timer what) ∧
+    ∀ one ∈ later, ∀ other, one.1 ≠ .change timer other
+
+/-- What goes off is due, and is told with what it is for, and that is in the game. -/
 def NoneIsEarlyOrForTheGone (T : Type) : Prop :=
   ∀ (steps : List (Step T)) answers t pulse now there timer what,
     (steps ++ [Step.next pulse now there]).length < Usize.max →
     After (steps ++ [.next pulse now there]) (answers ++ [.next (some (timer, what))]) t →
-      timer.due.has_come pulse now ∧ there what = true
+      timer.due.has_come pulse now ∧ IsFor (steps.zip answers) timer what ∧ there what = true
 
 /-- Whoever is told that nothing more is due knows this of each timer that was ever asked for and is due: it
-has gone off, or was taken back, or somebody was told of something that is gone. -/
+has gone off, or was taken back, or the game was asked, when it was due, whether what it was for then was
+there, and said no. -/
 def NoneIsLate (T : Type) : Prop :=
   ∀ (steps : List (Step T)) answers t pulse now there timer,
     (steps ++ [Step.next pulse now there]).length < Usize.max →
     After (steps ++ [.next pulse now there]) (answers ++ [.next none]) t →
     Answer.asked timer ∈ answers → timer.due.has_come pulse now →
       (∃ what, Answer.next (some (timer, what)) ∈ answers) ∨ Step.cancel timer ∈ steps ∨
-      ∃ p n asked what, Step.next p n asked ∈ steps ++ [.next pulse now there] ∧ asked what = false
+      ∃ before p n asked answer later what,
+        steps.zip answers ++ [(.next pulse now there, .next none)] =
+          before ++ (.next p n asked, answer) :: later ∧
+        IsFor before timer what ∧ timer.due.has_come p n ∧ asked what = false
 
-/-- Of two that go off one after the other in a pulse, the first one is before the other: players see that in
-the order of what they read. -/
+/-- Of two that go off in the same pulse, the first one is before the other, whatever was done in between.
+Only one that was asked for in between can be late for its place. Players see that in the order of what they
+read. -/
 def TheNewestGoesFirst (T : Type) : Prop :=
-  ∀ (steps : List (Step T)) answers t pulse now there there' one other,
-    (steps ++ [Step.next pulse now there, .next pulse now there']).length < Usize.max →
-    After (steps ++ [.next pulse now there, .next pulse now there'])
-      (answers ++ [.next (some one), .next (some other)]) t →
-      one.1.is_before other.1
+  ∀ (steps between : List (Step T)) answers answers' t pulse now there there' one other,
+    (steps ++ Step.next pulse now there :: between ++ [Step.next pulse now there']).length < Usize.max →
+    answers.length = steps.length →
+    After (steps ++ .next pulse now there :: between ++ [.next pulse now there'])
+      (answers ++ .next (some one) :: answers' ++ [.next (some other)]) t →
+      one.1.is_before other.1 ∨ Answer.asked other.1 ∈ answers'
 
 /-- And all that is so for whatever the game asks with, if it always answers. -/
 def AnybodyMayAsk (T : Type) : Prop := ∀ (t : Timers T) (F : Type) (inst : core.ops.function.Fn F T Bool)

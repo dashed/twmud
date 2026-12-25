@@ -152,7 +152,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1` |
-| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed` | `timers::Timer - compile fail #1` |
+| B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed` | `timers::Timer - compile fail #1` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::the_moon_has_28_stages` | `game::calendar::proofs::one_wrong_number_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_finds_a_number` | `game::random::generators::proofs::one_too_many_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
@@ -490,15 +490,16 @@ player who goes on changing, and may promise this and no more:
 
 - **B1** Only `rules::timers` says when a timer goes off and which comes first. A `Timer` cannot be
   made or changed outside, and `game::pulse::timers` only gives a pulse and a time their types.
-  Lean proves on the code, for any number of timers and any fewer than `usize::MAX` steps in any order:
-  it always answers, and as a book would that is kept by the rules (`Claims/Timers.lean`). So each goes
-  off at most once, not before it is due, not after it was taken back, and not for what is gone.
-  Whoever is told that nothing more is due can rely on it: what was due has gone off, was taken back,
-  or was for what is gone. Those for a pulse come before those for a time, then what was due first, and
-  of two that are due together the newest. Nobody gets a timer that somebody had before. Two wrong
-  versions are refuted: one that lets the oldest go first, and one that gives a number again once its
-  timer was taken back. Shown on both servers: `spec/timers.spock` drives them, and generated histories
-  are the same.
+  Lean proves on the code, for any number of timers and any fewer than `usize::MAX` steps in any
+  order: it always answers, and as a book would that is kept by the rules (`Claims/Timers.lean`). So
+  each goes off at most once, not before it is due, not after it was taken back, and not for what is
+  gone. Whoever is told that nothing more is due can rely on it: what was due has gone off, was taken
+  back, or was for something that the game itself said is gone, when the timer was due. Those for a
+  pulse come before those for a time, then what was due first, and of two that are due together the
+  newest. Nobody gets a timer that somebody had before. Three wrong versions are refuted: one that
+  lets the oldest go first, one that gives a number again once its timer was taken back, and one that
+  stops at the first timer for the gone. Shown on both servers: `spec/timers.spock` drives them, and
+  generated histories are the same.
   Not proved: that each pulse asks until nothing more is due, with the right pulse and time
   (`Heart::advance` in `game`), which the drivers show; that whoever is gone is said to be gone
   (`Timer::is_there` in `server`), which is only read; and that whoever needs a timer asks for one.

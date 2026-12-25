@@ -81,22 +81,45 @@ theorem Book.Does.stays_away {book after : Book T} {s : Step T} {answer : Answer
       · exact rest.1 x
       · rw [rest.2 (fun y => x (.inl y)) (fun y => x (.inr y))]; exact away
 
+theorem IsFor.more {done : List (Step T × Answer T)} {timer : Timer} {what : T} (is : IsFor done timer what)
+    {s : Step T} (same : ∀ other, s ≠ .change timer other) (answer : Answer T) :
+    IsFor (done ++ [(s, answer)]) timer what := by
+  obtain ⟨before, step, a, later, rfl, named, rest⟩ := is
+  refine ⟨before, step, a, later ++ [(s, answer)], by simp, named, fun one h => ?_⟩
+  rcases List.mem_append.mp h with h | h
+  · exact rest one h
+  · obtain rfl := List.mem_singleton.mp h
+    exact same
+
+/-- It was due, and the game said that what it was for then is not there. -/
+def ForTheGone (done : List (Step T × Answer T)) (timer : Timer) : Prop :=
+  ∃ before p n asked answer later what, done = before ++ (.next p n asked, answer) :: later ∧
+    IsFor before timer what ∧ timer.due.has_come p n ∧ asked what = false
+
+theorem ForTheGone.more {done : List (Step T × Answer T)} {timer : Timer} (is : ForTheGone done timer)
+    (last : Step T × Answer T) : ForTheGone (done ++ [last]) timer := by
+  obtain ⟨before, p, n, asked, answer, later, what, rfl, rest⟩ := is
+  exact ⟨before, p, n, asked, answer, later ++ [last], what, by simp, rest⟩
+
 /-- What the book knows of each timer that somebody was told of. -/
 structure Book.Knows (steps : List (Step T)) (answers : List (Answer T)) (book : Book T) : Prop where
   asked : ∀ timer, Answer.asked timer ∈ answers → timer.number.val < book.asked
   went : ∀ timer what, Answer.next (some (timer, what)) ∈ answers →
     timer.number.val < book.asked ∧ book.waits timer = none
   waits : ∀ timer, book.waits timer ≠ none → timer.number.val < book.asked
+  is_for : ∀ timer what, book.waits timer = some what → IsFor (steps.zip answers) timer what
   /-- Where those are that wait no more. -/
   why : ∀ timer, Answer.asked timer ∈ answers → book.waits timer ≠ none ∨
     (∃ what, Answer.next (some (timer, what)) ∈ answers) ∨ Step.cancel timer ∈ steps ∨
-    ∃ p n asked what, Step.next p n asked ∈ steps ∧ asked what = false
+    ForTheGone (steps.zip answers) timer
 
 theorem Book.Kept.knows {steps : List (Step T)} {answers : List (Answer T)} {book : Book T}
     (kept : Book.Kept steps answers book) : book.Knows steps answers := by
   induction kept with
-  | start => exact ⟨by simp, by simp, fun _ h => absurd rfl h, by simp⟩
-  | @step steps answers book s a after _ does ih =>
+  | start => exact ⟨by simp, by simp, fun _ h => absurd rfl h, fun _ _ h => (by cases h), by simp⟩
+  | @step steps answers book s a after kept does ih =>
+    have zip : (steps ++ [s]).zip (answers ++ [a]) = steps.zip answers ++ [(s, a)] := by
+      rw [List.zip_append kept.length.symm]; rfl
     have grows : book.asked ≤ after.asked := by
       cases s with
       | ask => obtain ⟨_, -, -, -, asked, -⟩ := does; omega
@@ -133,7 +156,46 @@ theorem Book.Kept.knows {steps : List (Step T)} {answers : List (Answer T)} {boo
             · exact absurd (rest.1 x) h
             · rw [rest.2 (fun y => x (.inl y)) (fun y => x (.inr y))] at h; exact absurd was h
       · exact Nat.lt_of_lt_of_le (ih.waits timer was) grows
-    refine ⟨?_, ?_, waits, ?_⟩
+    have is_for : ∀ timer what, after.waits timer = some what →
+        IsFor (steps.zip answers ++ [(s, a)]) timer what := by
+      intro timer what h
+      cases s with
+      | ask due w =>
+        obtain ⟨new, rfl, rfl, -, -, sets⟩ := does
+        by_cases x : timer = new
+        · subst x
+          rw [sets.1] at h; cases h
+          exact ⟨_, _, _, [], rfl, .inl ⟨rfl, rfl⟩, by simp⟩
+        · rw [sets.2 timer x] at h
+          exact (ih.is_for timer what h).more (by simp) _
+      | change other w =>
+        obtain ⟨-, -, sets⟩ := does
+        by_cases x : timer = other
+        · subst x
+          rw [sets.1] at h
+          obtain ⟨_, -, rfl⟩ := Option.map_eq_some_iff.mp h
+          exact ⟨_, _, _, [], rfl, .inr rfl, by simp⟩
+        · rw [sets.2 timer x] at h
+          exact (ih.is_for timer what h).more (by simp [Ne.symm x]) _
+      | cancel other =>
+        obtain ⟨-, -, sets⟩ := does
+        by_cases x : timer = other
+        · subst x; rw [sets.1] at h; cases h
+        · rw [sets.2 timer x] at h
+          exact (ih.is_for timer what h).more (by simp) _
+      | next pulse now there =>
+        obtain ⟨found, -, -, d⟩ := does
+        have was : book.waits timer = some what := by
+          rcases found with _ | ⟨last, w⟩
+          · by_cases c : timer.due.has_come pulse now
+            · rw [(d.2 timer).1 c] at h; cases h
+            · rw [(d.2 timer).2 c] at h; exact h
+          · have rest := d.2.2.2.2 timer
+            by_cases x : timer = last ∨ timer.due.has_come pulse now ∧ timer.is_before last
+            · rw [rest.1 x] at h; cases h
+            · rw [rest.2 (fun y => x (.inl y)) (fun y => x (.inr y))] at h; exact h
+        exact (ih.is_for timer what was).more (by simp) _
+    refine ⟨?_, ?_, waits, zip ▸ is_for, ?_⟩
     · intro timer h
       rcases List.mem_append.mp h with h | h
       · exact Nat.lt_of_lt_of_le (ih.asked timer h) grows
@@ -162,7 +224,8 @@ theorem Book.Kept.knows {steps : List (Step T)} {answers : List (Answer T)} {boo
     · intro timer h
       rcases List.mem_append.mp h with h | h
       · -- Those that somebody was told of before.
-        rcases ih.why timer h with there | ⟨what, h⟩ | h | ⟨p, n, q, w, h, no⟩
+        rw [zip]
+        rcases ih.why timer h with there | ⟨what, h⟩ | h | gone
         · by_cases now_ : after.waits timer = none
           · cases s with
             | ask due what =>
@@ -186,17 +249,18 @@ theorem Book.Kept.knows {steps : List (Step T)} {answers : List (Answer T)} {boo
               obtain ⟨w, hw⟩ := Option.ne_none_iff_exists'.mp there
               rcases found with _ | ⟨last, w'⟩
               · by_cases c : timer.due.has_come pulse now
-                · exact .inr (.inr (.inr ⟨pulse, now, there', w, by simp, d.1 timer w hw c⟩))
+                · exact .inr (.inr (.inr ⟨_, pulse, now, there', _, [], w, rfl, ih.is_for timer w hw, c, d.1 timer w hw c⟩))
                 · rw [(d.2 timer).2 c] at now_; exact absurd now_ there
               · by_cases x : timer = last
                 · subst x; subst ha; exact .inr (.inl ⟨w', by simp⟩)
                 · by_cases y : timer.due.has_come pulse now ∧ timer.is_before last
-                  · exact .inr (.inr (.inr ⟨pulse, now, there', w, by simp, d.2.2.2.1 timer w hw y.1 y.2⟩))
+                  · exact .inr (.inr (.inr ⟨_, pulse, now, there', _, [], w, rfl, ih.is_for timer w hw, y.1,
+                      d.2.2.2.1 timer w hw y.1 y.2⟩))
                   · rw [(d.2.2.2.2 timer).2 x y] at now_; exact absurd now_ there
           · exact .inl now_
         · exact .inr (.inl ⟨what, List.mem_append_left _ h⟩)
         · exact .inr (.inr (.inl (List.mem_append_left _ h)))
-        · exact .inr (.inr (.inr ⟨p, n, q, w, List.mem_append_left _ h, no⟩))
+        · exact .inr (.inr (.inr (gone.more _)))
       · obtain rfl := List.mem_singleton.mp h
         cases s with
         | ask =>
@@ -249,21 +313,6 @@ theorem run_keeps {t : Timers T} {before : List (Step T)} {told : List (Answer T
       (kept.step does) (by simpa using room))
     rintro ⟨answers, t''⟩ h
     simpa using h
-
-theorem new_is_sound (T : Type) : Timers.new T ⦃ t => t.Sound 0 ∧ t.book = Book.empty T ⦄ := by
-  unfold Timers.new
-  obtain ⟨t, h, ordered, empty⟩ := table.new_is_empty (T := T)
-  have none_ : t.entries.length = 0 := by
-    have : t.keys = [] :=
-      List.eq_nil_iff_forall_not_mem.mpr fun k hk => table.has_iff_key.mp hk (empty k)
-    simpa [table.Table.keys] using this
-  have nothing : ∀ timer : Timer, ({ pulses := t, times := t, asked := 0#u64 } : Timers T).wants timer = none := by
-    rintro ⟨d, n⟩
-    cases d <;> exact empty _
-  simp only [h, bind_ok, spec_ok]
-  refine ⟨⟨ordered, ordered, fun timer x => absurd (nothing timer) x, by simp, by simp [none_]⟩, ?_⟩
-  simp only [Timers.book, Book.empty, Book.mk.injEq]
-  exact ⟨rfl, funext nothing⟩
 
 /-- All that follows is said of a book that was kept, and of what the code has for it. -/
 theorem after_these (T : Type) (steps : List (Step T)) (room : steps.length < Usize.max) :
@@ -397,12 +446,12 @@ theorem none_goes_off_that_was_taken_back : NoneGoesOffThatWasTakenBack T := by
 
 theorem none_is_early_or_for_the_gone : NoneIsEarlyOrForTheGone T := by
   intro steps answers t pulse now there timer what room after
-  obtain ⟨a, x, b, h, -, does⟩ := (after.kept room).2.last
+  obtain ⟨a, x, b, h, kept, does⟩ := (after.kept room).2.last
   obtain ⟨rfl, same⟩ := List.append_inj' h rfl
   cases same
   obtain ⟨found, h, -, d⟩ := does
   cases h
-  exact ⟨d.2.1, d.2.2.1⟩
+  exact ⟨d.2.1, kept.knows.is_for timer what d.1, d.2.2.1⟩
 
 theorem none_is_late : NoneIsLate T := by
   intro steps answers t pulse now there timer room after asked come
@@ -411,35 +460,92 @@ theorem none_is_late : NoneIsLate T := by
   cases same
   obtain ⟨found, h, -, d⟩ := does
   cases h
-  rcases kept.knows.why timer asked with waits | h | h | ⟨p, n, q, w, h, no⟩
+  rcases kept.knows.why timer asked with waits | h | h | gone
   · obtain ⟨w, hw⟩ := Option.ne_none_iff_exists'.mp waits
-    exact .inr (.inr ⟨pulse, now, there, w, by simp, d.1 timer w hw come⟩)
+    exact .inr (.inr ⟨_, pulse, now, there, _, [], w, rfl, kept.knows.is_for timer w hw, come, d.1 timer w hw come⟩)
   · exact .inl h
   · exact .inr (.inl h)
-  · exact .inr (.inr ⟨p, n, q, w, List.mem_append_left _ h, no⟩)
+  · exact .inr (.inr (gone.more _))
+
+/-- Whoever waits after a step and did not before has just asked. -/
+theorem Book.Does.who_comes {book after : Book T} {s : Step T} {answer : Answer T}
+    (does : book.Does s answer after) {timer : Timer} (waits : after.waits timer ≠ none)
+    (away : book.waits timer = none) : answer = .asked timer := by
+  cases s with
+  | ask due what =>
+    obtain ⟨new, rfl, -, -, -, sets⟩ := does
+    by_cases x : timer = new
+    · rw [x]
+    · rw [sets.2 timer x] at waits; exact absurd away waits
+  | change other what =>
+    obtain ⟨-, -, sets⟩ := does
+    by_cases x : timer = other
+    · subst x; rw [sets.1, away] at waits; exact absurd rfl waits
+    · rw [sets.2 timer x] at waits; exact absurd away waits
+  | cancel other =>
+    obtain ⟨-, -, sets⟩ := does
+    by_cases x : timer = other
+    · subst x; exact absurd sets.1 waits
+    · rw [sets.2 timer x] at waits; exact absurd away waits
+  | next pulse now there =>
+    obtain ⟨found, -, -, d⟩ := does
+    rcases found with _ | ⟨last, w⟩
+    · by_cases c : timer.due.has_come pulse now
+      · exact absurd ((d.2 timer).1 c) waits
+      · rw [(d.2 timer).2 c] at waits; exact absurd away waits
+    · have rest := d.2.2.2.2 timer
+      by_cases x : timer = last ∨ timer.due.has_come pulse now ∧ timer.is_before last
+      · exact absurd (rest.1 x) waits
+      · rw [rest.2 (fun y => x (.inl y)) (fun y => x (.inr y))] at waits; exact absurd away waits
+
+/-- Whoever waits after some more steps did so before them, or has asked in between. -/
+theorem Book.Kept.earlier {steps more : List (Step T)} {answers answers' : List (Answer T)} {book : Book T}
+    (kept : Book.Kept (steps ++ more) (answers ++ answers') book) (length : answers.length = steps.length) :
+    ∃ before, Book.Kept steps answers before ∧ ∀ timer, book.waits timer ≠ none →
+      before.waits timer ≠ none ∨ Answer.asked timer ∈ answers' := by
+  induction more using List.reverseRecOn generalizing answers' book with
+  | nil =>
+    have := kept.length
+    obtain rfl : answers' = [] := List.eq_nil_of_length_eq_zero (by simp at this; omega)
+    exact ⟨book, by simpa using kept, fun _ h => .inl h⟩
+  | append_singleton rest s ih =>
+    rw [← List.append_assoc] at kept
+    obtain ⟨a, x, b, h, was, does⟩ := kept.last
+    rcases List.eq_nil_or_concat answers' with rfl | ⟨l, y, rfl⟩
+    · have := kept.length
+      simp at this
+      omega
+    · rw [List.concat_eq_append, ← List.append_assoc] at h
+      obtain ⟨rfl, same⟩ := List.append_inj' h rfl
+      cases same
+      obtain ⟨before, first, still⟩ := ih was
+      refine ⟨before, first, fun timer waits => ?_⟩
+      by_cases away : b.waits timer = none
+      · exact .inr (by simp [does.who_comes waits away])
+      · exact (still timer away).imp_right (by simp; exact .inl)
 
 theorem the_newest_goes_first : TheNewestGoesFirst T := by
-  intro steps answers t pulse now there there' ⟨one, w⟩ ⟨other, w'⟩ room after
-  have kept := (after.kept room).2
-  have split : ∀ {α : Type} (l : List α) (a b : α), l ++ [a, b] = (l ++ [a]) ++ [b] := by simp
-  rw [split, split] at kept
-  obtain ⟨a, x, b, h, kept, does⟩ := kept.last
+  intro steps between answers answers' t pulse now there there' ⟨one, w⟩ ⟨other, w'⟩ room length after
+  obtain ⟨a, x, b, h, kept, does'⟩ := (after.kept room).2.last
   obtain ⟨rfl, same⟩ := List.append_inj' h rfl
   cases same
-  obtain ⟨a, x, b', h, -, does'⟩ := kept.last
+  obtain ⟨found, h, -, d'⟩ := does'
+  cases h
+  have split : ∀ {α : Type} (l m : List α) (x : α), l ++ x :: m = (l ++ [x]) ++ m := by simp
+  rw [split steps, split answers] at kept
+  obtain ⟨book, kept, still⟩ := kept.earlier (by simpa using length)
+  -- The other one still waited after the first had gone off, or was asked for later.
+  refine (still other (by rw [d'.1]; simp)).imp_left fun waits => ?_
+  obtain ⟨a, x, b', h, -, does⟩ := kept.last
   obtain ⟨rfl, same⟩ := List.append_inj' h rfl
   cases same
   obtain ⟨found, h, -, d⟩ := does
   cases h
-  obtain ⟨found, h, -, d'⟩ := does'
-  cases h
-  -- The other one still waited after the first had gone off.
-  have rest := d'.2.2.2.2 other
-  have waits : b.waits other ≠ none := by rw [d.1]; simp
+  have rest := d.2.2.2.2 other
   have ne : one ≠ other := by rintro rfl; exact waits (rest.1 (.inl rfl))
   rcases Timer.first_or_other ne with h | h
   · exact h
-  · exact absurd (rest.1 (.inr ⟨d.2.1, h⟩)) waits
+  · exact absurd (rest.1 (.inr ⟨d'.2.1, h⟩)) waits
 
 theorem anybody_may_ask : AnybodyMayAsk T := by
   intro t F inst f there same pulse now

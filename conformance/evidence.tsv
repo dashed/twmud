@@ -790,6 +790,7 @@ pulse	proof	lean	rules::timers::the_newest_goes_first	proved	any
 pulse	proof	lean	rules::timers::anybody_may_ask	proved	any
 pulse	proof	lean	rules::timers::the_oldest_first_is_noticed	refuted	any
 pulse	proof	lean	rules::timers::a_timer_that_is_given_again_is_noticed	refuted	any
+pulse	proof	lean	rules::timers::one_look_only_is_noticed	refuted	any
 pulse	model	pulse	Pulse.cfg	ok	any
 pulse	model	pulse	BrokenAllWaitForOne.cfg	invariant(NobodyWaitsForAnother)	any
 pulse	model	pulse	BrokenBehindMayAct.cfg	invariant(NobodyActsBlind)	any

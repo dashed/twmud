@@ -160,9 +160,9 @@ theorem the_oldest_first_is_noticed : ¬ TheNewestGoesFirst Nat := by
       · by_cases y : k' = 340282366920938463463374607431768211455
         · simp [y] at h
         · simp [x, y] at h)
-  have := claim [.ask (.Pulse 0#u64) 7, .ask (.Pulse 0#u64) 8] [.asked ⟨.Pulse 0#u64, 0#u64⟩, .asked ⟨.Pulse 0#u64, 1#u64⟩]
-    t4 0#u64 0#i64 (fun _ => true) (fun _ => true) (⟨.Pulse 0#u64, 0#u64⟩, 7) (⟨.Pulse 0#u64, 1#u64⟩, 8)
-    (by simp; scalar_tac)
+  have := claim [.ask (.Pulse 0#u64) 7, .ask (.Pulse 0#u64) 8] []
+    [.asked ⟨.Pulse 0#u64, 0#u64⟩, .asked ⟨.Pulse 0#u64, 1#u64⟩] [] t4 0#u64 0#i64 (fun _ => true) (fun _ => true) (⟨.Pulse 0#u64, 0#u64⟩, 7) (⟨.Pulse 0#u64, 1#u64⟩, 8)
+    (by simp; scalar_tac) (by simp)
     (by simp [After, new_, Timers.run, Timers.step, asks1, asks2, goes1, goes2])
   simp [Timer.is_before] at this
 
