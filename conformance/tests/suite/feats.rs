@@ -197,6 +197,10 @@ pub(super) fn scene(
         // Hardly any player may attack another one.
         if skill.terms().targets.has(Targets::VIOLENT) && !rarely(g, 5) {
             other = other.into_monster();
+            // The procedures of some give them a class, and with it other saving throws.
+            if rarely(g, 3) {
+                other.takes_up(*g.pick(&Class::ALL));
+            }
         }
         // No monster has power over a god.
         other.is_god &= other.body != Body::Monster;

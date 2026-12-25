@@ -53,6 +53,7 @@ use game::world::flags::{
 };
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Home;
+use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
     ItemId, Life, Money, Monster, OwnFlags,
@@ -201,6 +202,8 @@ pub struct Person {
     pub rides: Option<usize>,
     /// Whom they fight already.
     pub fights: Option<usize>,
+    /// Whom in another room they hunt already.
+    pub hunts: Option<usize>,
     /// How they sit or rest since then.
     pub falls: Option<Position>,
     /// Effects that they are under already, the oldest first.
@@ -981,6 +984,7 @@ impl Scene {
                 ("follows", person.follows),
                 ("fights", person.fights),
                 ("rides", person.rides),
+                ("hunts", person.hunts),
             ] {
                 if let Some(whom) = whom {
                     all.push(format!("{what} {who} {whom}"));
@@ -1646,6 +1650,16 @@ impl<'a> Ours<'a> {
             }
             if let Some(whom) = person.fights {
                 let _ = world.start_fight(*who, ids[whom]);
+            }
+            if let Some(whom) = person.hunts {
+                let range = Range {
+                    ways: Ways {
+                        closed_doors: true,
+                        other_zones: false,
+                    },
+                    rooms: 1000,
+                };
+                world.begins_to_hunt(*who, Quarry::Somebody(ids[whom]), range, 0);
             }
             if let Some(position) = person.falls {
                 let _ = world.take_position(*who, position);

@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use conformance::spells::{At, Body, Event, Kinds, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
-use game::class::{Class, Classes, Levels};
+use game::class::{Class, Classes};
 use game::skills::{NOBODY, Skill, Targets};
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
@@ -119,19 +119,13 @@ fn a_last_wish(g: &mut Source, people: &mut [Person]) -> usize {
     let one = &mut people[whose];
     *one = Person {
         place: Place::Here,
-        body: Body::Monster,
-        // As no monster has a class.
-        classes: Classes {
-            levels: Levels::one(Class::Warrior, one.level()),
-            ..Classes::default()
-        },
         hit_points: 1,
         flees: false,
         avenged: true,
         gold: 0,
         follows: None,
         rides: None,
-        ..one.clone()
+        ..one.clone().into_monster()
     };
     whose
 }

@@ -679,12 +679,10 @@ fn who_heals(g: &mut Source, scene: &mut Scene) {
     if hurts {
         // Whom healing hurts.
         for person in scene.people.iter_mut().skip(1) {
-            person.body = Body::Monster;
-            person.is_away = !rarely(g, 3);
-            person.race = UNDEAD;
-            person.classes = Classes {
-                levels: Levels::one(Class::Warrior, person.level()),
-                ..Classes::default()
+            *person = Person {
+                is_away: !rarely(g, 3),
+                race: UNDEAD,
+                ..person.clone().into_monster()
             };
         }
     }
@@ -720,20 +718,15 @@ fn a_friend_leaves(g: &mut Source, people: &mut [Person], friend: usize) {
     let place = caster.place;
     let one = &mut people[friend];
     *one = Person {
-        body: Body::Monster,
         place,
         // Healing hurts nobody in whom a god is.
         is_away: true,
         race: UNDEAD,
-        classes: Classes {
-            levels: Levels::one(Class::Warrior, one.level()),
-            ..Classes::default()
-        },
         follows: Some(0),
         rides: None,
         affected: one.affected.with(AffectFlags::GROUP),
         flees: g.bool(),
-        ..one.clone()
+        ..one.clone().into_monster()
     };
     one.hit_points = if one.flees { 100_000 } else { 5 };
 }

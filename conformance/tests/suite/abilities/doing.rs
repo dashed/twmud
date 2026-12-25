@@ -10,7 +10,7 @@ use ephyra::Source;
 use game::class::Class;
 use game::skills::feats::feat;
 use game::skills::{Skill, Targets};
-use game::spells::working::NotHere;
+use game::spells::working::{Doing, NotHere, doing};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
@@ -130,6 +130,7 @@ fn what_a_monster_chooses_does_what_it_does_in_the_server() {
         "it names whom it attacks",
         "it finds a player in a shape by their name",
         "it goes on with whom it fights",
+        "it learns by healing",
         "it dies of it",
         "whom it is for dies",
         "whom it is for is somewhere else",
@@ -169,6 +170,10 @@ fn is_blow(what: Skill) -> bool {
     matches!(what, Skill::Thrust | Skill::Blast)
 }
 
+fn is_healing(what: Skill) -> bool {
+    matches!(doing(what), Some(Doing::Heals(_)))
+}
+
 fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'static str> {
     let (before, after) = (&scene.people[0], &seen.people[0]);
     let (other, other_after) = (&scene.people[whom], &seen.people[whom]);
@@ -183,6 +188,7 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
         MoreAffectFlags::COLDSHIELD,
         MoreAffectFlags::ELECSHIELD,
         MoreAffectFlags::ENERGYSHIELD,
+        MoreAffectFlags::MANASHIELD,
         MoreAffectFlags::MOVESHIELD,
         MoreAffectFlags::POISONSHIELD,
         MoreAffectFlags::VAMPSHIELD,
@@ -230,6 +236,10 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
         (
             "it goes on with whom it fights",
             is_blow && (before.fights).is_some_and(|fights| fights != whom && strikes_whom(fights)),
+        ),
+        (
+            "it learns by healing",
+            is_healing(what) && after.experience > before.experience,
         ),
         ("it dies of it", is_gone(0)),
         ("whom it is for dies", whom != 0 && is_gone(whom)),

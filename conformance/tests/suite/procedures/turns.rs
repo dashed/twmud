@@ -174,6 +174,7 @@ fn a_guard_does_what_it_does_in_the_server() {
         "it saves the good",
         "it calls whoever listens",
         "it calls those in the room",
+        "whoever hunts already stays",
         SENT[0],
         SENT[1],
         SENT[2],
@@ -197,12 +198,14 @@ fn a_guard_does_what_it_does_in_the_server() {
         }
         for kind in FELLOWS {
             let fellow = crate::spells::person(g, &scene.people);
-            // Whoever fights already does not come.
-            let is_free = fellow.place != Place::Here || !rarely(g, 4);
+            // Whoever fights or hunts already does not come.
+            let is_free = !rarely(g, 4);
+            let is_here = fellow.place == Place::Here;
             scene.people.push(Person {
                 follows: None,
                 flees: false,
-                fights: (!is_free).then_some(0),
+                fights: (!is_free && is_here).then_some(0),
+                hunts: (!is_free && !is_here).then_some(0),
                 ..fellow.of_kind(kind)
             });
         }
@@ -241,12 +244,7 @@ fn a_mage_casts_what_it_casts_in_the_server() {
     let mage = (Compiled::MagicUser2, all()[&Compiled::MagicUser2]);
     agree(&CAST, 2000, move |g| {
         let (mut scene, seed) = occasion(g);
-        let own = &mut scene.people[0];
-        own.falls = None;
-        own.position = Position::Standing;
-        // So it is a player in a shape, who alone can have any level here.
-        own.classes = Classes::default();
-        own.is_also(Class::Mage, g.int(6..=40));
+        has_a_level(&mut scene.people[0], g.int(6..=40));
         for enemy in &mut scene.people[1..] {
             if rarely(g, 2) {
                 enemy.affected = enemy.affected.with(AffectFlags::SANCTUARY);
@@ -255,6 +253,40 @@ fn a_mage_casts_what_it_casts_in_the_server() {
         gives_each_flag_once(&mut scene.people);
         (mage, (scene, seed))
     });
+}
+
+/// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
+/// have for that.
+#[test]
+fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    let casters = [
+        Compiled::Acidcaster,
+        Compiled::Poisoncaster,
+        Compiled::Coldcaster,
+        Compiled::Firecaster,
+        Compiled::Eleccaster,
+    ];
+    let all = all();
+    let casters = casters.map(|caster| (caster, all[&caster]));
+    let expected = ["more than one fights it", "it does something to its enemy"];
+    agree(&expected, 1500, move |g| {
+        let (mut scene, seed) = occasion(g);
+        has_a_level(&mut scene.people[0], g.int(1..=60));
+        for other in &mut scene.people[1..] {
+            if other.place == Place::Here && other.fights.is_none() && rarely(g, 2) {
+                other.fights = Some(0);
+            }
+        }
+        (*g.pick(&casters), (scene, seed))
+    });
+}
+
+/// It stands, and is a player in a shape, who alone can have any level here.
+fn has_a_level(own: &mut Person, level: u8) {
+    own.falls = None;
+    own.position = Position::Standing;
+    own.classes = Classes::default();
+    own.is_also(Class::Mage, level);
 }
 
 /// Among all the others hardly any thief is noticed.
@@ -322,7 +354,7 @@ fn agree(
 ) -> BTreeMap<Compiled, u32> {
     let mut server = rig();
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
-    let mut missing = 0;
+    let mut missing: u32 = 0;
     reaches(
         expected,
         cases,
@@ -342,7 +374,12 @@ fn agree(
             assert_eq!(ours, (theirs, is_all), "{procedure:?}");
         },
     );
-    println!("{turns:?}, and {missing} needed what is missing");
+    let compared: u32 = turns.values().sum();
+    println!("{turns:?}, and {missing} of {compared} needed what is missing");
+    assert!(
+        missing < compared / 8,
+        "too few are compared: {missing} needed what is missing"
+    );
     turns
 }
 
@@ -390,6 +427,10 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         ("it saves the good", reads("PROTECT THE INNOCENT")),
         ("it calls whoever listens", reads("I am in need of thy aid")),
         ("it calls those in the room", reads("I need thy aid")),
+        (
+            "whoever hunts already stays",
+            reads("thy aid") && scene.people.iter().any(|other| other.hunts.is_some()),
+        ),
         ("it eats a corpse", reads("devours a corpse")),
         (
             "something was in the corpse",

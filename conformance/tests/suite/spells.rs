@@ -150,6 +150,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
+        hunts: None,
         falls: None,
         grown: Vec::new(),
         under: under
@@ -701,10 +702,9 @@ fn read_of_harm(harm: &'static Harm) -> Vec<&'static str> {
 #[test]
 fn a_gust_lifts_nobody() {
     let with = |hit_points| Person {
-        body: Body::Monster,
         saving_throws: [20; 5],
         hit_points,
-        ..somebody()
+        ..somebody().into_monster()
     };
     let hit_points = [100_000, 6, -1, -4, -8].map(with);
     let scene = in_a_field([vec![somebody()], hit_points.to_vec()].concat());
@@ -951,6 +951,7 @@ pub(super) fn somebody() -> Person {
         follows: None,
         rides: None,
         fights: None,
+        hunts: None,
         falls: None,
         under: Vec::new(),
         grown: Vec::new(),

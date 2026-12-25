@@ -30,6 +30,7 @@
  *   follows WHO WHOM     they follow somebody already
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
+ *   hunts WHO WHOM       they hunt somebody in another room
  *   falls WHO POSITION   they lie like this, also in a fight
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
  *                        there is something: thing 0, 1 and so on. It is as the file has this
@@ -1184,6 +1185,10 @@ int main(int, char **file)
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;
                 ch->specials.mounted_on->specials.ridden_by = ch;
+            }
+            else if (is_next("hunts")) {
+                struct char_data *ch = person[word()].ch;
+                ch->hunt_info = path_to_char(ch->in_room, person[word()].ch, 1000, HUNT_THRU_DOORS);
             }
             else if (is_next("falls")) {
                 struct char_data *ch = person[word()].ch;

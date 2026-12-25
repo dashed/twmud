@@ -138,6 +138,8 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
         },
         Compiled::MagicUser2 => Habit {
             gets_up: GetsUp::Everybody,
+            // The server has a Fireshield here, for a mage that goes for somebody else than its opponent. It
+            // never does: `FindVictim` gives it the opponent.
             ..Habit::new(Does::Draws(drawn_by_a_mage))
         },
         _ => return None,
