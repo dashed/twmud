@@ -11,7 +11,7 @@
 //! ported is in the list beside it.
 //!
 //! A command that the server in Rust does now gets an entry in [`COMMANDS`], where its name stands in the
-//! alphabet:
+//! alphabet, or in [`OF_GODS`]:
 //!
 //! ```text
 //! ("eat", &[(ANN, "eat bread"), (ANN, "eat sword")]),
@@ -243,6 +243,62 @@ const SKILLS: &[Uses] = &[
         (ANN, "score", ""),
         (CID, "limb", "You reabsorb all your limbs."),
     ],
+];
+
+/// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
+/// one above them, Dee, who came last. Bob is in the park.
+const OF_GODS: &[(&str, Lines)] = &[
+    (
+        "at",
+        &[
+            (GOD, "at"),
+            (GOD, "at propbob say hello"),
+            (GOD, "at 2638 look"),
+            (GOD, "at nobody look"),
+            (GOD, "at 49998 look"),
+        ],
+    ),
+    (
+        "force",
+        &[
+            (GOD, "force"),
+            (GOD, "force propann"),
+            (GOD, "force propann !"),
+            (GOD, "force propann say I pay $10"),
+            (GOD, "force propdee say no"),
+            (GOD, "force propgod say no"),
+            (GOD, "force dummy smile"),
+            // Dee is asked first, and may not be touched.
+            (GOD, "force room smile"),
+            (GOD, "force all smile"),
+            (ANN, "force propbob smile"),
+        ],
+    ),
+    (
+        "goto",
+        &[
+            (GOD, "goto"),
+            (GOD, "goto propbob"),
+            (GOD, "goto nobody"),
+            (GOD, "goto 2638"),
+            (GOD, "goto 49998"),
+            (GOD, "goto 50000"),
+            (GOD, "goto board"),
+            (GOD, "goto home"),
+        ],
+    ),
+    (
+        "transfer",
+        &[
+            (GOD, "transfer"),
+            (GOD, "transfer propdee"),
+            (GOD, "transfer propbob"),
+            (GOD, "transfer dummy"),
+            (GOD, "goto 2638"),
+            // Of these, too, Dee is the first.
+            (GOD, "transfer all"),
+        ],
+    ),
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -1808,6 +1864,26 @@ fn waiting(seed: u64) -> History {
         .stop()
 }
 
+/// What a god does to others, and not to whoever is above them.
+fn gods(seed: u64) -> History {
+    let dee = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, DEE)
+    };
+    let story = History::new("gods", seed, city);
+    let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
+        .player(DEE, dee, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .log_in(DEE);
+    let all = OF_GODS.iter();
+    let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
+    story.step("time passes", &[], 20).stop()
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -1854,10 +1930,12 @@ fn commands_do_the_same() {
         "Part(Readings)",
         "Part(SpecialProcedures)",
     ];
-    assert!(
-        COMMANDS.is_sorted_by_key(|(name, _)| name),
-        "COMMANDS in conformance/tests/suite/stories.rs is in the order of the alphabet"
-    );
+    for all in [COMMANDS, OF_GODS] {
+        assert!(
+            all.is_sorted_by_key(|(name, _)| name),
+            "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
+        );
+    }
     let mut seen = tell_all(commands, &not_yet).seen;
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     let told = tell_all(skills, &not_yet);
@@ -1872,14 +1950,16 @@ fn commands_do_the_same() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     seen.called.extend(told.seen.called);
+    let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
-    let of_players = |what: &Called| is_command(what) && !is_for_programs(what);
+    let of_players =
+        |what: &Called| is_command(what) && !is_for_programs(what) && !of_gods.contains(what);
     let never = never_done(&seen, Called::all().filter(of_players));
     assert!(
         never.is_empty(),
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
-         an entry in COMMANDS, in conformance/tests/suite/stories.rs, or in SKILLS if it is a skill. If it \
-         has one, it was refused there."
+         an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS if it is \
+         a skill. If it has one, it was refused there."
     );
 }
 
@@ -2051,6 +2131,33 @@ fn programs_do_the_same() {
     let read = "Programs: older language: monsters 2, newer one: monsters 2, items 1, rooms 1, \
                 zones 3. Files that are not there: 0.";
     assert_eq!(log.matches(read).count(), SEEDS.len(), "{log}");
+}
+
+/// And a command of gods to this one.
+#[test]
+fn commands_of_gods_do_the_same() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+    ];
+    let Told { seen, .. } = tell_all(gods, &not_yet);
+    let never = never_done(&seen, of_gods().into_iter());
+    assert!(
+        never.is_empty(),
+        "are refused in the story `gods`: {never:?}"
+    );
+}
+
+/// What has an entry in [`OF_GODS`].
+fn of_gods() -> Vec<Called> {
+    let all = OF_GODS
+        .iter()
+        .map(|(name, _)| Command::find(name.as_bytes()));
+    all.map(|it| Called::Command(it.expect("a command").handler()))
+        .collect()
 }
 
 /// And whoever connects a procedure to this one.

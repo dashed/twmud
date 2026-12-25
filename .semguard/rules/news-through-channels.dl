@@ -18,4 +18,6 @@ all("game::clans::punish").
 all("game::spells::skies").
 % A monster boasts of whom it killed, and a program forces all who are there.
 all("game::fight::killed::is_told"). all("game::program::deeds::force").
+% A god brings all who play, or forces them.
+all("game::gods::places::transfer"). all("game::gods::through::force").
 asks(From, File, Line), runs(From, _), !may(From)

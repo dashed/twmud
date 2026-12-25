@@ -70,6 +70,31 @@ pub struct Exit {
     pub to: RoomNumber,
 }
 
+/// The first zone that does not end in front of this room. They need not be in order.
+fn zone_of(number: RoomNumber, zones: &[Zone]) -> Option<ZoneNumber> {
+    let zone = zones.iter().position(|zone| zone.last_room >= number)?;
+    u16::try_from(zone).ok().map(ZoneNumber)
+}
+
+/// A room with nothing in it and no way out, as a god makes it: `CreateOneRoom`. Behind the last zone it
+/// is part of that one.
+pub(in crate::world) fn empty(number: RoomNumber, zones: &[Zone]) -> Room {
+    let last = u16::try_from(zones.len().saturating_sub(1)).unwrap_or(u16::MAX);
+    let about = RoomTraits {
+        zone: zone_of(number, zones).unwrap_or(ZoneNumber(last)),
+        name: Text::from(number.0.to_string().as_bytes()),
+        description: Text::from(&b"Empty\n"[..]),
+        flags: RoomFlags::default(),
+        sector: Coded::from_number(0),
+        teleport: None,
+        river: None,
+        most_monsters: None,
+        exits: PerDirection::default(),
+        extras: Vec::new(),
+    };
+    Room::by(number, about)
+}
+
 pub(super) fn load<'a>(
     files: &'a Files,
     name: &'a str,
@@ -102,8 +127,7 @@ pub(super) fn load<'a>(
 }
 
 fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, LoadError> {
-    // The first zone that does not end in front of it. They need not be in order.
-    let Some(zone) = zones.iter().position(|zone| zone.last_room >= number) else {
+    let Some(zone) = zone_of(number, zones) else {
         return Err(file.error(Problem::OutsideOfAnyZone));
     };
     let name = file.text()?;
@@ -168,7 +192,7 @@ fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, L
     }
     extras.reverse();
     let about = RoomTraits {
-        zone: ZoneNumber(zone as u16),
+        zone,
         name,
         description,
         flags,

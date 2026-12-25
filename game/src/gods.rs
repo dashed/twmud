@@ -1,4 +1,6 @@
-//! What gods can set: the fields of `@set`, and which numbers go there.
+//! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), and acting
+//! through others ([`through`]). And here, what they can set: the fields of `@set`, and which numbers go
+//! there.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
 //! what is sensible, which is for the gods to say. `set_bounds` in act.wizard.c is the same table, with
@@ -10,6 +12,10 @@
 //! use game::gods::{Field, Number};
 //! let far_too_high = Number { field: Field::Level, number: 256 };
 //! ```
+
+pub mod places;
+pub mod through;
+pub mod whom;
 
 use std::fmt;
 use std::ops::RangeInclusive;

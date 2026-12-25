@@ -32,6 +32,11 @@ const MOST: usize = 60;
 pub struct WithCodes(Text);
 
 impl WithCodes {
+    /// The one text of a god in which codes are read: see [`World::poof`](crate::world::live::World::poof).
+    pub(in crate::world) fn of_a_god(text: &[u8]) -> WithCodes {
+        WithCodes(Text::from(text))
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         self.0.as_bytes()
     }

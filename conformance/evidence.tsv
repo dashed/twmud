@@ -254,6 +254,7 @@ notices	live	suite	port::gods_write_the_news	ok	any
 saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
 login	live	suite	stories::comings_and_goings_are_the_same	ok	any
 telling	live	suite	stories::commands_do_the_same	ok	any
+gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
 bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 programs	live	suite	stories::programs_of_fights_do_the_same	ok	any
@@ -1836,6 +1837,9 @@ spells	model	spec/casting.spock	bug_dead_cost	invariant(Caster::the_price_is_pai
 spells	model	spec/casting.spock	bug_page_lasts	step_property(Caster::a_page_is_read_once)	any
 spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
+gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
+gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
+gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	linux
 spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	linux

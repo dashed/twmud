@@ -1,0 +1,32 @@
+Pass over whom a god may not touch, and go on
+
+`transfer all` and `force room` ended at the first one whom the god may not
+touch, and said "Ok." all the same. Which others they reached depended on who had
+logged in last. `force room` mostly ended at the god: nobody has a lower trust
+than themselves.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1789,8 +1789,7 @@
+ 	    if (i->character != ch && !i->connected) {
+ 		victim = i->character;
+ 		if (TRUST(ch) <= TRUST(victim))
+-		break;
+-	    else
++		    continue;
+ 		act("$Cg$n$CB disappears with a loud bang!", FALSE, victim, 0, 0, TO_ROOM);
+ 		target = ch->in_room;
+ 		char_from_room(victim);
+@@ -3913,9 +3912,9 @@
+ 				    if (ch->in_room==vict->in_room)
+ 					{
+ 					    if (!CAN_SEE(ch, vict))
+-						break;
++						continue;
+ 					    if (TRUST(ch) <= TRUST(vict))
+-						break;
++						continue;
+ 					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
+ 					    act(buf, FALSE, ch, 0, vict, TO_VICT);
+ 					    command_interpreter(vict, to_force, 1);

@@ -56,6 +56,7 @@ mod knowing;
 pub mod life;
 mod login;
 pub mod player;
+mod poofs;
 mod reward;
 mod start;
 
@@ -72,6 +73,7 @@ pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Life, Settled};
 pub use login::Login;
 pub use player::Player;
+pub use poofs::Poof;
 pub use reward::Reward;
 pub use start::Beginner;
 

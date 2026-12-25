@@ -4,6 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::gods::{places, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::presence::temple;
@@ -58,6 +59,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
+        Handler::At => |play, given| places::at(play, given.who, given.argument),
         Handler::Attribute => |play, given| {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
@@ -108,6 +110,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             };
             following::follow(play, given.who, given.argument, manner);
         },
+        Handler::Force => |play, given| through::force(play, given.who, given.argument),
         Handler::Forge => |play, given| play.tell(given.who, "There is no clan forger here\n\r"),
         Handler::Form => uses_a_skill,
         Handler::Fsave => |play, given| notices::saves(play, given.who),
@@ -116,6 +119,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
+        Handler::Goto => |play, given| places::goto(play, given.who, given.argument),
         Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
         Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
@@ -267,6 +271,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Title => |play, given| oneself::title(play, given.who, given.argument),
         Handler::Tolerance => uses_a_skill,
+        Handler::Trans => |play, given| places::transfer(play, given.who, given.argument),
         Handler::Twstory => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
@@ -303,7 +308,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Allow
         | Handler::AnimalFriendship
         | Handler::Appraise
-        | Handler::At
         | Handler::Auction
         | Handler::Aura
         | Handler::Auth
@@ -347,13 +351,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Find
         | Handler::Fire
         | Handler::Flail
-        | Handler::Force
         | Handler::Freeze
         | Handler::Fury
         | Handler::Gateway
         | Handler::Generate
         | Handler::Give
-        | Handler::Goto
         | Handler::Gouge
         | Handler::GroupAttack
         | Handler::HeroicRescue
@@ -461,7 +463,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Throw
         | Handler::Thrust
         | Handler::Track
-        | Handler::Trans
         | Handler::Trip
         | Handler::Unban
         | Handler::Users

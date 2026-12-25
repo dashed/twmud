@@ -6,7 +6,7 @@ use super::code::ItemKind;
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
-use super::template::{Numbered, Shop, Table, Target, Zone};
+use super::template::{Numbered, Shop, Table, Target, Zone, empty};
 use crate::calendar::UnixTime;
 use crate::random::Random;
 
@@ -50,7 +50,7 @@ pub(crate) use character::MORGUE;
 pub use character::{
     About, Aliases, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm, Condition,
     Conditions, Death, Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Habits, Hunt,
-    Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Reward, Settled, Strikes, Trace,
+    Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Poof, Reward, Settled, Strikes, Trace,
     Traits, Unbound,
 };
 pub use character::{life, player};
@@ -285,6 +285,11 @@ impl World {
         let id = enter(&mut self.rooms, room);
         self.by_number.insert(number, id);
         Ok(id)
+    }
+
+    /// A room without anything, where there is none yet: `CreateOneRoom`.
+    pub fn makes_a_room(&mut self, number: RoomNumber) -> Result<RoomId, NumberTaken> {
+        self.enter_room(empty(number, &self.zones))
     }
 
     pub fn remove_room(&mut self, id: RoomId) -> Result<Room, CannotRemove> {

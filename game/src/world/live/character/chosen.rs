@@ -7,14 +7,16 @@
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::channels::Blocked;
+use crate::save::record::Poofs;
 use crate::world::flags::PlayerFlags;
 
 /// What a monster has of it. No file says anything of this, and no save keeps it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Chosen {
     flags: PlayerFlags,
     blocked: Blocked,
     unseen_below: i8,
+    pub(super) poofs: Poofs,
 }
 
 impl Default for Chosen {
@@ -24,6 +26,7 @@ impl Default for Chosen {
             flags: PlayerFlags::ECHO,
             blocked: Blocked::default(),
             unseen_below: 0,
+            poofs: Poofs::default(),
         }
     }
 }

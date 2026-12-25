@@ -11,7 +11,7 @@ because a skill has ended.
 
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -3816,8 +3816,8 @@
+@@ -3815,8 +3815,8 @@
      return;
  
    /* it is the shape that somebody has charmed, and not their own body */
