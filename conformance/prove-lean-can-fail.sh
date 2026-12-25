@@ -89,7 +89,7 @@ swap "$work/harmless/proofs/Refuted/Position.patch" '+            -9..=-6 =>' '+
 declare -A why=(
   [right]=""
   [sorry]="$theorem: it rests on sorryAx"
-  [timeout]="prove-lean: slean does not accept the proofs"
+  [timeout]="prove-lean: slean does not accept Proofs/Position"
   [axiom]="$theorem: it rests on rules.position.it_is_so"
   [unchecked]="prove-lean: the checker does not accept Proofs/Position"
   [other-statement]="$theorem: what it says is not a claim of Claims/"

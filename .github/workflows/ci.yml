@@ -221,13 +221,14 @@ jobs:
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
   lean:
-    name: Proofs (Lean), rules (${{ matrix.part }} of 3)
+    name: Proofs (Lean), rules (${{ matrix.part }} of 2)
     if: ${{ !github.event.pull_request.draft }}
-    # Each has all the proofs, and a third of the defects that these must notice.
+    # The first has the proofs, and each has half of the defects that these must notice. One machine would
+    # take 18 minutes for all of it.
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env: &lean_env
@@ -248,7 +249,7 @@ jobs:
       - name: Prove
         run: |
           . "$RUNNER_TEMP/lean.env"
-          PROVE_PART="${{ matrix.part }} 3" conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
+          PROVE_PART="${{ matrix.part }} 2" conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
       - *keep_logs
 
   # And what savefile/proofs says of the reader and the writer of a save.

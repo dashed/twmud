@@ -18,8 +18,8 @@
 #     SLEAN           the bin folder of slean
 #     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as their authors built them, with `:` between them
 # lean-tools.sh gets all of it. PROVE_JOBS says how many of slean may run at a time (1): each may take 3 GB.
-# PROVE_PART="2 3" does the second of three parts: the proofs, and a third of the defects. So several
-# machines can share the defects.
+# PROVE_PART="2 3" does the second of three parts, so that several machines can share the work: each has a
+# third of the defects, and only the first has the proofs. All of them together say what one says alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -68,22 +68,50 @@ slean() {
   LEAN_PATH="$out:$LEAN_LIBRARIES" LEAN_SYSROOT=$(dirname "$SLEAN") PATH="$SLEAN:$PATH" "$SLEAN/$command" "$@"
 }
 
-# build FROM OUT FILE..: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
+# finish_one FROM OUT FILE: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
 # The limit is on steps and not on time, and stops only what would never end. It has to be said here:
 # what Lean works out once for a `match` of 60 numbers does not look at `set_option` in the file.
-build() {
-  local from=$1 out=$2 file
-  shift 2
-  for file; do
-    mkdir -p "$(dirname "$out/$file")"
-    (cd "$from" && slean "$out" lean -DmaxHeartbeats=4000000 -o "$out/$file.olean" "$file.lean") >&2 ||
-      return 1
-  done
+finish_one() {
+  mkdir -p "$(dirname "$2/$3")" &&
+    (cd "$1" && slean "$2" lean -DmaxHeartbeats=4000000 -o "$2/$3.olean" "$3.lean") >&2 ||
+    fail "slean does not accept $3"
 }
 # check_again OUT FILE: the kernel goes once more through what is in the finished file.
 check_again() {
   slean "$1" leanchecker "${2//\//.}" >&2 || fail "the checker does not accept $2"
 }
+# imports FROM FILE: what the file imports from this folder.
+imports() {
+  sed -nE 's/^(public )?import ([A-Za-z.]+)$/\2/p' "$1/$2.lean" | tr . / |
+    while read -r file; do [ ! -f "$1/$file.lean" ] || echo "$file"; done
+}
+# finish GOAL FROM OUT JOBS FILE..: these files and all that they import from FROM are `built`, or
+# `checked` as well. `make` does side by side what need not wait for each other, JOBS at a time.
+finish() {
+  local goal=$1 from=$2 out=$3 jobs=$4 file import seen=' '
+  shift 4
+  mkdir -p "$out"
+  {
+    echo 'SHELL = /bin/bash'
+    while [ $# -gt 0 ]; do
+      file=$1
+      shift
+      [[ $seen != *" $file "* ]] || continue
+      seen+="$file "
+      echo "built: $out/$file.olean"
+      for import in $(imports "$from" "$file"); do
+        echo "$out/$file.olean: $out/$import.olean"
+        set -- "$@" "$import"
+      done
+      printf '%s:\n\t@finish_one %s\n' "$out/$file.olean" "$from $out $file"
+      printf 'checked: %s\n%s: %s\n\t@check_again %s\n' "$out/$file.checked" "$out/$file.checked" "$out/$file.olean" "$out $file"
+    done
+  } > "$out.make"
+  make -s -O -f "$out.make" -j "$jobs" "$goal" >&2
+}
+export -f say fail slean finish_one check_again
+export SLEAN LEAN_LIBRARIES
+
 # side_by_side COMMAND WHAT..: COMMAND for each WHAT, `jobs` of them at a time. Fails if one fails, once
 # all that were begun have ended. Not to be used before `||` or in an `if`: `set -e` would not hold in
 # the commands.
@@ -104,24 +132,8 @@ side_by_side() {
 }
 files() { (cd "$1" && find "$2" -name '*.lean' | LC_ALL=C sort | sed 's/\.lean$//'); }
 modules() { local IFS=,; local all="$*"; echo "${all//\//.}"; }
-# ordered FROM FILE..: these files and all that they import from this folder, each after what it imports.
-declare -A seen=()
-ordered() {
-  local from=$1 file import
-  shift
-  for file; do
-    [ -z "${seen[$file]:-}" ] || continue
-    seen[$file]=1
-    while read -r import; do
-      [ ! -f "$from/$import.lean" ] || ordered "$from" "$import"
-    done < <(sed -nE 's/^(public )?import ([A-Za-z.]+)$/\2/p' "$from/$file.lean" | tr . /)
-    echo "$file"
-  done
-}
-
 mapfile -t claims < <(files "$proofs" Claims)
 mapfile -t proofs_ < <(files "$proofs" Proofs)
-mapfile -t all < <(ordered "$proofs" "${claims[@]}" "${proofs_[@]}")
 
 say "translating the Rust code"
 conformance/translate.sh "$crate" "$work/translated"
@@ -130,45 +142,47 @@ for file in Types Funs FunsExternal_Template; do
     fail "$Crate/$file.lean is not what the Rust code says now: run conformance/translate.sh $crate $crate/proofs"
 done
 
-built=$work/built
-say "building with slean"
-SECONDS=0
-build "$proofs" "$built" "${all[@]}" || fail "slean does not accept the proofs"
-say "this took $SECONDS s"
-
-say "checking the finished files again"
-SECONDS=0
-check_built() { check_again "$built" "$1"; }
-side_by_side check_built "${all[@]}"
-say "this took $SECONDS s"
-
-say "comparing what is said of Rust's own functions with Rust"
-slean "$built" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
-  { cat "$work/external.lean.txt" >&2; fail "External.lean does not run"; }
-rustc --edition 2024 -o "$work/external" "$proofs/external.rs" >&2
-"$work/external" > "$work/external.rust.txt"
-diff "$work/external.rust.txt" "$work/external.lean.txt" >&2 || fail "$Crate/FunsExternal.lean is not what Rust does"
-# Each line begins with the function that it is about, as FunsExternal.lean calls it in the line before
-# it, and none may be missing.
-mapfile -t external < <(sed -nE 's/^\/-- `([^`]*)`.*$/\1/p' "$proofs/$Crate/FunsExternal.lean")
-[ "${#external[@]}" = "$(grep -c '^def ' "$proofs/$Crate/FunsExternal.lean")" ] ||
-  fail "$Crate/FunsExternal.lean does not say what each function is"
-for function in "${external[@]}"; do
-  [ "$(grep -c "^$function " "$work/external.rust.txt")" -ge 2 ] || fail "external.rs says too little of $function"
-done
-
 # look OUT MODULES LINE..: a line for each theorem, with its name and its outcome.
 look() {
   local out=$1
   shift
   slean "$out" lean --run "$root/conformance/Check.lean" "$@"
 }
-look "$built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
-  fail "not every listed theorem is proved"
+built=$work/built
+: > "$work/lines"
+external=()
+if [ "$part" = 1 ]; then
+  say "building with slean, and checking the finished files"
+  SECONDS=0
+  finish checked "$proofs" "$built" "$jobs" "${claims[@]}" "${proofs_[@]}"
+  say "this took $SECONDS s"
+
+  say "comparing what is said of Rust's own functions with Rust"
+  slean "$built" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
+    { cat "$work/external.lean.txt" >&2; fail "External.lean does not run"; }
+  rustc --edition 2024 -o "$work/external" "$proofs/external.rs" >&2
+  "$work/external" > "$work/external.rust.txt"
+  diff "$work/external.rust.txt" "$work/external.lean.txt" >&2 || fail "$Crate/FunsExternal.lean is not what Rust does"
+  # Each line begins with the function that it is about, as FunsExternal.lean calls it in the line before
+  # it, and none may be missing.
+  mapfile -t external < <(sed -nE 's/^\/-- `([^`]*)`.*$/\1/p' "$proofs/$Crate/FunsExternal.lean")
+  [ "${#external[@]}" = "$(grep -c '^def ' "$proofs/$Crate/FunsExternal.lean")" ] ||
+    fail "$Crate/FunsExternal.lean does not say what each function is"
+  for function in "${external[@]}"; do
+    [ "$(grep -c "^$function " "$work/external.rust.txt")" -ge 2 ] || fail "external.rs says too little of $function"
+  done
+
+  look "$built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
+    fail "not every listed theorem is proved"
+else
+  # Only what the wrong proofs need of the code as it is.
+  mapfile -t needed < <(for name in "${defects[@]}"; do imports "$proofs" "Refuted/$name"; done)
+  finish built "$proofs" "$built" "$jobs" "${needed[@]}"
+fi
 
 # refute NAME: what it proves goes to a file of its own.
 refute() {
-  local name=$1 defect=$proofs/Refuted/$1.patch needed theorem lines=() file
+  local name=$1 defect=$proofs/Refuted/$1.patch theorem lines=()
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
@@ -178,15 +192,13 @@ refute() {
   conformance/translate.sh "$work/$name/crate" "$work/$name/lean"
   cp "$proofs/$Crate/FunsExternal.lean" "$work/$name/lean/$Crate"
   cp -r "$proofs/Claims" "$proofs/Proofs" "$proofs/Refuted" "$work/$name/lean"
-  mapfile -t needed < <(ordered "$work/$name/lean" "Refuted/$name")
-  build "$work/$name/lean" "$work/$name/out" "${needed[@]}" ||
+  finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
     fail "it is not proved that $name makes a claim false"
-  for file in "${needed[@]}"; do check_again "$work/$name/out" "$file"; done
   # A theorem there says that a claim is false.
   while read -r theorem; do lines+=("${refuting[$theorem]}"); done < <(theorems_of "$name")
   look "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
   # The files are there, so what it is refused for is the proof.
-  if build "$proofs" "$built" "Refuted/$name" 2> "$work/$name/refused"; then
+  if (finish_one "$proofs" "$built" "Refuted/$name") 2> "$work/$name/refused"; then
     fail "$name is also refuted for the code as it is"
   fi
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
@@ -196,9 +208,9 @@ for name in "${defects[@]}"; do cat "$work/$name/lines"; done >> "$work/lines"
 
 # What was asked for, and nothing less.
 wanted=$({
-  printf 'lean\t%s\n' "${proved[@]}"
+  [ "$part" != 1 ] || printf 'lean\t%s\n' "${proved[@]}"
   for name in "${defects[@]}"; do theorems_of "$name"; done | while read -r name; do printf 'lean\t%s\n' "${refuting[$name]}"; done
 } | LC_ALL=C sort)
 diff <(echo "$wanted") <(LC_ALL=C sort "$work/lines") >&2 || fail "what evidence.tsv lists is not what was shown"
 cat "$work/lines"
-printf 'lean\t%s\tok\n' "${external[@]}"
+[ "${#external[@]}" = 0 ] || printf 'lean\t%s\tok\n' "${external[@]}"
