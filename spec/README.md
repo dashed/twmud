@@ -57,8 +57,9 @@ the top of `save.spock`, and `limit_wrong_save_goes_live` shows why the copy is 
 
 A save that was cut off at the end, as two of the historical ones are, is mended only when the
 character has no readable copy, and the damaged file is kept. A god's copy in `gods.d` counts as
-one, and a login of the god would overwrite it with the damaged file: `bug_gods_copy_not_kept`
-and `limit_gods_copy_lost_without_tw` show why `tw` keeps a copy of it too. A mending that a kill
+one. Before patch 0310 a login of the god overwrote it with the damaged file:
+`bug_gods_copy_not_kept` and `limit_gods_copy_lost_without_tw` show why `tw` keeps a copy of it too,
+as one can roll back to such a server. A mending that a kill
 interrupts is finished in the end (`fixed_mending_ends`, a liveness rule), if every start goes
 through `tw` and `tw` is not killed at the same step every time: `limit_autorun_leaves_it_cut` and
 `limit_mending_needs_a_whole_recovery` show what happens otherwise.
@@ -89,7 +90,7 @@ at once, and everybody would wait. They keep the first half of that.
 | `panic_save` | a crash | the last save stays; this one goes to `panic.d/NAME.tmp`, then `panic.d/NAME`, never over NAME |
 
 Others touch the files too. `DelChar` removes the copy in `gods.d`, then NAME: a god who is killed in
-between is there without the copy. `LoadChar` copies NAME of a god to `gods.d`. A god who gives a player
+between is there without the copy. A god who gives a player
 another name (`RenameChar`) moves NAME with one rename, and the player is saved after that. Until then
 another name is in the file, and `LoadChar` goes by the name of the file.
 Nobody is taken out of the game for being idle: that code is a comment.

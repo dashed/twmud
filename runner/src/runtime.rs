@@ -434,8 +434,8 @@ pub struct Mending {
 ///    deleted, unless the character has no readable save left, when it is moved too.
 /// 4. `NAME` is still unreadable, and only because it was cut off at the end (see
 ///    [`crate::mend`]). If `gods.d` has a readable copy, that is copied to
-///    `character-backups`, because a login of the god would copy `NAME` over it, and `NAME`
-///    is left for the owner to choose. Otherwise `NAME` is copied to `character-backups`,
+///    `character-backups`, because a server from before compat/0310 copies `NAME` over it when the
+///    god logs in, and `NAME` is left for the owner to choose. Otherwise `NAME` is copied to `character-backups`,
 ///    unless the same file is there already, and the mended save is written to
 ///    `NAME.mended`, checked, and renamed over `NAME`. A `NAME.mended` left by a kill is
 ///    written again; one that is not needed is moved to `character-backups`. A missing `NAME`
@@ -658,7 +658,7 @@ impl Recovering<'_> {
             Outcome::Readable | Outcome::Deleted => {}
             Outcome::Unreadable => self.recovery.unreadable.push(self.c.to_string()),
             Outcome::LeftForOwner => {
-                // A login of the god would copy NAME over it, before it refuses NAME.
+                // Before compat/0310 a login of the god copied NAME over it, and then refused NAME.
                 let kept = backups::copy_once(self.dir, &self.c.name, &self.path(Slot::Gods))?;
                 self.recovery.gods_copies.push((self.c.to_string(), kept));
             }

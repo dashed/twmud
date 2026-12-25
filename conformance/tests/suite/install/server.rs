@@ -158,7 +158,7 @@ fn copies_and_crash_saves_are_made_by_the_same_steps() {
         whole
     };
     let copy = ["unlink", "open", "flush", "fsync", "rename", "fsync folder"];
-    assert!(made("gods.d/", &copy) > 10);
+    assert!(made("gods.d/", &copy) > 5);
     // The first flush is in `write_player`.
     let save = [&copy[..2], &["flush"], &copy[2..]].concat();
     assert!(made("panic.d", &save) > 1);

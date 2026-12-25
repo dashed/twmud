@@ -89,6 +89,7 @@ saves	live	suite	keeping::a_save_is_of_whom_the_file_is_named_after	ok	any
 saves	live	suite	keeping::nobody_gets_the_name_of_another	ok	any
 saves	live	suite	keeping::whoever_has_no_link_keeps_their_save	ok	any
 saves	live	suite	keeping::whoever_is_in_another_shape_keeps_their_save	ok	any
+saves	live	suite	shapes::a_god_in_a_shape_has_a_copy_of_their_save	ok	any
 saves	live	suite	roundtrip::a_new_character_parses_exact_and_comes_back	ok	any
 saves	live	suite	roundtrip::an_item_unknown_to_the_world_keeps_its_number	ok	any
 saves	live	suite	roundtrip::damaged_saves_do_not_stop_the_server	ok	any

@@ -333,14 +333,10 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
             "fsync" => continue,
             // DelChar takes the letters away as well, if there are any: see spec/letters.spock.
             "unlink" if from.starts_with("mail/") => continue,
-            // The copy of a god's save is made like a save, and is there with its rename. LoadChar makes
-            // one too, when a god logs in: the `login` line shows the result.
+            // The copy of a god's save is made like a save, and is there with its rename. The spec has no
+            // step for one that is made at another time.
             "unlink" | "open" | "flush" if from.starts_with("gods.d/") => continue,
-            "rename" if from.starts_with("gods.d/") && (!written || copied) => continue,
-            "rename" if from.starts_with("gods.d/") => {
-                copied = true;
-                "copy_to_gods"
-            }
+            "rename" if from.starts_with("gods.d/") => "copy_to_gods",
             // panic_save writes panic.d/NAME.tmp, and its rename makes the save.
             "open" if crash_save => {
                 version += 1;
@@ -413,7 +409,7 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 failed = false;
                 "copy_after_failed_write"
             }
-            // Before patch 0240 the copy was made by cp.
+            // Before patch 0240 the copy was made by cp, and at each login there was another.
             "system" if !written || copied => continue,
             "system" => {
                 copied = true;
@@ -442,7 +438,7 @@ pub fn trace_with_events(events: &[Value], god: bool) -> (Trace, Vec<&Value>) {
                 recovering = false;
                 op
             }
-            // A god's save was cut off: LoadChar copies it over gods.d, then refuses it.
+            // A god's save was cut off.
             "refused" => {
                 recovering = false;
                 "login_refused"
@@ -647,16 +643,19 @@ fn mortal_mending() -> &'static Vec<Value> {
     RECORDING.get_or_init(mended_after_kills)
 }
 
-/// A god's save was cut off, and gods.d has a readable copy: `tw` keeps a copy of that and
-/// leaves the choice to the owner. The god's login is refused when it enters the game, but
-/// the name has already copied the cut save over gods.d. The next start mends the save, and
-/// the god plays.
+/// A god's save was cut off, and gods.d has a readable copy: `tw` keeps a copy of that and leaves the
+/// choice to the owner. The god's login is refused, and both files stay as they are, also at the next
+/// start.
 fn god_beside_a_copy() -> Vec<Value> {
-    let (run, cut, mended) = Run::cut("cutgod", 1, true);
+    let (run, cut, _) = Run::cut("cutgod", 1, true);
     let copy = fs::read(run.path("gods.d", "")).unwrap();
+    let are_left = || {
+        let of = |folder: &str| fs::read(run.path(folder, "")).unwrap();
+        assert!(of("players.d") == cut && of("gods.d") == copy);
+        assert!(run.kept() == [copy.clone()]);
+    };
     run.recover(None);
-    assert!(fs::read(run.path("players.d", "")).unwrap() == cut);
-    assert!(run.kept() == [copy.clone()]);
+    are_left();
     let server = run.server(Fault::default());
     let mut client = server.connect();
     client.send(&run.name);
@@ -665,17 +664,21 @@ fn god_beside_a_copy() -> Vec<Value> {
     client.send("1");
     client.expect("file cannot be read.");
     run.note("refused");
-    assert!(fs::read(run.path("gods.d", "")).unwrap() == cut);
+    are_left();
     run.note("kill");
     server.signal(libc::SIGKILL);
     drop(server);
     run.recover(None);
+    are_left();
+    run.finish()
+}
+
+/// Without a copy, the save of a god is mended like that of a mortal, and the god plays.
+fn god_without_a_copy() -> Vec<Value> {
+    let (run, cut, mended) = Run::cut("lonegod", 1, false);
+    run.recover(None);
     assert!(fs::read(run.path("players.d", "")).unwrap() == mended);
-    let mut kept = run.kept();
-    kept.sort();
-    let mut expected = vec![copy, cut];
-    expected.sort();
-    assert!(kept == expected);
+    assert!(run.kept() == [cut]);
     let server = run.server(Fault::default());
     let mut client = server.connect();
     assert!(run.find(&mut client), "the character is gone");
@@ -744,16 +747,15 @@ fn killed_at(build: Build, n: usize, trust: u8) -> (Vec<Value>, bool) {
 }
 
 /// File operations from the name to the end of the first save: those in [`SAVE`], or in the old order
-/// open, two flushes, two renames and an unlink. A god's login copies the file each time that it reads
-/// it, twice, or four times since patch 0076, and the save once more. That was one operation, `cp`,
-/// and is a [`COPY`] since patch 0240.
+/// open, two flushes, two renames and an unlink. The save of a god is copied after that. In the old order
+/// that was one operation, `cp`, and each of the two times that a login read the save there was another.
 fn last_step(build: Build, trust: u8) -> usize {
-    let (save, copy, read) = match build {
-        Build::OldSaveOrder => (6, 1, 2),
-        _ => (SAVE.len(), COPY, 4),
+    let (read, save, copy) = match build {
+        Build::OldSaveOrder => (2, 6, 1),
+        _ => (0, SAVE.len(), COPY),
     };
     if trust > 0 {
-        copy * read + save + copy
+        read + save + copy
     } else {
         save
     }
@@ -797,10 +799,8 @@ fn killed_everywhere() -> Vec<Recording> {
     let mut jobs: Vec<Job<(Run, u8)>> = Vec::new();
     for trust in [0, 1] {
         let last = last_step(Build::Normal, trust);
-        // The mortal killed at the last one is `killed_at_the_end`. The four copies of a login are the
-        // same: one of them is enough.
-        let copies = 4 * COPY * usize::from(trust);
-        for n in (1..last + usize::from(trust)).filter(|n| *n <= COPY || *n > copies) {
+        // The mortal killed at the last one is `killed_at_the_end`.
+        for n in 1..last + usize::from(trust) {
             jobs.push(Box::new(move || {
                 let run = kill_at(Build::Normal, n, trust);
                 run.clean_up(["cleanup", "restart"][n % 2]);
@@ -851,6 +851,7 @@ fn record() -> Vec<Recording> {
         Box::new(killed_everywhere),
         Box::new(|| vec![(mortal_mending().clone(), 0)]),
         Box::new(|| vec![(god_beside_a_copy(), 1)]),
+        Box::new(|| vec![(god_without_a_copy(), 1)]),
     ];
     side_by_side(jobs).into_iter().flatten().collect()
 }
@@ -899,8 +900,8 @@ fn saves_conform_wherever_the_server_dies() {
     let files = Coverage::new().require_fields(["live", "tmp", "bak", "crash"]);
     mortal.assert_coverage(&files);
     god.assert_coverage(&files.require_fields(["god"]));
-    // Only a god has a copy in gods.d, which a cut-off save may be beside, and copies a cut-off
-    // save there before its login is refused.
+    // Only a god has a copy in gods.d, which a cut-off save may be beside, and only the login of a god
+    // with such a save is in the spec.
     assert_eq!(
         missing(&mortal),
         ["copy_to_gods", "keep_gods_copy", "login_refused"]

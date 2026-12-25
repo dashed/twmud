@@ -453,7 +453,7 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
             files.live != Cut || somewhere(&cut),
             "the cut save is lost: {what}"
         );
-        // When the save is left cut off beside it, which a login of the god would copy over it.
+        // When the save is left cut off beside it. A login of the god copied that over it once.
         let god_kept = kept.values().any(|f| f.as_ref() == Some(&god));
         let left_cut = files.god && files.winner() == Some("live");
         assert!(!left_cut || god_kept, "no copy of the god's: {what}");
