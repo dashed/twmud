@@ -8,7 +8,7 @@ use crate::commands::without_space;
 use crate::find::unseen::{number_of, real_names};
 use crate::find::{Wanted, first_letters, is_named};
 use crate::sight::{can_see, can_see_item};
-use crate::telling::{Pages, Telling, name};
+use crate::telling::{Pages, Telling, name, padded};
 use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::ItemNumber;
 
@@ -235,10 +235,4 @@ fn room_and_number(world: &World, room: Option<RoomId>) -> (&[u8], Vec<u8>) {
     let number = room.map_or(-1, |room| room.number().0);
     let name = room.map_or(&b"Nowhere"[..], |room| room.name.as_bytes());
     (name, format!("[{number}]").into_bytes())
-}
-
-/// In a column that has so many letters at least.
-fn padded(text: &mut Vec<u8>, word: &[u8], width: usize) {
-    text.extend(word);
-    text.resize(text.len() + width.saturating_sub(word.len()), b' ');
 }

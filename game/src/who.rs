@@ -5,7 +5,7 @@ use std::io::Write;
 use crate::commands::without_space;
 use crate::find::unseen::real_names;
 use crate::sight::{can_see, is_immortal};
-use crate::telling::{Attention, Pages, Telling};
+use crate::telling::{Attention, Pages, Telling, padded};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind, STORE};
 
@@ -590,10 +590,4 @@ fn told(game: &impl Crowd, shows: Shows, person: CharacterId) -> Vec<u8> {
     }
     line.extend(b"\n\r");
     line
-}
-
-/// In a column that has so many letters at least.
-fn padded(line: &mut Vec<u8>, word: &[u8], width: usize) {
-    line.extend(word);
-    line.resize(line.len() + width.saturating_sub(word.len()), b' ');
 }

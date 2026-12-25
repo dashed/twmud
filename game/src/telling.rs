@@ -545,6 +545,12 @@ pub fn name(view: &impl View, who: CharacterId, to: CharacterId) -> &[u8] {
     }
 }
 
+/// In a column that has so many letters at least.
+pub(crate) fn padded(line: &mut Vec<u8>, word: &[u8], width: usize) {
+    line.extend(word);
+    line.resize(line.len() + width.saturating_sub(word.len()), b' ');
+}
+
 /// Of the three words the one for nobody's, a male or a female.
 fn pronoun(view: &impl View, who: CharacterId, words: [&'static str; 3]) -> &'static [u8] {
     let sex = view.world().numbers_of(who).map(|numbers| numbers.sex);
