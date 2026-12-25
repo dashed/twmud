@@ -119,6 +119,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Whoever blocked the channel `swear` did not hear `newbie` and `brujah` either, and `channels` said that all three were blocked. Whoever blocked `newbie` blocked `swear` with it, and it was the same with `trivia`, `brujah` and `vote`. | Each channel is blocked by itself. Somebody who had blocked `swear` or `trivia` before hears the others again, and may have to block one of them anew. | [0203](compat/0203-one-bit-for-each-channel.patch) |
 | Whoever whispered or asked something with a $ in it read two of them in their own words. `write paper pen` without a pen said that you have no paper. What a charmed player, or one who may not shout, read on a channel had no end of the line. For gods, `log` told the others that somebody had written, but not what, and `channels` had `think` twice. | Everybody reads what was typed, and of the thing that is missing. | [0204](compat/0204-what-is-said-is-what-is-read.patch) |
 | Whoever stood in a silent room and was sent something with `post` read "You are in a silence zone, you can't make a sound!" out of nowhere. | They read only that a package waits for them. | [0259](compat/0259-ask-for-silence-in-silence.patch) |
+| A monk who rose in another class forgot what their hands had learned, as is meant, but kept the dice of it until they left the game. The next time they struck with less, and nothing said why. | They forget it as they rise. | [0293](compat/0293-a-monk-forgets-at-once.patch) |
 
 ## Characters and items that could be lost
 

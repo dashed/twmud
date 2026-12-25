@@ -70,31 +70,14 @@ fn a_level_brings_the_same_in_both_servers() {
         both.server.login(NAME).unwrap();
         let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
         let (who, room) = (entered.who, entered.room);
-        // What a monk has lost by rising in another class. The C++ server takes it at the next login.
-        let mut lost = Hands::default();
         for (class, seed) in climb.rises {
             let before = both.world.character(who).unwrap().player().unwrap();
             let (learned, trained) = (&before.learned, before.hands);
             let (rule, highest) = (learned.hit_point_rule, learned.highest[class as usize]);
             let mut random = Generators::at(UnixTime(seed.into()));
             let level = both.world.gains_a_level(who, class, &mut random).unwrap();
-            let mut there = both.server.rise(class, seed).unwrap();
+            let there = both.server.rise(class, seed).unwrap();
             assert_eq!(there[0], format!("rose {}", random.library.draw()));
-            let after = both.world.character(who).unwrap().player().unwrap();
-            if after.hands == Hands::default() {
-                lost.dice += trained.dice;
-                lost.sides += trained.sides;
-            }
-            for line in &mut there {
-                let less = |what: &str, less: i32| {
-                    let number: i32 = line.strip_prefix(what)?.parse().ok()?;
-                    Some(format!("{what}{}", number - less))
-                };
-                let kept = less("dice\t", lost.dice).or_else(|| less("sides\t", lost.sides));
-                if let Some(kept) = kept {
-                    *line = kept;
-                }
-            }
             both.is_same(there, (who, room), &format!("{class:?} {level}"));
 
             let classes = both.world.classes_of(who).unwrap();
@@ -106,7 +89,9 @@ fn a_level_brings_the_same_in_both_servers() {
             cover(is_new && classes.is_pure(), "only one class");
             cover(is_new && !classes.is_pure(), "several classes");
             cover(is_new && class == Class::Monk, "a monk");
-            cover(lost != Hands::default(), "a monk who forgets it");
+            let after = both.world.character(who).unwrap().player().unwrap();
+            let forgets = trained != Hands::default() && after.hands == Hands::default();
+            cover(forgets, "a monk who forgets it");
             cover(save.trust > 0, "a god");
         }
         both.server.leave(LEFT.0, LEFT.1).unwrap();
