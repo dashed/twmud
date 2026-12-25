@@ -1128,6 +1128,7 @@ bodies	model	spec/bodies.spock	bug_a_copy_stays	invariant(Bodies::theirs_is_in_o
 bodies	live	suite	effects::bodies::a_body_has_what_the_other_one_had	ok	any
 bodies	live	suite	players::bodies::a_save_has_nothing_of_a_borrowed_monster	ok	any
 bodies	live	suite	players::bodies::a_save_is_the_same_in_a_shape	ok	any
+bodies	live	suite	shapes::hands_are_claws_while_the_form_lasts	ok	any
 bodies	live	suite	shapes::a_borrowed_monster_ends_without_the_god	ok	any
 bodies	live	suite	shapes::a_charm_ends_with_the_shape	ok	any
 bodies	live	suite	shapes::a_save_in_another_body_is_the_same	ok	any

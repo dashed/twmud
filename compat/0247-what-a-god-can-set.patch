@@ -701,7 +701,7 @@ diff --git a/src/englogic.c b/src/englogic.c
 diff --git a/src/fight.c b/src/fight.c
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -2878,7 +2878,7 @@
+@@ -2875,7 +2875,7 @@
    int calc_thaco;
  
    if (!IS_NPC(ch))
@@ -710,7 +710,7 @@ diff --git a/src/fight.c b/src/fight.c
    else
     calc_thaco = 30; /* mob thaco is in their hitroll */
  
-@@ -3095,7 +3095,7 @@
+@@ -3092,7 +3092,7 @@
  
  
    if (type == SKILL_BACKSTAB) {
@@ -773,7 +773,7 @@ diff --git a/src/mobprog2.c b/src/mobprog2.c
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -6356,7 +6356,7 @@
+@@ -6359,7 +6359,7 @@
    if (ch->gone)
      return;
    if(enemies) {

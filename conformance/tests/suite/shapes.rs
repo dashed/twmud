@@ -451,6 +451,75 @@ fn assert_same(file: &Path, before: &[u8], what: &str) {
     assert!(save == before, "{what}: other bytes, and nobody reads them");
 }
 
+/// Whoever has made claws of their hands has them for as long as the form lasts, and no longer: in
+/// another shape, after a save there, back in their own body, while they can pay for one of its two
+/// effects, and not when they come back from the menu. Before patch 0230 they had hammers in the shape
+/// that struck like bare hands, and after the menu bare hands that struck like claws.
+#[test]
+fn hands_are_claws_while_the_form_lasts() {
+    /// How they strike, by `TYPE_` in spells.h, and what everybody sees of it.
+    const CLAWS: (i64, Option<&str>) = (502, Some("claws"));
+    const HANDS: (i64, Option<&str>) = (497, None);
+    fn hands(play: &mut Play) -> (i64, Option<&'static str>) {
+        let strikes = play.0.ask(&format!("strikes {OTHER}"))[0].parse();
+        let worn = play.does(OTHER, "equipment");
+        let forms = ["hammers", "lances", "blades", "claws"];
+        let formed = |form: &&str| worn.contains(&format!("shapeshifter formed {form}"));
+        (strikes.unwrap(), forms.into_iter().find(formed))
+    }
+    let new = || {
+        let mut play = Play::new(0);
+        play.see(&format!("set {OTHER} forming 101"));
+        play.see(&format!("set {OTHER} mana 100"));
+        assert_eq!(hands(&mut play), HANDS);
+        // The effects are due whenever this pulse of an hour comes again.
+        play.see("run 10");
+        play.does(OTHER, "form claws");
+        assert_eq!(hands(&mut play), CLAWS);
+        play
+    };
+
+    let mut play = new();
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    assert_eq!(hands(&mut play), CLAWS, "in another shape");
+    play.does(OTHER, "save");
+    assert_eq!(hands(&mut play), CLAWS, "after a save");
+    play.does(OTHER, "return");
+    assert_eq!(hands(&mut play), CLAWS, "in their own body");
+    play.does(OTHER, "form");
+    assert_eq!(hands(&mut play), HANDS, "after the form");
+    play.end();
+
+    // One effect costs 3 each hour and the other one 2, and one point has to be left. With 3 points it
+    // is the first that ends, and with 4 the second, for the first has paid before.
+    for few in [3, 4] {
+        let mut play = new();
+        let mut seen = Vec::new();
+        for mana in [100, few, 0] {
+            // What anybody does in this play sets the clock back to the first pulse of an hour.
+            play.see(&format!("set {OTHER} mana {mana}"));
+            play.see("run 25");
+            let forms = play.0.ask(&format!("strikes {OTHER}"))[1].clone();
+            seen.push((forms, hands(&mut play)));
+        }
+        let expected = [("2", CLAWS), ("1", CLAWS), ("0", HANDS)];
+        assert_eq!(
+            seen,
+            expected.map(|(forms, is)| (forms.to_owned(), is)),
+            "{few} points"
+        );
+        play.end();
+    }
+
+    let mut play = new();
+    play.does(OTHER, "quit");
+    // Whoever has taken a form waits for two rounds, at the menu too.
+    play.see("run 30");
+    play.0.types(2, "1");
+    assert_eq!(hands(&mut play), HANDS, "after the menu");
+    play.end();
+}
+
 /// Of the mage's cat a zone makes one, in this room. Whoever is too weak to shift into its corpse
 /// leaves the zone as it was: the cat comes again. Each try counted as one more cat for good.
 #[test]

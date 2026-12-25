@@ -51,18 +51,6 @@ pub struct Face {
     pub is_afk: bool,
     /// `hit_limit`, which is 1 or more.
     pub most_hit_points: i32,
-    /// What their arms are while they are under [`Skill::Form`](crate::skills::Skill::Form).
-    pub form: Form,
-}
-
-/// By the kind of the attack.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Form {
-    #[default]
-    Hammers,
-    Lances,
-    Blades,
-    Claws,
 }
 
 /// How somebody looks, by what they are and what they want. The world does not have it yet, either.

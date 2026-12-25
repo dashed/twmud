@@ -13,7 +13,7 @@ use game::commands::{Command, Handler};
 use game::effects::lasting::Lasts;
 use game::following::{by_magic, charm, part, stop};
 use game::hunt;
-use game::looking::{self, Eyes, Face, Form, Habits};
+use game::looking::{self, Eyes, Face, Habits};
 use game::oneself;
 use game::random::generators::{Generators, Library};
 use game::random::{Chances, Random};
@@ -51,11 +51,6 @@ pub const PLR_CONTINUOUS: i64 = 1 << 1;
 pub const PLR_COLOR: i64 = 1 << 12;
 pub const PLR_AUTOEXIT: i64 = 1 << 17;
 pub const PLR_AFK: i64 = 1 << 18;
-
-/// The kinds of attacks that a form shows.
-pub const TYPE_PIERCE: i64 = 499;
-pub const TYPE_SLASH: i64 = 500;
-pub const TYPE_CLAW: i64 = 502;
 
 /// A land, and who listens in it.
 #[derive(Clone, Debug, Default)]
@@ -841,12 +836,6 @@ impl Eyes for Ours<'_> {
             most_hit_points: match is.body & (ACT_ISNPC | ACT_SHIFTER) {
                 0 => is.most_hit_points as i32 + 3,
                 _ => is.most_hit_points.max(1) as i32,
-            },
-            form: match is.attack {
-                TYPE_PIERCE => Form::Lances,
-                TYPE_SLASH => Form::Blades,
-                TYPE_CLAW => Form::Claws,
-                _ => Form::Hammers,
             },
         }
     }

@@ -7,7 +7,7 @@ use rules::abilities::CutAbilities;
 use super::super::{CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Disguise, Dispelling, Dispels};
-use crate::effects::lasting::{Caster, Effect, Joining, Over};
+use crate::effects::lasting::{Caster, Effect, Form, Hands, Joining, Lasts, Over};
 use crate::effects::numbers::Numbers;
 use crate::effects::race;
 use crate::effects::worn::worn;
@@ -80,6 +80,19 @@ impl Causes {
 
     pub fn effects(&self) -> &Effects {
         &self.effects
+    }
+
+    /// The weapons that they have made of their hands, for as long as that lasts: `bare_hands` in
+    /// handler.c.
+    pub fn hands(&self) -> Option<Hands> {
+        let mut all = self.effects.list().iter();
+        all.find_map(|(_, effect)| match effect.lasts {
+            Lasts::Mana {
+                form: Form::Hands(hands),
+                ..
+            } => Some(hands),
+            _ => None,
+        })
     }
 }
 

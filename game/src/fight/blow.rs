@@ -8,6 +8,7 @@ use super::damage::{is_affected, name_of};
 use super::means::{backstabs, damage_of_strength};
 use super::{Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
 use crate::class::Class;
+use crate::effects::lasting::Hands;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
@@ -152,6 +153,18 @@ fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool
     stays
 }
 
+/// How somebody strikes who holds no weapon: `bare_hands` in handler.c.
+fn bare_hands(world: &World, who: CharacterId) -> Strike {
+    let formed = world.character(who).and_then(|who| who.causes().hands());
+    match formed {
+        Some(Hands::Hammers) => Strike::Crush,
+        Some(Hands::Blades) => Strike::Slash,
+        Some(Hands::Lances) => Strike::Pierce,
+        Some(Hands::Claws) => Strike::Claw,
+        None => Strike::Hit,
+    }
+}
+
 /// None if they cannot strike so.
 fn weapon(scene: &mut impl Scene, by: CharacterId, blow: Blow) -> Option<Weapon> {
     let world = scene.world();
@@ -171,7 +184,7 @@ fn weapon(scene: &mut impl Scene, by: CharacterId, blow: Blow) -> Option<Weapon>
             return None;
         }
         None if blow == Blow::OffHand => Strike::Hit,
-        None => scene.bare_hands(by).unwrap_or(Strike::Hit),
+        None => bare_hands(world, by),
     };
     let item = held.filter(|_| weapon.is_some());
     Some(Weapon { item, strike })

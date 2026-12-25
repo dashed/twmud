@@ -29,7 +29,7 @@ index 5c04ee9..c4a2a2d 100755
  int corpse_timer(object_event* event, long now)
  {
      struct obj_data* j = event->object;
-@@ -3746,14 +3753,20 @@ void perform_violence(int pulse)
+@@ -3743,14 +3750,20 @@ void perform_violence(int pulse)
          STATE1("perform_violence - charging: %s", GET_NAME(ch));
  	charging_next_dude = ch->next_charging;
  

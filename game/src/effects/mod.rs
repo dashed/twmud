@@ -24,7 +24,7 @@ pub mod lasting {
     use crate::world::live::CharacterId;
 
     pub use rules::effects::Over;
-    pub use rules::effects::lasting::{Caster, Due, Joining, Kept, Lasts, Passed};
+    pub use rules::effects::lasting::{Caster, Due, Form, Hands, Joining, Kept, Lasts, Passed};
 
     /// What a spell, a potion, a skill or a trap does to somebody while it lasts.
     pub type Effect = rules::effects::lasting::Effect<CharacterId>;

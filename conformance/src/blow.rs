@@ -12,9 +12,9 @@ use std::sync::OnceLock;
 use game::class::{Class, Levels};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
-use game::effects::lasting::{Effect, Lasts};
+use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{self, Besides, Blow, Fate, Means, Most, Strike};
+use game::fight::{self, Besides, Blow, Fate, Means, Most};
 use game::monsters::prey::Prey;
 use game::random::{Chances, Random};
 use game::sight::{Rank, View};
@@ -32,6 +32,7 @@ use game::world::template::{self, Deeds, Immunity};
 use rules::position::Position;
 
 use crate::combat::{Answer, Event, Server};
+use crate::land::strike;
 use crate::places::Lowest;
 use crate::repo;
 use crate::session::login;
@@ -147,7 +148,8 @@ pub struct Person {
     pub damage_bonus: i16,
     pub dice: i8,
     pub sides: i8,
-    pub bare_hands: Option<Strike>,
+    /// What a shifter has made of them.
+    pub bare_hands: Option<Hands>,
     /// What they are under at first. A monster has it from its file, but for the second word of the
     /// flags. Everything else is of no effect and of no race: once it is taken away, it is gone.
     pub own: Flags,
@@ -534,6 +536,19 @@ impl<'a> Ours<'a> {
                     caster: None,
                 });
             }
+            if let Some(hands) = person.bare_hands {
+                effects.begin(Effect {
+                    of: Skill::Form.number().try_into().unwrap(),
+                    left: 0,
+                    change: Change::default(),
+                    lasts: Lasts::Mana {
+                        cost: 1,
+                        form: Form::Hands(hands),
+                    },
+                    bonus: 0,
+                    caster: None,
+                });
+            }
             let life = world.character(*id).unwrap().life();
             let wound = life.hit_points() - person.hit_points;
             assert!(world.hurt(*id, wound).is_none(), "nobody comes dead");
@@ -667,9 +682,7 @@ impl<'a> Ours<'a> {
         }
         // A monster has levels, but no class.
         let classes = if is.is_player() { classes } else { 0 };
-        let bare_hands = person
-            .bare_hands
-            .map_or(0, |strike| Means::Strike(strike).number());
+        let bare_hands = person.bare_hands.map_or(0, strike);
         let bits = |bits: u32| i64::from(bits);
         for (what, value) in [
             ("class", classes),
@@ -684,7 +697,7 @@ impl<'a> Ours<'a> {
             ("to_damage", numbers.damage_bonus.into()),
             ("dice", numbers.dice.into()),
             ("sides", numbers.sides.into()),
-            ("attack", bare_hands.into()),
+            ("attack", bare_hands),
             ("affected", flags.affected.0.cast_signed()),
             ("affected2", flags.more.0.cast_signed()),
             ("immune", bits(flags.immunity.immune.0)),
@@ -964,10 +977,6 @@ impl fight::Scene for Ours<'_> {
 
     fn most(&self, who: CharacterId) -> Most {
         self.most[self.place(who)]
-    }
-
-    fn bare_hands(&self, who: CharacterId) -> Option<Strike> {
-        self.setting.people[self.place(who)].bare_hands
     }
 
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool {

@@ -9,7 +9,7 @@ use std::fmt;
 
 use game::effects::change::{Change, Flags};
 use game::effects::cuts::{Disguise, Dispelling};
-use game::effects::lasting::{Effect, Joining, Lasts};
+use game::effects::lasting::{Effect, Form, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
 use game::effects::{Besides, EffectId, Effects, saved};
 use game::pulse::timers::Due;
@@ -474,7 +474,10 @@ impl Rust {
             change: cast.change,
             lasts: match (cast.mana, cast.form) {
                 (0, _) => Lasts::Hours,
-                (cost, form) => Lasts::Mana { cost, form },
+                (cost, form) => Lasts::Mana {
+                    cost,
+                    form: if form { Form::Body } else { Form::Unchanged },
+                },
             },
             bonus: cast.bonus,
             caster: cast.by_the_other.then_some(self.other),
@@ -688,7 +691,7 @@ impl Rust {
                     },
                     lasts: Lasts::Mana {
                         cost: new.mana,
-                        form: false,
+                        form: Form::Unchanged,
                     },
                     bonus: 0,
                     caster: Some(self.other),
@@ -828,7 +831,7 @@ impl Rust {
             panic!("each has a timer")
         };
         let (mana, form) = match effect.lasts {
-            Lasts::Mana { cost, form } => (cost, form),
+            Lasts::Mana { cost, form } => (cost, form != Form::Unchanged),
             Lasts::Hours | Lasts::Rounds => (0, false),
         };
         Listed {

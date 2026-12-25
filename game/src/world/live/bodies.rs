@@ -94,6 +94,7 @@ pub enum CannotChange {
     InCompany,
     /// Their own body cannot wait in the [`STORE`] before this zone has woken: see
     /// [`World::sleeps_for`].
+    // TODO(#20): polymorph and `shift` wake it first, as char_to_room does.
     Asleep(ZoneNumber),
 }
 

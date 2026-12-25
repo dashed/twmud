@@ -35,12 +35,46 @@ pub enum Lasts {
     /// For as long as who cast it has the mana that it costs each hour, and is in the same zone.
     Mana {
         cost: i32,
-        /// One of the forms that a psionicist takes on. When it ends, more has to be done than to
-        /// end the effect, and dispel magic does nothing to it.
-        form: bool,
+        /// What it makes of their body.
+        form: Form,
     },
     /// For the rounds of a fight that are left: a stun.
     Rounds,
+}
+
+impl Lasts {
+    pub fn is_a_form(self) -> bool {
+        match self {
+            Lasts::Mana { form, .. } => match form {
+                Form::Unchanged => false,
+                Form::Body | Form::Hands(_) => true,
+            },
+            Lasts::Hours | Lasts::Rounds => false,
+        }
+    }
+}
+
+/// What a shifter makes of their own body for a while. When it ends, more has to be done than to end
+/// the effect, and dispel magic does nothing to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Form {
+    /// It is an effect like any other, and they look as before.
+    Unchanged,
+    /// Their skin, or what grows out of it.
+    Body,
+    /// Their hands are weapons: `form` in skills.c.
+    Hands(Hands),
+}
+
+/// The weapons that a shifter can make of their hands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Hands {
+    Hammers,
+    Blades,
+    Lances,
+    Claws,
 }
 
 /// Somebody who cast an effect, when its hour is over.

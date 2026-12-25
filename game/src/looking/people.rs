@@ -1,7 +1,8 @@
 //! How people are shown: at a glance, closely, and all who are in a room.
 
-use super::{Eyes, Form, Habits, items};
+use super::{Eyes, Habits, items};
 use crate::effects::change::Flags;
+use crate::effects::lasting::Hands;
 use crate::random::Random;
 use crate::sight::{can_see, can_see_item, is_player, trust};
 use crate::skills::Skill;
@@ -439,21 +440,23 @@ pub(super) fn equipment(game: &mut impl Eyes, who: CharacterId, other: Character
     let Some(is) = game.world().character(other) else {
         return;
     };
-    let [formed, plated] = [Skill::Form, Skill::Plate].map(|skill| is_under(is, skill));
+    let (hands, plated) = (is.causes().hands(), is_under(is, Skill::Plate));
     let mut found = false;
     for slot in Slot::ALL {
         let place = format!("[{:2}] {}", slot.number(), place(slot));
         let place = place.as_bytes();
-        if slot == Slot::Wielded && formed {
+        if slot == Slot::Wielded
+            && let Some(hands) = hands
+        {
             found = true;
             game.tell(who, place);
             game.tell(
                 who,
-                match game.face(other).form {
-                    Form::Lances => "shapeshifter formed lances\n\r",
-                    Form::Blades => "shapeshifter formed blades\n\r",
-                    Form::Claws => "shapeshifter formed claws\n\r",
-                    Form::Hammers => "shapeshifter formed hammers\n\r",
+                match hands {
+                    Hands::Lances => "shapeshifter formed lances\n\r",
+                    Hands::Blades => "shapeshifter formed blades\n\r",
+                    Hands::Claws => "shapeshifter formed claws\n\r",
+                    Hands::Hammers => "shapeshifter formed hammers\n\r",
                 },
             );
         } else if plated && [Slot::Body, Slot::Legs, Slot::Arms].contains(&slot) {

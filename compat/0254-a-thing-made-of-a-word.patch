@@ -97,7 +97,7 @@ diff --git a/src/skills.c b/src/skills.c
    struct spell_info *ability;
    char name[MAX_STRING_LENGTH];
  
-@@ -5912,7 +5912,7 @@
+@@ -5915,7 +5915,7 @@
  /* Bard Singing stuff... */
  void do_sing(struct char_data *ch, char *argument, int cmd)
  {

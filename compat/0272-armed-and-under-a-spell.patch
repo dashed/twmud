@@ -53,7 +53,7 @@ diff --git a/src/handler.c b/src/handler.c
 diff --git a/src/handler.h b/src/handler.h
 --- a/src/handler.h
 +++ b/src/handler.h
-@@ -54,6 +54,7 @@
+@@ -55,6 +55,7 @@
     better at one goes through here. */
  void learns(struct char_data *ch, int skill, int percent);
  

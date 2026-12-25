@@ -30,6 +30,8 @@
  *   do NAME LINE           this character does what the line says (command_interpreter), wherever
  *                          they are and whoever controls them
  *   kill NAME              they die (die in fight.c)
+ *   strikes NAME           how they strike, in the body in which they act: TYPE_ in spells.h, and how
+ *                          many effects of the skill `form` are upon them
  *   gone NAME              somebody takes them out of the world, as `purge` does (extract_char)
  *   shape NAME KIND        they take the shape of a new monster of this kind (spell_poly_self), as
  *                          cast_poly_self lets them once it has found one for their word
@@ -649,6 +651,10 @@ static int set(const char *name, const char *what, long value)
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 20;
         ch->skills[SKILL_SHIFT].learned = ch->skills[SKILL_REGEN].learned = value;
     }
+    else if (!strcmp(what, "forming")) {   /* how well, as a shifter of the twentieth level */
+        GET_LEVEL(ch, SHIFTER_LEVEL_IND) = 20;
+        ch->skills[SKILL_FORM].learned = value;
+    }
     else if (!strcmp(what, "sampling")) {  /* as a shifter of this level, who has learned it all */
         GET_LEVEL(ch, SHIFTER_LEVEL_IND) = value;
         UpdateMaxLevel(ch);
@@ -1095,6 +1101,16 @@ static void answer(char *request)
         command_interpreter(curr_character(ch), unhex(word[2]), 1);
     else if (IS("kill", 1))
         die(curr_character(ch));
+    else if (IS("strikes", 1)) {
+        struct char_data *acts = curr_character(ch);
+        struct obj_data *with;
+        int forms = 0;
+
+        for (struct affected_type *af = acts->affected; af; af = af->next)
+            forms += af->type == SKILL_FORM;
+        fprintf(answers, "%d\n%d\n", GetWeaponType(acts, &with), forms);
+        return;
+    }
     else if (IS("gone", 1))
         extract_char(curr_character(ch));
     else if (IS("shape", 2))

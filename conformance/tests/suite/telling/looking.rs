@@ -6,11 +6,9 @@ use conformance::movement::flag::{
     ACT_SHIFTER, AFF_CHARM, AFF_FLYING, CLASS_PALADIN, EX_CLOSED, EX_ISDOOR, EX_SECRET,
 };
 use conformance::places::{CONTINUAL_DARK, CONTINUAL_LIGHT, FLAGS};
-use conformance::telling::{
-    Does, PLR_AFK, PLR_AUTOEXIT, PLR_BRIEF, PLR_CONTINUOUS, TYPE_CLAW, TYPE_PIERCE, TYPE_SLASH,
-    seeded,
-};
+use conformance::telling::{Does, PLR_AFK, PLR_AUTOEXIT, PLR_BRIEF, PLR_CONTINUOUS, seeded};
 use game::commands::Command;
+use game::effects::lasting::Hands;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
@@ -641,7 +639,12 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         most_hit_points: most,
         more: some_of(g, &shields, 0.06),
         under,
-        attack: *g.pick(&[0, TYPE_PIERCE, TYPE_SLASH, TYPE_CLAW]),
+        hands: *g.pick(&[
+            None,
+            Some(Hands::Blades),
+            Some(Hands::Lances),
+            Some(Hands::Claws),
+        ]),
         search: *g.pick(&[0, 0, 60, 100]),
         ..Character::default()
     }

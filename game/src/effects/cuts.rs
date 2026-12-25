@@ -7,7 +7,6 @@ use crate::world::flags::{AffectFlags, MoreAffectFlags};
 use crate::world::template::{Effect as Magic, MOST_EFFECTS};
 
 use super::change::Flags;
-use super::lasting::Lasts;
 use super::texts::{self, NoText};
 use super::{Besides, EffectId, Effects};
 
@@ -309,7 +308,7 @@ impl Dispelling {
                 return Some(Dispels(Tries::Spell {
                     one: *one,
                     of: effect.of,
-                    is_a_form: matches!(effect.lasts, Lasts::Mana { form: true, .. }),
+                    is_a_form: effect.lasts.is_a_form(),
                 }));
             }
         }
@@ -373,6 +372,7 @@ pub fn dispel(effects: &mut Effects, what: Dispels) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::lasting::Lasts;
     use super::*;
     use crate::effects::{change::Change, lasting::Effect};
 

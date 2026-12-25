@@ -1123,7 +1123,17 @@ static void be(void)
     else if (!strcmp(of, "to_damage")) GET_DAMROLL(ch) = value;
     else if (!strcmp(of, "dice")) ch->specials.damnodice = value;
     else if (!strcmp(of, "sides")) ch->specials.damsizedice = value;
-    else if (!strcmp(of, "attack")) ch->specials.attack_type = value;  /* TYPE_* */
+    else if (!strcmp(of, "attack")) {                                  /* TYPE_*, by a form */
+        struct affected_type form;
+
+        memset(&form, 0, sizeof form);
+        form.type = SKILL_FORM;
+        affect_from_char(ch, SKILL_FORM);
+        if (value) {
+            affect_to_char(ch, &form);
+            ch->affected->bare_hands = value;
+        }
+    }
     else if (!strcmp(of, "attacks")) ch->mult_att = value;
     else if (!strcmp(of, "bonus")) ch->specials.bonus_attks = value;
     else if (!strcmp(of, "attackers")) ch->attackers = value;

@@ -2,7 +2,7 @@
 //! the world's: [`World::follow`](crate::world::live::World::follow).
 
 use crate::effects::change::Change;
-use crate::effects::lasting::{Effect, Lasts};
+use crate::effects::lasting::{Effect, Form, Lasts};
 use crate::skills::Skill;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::flags::AffectFlags;
@@ -147,7 +147,7 @@ pub fn by_magic(
         },
         lasts: Lasts::Mana {
             cost: (level(who)? + 2) / 3,
-            form: false,
+            form: Form::Unchanged,
         },
         bonus,
         caster: Some(leader),

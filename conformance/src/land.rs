@@ -6,7 +6,7 @@ use game::class::{Class, ClassSet, Levels};
 use game::commands::{Group, Groups};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
-use game::effects::lasting::{Effect, Lasts};
+use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::Numbers;
 use game::random::Random;
 use game::save::Skill;
@@ -142,8 +142,8 @@ pub struct Character {
     pub more: i64,
     /// Skills and spells that last, by their numbers.
     pub under: Vec<i16>,
-    /// The kind of their attack.
-    pub attack: i64,
+    /// What a form makes of their hands, if they are under one. Hammers, if this says nothing.
+    pub hands: Option<Hands>,
     /// How well they search, in percent.
     pub search: u8,
     /// The number of the guild that they are in, or 0, and whether other players may attack them.
@@ -180,7 +180,6 @@ impl Character {
             ("sex", self.sex),
             ("alignment", self.alignment),
             ("more", self.more),
-            ("attack", self.attack),
             ("searching", self.search.into()),
             ("beat", self.beat.into()),
             ("guild", self.guild.into()),
@@ -211,6 +210,7 @@ impl Character {
         for (which, text) in ["heard", "far"].iter().zip(self.sounds.iter().flatten()) {
             requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
         }
+        requests.push(format!("be {n} hands {}", strike(self.hands())));
         for (which, text) in [
             ("description", &self.description),
             ("long", &self.long),
@@ -222,6 +222,10 @@ impl Character {
             }
         }
         requests
+    }
+
+    fn hands(&self) -> Hands {
+        self.hands.unwrap_or(Hands::Hammers)
     }
 
     pub fn is_monster(&self) -> bool {
@@ -650,6 +654,16 @@ fn changes(on: i8, by: i64) -> Effect {
     }
 }
 
+/// How somebody strikes with such hands: `TYPE_` in spells.h.
+pub fn strike(hands: Hands) -> i64 {
+    match hands {
+        Hands::Hammers => 505,
+        Hands::Blades => 500,
+        Hands::Lances => 499,
+        Hands::Claws => 502,
+    }
+}
+
 /// A spell or a skill that does nothing but last.
 fn lasting(of: i16) -> Effect {
     Effect {
@@ -823,7 +837,12 @@ impl<'a> Ours<'a> {
             is.more.cast_unsigned(),
         ))));
         for of in &is.under {
-            effects.begin(lasting(*of));
+            let mut effect = lasting(*of);
+            if *of == game::skills::Skill::Form.number() as i16 {
+                let form = Form::Hands(is.hands());
+                effect.lasts = Lasts::Mana { cost: 1, form };
+            }
+            effects.begin(effect);
         }
         let wounds = 1 - is.hit_points();
         if wounds > 0 {

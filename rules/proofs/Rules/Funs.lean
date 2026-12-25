@@ -3500,6 +3500,56 @@ def effects.lasting.Effect.Insts.CoreMarkerCopy {W : Type _}
   cloneInst := effects.lasting.Effect.Insts.CoreCloneClone coremarkerCopyInst
 }
 
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Hands}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Hands.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Hands) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | effects.lasting.Hands.Hammers =>
+    core.fmt.Formatter.write_str f (toStr "Hammers")
+  | effects.lasting.Hands.Blades =>
+    core.fmt.Formatter.write_str f (toStr "Blades")
+  | effects.lasting.Hands.Lances =>
+    core.fmt.Formatter.write_str f (toStr "Lances")
+  | effects.lasting.Hands.Claws =>
+    core.fmt.Formatter.write_str f (toStr "Claws")
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+def effects.lasting.Hands.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Hands := {
+  fmt := effects.lasting.Hands.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Form}::fmt]:
+
+    Visibility: public -/
+def effects.lasting.Form.Insts.CoreFmtDebug.fmt
+  (self : effects.lasting.Form) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | effects.lasting.Form.Unchanged =>
+    core.fmt.Formatter.write_str f (toStr "Unchanged")
+  | effects.lasting.Form.Body => core.fmt.Formatter.write_str f (toStr "Body")
+  | effects.lasting.Form.Hands __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared effects.lasting.Hands.Insts.CoreFmtDebug)
+        __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Hands") __self_01
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreFmtDebug : core.fmt.Debug
+  effects.lasting.Form := {
+  fmt := effects.lasting.Form.Insts.CoreFmtDebug.fmt
+}
+
 /-- [rules::effects::lasting::{impl core::fmt::Debug for rules::effects::lasting::Lasts}::fmt]:
 
     Visibility: public -/
@@ -3513,7 +3563,8 @@ def effects.lasting.Lasts.Insts.CoreFmtDebug.fmt
   | effects.lasting.Lasts.Mana __self_0 __self_1 =>
     let __self_01 := Dyn.mk _ core.fmt.DebugI32 __self_0
     let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_1
+      Dyn.mk _ (core.fmt.DebugShared effects.lasting.Form.Insts.CoreFmtDebug)
+        __self_1
     core.fmt.Formatter.debug_struct_field2_finish f (toStr "Mana cost form")
       __self_01 __self_11
   | effects.lasting.Lasts.Rounds =>
@@ -3582,6 +3633,55 @@ def effects.lasting.Lasts.Insts.CoreMarkerCopy : core.marker.Copy
   cloneInst := effects.lasting.Lasts.Insts.CoreCloneClone
 }
 
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Hands> for rules::effects::lasting::Hands}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Hands.Insts.CoreCmpPartialEqHands.eq
+  (self : effects.lasting.Hands) (other : effects.lasting.Hands) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Hands> for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+def effects.lasting.Hands.Insts.CoreCmpPartialEqHands : core.cmp.PartialEq
+  effects.lasting.Hands effects.lasting.Hands := {
+  eq := effects.lasting.Hands.Insts.CoreCmpPartialEqHands.eq
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Form> for rules::effects::lasting::Form}::eq]:
+
+    Visibility: public -/
+def effects.lasting.Form.Insts.CoreCmpPartialEqForm.eq
+  (self : effects.lasting.Form) (other : effects.lasting.Form) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | effects.lasting.Form.Unchanged => ok true
+    | effects.lasting.Form.Body => ok true
+    | effects.lasting.Form.Hands __self_0 =>
+      match other with
+      | effects.lasting.Form.Unchanged => ok true
+      | effects.lasting.Form.Body => ok true
+      | effects.lasting.Form.Hands __arg1_0 =>
+        effects.lasting.Hands.Insts.CoreCmpPartialEqHands.eq __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Form> for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreCmpPartialEqForm : core.cmp.PartialEq
+  effects.lasting.Form effects.lasting.Form := {
+  eq := effects.lasting.Form.Insts.CoreCmpPartialEqForm.eq
+}
+
 /-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Lasts> for rules::effects::lasting::Lasts}::eq]:
 
     Visibility: public -/
@@ -3601,7 +3701,8 @@ def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts.eq
       | effects.lasting.Lasts.Mana __arg1_0 __arg1_1 =>
         let b ← lift (core.cmp.impls.PartialEqI32.eq __self_0 __arg1_0)
         if b
-        then core.cmp.impls.PartialEqBool.eq __self_1 __arg1_1
+        then
+          effects.lasting.Form.Insts.CoreCmpPartialEqForm.eq __self_1 __arg1_1
         else ok false
       | effects.lasting.Lasts.Rounds => ok true
     | effects.lasting.Lasts.Rounds => ok true
@@ -3637,6 +3738,107 @@ def effects.lasting.Lasts.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Lasts
   partialEqInst := effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts
   assert_fields_are_eq :=
     effects.lasting.Lasts.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{rules::effects::lasting::Lasts}::is_a_form]:
+
+    Visibility: public -/
+def effects.lasting.Lasts.is_a_form
+  (self : effects.lasting.Lasts) : Result Bool := do
+  match self with
+  | effects.lasting.Lasts.Hours => ok false
+  | effects.lasting.Lasts.Mana _ form =>
+    match form with
+    | effects.lasting.Form.Unchanged => ok false
+    | effects.lasting.Form.Body => ok true
+    | effects.lasting.Form.Hands _ => ok true
+  | effects.lasting.Lasts.Rounds => ok false
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Form}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Form.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Form) : Result effects.lasting.Form := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Form := {
+  clone := effects.lasting.Form.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Form := {
+  cloneInst := effects.lasting.Form.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Form := {
+}
+
+/-- [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Form}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def effects.lasting.Form.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : effects.lasting.Form) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Form}]
+ -/
+@[reducible]
+def effects.lasting.Form.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Form
+  := {
+  partialEqInst := effects.lasting.Form.Insts.CoreCmpPartialEqForm
+  assert_fields_are_eq :=
+    effects.lasting.Form.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Hands}::clone]:
+
+    Visibility: public -/
+def effects.lasting.Hands.Insts.CoreCloneClone.clone
+  (self : effects.lasting.Hands) : Result effects.lasting.Hands := do
+  ok self
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+def effects.lasting.Hands.Insts.CoreCloneClone : core.clone.Clone
+  effects.lasting.Hands := {
+  clone := effects.lasting.Hands.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::Copy for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+def effects.lasting.Hands.Insts.CoreMarkerCopy : core.marker.Copy
+  effects.lasting.Hands := {
+  cloneInst := effects.lasting.Hands.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+def effects.lasting.Hands.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq effects.lasting.Hands := {
+}
+
+/-- Trait implementation: [rules::effects::lasting::{impl core::cmp::Eq for rules::effects::lasting::Hands}]
+ -/
+@[reducible]
+impl_def effects.lasting.Hands.Insts.CoreCmpEq : core.cmp.Eq
+  effects.lasting.Hands := {
+  partialEqInst := effects.lasting.Hands.Insts.CoreCmpPartialEqHands
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    effects.lasting.Hands.Insts.CoreCmpEq
 }
 
 /-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Caster}::clone]:

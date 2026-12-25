@@ -1,0 +1,141 @@
+Hands are weapons for as long as the form lasts
+
+A shifter who types `form claws` strikes with claws until the form ends. How
+they strike was a number of their body, and the form was an effect. The two
+did not always go together:
+
+- Whoever quit or died as claws had none when they came back from the menu,
+  and still struck with them until they lost the link.
+- The effect goes along into another shape and back, and the number did not:
+  blades were shown as hammers there, and struck like bare hands. A save in
+  another shape does the same twice, so it lost the blades, too.
+- A form is two effects, and whoever has too little mana for one of them may
+  still have enough for the other. The first one to end took the blades
+  away, and the other one still kept the hands from holding anything.
+
+The effects of the form say themselves now what they make of the hands, and
+bare_hands() is the one place that asks them.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -106,7 +106,7 @@
+ 
+   sprintf(String, "[%2d] %s", WIELD, where[WIELD]);
+   send_to_char(String, looker);
+-  switch(lookee->specials.attack_type) {
++  switch(bare_hands(lookee)) {
+     case TYPE_PIERCE:
+       send_to_char("shapeshifter formed lances\n\r", looker);
+       break;
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2759,10 +2759,7 @@
+     w_type = Getw_type(*wielded);
+ 
+   } else {
+-    if (ch->specials.attack_type >= TYPE_HIT)
+-      w_type = ch->specials.attack_type;
+-    else
+-      w_type = TYPE_HIT;
++    w_type = bare_hands(ch);
+ 
+     *wielded = 0;  /* no weapon */
+ 
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -632,6 +632,7 @@
+   CREATE(affected_alloc, struct affected_type, 1);
+   
+   *affected_alloc = *af;
++  affected_alloc->bare_hands = 0;	/* do_form says it, and nobody else */
+   affected_alloc->next = ch->affected;
+   ch->affected = affected_alloc;
+ 
+@@ -718,6 +719,20 @@
+ }
+ 
+ 
++/* How they strike without a weapon: with what they have formed out of their
++   hands, for as long as that lasts. */
++int bare_hands( struct char_data *ch )
++{
++  struct affected_type *af;
++
++  for (af = ch->affected; af; af = af->next)
++    if (af->type == SKILL_FORM && af->bare_hands)
++      return af->bare_hands;
++
++  return TYPE_HIT;
++}
++
++
+ 
+ void affect_join( struct char_data *ch, struct affected_type *af,
+ 		 bool avg_dur, bool avg_mod )
+diff --git a/src/handler.h b/src/handler.h
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -13,6 +13,7 @@
+    text for that. */
+ void tell_wear_off( struct char_data *ch, int type );
+ bool affected_by_spell( struct char_data *ch, short skill );
++int bare_hands( struct char_data *ch );
+ void affect_join( struct char_data *ch, struct affected_type *af,
+                   bool avg_dur, bool avg_mod );
+ void affect_remove_all(struct char_data* ch);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4816,6 +4816,7 @@
+   int i;
+   char name[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH];
+   struct form_stuff* ptr;
++  struct affected_type* af;
+ 
+   only_argument(argument,name);
+ 
+@@ -4826,7 +4827,6 @@
+ 	act("$n's arms and hands melt and shift, returning to normal.",TRUE,ch,0,0,TO_ROOM);
+ 	affect_from_char(ch, SKILL_FORM);
+       }
+-    ch->specials.attack_type=TYPE_HIT;
+     return;
+   }
+ 
+@@ -4879,10 +4879,13 @@
+   MakeAffect(ch, ch, SPELL_TYPE_SPELL,
+ 	     SKILL_FORM, MAX(1, GetMaxLevel(ch)/10), APPLY_BHD, 0,
+ 	     0, 3, FALSE, FALSE, FALSE, do_form);
+-  ch->specials.attack_type=ptr->att_type;
+   MakeAffect(ch, ch, SPELL_TYPE_SPELL,
+ 	     SKILL_FORM, MAX(1, GetMaxLevel(ch)/10), APPLY_HITNDAM, 0,
+ 	     0, 2, TRUE, FALSE, FALSE, do_form);
++  /* each of the two, for one may end before the other */
++  for (af = ch->affected; af; af = af->next)
++    if (af->type == SKILL_FORM)
++      af->bare_hands = ptr->att_type;
+ 
+   sprintf(buf, "Your arms and hands melt and shift, reforming as deadly %s!\n\r", ptr->name);
+   send_to_char(buf, ch);
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1092,7 +1092,6 @@
+     int carry_weight;		/* Carried weight                          */
+     int timer;			/* Timer for update                        */
+     room_num was_in_room;	/* storage of location for linkdead people */
+-    int attack_type;		/* The Attack Type Bitvector for NPC's     */
+     int alignment;		/* +-1000 for alignments                   */
+     sh_int wimpy;               /* 0 = default, > 0 = flee value           */
+     sh_int bonus_attks;		/* bonus attacks next round +/-		   */
+@@ -1137,6 +1136,7 @@
+ 
+     int mana_cost;		/* cost per tick to maintain */
+     int save_bonus;		/* some affects get a periodic save */
++    int bare_hands;		/* TYPE_ of what a form makes of them */
+     struct char_data* caster;	/* payer of said mana... */
+     struct char_data* holder;	/* who the affect is on */
+ 

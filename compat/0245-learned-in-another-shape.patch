@@ -15,7 +15,7 @@ is no shape: what it learns stays with it.
 diff --git a/src/handler.c b/src/handler.c
 --- a/src/handler.c
 +++ b/src/handler.c
-@@ -1162,6 +1162,17 @@
+@@ -1177,6 +1177,17 @@
      return guild;
  }
  
@@ -36,7 +36,7 @@ diff --git a/src/handler.c b/src/handler.c
 diff --git a/src/handler.h b/src/handler.h
 --- a/src/handler.h
 +++ b/src/handler.h
-@@ -50,6 +50,10 @@
+@@ -51,6 +51,10 @@
  bool is_gone(struct obj_data *obj, const char *would);
  bool nobody_gets(struct obj_data *obj, bool gone);
  

@@ -72,8 +72,6 @@ pub trait Scene: Stage {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     fn most(&self, who: CharacterId) -> Most;
-    /// How somebody strikes who holds no weapon, if a skill has changed that: `attack_type`.
-    fn bare_hands(&self, who: CharacterId) -> Option<Strike>;
     /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
     /// TODO(#20): this comes with the skill.
     fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool;

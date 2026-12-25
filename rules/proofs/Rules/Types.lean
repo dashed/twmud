@@ -279,13 +279,32 @@ structure effects.change.Change where
   «by» : Std.I64
   flags : Std.I64
 
+/-- [rules::effects::lasting::Hands]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive effects.lasting.Hands where
+| Hammers : effects.lasting.Hands
+| Blades : effects.lasting.Hands
+| Lances : effects.lasting.Hands
+| Claws : effects.lasting.Hands
+
+/-- [rules::effects::lasting::Form]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive effects.lasting.Form where
+| Unchanged : effects.lasting.Form
+| Body : effects.lasting.Form
+| Hands : effects.lasting.Hands → effects.lasting.Form
+
 /-- [rules::effects::lasting::Lasts]
 
     Visibility: public -/
 @[discriminant isize]
 inductive effects.lasting.Lasts where
 | Hours : effects.lasting.Lasts
-| Mana : Std.I32 → Bool → effects.lasting.Lasts
+| Mana : Std.I32 → effects.lasting.Form → effects.lasting.Lasts
 | Rounds : effects.lasting.Lasts
 
 /-- [rules::effects::lasting::Effect]

@@ -323,7 +323,6 @@ static void be(void)
     else if (!strcmp(what, "hit_points")) GET_HIT(ch) = value;
     else if (!strcmp(what, "most_hit_points")) ch->points.max_hit = value;
     else if (!strcmp(what, "more")) AFF2_FLAGS(ch) = value;          /* AFF2_* */
-    else if (!strcmp(what, "attack")) ch->specials.attack_type = value; /* TYPE_* */
     else if (!strcmp(what, "searching")) {
         if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
         ch->skills[SKILL_SEARCH].learned = value;
@@ -334,6 +333,10 @@ static void be(void)
         af->type = value;
         af->next = ch->affected;
         ch->affected = af;
+    }
+    else if (!strcmp(what, "hands")) {                               /* TYPE_*, by a form */
+        for (struct affected_type *af = ch->affected; af; af = af->next)
+            if (af->type == SKILL_FORM) af->bare_hands = value;
     }
     /* The number of a character whom they ride, or fight. */
     else if (!strcmp(what, "riding")) {

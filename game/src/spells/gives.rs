@@ -14,7 +14,7 @@ use super::working::{
 };
 use crate::class::Class;
 use crate::effects::change::{Change, Flags};
-use crate::effects::lasting::{Effect, Joining, Lasts};
+use crate::effects::lasting::{Effect, Form, Joining, Lasts};
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill, Stun};
 use crate::telling::{Act, Telling, To};
@@ -1686,7 +1686,10 @@ fn lasting(of: Skill, change: Change, hours: i32, mana: i32, working: Working) -
         change,
         lasts: match mana {
             0 => Lasts::Hours,
-            cost => Lasts::Mana { cost, form: false },
+            cost => Lasts::Mana {
+                cost,
+                form: Form::Unchanged,
+            },
         },
         bonus: 0,
         caster: (!by_hours).then_some(working.caster),

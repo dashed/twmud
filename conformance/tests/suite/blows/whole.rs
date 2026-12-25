@@ -6,6 +6,7 @@ use conformance::blow::{
 use conformance::combat::Event;
 use ephyra::Source;
 use game::effects::change::{Change, Flags};
+use game::effects::lasting::Hands;
 use game::effects::numbers::Strength;
 use game::fight::{Blow, Breath, Means, Strike};
 use game::skills::Skill;
@@ -196,7 +197,9 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
         damage_bonus: *g.pick(&[-20, 0, 5, 40]),
         dice: g.int(0..=4),
         sides: g.int(0..=10),
-        bare_hands: g.bool().then(|| *g.pick(&Strike::ALL)),
+        bare_hands: g
+            .bool()
+            .then(|| *g.pick(&[Hands::Hammers, Hands::Blades, Hands::Lances, Hands::Claws])),
         own: own(g),
         follows: (who > 0 && once(g, 4)).then(|| g.index(who)),
         bond: Bond::Follows,
