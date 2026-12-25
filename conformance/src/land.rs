@@ -443,6 +443,8 @@ pub struct Thing {
     pub name: Text,
     /// What it gives to who wears it, up to five times: which `APPLY_`, and how much or which flags.
     pub effects: Vec<(i64, i64)>,
+    /// It is of the only kind there is, which has the number 1. All others are of none.
+    pub of_a_kind: bool,
     /// Besides [`Thing::invisible`].
     pub flags: i64,
     pub kind: i64,
@@ -460,6 +462,7 @@ impl Default for Thing {
         Thing {
             place: Place::Room(0),
             invisible: false,
+            of_a_kind: false,
             words: Text::default(),
             name: Text::default(),
             flags: 0,
@@ -573,6 +576,9 @@ impl Land {
             ));
             for is in &item.extras {
                 ask(extra("item", n, is));
+            }
+            if item.of_a_kind {
+                ask(format!("of_a_kind {n}"));
             }
             ask(format!("put {n} {}", item.place));
         }
@@ -792,7 +798,10 @@ impl<'a> Ours<'a> {
     }
 
     fn enter_item(&mut self, thing: &Thing) {
-        let mut item = Item::new(ItemNumber::NONE);
+        let mut item = Item::new(match thing.of_a_kind {
+            true => ItemNumber(1),
+            false => ItemNumber::NONE,
+        });
         item.name = thing.words.clone();
         item.short_description = thing.name.clone();
         item.description = thing.description.clone();

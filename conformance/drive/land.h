@@ -402,6 +402,7 @@ static bool land_happens(char *kind)
     else if (!strcmp(kind, "zone")) zone();
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "like")) like();
+    else if (!strcmp(kind, "of_a_kind")) what[number()]->item_number = 0;
     else if (!strcmp(kind, "extra")) new_extra();
     else if (!strcmp(kind, "swept")) swept();
     else if (!strcmp(kind, "vitals")) vitals();
@@ -431,6 +432,7 @@ static int land_serve(bool (*obey)(char *kind))
     CREATE(obj_index, struct index_data, 2);
     mob_index++;
     obj_index++;
+    obj_index[0].virt = 1;
     CREATE(zone_table, struct zone_data, 1 + MOST);
     top_of_mobt = 1 + MOST;
 

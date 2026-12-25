@@ -775,7 +775,7 @@ fn put_away(g: &mut Source, items: &mut [Thing], characters: usize, rooms: usize
     }
 }
 
-fn some_sight(g: &mut Source) -> Scene {
+pub(super) fn some_sight(g: &mut Source) -> Scene {
     let rooms = g.int(2..=4);
     let count = match g.bool_with(0.05) {
         true => g.int(55..=70),

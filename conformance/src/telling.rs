@@ -586,6 +586,7 @@ impl<'a> Ours<'a> {
             Handler::Levels => asking::levels(self, who, argument),
             Handler::Commands => asking::commands(self, who),
             Handler::Wizhelp => asking::gods_commands(self, who),
+            Handler::Where => looking::whereabouts(self, who, argument),
             Handler::Farlook => looking::far_look(self, who, argument),
             Handler::Scan => {
                 let pulses = looking::scan(self, who, argument);

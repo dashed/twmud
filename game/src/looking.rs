@@ -24,10 +24,12 @@ mod far;
 mod items;
 mod people;
 mod rooms;
+mod whereabouts;
 
 pub use afar::look_from_afar;
 pub use far::{far_look, scan};
 pub use rooms::exits;
+pub use whereabouts::whereabouts;
 
 /// `TRUST_LORD`
 const TRUST_LORD: i32 = 8;

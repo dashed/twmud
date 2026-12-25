@@ -30,6 +30,7 @@ mod looking;
 mod oneself;
 mod reading;
 mod socials;
+mod whereabouts;
 
 const STANDING: i64 = 8;
 const SLEEPING: i64 = 4;
