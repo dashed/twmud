@@ -339,9 +339,14 @@ impl Programs {
     }
 
     /// An hour of the day begins. The hours go from 1 to 24.
-    pub fn weather<W: World + ?Sized>(&self, world: &mut W, who: W::Character, hour: i64) {
-        let mut moment = Moment::begins();
-        let Some(mut start) = self.start(world, &mut moment, Owner::Character(who)) else {
+    pub fn weather<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        hour: i64,
+    ) {
+        let Some(mut start) = self.start(world, moment, Owner::Character(who)) else {
             return;
         };
         start.each(&[Trigger::Weather], |_, function| {
@@ -357,9 +362,9 @@ impl Programs {
     }
 
     /// Somebody comes into the room.
-    pub fn greet<W: World + ?Sized>(&self, world: &mut W, who: W::Character) {
+    pub fn greet<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
         const BOTH: &[Trigger] = &[Trigger::AllGreet, Trigger::Greet];
-        for_those_around(world, who, |world, moment, monster| {
+        for_those_around(world, moment, who, |world, moment, monster| {
             let here = moment.here(world, monster)?;
             let greets =
                 monster != who && world.is(here, Being::Awake) && world.enemy_of(here).is_none();
@@ -376,9 +381,8 @@ impl Programs {
     }
 
     /// The turn of a monster, every few seconds.
-    pub fn random<W: World + ?Sized>(&self, world: &mut W, who: W::Character) {
-        let mut moment = Moment::begins();
-        let Some(mut start) = self.monster(world, &mut moment, who) else {
+    pub fn random<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
+        let Some(mut start) = self.monster(world, moment, who) else {
             return;
         };
         start.each(&[Trigger::Rand], |look, function| {
@@ -396,12 +400,12 @@ impl Programs {
     pub fn give<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         from: W::Character,
         item: W::Item,
     ) {
-        let mut moment = Moment::begins();
-        let Some(mut start) = self.monster(world, &mut moment, monster) else {
+        let Some(mut start) = self.monster(world, moment, monster) else {
             return;
         };
         start.each(&[Trigger::Give], |look, function| {
@@ -412,8 +416,14 @@ impl Programs {
     }
 
     /// Somebody says something in a room. Monsters of their own kind do not listen.
-    pub fn speech<W: World + ?Sized>(&self, world: &mut W, who: W::Character, said: &[u8]) {
-        for_those_around(world, who, |world, moment, monster| {
+    pub fn speech<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        said: &[u8],
+    ) {
+        for_those_around(world, moment, who, |world, moment, monster| {
             let kind = |who| world.number_of(who, CharacterNumber::Number);
             let is_other = monster != who
                 && kind(moment.here(world, monster)?) != kind(moment.here(world, who)?);
@@ -436,12 +446,12 @@ impl Programs {
     pub fn death<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         death: &DeathIn<W>,
         killer: Option<W::Character>,
     ) {
-        let mut moment = Moment::begins();
         let who = world.who_died(death);
-        let Some(mut start) = self.monster(world, &mut moment, who) else {
+        let Some(mut start) = self.monster(world, moment, who) else {
             return;
         };
         start.death = Some(death);
@@ -459,26 +469,33 @@ impl Programs {
     pub fn fight<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         who: W::Character,
         enemy: Option<W::Character>,
     ) {
-        self.of_two(world, who, enemy, &[Trigger::Fight]);
+        self.of_two(world, moment, who, enemy, &[Trigger::Fight]);
     }
 
     /// A monster has killed somebody. Without them, it does nothing more.
-    pub fn kill<W: World + ?Sized>(&self, world: &mut W, who: W::Character, victim: W::Character) {
-        self.of_two(world, who, Some(victim), &[Trigger::Kill]);
+    pub fn kill<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        victim: W::Character,
+    ) {
+        self.of_two(world, moment, who, Some(victim), &[Trigger::Kill]);
     }
 
     fn of_two<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         who: W::Character,
         other: Option<W::Character>,
         triggers: &'static [Trigger],
     ) {
-        let mut moment = Moment::begins();
-        let Some(mut start) = self.monster(world, &mut moment, who) else {
+        let Some(mut start) = self.monster(world, moment, who) else {
             return;
         };
         start.each(triggers, |look, function| {
@@ -496,9 +513,8 @@ impl Programs {
     }
 
     /// A monster comes into a room.
-    pub fn entry<W: World + ?Sized>(&self, world: &mut W, who: W::Character) {
-        let mut moment = Moment::begins();
-        if let Some(mut start) = self.monster(world, &mut moment, who) {
+    pub fn entry<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
+        if let Some(mut start) = self.monster(world, moment, who) {
             start.each(&[Trigger::Entry], |look, function| {
                 look.chance(function).then_some([])
             });
@@ -509,12 +525,12 @@ impl Programs {
     pub fn handled<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         how: Handled,
         item: W::Item,
         who: W::Character,
     ) {
-        let mut moment = Moment::begins();
-        if let Some(mut start) = self.start(world, &mut moment, Owner::Item(item)) {
+        if let Some(mut start) = self.start(world, moment, Owner::Item(item)) {
             start.each(how.triggers(), |look, function| {
                 let who = look.who(who)?;
                 look.chance(function).then(|| [("$n", somebody::<W>(who))])
@@ -526,16 +542,16 @@ impl Programs {
     pub fn fight_of_items<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         who: W::Character,
         enemy: W::Character,
     ) {
-        let mut moment = Moment::begins();
         for place in 0..PLACES_TO_WEAR {
             let Some(here) = moment.here(world, who) else {
                 return;
             };
             let item = world.worn_by(here, place);
-            let start = item.and_then(|item| self.start(world, &mut moment, Owner::Item(item)));
+            let start = item.and_then(|item| self.start(world, moment, Owner::Item(item)));
             let Some(mut start) = start else {
                 continue;
             };
@@ -548,9 +564,14 @@ impl Programs {
     }
 
     /// A round for an item. The rounds are counted by the caller, and each item has its own.
-    pub fn random_of_item<W: World + ?Sized>(&self, world: &mut W, item: W::Item, round: i64) {
-        let mut moment = Moment::begins();
-        let Some(mut start) = self.start(world, &mut moment, Owner::Item(item)) else {
+    pub fn random_of_item<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        item: W::Item,
+        round: i64,
+    ) {
+        let Some(mut start) = self.start(world, moment, Owner::Item(item)) else {
             return;
         };
         start.each(&[Trigger::Rand], |look, function| {
@@ -575,12 +596,12 @@ impl Programs {
     pub fn command<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         owner: OwnerIn<W>,
         who: W::Character,
         words: &Words,
     ) -> Option<i64> {
-        let mut moment = Moment::begins();
-        let mut start = self.start(world, &mut moment, owner)?;
+        let mut start = self.start(world, moment, owner)?;
         start.until(
             &[Trigger::Command],
             |look, function| {
@@ -606,13 +627,18 @@ impl Programs {
     }
 
     /// Somebody says something in a room, for the room itself.
-    pub fn speech_in_room<W: World + ?Sized>(&self, world: &mut W, who: W::Character, said: &[u8]) {
-        let mut moment = Moment::begins();
+    pub fn speech_in_room<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        said: &[u8],
+    ) {
         let place = moment.here(world, who).map(|who| world.place_of(who));
         let Some(room) = place.and_then(|place| world.room(place)) else {
             return;
         };
-        if let Some(mut start) = self.start(world, &mut moment, Owner::Room(room)) {
+        if let Some(mut start) = self.start(world, moment, Owner::Room(room)) {
             start.each(&[Trigger::Speech], |look, function| {
                 let who = look.who(who)?;
                 let word = look.heard(function, said)?;
@@ -626,9 +652,14 @@ impl Programs {
     }
 
     /// A round for a room.
-    pub fn random_of_room<W: World + ?Sized>(&self, world: &mut W, room: W::Room, round: i64) {
-        let mut moment = Moment::begins();
-        if let Some(mut start) = self.start(world, &mut moment, Owner::Room(room)) {
+    pub fn random_of_room<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        room: W::Room,
+        round: i64,
+    ) {
+        if let Some(mut start) = self.start(world, moment, Owner::Room(room)) {
             start.each(&[Trigger::Rand], |look, function| {
                 let tick = tick_of_room(look.world.number_of_room(room));
                 let runs = look.has_turn(function, tick, round);
@@ -642,10 +673,10 @@ impl Programs {
     pub fn zone<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         what: OfZone,
         who: W::Character,
     ) -> Option<i64> {
-        let mut moment = Moment::begins();
         let here = moment.here(world, who)?;
         if what != OfZone::Track && !world.is(here, Being::Player) {
             return None;
@@ -654,7 +685,7 @@ impl Programs {
         let mut start = Start {
             script: self.zones.get(&zone)?,
             world,
-            moment: &mut moment,
+            moment,
             running: &self.running,
             owner: None,
             death: None,
@@ -678,10 +709,10 @@ impl Programs {
 /// has left the room before their turn has none.
 pub(super) fn for_those_around<W: World + ?Sized>(
     world: &mut W,
+    moment: &mut Moment,
     who: W::Character,
     mut hears: impl FnMut(&mut W, &mut Moment, W::Character) -> Option<()>,
 ) {
-    let mut moment = Moment::begins();
     let Some(here) = moment.here(world, who) else {
         return;
     };
@@ -692,7 +723,7 @@ pub(super) fn for_those_around<W: World + ?Sized>(
         }
         let is_there = moment.here(world, other);
         if is_there.is_some_and(|other| world.place_of(other) == place) {
-            hears(world, &mut moment, other);
+            hears(world, moment, other);
         }
     }
 }

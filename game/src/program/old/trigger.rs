@@ -158,10 +158,10 @@ impl<'a> OldPrograms<'a> {
     pub fn saw<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         act: Act<W::Character, W::Item>,
     ) {
-        let moment = Moment::begins();
         if let Some(monster) = moment.here(world, monster)
             && !self.of(world, monster, Trigger::Act).is_empty()
         {
@@ -170,8 +170,12 @@ impl<'a> OldPrograms<'a> {
     }
 
     /// A monster acts on what it saw. What it sees meanwhile, it forgets.
-    pub fn react<W: World + ?Sized>(&self, world: &mut W, monster: W::Character) {
-        let mut moment = Moment::begins();
+    pub fn react<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        monster: W::Character,
+    ) {
         let here = moment.here(world, monster);
         let Some(act) = here.and_then(|monster| world.take_seen(monster)) else {
             return;
@@ -181,7 +185,7 @@ impl<'a> OldPrograms<'a> {
             target: act.target,
             ..others(monster, act.actor)
         };
-        self.first(world, &mut moment, Trigger::Act, cast, |program| {
+        self.first(world, moment, Trigger::Act, cast, |program| {
             is_heard(&program.argument, &act.text)
         });
         if let Some(monster) = moment.here(world, monster) {
@@ -193,11 +197,11 @@ impl<'a> OldPrograms<'a> {
     pub fn bribe<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         from: W::Character,
         amount: i32,
     ) {
-        let mut moment = Moment::begins();
         let Some(here) = moment.here(world, monster) else {
             return;
         };
@@ -208,7 +212,7 @@ impl<'a> OldPrograms<'a> {
             item: world.heap_of_gold(here, amount),
             ..others(monster, Some(from))
         };
-        self.first(world, &mut moment, Trigger::Bribe, cast, |program| {
+        self.first(world, moment, Trigger::Bribe, cast, |program| {
             amount >= small_number(&program.argument)
         });
     }
@@ -218,10 +222,10 @@ impl<'a> OldPrograms<'a> {
     pub fn death<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         death: &DeathIn<W>,
         killer: Option<W::Character>,
     ) {
-        let mut moment = Moment::begins();
         let who = world.who_died(death);
         if let Some(here) = moment.here(world, who)
             && !self.of(world, here, Trigger::Death).is_empty()
@@ -231,36 +235,40 @@ impl<'a> OldPrograms<'a> {
                 death: Some(death),
                 ..others(who, killer)
             };
-            self.percent(world, &mut moment, Trigger::Death, cast);
+            self.percent(world, moment, Trigger::Death, cast);
         }
     }
 
     /// A monster comes into a room.
-    pub fn entry<W: World + ?Sized>(&self, world: &mut W, monster: W::Character) {
-        let mut moment = Moment::begins();
-        self.percent(world, &mut moment, Trigger::Entry, others(monster, None));
+    pub fn entry<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        monster: W::Character,
+    ) {
+        self.percent(world, moment, Trigger::Entry, others(monster, None));
     }
 
     /// A round of a fight.
     pub fn fight<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         enemy: Option<W::Character>,
     ) {
-        let mut moment = Moment::begins();
-        self.percent(world, &mut moment, Trigger::Fight, others(monster, enemy));
+        self.percent(world, moment, Trigger::Fight, others(monster, enemy));
     }
 
     /// Somebody has given an item to a monster. The program must name all names of the item.
     pub fn give<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         from: W::Character,
         item: W::Item,
     ) {
-        let mut moment = Moment::begins();
         let Some(here) = moment.here(world, item) else {
             return;
         };
@@ -269,14 +277,14 @@ impl<'a> OldPrograms<'a> {
             item: Some(item),
             ..others(monster, Some(from))
         };
-        self.first(world, &mut moment, Trigger::Give, cast, |program| {
+        self.first(world, moment, Trigger::Give, cast, |program| {
             contains(&program.argument, &name) || first_that_counts(&program.argument).0 == b"all"
         });
     }
 
     /// Somebody comes into the room.
-    pub fn greet<W: World + ?Sized>(&self, world: &mut W, who: W::Character) {
-        for_those_around(world, who, |world, moment, monster| {
+    pub fn greet<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
+        for_those_around(world, moment, who, |world, moment, monster| {
             let (here, comes) = (moment.here(world, monster)?, moment.here(world, who)?);
             if monster == who || !world.is(here, Being::Monster) {
                 return None;
@@ -301,10 +309,10 @@ impl<'a> OldPrograms<'a> {
     pub fn health<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         enemy: Option<W::Character>,
     ) {
-        let mut moment = Moment::begins();
         let Some(here) = moment.here(world, monster) else {
             return;
         };
@@ -312,25 +320,30 @@ impl<'a> OldPrograms<'a> {
         let hit = number(CharacterNumber::Hit).wrapping_mul(100);
         let percent = hit.checked_div(number(CharacterNumber::MostHit));
         let cast = others(monster, enemy);
-        self.first(world, &mut moment, Trigger::Health, cast, |program| {
+        self.first(world, moment, Trigger::Health, cast, |program| {
             percent.is_some_and(|percent| percent < small_number(&program.argument))
         });
     }
 
     /// The turn of a monster, every few seconds.
-    pub fn random<W: World + ?Sized>(&self, world: &mut W, monster: W::Character) {
-        let mut moment = Moment::begins();
-        self.percent(
-            world,
-            &mut moment,
-            Trigger::Rand,
-            others(monster, Some(monster)),
-        );
+    pub fn random<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        monster: W::Character,
+    ) {
+        self.percent(world, moment, Trigger::Rand, others(monster, Some(monster)));
     }
 
     /// Somebody says something in a room. A monster also hears itself.
-    pub fn speech<W: World + ?Sized>(&self, world: &mut W, who: W::Character, said: &[u8]) {
-        for_those_around(world, who, |world, moment, monster| {
+    pub fn speech<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        said: &[u8],
+    ) {
+        for_those_around(world, moment, who, |world, moment, monster| {
             let cast = others(monster, Some(who));
             self.first(world, moment, Trigger::Speech, cast, |program| {
                 is_heard(&program.argument, said)
@@ -343,11 +356,11 @@ impl<'a> OldPrograms<'a> {
     pub fn spell<W: World + ?Sized>(
         &self,
         world: &mut W,
+        moment: &mut Moment,
         monster: W::Character,
         caster: W::Character,
         spell: i32,
     ) {
-        let mut moment = Moment::begins();
         let Some(here) = moment.here(world, monster) else {
             return;
         };
@@ -355,7 +368,6 @@ impl<'a> OldPrograms<'a> {
         if monster == caster || world.place_of(here) == NOWHERE || !is_awake {
             return;
         }
-        let moment = &mut moment;
         self.each(
             world,
             moment,
@@ -377,13 +389,17 @@ impl<'a> OldPrograms<'a> {
     }
 
     /// An hour of the day begins. The hours go from 1 to 24.
-    pub fn weather<W: World + ?Sized>(&self, world: &mut W, monster: W::Character, hour: i32) {
-        let mut moment = Moment::begins();
+    pub fn weather<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        monster: W::Character,
+        hour: i32,
+    ) {
         let place = moment.here(world, monster).map(|who| world.place_of(who));
         if place.is_none_or(|place| place == NOWHERE) {
             return;
         }
-        let moment = &mut moment;
         self.each(
             world,
             moment,

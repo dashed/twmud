@@ -96,7 +96,7 @@ pub struct Here<'moment, T> {
 #[derive(Debug)]
 pub struct Last<'moment, T> {
     id: T,
-    moment: PhantomData<&'moment mut Moment>,
+    moment: &'moment mut Moment,
 }
 
 /// Somebody who does something of their own, such as a command.
@@ -133,8 +133,8 @@ pub struct Dying<'moment, T, D> {
 }
 
 impl Moment {
-    /// There is one at a time. Whoever begins one has asked for nobody yet, and whoever was handed
-    /// one hands that on.
+    /// There is one at a time. Only whoever starts something out of nothing begins one: the loop of
+    /// the server, and a test. Whoever was handed one hands that on.
     pub fn begins() -> Moment {
         Moment(())
     }
@@ -153,10 +153,7 @@ impl Moment {
         world: &(impl Holds<T> + ?Sized),
         id: T,
     ) -> Option<Last<'_, T>> {
-        world.holds(id).then_some(Last {
-            id,
-            moment: PhantomData,
-        })
+        world.holds(id).then_some(Last { id, moment: self })
     }
 
     /// The same for somebody who does something. If it is about a death, `death` is that, and whoever
@@ -186,15 +183,25 @@ impl<T, D> Acting<'_, T, D> {
     }
 }
 
-impl<T: Copy> Alive<'_, T> {
+impl<'moment, T: Copy> Alive<'moment, T> {
     pub fn id(&self) -> T {
         self.who.id
     }
+
+    /// See [`Last::begins`].
+    pub fn begins(self) -> (T, &'moment mut Moment) {
+        self.who.begins()
+    }
 }
 
-impl<T: Copy, D> Dying<'_, T, D> {
+impl<'moment, T: Copy, D> Dying<'moment, T, D> {
     pub fn id(&self) -> T {
         self.who.id
+    }
+
+    /// See [`Last::begins`].
+    pub fn begins(self) -> (T, &'moment mut Moment) {
+        self.who.begins()
     }
 
     /// For what is only done with the dead, such as to leave the game without a corpse.
@@ -210,9 +217,14 @@ impl<T: Copy> Here<'_, T> {
     }
 }
 
-impl<T: Copy> Last<'_, T> {
-    pub fn id(self) -> T {
+impl<'moment, T: Copy> Last<'moment, T> {
+    pub fn id(&self) -> T {
         self.id
+    }
+
+    /// To do it: who it is, and the moment in which it happens, for whatever that starts.
+    pub fn begins(self) -> (T, &'moment mut Moment) {
+        (self.id, self.moment)
     }
 }
 

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
 use game::find::{first_letters, is_named};
-use game::moment::{Acting, Deaths, Here, Holds};
+use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
     Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
     Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere,
@@ -204,7 +204,7 @@ impl<'a> Host<'a> {
                 Request::Fire(fire) => {
                     self.skip_programs();
                     self.others_changed();
-                    self.fire(fire);
+                    self.fire(&mut Moment::begins(), fire);
                 }
                 _ => {}
             }
@@ -458,7 +458,7 @@ impl<'a> Host<'a> {
     // ---- Triggers ----
 
     /// Starts what the server started here, with what it was given.
-    fn fire(&mut self, fire: &Fire) {
+    fn fire(&mut self, moment: &mut Moment, fire: &Fire) {
         self.expect(&format!("> {}", fire.name()));
         if self.is_full() {
             self.reached.full = true;
@@ -473,7 +473,7 @@ impl<'a> Host<'a> {
         }
         // What a command of a zone's program starts belongs to somebody else.
         let zone = self.zone.take();
-        let result = self.start(fire);
+        let result = self.start(moment, fire);
         self.zone = zone;
         self.skip_pure();
         match result {
@@ -494,65 +494,69 @@ impl<'a> Host<'a> {
         Some(Who(who)).filter(|who| self.holds(*who))
     }
 
-    fn start(&mut self, fire: &Fire) -> Option<i64> {
+    fn start(&mut self, moment: &mut Moment, fire: &Fire) -> Option<i64> {
         let programs = self.programs;
         let old = programs.old();
         match fire {
             Fire::Who(name, who) => {
                 let who = self.there(*who)?;
                 match *name {
-                    "greet2" => programs.greet(self, who),
-                    "random2" => programs.random(self, who),
-                    "entry2" => programs.entry(self, who),
-                    "greet" => old.greet(self, who),
-                    "random" => old.random(self, who),
-                    "entry" => old.entry(self, who),
-                    "acts" => old.react(self, who),
-                    "zdeath" => return Some(self.of_zone(OfZone::Death, who)),
-                    "zarena" => return Some(self.of_zone(OfZone::Arena, who)),
-                    "ztrack" => return Some(self.of_zone(OfZone::Track, who)),
+                    "greet2" => programs.greet(self, moment, who),
+                    "random2" => programs.random(self, moment, who),
+                    "entry2" => programs.entry(self, moment, who),
+                    "greet" => old.greet(self, moment, who),
+                    "random" => old.random(self, moment, who),
+                    "entry" => old.entry(self, moment, who),
+                    "acts" => old.react(self, moment, who),
+                    "zdeath" => return Some(self.of_zone(moment, OfZone::Death, who)),
+                    "zarena" => return Some(self.of_zone(moment, OfZone::Arena, who)),
+                    "ztrack" => return Some(self.of_zone(moment, OfZone::Track, who)),
                     _ => panic!("{name}?"),
                 }
             }
             Fire::Two(name, first, second) => {
                 let other = self.there(*second);
                 match *name {
-                    "death2" => programs.death(self, &Fallen(Who(*first)), other),
-                    "fight2" => programs.fight(self, Who(*first), other),
-                    "kill2" => programs.kill(self, Who(*first), other?),
-                    "ofight" => programs.fight_of_items(self, Who(*first), other?),
+                    "death2" => programs.death(self, moment, &Fallen(Who(*first)), other),
+                    "fight2" => programs.fight(self, moment, Who(*first), other),
+                    "kill2" => programs.kill(self, moment, Who(*first), other?),
+                    "ofight" => programs.fight_of_items(self, moment, Who(*first), other?),
                     "death" => {
                         let fallen = Fallen(Who(*first));
-                        old.death(self, &fallen, other);
+                        old.death(self, moment, &fallen, other);
                         // Theirs in the server, and up to the fight here: `game::fight`.
                         if self.holds(fallen.0) {
                             self.call(&format!("death_cry {first}"));
                         }
                     }
-                    "fight" => old.fight(self, Who(*first), other),
-                    "health" => old.health(self, Who(*first), other),
-                    "wear" => programs.handled(self, Handled::Worn, What(*first), other?),
-                    "remove" => programs.handled(self, Handled::Removed, What(*first), other?),
-                    "get" => programs.handled(self, Handled::Taken, What(*first), other?),
-                    "drop" => programs.handled(self, Handled::Dropped, What(*first), other?),
-                    "weather2" => programs.weather(self, Who(*first), *second),
-                    "weather" => old.weather(self, Who(*first), *second as i32),
+                    "fight" => old.fight(self, moment, Who(*first), other),
+                    "health" => old.health(self, moment, Who(*first), other),
+                    "wear" => programs.handled(self, moment, Handled::Worn, What(*first), other?),
+                    "remove" => {
+                        programs.handled(self, moment, Handled::Removed, What(*first), other?)
+                    }
+                    "get" => programs.handled(self, moment, Handled::Taken, What(*first), other?),
+                    "drop" => {
+                        programs.handled(self, moment, Handled::Dropped, What(*first), other?)
+                    }
+                    "weather2" => programs.weather(self, moment, Who(*first), *second),
+                    "weather" => old.weather(self, moment, Who(*first), *second as i32),
                     _ => panic!("{name}?"),
                 }
             }
             Fire::Three(name, first, second, third) => match *name {
-                "give2" => programs.give(self, Who(*first), Who(*second), What(*third)),
-                "give" => old.give(self, Who(*first), Who(*second), What(*third)),
-                "bribe" => old.bribe(self, Who(*first), Who(*second), *third as i32),
-                "spell" => old.spell(self, Who(*first), Who(*second), *third as i32),
+                "give2" => programs.give(self, moment, Who(*first), Who(*second), What(*third)),
+                "give" => old.give(self, moment, Who(*first), Who(*second), What(*third)),
+                "bribe" => old.bribe(self, moment, Who(*first), Who(*second), *third as i32),
+                "spell" => old.spell(self, moment, Who(*first), Who(*second), *third as i32),
                 _ => panic!("{name}?"),
             },
             Fire::Said(name, who, said) => {
                 let who = self.there(*who)?;
                 match *name {
-                    "speech2" => programs.speech(self, who, said.as_bytes()),
-                    "rspeech" => programs.speech_in_room(self, who, said.as_bytes()),
-                    "speech" => old.speech(self, who, said.as_bytes()),
+                    "speech2" => programs.speech(self, moment, who, said.as_bytes()),
+                    "rspeech" => programs.speech_in_room(self, moment, who, said.as_bytes()),
+                    "speech" => old.speech(self, moment, who, said.as_bytes()),
                     _ => panic!("{name}?"),
                 }
             }
@@ -569,6 +573,7 @@ impl<'a> Host<'a> {
                 };
                 let mut hearing = Hearing {
                     host: self,
+                    moment,
                     who: Who(*who),
                 };
                 let answer = commands::answer(&mut hearing, audience, &words);
@@ -594,20 +599,20 @@ impl<'a> Host<'a> {
                     item: Some(What(*item)).filter(|item| self.holds(*item)),
                     target,
                 };
-                old.saw(self, Who(*mob), act);
+                old.saw(self, moment, Who(*mob), act);
             }
             Fire::All(name) => match *name {
                 "orandom" => {
                     for item in self.thing(Id::World).list("items").to_vec() {
                         if self.holds(What(item)) {
-                            programs.random_of_item(self, What(item), self.tick());
+                            programs.random_of_item(self, moment, What(item), self.tick());
                         }
                     }
                 }
                 "rrandom" => {
                     let rooms: Vec<i64> = self.tables.rooms.keys().copied().collect();
                     for room in rooms {
-                        programs.random_of_room(self, Where(room), self.tick());
+                        programs.random_of_room(self, moment, Where(room), self.tick());
                     }
                 }
                 _ => panic!("{name}?"),
@@ -621,16 +626,16 @@ impl<'a> Host<'a> {
         self.pulse / PULSES_OF_A_ROUND
     }
 
-    fn of_zone(&mut self, what: OfZone, who: Who) -> i64 {
+    fn of_zone(&mut self, moment: &mut Moment, what: OfZone, who: Who) -> i64 {
         self.zone = self.room(self.place(who)).map(|room| self.zone_of(room));
-        let result = self.programs.zone(self, what, who);
+        let result = self.programs.zone(self, moment, what, who);
         result.unwrap_or(0)
     }
 
-    fn happen(&mut self, event: &Event) {
+    fn happen(&mut self, moment: &mut Moment, event: &Event) {
         if let Event::Fire(fire) = event {
             self.reached.nested += 1;
-            self.fire(fire);
+            self.fire(moment, fire);
         }
         self.others_changed();
     }
@@ -726,6 +731,7 @@ impl Random for Host<'_> {
 /// Those around somebody who hear a command, for `game::commands`.
 struct Hearing<'h, 'a> {
     host: &'h mut Host<'a>,
+    moment: &'h mut Moment,
     who: Who,
 }
 
@@ -800,7 +806,7 @@ impl Hearers for Hearing<'_, '_> {
 
     fn program(&mut self, owner: Self::Owner, words: &Words) -> Option<i64> {
         let programs = self.host.programs;
-        programs.command(self.host, owner, self.who, words)
+        programs.command(self.host, self.moment, owner, self.who, words)
     }
 }
 
@@ -1161,9 +1167,9 @@ impl World for Host<'_> {
     }
 
     fn command(&mut self, who: ActingIn<Self>, line: &[u8]) {
-        let who = match who {
-            Acting::Lives(who) => who.id(),
-            Acting::Dies(who) => who.id(),
+        let (who, moment) = match who {
+            Acting::Lives(who) => who.begins(),
+            Acting::Dies(who) => who.begins(),
         };
         self.skip_pure();
         let programs = self.programs;
@@ -1179,7 +1185,7 @@ impl World for Host<'_> {
             if let Request::When(command, event) = request
                 && *command == now
             {
-                self.happen(event);
+                self.happen(moment, event);
             }
         }
         self.expect(":");
