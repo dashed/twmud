@@ -29,12 +29,12 @@
 
 use rules::position::Position;
 
-use crate::class::{Class, ClassSet};
+use crate::class::Class;
 use crate::commands::first_that_counts;
 use crate::random::Random;
 use crate::skills::{Learner, Skill, Targets, UserScene};
 pub use crate::sounds::Silence;
-use crate::telling::{Act, Phrase, Telling, To};
+use crate::telling::{Act, Line, Phrase, Telling, To};
 use crate::world::live::CharacterId;
 
 use super::target::{Target, find};
@@ -106,6 +106,16 @@ pub enum Refusal {
 }
 
 impl Refusal {
+    /// The server prints only one of them as it does what has colors, so whoever sees these gets
+    /// their end with it.
+    fn line(self, art: Art) -> Line<'static> {
+        let text = self.text(art).as_bytes();
+        match self {
+            Refusal::TooManyClasses => Line::Colored(text),
+            _ => Line::Plain(text),
+        }
+    }
+
     pub fn text(self, art: Art) -> &'static str {
         use Art::{Magic, Song};
         use Refusal::*;
@@ -414,16 +424,13 @@ impl Price {
 
 /// What the game around it does for a cast.
 pub trait Scene: UserScene {
-    /// The one who casts, as they are now.
-    fn caster(&self) -> Caster;
+    /// The one who casts, as they are now. None if they are gone.
+    fn caster(&self) -> Option<Caster>;
 
     fn is_dead(&self, who: CharacterId) -> bool;
 
     /// No magic works in this room. Gods do not ask.
     fn is_magic_free(&self) -> bool;
-
-    /// The classes of anybody.
-    fn classes_of(&self, who: CharacterId) -> ClassSet;
 
     /// The spell does what it does, at the level that they have in their best class for magic.
     /// `argument` is all that was typed behind its name.
@@ -466,7 +473,8 @@ fn say<S: Scene>(scene: &mut S, art: Art, spell: Skill) {
     let words = spell.magic_words();
     for who in others {
         let begun = Phrase::from("$n utters the words, '");
-        let said = match scene.classes_of(who) == scene.classes_of(me) {
+        let classes = |who| scene.world().classes_of(who).map(|classes| classes.set);
+        let said = match classes(who) == classes(me) {
             true => begun.then(name),
             false => begun.words(words.as_bytes()),
         };
@@ -475,20 +483,22 @@ fn say<S: Scene>(scene: &mut S, art: Art, spell: Skill) {
 }
 
 /// The whole cast, or why there is none.
-fn try_to<S: Scene>(scene: &mut S, art: Art, line: &[u8]) -> Result<(), &'static str> {
-    let caster = scene.caster();
+fn try_to<S: Scene>(scene: &mut S, art: Art, line: &[u8]) -> Result<(), Line<'static>> {
+    let Some(caster) = scene.caster() else {
+        return Ok(());
+    };
     let wish = Wish::new(art, &caster, line, scene.random()).map_err(|refusal| {
         if refusal == Refusal::NoWords {
             let warning = "SEEK SHELTER AT ONCE! $n has begun to sing.";
             scene.act(&Act::new(warning, scene.myself()).hidden(), To::Room);
         }
-        refusal.text(art)
+        refusal.line(art)
     })?;
     let (spell, argument) = (wish.spell, wish.rest);
     let (name, _) = first_that_counts(argument);
     let name = Some(name.as_slice()).filter(|name| !name.is_empty());
     let target = find(spell.terms().targets, name, scene).map_err(|no| no.text())?;
-    let begun = wish.say(&caster).map_err(|refusal| refusal.text(art))?;
+    let begun = wish.say(&caster).map_err(|refusal| refusal.line(art))?;
     say(scene, art, spell);
     if let Some(pulses) = begun.wait() {
         scene.waits(pulses.into());
@@ -500,7 +510,8 @@ fn try_to<S: Scene>(scene: &mut S, art: Art, line: &[u8]) -> Result<(), &'static
         Ok(focused) => {
             let end = release(scene, art, spell, target, argument);
             // Some spells take the book out of their hands.
-            focused.end(end, scene.caster().has_page(spell))
+            let has_page = scene.caster().is_some_and(|caster| caster.has_page(spell));
+            focused.end(end, has_page)
         }
         Err(price) => {
             scene.tell(scene.myself(), "You lost your concentration!\n\r");
@@ -527,7 +538,7 @@ fn release<S: Scene>(
         return End::Fizzled;
     }
     scene.tell(me, "Ok.\n\r");
-    if scene.is_magic_free() && !scene.caster().is_god {
+    if scene.is_magic_free() && !scene.caster().is_some_and(|caster| caster.is_god) {
         if let Some(room) = scene.world().room_of(me) {
             scene.tell_room(room, "The magic fades away.\n\r", &[]);
         }

@@ -91,6 +91,13 @@ impl World {
         }
     }
 
+    /// How well they have learned it, whatever they wear and are under: `has_learned` in handler.c. Of
+    /// that they learn more, and [`World::teach`] writes it. 0 if they are gone.
+    pub fn learned_of(&self, who: CharacterId, which: Skill) -> Known {
+        let known = self.known_to(who);
+        Known(known.map_or(0, |known| known.get(which.number().into()).learned))
+    }
+
     /// Whoever is in a shape knows what they have learned themselves.
     fn known_to(&self, who: CharacterId) -> Option<&Skills> {
         match &self.character(self.whose(who))?.who {

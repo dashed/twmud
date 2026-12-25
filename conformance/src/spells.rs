@@ -26,6 +26,7 @@ use game::sight::View;
 use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
+use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind, Sector, Sex};
@@ -758,7 +759,7 @@ impl Scene {
         ours.seen()
     }
 
-    /// The same with `game::commands` and `game::skills`.
+    /// The same with `game::commands`, `game::spells` and `game::skills`.
     pub fn ours_reads(&self, line: &str, seed: u64) -> Seen {
         let mut ours = Ours::new(self, seed);
         let me = ours.ids[0];
@@ -775,7 +776,9 @@ impl Scene {
             )
         };
         types(&mut ours, actor, me, line, Ours::come_out, |ours, call| {
-            use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+            if !use_magic(ours, &call) {
+                use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
+            }
         });
         ours.seen()
     }
@@ -849,8 +852,10 @@ pub struct Cast {
 }
 
 /// What the server shows to somebody undead after it has killed them, and to those around if they
-/// did it themselves. Nobody reads it.
-const LATE: [&str; 3] = [
+/// did it themselves; and what a geyser that comes again shows around a caster whom the last one has
+/// ended. Nobody reads it.
+const LATE: [&str; 4] = [
+    "A Geyser erupts from the ground in a huge column of searing steam!",
     "$n is hit with a bolt from your deity!",
     "$Cg$n calls upon the gods, and they answer!",
     "$CgThe hand of $CYGOD $Cgreaches out and strikes you!",

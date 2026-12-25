@@ -16,7 +16,7 @@ use conformance::casting::cut;
 use conformance::drive::Program;
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::world::NOW;
-use game::class::{Class, ClassSet, Classes};
+use game::class::{Class, Classes};
 use game::random::{Chances, Random};
 use game::sight::View;
 use game::skills::{Known, Learner, Skill, User, UserScene};
@@ -273,12 +273,12 @@ impl UserScene for Room {
 }
 
 impl Scene for Room {
-    fn caster(&self) -> Caster {
+    fn caster(&self) -> Option<Caster> {
         let mut classes = Classes::default();
         classes.set.0 = 1 << Class::Mage as u16;
         classes.levels.0[Class::Mage as usize] = 50;
         let can_read = self.page.is_some() && (self.has_book || self.is_stale);
-        Caster {
+        Some(Caster {
             is_god: self.is_god,
             learner: Learner {
                 classes,
@@ -297,7 +297,7 @@ impl Scene for Room {
             pages: can_read.then_some(SPELL).into_iter().collect(),
             silence: None,
             in_peace: false,
-        }
+        })
     }
 
     fn is_dead(&self, who: CharacterId) -> bool {
@@ -306,10 +306,6 @@ impl Scene for Room {
 
     fn is_magic_free(&self) -> bool {
         self.is_magic_free
-    }
-
-    fn classes_of(&self, _: CharacterId) -> ClassSet {
-        ClassSet::default()
     }
 
     fn works(&mut self, _: Art, _: Skill, _: Target, _: &[u8]) {

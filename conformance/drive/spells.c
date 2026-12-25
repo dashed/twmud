@@ -231,6 +231,9 @@ static void dies(struct char_data *victim)
         stop_fighting(ch);
         SET_BIT(AFF_FLAGS(ch), rage);
     }
+    /* As in extract_char. */
+    if (MOUNTED(victim)) Dismount(victim, MOUNTED(victim), POSITION_STANDING);
+    if (RIDDEN(victim)) Dismount(RIDDEN(victim), victim, POSITION_STANDING);
     char_from_room(victim);
     victim->in_room = NOWHERE;
     array_delete(&character_list, victim);

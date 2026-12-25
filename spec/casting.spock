@@ -379,7 +379,8 @@ test mortal_rust {
     args = ["--rust"];
 }
 
-// Nobody has to concentrate, and none of it costs mana.
+// Nobody has to concentrate, and none of it costs mana. So no walk can ever `concentrate` or `rest`:
+// `only_mortals_concentrate` and `a_god_pays_no_mana` prove that.
 test god_cpp {
     ..mortal_cpp;
     model = god;

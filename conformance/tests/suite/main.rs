@@ -54,6 +54,7 @@ mod keeping;
 mod letters;
 mod life;
 mod login;
+mod magic;
 mod mail;
 mod movement;
 mod passwords;
