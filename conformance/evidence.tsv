@@ -1304,6 +1304,8 @@ gold	model	spec/purses.spock	played	ok	any
 channels	proof	kani	game::channels::blocked::proofs::a_channel_is_blocked_by_itself	proved	any
 channels	proof	kani	game::channels::blocked::proofs::deafen_is_for_all_or_none	proved	any
 channels	proof	kani	game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is	proved	any
+channels	proof	kani	game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed	refuted	any
+channels	proof	kani	game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed	refuted	any
 channels	live	suite	speech::everybody_hears_the_same_as_in_the_server	ok	any
 channels	live	suite	speech::a_name_of_any_length_is_heard	ok	any
 channels	live	suite	speech::everybody_reads_the_words	ok	any

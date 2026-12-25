@@ -103,8 +103,7 @@ mod proofs {
 
     /// Whatever a save has: the name of a channel turns it around, whoever says something on it listens to
     /// it, and no other channel changes, nor what is no channel.
-    #[kani::proof]
-    fn a_channel_is_blocked_by_itself() {
+    fn one_channel_alone_changes(typed: impl FnOnce(Blocked, Channel, bool) -> Blocked) {
         let before = Blocked(kani::any());
         let (channel, other) = (any_channel(), any_channel());
         kani::cover!(
@@ -112,10 +111,28 @@ mod proofs {
             "another is blocked"
         );
         let says_something = kani::any();
-        let now = before.typed(channel, says_something);
+        let now = typed(before, channel, says_something);
         assert!(now.hears(channel) == (says_something || !before.hears(channel)));
         assert!(channel == other || now.hears(other) == before.hears(other));
         assert!((now.0 ^ before.0) & !bit(channel) == 0);
+    }
+
+    #[kani::proof]
+    fn a_channel_is_blocked_by_itself() {
+        one_channel_alone_changes(Blocked::typed);
+    }
+
+    /// The proof above can fail: here whoever blocks the channel for newcomers blocks votes as well.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_block_that_takes_another_with_it_is_noticed() {
+        one_channel_alone_changes(|before, channel, says_something| {
+            let mut now = before.typed(channel, says_something);
+            if channel == Channel::Newbie && !now.hears(channel) {
+                now.block(Channel::Vote);
+            }
+            now
+        });
     }
 
     /// `deafen` leaves the channels of gods and what is no channel, and the others are all alike.

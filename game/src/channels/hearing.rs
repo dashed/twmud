@@ -96,14 +96,13 @@ mod proofs {
 
     /// Somebody hears what is said on a channel exactly if they have not blocked it and `flt_*` of
     /// channels.c lets it through. Each of those is written out here from there.
-    #[kani::proof]
-    fn it_is_heard_by_those_for_whom_it_is() {
+    fn it_is_as_in_the_server(hears: impl FnOnce(Hearing, Hearing, Channel, bool) -> bool) {
         let (ch, vict) = (anybody(), anybody());
         let has_quests: bool = kani::any();
         let n: usize = kani::any();
         kani::assume(n < Channel::ALL.len());
         let channel = Channel::ALL[n];
-        let is_heard = vict.hears(ch, channel, has_quests);
+        let is_heard = hears(vict, ch, channel, has_quests);
 
         let sound = vict.has_ears;
         let awake = vict.is_awake;
@@ -133,8 +132,6 @@ mod proofs {
             },
             Channel::Quest => has_quests && sound && awake,
         };
-        assert_eq!(is_heard, vict.blocked.hears(channel) && lets_through);
-
         macro_rules! each_can_be_heard {
             ($($name:ident)*) => { $(kani::cover!(is_heard && channel == Channel::$name);)* };
         }
@@ -142,6 +139,20 @@ mod proofs {
             Think Imp Shout Auction Rumor Log Guild Holler Quest Swear Trivia RumorInCharacter Brujah
             Newbie Vote
         );
-        kani::cover!(lets_through && !is_heard, "somebody has blocked it");
+        let listens = vict.blocked.hears(channel);
+        kani::cover!(lets_through && !listens, "somebody has blocked it");
+        assert_eq!(is_heard, listens && lets_through);
+    }
+
+    #[kani::proof]
+    fn it_is_heard_by_those_for_whom_it_is() {
+        it_is_as_in_the_server(Hearing::hears);
+    }
+
+    /// The proof above can fail: here somebody hears a channel that they have blocked.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_blocked_channel_that_is_heard_is_noticed() {
+        it_is_as_in_the_server(Hearing::is_reached_by);
     }
 }
