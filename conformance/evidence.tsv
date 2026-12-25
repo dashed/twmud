@@ -1273,6 +1273,7 @@ places	model	spec/company.spock	bug_two_ride_one	invariant(Company::one_rider)	a
 places	model	spec/company.spock	bug_joins_at_the_end	step_property(Company::newest_first)	any
 places	model	spec/company.spock	bug_leaves_them_pointing	invariant(Company::only_with_those_there)	any
 places	model	spec/company.spock	bug_stays_in_the_list	invariant(Company::both_ends_agree)	any
+places	live	doc-tests of rules	things::Things #1	ok	any
 places	live	doc-tests of rules	within::Within #1	ok	any
 places	refused	doc-tests of game	world::live::World::add_item - compile fail #1	ok	any
 places	refused	doc-tests of game	world::live::World::add_item - compile fail #2	ok	any
@@ -1280,6 +1281,7 @@ places	refused	doc-tests of game	world::live::World::add_item - compile fail #3	
 places	refused	doc-tests of game	world::live::item::Item - compile fail #1	ok	any
 places	refused	doc-tests of game	world::live::item::Item - compile fail #2	ok	any
 places	refused	doc-tests of game	world::live::item::Item - compile fail #3	ok	any
+places	refused	doc-tests of rules	things::Things - compile fail #1	ok	any
 places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
 places	proof	kani	game::world::live::places::proofs::nobody_lifts_more_than_they_can	proved	linux
 places	proof	kani	game::world::live::places::proofs::a_sum_that_goes_round_is_noticed	refuted	linux
@@ -1294,6 +1296,20 @@ places	proof	lean	rules::within::clear_takes_all	proved	linux
 places	proof	lean	rules::within::every_answer_fits	proved	linux
 places	proof	lean	rules::within::who_stays_with_the_old_holder_is_noticed	refuted(rules::within::both_ends_agree)	linux
 places	proof	lean	rules::within::whoever_goes_into_themselves_is_noticed	refuted(rules::within::one_thing_moves)	linux
+places	proof	lean	rules::things::every_step_is_done	proved	linux
+places	proof	lean	rules::things::each_is_in_one_place	proved	linux
+places	proof	lean	rules::things::what_it_is_in_is_there	proved	linux
+places	proof	lean	rules::things::one_in_a_slot	proved	linux
+places	proof	lean	rules::things::what_is_added_is_first	proved	linux
+places	proof	lean	rules::things::what_is_put_is_first	proved	linux
+places	proof	lean	rules::things::what_is_in_it_goes_too	proved	linux
+places	proof	lean	rules::things::all_are_handed_over	proved	linux
+places	proof	lean	rules::things::a_number_finds_its_thing	proved	linux
+places	proof	lean	rules::things::what_is_gone_stays_gone	proved	linux
+places	proof	lean	rules::things::whoever_stays_is_met	proved	linux
+places	proof	lean	rules::things::all_are_gone_through	proved	linux
+places	proof	lean	rules::things::who_forgets_what_is_inside_is_noticed	refuted(rules::things::what_it_is_in_is_there)	linux
+places	proof	lean	rules::things::two_in_a_slot_are_noticed	refuted(rules::things::one_in_a_slot)	linux
 places	proof	kani	game::world::live::within::proofs::every_holder_is_read_as_it_was	proved	linux
 places	proof	kani	game::world::live::within::proofs::two_places_with_one_number_are_noticed	refuted	linux
 places	live	suite	places::a_torch_gives_light_where_it_is_lit	ok	any

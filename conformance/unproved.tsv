@@ -24,7 +24,5 @@ experience::alone	only compared with the C++ server, for numbers by chance: `exp
 experience::learned	only compared with the C++ server, for numbers by chance: `experience::everybody_learns_and_forgets_as_in_the_server`
 experience::learned_by_healing	only compared with the C++ server: `experience::everybody_learns_and_forgets_as_in_the_server`
 experience::pays_for_a_death	only compared with the C++ server, for numbers by chance: `experience::a_death_costs_as_much_as_in_the_server`
-handles::is_empty	only looks at one field
 table::is_empty	only looks at one field
 timers::is_empty	only looks at one field
-within::is_empty	only looks at one field

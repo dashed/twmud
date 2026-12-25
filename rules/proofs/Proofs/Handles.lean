@@ -436,9 +436,46 @@ theorem numbered_val {h : Handles T} {book : Book T} {most : Nat} (keeps : Keeps
   simp only [numbered, UScalar.cast_val_eq]
   exact Nat.mod_eq_of_lt (by omega)
 
-theorem all_are_gone_through : AllAreGoneThrough T := by
-  intro in_all steps h room after
-  have k := after.keeps room
+/-- `before` finds the one next to it, among those that the table has. -/
+theorem before_spec {h : Handles T} {book : Book T} {most : Nat} (k : Keeps h book most) (birth : Birth) :
+    h.before birth ⦃ found => match found with
+      | none => ∀ one ∈ h.things.entries.val.map numbered, birth.val ≤ one.1.val
+      | some last => last.val < birth.val ∧ last ∈ (h.things.entries.val.map numbered).map (·.1) ∧
+          ∀ one ∈ h.things.entries.val.map numbered, one.1.val < birth.val → one.1.val ≤ last.val ⦄ := by
+  have val {e : table.Entry T} := numbered_val k (e := e)
+  unfold Handles.before
+  step as ⟨key, hkey⟩
+  apply spec_bind (table.before_is_next_to_it h.things k.ordered key)
+  intro found what
+  have nothing {e : table.Entry T} (he : e ∈ h.things.entries.val) : h.things.has e.key.val ≠ none := by
+    rw [k.ordered.has_entry e he]; simp
+  cases found with
+  | none =>
+    simp only [spec_ok, List.mem_map]
+    rintro _ ⟨e, he, rfl⟩
+    rw [val he, ← hkey]
+    by_contra x
+    exact nothing he (what _ (by omega))
+  | some last =>
+    obtain ⟨below, has, between⟩ := what
+    obtain ⟨last', there, hk, hv⟩ := table.Table.entry_of_has has
+    have same : (numbered last').1 = UScalar.cast .U64 last.key := by
+      simp only [numbered]; rw [UScalar.eq_of_val_eq hk]
+    have hlast : (UScalar.cast .U64 last.key : Birth).val = last.key.val := by
+      rw [← same, val there, hk]
+    simp only [lift, bind_ok, spec_ok, List.mem_map]
+    refine ⟨by omega, ⟨_, ⟨last', there, rfl⟩, same⟩, ?_⟩
+    rintro _ ⟨e, he, rfl⟩ x
+    rw [val he] at x ⊢
+    by_contra y
+    exact nothing he (between _ (by omega) (by omega))
+
+/-- Those that `at` gives, one after the other. -/
+theorem goes_through {h : Handles T} {book : Book T} {most : Nat} (k : Keeps h book most) :
+    ∃ all : List (Birth × T), all.Pairwise (fun a b => a.1.val < b.1.val) ∧
+      (∀ birth thing, (birth, thing) ∈ all ↔ h.get birth = ok (some thing)) ∧
+      (∀ place, h.at place = ok all[place.val]?) ∧ (∃ n, h.len = ok n ∧ n.val = all.length) ∧
+      all = h.things.entries.val.map numbered := by
   have val {e : table.Entry T} := numbered_val k (e := e)
   refine ⟨h.things.entries.val.map numbered, ?_, ?_, ?_, ?_, ?_⟩
   · have := k.ordered
@@ -472,38 +509,12 @@ theorem all_are_gone_through : AllAreGoneThrough T := by
     rw [h1, h2]
   · obtain ⟨n, h1, h2⟩ := answer (table.len_counts_all h.things)
     exact ⟨n, h1, by simpa [table.Table.keys] using h2⟩
-  · intro birth
-    have : h.before birth ⦃ found => match found with
-        | none => ∀ one ∈ h.things.entries.val.map numbered, birth.val ≤ one.1.val
-        | some last => last.val < birth.val ∧ last ∈ (h.things.entries.val.map numbered).map (·.1) ∧
-            ∀ one ∈ h.things.entries.val.map numbered, one.1.val < birth.val → one.1.val ≤ last.val ⦄ := by
-      unfold Handles.before
-      step as ⟨key, hkey⟩
-      apply spec_bind (table.before_is_next_to_it h.things k.ordered key)
-      intro found what
-      have nothing {e : table.Entry T} (he : e ∈ h.things.entries.val) : h.things.has e.key.val ≠ none := by
-        rw [k.ordered.has_entry e he]; simp
-      cases found with
-      | none =>
-        simp only [spec_ok, List.mem_map]
-        rintro _ ⟨e, he, rfl⟩
-        rw [val he, ← hkey]
-        by_contra x
-        exact nothing he (what _ (by omega))
-      | some last =>
-        obtain ⟨below, has, between⟩ := what
-        obtain ⟨last', there, hk, hv⟩ := table.Table.entry_of_has has
-        have same : (numbered last').1 = UScalar.cast .U64 last.key := by
-          simp only [numbered]; rw [UScalar.eq_of_val_eq hk]
-        have hlast : (UScalar.cast .U64 last.key : Birth).val = last.key.val := by
-          rw [← same, val there, hk]
-        simp only [lift, bind_ok, spec_ok, List.mem_map]
-        refine ⟨by omega, ⟨_, ⟨last', there, rfl⟩, same⟩, ?_⟩
-        rintro _ ⟨e, he, rfl⟩ x
-        rw [val he] at x ⊢
-        by_contra y
-        exact nothing he (between _ (by omega) (by omega))
-    obtain ⟨found, h1, h2⟩ := answer this
-    exact ⟨found, h1, h2⟩
+  · rfl
+
+theorem all_are_gone_through : AllAreGoneThrough T := by
+  intro in_all steps h room after
+  have k := after.keeps room
+  obtain ⟨all, order, there, at_, len, rfl⟩ := goes_through k
+  exact ⟨_, order, there, at_, len, fun birth => answer (before_spec k birth)⟩
 
 end rules.handles

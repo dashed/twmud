@@ -11232,6 +11232,835 @@ def table.Table.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
   default := table.Table.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::things::{impl core::clone::Clone for rules::things::Refused}::clone]:
+
+    Visibility: public -/
+def things.Refused.Insts.CoreCloneClone.clone
+  (self : things.Refused) : Result things.Refused := do
+  ok self
+
+/-- Trait implementation: [rules::things::{impl core::clone::Clone for rules::things::Refused}]
+ -/
+@[reducible]
+def things.Refused.Insts.CoreCloneClone : core.clone.Clone things.Refused := {
+  clone := things.Refused.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::Copy for rules::things::Refused}]
+ -/
+@[reducible]
+def things.Refused.Insts.CoreMarkerCopy : core.marker.Copy things.Refused := {
+  cloneInst := things.Refused.Insts.CoreCloneClone
+}
+
+/-- [rules::things::{impl core::fmt::Debug for rules::things::Refused}::fmt]:
+
+    Visibility: public -/
+def things.Refused.Insts.CoreFmtDebug.fmt
+  (self : things.Refused) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | things.Refused.Gone => core.fmt.Formatter.write_str f (toStr "Gone")
+  | things.Refused.InItself =>
+    core.fmt.Formatter.write_str f (toStr "InItself")
+  | things.Refused.Taken => core.fmt.Formatter.write_str f (toStr "Taken")
+  | things.Refused.Full => core.fmt.Formatter.write_str f (toStr "Full")
+
+/-- Trait implementation: [rules::things::{impl core::fmt::Debug for rules::things::Refused}]
+ -/
+@[reducible]
+def things.Refused.Insts.CoreFmtDebug : core.fmt.Debug things.Refused := {
+  fmt := things.Refused.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::things::{impl core::cmp::PartialEq<rules::things::Refused> for rules::things::Refused}::eq]:
+
+    Visibility: public -/
+def things.Refused.Insts.CoreCmpPartialEqRefused.eq
+  (self : things.Refused) (other : things.Refused) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::Refused> for rules::things::Refused}]
+ -/
+@[reducible]
+def things.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
+  things.Refused things.Refused := {
+  eq := things.Refused.Insts.CoreCmpPartialEqRefused.eq
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::Refused}]
+ -/
+@[reducible]
+def things.Refused.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq things.Refused := {
+}
+
+/-- Trait implementation: [rules::things::{impl core::cmp::Eq for rules::things::Refused}]
+ -/
+@[reducible]
+impl_def things.Refused.Insts.CoreCmpEq : core.cmp.Eq things.Refused := {
+  partialEqInst := things.Refused.Insts.CoreCmpPartialEqRefused
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    things.Refused.Insts.CoreCmpEq
+}
+
+/-- [rules::within::{impl core::fmt::Debug for rules::within::Holder}::fmt]:
+
+    Visibility: public -/
+def within.Holder.Insts.CoreFmtDebug.fmt
+  (self : within.Holder) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | within.Holder.Member __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Member") __self_01
+  | within.Holder.Other __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
+    let __self_11 :=
+      Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") __self_01
+      __self_11
+
+/-- Trait implementation: [rules::within::{impl core::fmt::Debug for rules::within::Holder}]
+ -/
+@[reducible]
+def within.Holder.Insts.CoreFmtDebug : core.fmt.Debug within.Holder := {
+  fmt := within.Holder.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::within::{impl core::fmt::Debug for rules::within::Within}::fmt]:
+
+    Visibility: public -/
+def within.Within.Insts.CoreFmtDebug.fmt
+  (self : within.Within) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (table.Table.Insts.CoreFmtDebug within.Holder.Insts.CoreFmtDebug)
+      self.holders
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec
+      (table.Entry.Insts.CoreFmtDebug handles.Birth.Insts.CoreFmtDebug)))
+      self.seats
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Within holders seats") dyn dyn1
+
+/-- Trait implementation: [rules::within::{impl core::fmt::Debug for rules::within::Within}]
+ -/
+@[reducible]
+def within.Within.Insts.CoreFmtDebug : core.fmt.Debug within.Within := {
+  fmt := within.Within.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::things::{impl core::fmt::Debug for rules::things::Things<T, ONES_FROM>}::fmt]:
+
+    Visibility: public -/
+def things.Things.Insts.CoreFmtDebug.fmt
+  {T : Type _} {ONES_FROM : Std.U8} (corefmtDebugInst : core.fmt.Debug T)
+  (self : things.Things T ONES_FROM) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (handles.Handles.Insts.CoreFmtDebug corefmtDebugInst) self.things
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared within.Within.Insts.CoreFmtDebug)
+      self.within
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Things things within") dyn dyn1
+
+/-- Trait implementation: [rules::things::{impl core::fmt::Debug for rules::things::Things<T, ONES_FROM>}]
+ -/
+@[reducible]
+def things.Things.Insts.CoreFmtDebug {T : Type _} (ONES_FROM : Std.U8)
+  (corefmtDebugInst : core.fmt.Debug T) : core.fmt.Debug (things.Things T
+  ONES_FROM) := {
+  fmt := things.Things.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::within::{rules::within::Within}::new]:
+
+    Visibility: public -/
+def within.Within.new : Result within.Within := do
+  let t ← table.Table.new within.Holder
+  ok { holders := t, seats := (alloc.vec.Vec.new (table.Entry handles.Birth)) }
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::new]:
+
+    Visibility: public -/
+def things.Things.new
+  (T : Type _) (ONES_FROM : Std.U8) : Result (things.Things T ONES_FROM) := do
+  let h ← handles.Handles.new T
+  let w ← within.Within.new
+  ok { things := h, within := w }
+
+/-- [rules::within::BIRTHS]
+ -/
+@[global_simps, irreducible]
+def within.BIRTHS : Result Std.U128 := 1#u128 <<< 64#i32
+
+/-- [rules::within::{rules::within::Holder}::key]:
+ -/
+def within.Holder.key (self : within.Holder) : Result Std.U128 := do
+  match self with
+  | within.Holder.Member birth => handles.Birth.key birth
+  | within.Holder.Other kind birth =>
+    let i ← lift (UScalar.cast .U128 kind)
+    let i1 ← i + 1#u128
+    let i2 ← within.BIRTHS
+    let i3 ← i1 * i2
+    let i4 ← handles.Birth.key birth
+    i3 + i4
+
+/-- [rules::within::{rules::within::Within}::seat]: loop body 0:
+ -/
+@[rust_loop_body]
+def within.Within.seat_loop.body
+  (v : alloc.vec.Vec (table.Entry handles.Birth)) (member : handles.Birth)
+  (seat : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let e ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+      handles.Birth)) v seat
+  let i ← handles.Birth.number e.value
+  let i1 ← handles.Birth.number member
+  if i != i1
+  then let seat1 ← seat + 1#usize
+       ok (cont seat1)
+  else ok (done seat)
+
+/-- [rules::within::{rules::within::Within}::seat]: loop 0:
+ -/
+@[rust_loop]
+def within.Within.seat_loop
+  (v : alloc.vec.Vec (table.Entry handles.Birth)) (member : handles.Birth)
+  (seat : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun seat1 => within.Within.seat_loop.body v member seat1)
+    seat
+
+/-- [rules::within::{rules::within::Within}::seat]:
+ -/
+def within.Within.seat
+  (self : within.Within) (member : handles.Birth) (holder : within.Holder) :
+  Result Std.Usize
+  := do
+  let s := alloc.vec.Vec.deref self.seats
+  let i ← within.Holder.key holder
+  let seat ← table.below s i
+  within.Within.seat_loop self.seats member seat
+
+/-- [rules::within::{rules::within::Within}::take]:
+
+    Visibility: public -/
+def within.Within.take
+  (self : within.Within) (member : handles.Birth) :
+  Result ((Option within.Holder) × within.Within)
+  := do
+  let i ← handles.Birth.key member
+  let (o, t) ← table.Table.remove self.holders i
+  match o with
+  | none => ok (none, { self with holders := t })
+  | some holder =>
+    let seat ← within.Within.seat { self with holders := t } member holder
+    let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.seats seat
+    ok (o, { holders := t, seats := v })
+
+/-- [rules::within::{rules::within::Within}::holder]:
+
+    Visibility: public -/
+def within.Within.holder
+  (self : within.Within) (member : handles.Birth) :
+  Result (Option within.Holder)
+  := do
+  let i ← handles.Birth.key member
+  let o ← table.Table.get self.holders i
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [rules::within::{rules::within::Within}::leads_to]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def within.Within.leads_to_loop.body
+  (self : within.Within) (other : handles.Birth) («at» : handles.Birth) :
+  Result (ControlFlow handles.Birth Bool)
+  := do
+  let i ← handles.Birth.number «at»
+  let i1 ← handles.Birth.number other
+  if i != i1
+  then
+    let o ← within.Within.holder self «at»
+    match o with
+    | none => ok (done false)
+    | some h =>
+      match h with
+      | within.Holder.Member next => ok (cont next)
+      | within.Holder.Other _ _ => ok (done false)
+  else ok (done true)
+
+/-- [rules::within::{rules::within::Within}::leads_to]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def within.Within.leads_to_loop
+  (self : within.Within) (other : handles.Birth) («at» : handles.Birth) :
+  Result Bool
+  := do
+  loop
+    (fun at1 => within.Within.leads_to_loop.body self other at1)
+    «at»
+
+/-- [rules::within::{rules::within::Within}::leads_to]:
+
+    Visibility: public -/
+@[reducible]
+def within.Within.leads_to
+  (self : within.Within) (member : handles.Birth) (other : handles.Birth) :
+  Result Bool
+  := do
+  within.Within.leads_to_loop self other member
+
+/-- [rules::within::{rules::within::Within}::put]:
+
+    Visibility: public -/
+def within.Within.put
+  (self : within.Within) (member : handles.Birth) (holder : within.Holder) :
+  Result ((core.result.Result (Option within.Holder) within.Circle) ×
+    within.Within)
+  := do
+  let circle ←
+    match holder with
+    | within.Holder.Member other => within.Within.leads_to self other member
+    | within.Holder.Other _ _ => ok false
+  if circle
+  then ok (core.result.Result.Err (), self)
+  else
+    let (before, self1) ← within.Within.take self member
+    let i ← handles.Birth.key member
+    let (_, t) ← table.Table.insert self1.holders i holder
+    let key ← within.Holder.key holder
+    let s := alloc.vec.Vec.deref self1.seats
+    let place ← table.below s key
+    let v ←
+      alloc.vec.Vec.insert self1.seats place ({ key, value := member } :
+        table.Entry handles.Birth)
+    ok (core.result.Result.Ok before, { holders := t, seats := v })
+
+/-- [rules::within::{rules::within::Within}::first]:
+
+    Visibility: public -/
+def within.Within.first
+  (self : within.Within) (holder : within.Holder) :
+  Result (Option handles.Birth)
+  := do
+  let key ← within.Holder.key holder
+  let s := alloc.vec.Vec.deref self.seats
+  let place ← table.below s key
+  let i := alloc.vec.Vec.len self.seats
+  if place < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        handles.Birth)) self.seats place
+    if e.key = key
+    then ok (some e.value)
+    else ok none
+  else ok none
+
+/-- [rules::things::takes_one]:
+ -/
+def things.takes_one
+  (place : within.Holder) (ones_from : Std.U8) : Result Bool := do
+  match place with
+  | within.Holder.Member _ => ok false
+  | within.Holder.Other kind _ => ok (kind >= ones_from)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::refuses]:
+ -/
+def things.Things.refuses
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (place : within.Holder) :
+  Result (Option things.Refused)
+  := do
+  match place with
+  | within.Holder.Member thing =>
+    let o ← handles.Handles.get self.things thing
+    match o with
+    | none => ok (some things.Refused.Gone)
+    | some _ => ok none
+  | within.Holder.Other _ _ =>
+    let o ← within.Within.first self.within place
+    match o with
+    | none => ok none
+    | some _ =>
+      let b ← things.takes_one place ONES_FROM
+      if b
+      then ok (some things.Refused.Taken)
+      else ok none
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::add]:
+
+    Visibility: public -/
+def things.Things.add
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (value : T) (place : within.Holder) :
+  Result ((core.result.Result handles.Birth things.Refused) × (things.Things T
+    ONES_FROM))
+  := do
+  let o ← things.Things.refuses self place
+  match o with
+  | none =>
+    let (r, h) ← handles.Handles.insert self.things value
+    match r with
+    | core.result.Result.Ok thing =>
+      let (r1, w) ← within.Within.put self.within thing place
+      match r1 with
+      | core.result.Result.Ok _ =>
+        ok (core.result.Result.Ok thing, { things := h, within := w })
+      | core.result.Result.Err _ =>
+        ok (core.result.Result.Err things.Refused.InItself,
+          { things := h, within := w })
+    | core.result.Result.Err _ =>
+      ok (core.result.Result.Err things.Refused.Full,
+        { self with things := h })
+  | some why => ok (core.result.Result.Err why, self)
+
+/-- [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}::eq]:
+
+    Visibility: public -/
+def within.Holder.Insts.CoreCmpPartialEqHolder.eq
+  (self : within.Holder) (other : within.Holder) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | within.Holder.Member __self_0 =>
+      match other with
+      | within.Holder.Member __arg1_0 =>
+        handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_0 __arg1_0
+      | within.Holder.Other _ _ => fail panic
+    | within.Holder.Other __self_0 __self_1 =>
+      match other with
+      | within.Holder.Member _ => fail panic
+      | within.Holder.Other __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_1 __arg1_1
+        else ok false
+  else ok false
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::put]:
+
+    Visibility: public -/
+def things.Things.put
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) (place : within.Holder) :
+  Result ((core.result.Result within.Holder things.Refused) × (things.Things T
+    ONES_FROM))
+  := do
+  let o ← within.Within.holder self.within thing
+  match o with
+  | none => ok (core.result.Result.Err things.Refused.Gone, self)
+  | some before =>
+    let b ← within.Holder.Insts.CoreCmpPartialEqHolder.eq before place
+    let refused ← if b
+                    then ok none
+                    else things.Things.refuses self place
+    match refused with
+    | none =>
+      let (r, w) ← within.Within.put self.within thing place
+      match r with
+      | core.result.Result.Ok _ =>
+        ok (core.result.Result.Ok before, { self with within := w })
+      | core.result.Result.Err _ =>
+        ok (core.result.Result.Err things.Refused.InItself,
+          { self with within := w })
+    | some why => ok (core.result.Result.Err why, self)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::goes]:
+ -/
+def things.Things.goes
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) (gone : alloc.vec.Vec (handles.Birth × T)) :
+  Result ((things.Things T ONES_FROM) × (alloc.vec.Vec (handles.Birth × T)))
+  := do
+  let (_, w) ← within.Within.take self.within thing
+  let (o, h) ← handles.Handles.remove self.things thing
+  match o with
+  | none => ok ({ things := h, within := w }, gone)
+  | some value =>
+    let gone1 ← alloc.vec.Vec.push gone (thing, value)
+    ok ({ things := h, within := w }, gone1)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::remove]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def things.Things.remove_loop.body
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (gone : alloc.vec.Vec (handles.Birth × T)) (next : Std.Usize) :
+  Result (ControlFlow ((things.Things T ONES_FROM) × (alloc.vec.Vec
+    (handles.Birth × T)) × Std.Usize) ((alloc.vec.Vec (handles.Birth × T))
+    × (things.Things T ONES_FROM)))
+  := do
+  let i := alloc.vec.Vec.len gone
+  if next < i
+  then
+    let (b, _) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (handles.Birth
+        × T)) gone next
+    let o ← within.Within.first self.within (within.Holder.Member b)
+    match o with
+    | none => let next1 ← next + 1#usize
+              ok (cont (self, gone, next1))
+    | some inside =>
+      let (self1, gone1) ← things.Things.goes self inside gone
+      ok (cont (self1, gone1, next))
+  else ok (done (gone, self))
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::remove]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def things.Things.remove_loop
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (gone : alloc.vec.Vec (handles.Birth × T)) (next : Std.Usize) :
+  Result ((alloc.vec.Vec (handles.Birth × T)) × (things.Things T ONES_FROM))
+  := do
+  loop
+    (fun (self1, gone1, next1) => things.Things.remove_loop.body self1 gone1
+      next1)
+    (self, gone, next)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::remove]:
+
+    Visibility: public -/
+def things.Things.remove
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result ((alloc.vec.Vec (handles.Birth × T)) × (things.Things T ONES_FROM))
+  := do
+  let (self1, gone) ←
+    things.Things.goes self thing (alloc.vec.Vec.new (handles.Birth × T))
+  things.Things.remove_loop self1 gone 0#usize
+
+/-- [rules::things::is_one_of]: loop body 0:
+ -/
+@[rust_loop_body]
+def things.is_one_of_loop.body
+  (place : within.Holder) (places : Slice within.Holder) (next : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len places
+  if next < i
+  then
+    let h ← Slice.index_usize places next
+    let b ← within.Holder.Insts.CoreCmpPartialEqHolder.eq h place
+    if b
+    then ok (done true)
+    else let next1 ← next + 1#usize
+         ok (cont next1)
+  else ok (done false)
+
+/-- [rules::things::is_one_of]: loop 0:
+ -/
+@[rust_loop]
+def things.is_one_of_loop
+  (place : within.Holder) (places : Slice within.Holder) (next : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun next1 => things.is_one_of_loop.body place places next1)
+    next
+
+/-- [rules::things::is_one_of]:
+ -/
+@[reducible]
+def things.is_one_of
+  (place : within.Holder) (places : Slice within.Holder) : Result Bool := do
+  things.is_one_of_loop place places 0#usize
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::is_with]: loop body 0:
+ -/
+@[rust_loop_body]
+def things.Things.is_with_loop.body
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (places : Slice within.Holder) («at» : within.Holder) :
+  Result (ControlFlow within.Holder Bool)
+  := do
+  let b ← things.is_one_of «at» places
+  if b
+  then ok (done true)
+  else
+    match «at» with
+    | within.Holder.Member thing =>
+      let o ← within.Within.holder self.within thing
+      match o with
+      | none => ok (done false)
+      | some around => ok (cont around)
+    | within.Holder.Other _ _ => ok (done false)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::is_with]: loop 0:
+ -/
+@[rust_loop]
+def things.Things.is_with_loop
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (places : Slice within.Holder) («at» : within.Holder) :
+  Result Bool
+  := do
+  loop
+    (fun at1 => things.Things.is_with_loop.body self places at1)
+    «at»
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::is_with]:
+ -/
+@[reducible]
+def things.Things.is_with
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (place : within.Holder) (places : Slice within.Holder) :
+  Result Bool
+  := do
+  things.Things.is_with_loop self places place
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::all_go]: loop body 0:
+ -/
+@[rust_loop_body]
+def things.Things.all_go_loop.body
+  {T : Type _} {ONES_FROM : Std.U8} («from» : Slice within.Holder)
+  («to» : within.Holder) (self : things.Things T ONES_FROM)
+  (next : Std.Usize) :
+  Result (ControlFlow ((things.Things T ONES_FROM) × Std.Usize) (things.Things
+    T ONES_FROM))
+  := do
+  let i := Slice.len «from»
+  if next < i
+  then
+    let h ← Slice.index_usize «from» next
+    let o ← within.Within.first self.within h
+    match o with
+    | none => let next1 ← next + 1#usize
+              ok (cont (self, next1))
+    | some thing =>
+      let (r, w) ← within.Within.put self.within thing «to»
+      match r with
+      | core.result.Result.Ok _ => ok (cont ({ self with within := w }, next))
+      | core.result.Result.Err _ =>
+        let next1 ← next + 1#usize
+        ok (cont ({ self with within := w }, next1))
+  else ok (done self)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::all_go]: loop 0:
+ -/
+@[rust_loop]
+def things.Things.all_go_loop
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  («from» : Slice within.Holder) («to» : within.Holder) (next : Std.Usize)
+  :
+  Result (things.Things T ONES_FROM)
+  := do
+  loop
+    (fun (self1, next1) => things.Things.all_go_loop.body «from» «to» self1
+      next1)
+    (self, next)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::all_go]:
+ -/
+@[reducible]
+def things.Things.all_go
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  («from» : Slice within.Holder) («to» : within.Holder) :
+  Result (things.Things T ONES_FROM)
+  := do
+  things.Things.all_go_loop self «from» «to» 0#usize
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::hand_over]:
+
+    Visibility: public -/
+def things.Things.hand_over
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  («from» : Slice within.Holder) («to» : within.Holder) :
+  Result ((core.result.Result Unit things.Refused) × (things.Things T
+    ONES_FROM))
+  := do
+  let o ← things.Things.refuses self «to»
+  match o with
+  | none =>
+    let b ← things.takes_one «to» ONES_FROM
+    if b
+    then ok (core.result.Result.Err things.Refused.Taken, self)
+    else
+      let b1 ← things.Things.is_with self «to» «from»
+      if b1
+      then ok (core.result.Result.Err things.Refused.InItself, self)
+      else
+        let self1 ← things.Things.all_go self «from» «to»
+        ok (core.result.Result.Ok (), self1)
+  | some why => ok (core.result.Result.Err why, self)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::get]:
+
+    Visibility: public -/
+def things.Things.get
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result (Option T)
+  := do
+  handles.Handles.get self.things thing
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::get_mut]:
+
+    Visibility: public -/
+def things.Things.get_mut
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result ((Option T) × (Option T → things.Things T ONES_FROM))
+  := do
+  let (o, get_mut_back) ← handles.Handles.get_mut self.things thing
+  let back := fun o1 => let h := get_mut_back o1
+                        { self with things := h }
+  ok (o, back)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::place]:
+
+    Visibility: public -/
+def things.Things.place
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result (Option within.Holder)
+  := do
+  within.Within.holder self.within thing
+
+/-- [rules::within::{rules::within::Within}::members]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def within.Within.members_loop.body
+  (v : alloc.vec.Vec (table.Entry handles.Birth)) (key : Std.U128)
+  («end» : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := alloc.vec.Vec.len v
+  if «end» < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        handles.Birth)) v «end»
+    if e.key = key
+    then let end1 ← «end» + 1#usize
+         ok (cont end1)
+    else ok (done «end»)
+  else ok (done «end»)
+
+/-- [rules::within::{rules::within::Within}::members]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def within.Within.members_loop
+  (v : alloc.vec.Vec (table.Entry handles.Birth)) (key : Std.U128)
+  («end» : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun end1 => within.Within.members_loop.body v key end1)
+    «end»
+
+/-- [rules::within::{rules::within::Within}::members]:
+
+    Visibility: public -/
+def within.Within.members
+  (self : within.Within) (holder : within.Holder) :
+  Result (Slice (table.Entry handles.Birth))
+  := do
+  let key ← within.Holder.key holder
+  let s := alloc.vec.Vec.deref self.seats
+  let first ← table.below s key
+  let «end» ← within.Within.members_loop self.seats key first
+  alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice (table.Entry
+    handles.Birth)) self.seats { start := first, «end» }
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::members]:
+
+    Visibility: public -/
+def things.Things.members
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (place : within.Holder) :
+  Result (Slice (table.Entry handles.Birth))
+  := do
+  within.Within.members self.within place
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::first]:
+
+    Visibility: public -/
+def things.Things.first
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (place : within.Holder) :
+  Result (Option handles.Birth)
+  := do
+  within.Within.first self.within place
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::len]:
+
+    Visibility: public -/
+def things.Things.len
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM) :
+  Result Std.Usize
+  := do
+  handles.Handles.len self.things
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::is_empty]:
+
+    Visibility: public -/
+def things.Things.is_empty
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM) :
+  Result Bool
+  := do
+  handles.Handles.is_empty self.things
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::at]:
+
+    Visibility: public -/
+def things.Things.at
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (nth : Std.Usize) :
+  Result (Option (handles.Birth × T))
+  := do
+  handles.Handles.at self.things nth
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::before]:
+
+    Visibility: public -/
+def things.Things.before
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result (Option handles.Birth)
+  := do
+  handles.Handles.before self.things thing
+
+/-- [rules::things::{impl core::default::Default for rules::things::Things<T, ONES_FROM>}::default]:
+
+    Visibility: public -/
+def things.Things.Insts.CoreDefaultDefault.default
+  (T : Type _) (ONES_FROM : Std.U8) : Result (things.Things T ONES_FROM) := do
+  things.Things.new T ONES_FROM
+
+/-- Trait implementation: [rules::things::{impl core::default::Default for rules::things::Things<T, ONES_FROM>}]
+ -/
+@[reducible]
+def things.Things.Insts.CoreDefaultDefault (T : Type _) (ONES_FROM : Std.U8) :
+  core.default.Default (things.Things T ONES_FROM) := {
+  default := things.Things.Insts.CoreDefaultDefault.default T ONES_FROM
+}
+
 /-- [rules::timers::{impl core::clone::Clone for rules::timers::Due}::clone]:
 
     Visibility: public -/
@@ -11727,57 +12556,6 @@ def within.Holder.Insts.CoreMarkerCopy : core.marker.Copy within.Holder := {
   cloneInst := within.Holder.Insts.CoreCloneClone
 }
 
-/-- [rules::within::{impl core::fmt::Debug for rules::within::Holder}::fmt]:
-
-    Visibility: public -/
-def within.Holder.Insts.CoreFmtDebug.fmt
-  (self : within.Holder) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  match self with
-  | within.Holder.Member __self_0 =>
-    let __self_01 :=
-      Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Member") __self_01
-  | within.Holder.Other __self_0 __self_1 =>
-    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
-    let __self_11 :=
-      Dyn.mk _ (core.fmt.DebugShared handles.Birth.Insts.CoreFmtDebug) __self_1
-    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Other") __self_01
-      __self_11
-
-/-- Trait implementation: [rules::within::{impl core::fmt::Debug for rules::within::Holder}]
- -/
-@[reducible]
-def within.Holder.Insts.CoreFmtDebug : core.fmt.Debug within.Holder := {
-  fmt := within.Holder.Insts.CoreFmtDebug.fmt
-}
-
-/-- [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}::eq]:
-
-    Visibility: public -/
-def within.Holder.Insts.CoreCmpPartialEqHolder.eq
-  (self : within.Holder) (other : within.Holder) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | within.Holder.Member __self_0 =>
-      match other with
-      | within.Holder.Member __arg1_0 =>
-        handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_0 __arg1_0
-      | within.Holder.Other _ _ => fail panic
-    | within.Holder.Other __self_0 __self_1 =>
-      match other with
-      | within.Holder.Member _ => fail panic
-      | within.Holder.Other __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-        if b
-        then handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_1 __arg1_1
-        else ok false
-  else ok false
-
 /-- Trait implementation: [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}]
  -/
 @[reducible]
@@ -11807,24 +12585,6 @@ def within.Holder.Insts.CoreCmpEq : core.cmp.Eq within.Holder := {
   partialEqInst := within.Holder.Insts.CoreCmpPartialEqHolder
   assert_fields_are_eq := within.Holder.Insts.CoreCmpEq.assert_fields_are_eq
 }
-
-/-- [rules::within::BIRTHS]
- -/
-@[global_simps, irreducible]
-def within.BIRTHS : Result Std.U128 := 1#u128 <<< 64#i32
-
-/-- [rules::within::{rules::within::Holder}::key]:
- -/
-def within.Holder.key (self : within.Holder) : Result Std.U128 := do
-  match self with
-  | within.Holder.Member birth => handles.Birth.key birth
-  | within.Holder.Other kind birth =>
-    let i ← lift (UScalar.cast .U128 kind)
-    let i1 ← i + 1#u128
-    let i2 ← within.BIRTHS
-    let i3 ← i1 * i2
-    let i4 ← handles.Birth.key birth
-    i3 + i4
 
 /-- [rules::within::{impl core::clone::Clone for rules::within::Circle}::clone]:
 
@@ -11914,37 +12674,6 @@ def within.Within.Insts.CoreCloneClone : core.clone.Clone within.Within := {
   clone := within.Within.Insts.CoreCloneClone.clone
 }
 
-/-- [rules::within::{impl core::fmt::Debug for rules::within::Within}::fmt]:
-
-    Visibility: public -/
-def within.Within.Insts.CoreFmtDebug.fmt
-  (self : within.Within) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn :=
-    Dyn.mk _ (table.Table.Insts.CoreFmtDebug within.Holder.Insts.CoreFmtDebug)
-      self.holders
-  let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec
-      (table.Entry.Insts.CoreFmtDebug handles.Birth.Insts.CoreFmtDebug)))
-      self.seats
-  core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "Within holders seats") dyn dyn1
-
-/-- Trait implementation: [rules::within::{impl core::fmt::Debug for rules::within::Within}]
- -/
-@[reducible]
-def within.Within.Insts.CoreFmtDebug : core.fmt.Debug within.Within := {
-  fmt := within.Within.Insts.CoreFmtDebug.fmt
-}
-
-/-- [rules::within::{rules::within::Within}::new]:
-
-    Visibility: public -/
-def within.Within.new : Result within.Within := do
-  let t ← table.Table.new within.Holder
-  ok { holders := t, seats := (alloc.vec.Vec.new (table.Entry handles.Birth)) }
-
 /-- [rules::within::{rules::within::Within}::len]:
 
     Visibility: public -/
@@ -11963,214 +12692,6 @@ def within.Within.is_empty (self : within.Within) : Result Bool := do
 def within.Within.all
   (self : within.Within) : Result (Slice (table.Entry handles.Birth)) := do
   ok (alloc.vec.Vec.deref self.seats)
-
-/-- [rules::within::{rules::within::Within}::holder]:
-
-    Visibility: public -/
-def within.Within.holder
-  (self : within.Within) (member : handles.Birth) :
-  Result (Option within.Holder)
-  := do
-  let i ← handles.Birth.key member
-  let o ← table.Table.get self.holders i
-  match o with
-  | none => ok none
-  | some _ => ok o
-
-/-- [rules::within::{rules::within::Within}::members]: loop body 0:
-
-    Visibility: public -/
-@[rust_loop_body]
-def within.Within.members_loop.body
-  (v : alloc.vec.Vec (table.Entry handles.Birth)) (key : Std.U128)
-  («end» : Std.Usize) :
-  Result (ControlFlow Std.Usize Std.Usize)
-  := do
-  let i := alloc.vec.Vec.len v
-  if «end» < i
-  then
-    let e ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-        handles.Birth)) v «end»
-    if e.key = key
-    then let end1 ← «end» + 1#usize
-         ok (cont end1)
-    else ok (done «end»)
-  else ok (done «end»)
-
-/-- [rules::within::{rules::within::Within}::members]: loop 0:
-
-    Visibility: public -/
-@[rust_loop]
-def within.Within.members_loop
-  (v : alloc.vec.Vec (table.Entry handles.Birth)) (key : Std.U128)
-  («end» : Std.Usize) :
-  Result Std.Usize
-  := do
-  loop
-    (fun end1 => within.Within.members_loop.body v key end1)
-    «end»
-
-/-- [rules::within::{rules::within::Within}::members]:
-
-    Visibility: public -/
-def within.Within.members
-  (self : within.Within) (holder : within.Holder) :
-  Result (Slice (table.Entry handles.Birth))
-  := do
-  let key ← within.Holder.key holder
-  let s := alloc.vec.Vec.deref self.seats
-  let first ← table.below s key
-  let «end» ← within.Within.members_loop self.seats key first
-  alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice (table.Entry
-    handles.Birth)) self.seats { start := first, «end» }
-
-/-- [rules::within::{rules::within::Within}::first]:
-
-    Visibility: public -/
-def within.Within.first
-  (self : within.Within) (holder : within.Holder) :
-  Result (Option handles.Birth)
-  := do
-  let key ← within.Holder.key holder
-  let s := alloc.vec.Vec.deref self.seats
-  let place ← table.below s key
-  let i := alloc.vec.Vec.len self.seats
-  if place < i
-  then
-    let e ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-        handles.Birth)) self.seats place
-    if e.key = key
-    then ok (some e.value)
-    else ok none
-  else ok none
-
-/-- [rules::within::{rules::within::Within}::leads_to]: loop body 0:
-
-    Visibility: public -/
-@[rust_loop_body]
-def within.Within.leads_to_loop.body
-  (self : within.Within) (other : handles.Birth) («at» : handles.Birth) :
-  Result (ControlFlow handles.Birth Bool)
-  := do
-  let i ← handles.Birth.number «at»
-  let i1 ← handles.Birth.number other
-  if i != i1
-  then
-    let o ← within.Within.holder self «at»
-    match o with
-    | none => ok (done false)
-    | some h =>
-      match h with
-      | within.Holder.Member next => ok (cont next)
-      | within.Holder.Other _ _ => ok (done false)
-  else ok (done true)
-
-/-- [rules::within::{rules::within::Within}::leads_to]: loop 0:
-
-    Visibility: public -/
-@[rust_loop]
-def within.Within.leads_to_loop
-  (self : within.Within) (other : handles.Birth) («at» : handles.Birth) :
-  Result Bool
-  := do
-  loop
-    (fun at1 => within.Within.leads_to_loop.body self other at1)
-    «at»
-
-/-- [rules::within::{rules::within::Within}::leads_to]:
-
-    Visibility: public -/
-@[reducible]
-def within.Within.leads_to
-  (self : within.Within) (member : handles.Birth) (other : handles.Birth) :
-  Result Bool
-  := do
-  within.Within.leads_to_loop self other member
-
-/-- [rules::within::{rules::within::Within}::seat]: loop body 0:
- -/
-@[rust_loop_body]
-def within.Within.seat_loop.body
-  (v : alloc.vec.Vec (table.Entry handles.Birth)) (member : handles.Birth)
-  (seat : Std.Usize) :
-  Result (ControlFlow Std.Usize Std.Usize)
-  := do
-  let e ←
-    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-      handles.Birth)) v seat
-  let i ← handles.Birth.number e.value
-  let i1 ← handles.Birth.number member
-  if i != i1
-  then let seat1 ← seat + 1#usize
-       ok (cont seat1)
-  else ok (done seat)
-
-/-- [rules::within::{rules::within::Within}::seat]: loop 0:
- -/
-@[rust_loop]
-def within.Within.seat_loop
-  (v : alloc.vec.Vec (table.Entry handles.Birth)) (member : handles.Birth)
-  (seat : Std.Usize) :
-  Result Std.Usize
-  := do
-  loop
-    (fun seat1 => within.Within.seat_loop.body v member seat1)
-    seat
-
-/-- [rules::within::{rules::within::Within}::seat]:
- -/
-def within.Within.seat
-  (self : within.Within) (member : handles.Birth) (holder : within.Holder) :
-  Result Std.Usize
-  := do
-  let s := alloc.vec.Vec.deref self.seats
-  let i ← within.Holder.key holder
-  let seat ← table.below s i
-  within.Within.seat_loop self.seats member seat
-
-/-- [rules::within::{rules::within::Within}::take]:
-
-    Visibility: public -/
-def within.Within.take
-  (self : within.Within) (member : handles.Birth) :
-  Result ((Option within.Holder) × within.Within)
-  := do
-  let i ← handles.Birth.key member
-  let (o, t) ← table.Table.remove self.holders i
-  match o with
-  | none => ok (none, { self with holders := t })
-  | some holder =>
-    let seat ← within.Within.seat { self with holders := t } member holder
-    let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.seats seat
-    ok (o, { holders := t, seats := v })
-
-/-- [rules::within::{rules::within::Within}::put]:
-
-    Visibility: public -/
-def within.Within.put
-  (self : within.Within) (member : handles.Birth) (holder : within.Holder) :
-  Result ((core.result.Result (Option within.Holder) within.Circle) ×
-    within.Within)
-  := do
-  let circle ←
-    match holder with
-    | within.Holder.Member other => within.Within.leads_to self other member
-    | within.Holder.Other _ _ => ok false
-  if circle
-  then ok (core.result.Result.Err (), self)
-  else
-    let (before, self1) ← within.Within.take self member
-    let i ← handles.Birth.key member
-    let (_, t) ← table.Table.insert self1.holders i holder
-    let key ← within.Holder.key holder
-    let s := alloc.vec.Vec.deref self1.seats
-    let place ← table.below s key
-    let v ←
-      alloc.vec.Vec.insert self1.seats place ({ key, value := member } :
-        table.Entry handles.Birth)
-    ok (core.result.Result.Ok before, { holders := t, seats := v })
 
 /-- [rules::within::{rules::within::Within}::clear]: loop body 0:
 

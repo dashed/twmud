@@ -1,0 +1,11 @@
+--- a/src/things.rs
++++ b/src/things.rs
+@@ -240,7 +240,7 @@
+ fn takes_one(place: Holder, ones_from: u8) -> bool {
+     match place {
+         Holder::Member(_) => false,
+-        Holder::Other(kind, _) => kind >= ones_from,
++        Holder::Other(kind, _) => kind > ones_from,
+     }
+ }
+ 

@@ -8,7 +8,7 @@
 //! compared by calling both.
 //!
 //! A **core** owns something that must never be wrong: [`table`], [`handles`], [`within`],
-//! [`gold`], [`effects`] and [`timers`]. Its fields are private, so nothing goes around it. `game`
+//! [`things`], [`gold`], [`effects`] and [`timers`]. Its fields are private, so nothing goes around it. `game`
 //! gives it types and whatever is convenient, and has no second copy.
 //!
 //! What is here is proved for every input: with Kani where it is about a few numbers, and in Lean
@@ -36,5 +36,6 @@ pub mod morals;
 pub mod position;
 pub mod recovery;
 pub mod table;
+pub mod things;
 pub mod timers;
 pub mod within;

@@ -1,0 +1,11 @@
+--- a/src/things.rs
++++ b/src/things.rs
+@@ -113,7 +113,7 @@
+         let mut next = 0;
+         while next < gone.len() {
+             match self.within.first(Holder::Member(gone[next].0)) {
+-                Some(inside) => self.goes(inside, &mut gone),
++                Some(_) => next += 1,
+                 None => next += 1,
+             }
+         }

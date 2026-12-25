@@ -629,6 +629,44 @@ structure recovery.Plan where
   outcome : recovery.Outcome
   mended_aside : Bool
 
+/-- [rules::things::Refused]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive things.Refused where
+| Gone : things.Refused
+| InItself : things.Refused
+| Taken : things.Refused
+| Full : things.Refused
+
+/-- [rules::within::Holder]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive within.Holder where
+| Member : handles.Birth → within.Holder
+| Other : Std.U8 → handles.Birth → within.Holder
+
+/-- [rules::within::Within]
+
+    Visibility: public -/
+structure within.Within where
+  holders : table.Table within.Holder
+  seats : alloc.vec.Vec (table.Entry handles.Birth)
+
+/-- [rules::things::Things]
+
+    Visibility: public -/
+structure things.Things (T : Type _) (ONES_FROM : Std.U8) where
+  things : handles.Handles T
+  within : within.Within
+
+/-- [rules::within::Circle]
+
+    Visibility: public -/
+@[reducible]
+def within.Circle := Unit
+
 /-- [rules::timers::Due]
 
     Visibility: public -/
@@ -651,26 +689,5 @@ structure timers.Timers (T : Type _) where
   pulses : table.Table T
   times : table.Table T
   asked : Std.U64
-
-/-- [rules::within::Holder]
-
-    Visibility: public -/
-@[discriminant isize]
-inductive within.Holder where
-| Member : handles.Birth → within.Holder
-| Other : Std.U8 → handles.Birth → within.Holder
-
-/-- [rules::within::Circle]
-
-    Visibility: public -/
-@[reducible]
-def within.Circle := Unit
-
-/-- [rules::within::Within]
-
-    Visibility: public -/
-structure within.Within where
-  holders : table.Table within.Holder
-  seats : alloc.vec.Vec (table.Entry handles.Birth)
 
 end rules
