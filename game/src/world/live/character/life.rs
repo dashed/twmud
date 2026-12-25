@@ -479,10 +479,21 @@ impl World {
         })
     }
 
-    /// The same for healing somebody by so much. The server would give it to a monster, too, but asks
-    /// for a cleric before, and no monster is one: see [`World::classes_of`].
+    /// The same for healing somebody by so much. A monster gets it as well, without any limit but the one
+    /// for a single time, and is worth more from then on to whoever kills it. None for it, as nobody reads
+    /// that, and it has no file.
     #[must_use = "they read it, and their file has to be written"]
     pub(crate) fn learn_by_healing(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
+        if let Some(one) = self.characters.get_mut(who)
+            && matches!(one.who, Who::Monster(_))
+        {
+            if !one.is_immortal() {
+                let (before, learner) = (one.life.experience, one.life.levels.learner());
+                let learned = experience::learned_by_healing(before, learner, by);
+                one.life.experience = before.saturating_add(learned.gained);
+            }
+            return None;
+        }
         self.gains(who, |before, learner| {
             experience::learned_by_healing(before, learner, by)
         })
