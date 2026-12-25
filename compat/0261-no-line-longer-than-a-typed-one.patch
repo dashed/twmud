@@ -18,7 +18,7 @@ something, or a number, and at most two of these. An alias gives at most 200, an
 diff --git a/src/act.other.c b/src/act.other.c
 --- a/src/act.other.c
 +++ b/src/act.other.c
-@@ -1712,10 +1712,6 @@
+@@ -1728,10 +1728,6 @@
        }
     }
  

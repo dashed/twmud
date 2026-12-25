@@ -1,0 +1,467 @@
+Save whoever gets a thing before anybody loses it.
+
+"receive" gave all items to the player, deleted the file, and then saved the
+player, whether or not that went well. With a disk that was full, or a server
+that was killed in between, the letters were gone and the items in no save.
+
+The save comes first now, and the letters are deleted when it is in its place.
+If it fails, or if the file cannot be deleted, the elf takes everything with
+her again and says so. When the server is killed between the two, the items are
+in the save and in the letters: two files cannot change at once, and twice is
+better than nowhere. compat/README.md has that as what is left. A monster that
+a god has borrowed receives nothing, since no save has what it carries.
+
+"give", also of coins, and "post" to somebody who is there to take it had the
+same fault: they saved whoever gave first, or nobody else, and a kill in
+between lost what was given. save_what_was_given() saves whoever has it now,
+and the other one only when that went well. "steal" did it in this order, but
+did not look whether the first save went well, and saved nobody after coins.
+It uses the same function now.
+
+A new letter comes with a whole new file, through install_save of patch 0240:
+the old letters and that one, flushed before the save of the sender, who does
+not have the item any more. It was added to the file in place, and a server
+that was killed in the middle left half a letter there. Then nobody could
+receive any of the letters before it, or send another one. Half a letter
+behind the others is no damage now. The sender's last save still has its item.
+The next letter takes its place, and the log says so. A file with anything else
+that is wrong stays as it is.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -233,6 +233,7 @@
+ void do_run(struct char_data *ch, char *arg, int cmd);
+ void do_sample(struct char_data *ch, char *arg, int cmd);
+ void do_save(struct char_data *ch, char *argument, int cmd);
++void save_what_was_given(struct char_data *from, struct char_data *to);
+ void do_say(struct char_data* ch, char* argument, int cmd);
+ void do_scan(struct char_data *ch, char *arg, int cmd);
+ void do_scatter(struct char_data *ch, char *arg, int cmd);
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -880,7 +880,7 @@
+ 		GET_GOLD(ch)-=amount;
+ 	    add_gold(vict, amount);
+ 
+-	    SaveChar(ch, AUTO_RENT, 0);
++	    save_what_was_given(ch, vict);
+ 
+ 	    mprog_bribe_trigger(vict, ch, amount);
+ 
+@@ -977,8 +977,7 @@
+ 
+ 	}
+ #if   NODUPLICATES
+-	do_save(ch, "", 0);
+-	do_save(vict, "", 0);
++	save_what_was_given(ch, vict);
+ #endif
+ 
+     }
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -283,9 +283,9 @@
+ 
+ 
+ 
+-void do_save(struct char_data *ch, char *argument, int cmd)
++/* Whether do_save writes something for ch. */
++static int has_a_save(struct char_data *ch)
+ {
+-
+     /*
+       if you change this to just if (IS_NPC(ch)) it will fix the poly save
+       for sure, but item duplication is still prevalent unless I find someway
+@@ -296,7 +296,12 @@
+       */
+ 
+     /* for a monster with a god in it SaveChar saves the god */
+-    if((!IS_PC(ch) && !ch->orig) || (ch->in_room == 3))
++    return (IS_PC(ch) || ch->orig) && (ch->in_room != 3);
++}
++
++void do_save(struct char_data *ch, char *argument, int cmd)
++{
++    if(!has_a_save(ch))
+ 	return;
+ 
+     if(cmd)
+@@ -306,6 +311,17 @@
+ 	send_to_char("!!!SAVE FAILED!!!\n\r", ch);
+ }
+ 
++/* Something has gone from one to the other, and it is in the save of `from`
++   still.  Two files cannot change at once.  So whoever has it now comes first:
++   when the server is killed in between it is there twice, and not lost.  If
++   that save fails, `from` keeps the last one. */
++void save_what_was_given(struct char_data *from, struct char_data *to)
++{
++    if(has_a_save(to) && SaveChar(to, AUTO_RENT, TRUE))
++	return;
++    do_save(from, "", 0);
++}
++
+ 
+ void do_not_here(struct char_data *ch, char *argument, int cmd)
+ {
+diff --git a/src/mail.c b/src/mail.c
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -77,6 +77,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <ctype.h>
++#include <errno.h>
+ #include <time.h>
+ #include <unistd.h>
+ 
+@@ -174,10 +175,11 @@
+ }
+ 
+ /* reads a line without its end: FALSE if there is no whole one */
+-int mail_line(char *line, int size, FILE *fp)
++static int mail_line(char *line, int size, FILE *fp)
+ {
+    char *end;
+ 
++   *line = '\0';
+    if (!fgets(line,size,fp) || !(end=strchr(line,'\n')))
+       return FALSE;
+    *end = '\0';
+@@ -185,24 +187,52 @@
+ }
+ 
+ /* Goes to the item of the next letter: 1 if there is one, 0 if there are no
+-   more, and -1 if the file is damaged. */
+-int next_letter(FILE *fp, long length, char *from, long *size)
++   more, and -1 if the file is damaged.  A server that was killed in the middle
++   of a letter has left a part of it behind the others.  Whoever sent it still
++   has the item, so it is none. */
++static int next_letter(FILE *fp, long length, char *from, long *size)
+ {
+-   char line[MAX_INPUT_LENGTH];
+-   int magicnum;
++   char line[MAX_INPUT_LENGTH], magic[20];
++   int i;
+ 
+-   if (ftell(fp) == length)
+-      return 0;
+-   if (!mail_line(line,sizeof(line),fp) ||
+-       sscanf(line,"%d",&magicnum) != 1 || magicnum != MAIL_MAGIC ||
+-       !mail_line(from,MAX_INPUT_LENGTH,fp) ||
+-       !mail_line(line,sizeof(line),fp) ||	/* to */
+-       !mail_line(line,sizeof(line),fp) ||	/* when */
+-       !mail_line(line,sizeof(line),fp) ||
+-       sscanf(line,"%ld",size) != 1 ||
+-       *size <= 0 || *size > length - ftell(fp))
++   snprintf(magic,sizeof(magic),"%d",MAIL_MAGIC);
++   if (!mail_line(line,sizeof(line),fp))
++      return feof(fp) && !strncmp(line,magic,strlen(line)) ? 0 : -1;
++   if (strcmp(line,magic))
++      return -1;
++   for (i = 0; i < 4; i++)	/* from, to, when, and how many bytes */
++      if (!mail_line(i ? line : from,MAX_INPUT_LENGTH,fp))
++	 return feof(fp) ? 0 : -1;
++   if (sscanf(line,"%ld",size) != 1 || *size < 0)
+       return -1;
+-   return 1;
++   /* it had 0 there until all of the item was written */
++   return *size && *size <= length - ftell(fp);
++}
++
++/* How many letters there are, and where the last one ends: -1 if the file is
++   damaged. */
++static int count_letters(FILE *fp, long length, long *end)
++{
++   char from[MAX_INPUT_LENGTH];
++   int found, count = 0;
++   long size;
++
++   *end = 0;
++   while ((found=next_letter(fp,length,from,&size)) > 0)  {
++      fseek(fp,size,SEEK_CUR);
++      *end = ftell(fp);
++      ++count;
++   }
++   return found < 0 ? -1 : count;
++}
++
++static void log_half_a_letter(char *char_name)
++{
++   char buf[MAX_STRING_LENGTH];
++
++   snprintf(buf,sizeof(buf),"MAIL - half a letter for %.64s is taken away",
++	    char_name);
++   slog(buf);
+ }
+ 
+ 
+@@ -210,42 +240,71 @@
+ /*             routine to write object to player.obj file          */
+ /* --------------------------------------------------------------- */
+ 
+-int write_mail(struct obj_data* obj, struct char_data* ch, char *vict_name)
++struct new_letter
+ {
+-   char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
+-   FILE *fp; /* the file pointer */
+-   long start, size, item, end;
+-   int failed;
++   struct obj_data *obj;
++   struct char_data *ch;
++   char *to;
++   FILE *old;		/* the letters before it, or NULL */
++   long end;		/* and where they end */
++};
+ 
+-   make_mail_filename(vict_name,fname);
+-   if (!(fp=fopen(fname,"r+b")) && !(fp=fopen(fname,"w+b")))  {
+-      sprintf(buf,"ERROR - Unable to open/create %s.",fname);
+-      slog(buf);
+-      return TRUE;
++static int write_letters(FILE *fp, void *what)
++{
++   struct new_letter *letter = (struct new_letter *) what;
++   long left, size, item, end;
++   int c;
++
++   for (left = letter->end; left > 0; left--)  {
++      if ((c = getc(letter->old)) == EOF)
++	 return TRUE;
++      putc(c,fp);
+    }
+-   fseek(fp,0,SEEK_END);
+-   start = ftell(fp);
+    fprintf(fp,"%d\n",MAIL_MAGIC);  /* write header information */
+-   fprintf(fp,"%s\n",GET_REAL_NAME(ch)); /* from */
+-   fprintf(fp,"%s\n",vict_name); /* to - for error checking */
++   fprintf(fp,"%s\n",GET_REAL_NAME(letter->ch)); /* from */
++   fprintf(fp,"%s\n",letter->to); /* to - for error checking */
+    fprintf(fp,"%ld\n",(long) time(0));
+    size = ftell(fp);
+    fprintf(fp,"%010ld\n",0L);
+    item = ftell(fp);
+-   failed = putitem(obj,fp);
++   if (putitem(letter->obj,fp))
++      return TRUE;
+    end = ftell(fp);
+    fseek(fp,size,SEEK_SET);
+    fprintf(fp,"%010ld\n",end - item);
+-   failed |= ferror(fp);
+-   failed |= fclose(fp);
+-   if (failed)  { /* no room on the disk: leave no half a letter */
+-      sprintf(buf,"ERROR - Unable to write %s.",fname);
+-      slog(buf);
+-      if (truncate(fname,start))
+-	 slog("ERROR - and unable to cut it off again.");
++   return ferror(fp);
++}
++
++/* The letters of somebody with one more: all of them are there, or, if this
++   returns TRUE, those from before. */
++int write_mail(struct obj_data* obj, struct char_data* ch, char *vict_name)
++{
++   struct new_letter letter;
++   char fname[MAX_INPUT_LENGTH];
++   long length = 0;
++   int failed;
++
++   letter.obj = obj;
++   letter.ch = ch;
++   letter.to = vict_name;
++   letter.end = 0;
++   errno = 0;
++   if (!(letter.old=open_mail(vict_name,&length)) && errno != ENOENT)
+       return TRUE;
++   if (letter.old)  {
++      if (count_letters(letter.old,length,&letter.end) < 0)  {
++	 fclose(letter.old);
++	 return TRUE;
++      }
++      rewind(letter.old);
+    }
+-   return FALSE;   
++   make_mail_filename(vict_name,fname);
++   failed = install_save(fname,write_letters,&letter,FLUSH_SAVE);
++   if (letter.old)
++      fclose(letter.old);
++   if (!failed && letter.end < length)
++      log_half_a_letter(vict_name);
++   return failed != 0;
+ }
+ 
+ 
+@@ -255,24 +314,20 @@
+ 
+ int mail_count(char *charname)
+ {
+-   char from[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
++   char buf[MAX_STRING_LENGTH];
+    FILE *fp;
+-   int found, count = 0;
+-   long length, size;
++   int count;
++   long length, end;
+    
+    if (!(fp=open_mail(charname,&length)))  
+       return 0;  /* either file doesn't exist or theres an error */
+    
+-   while ((found=next_letter(fp,length,from,&size)) > 0)  {
+-      fseek(fp,size,SEEK_CUR);
+-      ++count; /* the basic item counter */
+-   }
++   count = count_letters(fp,length,&end);
+    fclose(fp);
+-   if (found < 0)  {
++   if (count < 0)  {
+       sprintf(buf,"MAIL - Invalid Magic Numero in %s file",charname);
+       slog(buf);
+       WriteToImmort(buf, TRUST_GRUNT);
+-      return -1;
+    }
+    return(count);
+ }
+@@ -282,51 +337,96 @@
+ /*              a procedure to read objects from the file               */
+ /* -------------------------------------------------------------------- */
+ 
++/* The letters are deleted when all that was in them is in the save.  So
++   whenever the server ends, it is in the one or in the other, or in both, but
++   never lost. */
+ void do_mail_receive(struct char_data* ch, char *arguments, int cmd) 
+ {   
++   struct received { struct obj_data *obj; char *from; } *all;
+    char fname[MAX_INPUT_LENGTH],buf[MAX_STRING_LENGTH];
+    FILE *fp;
+    char from[MAX_INPUT_LENGTH];
+    struct obj_data* obj;
+-   long length, size, next;
++   long length, size, end, next;
++   int i, count, failed, dropped = FALSE;
+    
+    if (mail_count(GET_REAL_NAME(ch)) < 1)  {
+       send_to_char("Sorry, I have nothing in storage for you.\n\r",ch);
+       return;
+    }
++   if (!IS_PC(ch))  {	/* no save has what such a body carries */
++      send_to_char("The TWex delivery elf would not know you like this.\n\r",ch);
++      return;
++   }
+    send_to_char("The TWex delivery elf falls from the sky, picks herself up\n\r"
+ 		"and looks at her list.  Seeing your name on her list, she smiles\n\r"
+ 		"and reaches into her Bag of Holding.\n\r",ch);
+    if (!(fp=open_mail(GET_REAL_NAME(ch),&length)))
+         return;  /* either file doesn't exist or theres an error */
+-   while (next_letter(fp,length,from,&size) > 0)   {
++   count = count_letters(fp,length,&end);
++   rewind(fp);
++   CREATE(all,struct received,count + 1);
++   for (i = 0; i < count && next_letter(fp,length,from,&size) > 0; i++)  {
+         next = ftell(fp) + size;
+-        obj = getitem(ch,fp);
++        all[i].obj = getitem(ch,fp);
++        all[i].from = strdup(from);
+         fseek(fp,next,SEEK_SET);
++   }
++   count = i;
++   fclose(fp);
++
++   make_mail_filename(GET_REAL_NAME(ch),fname);
++   failed = SaveChar(ch,AUTO_RENT,TRUE);
++   if (!failed && remove(fname))  {
++      sprintf(buf,"ERROR - Unable to delete %s: %s",fname,strerror(errno));
++      slog(buf);
++      failed = TRUE;
++   }
++   if (failed)  {
++      for (i = 0; i < count; i++)  {
++	 if (all[i].obj)
++	    extract_obj(all[i].obj);
++	 FREE(all[i].from);
++      }
++      FREE(all);
++      do_save(ch,"",0);	/* the last one may have them */
++      send_to_char("But she cannot write down that you have got it, so she takes it all with\n\r"
++		   "her again.  Please tell a god.\n\r",ch);
++      return;
++   }
++   if (end < length)
++      log_half_a_letter(GET_REAL_NAME(ch));
++
++   for (i = 0; i < count; i++)
++      if (all[i].obj)
++	 obj_from_char(all[i].obj);
++   for (i = 0; i < count; i++)  {
++        obj = all[i].obj;
+         if (!obj)   {
+             sprintf(buf,"MAIL - a damaged item from %s for %s is lost",
+-		    from,GET_REAL_NAME(ch));
++		    all[i].from,GET_REAL_NAME(ch));
+             slog(buf);
+ 	    send_to_char("Suddenly the elf frowns, realizes theres been a mistake and goes on.\n\r",ch);
++            FREE(all[i].from);
+             continue;
+         }
+-        sprintf(buf,"She hands you %s from %s.\n\r",OBJ_SHORT(obj),from);
++        obj_to_char(obj,ch);
++        sprintf(buf,"She hands you %s from %s.\n\r",OBJ_SHORT(obj),all[i].from);
+         send_to_char(buf,ch);
++        FREE(all[i].from);
+         if ((IS_CARRYING_N(ch) > CAN_CARRY_N(ch)) ||
+   	    (IS_CARRYING_W(ch) > CAN_CARRY_W(ch)))  {
+ 	      send_to_char("Hey... you can't carry that... here I'll put it on the floor for you.\n\r",ch);
+ 	      obj_from_char(obj);
+ 	      obj_to_room(obj,ch->in_room);
++	      dropped = TRUE;
+         }
+    }
+-   fclose(fp);
+-   make_mail_filename(GET_REAL_NAME(ch),fname);
+-   remove(fname);
++   FREE(all);
+    send_to_char("Seeing that her job is complete, she vanishes with a POP!\n\r",ch);
+    act("$n just received a package.", TRUE, ch, NULL, NULL, TO_ROOM);
+-   do_save(ch,"",0); /* save our work */
+-   return;
+-   
++   if (dropped)
++      do_save(ch,"",0);	/* they have less than was saved */
+ }
+ 
+ 
+@@ -533,8 +633,7 @@
+ 	    act("The elf smiles and hands you $p from $n.",
+ 		0, ch, item, vict, TO_VICT);
+ 	    send_to_char("Sighing at its workload and pay scale, the elf wanders off.\n\r", vict);
+-	    do_save(ch, "", 0);
+-	    do_save(vict,"",0);	 
++	    save_what_was_given(ch, vict);
+ 	 
+ 	    sprintf(buf, "%s(%d) SENDS %s to %s ONLINE.", GET_REAL_NAME(ch),
+ 		    GetMaxLevel(ch), OBJ_SHORT(item), GET_REAL_NAME(vict));
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1365,8 +1365,7 @@
+ 	    }
+ 	    send_to_char("Got it!\n\r", ch);
+ #if NODUPLICATES
+-	    do_save(ch, "", 0);
+-	    do_save(victim, "", 0);
++	    save_what_was_given(victim, ch);
+ #endif
+ 	  } else
+ 	    send_to_char("You cannot carry that much.\n\r", ch);
+@@ -1390,6 +1389,9 @@
+ 	  GET_GOLD(victim) -= gold;
+ 	  sprintf(buf, "Bingo! You got %d gold coins.\n\r", gold);
+ 	  send_to_char(buf, ch);
++#if NODUPLICATES
++	  save_what_was_given(victim, ch);
++#endif
+ 	} else {
+ 	  send_to_char("You couldn't get any gold...\n\r", ch);
+ 	}

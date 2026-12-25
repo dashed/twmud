@@ -1,7 +1,7 @@
 // The copies of one character: the save, the body in the world, and what each connection has read.
 //
-// Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076. Each step
-// says where it is in the original.
+// Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076, and
+// 0257. Each step says where it is in the original.
 //
 // Three things can hold a character at the same time. The save in players.d is there from the first
 // save to the deletion. A body in the world is made from it by `enter_game` (interpreter.c:1717), or
@@ -422,8 +422,8 @@ impl State {
         }
     }
 
-    // They get it back. That does not save them. Others do not see somebody whose line dropped, and give
-    // them nothing.
+    // They get it back, which saves them, too, since patch 0257. Others do not see somebody whose line
+    // dropped, and give them nothing.
     action get_gold(self) -> State {
         require let Some(body) = self.body;
         let (gold, items) = self.others;
@@ -434,6 +434,8 @@ impl State {
         });
         Self {
             ..self,
+            save: body,
+            account: self.body_account,
             body,
             others: (gold - 1, items),
         }

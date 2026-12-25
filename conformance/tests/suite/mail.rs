@@ -103,7 +103,8 @@ fn owns(world: &World, client: &mut Client, name: &str) -> (Vec<Object>, i32) {
 }
 
 /// Whatever was sent arrives as it was, for the price that the elf names. When the file with the
-/// letters is cut off anywhere, nothing in it counts, and nobody can add to it and lose an item.
+/// letters is cut off anywhere, those before that count. When something else is wrong with it, none
+/// does, and nobody can add to it and lose an item.
 #[test]
 fn mail_brings_what_was_sent() {
     let world = world("mail");
@@ -130,10 +131,9 @@ fn mail_brings_what_was_sent() {
     let near_an_end = |cut: usize| ends.iter().any(|&end| cut.abs_diff(end) < 3);
     for cut in (0..whole.len()).filter(|&cut| cut % 7 == 0 || near_an_end(cut)) {
         fs::write(letters(&world), &whole[..cut]).unwrap();
-        // Between two letters nobody can tell that there were more.
-        let answer = match ends.iter().position(|&end| end == cut) {
-            Some(count @ 1..) => format!("You have {count} items waiting in storage."),
-            _ => "Nope... nothing for you.".into(),
+        let answer = match ends[1..].iter().filter(|&&end| end <= cut).count() {
+            0 => "Nope... nothing for you.".into(),
+            count => format!("You have {count} items waiting in storage."),
         };
         friend.send("check");
         if friend
@@ -144,8 +144,10 @@ fn mail_brings_what_was_sent() {
             break;
         }
     }
-    // The last one is damaged. Nobody loses anything by it.
-    let before = fs::read(letters(&world)).unwrap();
+    // The second letter does not begin as one does. Nobody loses anything by it.
+    let mut before = whole.clone();
+    before[ends[1]] = b'x';
+    fs::write(letters(&world), &before).unwrap();
     let nothing = "Sorry, I have nothing in storage for you.";
     for (client, command, answer) in [
         (&mut friend, "receive".to_owned(), nothing),
@@ -203,17 +205,36 @@ fn what_cannot_be_stored_stays_with_its_owner() {
         }
     };
 
-    // One of the server before patch 0133, and one that broke off.
-    for old in ["305419782\nSomebody\npropfriend\n0\n3020\n", "3054197"] {
+    // One of the server before patch 0133, and what is no letter at all.
+    for old in ["305419782\nSomebody\npropfriend\n0\n3020\n", "3054x"] {
         fs::write(letters(&world), old).unwrap();
         refused(old);
         assert_eq!(fs::read(letters(&world)).unwrap(), old.as_bytes());
     }
-    if cfg!(target_os = "linux") {
-        // A disk without any room.
-        fs::remove_file(letters(&world)).unwrap();
-        std::os::unix::fs::symlink("/dev/full", letters(&world)).unwrap();
-        refused("full");
+    fs::remove_file(letters(&world)).unwrap();
+    // No new file can be there.
+    let in_the_way = letters(&world).with_extension("mail.tmp");
+    fs::create_dir(&in_the_way).unwrap();
+    refused("in the way");
+    assert!(!letters(&world).exists());
+    fs::remove_dir(&in_the_way).unwrap();
+
+    // Half a letter, as the server left it when it was killed: another one takes its place.
+    let half = "305419783\nSomebody\npropfriend\n0\n0000000000\n\x01\x02";
+    fs::write(letters(&world), half).unwrap();
+    let said = shown(&mut sender, &format!("post needle {FRIEND}"));
+    if !said.contains("She smiles and melts into the earth.") {
+        problems.push(format!("half a letter: {said}"));
+    }
+    let now = fs::read(letters(&world)).unwrap();
+    if !now.starts_with(b"305419783\nPropsender\npropfriend\n") {
+        problems.push(format!("half a letter is still there: {now:?}"));
+    }
+    if !world
+        .log()
+        .contains("half a letter for propfriend is taken away")
+    {
+        problems.push("nothing in the log about half a letter".into());
     }
     if server.ended().is_some() {
         problems.push("the server ended".into());

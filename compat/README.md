@@ -219,14 +219,6 @@ committed; with the patches applied some of them move by a few lines.
 - **What else the server writes is not flushed, and most of it goes over the
   old file in place**, so that also a kill in the middle can harm it. This is
   known from reading the code only:
-  - letters (`write_mail`, `mail.c`): a kill can leave half of a letter behind
-    the others. Then nobody gets any letter out of that file, and the log says
-    "Invalid Magic Numero". After a loss of power a letter can be gone, and the
-    save of whoever sent it, which is flushed, does not have the item any more.
-    Letters that were handed over can be back as well, and what was in them is
-    there twice;
-  - boards (`board_save_board`, `board.c`): each new text writes the whole file
-    again, so all texts of that board can be lost;
   - `corpsedata.dat` (`savecorpse`, `db.player.c`), the copy of the last corpse
     for a server that crashes: without it the corpse is not there after a start;
   - the list of banned addresses (`write_ban_list`, `ban.c`): all can be gone;
@@ -236,6 +228,16 @@ committed; with the patches applied some of them move by a few lines.
     second is taken away just before the rename, so a kill can leave it as
     `unconfirmed.new`, which nobody reads. After a loss of power either can be
     empty.
+- **What goes from one player to another can be there twice, but never
+  nowhere** (patch 0257). `post` writes the letter and then saves the sender
+  without the item, `receive` saves the receiver with it and then deletes the
+  letters, and `give` and `steal` save whoever got it first. Whoever kills the server in
+  between has it on both sides, and after a loss of power letters that were
+  deleted can be back, since nothing flushes that folder then. Only one file can
+  change at a time, so one of the two has to come first. When whoever gets it
+  cannot be saved, it is in the last save of whoever gave it, until that one
+  changes. An item that is put on the floor because the receiver cannot carry
+  it is lost if the server ends, as all that lies there.
 - **Any song can be played on any instrument** (`is_hold_instrument`,
   `magic.c`). Its list says "flute 1-10", "Harp 11-20" and so on up to 60, and
   what stood behind it meant to ask for a better instrument for a better song.
