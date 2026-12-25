@@ -74,7 +74,27 @@ pub fn check_updated(before: &Save, after: &Save, who: &str) {
     assert!(changed.is_empty(), "{who}: changed {changed:?}");
 }
 
+/// What each pulse of the server takes, in microseconds: as long as in the game.
+const PULSE: u32 = 250_000;
+/// After so many pulses an hour of the game begins: everybody gets hungry, and heals.
+const HOUR: u32 = 300;
+
+/// On a machine that has too much to do an hour can begin while they play. It is no fault of a save
+/// then that they have changed, and they come once more.
 fn round_trip(seed: u64) {
+    for _ in 0..3 {
+        let start = Instant::now();
+        let saves = two_visits(seed);
+        // No pulse is shorter, so there was none in which an hour began.
+        if start.elapsed() < Duration::from_micros(u64::from(PULSE * HOUR)) {
+            return are_unchanged(seed, saves);
+        }
+    }
+    panic!("three times an hour of the game went by before twenty logins were over");
+}
+
+/// Everybody as they were before, after the first login and after the second one.
+fn two_visits(seed: u64) -> [Vec<Save>; 3] {
     let world = World::new("roundtrip");
     let before: Vec<Save> = (0..CHARACTERS)
         .map(|i| {
@@ -88,13 +108,17 @@ fn round_trip(seed: u64) {
             save
         })
         .collect();
-    let server = world.start();
+    let server = world.start_at(PULSE);
     visit(&server, CHARACTERS);
     let once: Vec<Save> = (0..CHARACTERS).map(|i| load(&world, &name(i))).collect();
     visit(&server, CHARACTERS);
     let twice: Vec<Save> = (0..CHARACTERS).map(|i| load(&world, &name(i))).collect();
     server.stop();
+    world.delete();
+    [before, once, twice]
+}
 
+fn are_unchanged(seed: u64, [before, once, twice]: [Vec<Save>; 3]) {
     for (i, before) in before.iter().enumerate() {
         let who = format!("CONFORMANCE_SEED={seed}, character {i}");
         assert_eq!(once[i].items(), before.items(), "{who}: items");
@@ -107,7 +131,6 @@ fn round_trip(seed: u64) {
         check_updated(before, &twice[i], &format!("{who}, second login"));
         assert_eq!(twice[i].points.armor, once[i].points.armor, "{who}: armor");
     }
-    world.delete();
 }
 
 /// Twenty characters, ten each on two servers.

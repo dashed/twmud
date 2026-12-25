@@ -138,8 +138,13 @@ impl World {
     /// Start a server whose pulses take [`QUICK`] and which is [watched](World::watch), and
     /// wait until it takes connections.
     pub fn start(&self) -> Server<'_> {
+        self.start_at(QUICK)
+    }
+
+    /// The same with pulses of at least so many `microseconds`.
+    pub fn start_at(&self, microseconds: u32) -> Server<'_> {
         let mut server = self.launch(Build::Normal, |command| {
-            World::hurry(command, QUICK);
+            World::hurry(command, microseconds);
             self.watch(command, Build::Normal);
         });
         assert!(
