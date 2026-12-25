@@ -200,3 +200,110 @@ fn note(ask: &Say, had: &Agreements, has: &Agreements) {
         DONE[6],
     );
 }
+
+const SWITCHES: [&str; 13] = [
+    "aggressive",
+    "autoassist",
+    "autoexit",
+    "autogold",
+    "autoloot",
+    "autosplit",
+    "brief",
+    "color",
+    "compact",
+    "display",
+    "more",
+    "notell",
+    "summon",
+];
+
+/// All of them have this set. The god and the player in another shape have words for when they come, and
+/// whoever has lent themselves to a dog has none.
+fn some_who_choose(flags: i64) -> Scene {
+    let player = |name: &str, trust: i64, poofs: i8| Character {
+        words: name.to_lowercase().as_str().into(),
+        trust,
+        flags,
+        own: Some(Own {
+            poofs,
+            ..Own::default()
+        }),
+        ..somebody(name)
+    };
+    let monster = |name: &str| Character {
+        words: name.into(),
+        body: ACT_ISNPC,
+        flags,
+        ..somebody(&format!("a {name}"))
+    };
+    let mut characters = vec![
+        player("Gee", 9, 1),
+        player("Ann", 9, 2),
+        player("Ben", 0, 0),
+        player("Cid", 9, 1),
+        monster("wolf"),
+        player("Dee", 9, 0),
+        monster("dog"),
+    ];
+    takes_shape(&mut characters, OWN, WOLF, None);
+    characters[DOG].shape_of = Some(LENDER);
+    let mut scene = scene(characters);
+    scene.connections = [GOD, ANN, BEN, WOLF, DOG].map(Some).to_vec();
+    scene
+}
+
+const TYPING: [usize; 5] = [GOD, ANN, BEN, WOLF, DOG];
+
+/// Each switch is thrown three times by everybody, and `flags` says after each time what is set.
+#[test]
+fn each_switch_says_and_does_the_same() {
+    let mut server = Server::new(program());
+    for bit in 0..30 {
+        let scene = some_who_choose(1 << bit);
+        let mut ours = both(&mut server, &scene, 1);
+        for who in TYPING {
+            shown(&mut server, &mut ours, &does(who, "flags", ""));
+        }
+    }
+    let scene = some_who_choose(0);
+    let mut ours = both(&mut server, &scene, 1);
+    for who in TYPING {
+        for command in SWITCHES.into_iter().chain(["mask"]) {
+            for line in [command, "flags"].repeat(3) {
+                let read = shown(&mut server, &mut ours, &does(who, line, ""));
+                assert_eq!(read.len(), 1, "{line}: {read:?}");
+            }
+        }
+    }
+}
+
+/// What stands behind a name, as `who` shows it. The longest that it can be has 79 letters.
+#[test]
+fn each_title_is_the_same() {
+    let long = |letters: usize| format!(" {}", "a".repeat(letters));
+    let mut titles = [
+        "",
+        "   ",
+        " the Brave",
+        "  $Crthe red$CN",
+        " of $n and $$N, ~N",
+        " the % of %s",
+        "\tthe last  ",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    titles.extend([78, 79, 80, 200].map(long));
+    titles.push(long(78) + "$Crred");
+    titles.push(long(77) + "$Crred");
+    let mut server = Server::new(program());
+    let scene = some_who_choose(PLR_COLOR);
+    let mut ours = both(&mut server, &scene, 1);
+    for who in TYPING.into_iter().chain([LENDER]) {
+        for title in &titles {
+            let read = shown(&mut server, &mut ours, &does(who, "title", title));
+            let is_set = [GOD, ANN, BEN].contains(&who) && !title.trim().is_empty();
+            assert_eq!(!read.is_empty(), is_set, "{title:?}: {read:?}");
+            shown(&mut server, &mut ours, &does(GOD, "who", ""));
+        }
+    }
+}

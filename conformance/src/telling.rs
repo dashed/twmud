@@ -22,6 +22,7 @@ use game::random::generators::{Generators, Library, MitchellMoore};
 use game::random::{Chances, Random};
 use game::reading::{self, Help};
 use game::session::{Pager, Reader};
+use game::settings;
 use game::sight::View;
 use game::skills::Skill;
 use game::socials;
@@ -684,6 +685,12 @@ impl<'a> Ours<'a> {
             Handler::Affect => oneself::affects(self, who),
             Handler::Attribute => oneself::attributes(self, who, NOW),
             Handler::Name => oneself::name(self, who, argument),
+            Handler::Title => oneself::title(self, who, argument),
+            Handler::Color | Handler::More | Handler::Plrtog => {
+                settings::turns(self, who, does.command.number());
+            }
+            Handler::Flags => settings::flags(self, who),
+            Handler::Mask => settings::mask(self, who),
             Handler::Points => oneself::points(self, who, NOW),
             Handler::Zones => reading::zones(self, who, argument, &writings().guides),
             Handler::News => reading::read(self, who, &writings().news),

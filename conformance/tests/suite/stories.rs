@@ -74,6 +74,7 @@ type Lines = &'static [(&'static str, &'static str)];
 /// alphabet, so that two who add one do not meet. Ann, Bob and Cid are with the guards, and a god is. Each
 /// entry is a step of its own, and whatever it changes is so for those after it.
 const COMMANDS: &[(&str, Lines)] = &[
+    ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     (
         "cast",
         &[
@@ -82,9 +83,17 @@ const COMMANDS: &[(&str, Lines)] = &[
             (BOB, "affects"),
         ],
     ),
+    ("color", &[(BOB, "color"), (BOB, "look"), (BOB, "color")]),
+    (
+        "flags",
+        &[(ANN, "display"), (ANN, "flags"), (ANN, "display")],
+    ),
+    ("mask", &[(GOD, "mask")]),
+    ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("quaff", &[(ANN, "quaff potion")]),
     ("recite", &[(ANN, "recite scroll bob")]),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
+    ("title", &[(ANN, "title of the guards"), (BOB, "look ann")]),
     ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
 ];

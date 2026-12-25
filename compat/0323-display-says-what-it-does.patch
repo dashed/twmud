@@ -1,0 +1,51 @@
+Say what "display" and the other switches have done.
+
+Whoever switched on that they always see their hitpoints, mana and movement
+read that they would only see them when they are low, which is what they read
+when they switched it off.  And whoever took off their mask read that they were
+"now longer" in mask mode.  Three slips of the pen beside it go as well.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -602,11 +602,11 @@
+ void do_mask(struct char_data *ch, char *argument, int cmd)
+ {
+     if (IS_SET(ch->specials.flags, PLR_MASK))    {
+-	send_to_char("You are now longer in mask mode.\n\r", ch);
++	send_to_char("You are no longer in mask mode.\n\r", ch);
+ 	REMOVE_BIT(ch->specials.flags, PLR_MASK);
+     } else {
+ 	if (IS_SET(ch->specials.pmask, BIT_POOF_IN)) {
+-	    send_to_char("You are now in mask mode, this is an a very FUN command.\n\r", ch);
++	    send_to_char("You are now in mask mode, this is a very FUN command.\n\r", ch);
+ 	    send_to_char("Your POOFIN is used to MASK you in a room.\n\r", ch);
+ 	    send_to_char("When someone types look in a room and if\n\r", ch);
+ 	    send_to_char("your poofin is: A piece of bread lies here, then\n\r",ch);
+@@ -1508,7 +1508,7 @@
+ 
+     case 337:
+ 	flag = PLR_DISPLAY;
+-	msgon = "You will now only see your hitpoints, mana, and movement when it is low.\n\r";
++	msgon = "You will now always see your hitpoints, mana, and movement.\n\r";
+ 	msgoff = "You will now only see your hitpoints, mana, and movement when it is low.\n\r";
+ 	break;
+ 
+@@ -1521,7 +1521,7 @@
+     case 347:
+ 	flag = PLR_NOTELL;
+ 	msgon = "You will not receive tells from now on.\n\r";
+-	msgoff = "You will now recieve tells once again.\n\r";
++	msgoff = "You will now receive tells once again.\n\r";
+ 	break;
+ 
+     case 350:
+@@ -1557,7 +1557,7 @@
+     case 560:
+ 	flag = PLR_AUTOASST;
+         msgon = "You will now assist the group leader automatically.\n\r";
+-	msgoff = "You will not longer assist the group leader automatically.\n\r";
++	msgoff = "You will no longer assist the group leader automatically.\n\r";
+ 	break;
+ 
+     default:

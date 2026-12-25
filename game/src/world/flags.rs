@@ -293,6 +293,40 @@ worded! {
         "NO_TRACK",
     ]
 
+    /// `player_bits` in constants.c.
+    PlayerFlags [
+        "BRIEF",
+        "CONTINUOUS",
+        "COMPACT",
+        "P-KILLER",
+        "LOSER",
+        "NOHASSLE",
+        "STEALTH",
+        "WIMPY",
+        "THIEF",
+        "ECHO",
+        "DISPLAY",
+        "AGGR",
+        "COLOR",
+        "MASK",
+        "NOSHOUT",
+        "BUILDER",
+        "NOTELL",
+        "AUTOEXIT",
+        "AFK",
+        "UNIMP",
+        "SITEOK",
+        "AUTOLOOT",
+        "AUTOSPLIT",
+        "AUTOGOLD",
+        "NOWIZ",
+        "DENIED",
+        "SHOWDAM",
+        "BRUJAH",
+        "SUMMON",
+        "AUTOASSIST",
+    ]
+
     /// `wear_bits` in constants.c.
     WearFlags [
         "TAKE",

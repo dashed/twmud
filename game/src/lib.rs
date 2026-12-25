@@ -45,6 +45,7 @@ pub mod reading;
 pub mod recovery;
 pub mod save;
 pub mod session;
+pub mod settings;
 pub mod shops;
 pub mod sight;
 pub mod skills;

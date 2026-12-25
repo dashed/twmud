@@ -34,11 +34,12 @@
  *                                there as that makes them (update_pos)
  *   own C STR DEX INT WIS CON CHA MORE BIRTH SINCE WEIGHT HEIGHT PLAYED HERO GOLD BANK
  *       PARA ROD PETRI BREATH SPELL IMMUNE RESISTANT SUSCEPTIBLE RACE MOST MANA MANA+ MOVEMENT
- *       MOVEMENT+ ARMOR HIT DAMAGE DICE SIDES DRUNK FULL THIRST EXPERIENCE WIMPY OFFICE
+ *       MOVEMENT+ ARMOR HIT DAMAGE DICE SIDES DRUNK FULL THIRST EXPERIENCE WIMPY OFFICE POOFS
  *                                what else somebody may ask about themselves: MORE is behind a strength
  *                                of 18, they play SINCE this Unix time and PLAYED seconds before, MOST
  *                                is of hit points, MANA+ is added to the most, HIT and DAMAGE are what
- *                                they have besides, and OFFICE is what a god is */
+ *                                they have besides, OFFICE is what a god is, and POOFS are
+ *                                the BIT_POOF_* of a god */
 
 #include "fight.h"
 #include "find.h"
@@ -424,6 +425,7 @@ static void own(void)
     GET_EXP(ch) = number();
     GET_WIMPY(ch) = number();
     ch->player.godinfo.position = number();
+    ch->specials.pmask = number();
 }
 
 /* Whether it was one of these requests. Each is answered with "done". */

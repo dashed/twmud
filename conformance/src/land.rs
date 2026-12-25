@@ -309,6 +309,7 @@ impl Character {
             player.learned.hero = own.hero;
             (player.settings.wimpy, player.rank.god.position) = (own.wimpy, own.office);
             [player.kills.count, player.kills.killed] = own.kills;
+            player.rank.poofs.set = own.poofs;
         }
         player
     }
@@ -341,6 +342,8 @@ pub struct Own {
     pub kills: [i32; 2],
     /// For how many hours of the game they have typed nothing.
     pub idle: i32,
+    /// Whether a god has chosen what others read when they come, 1, and when they go, 2.
+    pub poofs: i8,
 }
 
 const FEELS: [Condition; 3] = [Condition::Drunk, Condition::Full, Condition::Quenched];
@@ -393,7 +396,8 @@ impl Own {
             .chain([is.armor, is.hit_bonus, is.damage_bonus].map(i64::from))
             .chain([is.dice, is.sides].map(i64::from))
             .chain(self.feels.map(i64::from))
-            .chain([self.experience, self.wimpy.into(), self.office.into()]);
+            .chain([self.experience, self.wimpy.into(), self.office.into()])
+            .chain([self.poofs.into()]);
         let numbers: Vec<_> = numbers.map(|number| number.to_string()).collect();
         format!("own {who} {}", numbers.join(" "))
     }

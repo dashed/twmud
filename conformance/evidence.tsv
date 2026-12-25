@@ -1519,6 +1519,8 @@ reading	live	suite	telling::reading::the_shipped_texts_are_the_servers	ok	any
 oneself	live	suite	telling::oneself::everybody_reads_the_same_about_themselves	ok	any
 oneself	live	suite	telling::oneself::every_race_is_called_the_same	ok	any
 oneself	live	suite	telling::score::everybody_reads_the_same_score	ok	any
+oneself	live	suite	telling::settings::each_switch_says_and_does_the_same	ok	any
+oneself	live	suite	telling::settings::each_title_is_the_same	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any
 play	live	suite	play::the_server_is_confined	ok	macos
 play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any

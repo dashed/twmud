@@ -12,8 +12,8 @@ use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
 use game::{
-    asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading, tells,
-    who,
+    asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading,
+    settings, tells, who,
 };
 
 use crate::missing::Part;
@@ -63,6 +63,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 channels::speak(play, given.who, channel, given.argument);
             }
         },
+        Handler::Color | Handler::More | Handler::Plrtog => {
+            |play, given| settings::turns(play, given.who, given.number)
+        }
         Handler::Commands => |play, given| asking::commands(play, given.who),
         Handler::Consider => |play, given| {
             // Which kinds of monsters have one is in spec_assign.c.
@@ -81,6 +84,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
+        Handler::Flags => |play, given| settings::flags(play, given.who),
         Handler::Follow => |play, given| {
             let manner = match given.number {
                 SHADOW => Manner::Shadowing,
@@ -110,6 +114,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
+        Handler::Mask => |play, given| settings::mask(play, given.who),
         Handler::Move => |play, given| {
             let way = i64::from(given.number.0) - 1;
             if let Some(way) = Direction::from_number(way) {
@@ -184,6 +189,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let shown = play.game.calendar.shows();
             asking::time(play, given.who, shown);
         },
+        Handler::Title => |play, given| oneself::title(play, given.who, given.argument),
         Handler::Twstory => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
@@ -241,7 +247,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::ChargeElements
         | Handler::Cls
         | Handler::Cocoon
-        | Handler::Color
         | Handler::Compare
         | Handler::Contract
         | Handler::Create
@@ -268,7 +273,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Fiddle
         | Handler::Find
         | Handler::Fire
-        | Handler::Flags
         | Handler::Flail
         | Handler::Flee
         | Handler::Force
@@ -321,11 +325,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::MailReceive
         | Handler::MailSend
         | Handler::Make
-        | Handler::Mask
         | Handler::Meditation
         | Handler::Melt
         | Handler::Mkick
-        | Handler::More
         | Handler::Mount
         | Handler::Mpat
         | Handler::Mpforce
@@ -357,7 +359,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Pinch
         | Handler::Plate
         | Handler::Player
-        | Handler::Plrtog
         | Handler::Poofin
         | Handler::Poofout
         | Handler::Pour
@@ -428,7 +429,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Temple
         | Handler::Throw
         | Handler::Thrust
-        | Handler::Title
         | Handler::Tolerance
         | Handler::Track
         | Handler::Trans

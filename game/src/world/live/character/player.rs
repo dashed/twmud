@@ -197,6 +197,16 @@ impl World {
         player.map_or(b"", |player| player.title.as_bytes())
     }
 
+    /// This stands behind their name from now on. False for a monster and for the shape of a player.
+    pub(crate) fn chooses_title(&mut self, who: CharacterId, title: LongText) -> bool {
+        let is = self.characters.get_mut(who).map(|is| &mut is.who);
+        let Some(Who::Player(_, player)) = is else {
+            return false;
+        };
+        player.title = title;
+        true
+    }
+
     /// The server does two things with somebody whom it saves. The time that they have played is
     /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
     /// and that was taken away, is back. False if they are gone, or no player.

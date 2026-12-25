@@ -1,14 +1,15 @@
 //! What somebody asks about themselves: `do_score`, `do_gold`, `do_affect`, `do_attribute`,
-//! `do_name` and `do_points` in `act.info.c`.
+//! `do_name` and `do_points` in `act.info.c`, and `do_title` in `act.other.c`.
 
 use crate::calendar::{Played, Span, UnixTime};
 use crate::class::{Class, Levels};
 use crate::commands::without_space;
 use crate::effects::race;
+use crate::save::LongText;
 use crate::sight::View;
 use crate::skills::{Skill, Targets};
 use crate::spells::saving::{Saving, best_throw};
-use crate::telling::{Connections, Line, Stage, Telling};
+use crate::telling::{Attention, Connections, Line, Stage, Telling};
 use crate::world::flags::Worded;
 use crate::world::live::CharacterId;
 use crate::world::text::Text;
@@ -297,4 +298,27 @@ pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         about.short_description = Text::from(chosen);
     }
     game.tell(who, &text);
+}
+
+/// The most letters of a title. The server says that it cuts the 79th, and keeps it.
+const LONGEST_TITLE: usize = 79;
+
+/// They choose what stands behind their name: `do_title`. A shape has no title, and with nothing behind the
+/// word nothing happens.
+pub fn title(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let is_player = game
+        .world()
+        .character(who)
+        .is_some_and(|is| is.player().is_some());
+    let mut wanted = without_space(argument);
+    if !is_player || game.attention(who) == Attention::Away || wanted.is_empty() {
+        return;
+    }
+    if wanted.len() >= LONGEST_TITLE {
+        game.tell(who, "Line too long, truncated\n");
+        wanted = &wanted[..LONGEST_TITLE];
+    }
+    let text = [b"Your title has been set to : <", wanted, b">\n\r"].concat();
+    game.tell(who, Line::Colored(&text));
+    game.world_mut().chooses_title(who, LongText::cut(wanted).0);
 }
