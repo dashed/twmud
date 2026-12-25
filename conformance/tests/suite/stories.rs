@@ -293,6 +293,60 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "home",
+        &[
+            (GOD, "home"),
+            (GOD, "home 2638"),
+            (GOD, "home 48001"),
+            (GOD, "home nowhere"),
+            (GOD, "home here"),
+        ],
+    ),
+    (
+        "invisible",
+        &[
+            (GOD, "invisible"),
+            (GOD, "goto 2638"),
+            (GOD, "goto home"),
+            (GOD, "invisible"),
+            (GOD, "invisible 99"),
+            (GOD, "invisible 4"),
+            (GOD, "vis"),
+            (GOD, "say here"),
+        ],
+    ),
+    (
+        "poofin",
+        &[
+            (GOD, "poofin"),
+            (GOD, "poofin show"),
+            (GOD, "poofin ~N comes in ~H cloud of smoke"),
+            (GOD, "poofin show"),
+            // Nothing is behind the mark, and before it no more than there is.
+            (GOD, "poofin Boo~"),
+            (GOD, "poofin show"),
+            (GOD, "goto 2638"),
+            (GOD, "goto home"),
+            (GOD, "mask"),
+            (ANN, "look"),
+            (GOD, "poofin def"),
+            (GOD, "poofin show"),
+            (GOD, "goto home"),
+        ],
+    ),
+    (
+        "poofout",
+        &[
+            (GOD, "poofout"),
+            (GOD, "poofout ~N goes in ~H cloud, ~~N"),
+            (GOD, "poofout show"),
+            (GOD, "goto 2638"),
+            (GOD, "goto home"),
+            (GOD, "poofout def"),
+            (GOD, "goto home"),
+        ],
+    ),
+    (
         "scatter",
         &[
             (GOD, "scatter nobody"),
@@ -301,6 +355,22 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "scatter propann"),
             (GOD, "transfer propann"),
             (GOD, "at 2638 scatter board"),
+        ],
+    ),
+    (
+        "stealth",
+        &[
+            (GOD, "stealth propann"),
+            (GOD, "stealth propdee"),
+            (GOD, "stealth"),
+            (GOD, "invisible"),
+            (GOD, "goto 2638"),
+            (GOD, "goto home"),
+            (GOD, "vis"),
+            (DEE, "stealth"),
+            (DEE, "stealth propgod"),
+            (DEE, "stealth propgod"),
+            (DEE, "stealth"),
         ],
     ),
     (

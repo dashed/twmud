@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{places, through};
+use game::gods::{places, seen, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::presence::temple;
@@ -14,7 +14,7 @@ use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
 use game::telling::Telling;
-use game::world::live::{CharacterId, Settled};
+use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::Direction;
 use game::{
     aliases, asking, attacking, carrying, fight, guilds, idle, looking, movement, notices, oneself,
@@ -28,6 +28,8 @@ use crate::play::Play;
 pub const MISSING: &str = "This is not ported yet.\n\r";
 /// `follow`, but only the one who does it reads of it.
 const SHADOW: CommandNumber = CommandNumber(447);
+/// `invisible`, which is for gods. `vis` has the same function.
+const INVISIBLE: CommandNumber = CommandNumber(242);
 /// `whozone`: `who`, but only those who are in the same zone.
 const WHOZONE: CommandNumber = CommandNumber(234);
 /// `allskills`, which has the same function as `allspells`.
@@ -139,6 +141,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Hide => uses_a_skill,
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
+        Handler::Home => |play, given| places::home(play, given.who, given.argument),
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
         Handler::IllusionaryShroud => uses_a_skill,
         Handler::Info => |play, given| {
@@ -147,6 +150,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
+        Handler::Invis => |play, given| match given.number {
+            INVISIBLE => seen::hide(play, given.who, given.argument),
+            _ => seen::show(&mut play.game.world, given.who),
+        },
         Handler::Invisibility => uses_a_skill,
         Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
         Handler::Kil => |play, given| {
@@ -200,6 +207,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.policy);
         },
+        Handler::Poofin => |play, given| seen::poof(play, given.who, Poof::Arrival, given.argument),
+        Handler::Poofout => {
+            |play, given| seen::poof(play, given.who, Poof::Departure, given.argument)
+        }
         Handler::Pose => |play, given| {
             let texts = play.texts();
             socials::pose(play, &texts.deeds, given.who);
@@ -261,6 +272,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
+        Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
@@ -364,13 +376,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Herolist
         | Handler::Highfive
         | Handler::HolyWarcry
-        | Handler::Home
         | Handler::Hunt
         | Handler::Hypnosis
         | Handler::Ident
         | Handler::InscribeSpellbook
         | Handler::Instazone
-        | Handler::Invis
         | Handler::Judge
         | Handler::Kick
         | Handler::Laston
@@ -403,8 +413,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Pick
         | Handler::Pinch
         | Handler::Player
-        | Handler::Poofin
-        | Handler::Poofout
         | Handler::Pour
         | Handler::Practice
         | Handler::Probe
@@ -450,7 +458,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stats
         | Handler::Stay
         | Handler::Steal
-        | Handler::Stealth
         | Handler::String
         | Handler::Stun
         | Handler::Suggestion

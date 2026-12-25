@@ -1,5 +1,5 @@
-//! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), and acting
-//! through others ([`through`]). And here, what they can set: the fields of `@set`, and which numbers go
+//! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
+//! others see them ([`seen`]), and acting through others ([`through`]). And here, what they can set: the fields of `@set`, and which numbers go
 //! there.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
@@ -14,6 +14,7 @@
 //! ```
 
 pub mod places;
+pub mod seen;
 pub mod through;
 pub mod whom;
 

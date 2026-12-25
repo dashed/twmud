@@ -38,7 +38,7 @@ for somebody without a connection, as `edit` does, where they crashed.
  
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -1404,6 +1404,9 @@ void do_fedit(struct char_data *ch, char
+@@ -1413,6 +1413,9 @@ void do_fedit(struct char_data *ch, char
      char comm2[MAX_INPUT_LENGTH];
      char buf[80];
  
@@ -48,7 +48,7 @@ for somebody without a connection, as `edit` does, where they crashed.
      sscanf(arg, "%s %s", comm1, comm2);
      if(is_abbrev(comm1, "imotd"))
          strcpy(fedit.filename, "imotd");
-@@ -1447,10 +1450,9 @@ void do_fedit(struct char_data *ch, char
+@@ -1456,10 +1459,9 @@ void do_fedit(struct char_data *ch, char
          return;
      }
  

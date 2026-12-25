@@ -80,6 +80,8 @@ deeds! {
     Teleport to Lower;
     /// `scatter`, also of players whom it names
     Scatter to Everybody;
+    /// `stealth NAME`
+    Stealth to NotHigher;
     /// `force NAME`. For players it takes the group of commands of `snoop`, too.
     Force to LowerOrHighest;
     /// `force room` and `force all`

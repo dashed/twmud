@@ -5,7 +5,7 @@
 use crate::commands::CommandNumber;
 use crate::telling::{Stage, Telling};
 use crate::world::flags::{PlayerFlags, Worded};
-use crate::world::live::CharacterId;
+use crate::world::live::{CharacterId, Poof};
 
 /// Whoever types the command has it, and whoever types it again has it no more.
 struct Switch {
@@ -143,14 +143,9 @@ pub fn turns(game: &mut impl Stage, who: CharacterId, command: CommandNumber) {
 /// god has chosen for coming into a room.
 pub fn mask(game: &mut impl Stage, who: CharacterId) {
     let is_masked = game.world().has_chosen(who, PlayerFlags::MASK);
-    // What a god has chosen does not go along into another shape.
-    let has_words = || {
-        let player = game.world().character(who).and_then(|is| is.player());
-        player.is_some_and(|player| player.rank.poofs.set & COMES != 0)
-    };
     let text: &[&str] = match is_masked {
         true => &["You are no longer in mask mode.\n\r"],
-        false if has_words() => &IN_A_MASK,
+        false if game.world().has_set(who, Poof::Arrival) => &IN_A_MASK,
         false => {
             return game.tell(who, "You must have a POOFIN before you can MASK.\n\r");
         }
@@ -160,9 +155,6 @@ pub fn mask(game: &mut impl Stage, who: CharacterId) {
         game.tell(who, *line);
     }
 }
-
-/// `BIT_POOF_IN`: the god has chosen what others read when they come.
-const COMES: i8 = 1;
 
 const IN_A_MASK: [&str; 11] = [
     "You are now in mask mode, this is a very FUN command.\n\r",

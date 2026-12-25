@@ -2,6 +2,7 @@
 
 use super::super::{CharacterId, World};
 use super::Who;
+use crate::save::ShortText;
 use crate::save::record::Poofs;
 use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
@@ -31,6 +32,13 @@ impl World {
         })
     }
 
+    fn poofs_mut(&mut self, body: CharacterId) -> Option<&mut Poofs> {
+        Some(match &mut self.characters.get_mut(body)?.who {
+            Who::Player(_, player) => &mut player.rank.poofs,
+            Who::Monster(monster) | Who::Shape(monster) => &mut monster.chosen.poofs,
+        })
+    }
+
     /// What others read as this body comes or goes by the will of a god, if it has a text for that. The
     /// codes in it are read: the god may name themselves.
     pub fn poof(&self, body: CharacterId, which: Poof) -> Option<WithCodes> {
@@ -47,6 +55,22 @@ impl World {
     pub fn has_set(&self, body: CharacterId, which: Poof) -> bool {
         self.poofs(body)
             .is_some_and(|poofs| poofs.set & which.bit() != 0)
+    }
+
+    /// This is what others read from now on, or what they read of everybody else.
+    pub fn sets_poof(&mut self, body: CharacterId, which: Poof, text: Option<ShortText>) {
+        let Some(poofs) = self.poofs_mut(body) else {
+            return;
+        };
+        match text {
+            Some(_) => poofs.set |= which.bit(),
+            None => poofs.set &= !which.bit(),
+        }
+        let kept = match which {
+            Poof::Arrival => &mut poofs.arrival,
+            Poof::Departure => &mut poofs.departure,
+        };
+        *kept = text.unwrap_or_default();
     }
 
     /// They are at home here from now on: `GET_HOME`.

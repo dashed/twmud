@@ -1,6 +1,7 @@
-//! Where somebody is, by the will of a god: `goto`, `at`, `transfer`, `teleport` and `scatter`, all of them
-//! in act.wizard.c, and `find_target_room` of utility.c.
+//! Where somebody is, by the will of a god: `goto`, `home`, `at`, `transfer`, `teleport` and `scatter`, all
+//! of them in act.wizard.c, and `find_target_room` of utility.c.
 
+use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
 use crate::commands::{first_that_counts, halves, number, without_space};
 use crate::fight;
@@ -9,7 +10,7 @@ use crate::following::Obeying;
 use crate::movement::{self, come_into};
 use crate::random::Random;
 use crate::sight::is_player;
-use crate::telling::{Act, Line, Phrase, Telling, To};
+use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::{PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, Place, Poof, RoomId, World};
 use crate::world::number::RoomNumber;
@@ -80,14 +81,14 @@ pub fn goto(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if let Some(text) = refused {
         return game.tell(who, text);
     }
-    is_seen(game, who, Poof::Departure);
+    comes_or_goes(game, who, Poof::Departure);
     if game.world().opponent(who).is_some() {
         fight::stop(game, who);
     }
     if come_into(game, who, to).is_err() {
         return;
     }
-    is_seen(game, who, Poof::Arrival);
+    comes_or_goes(game, who, Poof::Arrival);
     game.look(who);
 }
 
@@ -147,32 +148,6 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
         game.tell(who, text);
     }
     room
-}
-
-/// Those in the room read that a god comes or goes. Of one who is unseen and in `stealth`, only those
-/// read it who see them.
-fn is_seen(game: &mut impl Scene, who: CharacterId, which: Poof) {
-    let world = game.world();
-    let below = i32::from(world.unseen_below(who));
-    let is_secret = world.has_chosen(who, PlayerFlags::STEALTH) && below != 0;
-    let text = match (world.poof(who, which), which) {
-        (Some(own), _) => Phrase::from(&own),
-        (None, Poof::Departure) if is_secret => "$n steps into the shadows.".into(),
-        (None, Poof::Departure) => "$Cg$n$Cb steps into the shadows.".into(),
-        (None, Poof::Arrival) => "$Cg$n$Cb slowly fades into existence.".into(),
-    };
-    let act = Act::new(text, who);
-    if !is_secret {
-        return game.act(&act, To::Room);
-    }
-    let Some(room) = world.room_of(who) else {
-        return;
-    };
-    let sees = |other: &CharacterId| *other != who && trust(world, *other) >= below;
-    let others: Vec<_> = world.people(room).filter(sees).collect();
-    for other in others {
-        game.act(&act.clone().towards(other), To::Other);
-    }
 }
 
 /// A god does something in another room, and is back: `do_at`.
@@ -439,4 +414,37 @@ fn any_room(game: &mut impl Scene, closed: RoomFlags) -> Option<RoomId> {
             return Some(room);
         }
     }
+}
+
+/// A god says where they are at home: `do_home`.
+pub fn home(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+    if is_a_monster(game.world(), who) {
+        return;
+    }
+    let (typed, _) = first_that_counts(argument);
+    let is_number = !typed.is_empty() && is_a_decimal(&typed);
+    if typed == b"here" {
+        let here = game
+            .world()
+            .room_of(who)
+            .and_then(|id| game.world().room(id));
+        if let Some(number) = here.map(|room| room.number()) {
+            game.world_mut().is_at_home(who, number);
+        }
+    } else if is_number || typed.is_empty() && !argument.is_empty() {
+        let number = number(&typed).unwrap_or(0);
+        if find_room(game.world(), number).is_none() {
+            return game.tell(who, "No room exists with that number.\n\r");
+        }
+        let number = RoomNumber(number.into());
+        game.world_mut().is_at_home(who, number);
+    }
+    let home = game.world().home_of(who).unwrap_or(RoomNumber(0));
+    game.tell(who, &format!("Home is: {}\n\r", home.0));
+}
+
+/// Digits with one dot at most: `is_number` in util_str.c.
+fn is_a_decimal(typed: &[u8]) -> bool {
+    let is_part = |byte: &u8| byte.is_ascii_digit() || *byte == b'.';
+    typed.iter().all(is_part) && typed.iter().filter(|byte| **byte == b'.').count() < 2
 }

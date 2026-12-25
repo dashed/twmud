@@ -1,0 +1,114 @@
+Show the poofs that a god has set, and set the home to here
+
+- A `~` at the end of what somebody gave to `poofin` or `poofout` brought in what
+  was left in memory after it, such as the end of an earlier line.
+- A god whose own arrival was switched off or empty arrived without a word, or
+  with the text that was switched off: `goto` asked for one of the two where it
+  needs both. `poofin show` said "(null)" for it.
+- `home here` set the home to 0, as it read a number from the word "here".
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -977,7 +977,7 @@
+        }
+        strcpy(buf, string);
+        buf[j] = '\0';
+-       strcpy(buf3, (string+j+2));
++       strcpy(buf3, string[j+1] ? (string+j+2) : "");
+        sprintf(tmp, "%s%s%s" ,buf, buf2, buf3);
+        strcpy(string, tmp);
+ 
+@@ -985,6 +985,15 @@
+   }
+ }
+ 
++/* What a god has set for one of the two, and NULL if there is nothing. */
++static const char *poof(struct char_data *ch, int which)
++{
++    const char *text = which == BIT_POOF_IN ? ch->specials.poofin
++					    : ch->specials.poofout;
++
++    return IS_SET(ch->specials.pmask, which) && text && *text ? text : NULL;
++}
++
+ void do_poofin(struct char_data *ch, char *arg, int cmd)
+ {
+     char buf[255];
+@@ -1013,8 +1022,8 @@
+ 	return;
+     }
+     if (!strcmp(arg, "show")) {
+-	if (IS_SET(ch->specials.pmask, BIT_POOF_IN)) {
+-	    sprintf(buf, "%s\n\r", ch->specials.poofin);
++	if (poof(ch, BIT_POOF_IN)) {
++	    sprintf(buf, "%s\n\r", poof(ch, BIT_POOF_IN));
+ 	    send_to_char(buf, ch);
+ 	    return;
+ 	} else {
+@@ -1067,8 +1076,8 @@
+ 	return;
+     }
+     if (!strcmp(arg, "show")) {
+-	if (IS_SET(ch->specials.pmask, BIT_POOF_OUT)) {
+-	    sprintf(buf, "%s\n\r", ch->specials.poofout);
++	if (poof(ch, BIT_POOF_OUT)) {
++	    sprintf(buf, "%s\n\r", poof(ch, BIT_POOF_OUT));
+ 	    send_to_char(buf, ch);
+ 	    return;
+ 	} else {
+@@ -2032,18 +2041,16 @@
+ 	/* PAC --  && (ch->invis_level < 55) I really hated this ) {*/
+ 	for (v = real_roomp(ch->in_room)->people; v; v= v->next_in_room) {
+ 	    if ((ch != v) && (TRUST(v) >= ch->invis_level)) {
+-		if (IS_SET(ch->specials.pmask, BIT_POOF_OUT) &&
+-		    ch->specials.poofout)
+-		    act(ch->specials.poofout, FALSE, ch, 0, v, TO_VICT);
++		if (poof(ch, BIT_POOF_OUT))
++		    act(poof(ch, BIT_POOF_OUT), FALSE, ch, 0, v, TO_VICT);
+ 		else
+ 		    act("$n steps into the shadows.",
+ 			FALSE, ch, 0, v, TO_VICT);
+ 	    }
+ 	}
+     } else /*if (ch->invis_level < 55)*/ {
+-	if (IS_SET(ch->specials.pmask, BIT_POOF_OUT) &&
+-	    ch->specials.poofout)
+-	    act(ch->specials.poofout, FALSE, ch, 0, 0, TO_ROOM);
++	if (poof(ch, BIT_POOF_OUT))
++	    act(poof(ch, BIT_POOF_OUT), FALSE, ch, 0, 0, TO_ROOM);
+ 	else
+ 	    act("$Cg$n$Cb steps into the shadows.",
+ 		FALSE, ch, 0, 0, TO_ROOM);
+@@ -2058,18 +2065,16 @@
+ 	/* PAC && (ch->invis_level < 55) I really hated this ) { */
+ 	for (v = real_roomp(ch->in_room)->people; v; v= v->next_in_room) {
+ 	    if ((ch != v) && (TRUST(v) >= ch->invis_level)) {
+-		if (IS_SET(ch->specials.pmask, BIT_POOF_IN) &&
+-		    ch->specials.poofin)
+-		    act(ch->specials.poofin, FALSE, ch, 0, v, TO_VICT);
++		if (poof(ch, BIT_POOF_IN))
++		    act(poof(ch, BIT_POOF_IN), FALSE, ch, 0, v, TO_VICT);
+ 		else
+ 		    act("$Cg$n$Cb slowly fades into existence.",
+ 			FALSE, ch, 0,v,TO_VICT);
+ 	    }
+ 	}
+     } else /*if (ch->invis_level < 55)*/ {
+-	if (IS_SET(ch->specials.pmask, BIT_POOF_IN) ||
+-	    ch->specials.poofin)
+-	    act(ch->specials.poofin, FALSE, ch, 0, v, TO_ROOM);
++	if (poof(ch, BIT_POOF_IN))
++	    act(poof(ch, BIT_POOF_IN), FALSE, ch, 0, 0, TO_ROOM);
+ 	else
+ 	    act("$Cg$n$Cb slowly fades into existence.",
+ 		FALSE, ch, 0, 0,TO_ROOM);
+@@ -5465,7 +5470,7 @@
+     if (*arg) {
+         num = atoi(buf);
+         if (!is_number(buf) && !strcmp(buf, "here")) {
+-	    GET_HOME(ch) = num;
++	    GET_HOME(ch) = ch->in_room;
+         } else if (is_number(buf)) {
+ 	    if (NULL==real_roomp(num)) {
+ 		send_to_char("No room exists with that number.\n\r", ch);
