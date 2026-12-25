@@ -39,6 +39,7 @@ mod guilds;
 mod looking;
 mod notes;
 mod oneself;
+mod plants;
 mod reading;
 mod score;
 mod settings;

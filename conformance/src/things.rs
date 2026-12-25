@@ -15,7 +15,8 @@ use game::world::number::RoomNumber;
 use crate::telling::{Event, Ours, Server};
 
 /// What lies in each room, what each character carries, what they wear from the first slot to the last,
-/// and what is in each item, each from the first to the last. A new pile is -1 minus its coins.
+/// and what is in each item, each from the first to the last. What is new is -1 minus the first of its
+/// values, which for a pile are the coins.
 pub type Stores = [Vec<Vec<i64>>; 4];
 
 /// Where the bodies of those wait who are in another one. Nobody is saved there.
@@ -67,9 +68,8 @@ impl Ours<'_> {
         let which = |item: ItemId| {
             let known = self.land.items.iter().position(|one| *one == item);
             let coins = || {
-                -1 - world
-                    .gold_in(Purse::Pile(item))
-                    .expect("only piles are new")
+                let first = || world.item(item).expect("it is there").values[0].into();
+                -1 - world.gold_in(Purse::Pile(item)).unwrap_or_else(first)
             };
             known.map_or_else(coins, |n| n as i64)
         };

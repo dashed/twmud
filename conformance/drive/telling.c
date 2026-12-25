@@ -49,6 +49,8 @@
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
+ *   grow                         plants grow as they do twice a day
+ *
  *   shelf DIR                    the files of boards are in DIR from now on
  *   is_board N NUMBER            item N is a board, of the kind with this number
  *   board CMD C TEXT             C types the command with this number and TEXT behind it, for the first
@@ -892,6 +894,11 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "next")) {
         struct descriptor_data *d = who[number()]->desc;
         if (d->showstr_point) show_string(d, "");
+        tell_events();
+    }
+    else if (!strcmp(kind, "grow")) {
+        extern void GrowPlants(int);
+        GrowPlants(0);
         tell_events();
     }
     else if (!strcmp(kind, "deeds")) read_deeds();
