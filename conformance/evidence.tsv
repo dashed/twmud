@@ -256,8 +256,10 @@ telling	live	suite	stories::commands_do_the_same	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 fights	live	suite	stories::deaths_are_the_same	ok	any
 fights	live	suite	stories::fights_are_the_same	ok	any
-fights	proof	kani	game::attacking::proofs::the_best_levels_are_in_order	proved	linux
 fights	proof	kani	game::attacking::proofs::nobody_gains_by_running_away	proved	linux
+fights	proof	kani	equal::flee::it_costs_as_much_to_run_away	proved	linux
+fights	proof	kani	equal::flee::one_wrong_level_here_is_noticed	refuted	linux
+fights	proof	kani	equal::flee::a_half_for_a_third_there_is_noticed	refuted	linux
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any

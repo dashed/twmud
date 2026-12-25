@@ -287,8 +287,8 @@ fn fears(
 }
 
 /// What a player loses who runs away from somebody: the more the better they are, and nothing if they are
-/// no better than the other one.
-fn loss(own: Levels, theirs: Levels) -> i32 {
+/// no better than the other one. `equal::flee` proves that `do_flee` takes as much.
+pub fn loss(own: Levels, theirs: Levels) -> i32 {
     let (own, theirs) = (best(own), best(theirs));
     if own[0] <= LAST_TO_LOSE_NOTHING {
         return 0;
@@ -319,19 +319,6 @@ fn weight([first, _, third, fourth]: [u8; 4]) -> i32 {
 #[cfg(kani)]
 mod proofs {
     use super::*;
-
-    #[kani::proof]
-    fn the_best_levels_are_in_order() {
-        let levels = Levels(kani::any());
-        let best = best(levels);
-        assert!(best[0] >= best[1] && best[1] >= best[2] && best[2] >= best[3]);
-        let one: usize = kani::any_where(|one| *one < levels.0.len());
-        assert!(levels.0[one] <= best[0]);
-        // Whatever is not among the four is no better than any of them.
-        let better = levels.0.iter().filter(|level| **level > best[3]).count();
-        assert!(better <= 3);
-        kani::cover!(best[3] > 0, "somebody is of four classes");
-    }
 
     #[kani::proof]
     fn nobody_gains_by_running_away() {

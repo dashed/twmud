@@ -14,6 +14,8 @@ mod attacks;
 mod chance;
 #[cfg(all(kani, feature = "game"))]
 mod duels;
+#[cfg(all(kani, feature = "game"))]
+mod flee;
 #[cfg(kani)]
 mod position;
 #[cfg(kani)]
