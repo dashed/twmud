@@ -1,7 +1,7 @@
 //! What players write down for whoever looks after the game: `do_bug`, `do_idea` and `do_typo` in
 //! act.other.c.
 
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::find::unseen::real_names;
 use crate::telling::{Stage, Telling};
 use crate::world::live::{CharacterId, Kind};
@@ -72,7 +72,7 @@ pub fn note(game: &mut impl Notes, who: CharacterId, argument: &[u8], note: Note
             .is_some_and(|is| is.kind() == Kind::Player),
         Note::Bug | Note::Typo => world.player_of(who).is_some(),
     };
-    let words = without_space(argument);
+    let words = whole(argument);
     if !is_player {
         return game.tell(who, texts.to_monsters);
     }

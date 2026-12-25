@@ -3,8 +3,8 @@
 use std::io::Write;
 
 use super::TRUST_LORD;
+use crate::commands::whole;
 use crate::commands::whole_number;
-use crate::commands::without_space;
 use crate::find::unseen::{number_of, real_names};
 use crate::find::{Wanted, first_letters, is_named};
 use crate::sight::{can_see, can_see_item};
@@ -53,7 +53,7 @@ impl Asks<'_> {
 pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     let rank = game.world().rank(who);
     let is_god = rank.trust.is_god();
-    let word = without_space(argument);
+    let word = whole(argument);
     let text = if !word.is_empty() {
         match Asks::read(word) {
             Asks::Kind(kind) if rank.trust >= TRUST_LORD => of_kind(game, who, kind),

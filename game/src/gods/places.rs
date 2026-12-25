@@ -3,7 +3,7 @@
 
 use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
-use crate::commands::{begins, first_that_counts, halves, number, without_space};
+use crate::commands::{begins, first_that_counts, halves, number, whole};
 use crate::fight;
 use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
 use crate::following::Obeying;
@@ -59,7 +59,7 @@ pub fn goto(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if is_a_monster(game.world(), who) {
         return;
     }
-    let Some(to) = where_to(game, who, without_space(argument)) else {
+    let Some(to) = where_to(game, who, whole(argument)) else {
         return;
     };
     let (world, own) = (game.world(), trust(game.world(), who));
@@ -200,7 +200,7 @@ pub fn transfer(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if is_a_monster(game.world(), who) {
         return;
     }
-    let typed = without_space(argument);
+    let typed = whole(argument);
     if typed.is_empty() {
         return game.tell(who, "Who do you wish to transfer?\n\r");
     }

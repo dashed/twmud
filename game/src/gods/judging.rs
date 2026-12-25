@@ -2,7 +2,7 @@
 //! in act.wizard.c.
 
 use super::whom::{Judge, NoHassle, NoShout, right};
-use crate::commands::{begins, first_that_counts, without_space};
+use crate::commands::{begins, first_that_counts, whole};
 use crate::find::{Among, Found, People, Wanted, person_or_item, unseen};
 use crate::sight::can_see;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -122,7 +122,7 @@ pub fn noshout(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 /// No monster begins a fight with this god, or they do again: `do_nohassle`. For somebody else a god can
 /// only end it.
 pub fn nohassle(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let is_own = without_space(argument).is_empty();
+    let is_own = whole(argument).is_empty();
     let found = match is_own {
         true => Some(who),
         false => meant(game, who, argument),

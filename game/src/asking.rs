@@ -5,7 +5,7 @@
 use crate::calendar::Shown;
 use crate::calendar::weather::{Sky, Weather};
 use crate::class::Class;
-use crate::commands::{Command, Groups, without_space};
+use crate::commands::{Command, Groups, whole};
 use crate::sight::{View, is_player};
 use crate::skills::{NOBODY, Skill, Targets};
 use crate::spells::saving::{Saving, throw};
@@ -94,7 +94,7 @@ pub fn levels(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     }
     let numbers = game.world().numbers_of(who);
     let is_woman = numbers.is_some_and(|numbers| numbers.is_woman());
-    let argument = without_space(argument);
+    let argument = whole(argument);
     let Some(letter) = argument.first() else {
         return game.tell(who, "You must supply a class!\n\r");
     };

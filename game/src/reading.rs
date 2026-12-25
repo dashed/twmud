@@ -4,11 +4,11 @@
 
 use std::fmt::Display;
 
-use crate::commands::{first_that_counts, only_a_number, says_nothing, without_space};
+use crate::commands::{first_that_counts, only_a_number, says_nothing, whole};
 use crate::find::is_named;
 use crate::telling::{Pages, Telling};
 use crate::world::live::{CharacterId, Kind};
-use crate::world::template::{Guide, Topic};
+use crate::world::template::{Guide, Topic, without_space};
 use crate::world::text::Text;
 
 /// Shows one of the [`Writings`](crate::world::template::Writings).
@@ -109,7 +109,7 @@ pub fn help(game: &mut impl Pages, who: CharacterId, argument: &[u8], help: &Hel
 impl Help {
     /// The help on what the argument says, or on what begins like that.
     pub fn answer(&self, argument: &[u8]) -> Answer {
-        let asked = without_space(argument);
+        let asked = whole(argument);
         if asked.is_empty() {
             return Answer::Long(self.page.as_bytes().to_vec());
         }

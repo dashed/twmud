@@ -2,7 +2,7 @@
 //! comm.c. Who listens to whom is in [`Listeners`], for as long as both are in the world and connected.
 
 use super::whom::{Above, Right, Snoop, right};
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::find::{self, People, Wanted};
 use crate::player::MOST_TRUST;
 use crate::telling::{Act, Attention, Stage, Telling, To};
@@ -14,7 +14,7 @@ pub fn snoop(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if !is_own(game.world()) || game.attention(who) == Attention::Away {
         return;
     }
-    let typed = without_space(argument);
+    let typed = whole(argument);
     if typed.is_empty() {
         let heard = game.world().listeners().heard_by(who);
         let world = game.world();

@@ -494,7 +494,7 @@ impl<'a> OldPrograms<'a> {
 /// Whether a text has the words that a program waits for: `p some words` for these in a row, and
 /// otherwise any one of the words.
 fn is_heard(argument: &[u8], text: &[u8]) -> bool {
-    let argument = crate::commands::without_space(argument).to_ascii_lowercase();
+    let argument = crate::commands::whole(argument).to_ascii_lowercase();
     let text = text.to_ascii_lowercase();
     // The search for one word begins where the one for the word before it ended, so not all of
     // them are found.

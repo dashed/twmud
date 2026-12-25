@@ -9,7 +9,7 @@ pub mod forge;
 use rules::morals::MOST;
 
 use crate::class::Class;
-use crate::commands::{CommandNumber, begins, first_that_counts, without_space};
+use crate::commands::{CommandNumber, begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, Things, Wanted, is_named};
 use crate::telling::{Audience, Line, Stage, Telling, pronoun};
@@ -193,7 +193,7 @@ pub fn renames(
 fn restring(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let (name, rest) = first_that_counts(argument);
     let (field, rest) = first_that_counts(rest);
-    let words = without_space(rest);
+    let words = whole(rest);
     if name.is_empty() || field.is_empty() || words.is_empty() {
         return game.tell(who, HOW);
     }

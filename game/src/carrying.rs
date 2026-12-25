@@ -5,7 +5,7 @@
 //! [`World`](crate::world::live::World), and gold in a pile is moved by its `gather` and `new_pile` alone.
 //! Here is what stops somebody, and what everybody reads.
 
-use crate::commands::{CommandNumber, first_that_counts, number, without_space};
+use crate::commands::{CommandNumber, first_that_counts, number, whole};
 use crate::find::{self, Asked, Each, Things, Wanted, first_letters};
 use crate::following;
 use crate::gold;
@@ -308,11 +308,11 @@ pub fn drop_things(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let (first, rest) = first_that_counts(argument);
     // No word at all is a number, too: `is_number`.
     if is_number(&first) {
-        let what = without_space(rest);
+        let what = whole(rest);
         return drop_coins(game, who, number(&first).unwrap_or(0), what);
     }
     let world = game.world();
-    let asked = Asked::read(without_space(argument));
+    let asked = Asked::read(whole(argument));
     let mut each = Each::of(world, who, asked, Place::Carried(who));
     match asked {
         Asked::Everything => drop_all(game, who, &mut each),
@@ -463,7 +463,7 @@ fn puts(game: &mut impl Scene, who: CharacterId, item: ItemId, into: &[u8]) -> R
 
 /// Somebody types `junk` and this behind it: `do_junk`.
 pub fn junk(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
-    let what = without_space(argument);
+    let what = whole(argument);
     // Here it is a name like any other.
     let asked = match Asked::read(what) {
         Asked::Everything => Asked::One(Wanted::read(what)),
@@ -504,7 +504,7 @@ pub fn junk(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
 /// Somebody types `donate` and this behind it: `do_donate`. It comes to a chest where others get it, and
 /// is worth nothing from then on.
 pub fn donate(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
-    let what = without_space(argument);
+    let what = whole(argument);
     if what.is_empty() {
         return game.tell(who, "What do you wish to donate?\n\r");
     }

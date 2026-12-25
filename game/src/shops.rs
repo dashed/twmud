@@ -8,7 +8,7 @@
 //!
 //! What a keeper does in a fight is that of any citizen, and not here.
 
-use crate::commands::{CommandNumber, without_space};
+use crate::commands::{CommandNumber, whole};
 use crate::drinks::Drink;
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
@@ -68,7 +68,7 @@ pub fn command(
     let Some(shop) = kept_by(world, keeper).cloned() else {
         return false;
     };
-    let words = without_space(argument);
+    let words = whole(argument);
     if THREATS.contains(&command.0) {
         let room = world.room_of(who);
         let whom = room.and_then(|room| unseen::person_in(world, room, Wanted::read(words)));

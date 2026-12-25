@@ -3,7 +3,7 @@
 
 use crate::calendar::{Played, Span, UnixTime};
 use crate::class::{Class, Levels};
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::effects::race;
 use crate::save::LongText;
 use crate::sight::View;
@@ -250,7 +250,7 @@ pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         return game.tell(who, "You don't have a name to change bozo!\n\r");
     }
     let real = they.name();
-    let wanted = without_space(argument);
+    let wanted = whole(argument);
     if wanted.is_empty() {
         let text = [
             b"Name: ",
@@ -306,7 +306,7 @@ pub fn title(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         .world()
         .character(who)
         .is_some_and(|is| is.player().is_some());
-    let mut wanted = without_space(argument);
+    let mut wanted = whole(argument);
     if !is_player || game.attention(who) == Attention::Away || wanted.is_empty() {
         return;
     }

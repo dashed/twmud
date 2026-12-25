@@ -1,7 +1,7 @@
 //! Looking around for people, further than the next door: `do_scan` and `do_farlook`.
 
 use super::Eyes;
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::find::Wanted;
 use crate::find::far::{Distance, in_sight, rooms_ahead};
 use crate::movement::heading;
@@ -86,7 +86,7 @@ fn list(view: &impl View, who: CharacterId, room: RoomId, place: &str, seen: &mu
 
 /// Where somebody of this name is, whom they see from here.
 pub fn far_look(game: &mut impl Connections, who: CharacterId, argument: &[u8]) {
-    let wanted = Wanted::read(without_space(argument));
+    let wanted = Wanted::read(whole(argument));
     let spotted = in_sight(game, who, wanted);
     let Some((there, is)) =
         spotted.and_then(|one| Some((one.there, game.world().character(one.who)?)))

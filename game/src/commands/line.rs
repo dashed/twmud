@@ -76,8 +76,13 @@ pub fn first_that_counts(argument: &[u8]) -> (Vec<u8>, &[u8]) {
     }
 }
 
-/// All of an argument as it was typed, without the spaces in front: `only_argument` in util_str.c.
-/// A command that reads its argument so finds nobody by `the orc`, nor by `orc now`.
+/// All of an argument as it was typed, without the spaces in front: `only_argument` in util_str.c, and
+/// what a function comes to that skips the spaces by itself.
+///
+/// A command that reads its argument so finds nobody by `the orc`, nor by `orc now`. The other way to read
+/// a name is [`first_that_counts`]. Which one a command takes is up to its function in the server, and
+/// shows in nothing but such lines, so each is typed in both of these ways to both servers:
+/// `stories::names_are_read_the_same`.
 pub fn whole(argument: &[u8]) -> &[u8] {
     without_space(argument)
 }

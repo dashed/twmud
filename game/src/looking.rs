@@ -6,7 +6,7 @@
 
 use crate::calendar::Clock;
 use crate::class::Class;
-use crate::commands::{first_that_counts, without_space};
+use crate::commands::{first_that_counts, whole};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
 use crate::random::Chances;
 use crate::sight::{can_see_item, is_immortal};
@@ -119,12 +119,12 @@ enum What<'a> {
 
 impl What<'_> {
     fn read(argument: &[u8]) -> What<'_> {
-        let words = without_space(argument);
+        let words = whole(argument);
         let begins = |with: &[u8]| {
             let start = words.get(..with.len());
             start.is_some_and(|start| start.eq_ignore_ascii_case(with))
         };
-        let behind = || without_space(words.get(3..).unwrap_or_default());
+        let behind = || whole(words.get(3..).unwrap_or_default());
         if begins(b"at ") {
             return What::At(behind());
         }

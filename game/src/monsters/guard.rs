@@ -1,6 +1,6 @@
 //! Somebody is told to look after whom they follow: `do_guard` in act.other.c.
 
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::flags::MonsterFlags;
 use crate::world::live::CharacterId;
@@ -17,7 +17,7 @@ pub fn guard(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         return game.tell(who, text);
     }
     let watches = is.traits().flags.has(MonsterFlags::GUARDIAN);
-    let will = match without_space(argument) {
+    let will = match whole(argument) {
         [] => !watches,
         word if word.eq_ignore_ascii_case(b"on") => true,
         word if word.eq_ignore_ascii_case(b"off") => false,

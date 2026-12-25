@@ -4,7 +4,7 @@
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
 use crate::bans::{Ban, Banned, Bans, IsBanned};
 use crate::calendar::UnixTime;
-use crate::commands::{begins, first_that_counts, without_space};
+use crate::commands::{begins, first_that_counts, whole};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
 use crate::session::{Id, Newcomers, Sent, Sessions, Verdict};
@@ -40,7 +40,7 @@ pub fn auth(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     }
     let for_all = trust(world, who) >= GOD;
     let (name, behind) = first_that_counts(argument);
-    let text = without_space(behind);
+    let text = whole(behind);
     if name.is_empty() {
         game.tell(who, "authorize <name> <yes|no|message>\n\r");
         game.tell(who, "authorize list\n\r");
@@ -222,7 +222,7 @@ const NOT_WRITTEN: &str = "The list of bans cannot be written, so nothing has ch
 
 /// Somebody may not play any more, or may again: `do_deny`.
 pub fn deny(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
-    let wanted = Wanted::read(without_space(argument));
+    let wanted = Wanted::read(whole(argument));
     let found = find::person(game, who, wanted, People::HereOrInTheWorld);
     let Some(other) = found else {
         return game.tell(who, "I don't see that person here...\n\r");

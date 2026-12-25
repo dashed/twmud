@@ -9,7 +9,7 @@ use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use crate::class::Class;
-use crate::commands::{Call, without_space};
+use crate::commands::{Call, whole};
 use crate::spells::gives::{
     Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Save, Step, Who, on,
 };
@@ -737,7 +737,7 @@ fn goes<'a, S: Played>(
         on: Some(Goal::Somebody(me)),
     };
     let alone = Both::of_skill(working, me, drawn);
-    let word = without_space(argument);
+    let word = whole(argument);
     if let Some(off) = feat.off.filter(|off| off.freely) {
         let has_no_word = feat.choice.is_some() && word.is_empty();
         if has_no_word || alone.is_so(stage, off.is_on) {

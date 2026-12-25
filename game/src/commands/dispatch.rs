@@ -3,7 +3,7 @@
 use super::actor::{Actor, Refusal, Watched};
 use super::line::{Line, Words, expand, loggable};
 use super::table::{Command, CommandNumber};
-use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, without_space};
+use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN, whole};
 use crate::world::live::Aliases;
 
 /// `afk`: whoever is away comes back with any command, and with this one does nothing else.
@@ -274,7 +274,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
         let Some(actor) = scene.actor() else {
             return Outcome::Gone;
         };
-        let kept = without_space(&kept);
+        let kept = whole(&kept);
         match actor.watched {
             Watched::No => {}
             Watched::ByAGod => scene.log(Log::OfAGodsChoice, kept),

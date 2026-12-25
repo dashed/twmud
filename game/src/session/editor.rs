@@ -1,7 +1,8 @@
 //! A text that somebody writes line by line: a description, a note, a message on a board. This is
 //! `string_add` in `modify.c` and all of `editor.c`, whose commands `help lineeditor` describes.
 
-use crate::commands::{is_space, without_space};
+use crate::commands::is_space;
+use crate::world::template::without_space;
 
 /// What the help is about if the writer names nothing: `EDITOR_HELP_TOPIC`.
 const HELP: &[u8] = b"LINEEDITOR";

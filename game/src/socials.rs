@@ -1,7 +1,7 @@
 //! What people do that means nothing to the game: they smile, bow, dance, pose and insult each
 //! other. `act.social.c`. What is read of it is in the files of the world: [`Deeds`].
 
-use crate::commands::{CommandNumber, without_space};
+use crate::commands::{CommandNumber, whole};
 use crate::find::{self, People, Wanted};
 use crate::random::{Chances, Random};
 use crate::telling::{Act, Telling, To};
@@ -23,7 +23,7 @@ pub fn act_out(
     let Some(social) = deeds.socials.find(command.0.into()) else {
         return game.tell(who, "That action is not supported.\n\r");
     };
-    let name = without_space(argument);
+    let name = whole(argument);
     let Some(towards) = social.towards.as_ref().filter(|_| !name.is_empty()) else {
         return show(game, who, &social.alone, social.hidden);
     };
@@ -51,7 +51,7 @@ pub fn act_out(
 
 /// `do_insult`
 pub fn insult(game: &mut (impl Telling + Chances), who: CharacterId, argument: &[u8]) {
-    let name = without_space(argument);
+    let name = whole(argument);
     if name.is_empty() {
         return game.tell(who, "Sure you don't want to insult everybody.\n\r");
     }

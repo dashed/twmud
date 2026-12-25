@@ -13,10 +13,10 @@ use super::MOST_LEVELS;
 use super::text::small_number;
 use super::value::LONGEST_TEXT;
 use super::world::{CharacterNumber, ItemNumber, Pronoun};
-use crate::commands::{first_that_counts, without_blanks, without_space};
+use crate::commands::{first_that_counts, without_blanks};
 use crate::spells::casting;
 use crate::world::number::MonsterNumber;
-use crate::world::template::{self, Trigger};
+use crate::world::template::{self, Trigger, without_space};
 
 mod run;
 mod trigger;

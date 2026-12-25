@@ -2,7 +2,7 @@
 //! what those get of their gold.
 
 use super::{Manner, begin, leave_group, stop};
-use crate::commands::{number, without_space};
+use crate::commands::{number, whole};
 use crate::find::{self, People, Wanted};
 use crate::gold::{may_give, may_give_who_has};
 use crate::sight::is_immortal;
@@ -14,7 +14,7 @@ use crate::world::trust;
 
 /// Somebody types `follow` and this behind it, or `shadow`: `do_follow` in act.move.c.
 pub fn follow(game: &mut impl Stage, who: CharacterId, argument: &[u8], manner: Manner) {
-    let name = without_space(argument);
+    let name = whole(argument);
     if name.is_empty() {
         return game.tell(who, "Who do you wish to follow?\n\r");
     }
@@ -105,7 +105,7 @@ pub fn lose(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 /// Somebody types `group` and this behind it: `do_group` in act.other.c. Without a name, they read
 /// who is in their group. With one, that one is in it from now on, or no longer.
 pub fn group(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let name = without_space(argument);
+    let name = whole(argument);
     if name.is_empty() {
         return show_group(game, who);
     }

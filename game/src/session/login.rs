@@ -11,10 +11,11 @@ use super::{
 };
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
 use crate::color::colored;
-use crate::commands::{only_a_number, without_space};
+use crate::commands::only_a_number;
 use crate::random::Random;
 use crate::save::InFile;
 use crate::world::number::RoomNumber;
+use crate::world::template::without_space;
 
 /// Somebody who has a name and a password, and no character yet.
 #[derive(Clone, Debug)]

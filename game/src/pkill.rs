@@ -2,7 +2,7 @@
 //! all, and which items nobody may loot. [`World::may_attack`](crate::world::live::World::may_attack)
 //! has the rules.
 
-use crate::commands::{begins, first_that_counts, without_space};
+use crate::commands::{begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
 use crate::telling::{Audience, Line, Stage, Telling};
@@ -81,7 +81,7 @@ const SETTINGS: [Setting; 3] = [
 /// what they typed. Whoever has another shape is still the player that they are, but as a god they are
 /// asked in both ways.
 pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let all = without_space(argument);
+    let all = whole(argument);
     let (first, behind) = first_that_counts(argument);
     let trust = Trust {
         shown: game.world().rank(who).trust.number().into(),
@@ -180,7 +180,7 @@ fn spare(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         Ask,
     }
     let (name, behind) = first_that_counts(argument);
-    let word = without_space(behind);
+    let word = whole(behind);
     // An "o" can begin both, and then the second one counts.
     let choices = [
         ("stat", Choice::Ask),

@@ -8,7 +8,7 @@
 use rules::experience;
 
 use crate::color::colored;
-use crate::commands::{CommandNumber, first_that_counts, without_space};
+use crate::commands::{CommandNumber, first_that_counts, whole};
 use crate::drinks::{self, Cup, Drink};
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
@@ -77,7 +77,7 @@ pub trait Scene: Making + Eyes {
 
 /// Somebody types `drink` and this behind it: `do_drink`.
 pub fn drink(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
-    let name = Wanted::read(without_space(argument));
+    let name = Wanted::read(whole(argument));
     let Some(item) = find::item(game, who, name, Things::AtHand) else {
         return reads(game, who, "You can't find it!");
     };
@@ -310,7 +310,7 @@ pub fn at_a_fountain(
     match command {
         FILL => fills(game, who, argument),
         DRINK => {
-            let what = without_space(argument);
+            let what = whole(argument);
             let is_it = |word: &[u8]| what.eq_ignore_ascii_case(word);
             let is_for_it = is_it(b"fountain") || is_it(b"water");
             if is_for_it && has_room(game, who) {

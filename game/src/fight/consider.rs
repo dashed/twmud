@@ -1,7 +1,7 @@
 //! `do_consider` in act.info.c.
 
 use super::blow::Power;
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::find::{self, People, Wanted};
 use crate::random::Chances;
 use crate::sight::is_immortal;
@@ -78,7 +78,7 @@ pub fn consider(
     argument: &[u8],
     has_procedure: impl Fn(MonsterNumber) -> bool,
 ) {
-    let wanted = Wanted::read(without_space(argument));
+    let wanted = Wanted::read(whole(argument));
     let Some(other) = find::person(game, who, wanted, People::Here) else {
         return game.tell(who, "Consider killing who?\n\r");
     };

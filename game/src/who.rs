@@ -3,7 +3,7 @@
 use std::io::Write;
 
 use crate::color::{CYAN, NORMAL, RED};
-use crate::commands::without_space;
+use crate::commands::whole;
 use crate::find::unseen::real_names;
 use crate::sight::{can_see, is_immortal};
 use crate::telling::{Attention, Pages, Telling, padded};
@@ -102,14 +102,14 @@ impl<'a> Asks<'a> {
     /// them, and then the list all the same.
     fn read(argument: &'a [u8], trust: Trust) -> (Result<Asks<'a>, NoSuchLetter>, usize) {
         let mut asks: Asks<'a> = Asks::ALL;
-        let mut argument = without_space(argument);
+        let mut argument = whole(argument);
         let mut refused = 0;
         if let Some(behind) = argument.strip_prefix(b"-") {
             asks.as_god = trust.is_god();
             let is_end = |byte: &u8| byte.is_ascii_whitespace() || *byte == b'\x0b';
             let end = behind.iter().position(is_end).unwrap_or(behind.len());
             let (letters, rest) = behind.split_at(end);
-            argument = without_space(rest);
+            argument = whole(rest);
             // The first of two that belong together leaves only itself.
             let (mut some_count, mut some_kind) = (false, false);
             for letter in letters {

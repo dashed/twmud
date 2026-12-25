@@ -2,7 +2,7 @@
 //! [`shapes::come_back`](crate::shapes::come_back).
 
 use super::whom::{Deed, Force, ForceAll, Right, Switch, right};
-use crate::commands::{Group, Groups, halves, without_space};
+use crate::commands::{Group, Groups, halves, whole};
 use crate::find::{self, People, Wanted, unseen};
 use crate::following::Obeying;
 use crate::sight::can_see;
@@ -108,7 +108,7 @@ pub fn switch(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if !is_own || game.attention(who) == Attention::Away {
         return;
     }
-    let typed = without_space(argument);
+    let typed = whole(argument);
     if typed.is_empty() {
         return game.tell(who, "Switch with who?\n\r");
     }

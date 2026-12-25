@@ -2,7 +2,7 @@
 //! `stealth` and `invisible`. All of it is act.wizard.c.
 
 use super::whom::{Right, Stealth, right, trust};
-use crate::commands::{number, without_space};
+use crate::commands::{number, whole};
 use crate::find::{self, Found, People};
 use crate::save::ShortText;
 use crate::sight::is_immortal;
@@ -110,7 +110,7 @@ fn with_codes(typed: &[u8]) -> Vec<u8> {
 /// it can only be switched off: `do_stealth`.
 pub fn stealth(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let (on, off) = ("STEALTH mode ON.\n\r", "STEALTH mode OFF.\n\r");
-    if without_space(argument).is_empty() {
+    if whole(argument).is_empty() {
         if game.world().has_chosen(who, PlayerFlags::STEALTH) {
             game.tell(who, off);
             game.world_mut().choose(who, PlayerFlags::STEALTH, false);

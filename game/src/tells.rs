@@ -2,7 +2,7 @@
 //! of act.comm.c.
 
 use crate::color::{GREEN, NORMAL, RED};
-use crate::commands::{halves, without_space};
+use crate::commands::{halves, whole};
 use crate::find::{self, People, Wanted, unseen};
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, Other, Stage, Telling, To};
@@ -78,7 +78,7 @@ pub fn tell_group(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let Some(group) = game.world().group_of(who) else {
         return game.tell(who, "You should try to join a group first.\n");
     };
-    let words = without_space(argument);
+    let words = whole(argument);
     if words.is_empty() {
         return game.tell(who, "Tell them what?\n\r");
     }

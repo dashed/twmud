@@ -3,7 +3,7 @@
 
 use crate::calendar::UnixTime;
 use crate::color::{GREEN, NORMAL, RED};
-use crate::commands::{first_that_counts, halves, without_blanks, without_space};
+use crate::commands::{first_that_counts, halves, whole, without_blanks};
 use crate::find::{self, People, Things, Wanted};
 use crate::recovery::body;
 use crate::sounds::{is_deaf, silence};
@@ -65,7 +65,7 @@ pub fn emote(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
     if let Some(silence) = silence(game, who) {
         return game.tell(who, silence.text());
     }
-    let words = without_space(argument);
+    let words = whole(argument);
     if words.is_empty() {
         return game.tell(who, "Yes.. But what?\n\r");
     }

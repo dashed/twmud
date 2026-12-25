@@ -14,7 +14,7 @@ use rules::abilities::heaviest_weapon;
 
 use crate::carrying::{Handling, may_use};
 use crate::class::{Class, ClassSet, Classes};
-use crate::commands::{first_that_counts, number, without_space};
+use crate::commands::{first_that_counts, number, whole};
 use crate::effects::numbers::Strength;
 use crate::find::{self, Asked, Each, Things, Wanted, unseen};
 use crate::program::Handled;
@@ -414,9 +414,9 @@ fn wear_all(stage: &mut impl Handling, who: CharacterId) {
     }
 }
 
-/// All that they typed as one name: `only_argument`. None for nothing.
+/// All that they typed as one name. None for nothing.
 fn one_name(argument: &[u8]) -> Option<Wanted<'_>> {
-    let name = without_space(argument);
+    let name = whole(argument);
     (!name.is_empty()).then(|| Wanted::read(name))
 }
 
