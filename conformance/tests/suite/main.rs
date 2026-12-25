@@ -23,6 +23,7 @@ mod calendar;
 mod casting;
 mod chance;
 mod character;
+mod clans;
 mod combat;
 mod commands;
 mod compare;

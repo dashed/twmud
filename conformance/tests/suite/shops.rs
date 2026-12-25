@@ -24,7 +24,7 @@ fn two(game: &mut Game, room: i32) -> [u32; 2] {
     clients
 }
 
-fn found(game: &Game) -> Vec<String> {
+pub fn found(game: &Game) -> Vec<String> {
     let mut reports = game.sanitizer_reports();
     reports.retain(|report| !KNOWN_UNDEFINED.iter().any(|file| report.starts_with(file)));
     reports

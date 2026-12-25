@@ -95,6 +95,7 @@
  *                          that are no player's shape
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
  *                          and so on, N times
+ *   opens N                there is guild number N now
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
  *   timers                 how many timers wait for a pulse, and how many for a time (events.c)
  *   items                  what does not fit together about the items in the game, see items() below
@@ -902,7 +903,8 @@ static void there_is(struct obj_data *obj)
  *
  *   listed N NAME          it is somewhere, and so many times in the list
  *   nowhere NAME           it is in the list, and nowhere
- *   counted N of M NUMBER  the server counts N of a kind, and M are somewhere */
+ *   counted N of M NUMBER  the server counts N of a kind, and M are somewhere
+ *   monster N NAME         it is no corpse, and has the monster N of one: what is behind its effects */
 static void items(void)
 {
     std::map<struct obj_data *, int> listed;
@@ -930,6 +932,9 @@ static void items(void)
     for (i = listed.begin(); i != listed.end(); ++i)
         if (i->second && !somewhere.count(i->first))
             fprintf(answers, "nowhere %s\n", OBJ_NAME(i->first));
+    for (i = listed.begin(); i != listed.end(); ++i)
+        if (i->second && i->first->char_vnum && !IS_CORPSE(i->first))
+            fprintf(answers, "monster %d %s\n", i->first->char_vnum, OBJ_NAME(i->first));
     for (int kind = 0; kind <= top_of_objt; kind++)
         if (obj_index[kind].number != kinds[kind])
             fprintf(answers, "counted %ld of %d %d\n", (long)obj_index[kind].number, kinds[kind],
@@ -1108,6 +1113,9 @@ static void answer(char *request)
         guilds[2].guildflags = GUILD_ACTIVE;
         for (int i = 1; i <= atoi(word[1]); i++)
             glog((char *)"Zorbane", GUILD_DEPOSIT_GOLD, 10000 + i, 2);
+        return;
+    } else if (IS("opens", 1)) {
+        guilds[atoi(word[1])].guildflags = GUILD_ACTIVE;
         return;
     } else if (IS("stirs", 1)) {
         struct room_data *room = real_roomp(atoi(word[1]));

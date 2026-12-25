@@ -1,0 +1,22 @@
+Look for the store of a clan only where the list has one.
+
+The donation shops know the store of each clan from a list of twelve. For a
+member of the thirteenth clan they read behind its end, and took what was there
+for the number of a room. They say that the number of the clan is invalid now,
+as for all that come after it.
+
+The clans are closed at present (bootguilds in db.c), so that nobody is a
+member of any.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1231,7 +1231,7 @@
+ 
+    pguild = ch->player.guildinfo.inguild();
+    if(pguild>0) pguild--;
+-   if((pguild > sizeof(clan_donation)/sizeof(int))) {
++   if((pguild >= sizeof(clan_donation)/sizeof(int))) {
+       if(pguild+1==0)
+ 	 return FALSE;
+       send_to_char("Your clan number is invalid.\n\r", ch);

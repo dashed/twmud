@@ -1,0 +1,42 @@
+Give a forged weapon as many effects as it has room for.
+
+The forger makes one weapon of two, and gives it all of their effects but one.
+A weapon has room for five. When the two had seven or more together, a sixth
+one was written behind the five, over the number of the monster whose corpse a
+thing is. Only corpses are asked for it, so nobody could notice. The world has
+many weapons with four or five.
+
+And to see whether a spell was there already, the forger looked at one effect
+more than it had copied, which was whatever the memory had. A spell could be
+left out for that.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1451,7 +1451,7 @@
+ 	{
+                 // affectsDuplicateCheck: TRUE==no duplicates, FALSE==there are duplicates
+ 		if (obj1->affected[i].location != APPLY_NONE) {
+-			for (int j = 0; j<=affslot; j++)
++			for (int j = 0; j<affslot; j++)
+ 			{
+ 				// Is the affect a weapon spell, and is it already in the affects listing?
+ 				if ((obj1->affected[i].location == 30) && (obj1->affected[i].modifier == affects[j].modifier))
+@@ -1484,7 +1484,7 @@
+ 	for(i = 0 ; i < MAX_OBJ_AFFECT ; ++i)
+ 	{
+ 		if (obj2->affected[i].location != APPLY_NONE) {
+-			for (int j = 0; j<=affslot; j++)
++			for (int j = 0; j<affslot; j++)
+ 			{
+ 				// Is the affect a weapon spell, and is it already in the affects listing?
+ 				if ((obj2->affected[i].location == 30) && (obj2->affected[i].modifier == affects[j].modifier))
+@@ -1556,7 +1556,7 @@
+ 			obj->affected[j] = rand_affects[i];
+ 		}
+ 		j++;
+-		if(j>MAX_OBJ_AFFECT) {
++		if(j>=MAX_OBJ_AFFECT) {
+ 			break;
+ 		}
+ 	}
