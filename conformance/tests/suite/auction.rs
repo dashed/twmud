@@ -1,7 +1,7 @@
 //! Who the auction and the vote are about may change shape, die or lose the line before they
 //! end. What they are owed goes to them, wherever they are, and nothing is done with a
 //! character that the server has freed (patch 0080): it runs with the sanitizers, which stop it
-//! at the first use of one.
+//! at the first use of one. What their save cannot take waits for them.
 
 use std::fs;
 use std::time::Duration;
@@ -10,11 +10,15 @@ use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, Server, World, tail};
+use conformance::session::{self, Game, hex};
 use ephyra::Source;
 
+use crate::save_trace::SAVE;
 use crate::sweep::KNOWN_UNDEFINED;
 
-const SELLER: &str = "propaseller";
+/// Of another letter than the buyer: the recorder counts whatever is done to the folder of a letter as done to
+/// the save that it watches.
+const SELLER: &str = "vendorpropa";
 const BUYER: &str = "propabuyer";
 const RIVAL: &str = "proparival";
 const GOD: &str = "propagod";
@@ -251,4 +255,230 @@ fn a_nominee_who_is_gone_cannot_win_the_vote() {
     the_clock_brings(god, "The Winner has left TW, no reward can be given");
     house.close(&[]);
     world.delete();
+}
+
+/// A chain helm, for which nobody is too weak.
+const HELM: i32 = 3078;
+const ORC: i32 = 4004;
+const TEMPLE: i64 = 3001;
+const WAITS: &str = "It waits for you.";
+const COMES: &str = "You get what the game could not store for you.";
+const CONCLUDED: &str = "Auction Concluded.";
+
+/// The same trade in the whole game without its clock, where the disk can refuse what becomes of the save
+/// of the buyer.
+struct Hall {
+    game: Game,
+    seller: u32,
+    buyer: u32,
+}
+
+impl Hall {
+    fn open() -> Hall {
+        let mut game = Game::recorded(Build::Sanitize, BUYER);
+        game.start_again(1);
+        let god = game.make(GOD);
+        game.types(god, "1");
+        game.see(&format!("set {GOD} trust 9"));
+        let [seller, buyer] = [SELLER, BUYER].map(|name| {
+            let who = game.make(name);
+            game.types(who, "1");
+            who
+        });
+        let mut hall = Hall {
+            game,
+            seller,
+            buyer,
+        };
+        hall.begins();
+        hall
+    }
+
+    /// Both have 1,000 coins and nothing else, and are in the game. In the zone in which they come into it
+    /// nobody of their level dies.
+    fn begins(&mut self) {
+        for name in [SELLER, BUYER] {
+            self.game.see(&format!("place {name} {TEMPLE}"));
+            self.game.see(&format!("empties {name}"));
+            self.game.see(&format!("set {name} gold 1000"));
+            self.game.see(&format!("set {name} bank 0"));
+        }
+    }
+
+    /// Something is on sale, by the first of its words, and the buyer has bid 600 for it and is at the menu.
+    /// Nobody can leave who has bid, but whoever dies in another shape is still in the auction.
+    fn sale(&mut self, thing: &str) {
+        self.game.see(&format!("shape {BUYER} {ORC}"));
+        let sells = self
+            .game
+            .types(self.seller, &format!("auction {thing} 100"));
+        assert!(sells.text().contains("A new item"), "{}", sells.text());
+        // Whoever has just taken a shape has to wait before the next line that they type.
+        let bids = format!("do {BUYER} {}", hex(b"auction bid 600"));
+        for (request, read) in [(bids, "A bid of"), (format!("kill {BUYER}"), "Pick one: ")] {
+            let text =
+                [&*request, "pulse"].map(|ask| self.game.see(ask).clients[&self.buyer].text());
+            assert!(text.concat().contains(read), "{request}: {text:?}");
+        }
+    }
+
+    /// The first step of what becomes of the save of the buyer is refused as the seller reads this.
+    fn refuses_until(&mut self, read: &str) {
+        let (seller, buyer) = (self.seller, self.buyer);
+        let (refused, text) = self
+            .game
+            .refused(1, |game| until(game, seller, buyer, read));
+        assert!(refused.is_some() && text.contains(WAITS), "{text}");
+    }
+
+    fn comes_back(&mut self) {
+        self.game.types(self.buyer, "1");
+    }
+
+    /// Two rounds of the auction.
+    fn waits(&mut self) -> String {
+        self.game.see("run 200").clients[&self.buyer].text()
+    }
+
+    /// The gold and the number of things in a save. What somebody had in hand when they died is in the bank.
+    fn saved(&self, name: &str) -> (i32, usize) {
+        let path = format!("players.d/{}/{name}", &name[..1]);
+        let save = Save::decode(&fs::read(self.game.lib().join(path)).unwrap()).unwrap();
+        (save.points.gold + save.points.bank, save.objects.len())
+    }
+
+    fn has(&mut self, thing: &str) -> bool {
+        let text = self.game.types(self.buyer, "inventory").text();
+        text.contains(thing)
+    }
+
+    fn close(self) {
+        let mut reports = self.game.sanitizer_reports();
+        reports.retain(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+        assert_eq!(reports, Vec::<String>::new());
+        self.game.end();
+    }
+}
+
+fn until(game: &mut Game, who: u32, other: u32, read: &str) -> String {
+    let mut all = String::new();
+    // An auction has 240 pulses, and a vote 400.
+    for _ in 0..30 {
+        let seen = game.see("run 20");
+        all += &seen.clients[&other].text();
+        if seen.clients[&who].text().contains(read) {
+            return all;
+        }
+    }
+    panic!("nobody reads {read:?}: {all}");
+}
+
+/// Whichever step of the save is refused, the buyer has what they paid for in the end, and once. And as
+/// soon as it is sold, neither the thing nor the gold is in the save of the other one.
+#[test]
+fn what_a_save_cannot_take_waits() {
+    let mut hall = Hall::open();
+    let mut steps = Vec::new();
+    for operation in 1.. {
+        hall.game.see(&format!("give {SELLER} {HELM}"));
+        hall.sale("helm");
+        let (seller, buyer) = (hall.seller, hall.buyer);
+        let (refused, read) = hall
+            .game
+            .refused(operation, |game| until(game, seller, buyer, CONCLUDED));
+        let refused = refused.map(|refused| refused["op"].as_str().unwrap().to_owned());
+        steps.extend(refused.clone());
+        // When only the last step fails the new save is there.
+        let is_there = refused.is_none() || steps.len() == SAVE.len();
+        assert_eq!(hall.saved(SELLER), (1600, 0), "{refused:?}");
+        assert_eq!(hall.saved(BUYER), (400, usize::from(is_there)), "{steps:?}");
+        assert_eq!(read.contains(WAITS), !is_there, "{refused:?}: {read}");
+        hall.waits();
+        assert_eq!(hall.saved(BUYER), (400, 1), "{refused:?}");
+        hall.comes_back();
+        hall.begins();
+        if refused.is_none() {
+            break;
+        }
+    }
+    assert_eq!(steps, SAVE);
+    hall.close();
+}
+
+/// Whoever comes back before the next round has it in their hands then, a hero point too. For whoever is
+/// deleted nothing waits, and what fades meanwhile is gone.
+#[test]
+fn what_waits_is_for_whoever_was_owed_it() {
+    let mut hall = Hall::open();
+    hall.game.see(&format!("give {SELLER} {HELM}"));
+    hall.sale("helm");
+    hall.refuses_until(CONCLUDED);
+    hall.comes_back();
+    assert!(!hall.has("chain helm"));
+    assert!(hall.waits().contains(COMES));
+    assert!(hall.has("chain helm"));
+    assert_eq!(hall.saved(BUYER), (400, 1));
+
+    hall.begins();
+    let god = hall.game.connect("127.0.0.1").0;
+    hall.game.types(god, GOD);
+    for line in [session::PASSWORD, "", "1"] {
+        hall.game.types(god, line);
+    }
+    hall.game.types(god, &format!("nominate {BUYER}"));
+    hall.game.types(god, "vote start");
+    hall.game.types(hall.seller, &format!("vote {BUYER}"));
+    hall.game.types(hall.buyer, "quit");
+    hall.refuses_until("Winner");
+    let hero = |hall: &Hall| {
+        let path = format!("players.d/{}/{BUYER}", &BUYER[..1]);
+        let save = fs::read(hall.game.lib().join(path)).unwrap();
+        Save::decode(&save).unwrap().points.hero
+    };
+    let had = hero(&hall);
+    hall.waits();
+    assert_eq!(hero(&hall), had + 1);
+    hall.comes_back();
+
+    // It comes back at the pulse in which it came, which is a little after the sale.
+    hall.begins();
+    hall.game.see(&format!("place {GOD} {TEMPLE}"));
+    hall.game.see("run 250");
+    let line = hex(format!("reimb {SELLER}").as_bytes());
+    hall.game.see(&format!("do {GOD} {line}"));
+    hall.game.see(&format!("wane {SELLER}"));
+    hall.sale("ring");
+    hall.refuses_until(CONCLUDED);
+    hall.waits();
+    assert_eq!(hall.saved(BUYER), (400, 0));
+    hall.comes_back();
+
+    hall.begins();
+    hall.game.see(&format!("give {SELLER} {HELM}"));
+    hall.sale("helm");
+    hall.refuses_until(CONCLUDED);
+    hall.game.types(hall.buyer, "5");
+    let leaves = hall.game.types(hall.buyer, "yes");
+    assert_eq!(leaves.state, None, "they are deleted: {}", leaves.text());
+    hall.buyer = hall.game.make(BUYER);
+    hall.comes_back();
+    hall.waits();
+    assert!(!hall.has("chain helm"));
+    hall.close();
+}
+
+/// Whoever has connected last is the first whose connection is closed.
+#[test]
+fn everybody_has_back_what_is_on_sale_when_the_game_ends() {
+    for [first, second] in [[SELLER, BUYER], [BUYER, SELLER]] {
+        let world = world("reboot");
+        let house = House::open(&world);
+        let mut both = [first, second].map(|name| (name, house.player(name)));
+        both.sort_by_key(|(name, _)| *name != SELLER);
+        let [(_, seller), (_, buyer)] = &mut both;
+        house.sale(seller, buyer);
+        let ends = house.close(&[SELLER, BUYER]);
+        assert_eq!(ends, [(0, 1), (1_000, 0)], "gold and items");
+        world.delete();
+    }
 }

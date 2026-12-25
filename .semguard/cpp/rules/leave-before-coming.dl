@@ -13,6 +13,8 @@ leaves(From, To) :- takes(From), comes(To), To != "char_to_room".
 takes("obj_from_room"). takes("obj_from_char"). takes("obj_from_obj").
 out(F, S, From) :- call(C, From, _), leaves(From, _), arg(C, 0, A), cpp:shape(A, S), inside(C, F).
 fresh(M) :- makes(M). fresh("unequip_char").
+% What is on sale, or waits for somebody who won it, is in no list.
+fresh("take_from_sale"). fresh("take_what_waits").
 % `obj_to_char(unequip_char(ch, i), ch)` and `obj_to_char(make_object(...), ch)`
 free(C) :- call(C, To, _), who(To, At), arg(C, At, A), value(A, V), call(V, M, _), fresh(M).
 free(C) :- call(C, To, _), who(To, At), arg(C, At, A), cpp:shape(A, S), inside(C, F), gets(F, S, M), fresh(M).

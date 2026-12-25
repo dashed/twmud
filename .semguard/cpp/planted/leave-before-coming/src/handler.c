@@ -1,5 +1,6 @@
 
-static void planted_move(struct char_data* ch, struct obj_data* obj, struct obj_data* bag)
+static void planted_move(struct char_data* ch, struct obj_data* obj, struct obj_data* bag,
+			 struct owed* what)
 {
     struct obj_data* fresh = make_object(1, VIRTUAL);
 
@@ -10,4 +11,6 @@ static void planted_move(struct char_data* ch, struct obj_data* obj, struct obj_
     obj_to_room(bag, 3001);
     obj_to_obj(fresh, bag);
     obj_to_char(unequip_char(ch, WIELD), ch);
+    obj_to_char(take_what_waits(what), ch);
+    obj_to_char(what->item, ch); //~ leave-before-coming
 }

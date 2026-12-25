@@ -1,0 +1,61 @@
+Give back what is on sale before the game ends.
+
+When the game ends in good order, for a reboot or a new version, it closes all
+connections, one after the other. The auction took the first one of a seller or
+a bidder for somebody who runs away. So the thing was destroyed, or the bidder
+lost what they had bid, depending on who had connected last.
+
+The auction is called off before that. The thing and the bid go back, and who
+could not get what is theirs until then has one more chance.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1432,6 +1432,25 @@
+   auction->seller = NULL;
+ }
+ 
++/* The game ends.  It is about to close the connections, and whoever is first
++   would count as somebody who runs away from the auction. */
++void end_auction(void)
++{
++  struct owed* what;
++
++  if (auction != NULL && auction->item != NULL) {
++    talk_auction("Auction cancelled, as the game ends.  "
++		 "Everybody gets back what is theirs.\n\r");
++    give_from_auction(auction->seller, 0, take_from_sale(), 0);
++    return_bid();
++    auction->buyer = NULL;
++    auction->seller = NULL;
++  }
++  for (what = all_owed; what != NULL; what = what->next)
++    what->wait = 0;
++  pay_what_is_owed();
++}
++
+ /* ch is about to be freed. */
+ void forget_char(struct char_data* ch)
+ {
+diff --git a/src/main.c b/src/main.c
+--- a/src/main.c
++++ b/src/main.c
+@@ -266,6 +266,7 @@
+     else if (shutdown_signal)
+       log_msg("Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
+   }
++  end_auction();
+   close_sockets(s);
+   close_whod();
+ 
+diff --git a/src/proto.h b/src/proto.h
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -23,6 +23,7 @@
+ void leave_auction(struct char_data* ch);
+ void leave_auction(struct obj_data* obj);
+ void owe_nothing(const char* name);
++void end_auction(void);
+ void pay_what_is_owed(void);
+ void forget_char(struct char_data* ch);
+ 

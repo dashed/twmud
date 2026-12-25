@@ -726,6 +726,9 @@ auction	live	suite	auction::a_bid_comes_back_to_the_shape_that_plays	ok	any
 auction	live	suite	auction::a_bid_comes_back_when_the_seller_is_gone	ok	any
 auction	live	suite	auction::an_auction_ends_with_the_line_or_the_life_of_a_bidder	ok	any
 auction	live	suite	auction::a_nominee_who_is_gone_cannot_win_the_vote	ok	any
+auction	live	suite	auction::what_a_save_cannot_take_waits	ok	any
+auction	live	suite	auction::what_waits_is_for_whoever_was_owed_it	ok	any
+auction	live	suite	auction::everybody_has_back_what_is_on_sale_when_the_game_ends	ok	any
 combat	live	suite	combat::a_monster_charges_the_last_who_shot_at_it	ok	any
 combat	live	suite	combat::who_is_gone_is_not_charged_and_does_not_charge	ok	any
 combat	live	suite	combat::who_leaves_as_one_charges_is_in_no_charge	ok	any

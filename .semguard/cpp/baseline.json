@@ -115,20 +115,6 @@
     {
       "rule": "leave-before-coming",
       "bindings": {
-        "In": "auction_update",
-        "To": "obj_to_char"
-      }
-    },
-    {
-      "rule": "leave-before-coming",
-      "bindings": {
-        "In": "do_auction",
-        "To": "obj_to_char"
-      }
-    },
-    {
-      "rule": "leave-before-coming",
-      "bindings": {
         "In": "enter_game",
         "To": "char_to_room"
       }
@@ -144,13 +130,6 @@
       "rule": "leave-before-coming",
       "bindings": {
         "In": "getobjects_v4",
-        "To": "obj_to_char"
-      }
-    },
-    {
-      "rule": "leave-before-coming",
-      "bindings": {
-        "In": "give_from_auction",
         "To": "obj_to_char"
       }
     },

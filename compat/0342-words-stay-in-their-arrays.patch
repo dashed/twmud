@@ -242,7 +242,7 @@ diff --git a/src/modify.c b/src/modify.c
 diff --git a/src/proto.h b/src/proto.h
 --- a/src/proto.h
 +++ b/src/proto.h
-@@ -55,12 +55,10 @@ void page_string_block(struct string_block *sb, struct char_data *ch); // sblock
+@@ -58,12 +58,10 @@ void page_string_block(struct string_block *sb, struct char_data *ch); // sblock
  
  /* from util_str.c */
  

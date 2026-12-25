@@ -221,10 +221,12 @@ impl Game {
         let mut process = command
             .current_dir(world.lib())
             .env("TZ", "UTC")
-            // As World::launch_with has it.
+            // As World::launch_with has it. And without `verify_asan_link_order=0` the sanitizer does not
+            // start when the recorder is loaded before it. With it, the recorder still refuses a write, and
+            // a use after free is still reported.
             .env(
                 "ASAN_OPTIONS",
-                "halt_on_error=0:detect_leaks=0:alloc_dealloc_mismatch=0",
+                "halt_on_error=0:detect_leaks=0:alloc_dealloc_mismatch=0:verify_asan_link_order=0",
             )
             .env("UBSAN_OPTIONS", "print_stacktrace=0")
             .stdin(Stdio::piped())

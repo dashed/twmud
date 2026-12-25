@@ -3,7 +3,7 @@
 // Not driven in Rust: auctions are not ported yet, see #22.
 //
 // Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076, and
-// 0257. Each step says where it is in the original.
+// 0257 and 0332. Each step says where it is in the original.
 //
 // Three things can hold a character at the same time. The save in players.d is there from the first
 // save to the deletion. A body in the world is made from it by `enter_game` (interpreter.c:1717), or
@@ -494,7 +494,8 @@ impl State {
     }
 
     // Somebody bids more, and the auction gives the gold back (act.obj1.c:1328), also to somebody who
-    // died after the bid and is at the menu. A seller gets the price in the same way (:1549).
+    // died after the bid and is at the menu. A seller gets the price in the same way (:1549). Whoever
+    // is in the world is saved with it since patch 0332.
     action outbid(self) -> State {
         require self.bet;
         let s = Self {
@@ -502,13 +503,17 @@ impl State {
             bet: false,
         };
         match (self.body, self.save) {
-            (Some(body), _) => Self {
-                ..s,
-                body:
-                    Some(Things {
-                        ..body,
-                        gold: body.gold + 1,
-                    }),
+            (Some(body), _) => {
+                let body = Some(Things {
+                    ..body,
+                    gold: body.gold + 1,
+                });
+                Self {
+                    ..s,
+                    save: body,
+                    account: self.body_account,
+                    body,
+                }
             },
             (None, Some(save)) if PAYS_THE_SAVE => Self {
                 ..s,

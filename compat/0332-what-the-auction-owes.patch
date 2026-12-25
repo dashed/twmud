@@ -1,0 +1,314 @@
+What the auction owes somebody waits until they can have it.
+
+Somebody who is at the menu while the auction ends has what it owes them put
+into their save. When the save could not be read or written, as on a full disk,
+the thing, the price or the bid was gone, and nobody was told. The hero point
+of a vote was lost in the same way.
+
+It waits now, under their name. The auction tries again, after 20 seconds at
+first and once in an hour at last, and at once when they come into the game.
+Whoever is deleted is owed nothing any more. A server that is killed meanwhile
+still forgets it.
+
+And whoever gets something from the auction in the game is saved, as with any
+other gift since 0307. When the server was killed after a sale, the thing was
+in the save of the buyer and in that of the seller, too, or the price was gone.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1223,28 +1223,142 @@
+    frees a character calls forget_char first.  For what players see and get,
+    curr_character finds the shape that they are in by then. */
+ 
++/* What somebody is owed who bid, sold or won.  It has a name and not a
++   character: whoever it is may have died or left since, and come back as
++   another struct. */
++struct owed {
++  struct owed* next;
++  char name[MAX_INPUT_LENGTH];
++  int gold;
++  int hero_points;
++  struct obj_data* item;
++  int wait;   /* so many times nobody tries */
++  int waited; /* and before the last try */
++};
++
++/* What no save could take yet, the oldest first. */
++static struct owed* all_owed = NULL;
++
++/* From then on it waits no more, and has to go somewhere. */
++static struct obj_data* take_what_waits(struct owed* what)
++{
++  struct obj_data* item = what->item;
++
++  what->item = NULL;
++  return item;
++}
++
++static void take_owed(struct char_data* ch, struct owed* what)
++{
++  int fits = MIN(what->gold, gold_room(ch));
++
++  add_gold(ch, fits);
++  if (fits < what->gold)
++    obj_to_char(create_money(what->gold - fits), ch);
++  if (what->item != NULL)
++    obj_to_char(take_what_waits(what), ch);
++  /* those of a shape end with it */
++  real_character(ch)->points.hero_points += what->hero_points;
++}
++
++/* Whether they have it now: in the game, or in their save, which is the only
++   copy that counts while they are not there.  If not, nothing has changed. */
++static bool give_owed(struct owed* what)
++{
++  struct char_data* ch = find_player_in_world(what->name);
++  struct obj_data* item = what->item;
++  bool has_it;
++
++  if (ch != NULL) {
++    ch = curr_character(ch);
++    take_owed(ch, what);
++    do_save(ch, "", 0);
++    return TRUE;
++  }
++  if (!(ch = LoadChar(0, what->name, READ_ALL)))
++    return FALSE;
++  take_owed(ch, what);
++  has_it = !SaveUnplayedChar(ch);
++  if (!has_it && item != NULL) {
++    obj_from_char(item);
++    what->item = item;
++  }
++  free_char(ch);
++  return has_it;
++}
++
+ /* Pay somebody who bid or sold, or hand them an item.  They may have died
+-   since, and be at the menu. */
+-static void give_from_auction(struct char_data* ch, int gold,
+-			      struct obj_data* item)
+-{
+-  struct char_data* counts;
+-  int fits;
+-
+-  ch = curr_character(ch);
+-  counts = copy_that_counts(ch);
+-  if (counts == NULL) {
+-    if (item != NULL)
+-      extract_obj(item);
+-    return;
+-  }
+-  fits = MIN(gold, gold_room(counts));
+-  add_gold(counts, fits);
+-  if (fits < gold)
+-    obj_to_char(create_money(gold - fits), counts);
+-  if (item != NULL)
+-    obj_to_char(item, counts);
+-  keep_change(ch, counts);
++   since, and be at the menu.  Returns FALSE if they have to wait for it. */
++static bool give_from_auction(struct char_data* ch, int gold,
++			      struct obj_data* item, int hero_points)
++{
++  struct owed *what, **last;
++  char buf[MAX_STRING_LENGTH];
++
++  CREATE(what, struct owed, 1);
++  snprintf(what->name, sizeof(what->name), "%s", GET_REAL_NAME(ch));
++  what->gold = gold;
++  what->item = item;
++  what->hero_points = hero_points;
++  if (give_owed(what)) {
++    FREE(what);
++    return TRUE;
++  }
++
++  what->wait = what->waited = 1;
++  for (last = &all_owed; *last != NULL; last = &(*last)->next)
++    ;
++  *last = what;
++  snprintf(buf, sizeof(buf),
++	   "The save of %.64s cannot take %d coins, %.100s and %d hero points",
++	   what->name, gold, item ? OBJ_NAME(item) : "nothing", hero_points);
++  log_msg(buf);
++  send_to_char("The game cannot store what is yours now. "
++	       "It waits for you.\n\r", curr_character(ch));
++  return FALSE;
++}
++
++/* Every 20 seconds, and before somebody gets another name. */
++void pay_what_is_owed(void)
++{
++  struct owed **at = &all_owed, *what;
++  struct char_data* ch;
++
++  while ((what = *at) != NULL) {
++    ch = find_player_in_world(what->name);
++    if (ch == NULL && --what->wait > 0) {
++      at = &what->next;
++      continue;
++    }
++    if (!give_owed(what)) {
++      what->waited = MIN(what->waited * 2, 180); /* an hour */
++      what->wait = what->waited;
++      at = &what->next;
++      continue;
++    }
++    *at = what->next;
++    FREE(what);
++    if (ch != NULL)
++      send_to_char("You get what the game could not store for you.\n\r",
++		   curr_character(ch));
++  }
++}
++
++/* The save of this player is gone for good. */
++void owe_nothing(const char* name)
++{
++  struct owed **at = &all_owed, *what;
++
++  while ((what = *at) != NULL) {
++    if (str_cmp(what->name, name)) {
++      at = &what->next;
++      continue;
++    }
++    *at = what->next;
++    if (what->item != NULL)
++      extract_obj(take_what_waits(what));
++    FREE(what);
++  }
+ }
+ 
+ /* The auction is called off, but not by who made the last bid. */
+@@ -1252,9 +1366,9 @@
+ {
+   if (auction->buyer == NULL)
+     return;
+-  give_from_auction(auction->buyer, auction->bet, NULL);
+-  send_to_char_formatted ("$CcYour money has been returned.\n\r",
+-			  curr_character(auction->buyer));
++  if (give_from_auction(auction->buyer, auction->bet, NULL, 0))
++    send_to_char_formatted ("$CcYour money has been returned.\n\r",
++			    curr_character(auction->buyer));
+ }
+ 
+ /* Whoever gives away what is on sale takes it from here: from then on it
+@@ -1268,9 +1382,15 @@
+ }
+ 
+ /* The thing is about to leave the game, as one that fades does. Nobody has
+-   what is on sale, so nobody else can tell the auction. */
++   what is on sale, or waits for its owner, so nobody else can tell the
++   auction. */
+ void leave_auction(struct obj_data* obj)
+ {
++  struct owed* what;
++
++  for (what = all_owed; what != NULL; what = what->next)
++    if (what->item == obj)
++      what->item = NULL;
+   if (auction == NULL || auction->item != obj)
+     return;
+ 
+@@ -1299,7 +1419,7 @@
+ 	TRUE,seller,auction->item,NULL,TO_CHAR);
+     act("The auctioneer appears before $n to return $p to $m.\n\r",
+ 	TRUE,seller,auction->item,NULL,TO_ROOM);
+-    give_from_auction(seller, 0, take_from_sale());
++    give_from_auction(seller, 0, take_from_sale(), 0);
+   } else if (ch == auction->seller) { /* seller disappeared */
+     talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
+     talk_auction("Item kept by Auction Inc.\n\r");
+@@ -1374,7 +1494,7 @@
+       sprintf (buf,"$CcSale of$CG %s$Cc has been stopped by God. Item confiscated.\n\r",
+ 	       ss_data(auction->item->short_description));
+       talk_auction (buf);
+-      obj_to_char (take_from_sale(), ch);
++      give_from_auction(ch, 0, take_from_sale(), 0);
+       return_bid();
+       return;
+     }
+@@ -1450,7 +1570,7 @@
+ 
+       /* return the gold to the last buyer, if one exists */
+       if (auction->buyer != NULL)
+-	give_from_auction(auction->buyer, auction->bet, NULL);
++	give_from_auction(auction->buyer, auction->bet, NULL, 0);
+ 
+       GET_GOLD(ch) -= newbet; /* substract the gold - important :) */
+       auction->buyer = real_character(ch);
+@@ -1537,7 +1657,7 @@
+ {
+   char buf[MAX_STRING_LENGTH];
+   int i, max_votes;
+-  struct char_data *winner = NULL, *counts;
++  struct char_data *winner = NULL;
+   int tie = 0;
+   int rand_number;
+ 
+@@ -1619,11 +1739,7 @@
+ 	}
+ 
+ 	// The winner is awarded one hero point to use for hero list
+-	if((counts = copy_that_counts(winner)))
+-	  {
+-	    counts->points.hero_points++;
+-	    keep_change(winner, counts);
+-	  }
++	give_from_auction(winner, 0, NULL, 1);
+ 
+ 	// clear vote
+ 	clear_voting();
+@@ -1640,6 +1756,7 @@
+   char buf[MAX_STRING_LENGTH];
+   struct char_data *shopkeeper, *buyer;
+ 
++  pay_what_is_owed();
+   if (auction->item != NULL)
+     {
+       auction->pulse = PULSE_AUCTION;
+@@ -1673,10 +1790,10 @@
+ 		       TRUE,buyer,auction->item,NULL,TO_CHAR);
+ 		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
+ 		       buyer,auction->item,NULL,TO_ROOM);
+-		  give_from_auction(buyer, 0, take_from_sale());
++		  give_from_auction(buyer, 0, take_from_sale(), 0);
+ 
+ 		  talk_auction("$CCAuction Concluded.\n\r");
+-		  give_from_auction(auction->seller, auction->bet, NULL);
++		  give_from_auction(auction->seller, auction->bet, NULL, 0);
+ 		  /* if (GET_GOLD(auction->seller) > 2000000) {
+ 		      send_to_char("You can't carry that much gold!!!  Your deity thanks you for the donation!\n\r",auction->seller);
+ 		      GET_GOLD(auction->seller) = 2000000;
+diff --git a/src/proto.h b/src/proto.h
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -22,6 +22,8 @@
+                   struct char_data *ch, int att_type);
+ void leave_auction(struct char_data* ch);
+ void leave_auction(struct obj_data* obj);
++void owe_nothing(const char* name);
++void pay_what_is_owed(void);
+ void forget_char(struct char_data* ch);
+ 
+ /* act.obj2.c */
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -734,6 +734,7 @@
+    
+   remove(file3);
+   delete_mail(name);
++  owe_nothing(name);
+ 
+   log_msg(buf);
+   TrackingSystem.DeleteCharConst(name);
+@@ -814,6 +815,7 @@
+ 	if(name_is_taken(name))
+ 	    return "There is already a player by that name.\n\r";
+ 
++	pay_what_is_owed();	/* it is for the old name */
+ 	remove_unfinished_save(lold);
+ 	snprintf(file, sizeof(file), "players.d/%c/%s", *lold, lold);
+ 	snprintf(new_file, sizeof(new_file), "players.d/%c/%s", *lnew, lnew);
