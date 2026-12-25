@@ -55,7 +55,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
 | B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for | `Hunt` in `World` | `hunting` | L3 | L4 part | L4 | 6 |
 | B13 | A monster has one turn in thirty pulses, whoever comes or goes in between, and whoever dies in their turn does nothing more | `game::monsters` | `turns` | L3 | L3 | L3 | done |
-| B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L5 part | L5 | 6 |
+| B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L3 | L5 | 6 |
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
 | B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | `game::session`, `game::boards` | `boards` | L3 | L4 part | L4 | 6 |
@@ -621,6 +621,7 @@ player who goes on changing, and may promise this and no more:
   Shown: Kani proves for any two people and each channel that the one hears the other exactly if the
   rule of the server, written out in the proof, says so, and for any word of a save that to block one
   channel changes no other one; and in generated scenes everybody reads the same in both servers.
+  Not L5 yet: no wrong version of either rule is refuted.
   Ways around it: whoever has the connections can tell somebody anything. A new part of the game that speaks
   to all has to ask here, which `news-through-channels` sees to: the news of a death and the log of the
   gods, once they are ported.
