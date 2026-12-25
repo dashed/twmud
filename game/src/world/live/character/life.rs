@@ -607,7 +607,7 @@ impl World {
     /// only what that has no room for is in the corpse.
     ///
     /// Whoever died in no room and is not taken away leaves no corpse, and what they had goes with
-    /// them. None if they are gone.
+    /// them. If no corpse can come, what they had lies there without one. None if they are gone.
     ///
     /// The corpse has its hours from here on, so whoever makes a copy finds them. They
     /// [begin to pass](World::perishes_in) later.
@@ -624,8 +624,8 @@ impl World {
         let taken_to = self.is_taken_to(who, for_the_morgue);
         corpse.has_hours(hours);
         let lies = taken_to.or(self.room_of(who)).map(Place::Room);
-        let corpse = lies.map(|floor| self.add_item(corpse, floor));
-        let corpse = corpse.map(|corpse| corpse.expect("the room is there"));
+        let corpse = lies.and_then(|floor| self.add_item(corpse, floor).ok());
+        let into = corpse.map(Place::Inside).or(lies);
         let of_the_dead = self.character(who)?;
         if of_the_dead.is_player()
             && of_the_dead.life.levels.learner().highest() <= LAST_WITH_A_BANK
@@ -634,12 +634,12 @@ impl World {
         }
         let in_hand = Purse::Hand(who);
         let coins = self.gold_in(in_hand).unwrap_or_default() as u32;
-        if let (Some(corpse), Some(coins)) = (corpse, Coins::new(coins)) {
-            let pile = self.new_pile(in_hand, coins, Place::Inside(corpse), random);
+        if let (Some(into), Some(coins)) = (into, Coins::new(coins)) {
+            let pile = self.new_pile(in_hand, coins, into, random);
             debug_assert!(pile.is_ok(), "it is all that they had");
         }
-        if let Some(corpse) = corpse {
-            let given = self.hand_over(who, Place::Inside(corpse));
+        if let Some(into) = into {
+            let given = self.hand_over(&[who], into);
             given.expect("the corpse is new, and in nothing that they have");
         }
         Some(LaidOut {

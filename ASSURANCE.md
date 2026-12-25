@@ -32,7 +32,7 @@ parts. `capability` is the name in `evidence.tsv`.
 |---|---|---|---|---|---|---|---|
 | A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L5 part | L5 | 2 |
 | A2 | A save is never lost or half written, when the process is killed (both servers) and when the power is lost (Rust and `tw` only) | `rules::install` | `saves` | L3 part | L5 part | L5 | 5 |
-| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 3 |
+| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Things` | `places` | L3 | L5 part | L5 | 3 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | `World`, `rules::gold` | `gold` | L3 part | L5 part | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
@@ -128,7 +128,8 @@ no iterator chains, no unsafe code. Whatever is convenient but needs no proof st
 |---|---|---|
 | `Table`: entries in the order of their keys, each key once, in one list | an index that disagrees with what it is an index of | under the next two, and timers |
 | `Arena` and `Id`: a handle has a number that is given once | using what is gone, or what took its place | rooms, characters, items |
-| `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | items in places, people in rooms, followers, riders, and who fights whom |
+| `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | under the next one, and people in rooms, followers, riders, and who fights whom |
+| `Things`: a thing comes with its place, and goes with it and with all that is in it | a thing that is nowhere, a place of a thing that is gone, two things in a slot | items |
 | `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
 | `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
 | `Here`: somebody who is in the game, until something is done that can make somebody leave | going on with who was there before | programs; next fights and skills |
@@ -176,7 +177,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 |---|---|---|---|
 | A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
 | A2 | `rules::install::there_is_always_a_whole_save`, `rules::install::installed_is_true`, `rules::install::failed_says_how_far`, `rules::install::the_rest_is_finished`, `rules::install::what_is_read_stays`, `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::a_name_before_the_bytes_is_noticed`, `rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::a_cut_save_that_is_taken_is_noticed`, `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
-| A3 | `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3`, `world::live::item::Item - compile fail #1`, `world::live::item::Item - compile fail #2`, `world::live::item::Item - compile fail #3` |
+| A3 | `rules::things::each_is_in_one_place`, `rules::things::what_it_is_in_is_there`, `rules::things::one_in_a_slot`, `rules::things::what_is_added_is_first`, `rules::things::what_is_put_is_first`, `rules::things::what_is_in_it_goes_too`, `rules::things::all_are_handed_over`, `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::things::who_forgets_what_is_inside_is_noticed`, `rules::things::two_in_a_slot_are_noticed`, `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `things::Things - compile fail #1`, `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3`, `world::live::item::Item - compile fail #1`, `world::live::item::Item - compile fail #2`, `world::live::item::Item - compile fail #3` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
@@ -317,30 +318,30 @@ player who goes on changing, and may promise this and no more:
 
 ### A3 Each item is in one place
 
-- **Ways around it:** none from outside: `World` has the only `Places`, and none of its functions leaves an
-  item without one. Inside `game::world::live`, whoever takes an item out of the lists has to end it:
-  `World::remove_item` alone does.
+- **Ways around it:** none: `rules::things::Things` has the items and their places in one, and no function of
+  it does half a step. `World` has the only one, in `AllItems`, and no other way to an item.
 - **In the C++ server:** one item is in no place for as long as an auction of it lasts
   (`auction->item` in `act.obj1.c`). When the auction is ported (#22), it needs a `Place` of its own.
   And whoever kills the server just when an item is given, sent or received has it in two saves, or in
   a letter and in a save: two files cannot change at once, and patch 0257 has the one first that loses
   nothing. `spec/letters.spock` is proved for any people and things, and drives the server.
-- **Closed:** writing one end alone: `rules::within` owns both, and nobody else can write either.
+- **Closed:** an item without a place, a place without an item, and two entries for one item: nobody but
+  `Things` can write either of its two tables. An item that goes takes with it all that is in it.
   Copying an item, or a whole world: an `Item` that is not in the world was made of its kind, read from
   a save or taken out, and `World::add_item` uses it up. Replacing an item by another. `World::add_item`
   brings an item to a place, `World::put` takes it from place to place, `World::remove_item` ends it,
   and `World::extract_character` has to be told where the things of somebody go who goes: to the floor,
   into a corpse, out of the world with them.
   A character may be in no room, as in the C++ server; this is about items.
-- **Shown, the lists (L5):** Lean proves on the code of `rules::within`, for any fewer than `usize::MAX` steps
-  by any members: each is with one holder or none, both ends agree, nobody is in themselves, whoever
-  comes is the first on the list, and whoever moves changes nothing for the others. Kani proves that
-  each `Place` has a number of its own there.
-- **Shown, the world (L4 and L3):** that no item is nowhere, by the types, with examples that do not
-  compile, and by `World::check` after each step of the generated histories. `spec/places.spock`, proved
-  for any number of items, drives both servers.
-- **Missing:** a theorem about `World`: that `add_item`, `put`, `remove_item`, `remove_room` and whatever takes
-  somebody out leave each item in a place that is there, with one thing to a slot.
+- **Shown (L5):** Lean proves on the code of `Things`, for any fewer than `usize::MAX` steps: an item is there
+  exactly if it has a place, and is on the list of that place alone, once; what it is in is there, and it is
+  not in itself; a slot has one item at most; whoever comes is the first on the list, and nothing changes
+  for the others; what goes takes with it all that is in it, each after what it was in; what is handed over
+  comes there in the order of the places. Kani proves that each `Place` has a number of its own there.
+- **Shown, the world (L4 and L3):** by examples that do not compile, and by `World::check` after each step of
+  the generated histories. `spec/places.spock`, proved for any number of items, drives both servers.
+- **Missing:** that every room and character that has things is there. `World::is_there` asks before each step,
+  and whatever takes out a room or somebody sees to their things first; only tests show that none forgets it.
 
 ### A4 A handle finds what it was made for, or nothing
 
@@ -354,8 +355,9 @@ player who goes on changing, and may promise this and no more:
 - **Shown:** Lean proves on the code of `rules::handles::Handles`, for any fewer than `usize::MAX` steps: a
   handle finds what came with it, with the changes made to it since, or nothing; once it finds nothing it
   never finds anything again; a number is never given twice. `spec/handles.spock` drives the code.
-- **By reading and tests:** `Arena`, which `World` has for each kind of thing, only adds the type to the
-  number; and the handles that `World` keeps itself are of what is there, as `World::check` finds.
+- **By reading and tests:** `Arena`, which `World` has for characters and rooms, and `AllItems`, which is on
+  `Things`, only add the type to the number; and the handles that `World` keeps itself are of what is
+  there, as `World::check` finds.
 - **Must fail:** a number that is given again; whatever compiles and goes a way that is closed.
 
 ### A5 Gold only moves

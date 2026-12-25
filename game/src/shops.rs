@@ -291,7 +291,8 @@ impl<S: Scene> Deal<'_, S> {
         Some(price)
     }
 
-    /// Something is the customer's now: another one, if the shop always has it and it is like new.
+    /// Something is the customer's now: another one, if the shop always has it and it is like new, and
+    /// if another one can come.
     fn hands_over(&mut self, ware: ItemId) -> ItemId {
         let hands = Place::Carried(self.who);
         let world = self.scene.world();
@@ -299,14 +300,15 @@ impl<S: Scene> Deal<'_, S> {
         let number = number.filter(|number| self.shop.sells.contains(number));
         let kind = number.and_then(|number| world.item_kinds().find(number));
         let kind = kind.filter(|kind| kind.cost == self.cost_of(ware)).cloned();
-        let Some(kind) = kind else {
-            let put = self.scene.world_mut().put(ware, hands);
-            put.expect("whoever buys it is there");
-            return ware;
-        };
-        let another = exact_item(&kind, self.scene.random());
-        let comes = self.scene.world_mut().add_item(another, hands);
-        comes.expect("whoever buys it is there")
+        if let Some(kind) = kind {
+            let another = exact_item(&kind, self.scene.random());
+            if let Ok(another) = self.scene.world_mut().add_item(another, hands) {
+                return another;
+            }
+        }
+        let put = self.scene.world_mut().put(ware, hands);
+        put.expect("whoever buys it is there");
+        ware
     }
 
     /// `shopping_sell`

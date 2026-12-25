@@ -73,6 +73,8 @@ pub enum CannotPut {
     InItself,
     /// Something else is worn there, or would be: a slot has place for one.
     SlotTaken,
+    /// As many items have come as there are numbers for them.
+    Full,
 }
 
 /// Why somebody stays in the world. Nothing has changed, and nothing of theirs has moved.
@@ -230,7 +232,6 @@ pub(super) struct Places {
     followers: Within<CharacterId, CharacterId>,
     /// By mount, which has one rider at most.
     riders: Within<CharacterId, CharacterId>,
-    items: Within<ItemId, Place>,
 }
 
 /// Where the characters are, and with whom.
@@ -393,28 +394,33 @@ impl World {
     }
 }
 
+/// Where somebody can have something: what they wear, slot by slot, and then what they carry.
+fn places_with(character: CharacterId) -> impl Iterator<Item = Place> {
+    let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
+    worn.into_iter().chain([Place::Carried(character)])
+}
+
 /// Where the items are.
 impl World {
     /// None if there is no such item any more: each that is there has a place.
     pub fn place(&self, item: ItemId) -> Option<Place> {
-        self.places.items.holder(item)
+        self.things.place(item)
     }
 
     /// What is in this place itself, and not in something there.
     pub fn items_in(&self, place: Place) -> impl Iterator<Item = ItemId> {
-        self.places.items.members(place)
+        self.things.members(place)
     }
 
     pub fn worn(&self, character: CharacterId, slot: Slot) -> Option<ItemId> {
-        self.places.items.first(Place::Worn(character, slot))
+        self.things.first(Place::Worn(character, slot))
     }
 
     /// What somebody wears, slot by slot, and then what they carry. In this order it falls to the
     /// floor or goes into their corpse: what they had carried for the longest time ends up on top,
     /// and what they wore at the bottom.
     pub fn belongings(&self, character: CharacterId) -> Vec<ItemId> {
-        let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
-        let places = worn.into_iter().chain([Place::Carried(character)]);
+        let places = places_with(character);
         places.flat_map(|place| self.items_in(place)).collect()
     }
 
@@ -425,16 +431,17 @@ impl World {
     /// monster is as strong as a weapon needs: `World::gives_strength`. Armor and what an item gives are
     /// worked out anew each time that somebody asks, so this strength is the only thing that stays
     /// when the item goes.
-    pub fn put(&mut self, item: ItemId, place: Place) -> Result<Option<Place>, CannotPut> {
-        self.item(item).ok_or(CannotPut::Gone)?;
-        if self.place(item) != Some(place) {
-            self.has_room_for_one(place)?;
-        }
-        let put = self.places.items.put(item, place);
-        let before = put.map_err(|Circle| CannotPut::InItself)?;
+    pub fn put(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
+        self.is_there(place)?;
+        let before = self.things.put(item, place)?;
+        self.is_put_on(item, place);
+        Ok(before)
+    }
+
+    /// The item has come to this place. Nothing happens if it is not worn there.
+    pub(super) fn is_put_on(&mut self, item: ItemId, place: Place) {
         self.gives_flags(item, place);
         self.gives_strength(item, place);
-        Ok(before)
     }
 
     /// What somebody has on there goes into their inventory, the last of it to the front:
@@ -449,42 +456,23 @@ impl World {
         }
     }
 
-    /// Whether the place is there, and takes one more thing.
-    pub(super) fn has_room_for_one(&self, place: Place) -> Result<(), CannotPut> {
+    /// Whether the room or the character is there with whom this place is. Of an item in which it is
+    /// the items know that themselves.
+    pub(super) fn is_there(&self, place: Place) -> Result<(), CannotPut> {
         let is_there = match place {
             Place::Room(room) => self.room(room).is_some(),
             Place::Carried(who) | Place::Worn(who, _) => self.character(who).is_some(),
-            Place::Inside(container) => self.item(container).is_some(),
+            Place::Inside(_) => true,
         };
-        match place {
-            _ if !is_there => Err(CannotPut::Gone),
-            Place::Worn(who, slot) if self.worn(who, slot).is_some() => Err(CannotPut::SlotTaken),
-            _ => Ok(()),
-        }
+        is_there.then_some(()).ok_or(CannotPut::Gone)
     }
 
-    /// Whether all that somebody has can go to this place.
-    pub(super) fn can_hand_over(&self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
-        self.has_room_for_one(to)?;
-        if matches!(to, Place::Worn(..)) {
-            return Err(CannotPut::SlotTaken);
-        }
-        if let Place::Carried(has) | Place::Worn(has, _) = self.outermost(to)
-            && has == who
-        {
-            return Err(CannotPut::InItself);
-        }
-        Ok(())
-    }
-
-    /// All that somebody has goes to this place, or none of it does.
-    pub(super) fn hand_over(&mut self, who: CharacterId, to: Place) -> Result<(), CannotPut> {
-        self.can_hand_over(who, to)?;
-        for item in self.belongings(who) {
-            let put = self.put(item, to);
-            put.expect("the place is there, and not in what they have");
-        }
-        Ok(())
+    /// All that these have goes to this place, in the order of [`World::belongings`], or none of it
+    /// does.
+    pub(super) fn hand_over(&mut self, who: &[CharacterId], to: Place) -> Result<(), CannotPut> {
+        self.is_there(to)?;
+        let from: Vec<_> = who.iter().copied().flat_map(places_with).collect();
+        self.things.hand_over(&from, to)
     }
 
     /// The item, and all that is in it, however deep: each after what it is in.
@@ -642,47 +630,38 @@ impl World {
         }
     }
 
-    /// The item and all that is in it are in no place, and have to end: these are the ones.
-    pub(super) fn forget_item(&mut self, item: ItemId) -> Vec<ItemId> {
-        let all = self.with_all_inside(item);
-        for item in &all {
-            self.places.items.take(*item);
-        }
-        all
-    }
-
     pub(super) fn is_in_use(&self, room: RoomId) -> bool {
         let people = self.places.people.first(room).is_some();
-        people || self.places.items.first(Place::Room(room)).is_some()
+        people || self.things.first(Place::Room(room)).is_some()
     }
 
     /// What does not fit, for [`World::check`].
     pub(super) fn check_places(&self) -> Vec<String> {
         let room = |id| self.room(id).is_some();
         let character = |id| self.character(id).is_some();
-        let item = |id| self.item(id).is_some();
-        let place = |at| match at {
-            Place::Room(id) => room(id),
-            Place::Carried(id) | Place::Worn(id, _) => character(id),
-            Place::Inside(id) => item(id),
+        // That it is on the list is proved, and looked at all the same, as in [`Within::check`].
+        let is_somewhere = |(id, _)| {
+            let place = self.place(id);
+            place.is_some_and(|at| {
+                let holds = |container| self.item(container).is_some();
+                let inside = !matches!(at, Place::Inside(container) if !holds(container));
+                inside && self.is_there(at).is_ok() && self.items_in(at).any(|one| one == id)
+            })
         };
         let Places {
             people,
             followers,
             riders,
-            items,
         } = &self.places;
         let checked = [
             ("people", people.check(character, room)),
             ("followers", followers.check(character, character)),
             ("riders", riders.check(character, character)),
-            ("items", items.check(item, place)),
+            ("items", self.items().all(is_somewhere)),
         ];
         let wrong = checked.into_iter().filter(|(_, right)| !right);
         let wrong = wrong.map(|(which, _)| format!("the {which} are not where the lists say"));
-        let nowhere = self.items().filter(|(id, _)| self.place(*id).is_none());
-        let nowhere = nowhere.map(|(id, _)| format!("the item {id:?} is nowhere"));
-        wrong.chain(nowhere).collect()
+        wrong.collect()
     }
 }
 

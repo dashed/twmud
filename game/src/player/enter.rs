@@ -23,7 +23,8 @@ use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
 use crate::world::live::{About, COINS, Causes, CharacterId, Conditions, Energy, Life, OwnFlags};
-use crate::world::live::{Feelings, Login, Money, Newcomer, Place, Traits, World};
+use crate::world::live::{CannotPut, Feelings, Login, Money, Newcomer, Place, Traits, World};
+use crate::world::number::ItemNumber;
 use crate::world::text::Text;
 
 use super::item;
@@ -72,6 +73,8 @@ pub enum Adjustment {
     TakenOff(Slot),
     /// A weapon that shoots was marked as one to wield or hold.
     Shoots,
+    /// An item could not come into the world. Their next save is without it.
+    LeftOut(ItemNumber, CannotPut),
 }
 
 pub(crate) const MOST_TRUST: i8 = 10;
@@ -347,7 +350,10 @@ fn bring_items(
         let fits_a_hand = item.wear.has(in_hand);
         let place = match holder {
             Holder::Carried => Place::Carried(who),
-            Holder::In(other) => Place::Inside(brought[&other]),
+            // They carry what was in something that could not come.
+            Holder::In(other) => brought
+                .get(&other)
+                .map_or(Place::Carried(who), |other| Place::Inside(*other)),
             Holder::Worn(slot) => {
                 let fits = fits_a_hand || !matches!(slot, Slot::Wielded | Slot::Held);
                 if fits && world.worn(who, slot).is_none() {
@@ -358,8 +364,11 @@ fn bring_items(
                 }
             }
         };
-        let id = world.add_item(item, place);
-        brought.insert(index, id.expect("they are there, and so is what it is in"));
+        let number = item.number();
+        match world.add_item(item, place) {
+            Ok(id) => drop(brought.insert(index, id)),
+            Err(why) => adjusted.push(Adjustment::LeftOut(number, why)),
+        }
     }
     let two_handed = |slot| {
         let item = world.worn(who, slot).and_then(|item| world.item(item));
@@ -367,9 +376,8 @@ fn bring_items(
     };
     if (two_handed(Slot::Held) || two_handed(Slot::Wielded))
         && let Some(held) = world.worn(who, Slot::Held)
+        && world.put(held, Place::Carried(who)).is_ok()
     {
-        let put = world.put(held, Place::Carried(who));
-        put.expect("they are there, and do not carry themselves");
         adjusted.push(Adjustment::TakenOff(Slot::Held));
     }
 }

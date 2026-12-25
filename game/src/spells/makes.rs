@@ -196,24 +196,30 @@ fn shows_up(
 }
 
 /// Something of this kind that the caster has now, exactly as its file describes it. If the world
-/// has no such kind, they read so, and the log says in which spell, unless that has no name there.
+/// has no such kind, or it cannot come, they read so. The log says in which spell there is no such kind,
+/// unless that has no name there.
 fn bring(
     stage: &mut impl Magic,
     caster: CharacterId,
     kind: ItemNumber,
     spell: &str,
 ) -> Option<ItemId> {
+    const FAILS: &str = "This spell is experiencing technical difficulty.\n\r";
     let Some(template) = stage.world().item_kinds().find(kind).cloned() else {
         if !spell.is_empty() {
             stage.log(format!("screwup in {spell}.").as_bytes());
         }
-        let text = "This spell is experiencing technical difficulty.\n\r";
-        reads(stage, caster, text);
+        reads(stage, caster, FAILS);
         return None;
     };
     let item = exact_item(&template, stage.random());
     let place = Place::Carried(caster);
-    stage.world_mut().add_item(item, place).ok()
+    let comes = stage.world_mut().add_item(item, place);
+    if let Err(why) = comes {
+        stage.log(format!("No {kind} for a spell: {why:?}").as_bytes());
+        reads(stage, caster, FAILS);
+    }
+    comes.ok()
 }
 
 /// Minor creation, which makes what the first of these words says: `cast_creation` in spells.c.

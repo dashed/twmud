@@ -641,7 +641,7 @@ impl Ours {
                 let what = self.items[&what];
                 let before = self.world.place(what);
                 let left = self.world.put(what, self.place(place));
-                assert_eq!(left.map_err(Refused::Put)?, before);
+                assert_eq!(Some(left.map_err(Refused::Put)?), before);
             }
             Step::Weigh(what, by) => {
                 let item = self.world.item_mut(self.items[&what]).unwrap();

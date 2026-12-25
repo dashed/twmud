@@ -554,9 +554,9 @@ fn refusal(why: Refused) -> &'static str {
         Refused::Follow(CannotFollow::Circle) | Refused::Mount(CannotMount::Circle) => OUTCOMES[2],
         Refused::Mount(CannotMount::Riding) => OUTCOMES[3],
         Refused::Mount(CannotMount::Ridden) => OUTCOMES[4],
-        Refused::Put(CannotPut::Gone)
+        Refused::Put(CannotPut::Gone | CannotPut::Full)
         | Refused::Follow(CannotFollow::Gone)
-        | Refused::Mount(CannotMount::Gone) => panic!("all of them are there"),
+        | Refused::Mount(CannotMount::Gone) => panic!("all of them are there, and few came"),
         Refused::Pay(why) => panic!("nobody pays here: {why:?}"),
     }
 }

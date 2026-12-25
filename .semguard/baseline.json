@@ -55,14 +55,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::player::enter::bring_items"
-      },
-      "count": 2
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::pulse::timers::Timers::rename"
       },
       "count": 2
@@ -72,8 +64,7 @@
       "bindings": {
         "How": "expect",
         "S": "game::shops::Deal::hands_over"
-      },
-      "count": 2
+      }
     },
     {
       "rule": "nothing-stops-the-game",
@@ -87,13 +78,6 @@
       "bindings": {
         "How": "expect",
         "S": "game::spells::identify::describe"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
-        "S": "game::world::live::World::add_item"
       }
     },
     {
@@ -122,16 +106,8 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::world::live::World::hand_over"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::world::live::World::lay_out"
-      },
-      "count": 2
+      }
     },
     {
       "rule": "nothing-stops-the-game",

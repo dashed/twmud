@@ -48,8 +48,8 @@ impl Holds<CharacterId> for RoomId {
 
 const ROOM: u8 = 0;
 const CARRIED: u8 = 1;
-/// And the slots from here on.
-const WORN: u8 = 2;
+/// And the slots from here on. Each takes one item.
+pub(super) const WORN: u8 = 2;
 
 /// An item is somewhere.
 impl Holds<ItemId> for Place {
@@ -150,7 +150,7 @@ where
 }
 
 /// For each thing that can be held, and for each number that a handle can have: what holds it is
-/// read as what it was, so no two have the same [`Holder`].
+/// read as what it was, so no two have the same [`Holder`]. And the slots alone take one item.
 #[cfg(kani)]
 mod proofs {
     use rules::handles::Handles;
@@ -182,6 +182,9 @@ mod proofs {
     fn every_holder_is_read_as_it_was() {
         let place = any_place();
         assert!(Place::read(place.holder()) == place);
+        // `Things` lets one item alone into a place of these kinds.
+        let takes_one = matches!(place.holder(), Holder::Other(WORN.., _));
+        assert!(takes_one == matches!(place, Place::Worn(..)));
         let leader: CharacterId = any_id();
         assert!(CharacterId::read(leader.holder()) == leader);
         let room: RoomId = any_id();

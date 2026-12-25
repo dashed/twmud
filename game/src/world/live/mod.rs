@@ -10,6 +10,7 @@ use super::template::{Numbered, Shop, Table, Target, Zone};
 use crate::calendar::UnixTime;
 use crate::random::Random;
 
+mod all_items;
 mod arena;
 mod asleep;
 mod away;
@@ -28,6 +29,7 @@ mod rhythm;
 pub mod trail;
 mod within;
 
+use all_items::AllItems;
 use asleep::Asleep;
 use away::Away;
 use begun::Begun;
@@ -87,7 +89,7 @@ pub struct World {
     rooms: Arena<Room>,
     by_number: BTreeMap<RoomNumber, RoomId>,
     characters: Arena<Character>,
-    things: Arena<Item>,
+    things: AllItems,
     places: Places,
     bodies: Bodies,
     asleep: Asleep,
@@ -201,7 +203,7 @@ impl World {
             rooms: Arena::default(),
             by_number: BTreeMap::new(),
             characters: Arena::default(),
-            things: Arena::default(),
+            things: AllItems::default(),
             places: Places::default(),
             bodies: Bodies::default(),
             away: Away::default(),
@@ -410,17 +412,12 @@ impl World {
         things: Things,
     ) -> Result<(Character, Left), CannotLeave> {
         let own = *bodies.last().ok_or(CannotLeave::Gone)?;
-        if let Things::To(place) = things {
-            for body in &bodies {
-                let can = self.can_hand_over(*body, place);
-                can.map_err(CannotLeave::Things)?;
+        match things {
+            Things::To(place) => {
+                let handed = self.hand_over(&bodies, place);
+                handed.map_err(CannotLeave::Things)?;
             }
-        }
-        for body in bodies {
-            match things {
-                Things::To(place) => self.hand_over(body, place).map_err(CannotLeave::Things)?,
-                Things::Go => self.remove_belongings(body),
-            }
+            Things::Go => bodies.iter().for_each(|body| self.remove_belongings(*body)),
         }
         let (own, back) = self.come_back_to_go(own, false);
         let (character, left) = self.end_character(own).ok_or(CannotLeave::Gone)?;
@@ -482,7 +479,8 @@ impl World {
 
     /// Takes in an item that was made from a template ([`making`]), or read from a save, or that
     /// is nothing that a file describes. It comes to this place, and is the first of those there; if
-    /// it cannot, it does not come at all. What is to be in it comes after it. It counts from now on.
+    /// it cannot, it does not come at all, and is no more. What is to be in it comes after it. It counts
+    /// from now on.
     ///
     /// No item is ever nowhere. It does not come without a place,
     ///
@@ -499,7 +497,7 @@ impl World {
     /// ```compile_fail,E0616
     /// use game::world::live::{ItemId, World};
     /// fn lifts(world: &mut World, item: ItemId) {
-    ///     world.places.items.take(item);
+    ///     world.things.remove(item);
     /// }
     /// ```
     ///
@@ -512,21 +510,21 @@ impl World {
     /// }
     /// ```
     pub fn add_item(&mut self, mut item: Item, place: Place) -> Result<ItemId, CannotPut> {
-        self.has_room_for_one(place)?;
+        self.is_there(place)?;
         item.hours.come();
-        if let Some(count) = self.items.count_mut(item.number()) {
-            count.in_game += 1;
-        }
+        let number = item.number();
         let coins = (item.kind.known() == Some(ItemKind::Money)).then(|| {
             let coins = std::mem::take(&mut item.values[COINS]);
             coins.max(0).unsigned_abs()
         });
-        let id = enter(&mut self.things, item);
+        let id = self.things.add(item, place)?;
+        if let Some(count) = self.items.count_mut(number) {
+            count.in_game += 1;
+        }
         if let Some(coins) = coins {
             self.heaps(id, coins, Outside::Item);
         }
-        let put = self.put(id, place);
-        put.expect("the place takes one more, and nothing is in a new item");
+        self.is_put_on(id, place);
         Ok(id)
     }
 
@@ -543,22 +541,19 @@ impl World {
     /// Takes an item out of the world, and with it all that is in it. They count no more. What
     /// should stay has to be put somewhere else before.
     pub fn remove_item(&mut self, id: ItemId) -> Option<Item> {
-        self.item(id)?;
-        let mut all = self.forget_item(id).into_iter();
-        let mut end = |id| {
-            let mut item = self.things.remove(id)?;
+        let gone: Vec<_> = self.things.remove(id).collect();
+        let mut end = |(id, mut item): (ItemId, Item)| {
             if let Some(coins) = self.melts(id, Outside::Item) {
                 item.values[COINS] = coins.cast_signed();
             }
             if let Some(count) = self.items.count_mut(item.number()) {
                 count.in_game -= 1;
             }
-            Some(item)
+            item
         };
-        let item = end(all.next()?);
-        for inside in all {
-            end(inside);
-        }
+        let mut gone = gone.into_iter().map(&mut end);
+        let item = gone.next();
+        gone.for_each(drop);
         item
     }
 
