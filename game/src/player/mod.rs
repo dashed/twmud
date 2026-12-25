@@ -16,12 +16,16 @@
 //! Where a rule changed a value on the way, [`enter`] says so in an [`Adjustment`]. The server only
 //! wrote some of them into its log.
 
+mod account;
 pub mod away;
 mod enter;
+mod first;
 mod item;
 mod leave;
 
+pub use account::{account, reader, standing};
 pub use away::{NotInstalled, ToWrite};
 pub(crate) use enter::MOST_TRUST;
 pub use enter::{Adjustment, Entered, enter};
+pub use first::first;
 pub use leave::{CannotSave, Departed, Saved, leave, save};

@@ -2,17 +2,18 @@
 
 use std::mem;
 
-use super::{Items, LongText, Note, Reading, Save, TooLong};
-use crate::session::Name;
+use super::{Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
+use crate::session::{Change, Name};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
 ///
 /// Whether it can be written is not asked here. The types of `savefile` see to that: whatever is in
 /// a [`Save`] is read from its file as it was.
 ///
-/// Nothing else becomes the bytes of a file, and there are three ways to it: a [`Reading`] that is
-/// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), and a player in
-/// the world, who came into it with one ([`player::save`](crate::player::save)). So whoever has
+/// Nothing else becomes the bytes of a file, and there are four ways to it: a [`Reading`] that is
+/// [exact](Reading::exact), one whose [losses are accepted](Reading::accept_losses), a player in
+/// the world, who came into it with one ([`player::save`](crate::player::save)), and somebody new,
+/// who has no save yet ([`player::first`](crate::player::first())). So whoever has
 /// read a damaged file cannot write what is left of it without the notes in their hands. The world
 /// has to count it as well, before there are bytes: see [`away::write`](crate::player::away::write).
 ///
@@ -49,7 +50,8 @@ use crate::session::Name;
 pub struct Writable(Save);
 
 impl Writable {
-    /// All that the world has of somebody who came into it with their whole save.
+    /// All that the world has of somebody who came into it with their whole save, or all that
+    /// there is of somebody new.
     pub(crate) fn of_the_world(save: Save) -> Writable {
         Writable(save)
     }
@@ -62,6 +64,15 @@ impl Writable {
     #[must_use = "nobody else has these items"]
     pub fn take_items(&mut self) -> Items {
         mem::take(&mut self.0.items)
+    }
+
+    /// What somebody has changed at the menu.
+    pub(crate) fn has_changed(&mut self, change: Change<'_>) {
+        let is = &mut self.0.character;
+        match change {
+            Change::Password(hash) => is.password = Private(ShortText::cut(hash.as_bytes()).0),
+            Change::Description(text) => is.names.description = LongText::cut(text).0,
+        }
     }
 
     /// The save of `whose` file it was read from. If there was another name in it, that comes back

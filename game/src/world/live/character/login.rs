@@ -79,6 +79,12 @@ impl Login {
 }
 
 impl World {
+    /// The own body of the player with this name, if they are in the world.
+    pub fn find_player(&self, name: &Name) -> Option<CharacterId> {
+        let mut all = self.characters();
+        all.find_map(|(id, is)| (is.login()?.name() == name).then_some(id))
+    }
+
     /// A god gives a player another name (`RenameChar` in recept.c, compat/0178). It changes in the
     /// world, for whoever controls the body, and for the files, or nowhere:
     ///

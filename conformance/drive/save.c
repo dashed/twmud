@@ -18,6 +18,7 @@
  *                        server holds
  *   count NUMBER         how many items of this number the server believes to exist
  *   found NUMBER         there is a guild with this number from now on. Until then there is none
+ *   excluded NUMBER      excluded_item: whether an inn does not count such an item. 1 if so
  *
  * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
  * in no room here.
@@ -482,6 +483,8 @@ static struct obj_data *lies_about(int kind, int *how_many)
     return found;
 }
 
+bool excluded_item(struct obj_data *); /* recept.c */
+
 /* A god, who is nowhere. */
 static struct char_data god;
 
@@ -602,6 +605,10 @@ int main(void)
         } else if (sscanf(line, "found %ld", &number) == 1) {
             guilds[number].guildflags = GUILD_ACTIVE;
             puts("done");
+        } else if (sscanf(line, "excluded %ld", &number) == 1) {
+            struct obj_data *o = make_object(number, VIRTUAL | NORAND);
+            printf("excluded\t%d\n", excluded_item(o));
+            extract_obj(o);
         } else if (!strcmp(line, "fresh\n")) {
             fresh();
             puts("done");

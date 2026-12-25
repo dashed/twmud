@@ -8,14 +8,19 @@ use std::collections::{BTreeMap, VecDeque};
 
 use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
+use game::player;
 use game::random::{Chances, Random};
+use game::save::{self, Writable};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
     Name, Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt,
     Seat, Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
 };
+use game::world::flags::PlayerFlags;
+use game::world::live;
 
 use super::{Client, Game, Seen, hex, unhex};
+use crate::world;
 
 /// What the server asks somebody who has more pages to read.
 pub const NEXT_PAGE: &str = "*** Press return to continue / Any other key to exit ***";
@@ -45,7 +50,9 @@ pub const DENIED: u64 = 1 << 25;
 struct Save {
     account: Account,
     /// If nothing but the first save has been made.
-    first: Option<(Newcomer, Vec<u8>)>,
+    first: Option<Writable>,
+    /// Their player has changed it at the menu.
+    is_changed: bool,
     readable: bool,
     /// Somebody has copied the save of another character over it.
     copied: bool,
@@ -58,6 +65,7 @@ impl Save {
         Save {
             account,
             first: None,
+            is_changed: false,
             readable: true,
             copied: false,
             rests: None,
@@ -115,11 +123,7 @@ impl<'a> World<'a> {
 }
 
 fn reader(flags: u64) -> Reader {
-    Reader {
-        colors: flags & COLOR != 0,
-        pages: flags & CONTINUOUS == 0,
-        compact: flags & COMPACT != 0,
-    }
+    player::reader(PlayerFlags(flags))
 }
 
 impl World<'_> {
@@ -166,22 +170,10 @@ impl Outside for World<'_> {
     }
 
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
-        let account = Account {
-            name: newcomer.name.clone(),
-            password: Password::Hash(newcomer.hash.clone()),
-            trust: 0,
-            level: 0,
-            denied: false,
-            protected: false,
-            reader: reader(0),
-            room: Room::AUTO_SAVED,
-            home: Room(0),
-            host: Some(host.to_vec()),
-            // A save has an empty text for none.
-            description: Some(Vec::new()),
-        };
+        let first = player::first(newcomer, host, self.now());
+        let account = player::account(first.save());
         let save = Save {
-            first: Some((newcomer.clone(), host.to_vec())),
+            first: Some(first),
             ..Save::of(account)
         };
         self.facts.saves.insert(newcomer.name.clone(), save);
@@ -195,7 +187,13 @@ impl Outside for World<'_> {
             Change::Password(hash) => save.account.password = Password::Hash(hash.clone()),
             Change::Description(text) => save.account.description = Some(text.to_vec()),
         }
-        save.first = None;
+        save.first = save.first.take().map(|first| {
+            let mut nobody_plays = live::World::new(world::small(""));
+            let changed = player::away::change(&mut nobody_plays, first, change);
+            let bytes = changed.expect("they do not play").to_bytes().unwrap();
+            save::read(&bytes).unwrap().exact().unwrap()
+        });
+        save.is_changed = true;
         if save.copied {
             save.account.name = name.clone();
             save.copied = false;
@@ -764,6 +762,18 @@ impl Both {
         self.sent(sent);
     }
 
+    /// The list has of somebody who has just quit or rented a room what is in their save. It keeps
+    /// that when they die the next time.
+    fn compare_listed(&self, name: &Name) {
+        let file = self.game.world.save_path(&plain(name).to_lowercase());
+        let file = std::fs::read(file).unwrap();
+        let file = save::read(&file).expect("the C++ server reads it, too");
+        if let Some(listed) = self.facts.listed.get(name) {
+            let ours = player::standing(file.save());
+            assert_eq!(ours, *listed, "{}\n\n{name:?}", self.story());
+        }
+    }
+
     /// The character dies, or a god takes them out of the world. The dead do not always leave it:
     /// a beginner may only find themselves elsewhere.
     pub fn take_out(&mut self, name: &Name, how: &str) {
@@ -1028,11 +1038,9 @@ impl Both {
             return;
         };
         let copy = Save {
-            account: other_has.account.clone(),
-            first: other_has.first.clone(),
             copied: true,
-            readable: true,
             rests: other_has.rests,
+            ..Save::of(other_has.account.clone())
         };
         if known == other_is || self.facts.bodies.contains_key(&known) {
             return;
@@ -1196,6 +1204,7 @@ impl Both {
                 wire.waits.tell(WORLD);
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
                     self.leaves(&name);
+                    self.compare_listed(&name);
                 } else if self.facts.bodies[&name].account.trust > 0 {
                     let there = !self.clients[&number].hung_up;
                     let god = there.then(|| &seen.clients[&number]);
@@ -1378,6 +1387,7 @@ impl Both {
         let story = self.story();
         for name in names {
             let theirs = self.game.saved(name);
+            let path = self.game.world.save_path(&name.to_ascii_lowercase());
             let name = Name::saved(name.as_bytes().to_vec());
             let ours = self.facts.saves.get_mut(&name);
             let Some(ours) = ours.filter(|save| save.readable) else {
@@ -1398,11 +1408,28 @@ impl Both {
             assert_eq!(password, account.password, "{story}");
             let description = theirs.get("description").map(|text| unhex(text));
             assert_eq!(description, account.description, "{story}");
-            if let Some((made, host)) = &ours.first {
-                assert_eq!(theirs_is(&theirs), newcomer(made), "{story}");
-                assert_eq!(unhex(&theirs["host"]), *host);
+            let file = std::fs::read(path).unwrap();
+            let file = save::read(&file).expect("the C++ server reads it, too");
+            if let Some(first) = &ours.first {
+                let mut first = first.save().clone();
+                if ours.is_changed {
+                    // The C++ server gives whoever has no rule for hit points one as it reads their
+                    // save, and the Rust one as they come in.
+                    first.character.hit_point_rule = 1;
+                }
+                assert_eq!(*file.save(), first, "{story}");
             }
             of_the_world(ours, &theirs);
+            let read = player::account(file.save());
+            let is_called = match ours.copied {
+                true => ours.account.name.clone(),
+                false => read.name.clone(),
+            };
+            let read = Account {
+                name: is_called,
+                ..read
+            };
+            assert_eq!(read, ours.account, "{story}");
         }
     }
 }
@@ -1425,39 +1452,4 @@ fn of_the_world(save: &mut Save, theirs: &BTreeMap<String, String>) {
     account.host = Some(unhex(&theirs["host"])).filter(|host| !host.is_empty());
     account.protected = theirs["protected"] == "1";
     save.rests = Some((numbers("rests")[0], numbers("rests")[1] == 1));
-}
-
-const MADE: [&str; 5] = ["is", "has", "size", "born", "gold"];
-
-fn theirs_is(save: &BTreeMap<String, String>) -> Vec<String> {
-    MADE.iter().map(|part| save[*part].clone()).collect()
-}
-
-/// As drive/session.c shows a save.
-fn newcomer(made: &Newcomer) -> Vec<String> {
-    let [
-        strength,
-        intelligence,
-        wisdom,
-        dexterity,
-        constitution,
-        charisma,
-    ] = made.scores;
-    // The save has one byte for the weight, as the C++ server reads it again.
-    vec![
-        format!(
-            "{} {} {} {}",
-            if made.female { 2 } else { 1 },
-            made.race.number,
-            made.classes.0,
-            made.alignment
-        ),
-        format!(
-            "{strength} {} {intelligence} {wisdom} {dexterity} {constitution} {charisma}",
-            made.more_strength
-        ),
-        format!("{} {}", made.weight % 256, made.height),
-        format!("{}", made.born.0),
-        format!("{}", made.gold),
-    ]
 }

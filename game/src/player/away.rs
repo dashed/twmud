@@ -9,6 +9,7 @@ use rules::install::Disk;
 
 use super::item;
 use crate::save::{FileName, Installed, Save, TooLong, Why, Writable};
+use crate::session::{Change, Name};
 use crate::world::live::World;
 
 /// A save that is to take the place of the last one, and that the world has counted.
@@ -83,10 +84,18 @@ pub struct Plays;
 /// The save of somebody who is not in the world is written, as when a god changes a password or an
 /// auction ends: `SaveUnplayedChar` in recept.c.
 pub fn write(world: &mut World, save: Writable) -> Result<ToWrite, Plays> {
-    if plays(world, save.save().character.names.name.as_bytes()) {
+    let name = save.save().character.names.name.as_bytes();
+    if world.find_player(&Name::saved(name.to_vec())).is_some() {
         return Err(Plays);
     }
     Ok(ToWrite::of_who_is_away(world, save))
+}
+
+/// What somebody at the menu has changed goes into their save, and nothing else does: `chpwd` of the
+/// menu, and the text about themselves.
+pub fn change(world: &mut World, mut save: Writable, change: Change<'_>) -> Result<ToWrite, Plays> {
+    save.has_changed(change);
+    write(world, save)
 }
 
 /// The file of this player is to go. Nobody else can say so:
@@ -111,9 +120,4 @@ impl ToDelete {
 pub fn delete(world: &mut World, name: FileName) -> ToDelete {
     world.save_counts_no_more(name.as_str().as_bytes());
     ToDelete(name)
-}
-
-fn plays(world: &World, name: &[u8]) -> bool {
-    let mut logins = world.characters().filter_map(|(_, one)| one.login());
-    logins.any(|login| login.name().as_bytes().eq_ignore_ascii_case(name))
 }

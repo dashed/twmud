@@ -242,6 +242,7 @@ login	trace	suite	bodies::bodies_conform	ok	any
 login	trace	suite	bodies::a_late_end_changes_nothing	ok	any
 login	trace	suite	bodies::wrong_bodies_are_rejected	ok	any
 login	live	suite	login::a_name_in_the_making_is_taken	ok	any
+login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
 login	live	suite	passwords::no_passwords_only_on_this_machine	ok	any

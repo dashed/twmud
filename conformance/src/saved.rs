@@ -128,6 +128,11 @@ impl Server {
         count.parse().unwrap()
     }
 
+    /// Whether an inn counts an item of this kind.
+    pub fn counts(&mut self, kind: i32) -> bool {
+        self.ask(&format!("excluded {kind}")).unwrap()[0] == "excluded\t0"
+    }
+
     pub(crate) fn ask(&mut self, request: &str) -> Answer {
         let asked = writeln!(self.input, "{request}").and_then(|()| self.input.flush());
         let mut after = Vec::new();

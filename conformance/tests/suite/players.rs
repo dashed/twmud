@@ -17,7 +17,7 @@ use ephyra::Source;
 use game::effects::change::Flags;
 use game::effects::saved::Lost;
 use game::gods::Field;
-use game::player::{Adjustment, Departed, Entered, ToWrite, away, enter, leave, save};
+use game::player::{self, Adjustment, Departed, Entered, ToWrite, away, enter, leave, save};
 use game::save::FileName;
 use game::session::{Name, NotRenamed};
 use game::skills::Skill;
@@ -746,6 +746,38 @@ fn a_new_name_is_the_same_in_both_servers() {
         assert_eq!(both.world.check(), Vec::<String>::new());
         cover(true, "has another name");
     });
+    both.stop();
+}
+
+/// What `find` says of somebody has the number of their things, and not everything is one.
+#[test]
+fn an_inn_counts_the_same_things() {
+    let mut both = Both::start();
+    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let items = loaded.definitions.items.iter();
+    let kinds = items.map(|item| (item.number.0, item.kind.number()));
+    // A save has no room for a higher number.
+    let kinds: Vec<_> = kinds.filter(|(n, _)| *n <= i16::MAX.into()).collect();
+    let mut save = plain_character(NAME);
+    let mut counted = 0;
+    for (number, kind) in &kinds {
+        let one = Object {
+            vnum: *number as i16,
+            type_flag: *kind as u8,
+            ..item(1, -1)
+        };
+        save.objects = vec![one];
+        let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
+        let here = player::standing(file.save()).things;
+        let there = i64::from(both.server.counts(*number));
+        assert_eq!(here, there, "item {number}");
+        counted += there;
+    }
+    let left_out = kinds.len() as i64 - counted;
+    assert!(
+        counted > 1_000 && left_out > 100,
+        "{counted} and {left_out}"
+    );
     both.stop();
 }
 
