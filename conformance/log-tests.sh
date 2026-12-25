@@ -12,9 +12,17 @@
 #
 # Each property with generated inputs adds a line to properties.jsonl beside LOG: how many cases ran, and what
 # came up in them (src/properties.rs).
+#
+# Whoever looks for one thing sets a variable for it, and the tests then do less than they are for, or
+# something else, or write what they should compare. They pass, and that is no evidence, so it refuses to begin.
 set -euo pipefail
 log=${1:?which log}
 shift
+short_cuts='EPHYRA_.*|CONFORMANCE_SEED|COMPARE_CANDIDATE|GONE_SCENES|INVENTORY_UPDATE|PLAY_REPLAY|PROGRAM_CASES|REPLAY_SECONDS|SWEEP_COMMANDS|TIMELINE_RUNS|TIMELINE_SEED'
+if found=$(compgen -e | grep -xE "$short_cuts"); then
+  echo "log-tests: no evidence comes of tests with these set: ${found//$'\n'/ }" >&2
+  exit 2
+fi
 PROPERTIES_LOG=$(realpath "$(dirname "$log")")/properties.jsonl
 export PROPERTIES_LOG
 dir=$(mktemp -d)

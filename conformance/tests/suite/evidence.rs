@@ -2,8 +2,8 @@
 //! specs ask for what they should.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 use std::process::Command;
+use std::{env, fs};
 
 use conformance::evidence::{
     Id, Need, On, Outcome, Ran, folder, from_inventory, judge_all, log, may_be_slow, needs,
@@ -473,6 +473,15 @@ fn a_log_that_breaks_off_shows_nothing_new() {
     }
 }
 
+/// log-tests.sh, which knows nothing of what somebody has set who runs these tests.
+fn log_tests() -> Command {
+    let mut run = Command::new(repo().join("conformance/log-tests.sh"));
+    for (name, _) in env::vars_os().filter(|(name, _)| name != "PATH") {
+        run.env_remove(name);
+    }
+    run
+}
+
 /// What a server says that a test has started tears no result, whenever it says it: log-tests.sh keeps
 /// that out of the log. With both streams in one file, the result of `one` is lost.
 #[test]
@@ -490,8 +499,7 @@ fn what_a_server_says_is_not_in_the_log() {
     let folder = scratch("log-tests");
     let file = folder.join("suite.txt");
     let logged = |tests: &str| {
-        let script = repo().join("conformance/log-tests.sh");
-        let mut run = Command::new(script);
+        let mut run = log_tests();
         run.arg(&file).args(["bash", "-c", tests]);
         let run = run.output().unwrap();
         let text = fs::read_to_string(&file).unwrap();
@@ -522,6 +530,67 @@ fn what_a_server_says_is_not_in_the_log() {
     let mixed = Command::new("bash").args(["-c", &mixed]).output().unwrap();
     let read = log("suite.txt", &String::from_utf8_lossy(&mixed.stdout));
     assert!(read.unwrap_err().contains("not all there"));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// Tests that are told to do less, or something else, or to write what they should compare, pass as well.
+/// So log-tests.sh begins none of them with such a variable, and every one that the tests read is known.
+#[test]
+fn no_evidence_comes_of_a_short_cut() {
+    /// The first has a test show more. The next two are always set by the test, for the program that it
+    /// starts. The others are for a long search, which is no evidence.
+    const HARMLESS: [&str; 5] = [
+        "GONE_TEXTS",
+        "LOCKSTEP_SEED",
+        "LOCKSTEP_TIME",
+        "PLAY_SECONDS",
+        "PLAY_SEED",
+    ];
+    let folder = scratch("short-cuts");
+    let begins = |name: &str| {
+        let mut run = log_tests();
+        run.env(name, "1").arg(folder.join("log.txt"));
+        run.args(["bash", "-c", "echo it began"]);
+        let run = run.output().unwrap();
+        let said = String::from_utf8_lossy(&run.stderr).into_owned();
+        let is_named = said.contains("no evidence") && said.contains(name);
+        let began = String::from_utf8_lossy(&run.stdout).contains("it began");
+        assert_ne!(began, is_named, "{name}: {said}");
+        began
+    };
+    let mut read: BTreeSet<String> = ["EPHYRA_TESTS", "EPHYRA_REPLAY", "EPHYRA_SEED"]
+        .map(str::to_owned)
+        .into();
+    let mut folders = vec![
+        repo().join("conformance/src"),
+        repo().join("conformance/tests"),
+    ];
+    while let Some(folder) = folders.pop() {
+        for file in fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            // What the drivers read comes from the tests that start them.
+            if path.is_dir() {
+                folders.extend((!path.ends_with("src/bin")).then_some(path));
+                continue;
+            }
+            let text = fs::read_to_string(&path).unwrap();
+            // In some files this reads a variable, and in others a number of the C++ server.
+            let number = text.contains("env::var(name)").then_some("number(\"");
+            for call in ["env::var(\"", "env::var_os(\""].into_iter().chain(number) {
+                let calls = text.split(call).skip(1);
+                let names = calls.filter_map(|after| Some(after.split_once('"')?.0));
+                let is_variable = |c: char| c.is_ascii_uppercase() || c == '_';
+                let names = names.filter(|name| !name.is_empty() && name.chars().all(is_variable));
+                read.extend(names.map(str::to_owned));
+            }
+        }
+    }
+    let begun: Vec<&str> = read
+        .iter()
+        .map(String::as_str)
+        .filter(|name| begins(name))
+        .collect();
+    assert_eq!(begun, HARMLESS);
     fs::remove_dir_all(folder).unwrap();
 }
 

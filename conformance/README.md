@@ -549,7 +549,8 @@ runs, which are ignored by default.
 `properties.jsonl` in the logs: its place in the source, how many cases it asks for and how many ran, the seeds,
 how often each outcome came up, the seconds, and whether it was a replay (`src/properties.rs`). The job
 Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
-too few cases.
+too few cases. `log-tests.sh` begins no test at all while a variable is set with which the tests do less, or
+something else.
 
 The logs are a folder that `start-logs.sh` makes, with a file `commit`, from `git describe`, a file `system`,
 and one file for each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from

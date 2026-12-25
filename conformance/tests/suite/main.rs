@@ -201,7 +201,7 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
             let share = report.covers.get(*outcome).copied().unwrap_or(0.0);
             // For who measures it, with `--nocapture`.
             eprintln!("{outcome}: {share}");
-            *times += (share * cases as f64).round() as u64;
+            *times += (share * report.tests as f64).round() as u64;
             did.outcomes.insert((*outcome).to_owned(), *times);
         }
         did.ran += report.tests;
