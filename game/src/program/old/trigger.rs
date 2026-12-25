@@ -3,7 +3,7 @@
 use super::super::running::Running;
 use super::super::text::small_number;
 use super::super::trigger::for_those_around;
-use super::super::world::{Being, CharacterNumber, ItemText, NOWHERE, World};
+use super::super::world::{Being, CharacterNumber, DeathIn, ItemText, NOWHERE, World};
 use super::run::{Cast, Target, contains, run};
 use super::{OldProgram, OldTrees};
 use crate::commands::first_that_counts;
@@ -36,9 +36,13 @@ pub enum SpellKind {
     Healing,
 }
 
-fn others<W: World + ?Sized>(monster: W::Character, actor: Option<W::Character>) -> Cast<W> {
+fn others<'a, W: World + ?Sized>(
+    monster: W::Character,
+    actor: Option<W::Character>,
+) -> Cast<'a, W> {
     Cast {
         monster,
+        death: None,
         actor,
         item: None,
         target: None,
@@ -89,7 +93,7 @@ impl<'a> OldPrograms<'a> {
         world: &mut W,
         moment: &mut Moment,
         trigger: Trigger,
-        cast: Cast<W>,
+        cast: Cast<'_, W>,
         wanted: impl Fn(&OldProgram) -> bool,
     ) {
         let Some(monster) = moment.here(world, cast.monster) else {
@@ -107,10 +111,10 @@ impl<'a> OldPrograms<'a> {
         world: &mut W,
         moment: &mut Moment,
         trigger: Trigger,
-        monster: W::Character,
-        actor: Option<W::Character>,
+        cast: Cast<'_, W>,
         mut wanted: impl FnMut(&mut W, &OldProgram) -> Wanted,
     ) {
+        let Cast { monster, actor, .. } = cast;
         let programs = moment.here(world, monster);
         let programs = programs.map(|monster| self.of(world, monster, trigger));
         for program in programs.unwrap_or_default() {
@@ -120,7 +124,6 @@ impl<'a> OldPrograms<'a> {
             }
             let wanted = wanted(world, program);
             if wanted != Wanted::No {
-                let cast = others(monster, actor);
                 run(world, moment, self.running, program, cast);
             }
             if wanted == Wanted::AndNoOther {
@@ -136,11 +139,10 @@ impl<'a> OldPrograms<'a> {
         world: &mut W,
         moment: &mut Moment,
         trigger: Trigger,
-        monster: W::Character,
-        actor: Option<W::Character>,
+        cast: Cast<'_, W>,
     ) {
         let more = matches!(trigger, Trigger::Greet | Trigger::AllGreet | Trigger::Rand);
-        self.each(world, moment, trigger, monster, actor, |world, program| {
+        self.each(world, moment, trigger, cast, |world, program| {
             if world.random().number(1, 100) >= small_number(&program.argument) {
                 Wanted::No
             } else if more {
@@ -175,10 +177,9 @@ impl<'a> OldPrograms<'a> {
             return;
         };
         let cast = Cast {
-            monster,
-            actor: act.actor,
             item: act.item,
             target: act.target,
+            ..others(monster, act.actor)
         };
         self.first(world, &mut moment, Trigger::Act, cast, |program| {
             is_heard(&program.argument, &act.text)
@@ -212,29 +213,32 @@ impl<'a> OldPrograms<'a> {
         });
     }
 
-    /// Somebody dies. A monster stands up to do what its program says, and then cries out.
+    /// A monster has died. It stands up to do what its program says, and only with this death in
+    /// hand: nobody else lets the dead do anything. It cries out behind it, which is up to the fight.
     pub fn death<W: World + ?Sized>(
         &self,
         world: &mut W,
-        who: W::Character,
+        death: &DeathIn<W>,
         killer: Option<W::Character>,
     ) {
         let mut moment = Moment::begins();
+        let who = world.who_died(death);
         if let Some(here) = moment.here(world, who)
             && !self.of(world, here, Trigger::Death).is_empty()
         {
-            world.stand_up(here);
-            self.percent(world, &mut moment, Trigger::Death, who, killer);
-        }
-        if let Some(who) = moment.here(world, who) {
-            world.cry_out(who);
+            world.rises(death);
+            let cast = Cast {
+                death: Some(death),
+                ..others(who, killer)
+            };
+            self.percent(world, &mut moment, Trigger::Death, cast);
         }
     }
 
     /// A monster comes into a room.
     pub fn entry<W: World + ?Sized>(&self, world: &mut W, monster: W::Character) {
         let mut moment = Moment::begins();
-        self.percent(world, &mut moment, Trigger::Entry, monster, None);
+        self.percent(world, &mut moment, Trigger::Entry, others(monster, None));
     }
 
     /// A round of a fight.
@@ -245,7 +249,7 @@ impl<'a> OldPrograms<'a> {
         enemy: Option<W::Character>,
     ) {
         let mut moment = Moment::begins();
-        self.percent(world, &mut moment, Trigger::Fight, monster, enemy);
+        self.percent(world, &mut moment, Trigger::Fight, others(monster, enemy));
     }
 
     /// Somebody has given an item to a monster. The program must name all names of the item.
@@ -288,7 +292,7 @@ impl<'a> OldPrograms<'a> {
             } else {
                 Trigger::AllGreet
             };
-            self.percent(world, moment, trigger, monster, Some(who));
+            self.percent(world, moment, trigger, others(monster, Some(who)));
             Some(())
         });
     }
@@ -316,7 +320,12 @@ impl<'a> OldPrograms<'a> {
     /// The turn of a monster, every few seconds.
     pub fn random<W: World + ?Sized>(&self, world: &mut W, monster: W::Character) {
         let mut moment = Moment::begins();
-        self.percent(world, &mut moment, Trigger::Rand, monster, Some(monster));
+        self.percent(
+            world,
+            &mut moment,
+            Trigger::Rand,
+            others(monster, Some(monster)),
+        );
     }
 
     /// Somebody says something in a room. A monster also hears itself.
@@ -346,14 +355,12 @@ impl<'a> OldPrograms<'a> {
         if monster == caster || world.place_of(here) == NOWHERE || !is_awake {
             return;
         }
-        let caster = Some(caster);
         let moment = &mut moment;
         self.each(
             world,
             moment,
             Trigger::Spell,
-            monster,
-            caster,
+            others(monster, Some(caster)),
             |world, program| {
                 let word = first_that_counts(&program.argument).0;
                 Wanted::if_true(match &word[..] {
@@ -381,8 +388,7 @@ impl<'a> OldPrograms<'a> {
             world,
             moment,
             Trigger::Weather,
-            monster,
-            None,
+            others(monster, None),
             |_, program| {
                 let word = first_that_counts(&program.argument).0;
                 Wanted::if_true(match &word[..] {

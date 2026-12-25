@@ -480,7 +480,9 @@ player who goes on changing, and may promise this and no more:
   a loop still has to come to, for whom one program after the other hears of. Each function of
   `program::World` that is about somebody takes a `Here`, which only the question gives and which the
   compiler ends with the next command or function (`moment`). Whoever has left is nobody then, or the
-  program is over. Examples that go on with them do not compile.
+  program is over. Examples that go on with them do not compile. Who does something of their own
+  comes as an `Acting`: they live, or they are dying and the proof of that is with them. Nobody can
+  write the first of the two for somebody dead.
 - **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
   and asks each entrance by itself. On a running one 32 scenes take somebody out in the middle of a
   fight, a spell or a command. Both servers do the same in generated programs where people leave

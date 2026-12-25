@@ -18,8 +18,8 @@ use super::script::{Function, Literal, Parameter, Script};
 use super::text::find;
 use super::value::{Kind, Value};
 use super::world::{
-    Being, CharacterNumber, From, ItemNumber, ItemText, Owner, OwnerIn, PLACES_TO_WEAR, ValueHere,
-    ValueIn, World,
+    Being, CharacterNumber, DeathIn, From, ItemNumber, ItemText, Owner, OwnerIn, PLACES_TO_WEAR,
+    ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
 use crate::world::number::{self as world, MonsterNumber, RoomNumber};
@@ -45,6 +45,8 @@ struct Start<'a, W: World + ?Sized> {
     script: &'a Script,
     /// Nobody for a zone.
     owner: Option<OwnerIn<W>>,
+    /// What started it, if the owner has died.
+    death: Option<&'a DeathIn<W>>,
 }
 
 /// What a trigger hands to a program, by name.
@@ -89,6 +91,7 @@ impl<W: World + ?Sized> Start<'_, W> {
                     Some(Owner::Character(who)) => Some(who),
                     _ => None,
                 },
+                death: self.death,
             };
             let result = call(
                 self.world,
@@ -320,6 +323,7 @@ impl Programs {
             moment,
             running: &self.running,
             owner: Some(owner),
+            death: None,
         })
     }
 
@@ -427,14 +431,28 @@ impl Programs {
         });
     }
 
-    /// A monster dies. It stands up to do what its programs say.
+    /// A monster has died. It stands up to do what its programs say, and only with this death in
+    /// hand: nobody else lets the dead do anything.
     pub fn death<W: World + ?Sized>(
         &self,
         world: &mut W,
-        who: W::Character,
+        death: &DeathIn<W>,
         killer: Option<W::Character>,
     ) {
-        self.of_two(world, who, killer, &[Trigger::Death]);
+        let mut moment = Moment::begins();
+        let who = world.who_died(death);
+        let Some(mut start) = self.monster(world, &mut moment, who) else {
+            return;
+        };
+        start.death = Some(death);
+        start.each(&[Trigger::Death], |look, function| {
+            if !look.chance(function) {
+                return None;
+            }
+            look.world.rises(death);
+            let killer = killer.and_then(|killer| look.who(killer));
+            Some([("$n", Value::Character(killer))])
+        });
     }
 
     /// A round of a fight.
@@ -470,7 +488,7 @@ impl Programs {
             if is_over || !look.chance(function) {
                 return None;
             }
-            if function.trigger != Some(Trigger::Fight) {
+            if function.trigger == Some(Trigger::Kill) {
                 look.world.stand_up(who);
             }
             Some([("$n", Value::Character(other))])
@@ -639,6 +657,7 @@ impl Programs {
             moment: &mut moment,
             running: &self.running,
             owner: None,
+            death: None,
         };
         start.until(
             what.triggers(),

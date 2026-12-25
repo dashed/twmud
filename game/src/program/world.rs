@@ -1,6 +1,6 @@
 //! What a program asks of the rest of the game, and what it can do there.
 
-use crate::moment::{Here, Holds, Last};
+use crate::moment::{Acting, Deaths, Here, Holds};
 use crate::random::Chances;
 use crate::world::flags::{MonsterFlags, RoomFlags};
 use crate::world::number::ZoneNumber;
@@ -24,6 +24,12 @@ pub type ValueHere<'moment, W> = Value<
     <W as World>::Room,
 >;
 
+/// What shows that somebody has died in a [`World`].
+pub type DeathIn<W> = <W as Deaths<<W as World>::Character>>::Death;
+
+/// Somebody who does something in a [`World`].
+pub type ActingIn<'moment, W> = Acting<'moment, <W as World>::Character, DeathIn<W>>;
+
 /// The game around the programs.
 ///
 /// Characters and items are handles: whatever a program does can make somebody leave, and a
@@ -36,8 +42,8 @@ pub type ValueHere<'moment, W> = Value<
 /// # use game::{moment::Moment, program::World};
 /// fn leaves<W: World>(world: &mut W, moment: &mut Moment, who: W::Character) {
 ///     let Some(here) = moment.here(world, who) else { return };
-///     let Some(last) = moment.last(world, who) else { return };
-///     world.command(last, b"quit");
+///     let Some(acts) = moment.acting(world, who, None) else { return };
+///     world.command(acts, b"quit");
 ///     world.stand_up(here);
 /// }
 /// ```
@@ -65,7 +71,7 @@ pub type ValueHere<'moment, W> = Value<
 /// }
 /// ```
 pub trait World:
-    Chances + Holds<<Self as World>::Character> + Holds<<Self as World>::Item>
+    Chances + Deaths<<Self as World>::Character> + Holds<<Self as World>::Item>
 {
     type Character: Copy + Eq;
     type Item: Copy + Eq;
@@ -164,6 +170,9 @@ pub trait World:
     /// Where they come into the game.
     fn put_home(&mut self, who: Here<Self::Character>, room: i32);
     fn stand_up(&mut self, who: Here<Self::Character>);
+    /// Whoever has died stands while they do what their programs say. Whatever asks for their
+    /// position meanwhile gets that, and nothing else about them changes: they are as dead as before.
+    fn rises(&mut self, death: &DeathIn<Self>);
     /// So much of their gold becomes a heap of coins in their hands.
     fn heap_of_gold(&mut self, who: Here<Self::Character>, amount: i32) -> Option<Self::Item>;
     fn put_flags_of_item(&mut self, item: Here<Self::Item>, which: ItemFlags, flags: i64);
@@ -180,7 +189,7 @@ pub trait World:
     /// The character does this line, as if they had typed it. Nothing else here starts a program or
     /// makes anybody leave. A line of a program can be longer than any that somebody types; whoever
     /// takes lines cuts them all at the same length.
-    fn command(&mut self, who: Last<Self::Character>, line: &[u8]);
+    fn command(&mut self, who: ActingIn<Self>, line: &[u8]);
     /// Without a word to anybody. The room may not exist.
     fn move_to(&mut self, who: Here<Self::Character>, room: i64);
     fn tell(&mut self, who: Here<Self::Character>, text: &[u8]);
@@ -203,8 +212,6 @@ pub trait World:
     fn stop_opponents(&mut self, who: Here<Self::Character>);
     /// They cannot do anything for so many pulses.
     fn wait(&mut self, who: Here<Self::Character>, pulses: i64);
-    /// The scream that is heard next door.
-    fn cry_out(&mut self, who: Here<Self::Character>);
     fn time(&self) -> Time;
     /// What a monster has seen and not acted on yet: see [`old::OldPrograms::saw`]. The world only
     /// keeps it, in place of what it kept for them before.

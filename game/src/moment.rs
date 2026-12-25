@@ -34,10 +34,13 @@
 //! - Between two things that it does it keeps handles: [`Here::id`].
 //! - A function that needs somebody, and cannot make anybody leave, takes a [`Here`]. One that can
 //!   takes a [`Last`].
+//! - One that lets somebody do something of their own takes an [`Acting`].
 
 use std::marker::PhantomData;
 
-use crate::world::live::{CharacterId, ItemId, World};
+use rules::position::Position;
+
+use crate::world::live::{CharacterId, ItemId, Settled, World};
 
 /// Whatever knows whether somebody or something is in the game: the world.
 pub trait Holds<T> {
@@ -53,6 +56,28 @@ impl Holds<CharacterId> for World {
 impl Holds<ItemId> for World {
     fn holds(&self, id: ItemId) -> bool {
         self.item(id).is_some()
+    }
+}
+
+/// Whatever knows who has died, too.
+pub trait Deaths<T>: Holds<T> {
+    /// What shows that somebody has died and that the rest of the game is still being told. There is
+    /// one for each death, as long as they lie where they fell.
+    type Death;
+
+    fn who_died(&self, death: &Self::Death) -> T;
+    fn is_dead(&self, id: T) -> bool;
+}
+
+impl Deaths<CharacterId> for World {
+    type Death = Settled;
+
+    fn who_died(&self, death: &Settled) -> CharacterId {
+        death.who()
+    }
+
+    fn is_dead(&self, id: CharacterId) -> bool {
+        self.character(id).is_some_and(|who| who.life().is_dead())
     }
 }
 
@@ -74,9 +99,43 @@ pub struct Last<'moment, T> {
     moment: PhantomData<&'moment mut Moment>,
 }
 
+/// Somebody who does something of their own, such as a command.
+///
+/// Nobody who is dead can, but for one time: a monster has last words, a last spell, or something to
+/// give away, while its death is still being told. Whoever lets them do it shows that death, and
+/// whoever does it for them has to look which of the two it is. Only [`Moment::acting`] makes one,
+/// so nobody can take the dead for alive:
+///
+/// ```compile_fail,E0451
+/// use game::moment::{Acting, Alive, Last};
+/// use game::world::live::{CharacterId, Settled};
+/// fn alive<'a>(who: Last<'a, CharacterId>) -> Acting<'a, CharacterId, Settled> {
+///     Acting::Lives(Alive { who })
+/// }
+/// ```
+#[derive(Debug)]
+pub enum Acting<'moment, T, D> {
+    Lives(Alive<'moment, T>),
+    Dies(Dying<'moment, T, D>),
+}
+
+/// Somebody who is there and not dead.
+#[derive(Debug)]
+pub struct Alive<'moment, T> {
+    who: Last<'moment, T>,
+}
+
+/// Somebody whose death is still being told.
+#[derive(Debug)]
+pub struct Dying<'moment, T, D> {
+    who: Last<'moment, T>,
+    death: &'moment D,
+}
+
 impl Moment {
-    /// There is one at a time: whoever begins it has asked for nobody yet.
-    pub(crate) fn begins() -> Moment {
+    /// There is one at a time. Whoever begins one has asked for nobody yet, and whoever was handed
+    /// one hands that on.
+    pub fn begins() -> Moment {
         Moment(())
     }
 
@@ -99,6 +158,49 @@ impl Moment {
             moment: PhantomData,
         })
     }
+
+    /// The same for somebody who does something. If it is about a death, `death` is that, and whoever
+    /// has died in it can do something, too. Of all others none can who is dead.
+    pub fn acting<'a, T: Copy + Eq, W: Deaths<T> + ?Sized>(
+        &'a mut self,
+        world: &W,
+        id: T,
+        death: Option<&'a W::Death>,
+    ) -> Option<Acting<'a, T, W::Death>> {
+        let who = self.last(world, id)?;
+        match death.filter(|death| world.who_died(death) == id) {
+            Some(death) => Some(Acting::Dies(Dying { who, death })),
+            None => (!world.is_dead(id)).then_some(Acting::Lives(Alive { who })),
+        }
+    }
+}
+
+impl<T, D> Acting<'_, T, D> {
+    /// How they stand there, for whatever takes a better position than one that somebody is in: who
+    /// dies stands for as long as it lasts.
+    pub fn position(&self, now: Option<Position>) -> Option<Position> {
+        match self {
+            Acting::Lives(_) => now,
+            Acting::Dies(_) => Some(Position::Standing),
+        }
+    }
+}
+
+impl<T: Copy> Alive<'_, T> {
+    pub fn id(&self) -> T {
+        self.who.id
+    }
+}
+
+impl<T: Copy, D> Dying<'_, T, D> {
+    pub fn id(&self) -> T {
+        self.who.id
+    }
+
+    /// For what is only done with the dead, such as to leave the game without a corpse.
+    pub fn death(&self) -> &D {
+        self.death
+    }
 }
 
 impl<T: Copy> Here<'_, T> {
@@ -111,5 +213,71 @@ impl<T: Copy> Here<'_, T> {
 impl<T: Copy> Last<'_, T> {
     pub fn id(self) -> T {
         self.id
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{Acting, Deaths, Holds, Moment};
+    use rules::position::Position;
+
+    /// What a world says of the one who is asked for.
+    struct OfOne {
+        is_there: bool,
+        is_dead: bool,
+    }
+
+    impl Holds<u8> for OfOne {
+        fn holds(&self, _: u8) -> bool {
+            self.is_there
+        }
+    }
+
+    impl Deaths<u8> for OfOne {
+        type Death = u8;
+
+        fn who_died(&self, death: &u8) -> u8 {
+            *death
+        }
+
+        fn is_dead(&self, _: u8) -> bool {
+            self.is_dead
+        }
+    }
+
+    /// Whoever lives does what they do as they are. Whoever is dead does nothing, but for whoever
+    /// this death is of, who stands meanwhile.
+    #[kani::proof]
+    fn only_a_death_that_is_told_has_last_words() {
+        let world = OfOne {
+            is_there: kani::any(),
+            is_dead: kani::any(),
+        };
+        let (who, died): (u8, u8) = (kani::any(), kani::any());
+        let death = kani::any::<bool>().then_some(&died);
+        let now = kani::any::<bool>().then_some(Position::Sleeping);
+        let mut moment = Moment::begins();
+        let acting = moment.acting(&world, who, death);
+        let position = acting.as_ref().map(|acting| acting.position(now));
+        let is_theirs = death == Some(&who);
+        match acting {
+            None => {
+                kani::cover!(
+                    world.is_there && death.is_some(),
+                    "the death of somebody else"
+                );
+                assert!(!world.is_there || world.is_dead && !is_theirs);
+            }
+            Some(Acting::Lives(alive)) => {
+                kani::cover!(death.is_some(), "whoever killed them");
+                assert!(world.is_there && !world.is_dead && !is_theirs);
+                assert!(alive.id() == who && position == Some(now));
+            }
+            Some(Acting::Dies(dying)) => {
+                assert!(world.is_there && is_theirs);
+                assert!(dying.id() == who && *dying.death() == who);
+                assert!(position == Some(Some(Position::Standing)));
+            }
+        }
     }
 }

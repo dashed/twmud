@@ -344,6 +344,7 @@ fn generated_programs_do_the_same() {
         let hints = Hints {
             words: vec!["anna".into(), "hi".into(), "hi there".into()],
             items: vec![LOAF],
+            sights: vec!["hi".into()],
             old_triggers: BTreeSet::from([trigger]),
             ..Hints::default()
         };

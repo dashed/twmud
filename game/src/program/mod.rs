@@ -64,9 +64,9 @@ pub use script::{Function, Literal, MOST_ARGUMENTS, Parameter, Script};
 pub use trigger::{Handled, OfZone};
 pub use value::{Assignment, Bits, Kind, LONGEST_TEXT, Mismatch, OPERATORS, Operator, Text, Value};
 pub use world::{
-    ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS, Description, Entry,
-    From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, OwnerIn, PLACES_TO_WEAR,
-    Pile, Time, ValueHere, ValueIn, Variables, VariablesIn, World,
+    ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS,
+    Description, Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, OwnerIn,
+    PLACES_TO_WEAR, Pile, Time, ValueHere, ValueIn, Variables, VariablesIn, World,
 };
 pub use wrong::{Problem, Wrong};
 

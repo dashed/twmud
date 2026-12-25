@@ -11,11 +11,11 @@ use std::collections::BTreeMap;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
 use game::find::{first_letters, is_named};
-use game::moment::{Here, Holds, Last};
+use game::moment::{Acting, Deaths, Here, Holds};
 use game::program::{
-    Act, ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description, Entry, From,
-    Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere, PLACES_TO_WEAR, Pile,
-    Programs, SpellKind, Time, Value, ValueIn, VariablesIn, World, old,
+    Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
+    Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere,
+    PLACES_TO_WEAR, Pile, Programs, SpellKind, Time, Value, ValueIn, VariablesIn, World, old,
 };
 use game::random::{Chances, Random};
 use game::world::number::ZoneNumber;
@@ -33,6 +33,7 @@ const IS_PARALYSED: i64 = 0x4000;
 const IS_CHARMED: i64 = 0x40_0000;
 const STUNNED: i64 = 3;
 const SLEEPING: i64 = 4;
+const STANDING: i64 = 8;
 /// `PULSE_MOBILE`
 const PULSES_OF_A_ROUND: i64 = 10;
 /// `MAX_ROOMS`, and `HUNT_THRU_DOORS | HUNT_GLOBAL`.
@@ -516,11 +517,18 @@ impl<'a> Host<'a> {
             Fire::Two(name, first, second) => {
                 let other = self.there(*second);
                 match *name {
-                    "death2" => programs.death(self, Who(*first), other),
+                    "death2" => programs.death(self, &Fallen(Who(*first)), other),
                     "fight2" => programs.fight(self, Who(*first), other),
                     "kill2" => programs.kill(self, Who(*first), other?),
                     "ofight" => programs.fight_of_items(self, Who(*first), other?),
-                    "death" => old.death(self, Who(*first), other),
+                    "death" => {
+                        let fallen = Fallen(Who(*first));
+                        old.death(self, &fallen, other);
+                        // Theirs in the server, and up to the fight here: `game::fight`.
+                        if self.holds(fallen.0) {
+                            self.call(&format!("death_cry {first}"));
+                        }
+                    }
                     "fight" => old.fight(self, Who(*first), other),
                     "health" => old.health(self, Who(*first), other),
                     "wear" => programs.handled(self, Handled::Worn, What(*first), other?),
@@ -808,6 +816,23 @@ impl Holds<What> for Host<'_> {
     }
 }
 
+/// Somebody whose death the server tells the programs of. Nobody strikes them for it in these
+/// scenes, so they have hit points like everybody else, and what others make them do they do. Who
+/// can do nothing without their death in hand is shown on a world of the game.
+pub struct Fallen(Who);
+
+impl Deaths<Who> for Host<'_> {
+    type Death = Fallen;
+
+    fn who_died(&self, death: &Fallen) -> Who {
+        death.0
+    }
+
+    fn is_dead(&self, _: Who) -> bool {
+        false
+    }
+}
+
 impl World for Host<'_> {
     type Character = Who;
     type Item = What;
@@ -1074,8 +1099,11 @@ impl World for Host<'_> {
     }
 
     fn stand_up(&mut self, who: Here<Who>) {
-        const STANDING: i64 = 8;
         self.set_number_of(who.id(), CharacterNumber::Position, STANDING);
+    }
+
+    fn rises(&mut self, death: &Fallen) {
+        self.set_number_of(death.0, CharacterNumber::Position, STANDING);
     }
 
     fn heap_of_gold(&mut self, who: Here<Who>, amount: i32) -> Option<What> {
@@ -1132,8 +1160,11 @@ impl World for Host<'_> {
         self.thing_mut(Id::Room(room.0)).set_text("name", name);
     }
 
-    fn command(&mut self, who: Last<Who>, line: &[u8]) {
-        let who = who.id();
+    fn command(&mut self, who: ActingIn<Self>, line: &[u8]) {
+        let who = match who {
+            Acting::Lives(who) => who.id(),
+            Acting::Dies(who) => who.id(),
+        };
         self.skip_pure();
         let programs = self.programs;
         let Some(_level) = programs.room_for_a_command(self) else {
@@ -1220,10 +1251,6 @@ impl World for Host<'_> {
 
     fn wait(&mut self, who: Here<Who>, pulses: i64) {
         self.call(&format!("wait {} {pulses}", who.id().0));
-    }
-
-    fn cry_out(&mut self, who: Here<Who>) {
-        self.call(&format!("death_cry {}", who.id().0));
     }
 
     fn time(&self) -> Time {

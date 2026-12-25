@@ -9,7 +9,7 @@ use super::script::{
 };
 use super::value::{Kind, LONGEST_TEXT, Text, Value};
 use super::world::{
-    CharacterText, DIRECTIONS, From, ItemText, NOWHERE, OwnerIn, ValueHere, ValueIn, World,
+    CharacterText, DIRECTIONS, DeathIn, From, ItemText, NOWHERE, OwnerIn, ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
 use crate::find::first_letters;
@@ -28,17 +28,19 @@ pub(super) struct Given<W: World + ?Sized> {
 }
 
 /// Whose program it is, and who does its commands.
-pub(super) struct Parents<W: World + ?Sized> {
+pub(super) struct Parents<'a, W: World + ?Sized> {
     pub owner: Option<OwnerIn<W>>,
     pub actor: Option<W::Character>,
+    /// If somebody's death started it.
+    pub death: Option<&'a DeathIn<W>>,
 }
 
-impl<W: World + ?Sized> Clone for Parents<W> {
+impl<W: World + ?Sized> Clone for Parents<'_, W> {
     fn clone(&self) -> Self {
         *self
     }
 }
-impl<W: World + ?Sized> Copy for Parents<W> {}
+impl<W: World + ?Sized> Copy for Parents<'_, W> {}
 
 /// Calls a function of a script. What it returns, or nothing if it did not run: too few values
 /// for its parameters, or too many programs inside each other.
@@ -49,7 +51,7 @@ pub(super) fn call<W: World + ?Sized>(
     script: &Script,
     place: usize,
     given: &[Given<W>],
-    parents: Parents<W>,
+    parents: Parents<'_, W>,
 ) -> Option<ValueIn<W>> {
     let function = &script.functions()[place];
     let mut frame = Frame {
@@ -106,7 +108,7 @@ pub(super) struct Frame<'a, W: World + ?Sized> {
     running: &'a Running,
     script: &'a Script,
     function: &'a Function,
-    parents: Parents<W>,
+    parents: Parents<'a, W>,
     line: u32,
     /// The value of each parameter.
     arguments: Vec<ValueIn<W>>,
@@ -294,8 +296,8 @@ impl<W: World + ?Sized> Frame<'_, W> {
         if line.is_empty() {
             return;
         }
-        let actor = self.parents.actor;
-        match actor.and_then(|who| self.moment.last(self.world, who)) {
+        let Parents { actor, death, .. } = self.parents;
+        match actor.and_then(|who| self.moment.acting(self.world, who, death)) {
             Some(who) => self.world.command(who, &line),
             None => self.complain(Wrong::Nobody),
         }

@@ -4,8 +4,8 @@ use super::super::running::{Running, Steps};
 use super::super::text::{is_number, small_number};
 use super::super::value::{LONGEST_TEXT, Value};
 use super::super::world::{
-    Being, CharacterNumber, CharacterText, Entry, From, ItemNumber, ItemText, NOWHERE, Owner, Pile,
-    Pronoun, World, immortality, peace,
+    Being, CharacterNumber, CharacterText, DeathIn, Entry, From, ItemNumber, ItemText, NOWHERE,
+    Owner, Pile, Pronoun, World, immortality, peace,
 };
 use super::super::wrong;
 use super::{
@@ -24,12 +24,21 @@ pub enum Target<C, I> {
 }
 
 /// Those that a program is about. Each of them can leave while it runs.
-pub(super) struct Cast<W: World + ?Sized> {
+pub(super) struct Cast<'a, W: World + ?Sized> {
     pub monster: W::Character,
+    /// If it is about the death of the monster.
+    pub death: Option<&'a DeathIn<W>>,
     pub actor: Option<W::Character>,
     pub item: Option<W::Item>,
     pub target: Option<Target<W::Character, W::Item>>,
 }
+
+impl<W: World + ?Sized> Clone for Cast<'_, W> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<W: World + ?Sized> Copy for Cast<'_, W> {}
 
 /// Runs a program, unless its monster is charmed, or too many run inside each other.
 pub(super) fn run<W: World + ?Sized>(
@@ -37,7 +46,7 @@ pub(super) fn run<W: World + ?Sized>(
     moment: &mut Moment,
     running: &Running,
     program: &OldProgram,
-    cast: Cast<W>,
+    cast: Cast<'_, W>,
 ) {
     let Some(monster) = moment.here(world, cast.monster) else {
         return;
@@ -130,7 +139,7 @@ struct Run<'a, W: World + ?Sized> {
     /// Ends with each command.
     moment: &'a mut Moment,
     running: &'a Running,
-    cast: Cast<W>,
+    cast: Cast<'a, W>,
     random: Option<W::Character>,
     line: u32,
 }
@@ -243,7 +252,8 @@ impl<W: World + ?Sized> Run<'_, W> {
             }
         }
         line.truncate(LONGEST_TEXT);
-        if let Some(monster) = self.moment.last(self.world, self.cast.monster) {
+        let Cast { monster, death, .. } = self.cast;
+        if let Some(monster) = self.moment.acting(self.world, monster, death) {
             self.world.command(monster, &line);
         }
     }

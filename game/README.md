@@ -121,7 +121,8 @@ these does harm, as far as we could see. Here a program can only ask the owner.
 | `SetFlags` of `HP`, `MANA`, `Exp` | life, energy, experience | from 1 or 0 to the most, and experience only down, since 0219 and 0237 | the same: `give_hit_points`, `put_mana`, `lose_experience` |
 | `SetFlags` of `Home` | `gods::Field`, which numbers rooms have | another number is refused since 0247 | the same |
 | `SetFlags` of all else, `SetName` and the like | nobody: each says something of its own bearer only | written | written |
-| `death_prog` and `kill_prog`: they get up to do it | life | written by hand; whoever it is dies right after, or has won | `stand_up` |
+| `kill_prog`: they get up to do it | life | written by hand; they have won | `stand_up` |
+| `death_prog`: they do it standing | the death that is being told | written by hand: they stand until they are taken away | `rises`, and `Acting` for each command: they are as dead as before |
 | `StopFighting`, `mpset fighting` | the fight, feelings | by the function for it | `stop_fighting`, `forgive` |
 | `SetWaitState` | waiting: `World::holds_back` | by the function for it | `wait` |
 | `SetHuntChar` | the hunt | by the function for it | `hunt` |
@@ -129,6 +130,11 @@ these does harm, as far as we could see. Here a program can only ask the owner.
 | `mpexp` | experience | by the function for it | not here yet |
 | `bribe_prog`: the coins that it gets as an item | gold | written by hand; it has just got them | `heap_of_gold` |
 | `mpgold` | gold | written by hand, and never below 0 | not here yet |
+
+Whoever is dead does nothing, but for the commands of their own `death_prog`. For these the fight
+lends its proof of the death (`Settled`) to `Programs::death`, and each command goes to the game
+together with it. What others make somebody do who is dying comes without, and nothing happens. In
+the C++ server they stand there as if they lived, and do it. No shipped program depends on that.
 
 ## How a part is shown to be right
 

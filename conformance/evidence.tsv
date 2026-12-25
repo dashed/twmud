@@ -985,6 +985,7 @@ world	trace	suite	world::live::the_arena_does_what_the_spec_says	ok	any
 world	live	suite	world::live::an_arena_is_as_good_as_a_list_of_all_that_came	ok	any
 world	refused	doc-tests of game	moment - compile fail #1	ok	any
 world	live	doc-tests of game	moment #1	ok	any
+world	refused	doc-tests of game	moment::Acting - compile fail #1	ok	any
 world	live	suite	world::live::an_old_handle_does_not_find_the_replacement	ok	any
 world	live	suite	world::live::a_number_that_names_nothing_is_kept	ok	any
 world	live	suite	world::live::missing_and_unknown_are_two_things	ok	any
@@ -1622,6 +1623,7 @@ programs	refused	doc-tests of game	program - compile fail #1	ok	any
 programs	refused	doc-tests of game	program::world::World - compile fail #1	ok	any
 programs	refused	doc-tests of game	program::world::World - compile fail #2	ok	any
 programs	live	doc-tests of game	program::world::World #1	ok	any
+programs	proof	kani	game::moment::proofs::only_a_death_that_is_told_has_last_words	proved	any
 programs	live	suite	programs::entries::every_text_that_a_function_reads	ok	linux
 programs	live	suite	programs::entries::every_way_to_have_something	ok	linux
 programs	live	suite	programs::entries::some_numbers_have_32_bits	ok	linux
