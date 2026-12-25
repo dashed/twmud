@@ -84,6 +84,7 @@
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
  *                          and so on, N times
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
+ *   timers                 how many timers wait for a pulse, and how many for a time (events.c)
  *   items                  what does not fit together about the items in the game, see items() below
  *   bounds                 each field of @set, with the least and the most that goes there
  *   fields NAME            what each of them is now, in the body in which they act: see fields() below
@@ -991,6 +992,17 @@ static void answer(char *request)
         command_interpreter(body(word[1]), unhex(word[2]), 1);
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
+    } else if (IS("timers", 0)) {
+        extern list_head pulse_events[PULSE_PER_MUD_HOUR], real_events;
+        int waiting = 0, for_a_time = 0;
+
+        for (int i = 0; i < PULSE_PER_MUD_HOUR; i++)
+            for (list_element *each = pulse_events[i].first; each; each = each->next)
+                waiting++;
+        for (list_element *each = real_events.first; each; each = each->next)
+            for_a_time++;
+        fprintf(answers, "%d\n%d\n", waiting, for_a_time);
         return;
     } else if (IS("raze", 1)) {
         int number = atoi(word[1]), range[2] = {number, number};

@@ -13,6 +13,7 @@ use conformance::calendar::{self, Clock};
 use conformance::compile::{Build, driver};
 use conformance::pulse::rust::{Mistake, Rust};
 use conformance::pulse::{Asked, Cpp, Fired, Heart};
+use conformance::session;
 use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::client::{Client, Standing};
@@ -45,6 +46,34 @@ fn beat<H: Heart>(heart: &mut H, unix: i64, mut then: impl FnMut(&mut H, Fired))
         next = heart.go();
     }
     timers
+}
+
+/// How many timers wait in the whole world, through an hour with two players in it. The Rust server keeps them
+/// in one table, which is quick as long as they are few.
+#[test]
+fn few_timers_wait_in_the_whole_world() {
+    let mut game = session::Game::start(Build::Normal);
+    game.start_again(1);
+    for name in ["korbath", "azure"] {
+        let client = game.make(name);
+        game.types(client, "1");
+    }
+    let waiting = |game: &mut session::Game| -> usize {
+        let counts = game.ask("timers");
+        counts.iter().map(|n| n.parse::<usize>().unwrap()).sum()
+    };
+    let at_the_start = waiting(&mut game);
+    // An hour of the game is 75 seconds.
+    let most = (0..48)
+        .map(|_| {
+            game.see("run 299");
+            game.see("hour");
+            waiting(&mut game)
+        })
+        .max();
+    game.end();
+    println!("{at_the_start} at the start, {most:?} at most");
+    assert!(at_the_start > 0 && most < Some(1_000), "{most:?}");
 }
 
 // ---- What patches 0091, 0092 and 0118 mended ---------------------------------------------------

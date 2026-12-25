@@ -728,6 +728,7 @@ pulse	live	suite	pulse::a_spell_that_goes_on_keeps_its_label	ok	any
 pulse	live	suite	pulse::a_spell_that_ended_in_its_turn_has_no_other	ok	any
 pulse	live	suite	pulse::a_death_ends_the_effects_that_come_next	ok	linux
 pulse	live	suite	pulse::whoever_connects_does_not_stop_the_game	ok	any
+pulse	live	suite	pulse::few_timers_wait_in_the_whole_world	ok	any
 pulse	model	spec/timers.spock	rust	ok	any
 pulse	model	spec/timers.spock	cpp	ok	any
 pulse	model	spec/timers.spock	rust_for_ever	proved	any
