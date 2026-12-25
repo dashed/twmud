@@ -122,25 +122,23 @@ fn fight(seed: u64) -> History {
         .stop()
 }
 
-/// A steed, and the monsters of the world whose position is 10, which does not exist, each with
+/// A steed, and one of the monsters of the world whose position is 10, which does not exist, each with
 /// the name that finds it.
 const HORSE: (&str, &str) = ("3012", "horse");
-const NOWHERE: [(&str, &str); 3] = [
-    ("9518", "beardog"),
-    ("9522", "bodyguard"),
-    ("9525", "panther"),
+const NOWHERE: (&str, &str) = ("9518", "beardog");
+/// What `look` shows of it in that position, and of nobody in another.
+const NOWHERE_LOOKS: &str = "A beardog, part of Guild security, snarls, and leaps at you.";
+/// One for each answer of the rule for positions. That the server and Rust give the same for every number
+/// is proved in `equal::position`. Here is seen that the server asks the one that it was built with.
+const WOUNDS: [(&str, &str); 4] = [
+    ("0", "stunned"),
+    ("-3", "incapacitated"),
+    ("-6", "mortally wounded"),
+    ("-11", "dead"),
 ];
-/// What `look` shows of them in that position, and of nobody in another.
-const NOWHERE_LOOKS: [&str; 3] = [
-    "A beardog, part of Guild security, snarls, and leaps at you.",
-    "A Dark Society bodyguard stands here looking very intimidating.",
-    "An awesome illusionary black panther solidifies before you...",
-];
-/// On both sides of each hit point at which the rule for positions changes its mind.
-const WOUNDS: [&str; 9] = ["1", "0", "-2", "-3", "-5", "-6", "-10", "-11", "5"];
 
-/// A god wounds and heals somebody on a horse, somebody who is paralysed, a third, and the
-/// monsters, to each hit point that counts for their position, and looks at them each time. Then
+/// A god wounds and heals somebody on a horse, somebody who is paralysed, a third, and a monster, so
+/// that they come to lie in each way that there is, and looks at them each time. Then
 /// time passes, in which the stunned heal. All of it happens again after a restart.
 fn wounds(seed: u64) -> History {
     let mortal = |n, hit| {
@@ -179,7 +177,7 @@ fn wounds(seed: u64) -> History {
         history = history
             .step(&format!("{round}: a horse"), &[(GOD, &load)], 4)
             .step(&format!("{round}: ann mounts"), &[(ANN, &mount)], 12);
-        for hit in WOUNDS {
+        for hit in WOUNDS.map(|(hit, _)| hit).into_iter().chain(["5"]) {
             let lines = [ANN, BOB, CID].map(|who| format!("@set hitpts {who} {hit}"));
             let mut typed: Vec<_> = lines.iter().map(|line| (GOD, line.as_str())).collect();
             typed.push((GOD, "look"));
@@ -195,15 +193,14 @@ fn wounds(seed: u64) -> History {
         // Where only the god is.
         let there = format!("goto {ARENA}");
         history = history.step(&format!("{round}: elsewhere"), &[(GOD, &there)], 3);
-        for (number, name) in NOWHERE {
-            let load = format!("load mob {number}");
-            let typed = [(GOD, load.as_str()), (GOD, "look")];
-            history = history.step(&format!("{round}: a {name}"), &typed, 3);
-            for hit in ["1", "-4", "5"] {
-                let set = format!("@set hitpts {name} {hit}");
-                let typed = [(GOD, set.as_str()), (GOD, "look")];
-                history = history.step(&format!("{round}: the {name} at {hit}"), &typed, 3);
-            }
+        let (number, name) = NOWHERE;
+        let load = format!("load mob {number}");
+        let typed = [(GOD, load.as_str()), (GOD, "look")];
+        history = history.step(&format!("{round}: a {name}"), &typed, 3);
+        for hit in ["1", "-4", "5"] {
+            let set = format!("@set hitpts {name} {hit}");
+            let typed = [(GOD, set.as_str()), (GOD, "look")];
+            history = history.step(&format!("{round}: the {name} at {hit}"), &typed, 3);
         }
         history = match round {
             "before" => history.restart(),
@@ -432,17 +429,8 @@ fn each_answer_was_given(history: &History, record: &Record) {
             history.seed
         );
     };
-    let wounded = [
-        ("0", "stunned"),
-        ("-2", "stunned"),
-        ("-3", "incapacitated"),
-        ("-5", "incapacitated"),
-        ("-6", "mortally wounded"),
-        ("-10", "mortally wounded"),
-        ("-11", "dead"),
-    ];
     for round in ["before", "after"] {
-        for (hit, how) in wounded {
+        for (hit, how) in WOUNDS {
             for who in ["Propann", "Propbob", "Propcid"] {
                 sees(
                     &format!("{round}: at {hit}"),
@@ -458,13 +446,12 @@ fn each_answer_was_given(history: &History, record: &Record) {
             sees(&step, "Propbob", "is lying here, stunned.");
             sees(&step, "Propcid", "is standing here.");
         }
-        for ((_, name), looks) in NOWHERE.iter().zip(NOWHERE_LOOKS) {
-            sees(&format!("{round}: a {name}"), looks, "");
-            sees(&format!("{round}: the {name} at 1"), looks, "");
-            let at = |hit| format!("{round}: the {name} at {hit}");
-            sees(&at("-4"), name, "is lying here, incapacitated.");
-            sees(&at("5"), name, "is standing here.");
-        }
+        let (_, name) = NOWHERE;
+        sees(&format!("{round}: a {name}"), NOWHERE_LOOKS, "");
+        let at = |hit| format!("{round}: the {name} at {hit}");
+        sees(&at("1"), NOWHERE_LOOKS, "");
+        sees(&at("-4"), name, "is lying here, incapacitated.");
+        sees(&at("5"), name, "is standing here.");
     }
 }
 

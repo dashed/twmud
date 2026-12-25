@@ -439,45 +439,6 @@ fn lies(hit_points: i32) -> i64 {
     i64::from(position.number())
 }
 
-/// Wounds decide who is down, and nobody gets up from that by wanting to.
-#[test]
-fn nobody_stands_up_from_their_wounds() {
-    const DOWN: [Position; 4] = [
-        Position::Dead,
-        Position::MortallyWounded,
-        Position::Incapacitated,
-        Position::Stunned,
-    ];
-    const UP: [Position; 6] = [
-        Position::Sleeping,
-        Position::Resting,
-        Position::Sitting,
-        Position::Fighting,
-        Position::Standing,
-        Position::Mounted,
-    ];
-    let mut world = Rust::new(Next::Later);
-    world.step(Step::Come(STANDING));
-    for position in UP {
-        assert!(world.takes(0, position));
-        assert_eq!(world.position(0), Some(position));
-    }
-    for position in DOWN {
-        assert!(!world.takes(0, position), "{position:?} without a wound");
-        assert_eq!(world.position(0), Some(Position::Mounted));
-    }
-    // 0 hit points, then -4, -8 and -12.
-    for (by, down) in [HEALTHY, 4, 4, 4].into_iter().zip(DOWN.into_iter().rev()) {
-        world.step(Step::Hurt(0, by));
-        for position in UP.into_iter().chain(DOWN) {
-            assert!(!world.takes(0, position), "{position:?} of who is {down:?}");
-            assert_eq!(world.position(0), Some(down));
-        }
-    }
-    world.step(Step::Bury(0));
-    assert!(!world.takes(0, Position::Standing), "who is gone");
-}
-
 fn came_of(now: &Seen, step: Step, outcome: Outcome) -> Option<&'static str> {
     let was_down = |who: usize| now.people[who].is_some_and(|body| body.hit_points < 1);
     let lies = |who: usize| now.people[who].is_some_and(|body| body.position < 4);

@@ -484,4 +484,20 @@ mod proofs {
         kani::cover!(now.0 == i64::MIN, "the first time");
         kani::cover!(now.0 == i64::MAX, "the last time");
     }
+
+    /// So the date to which the server goes on by the hour is the one that it has after a start.
+    #[kani::proof]
+    fn an_hour_later_is_the_next_date() {
+        let now = UnixTime(kani::any());
+        let hour = i64::from(SECONDS_IN_AN_HOUR);
+        kani::assume(now >= EPOCH && now.0 <= i64::MAX - hour);
+        let later = UnixTime(now.0 + hour);
+        let next = Date::at(now).map(Date::next);
+        assert!(next.is_ok() && next == Date::at(later));
+        kani::cover!(now == EPOCH, "the first second");
+        kani::cover!(
+            now.0 == EPOCH.0 + hour - 1,
+            "the last second of the first hour"
+        );
+    }
 }

@@ -132,49 +132,33 @@ fn what_no_character_has_stops_the_server() {
     }
 }
 
-/// A mistake in the rule or on the way to it stops the server that asks both, at the first
-/// character for whom it matters, and not before.
+/// A mistake on the way to the rule stops the server that asks both, at the first character for whom it
+/// matters, and not before. A mistake in the rule itself is one for `equal::position`.
 #[test]
 fn a_wrong_rule_is_noticed_by_the_server_that_asks_both() {
-    for (what, file, right, wrong, fine, not_fine) in [
-        (
-            "dead one hit point early",
-            "src/position.rs",
-            "..=-11 => Position::Dead,\n            -10..=",
-            "..=-10 => Position::Dead,\n            -9..=",
-            condition(-9, false, false),
-            condition(-10, false, false),
-        ),
-        (
-            "the mount turned round",
-            "bridge/src/lib.rs",
-            "        mounted,\n    });",
-            "        mounted: !mounted,\n    });",
-            condition(-2, false, true),
-            condition(1, false, true),
-        ),
-    ] {
-        let checkout = conformance::scratch("wrong-rule");
-        let copied = Command::new("cp")
-            .arg("-R")
-            .arg(repo().join("rules"))
-            .arg(checkout.join("rules"))
-            .status();
-        assert!(copied.unwrap().success());
-        let file = checkout.join("rules").join(file);
-        let text = fs::read_to_string(&file).unwrap();
-        assert_eq!(text.matches(right).count(), 1, "{what}: {right}");
-        fs::write(&file, text.replace(right, wrong)).unwrap();
+    const RIGHT: &str = "        mounted,\n    });";
+    const WRONG: &str = "        mounted: !mounted,\n    });";
+    let checkout = conformance::scratch("wrong-rule");
+    let copied = Command::new("cp")
+        .arg("-R")
+        .arg(repo().join("rules"))
+        .arg(checkout.join("rules"))
+        .status();
+    assert!(copied.unwrap().success());
+    let file = checkout.join("rules/bridge/src/lib.rs");
+    let text = fs::read_to_string(&file).unwrap();
+    assert_eq!(text.matches(RIGHT).count(), 1, "{RIGHT}");
+    fs::write(&file, text.replace(RIGHT, WRONG)).unwrap();
 
-        let program = driver_with_rules_of(&checkout, "position", Build::Both);
-        let mut character = Character::new(&program);
-        let answer = character.ask("POSITION_STUNNED", fine);
-        assert!(answer.is_ok(), "{what}: {answer:?}");
-        let ended = character.ask("POSITION_STUNNED", not_fine);
-        let ended = ended.expect_err(what);
-        assert_eq!(ended.signal(), Some(libc::SIGABRT), "{what}: {ended}");
-        fs::remove_dir_all(&checkout).unwrap();
-    }
+    let program = driver_with_rules_of(&checkout, "position", Build::Both);
+    let mut character = Character::new(&program);
+    // Whoever is stunned stays so, on a mount or not.
+    let answer = character.ask("POSITION_STUNNED", condition(-2, false, true));
+    assert!(answer.is_ok(), "{answer:?}");
+    let ended = character.ask("POSITION_STUNNED", condition(1, false, true));
+    let ended = ended.expect_err("the mount turned round");
+    assert_eq!(ended.signal(), Some(libc::SIGABRT), "{ended}");
+    fs::remove_dir_all(&checkout).unwrap();
 }
 
 /// `spock test` makes up histories from spec/position.spock, in which a character is hurt,

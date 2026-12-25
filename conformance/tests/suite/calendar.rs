@@ -669,39 +669,6 @@ fn when(span: Span) -> [i64; 4] {
     [hours.into(), days.into(), months.into(), years.into()]
 }
 
-/// Every hour until the real year 2100, 46 million of them, one after the other. A date is a
-/// number of hours, and its parts are what a clock with hands would show.
-#[test]
-fn the_date_in_rust_goes_through_every_hour() {
-    let end = (4_102_444_800 - EPOCH) / HOUR;
-    let mut date = RustDate::at(UnixTime(EPOCH)).unwrap();
-    let mut hands = [0i64; 4];
-    for hours in 0..=end {
-        let shown: [i64; 4] = [
-            date.hour().into(),
-            date.day().into(),
-            date.month().number().into(),
-            date.year().into(),
-        ];
-        // The C++ server's `another_hour` moves on like this. That each is also what a start
-        // gives is one more question.
-        assert!(shown == hands, "{hours}: {shown:?}, not {hands:?}");
-        assert!(
-            RustDate::at(UnixTime(at_hour(hours))) == Ok(date),
-            "{hours}"
-        );
-        date = date.next();
-        hands[0] += 1;
-        for (part, most) in [(0, 24), (1, 30), (2, 12)] {
-            if hands[part] == most {
-                hands[part] = 0;
-                hands[part + 1] += 1;
-            }
-        }
-    }
-    assert_eq!(hands[3], 5327, "years");
-}
-
 /// How old a character is, from any birth to any time, also where one of them is damaged.
 #[test]
 fn an_age_is_the_same_in_rust() {

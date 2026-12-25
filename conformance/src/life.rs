@@ -592,11 +592,6 @@ impl Rust {
         self.world.heal(self.people[who], CURE, most);
     }
 
-    /// Whether they sit, sleep, fight or stand now, as they want to. If not, they stay as they are.
-    pub fn takes(&mut self, who: Who, position: Position) -> bool {
-        self.world.take_position(self.people[who], position)
-    }
-
     /// The position in which others see them.
     pub fn position(&self, who: Who) -> Option<Position> {
         let one = self.world.character(self.people[who])?;
