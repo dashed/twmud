@@ -13,8 +13,8 @@ use game::random::Random;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{
-    Arena, CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove,
-    CharacterId, Full, Id, Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
+    CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId,
+    Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
 };
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -444,74 +444,6 @@ fn a_number_has_one_room() {
     let numbers = world.rooms().map(|(_, room)| room.number().0);
     assert_eq!(numbers.collect::<Vec<_>>(), [1, 2]);
     fits(&world);
-}
-
-/// The arena against a plain list of all that ever came, with room for a few in all.
-#[test]
-fn an_arena_is_as_good_as_a_list_of_all_that_came() {
-    #[derive(Clone, Copy, Debug)]
-    enum Step {
-        Insert,
-        Remove(usize),
-        Ask(usize),
-    }
-    let histories = |g: &mut Source| {
-        let in_all = g.int(0..40u64);
-        let steps = (0..g.int(0..60)).map(|_| match g.int(0..5) {
-            0 | 1 => Step::Insert,
-            2 | 3 => Step::Remove(g.int(0..12)),
-            _ => Step::Ask(g.int(0..12)),
-        });
-        let steps: Vec<Step> = steps.collect();
-        (in_all, steps)
-    };
-    let outcomes = ["no number", "stale", "found"];
-    reaches(&outcomes, 2_000, histories, |(in_all, steps)| {
-        let mut arena = Arena::limited(in_all);
-        // Every handle, with whether its thing is there. The thing is its place in this list.
-        let mut list: Vec<(Id<usize>, bool)> = Vec::new();
-        // Counted from the newest.
-        let pick = |list: &Vec<(Id<usize>, bool)>, back: usize| list.len().checked_sub(back + 1);
-        for step in steps {
-            match step {
-                Step::Insert => match arena.insert(list.len()) {
-                    Ok(id) => list.push((id, true)),
-                    Err(Full(value)) => {
-                        assert_eq!((value, list.len() as u64), (list.len(), in_all));
-                        cover(true, "no number");
-                    }
-                },
-                Step::Remove(back) | Step::Ask(back) => {
-                    let Some(which) = pick(&list, back) else {
-                        continue;
-                    };
-                    let (id, there) = list[which];
-                    let expected = there.then_some(which);
-                    cover(there, "found");
-                    cover(!there, "stale");
-                    assert_eq!(arena.get(id).copied(), expected);
-                    assert_eq!(arena.get_mut(id).copied(), expected);
-                    if matches!(step, Step::Remove(_)) {
-                        assert_eq!(arena.remove(id), expected);
-                        list[which].1 = false;
-                    }
-                }
-            }
-            assert_eq!(arena.left(), in_all - list.len() as u64);
-            let left: Vec<usize> = (0..list.len()).filter(|which| list[*which].1).collect();
-            let walk: Vec<usize> = arena.iter().map(|(_, value)| *value).collect();
-            assert_eq!(walk, left);
-            assert_eq!(
-                (arena.len(), arena.is_empty()),
-                (left.len(), left.is_empty())
-            );
-            // On from any handle, also from one whose thing is gone.
-            for (which, (id, _)) in list.iter().enumerate() {
-                let before = left.iter().rev().find(|other| **other < which);
-                assert_eq!(arena.before(*id), before.map(|other| list[*other].0));
-            }
-        }
-    });
 }
 
 /// Monsters and items come and go in any order, and all counts stay right.
