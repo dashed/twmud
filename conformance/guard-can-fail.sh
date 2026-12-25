@@ -20,7 +20,7 @@ else
   rules=.semguard
   git ls-files -z -- '*.rs' '*.toml' '*.spock' Cargo.lock .semguard conformance/guard.sh |
     xargs -0 cp --parents -t "$work"
-  rm -r "$work/.semguard/planted"
+  rm -r "$work/.semguard/planted" "$work/.semguard/cpp"
   check() { "$work/conformance/guard.sh"; }
 fi
 
