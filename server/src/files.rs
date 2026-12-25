@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::player::{ToWrite, away::ToDelete};
-use game::save::FileName;
+use game::save::{FileName, Installed, Why};
 use game::session::Name;
 use game::world::template::{self, Notice};
 use machine::install::Place;
+use rules::install::Step;
 
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
@@ -21,6 +22,14 @@ const BANS: &str = "ban.list";
 
 pub struct Files {
     lib: PathBuf,
+}
+
+/// The last save may still be the one that counts.
+#[derive(Debug)]
+pub struct NotSure {
+    pub why: String,
+    /// The new one is in its place, and only a loss of power can bring back the last.
+    pub is_there: bool,
 }
 
 impl Files {
@@ -59,11 +68,26 @@ impl Files {
         Place::of_player(&self.lib, name.as_str())
     }
 
-    /// This takes the place of the player's last save. If it cannot, that one stays, and this says
-    /// why.
-    pub fn keep(&self, save: ToWrite) -> Result<(), String> {
+    /// This takes the place of the player's last save.
+    pub fn keep(&self, save: ToWrite) -> Result<Installed, NotSure> {
         let installed = save.install(|name| self.place(name));
-        installed.map(drop).map_err(|not| format!("{:?}", not.why))
+        installed.map_err(|not| NotSure {
+            is_there: matches!(&not.why, Why::Disk(failed) if failed.step == Step::FlushFolder),
+            why: format!("{:?}", not.why),
+        })
+    }
+
+    /// The folder of gods gets the save that a god has now, for whoever wants it back.
+    pub fn copy_to_gods(&self, god: &Installed) -> io::Result<()> {
+        let name = god.of();
+        let folder = self.lib.join(GODS).join(name.letter());
+        let mut place = Place {
+            name: folder.join(name.as_str()),
+            new: folder.join(format!("{}.tmp", name.as_str())),
+            from: None,
+        };
+        let save = fs::read(self.place(name).name)?;
+        place.install(&save).map(drop)
     }
 
     /// The save goes, and what else there is of this player.

@@ -8,7 +8,7 @@ use std::io;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
-pub use libc::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+pub use libc::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR2};
 
 static RECEIVED: AtomicUsize = AtomicUsize::new(0);
 static WAKE_FD: AtomicI32 = AtomicI32::new(-1);

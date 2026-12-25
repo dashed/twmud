@@ -32,7 +32,12 @@ impl Machine {
         let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
         let port = TcpListener::bind(at).map_err(failed)?;
         port.set_nonblocking(true).map_err(failed)?;
-        let ends = [signals::SIGINT, signals::SIGTERM, signals::SIGHUP];
+        let ends = [
+            signals::SIGINT,
+            signals::SIGTERM,
+            signals::SIGHUP,
+            signals::SIGUSR2,
+        ];
         signals::install(&ends).map_err(failed)?;
         Ok(Machine {
             port,
