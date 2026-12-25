@@ -26,6 +26,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use machine::signals;
+use savefile::Note;
 
 use crate::compile::TIMETRAVEL_LIB;
 use crate::compile::{self, Toolchain, Variant};
@@ -146,11 +147,12 @@ pub fn report_recovery(recovery: &Recovery) {
             m.cut,
             m.kept.display()
         );
+        report_notes(&format!("players.d/{}", m.character), &m.notes);
     }
-    for (name, refused) in &recovery.not_mended {
+    for name in &recovery.not_mended {
         status!(
             "WARNING: players.d/{name} was cut off and cannot be played, and is left as it is: \
-             it could not be mended, because {refused}"
+             mended it would be longer than any save can be"
         );
     }
     for (name, kept) in &recovery.gods_copies {
@@ -167,6 +169,13 @@ pub fn report_recovery(recovery: &Recovery) {
             "WARNING: players.d/{name} has no readable save, and no copy of one was found. \
              `tw check-saves` shows what is wrong; character-backups has any copies moved aside."
         );
+    }
+}
+
+/// Say what a file had that no server would keep, and so is gone from the one in its place.
+pub fn report_notes(file: &str, notes: &[Note]) {
+    for note in notes {
+        status!("{file} no longer has what no server keeps: {note}");
     }
 }
 

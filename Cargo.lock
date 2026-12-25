@@ -258,6 +258,7 @@ dependencies = [
  "machine",
  "rules",
  "rules-bridge",
+ "savefile",
  "serde_json",
  "server",
  "spock_trace",
@@ -1387,6 +1388,7 @@ dependencies = [
  "libc",
  "machine",
  "rules",
+ "savefile",
  "serde_json",
  "tungstenite",
 ]

@@ -4,7 +4,7 @@ use conformance::save::{Role, Save, encodable, saves, size};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, check_shrinker, gens};
 use tw::mend::{Cut, Through};
-use tw::saves::check as tw_check;
+use tw::saves::{Whole, check as tw_check};
 
 use crate::{cover, reaches};
 
@@ -65,7 +65,7 @@ fn mend(save: &Save, at: u64) {
     let cut = &bytes[..(at % bytes.len() as u64) as usize];
     let with = |objects: usize, aliases: usize| with(save, objects, aliases);
     let objects_end = |n: usize| objects_end(save, n);
-    let found = tw::saves::cut_off(cut);
+    let found = savefile::cut_off(cut);
     cover(found.is_none(), "cut in the player section");
     let Some(found) = found else {
         assert!(
@@ -80,19 +80,8 @@ fn mend(save: &Save, at: u64) {
         "mended when cut to {}",
         cut.len()
     );
-    let mending = match tw::mend::mend(cut, &found, &tw::mend::Evidence::default()) {
-        Ok(mending) => mending,
-        Err(refused) => {
-            // The item that comes back needs a number above that of every whole one.
-            assert_eq!(refused, tw::mend::Refused::NoItemNumber);
-            let whole = (0..save.objects.len()).take_while(|&n| objects_end(n + 1) <= cut.len());
-            let highest = whole.map(|n| save.objects[n].ident).max();
-            assert_eq!(highest, Some(i16::MAX), "refused when cut to {}", cut.len());
-            return;
-        }
-    };
-    let mended = Save::decode(mending.bytes()).expect("the second reader reads it");
-    let said = mending.into_cut();
+    let mended = tw::mend::mend(found, &tw::mend::Evidence::default()).unwrap();
+    let said = mended.cut;
     let completed = matches!(
         said,
         Cut::InItems {
@@ -131,20 +120,16 @@ fn mend(save: &Save, at: u64) {
         0
     };
     let mut expected = with(kept, aliases);
-    // The item that the cut went through, if this save alone completes it.
+    // The item that the cut went through, if this save alone completes it. It is carried.
     if completed {
         let mut item = save.objects[kept].clone();
-        let next = save.objects[..kept]
-            .iter()
-            .map(|o| o.ident)
-            .max()
-            .unwrap_or(0)
-            + 1;
-        (item.position, item.owner, item.ident) = (-1, 0, next);
+        (item.position, item.owner) = (-1, 0);
         expected.objects.push(item);
     }
+    // The items are numbered anew, so the two are compared as they are read.
+    let read = |file| Whole::read(file).unwrap().save().clone();
     assert!(
-        mended == expected,
+        read(mended.save.bytes().to_vec()) == read(expected.encode()),
         "cut to {} of {}",
         cut.len(),
         bytes.len()
@@ -153,19 +138,10 @@ fn mend(save: &Save, at: u64) {
     let (items, were) = (expected.objects.len(), save.objects.len());
     let back = match said {
         Cut::BeforeItems => (0, None, 0, None),
-        Cut::InItems { were, whole, .. } => {
-            let back = usize::from(whole) + usize::from(completed);
-            (back, Some(usize::from(were)), 0, None)
-        }
-        Cut::BeforeAliases { items } => (usize::from(items), Some(were), 0, None),
+        Cut::InItems { were, whole, .. } => (whole + usize::from(completed), Some(were), 0, None),
+        Cut::BeforeAliases { items } => (items, Some(were), 0, None),
         Cut::InAliases { items, were, whole } => {
-            let aliases = (usize::from(whole), Some(usize::from(were)));
-            (
-                usize::from(items),
-                Some(save.objects.len()),
-                aliases.0,
-                aliases.1,
-            )
+            (items, Some(save.objects.len()), whole, Some(were))
         }
     };
     let items_were = (cut.len() >= objects_end(0)).then_some(were);
@@ -312,4 +288,99 @@ fn read_damaged(save: &Save, damage: Vec<(u64, u8)>) {
 fn damaged() -> BoxGen<(Save, Vec<(u64, u8)>)> {
     let damage = (gens::int(0u64..=u64::MAX), gens::int(0u8..=255));
     (saves(), gens::vec(damage).len(1..=3)).boxed()
+}
+
+/// What `tw` said before it read saves with `savefile`: the same of every file, in the same words, and it
+/// mends what it mended. Only in this commit, as the other parser is.
+#[test]
+fn the_parser_before_said_the_same() {
+    let outcomes = [
+        "whole",
+        "damaged",
+        "cut off",
+        "with an item that others complete",
+        "with an item that others do not agree on",
+    ];
+    let cut = cut_saves().map(|(save, at)| {
+        let mut file = save.encode();
+        file.truncate((at % file.len() as u64) as usize);
+        (save, file)
+    });
+    let damaged = crate::saved::damaged().map(|(save, how)| {
+        let file = crate::saved::damage(&save, how);
+        (save, file)
+    });
+    let files = gens::one_of(vec![cut.boxed(), damaged.boxed()]);
+    let files = (files, gens::int(0u8..=1)).boxed();
+    reaches(&outcomes, 5_000, files, |((save, file), differ)| {
+        both_parsers(&save, &file, differ == 1);
+    });
+}
+
+fn both_parsers(save: &Save, file: &[u8], differ: bool) {
+    use tw::old;
+    let words = |refused: Result<(), String>| refused.err().unwrap_or_default();
+    let before = words(old::saves::check(file).map_err(|problem| problem.to_string()));
+    let now = words(tw_check(file).map_err(|problem| problem.to_string()));
+    // On purpose: what `savefile` names more exactly, and a count that no server reads.
+    let is_named = now.contains("less than none") || now.contains("more than there can be");
+    // With two wrong numbers in the header, each names another one.
+    let is_in_header = |words: &str| words.contains("in the header") || words.contains("truncated");
+    let same = before == now || is_named || (is_in_header(&before) && is_in_header(&now));
+    assert!(same, "before: {before:?}, now: {now:?}");
+    cover(now.is_empty(), "whole");
+    cover(!now.is_empty(), "damaged");
+    if is_named {
+        return;
+    }
+
+    let (was, is) = (old::saves::cut_off(file), savefile::cut_off(file));
+    assert_eq!(was.is_some(), is.is_some(), "{now:?}");
+    let (Some(was), Some(is)) = (was, is) else {
+        return;
+    };
+    cover(true, "cut off");
+    // The same save before it was cut, and one in which every item ends otherwise.
+    let mut other = save.clone();
+    for item in &mut other.objects {
+        item.affects[4].1 ^= 1;
+    }
+    let mut saves = vec![save.encode()];
+    if differ {
+        saves.push(other.encode());
+    }
+    let mut evidence = (old::mend::Evidence::default(), Default::default());
+    let (then, today): &mut (_, tw::mend::Evidence) = &mut evidence;
+    for save in saves {
+        then.add(&save);
+        today.add(save);
+    }
+    let needs = (
+        old::mend::needs_evidence(&was),
+        tw::mend::needs_evidence(&is),
+    );
+    assert_eq!(needs.0, needs.1);
+    let now = tw::mend::mend(is, today).unwrap();
+    let before = match old::mend::mend(file, &was, then) {
+        Ok(before) => before,
+        // It had to find a free number for the item, and now they are numbered anew.
+        Err(old::mend::Refused::NoItemNumber) => return,
+        Err(refused) => panic!("{refused}"),
+    };
+    let read = Whole::read(before.bytes().to_vec()).unwrap();
+    assert!(read.save() == now.save.save(), "{}", now.cut);
+    // A save as a server writes it keeps every byte that it had.
+    if Whole::of(read.save().clone()).unwrap().bytes() == before.bytes() {
+        assert!(before.bytes() == now.save.bytes(), "{}", now.cut);
+    }
+    let said = before.into_cut().to_string();
+    assert_eq!(said, now.cut.to_string());
+    cover(
+        said.contains("is completed"),
+        "with an item that others complete",
+    );
+    cover(
+        said.contains("are 2 different"),
+        "with an item that others do not agree on",
+    );
 }

@@ -182,6 +182,7 @@ game = { path = "../game" }
 machine = { path = "../machine" }
 rules = { path = "../rules" }
 rules-bridge = { path = "../rules/bridge" }
+savefile = { path = "../savefile" }
 server = { path = "../server" }
 tw = { path = "../runner" }
 

@@ -1,7 +1,7 @@
 //! The file that a player's character is saved in: [`read`] makes a [`Save`] of its bytes, and
 //! [`write`] makes the bytes of the next one. No file is opened here, and nothing here knows the
 //! game: what the numbers do to a character is another question, and so is who may write over a file.
-//! `game::save` answers that one, and only it uses this.
+//! `game::save` answers that one for the server, and `tw::saves` for `tw`. Nobody else uses this.
 //!
 //! # The format
 //!
@@ -30,7 +30,8 @@
 //! refuse, a save of more than [`LONGEST`] bytes. All of this is proved, for every save:
 //! `proofs/Claims/Save.lean` has the rules and the theorems in plain words.
 //!
-//! Who may write a save over the last one is not decided here, but by `game::save::Writable`.
+//! Who may write a save over the last one is not decided here, but by `game::save::Writable`, and by
+//! `tw::saves::Whole` while no server runs.
 //!
 //! # Damaged files
 //!
@@ -65,6 +66,7 @@ mod read;
 pub mod record;
 pub mod slot;
 mod text;
+mod whole;
 mod write;
 
 pub use items::{Holder, InOrder, ItemIndex, Items, NotAdded};
@@ -73,6 +75,7 @@ pub use read::read;
 pub use record::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};
 pub use slot::Slot;
 pub use text::{Bounded, LongText, Private, ShortText, Unfit};
+pub use whole::{Begun, Broken, CutAt, CutOff, cut_off, read_whole};
 pub use write::{TooLong, write};
 
 use pass::{Part, Pass, fields, record, then};
@@ -81,7 +84,8 @@ use pass::{Part, Pass, fields, record, then};
 pub const LONGEST: usize = 16 << 20;
 
 const MAGIC: u32 = 0x1bad_c0de;
-const VERSION: i32 = 33;
+/// The one that is read and written.
+pub const VERSION: i32 = 33;
 
 /// Everything that is kept of a player while they are not in the game.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

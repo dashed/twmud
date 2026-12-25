@@ -81,6 +81,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `game-is-quiet` | `game`, `rules` and `savefile` touch no file, clock, network, process or thread. So the game answers the same when it is asked the same, which the proofs and the comparisons with the C++ server take for granted |
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
+| `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), and `CommandNumber::of` in constants only. The 48 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |
 | `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
@@ -209,8 +210,10 @@ could let a wrong proof pass, and we would not see it.
 ### A1 A character that is saved comes back as they were
 
 - **Ways around it:** none known: the crate `savefile` has the format, and its reader and writer go
-  through the file by one description. Clippy refuses both of them outside of `game::save`: that is a
-  lint and not the compiler, so somebody can get round it, but only with an `allow` that one sees. In
+  through the file by one description, for the server and for `tw`. Clippy refuses both of them outside
+  of `game::save` and `tw::saves`: that is a lint and not the compiler, so somebody can get round it, but
+  only with an `allow` that one sees. `tw` puts nothing in the place of a character's file but a `Whole`:
+  a file that `savefile` has read as one save and nothing else, or one that it has written. In
   `game::save` only a `Writable` has bytes for a file: a save that was read exactly, or whose
   losses somebody accepted, with the notes in hand, or that `game::player` made of somebody in the
   world. `player::enter` takes the save away, so nobody has an old one while they play, and the name

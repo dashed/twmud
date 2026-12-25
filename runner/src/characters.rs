@@ -7,8 +7,9 @@
 //! - they hold the directory's [`DirLock`], so no server is using the save;
 //! - they first recover interrupted saves, as `tw serve` does, so that they change the
 //!   save that the next server would load;
-//! - they refuse a save that does not check as exact, and the repository's own `lib/`;
-//! - they change only the fields named below, and keep every other byte;
+//! - they refuse a save that `tw check-saves` calls bad, and the repository's own `lib/`;
+//! - they change only the fields named below, and keep all else that a server would, and say what is
+//!   left out if there is something that no server keeps;
 //! - they first keep a copy of the old save in [`backups`];
 //! - they replace the save with a rename, so it is always either the old or the new one.
 //!
@@ -24,20 +25,21 @@ use std::process::ExitCode;
 
 use machine::install::Place;
 use machine::{crypt, signals};
+use savefile::{Private, Save, ShortText, TooLong};
 
 use crate::backups;
 use crate::error::{Context, Error, Result};
 use crate::repo;
 use crate::runtime::{self, DirLock};
-use crate::saves::{self, Fields};
+use crate::saves::Whole;
 use crate::serve;
 use crate::term::Terminal;
 
 /// What the game's own `wizset init NAME project_manager` sets. Trust gives access to
 /// `wizset` and lifts the level limits on commands, so levels need no change; each god
 /// command also needs its bit in the command set. The position is only a title.
-const MAX_TRUST: u8 = 10;
-const PROJECT_MANAGER: u32 = 1;
+const MAX_TRUST: i8 = 10;
+const PROJECT_MANAGER: i32 = 1;
 const ALL_COMMANDS: u32 = u32::MAX;
 
 /// `_parse_name` in interpreter.c accepts this many letters.
@@ -50,12 +52,12 @@ const CRYPT_READS: usize = 8;
 
 pub fn make_god(name: &str, dir: Option<PathBuf>) -> Result<ExitCode> {
     let character = Character::open(name, &runtime_dir(dir)?)?;
-    let new = with_god_commands(&character.save, &character.fields);
-    if new == character.save {
+    let new = with_god_commands(character.save.save());
+    if new == *character.save.save() {
         println!("{} already has every god command.", character.name);
         return Ok(ExitCode::SUCCESS);
     }
-    let backup = character.replace(&new)?;
+    let backup = character.replace(new)?;
     println!(
         "{} now has every god command. The save from before is {}.",
         character.name,
@@ -68,7 +70,7 @@ pub fn set_password(name: &str, dir: Option<PathBuf>) -> Result<ExitCode> {
     let character = Character::open(name, &runtime_dir(dir)?)?;
     let password = ask_twice(&character.name)?;
     let hash = hash(&password, &character.name)?;
-    let backup = character.replace(&with_password(&character.save, &character.fields, &hash))?;
+    let backup = character.replace(with_password(character.save.save(), &hash))?;
     println!(
         "{} has a new password. The save from before is {}.",
         character.name,
@@ -90,8 +92,7 @@ struct Character {
     name: String,
     dir: PathBuf,
     path: PathBuf,
-    save: Vec<u8>,
-    fields: Fields,
+    save: Whole,
     _lock: DirLock,
 }
 
@@ -141,7 +142,7 @@ impl Character {
             Err(e) => return Err(e).context(format_args!("finding {}", path.display())),
         }
         let save = fs::read(&path).context(format_args!("reading {}", path.display()))?;
-        let fields = saves::locate(&save).map_err(|problem| {
+        let save = Whole::read(save).map_err(|problem| {
             Error::msg(format!(
                 "{name}'s save is damaged, so it was left alone: {problem}"
             ))
@@ -151,47 +152,36 @@ impl Character {
             dir,
             path,
             save,
-            fields,
             _lock: lock,
         })
     }
 
     /// Back the save up, then put `new` in its place. Returns where the backup is.
-    fn replace(&self, new: &[u8]) -> Result<PathBuf> {
-        saves::check(new)
-            .map_err(|problem| Error::msg(format!("the changed save would be bad: {problem}")))?;
+    fn replace(&self, new: Save) -> Result<PathBuf> {
+        let new = Whole::of(new)
+            .map_err(|TooLong| Error::msg("the changed save would be too long for a server"))?;
         let backup = backups::copy(&self.dir, &self.name, &self.path)
             .context(format_args!("backing up {}", self.path.display()))?;
 
-        Place::of_player(&self.dir.join("lib"), &self.name)
-            .install(new)
+        new.replaces(Place::of_player(&self.dir.join("lib"), &self.name))
             .context(format_args!("replacing {}", self.path.display()))?;
+        serve::report_notes(&self.name, self.save.notes());
         Ok(backup)
     }
 }
 
-fn with_god_commands(save: &[u8], at: &Fields) -> Vec<u8> {
-    let mut new = save.to_vec();
-    new[at.trust] = MAX_TRUST;
-    new[at.god_position..][..4].copy_from_slice(&PROJECT_MANAGER.to_le_bytes());
-    new[at.god_commands..][..4].copy_from_slice(&ALL_COMMANDS.to_le_bytes());
+fn with_god_commands(save: &Save) -> Save {
+    let mut new = save.clone();
+    new.character.trust = MAX_TRUST;
+    new.character.god.position = PROJECT_MANAGER;
+    new.character.god.commands = ALL_COMMANDS;
     new
 }
 
-fn with_password(save: &[u8], at: &Fields, hash: &str) -> Vec<u8> {
-    let old_len = usize::from(save[at.password]);
-    let hash_len = u8::try_from(hash.len()).expect("a hash is short");
-    let mut new = save.to_vec();
-    new.splice(
-        at.password..at.password + 1 + old_len,
-        std::iter::once(hash_len).chain(hash.bytes()),
-    );
-    // The objects and aliases sections have moved, so correct their offsets in the header.
-    for at in [12, 16] {
-        let old = i32::from_le_bytes(save[at..at + 4].try_into().expect("4 bytes"));
-        let moved = old + i32::from(hash_len) - old_len as i32;
-        new[at..at + 4].copy_from_slice(&moved.to_le_bytes());
-    }
+fn with_password(save: &Save, hash: &str) -> Save {
+    let hash = ShortText::new(hash).expect("a hash is short");
+    let mut new = save.clone();
+    new.character.password = Private(hash);
     new
 }
 
@@ -329,6 +319,7 @@ impl Prompt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::saves::tests::{file, tester};
     use crate::testutil::TempDir;
     use std::os::unix::fs::{PermissionsExt, symlink};
 
@@ -338,7 +329,7 @@ mod tests {
         let dir = fs::canonicalize(tmp.path()).unwrap().join("run");
         let save = dir.join("lib/players.d/t/tester");
         fs::create_dir_all(save.parent().unwrap()).unwrap();
-        fs::write(&save, saves::tests::save("A tester stands here.")).unwrap();
+        fs::write(&save, file(&tester("A tester stands here."))).unwrap();
         (tmp, dir, save)
     }
 
@@ -349,8 +340,8 @@ mod tests {
         }
     }
 
-    fn u32_at(save: &[u8], at: usize) -> u32 {
-        u32::from_le_bytes(save[at..at + 4].try_into().unwrap())
+    fn read(path: &Path) -> Save {
+        Whole::read(fs::read(path).unwrap()).unwrap().save().clone()
     }
 
     #[test]
@@ -359,44 +350,14 @@ mod tests {
         let old = fs::read(&path).unwrap();
         let _ = make_god("Tester", Some(dir.clone())).unwrap();
 
-        let new = fs::read(&path).unwrap();
-        let at = saves::locate(&new).unwrap();
-        assert_eq!(new[at.trust], 10);
-        assert_eq!(u32_at(&new, at.god_position), 1);
-        assert_eq!(u32_at(&new, at.god_commands), u32::MAX);
-        assert_eq!(with_god_commands(&new, &at), new);
-        let mut undone = new;
-        undone[at.trust] = old[at.trust];
-        for field in [at.god_position, at.god_commands] {
-            undone[field..field + 4].copy_from_slice(&old[field..field + 4]);
-        }
-        assert_eq!(undone, old);
-
-        assert_eq!(
-            fs::read(dir.join(backups::FOLDER).join("tester.1")).unwrap(),
-            old
-        );
-    }
-
-    #[test]
-    fn a_new_password_moves_the_rest_of_the_save_unchanged() {
-        let old = saves::tests::save("A tester stands here.");
-        let at = saves::locate(&old).unwrap();
-        let old_end = at.password + 1 + usize::from(old[at.password]);
-        for hash in [
-            "tenletters",
-            "thirteenchars",
-            "a-hash-longer-than-the-old-one",
-        ] {
-            let new = with_password(&old, &at, hash);
-            assert_eq!(saves::check(&new), Ok(()));
-            assert_eq!(new[..12], old[..12]);
-            assert_eq!(new[20..at.password], old[20..at.password]);
-            assert_eq!(usize::from(new[at.password]), hash.len());
-            let new_end = at.password + 1 + hash.len();
-            assert_eq!(&new[at.password + 1..new_end], hash.as_bytes());
-            assert_eq!(new[new_end..], old[old_end..]);
-        }
+        let mut god = tester("A tester stands here.");
+        god.character.trust = 10;
+        god.character.god.position = 1;
+        god.character.god.commands = u32::MAX;
+        assert!(read(&path) == god);
+        assert!(with_god_commands(&god) == god);
+        let backup = dir.join(backups::FOLDER).join("tester.1");
+        assert_eq!(fs::read(backup).unwrap(), old);
     }
 
     #[test]
@@ -406,14 +367,16 @@ mod tests {
         let character = Character::open("tester", &dir).unwrap();
         for (n, hash) in [(1, "firsthash1"), (2, "secondhash")] {
             let old = fs::read(&path).unwrap();
-            let new = with_password(&character.save, &character.fields, hash);
-            let backup = character.replace(&new).unwrap();
+            let new = with_password(character.save.save(), hash);
+            let backup = character.replace(new).unwrap();
             assert_eq!(
                 backup,
                 dir.join(backups::FOLDER).join(format!("tester.{n}"))
             );
             assert_eq!(fs::read(&backup).unwrap(), old);
-            assert_eq!(fs::read(&path).unwrap(), new);
+            let mut changed = tester("A tester stands here.");
+            changed.character.password = Private(ShortText::new(hash).unwrap());
+            assert!(read(&path) == changed);
         }
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,

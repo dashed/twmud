@@ -32,11 +32,14 @@ use std::process::Command;
 
 use machine::install::Place;
 use rules::recovery::{Copy, CrashSave, Files, Found, Leftover, Outcome, Restored, plan};
+use savefile::{LONGEST, TooLong};
 
 use crate::backups;
 use crate::error::{Context, Error, Result};
 use crate::events::V;
+use crate::mend::{Evidence, Mended};
 use crate::own_pid::OwnPid;
+use crate::saves::{self, Whole};
 
 pub const LOCK_FILE: &str = "tw.lock";
 
@@ -400,9 +403,9 @@ pub struct Recovery {
     /// Characters whose save had been cut off and is left so, because `gods.d` has a readable
     /// copy for the owner to choose: (character, where a copy of the god's copy is kept).
     pub gods_copies: Vec<(String, PathBuf)>,
-    /// Characters whose save had been cut off and could not be mended, and why. The save is
-    /// left as it is.
-    pub not_mended: Vec<(String, crate::mend::Refused)>,
+    /// Characters whose save had been cut off, and mended it would have been too long for any
+    /// server. The save is left as it is.
+    pub not_mended: Vec<String>,
 }
 
 /// A character whose save is mended.
@@ -411,6 +414,8 @@ pub struct Mending {
     pub character: String,
     /// Where its file had been cut, and so what came back.
     pub cut: crate::mend::Cut,
+    /// What else its file had that no server would keep.
+    pub notes: Vec<savefile::Note>,
     /// Where the damaged file is kept.
     pub kept: PathBuf,
 }
@@ -470,7 +475,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
                 // A file that cannot be read cannot be mended either.
                 None if !file.contains('.')
                     && save_bytes(&folder.join(&file))
-                        .is_ok_and(|b| b.is_some_and(|b| crate::saves::cut_off(&b).is_some())) =>
+                        .is_ok_and(|b| b.is_some_and(|b| savefile::cut_off(&b).is_some())) =>
                 {
                     file
                 }
@@ -592,11 +597,11 @@ fn found(path: &Path) -> (Found, Option<std::time::SystemTime>) {
     let meta = fs::metadata(path).ok();
     let written = meta.as_ref().and_then(|m| m.modified().ok());
     let bytes = meta
-        .filter(|m| m.is_file() && m.len() <= crate::saves::MAX_SAVE_LEN)
+        .filter(|m| m.is_file() && m.len() <= LONGEST as u64)
         .and_then(|_| fs::read(path).ok());
     let found = match bytes {
-        Some(b) if crate::saves::check(&b).is_ok() => Found::Exact,
-        Some(b) if own.is_file() && crate::saves::cut_off(&b).is_some() => Found::Cut,
+        Some(b) if saves::check(&b).is_ok() => Found::Exact,
+        Some(b) if own.is_file() && savefile::cut_off(&b).is_some() => Found::Cut,
         _ => Found::Damaged,
     };
     (found, written)
@@ -605,7 +610,7 @@ fn found(path: &Path) -> (Found, Option<std::time::SystemTime>) {
 /// A save, and the file that it was read from.
 struct Written {
     file: PathBuf,
-    save: Vec<u8>,
+    save: Whole,
 }
 
 fn changed(file: &Path) -> io::Error {
@@ -623,7 +628,7 @@ struct Recovering<'a> {
 
 impl Recovering<'_> {
     /// Each step of the plan. `evidence` is gathered the first time that a mending needs it.
-    fn recover(mut self, evidence: &mut Option<crate::mend::Evidence>) -> io::Result<()> {
+    fn recover(mut self, evidence: &mut Option<Evidence>) -> io::Result<()> {
         let files = files(self.lib, self.c);
         let plan = plan(&files);
         let restored = match plan.restored {
@@ -666,16 +671,16 @@ impl Recovering<'_> {
                 Ok(mended) => {
                     // A copy here too, and then the next start mends NAME again.
                     let kept = backups::copy_once(self.dir, &self.c.name, &self.path(Slot::Live))?;
-                    self.name(None).install(mended.bytes())?;
+                    mended.save.replaces(self.name(None))?;
                     self.recovery.mended.push(Mending {
                         character: self.c.to_string(),
-                        cut: mended.into_cut(),
+                        cut: mended.cut,
+                        notes: mended.notes,
                         kept,
                     });
                 }
-                Err(refused) => {
-                    let why = (self.c.to_string(), refused);
-                    self.recovery.not_mended.push(why);
+                Err(TooLong) => {
+                    self.recovery.not_mended.push(self.c.to_string());
                     mended_aside = files.mended;
                 }
             },
@@ -693,9 +698,8 @@ impl Recovering<'_> {
     /// The readable save that the plan has found there.
     fn read(&self, slot: Slot) -> io::Result<Written> {
         let file = self.path(slot);
-        let save = fs::read(&file)?;
-        match crate::saves::check(&save) {
-            Ok(()) => Ok(Written { file, save }),
+        match Whole::read(fs::read(&file)?) {
+            Ok(save) => Ok(Written { file, save }),
             Err(_) => Err(changed(&file)),
         }
     }
@@ -704,7 +708,7 @@ impl Recovering<'_> {
     /// would not tell: see [`rules::install`]. So its bytes go into a new one, and then it goes. If
     /// `tw` is killed before that, the next start sets it aside, as it finds NAME readable.
     fn becomes_name(&self, Written { file, save }: Written) -> io::Result<()> {
-        self.name(Some(file.clone())).install(&save)?;
+        save.replaces(self.name(Some(file.clone())))?;
         fs::remove_file(file)
     }
 
@@ -739,28 +743,23 @@ impl Recovering<'_> {
 fn mend(
     lib: &Path,
     c: &Character,
-    evidence: &mut Option<crate::mend::Evidence>,
-) -> io::Result<std::result::Result<crate::mend::Mended, crate::mend::Refused>> {
+    evidence: &mut Option<Evidence>,
+) -> io::Result<std::result::Result<Mended, TooLong>> {
     let live = c.path(lib, Slot::Live);
-    let damaged = save_bytes(&live)?;
-    let Some((damaged, cut)) = damaged.and_then(|d| crate::saves::cut_off(&d).map(|cut| (d, cut)))
-    else {
+    let damaged = save_bytes(&live)?.unwrap_or_default();
+    let Some(cut) = savefile::cut_off(&damaged) else {
         return Err(changed(&live));
     };
     if crate::mend::needs_evidence(&cut) && evidence.is_none() {
         *evidence = Some(gather_evidence(&lib.join("players.d"))?);
     }
-    let none = crate::mend::Evidence::default();
-    Ok(crate::mend::mend(
-        &damaged,
-        &cut,
-        evidence.as_ref().unwrap_or(&none),
-    ))
+    let none = Evidence::default();
+    Ok(crate::mend::mend(cut, evidence.as_ref().unwrap_or(&none)))
 }
 
-/// The whole objects of every save in `players`, to complete a cut one from.
-fn gather_evidence(players: &Path) -> io::Result<crate::mend::Evidence> {
-    let mut evidence = crate::mend::Evidence::default();
+/// The whole items of every save in `players`, to complete a cut one from.
+fn gather_evidence(players: &Path) -> io::Result<Evidence> {
+    let mut evidence = Evidence::default();
     for letter in fs::read_dir(players)? {
         let letter = letter?;
         if !letter.file_type()?.is_dir() {
@@ -772,7 +771,7 @@ fn gather_evidence(players: &Path) -> io::Result<crate::mend::Evidence> {
                 continue;
             }
             if let Some(bytes) = save_bytes(&file.path())? {
-                evidence.add(&bytes);
+                evidence.add(bytes);
             }
         }
     }
@@ -794,7 +793,7 @@ fn save_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(e) => return Err(e),
     };
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > crate::saves::MAX_SAVE_LEN {
+    if !meta.is_file() || meta.len() > LONGEST as u64 {
         return Ok(None);
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
@@ -822,8 +821,10 @@ fn entries(dir: &Path) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::saves::tests::{end, file as file_of, first, item, set, tester};
     use crate::testutil::TempDir;
     use rules::recovery::Plan;
+    use savefile::{Begun, Holder, Item, Items, LongText};
 
     fn write(path: &Path, contents: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -981,7 +982,7 @@ mod tests {
     }
 
     fn save(description: &str) -> Vec<u8> {
-        crate::saves::tests::save(description)
+        file_of(&tester(description))
     }
 
     fn cut(save: &[u8]) -> Vec<u8> {
@@ -1183,20 +1184,16 @@ mod tests {
         assert_eq!(r, Recovery::default());
     }
 
-    /// alice's save cut inside its second object, after "a l" of "a long sword", and what
+    /// alice's save cut inside its second item, after "a l" of "a long sword", and what
     /// step 4 makes of it: the sword back in the inventory, and no aliases.
     fn cut_and_mended() -> (Vec<u8>, Vec<u8>) {
-        let whole = save("x");
-        let aliases_at = u32::from_le_bytes(whole[16..20].try_into().unwrap()) as usize;
-        let objects = crate::saves::cut_off(&whole[..aliases_at]).unwrap().objects;
-        let second = objects[1].start;
-        let damaged = whole[..second + crate::saves::OBJECT_FIXED + 6 + 4].to_vec();
-        let mut mended = whole[..aliases_at].to_vec();
-        let place = second + crate::saves::object_place(&whole[second..]).unwrap();
-        mended[place..place + 6].copy_from_slice(&[0xff, 0xff, 0, 0, 2, 0]);
-        mended.push(0);
-        assert_eq!(crate::saves::check(&mended), Ok(()));
-        (damaged, mended)
+        let whole = tester("x");
+        let begun = Begun::NUMBERS + 6 + 4;
+        let damaged = file_of(&whole)[..end(&whole, 1) + begun].to_vec();
+        let mut mended = first(&whole, 1, 0);
+        let sword = item(3010, "a long sword");
+        mended.items.add(Holder::Carried, sword).unwrap();
+        (damaged, file_of(&mended))
     }
 
     /// `recover`, with bob's save in players.d/b to complete alice's sword from, and
@@ -1235,6 +1232,7 @@ mod tests {
         let expected = [Mending {
             character: "a/alice".to_string(),
             cut,
+            notes: Vec::new(),
             kept: kept_as,
         }];
         assert_eq!(r.mended, expected);
@@ -1303,23 +1301,39 @@ mod tests {
         assert!(r.mended.is_empty() && kept(&run).is_empty());
     }
 
-    /// A mending that [`crate::mend::mend`] refuses leaves the save as it is, says why, and
-    /// keeps no copy. Here the item before the cut has the last number there is, so the item
-    /// that the cut went through cannot have one.
+    /// A mending that would make a save too long for any server leaves the damaged one as it is, says so,
+    /// and keeps no copy. Here the item that the cut went through has 16,000 bytes, and the file has
+    /// room for less.
     #[test]
     fn a_refused_mending_leaves_the_save_and_says_why() {
-        let (mut damaged, _) = cut_and_mended();
-        let objects_at = u32::from_le_bytes(damaged[12..16].try_into().unwrap()) as usize;
-        let first = objects_at + 2;
-        let ident = first + crate::saves::object_place(&damaged[first..]).unwrap() + 4;
-        damaged[ident..ident + 2].copy_from_slice(&i16::MAX.to_le_bytes());
+        let text = LongText::new([b'x'; LongText::MOST]).unwrap();
+        let long = Item {
+            name: text.clone(),
+            short_description: text.clone(),
+            description: text.clone(),
+            action_description: text,
+            ..item(3011, "")
+        };
+        let mut save = tester("x");
+        save.items = Items::default();
+        save.items.add(Holder::Carried, long.clone()).unwrap();
+        let (none, one) = (end(&save, 0), end(&save, 1));
+        let most = (LONGEST - none) / (one - none);
+        for _ in 1..most {
+            save.items.add(Holder::Carried, long.clone()).unwrap();
+        }
+        let mut damaged = file_of(&first(&save, most, 0));
+        damaged.pop(); // the number of aliases
+        // One more, of which there are only its numbers.
+        damaged.extend_from_within(none..none + Begun::NUMBERS);
+        damaged[none - 2..none].copy_from_slice(&(most as u16 + 1).to_le_bytes());
+        set(&mut damaged, 16, LONGEST as i32);
         let leftover = b"half a mended save";
         let files: [(&str, &[u8]); 2] = [("alice", &damaged), ("alice.mended", leftover)];
         let (_tmp, run, r) = mend_case(&files, None);
-        assert_eq!(players(&run), [file("alice", &damaged)]);
+        assert!(players(&run) == [file("alice", &damaged)]);
         assert_eq!(kept(&run), [file("alice.1", leftover)]);
-        let refused = crate::mend::Refused::NoItemNumber;
-        assert_eq!(r.not_mended, [("a/alice".to_string(), refused)]);
+        assert_eq!(r.not_mended, ["a/alice"]);
         assert!(r.mended.is_empty() && r.unreadable.is_empty());
         assert_eq!(r.set_aside[0].0, "players.d/a/alice.mended");
     }
@@ -1372,9 +1386,7 @@ mod tests {
         // One leftover that an unpatched server leaves: killed just before its last unlink.
         let (name, bytes) = before
             .iter()
-            .find(|(name, bytes)| {
-                name.starts_with("players.d/") && crate::saves::check(bytes).is_ok()
-            })
+            .find(|(name, bytes)| name.starts_with("players.d/") && saves::check(bytes).is_ok())
             .expect("a readable shipped save");
         let bak = run.join("lib").join(format!("{name}.bak"));
         fs::write(&bak, bytes).unwrap();
@@ -1424,18 +1436,16 @@ mod tests {
                 fs::read(&m.kept).unwrap() == *damaged,
                 "{file} is kept as it was"
             );
-            assert!(crate::saves::check(mended).is_ok(), "{file} is exact");
-            let objects_at = u32::from_le_bytes(damaged[12..16].try_into().unwrap()) as usize;
-            assert!(mended[..16] == damaged[..16], "{file}: header");
+            let mended = Whole::read(mended.clone()).unwrap();
+            let (mended, damaged) = (mended.save(), savefile::cut_off(damaged).unwrap().save);
+            assert!(mended.character == damaged.character, "{file}: player");
+            assert_eq!(mended.items.len(), damaged.items.len() + 1, "{file}");
             assert!(
-                mended[20..objects_at] == damaged[20..objects_at],
-                "{file}: player"
-            );
-            let whole = crate::saves::cut_off(damaged).unwrap().objects;
-            let last = whole.last().unwrap().end;
-            assert!(
-                mended[objects_at + 2..last] == damaged[objects_at + 2..last],
-                "{file}"
+                mended
+                    .items
+                    .iter()
+                    .zip(damaged.items.iter())
+                    .all(|(one, other)| one == other)
             );
         }
     }

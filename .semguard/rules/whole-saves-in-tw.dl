@@ -1,0 +1,7 @@
+% In `tw`, only a whole save takes the place of a character's file: `tw::saves::Whole`.
+%
+% `Place::install` takes any bytes. In `tw` those are what `savefile` has read as one whole save, or what it has
+% written, so nothing gets there that a server refuses: `Whole::replaces` has the only call for the file of a
+% character. `tw::backups` keeps a copy of a file as it is, damaged or not, where no server reads it.
+ref(From, "machine::install::Place::install", _, File, Line), ships(From, "tw"),
+!within(From, "tw::saves"), !within(From, "tw::backups")

@@ -450,11 +450,11 @@ fn a_new_character_is_found_as_it_was_after_a_restart() {
 fn an_old_character_plays_without_its_password() {
     let runtime = Runtime::new("old", port(2));
     let server = runtime.serve(&["--no-passwords"]);
-    let password = |save: &[u8]| {
-        let at = tw::saves::locate(save).unwrap().password;
-        save[at..=at + usize::from(save[at])].to_vec()
+    let password = |save: Vec<u8>| {
+        let save = tw::saves::Whole::read(save).unwrap();
+        save.save().character.password.clone()
     };
-    let old = password(&fs::read(runtime.save(OLD_CHARACTER)).unwrap());
+    let old = password(fs::read(runtime.save(OLD_CHARACTER)).unwrap());
 
     let mut player = Player::connect(runtime.port);
     player.private = Some("connected from");
@@ -493,7 +493,7 @@ fn an_old_character_plays_without_its_password() {
     let save = fs::read(runtime.save(OLD_CHARACTER)).unwrap();
     assert_eq!(tw::saves::check(&save), Ok(()));
     // Not printed: a password hash.
-    assert!(password(&save) == old, "the password in the save changed");
+    assert!(password(save) == old, "the password in the save changed");
 
     // Before it started the server, tw mended the two saves that came damaged.
     let out = Command::new(env!("CARGO_BIN_EXE_tw"))

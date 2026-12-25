@@ -1,8 +1,7 @@
 //! An independent codec for version 33 player saves, written from `write_player`,
-//! `putobject` and `putaliases` in src/db.player.c and sharing no code with `tw::saves`.
-//!
-//! `tw::saves::check` only walks a file. This module also keeps every value, so a test can
-//! build a save the server has never seen and compare what the server writes back.
+//! `putobject` and `putaliases` in src/db.player.c and sharing no code with `savefile`,
+//! which the Rust server and `tw` read and write saves with. So a test can build a save that no
+//! server has seen, and compare what each of them makes of it.
 //!
 //! Every value is synthetic: nothing here is read from the repository's `lib/players.d`.
 

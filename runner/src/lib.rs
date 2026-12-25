@@ -23,6 +23,7 @@ macro_rules! status {
 pub mod compile;
 pub mod error;
 pub mod mend;
+pub mod old;
 pub mod patch;
 pub mod replay;
 pub mod rules;

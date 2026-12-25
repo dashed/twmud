@@ -1,8 +1,9 @@
 # The way from a file to a character and back goes through `game::save`, so that nothing is lost
 # without a word: see `Reading` and `Writable` there.
 disallowed-methods = [
+    { path = "savefile::whole::read_whole", reason = "`tw::saves::Whole` keeps what was lost beside the save" },
     { path = "savefile::read::read", reason = "`game::save::read` keeps what was lost beside the save" },
-    { path = "savefile::write::write", reason = "only a `game::save::Writable` has bytes for a file" },
+    { path = "savefile::write::write", reason = "only a `game::save::Writable`, or a `tw::saves::Whole`, has bytes for a file" },
     { path = "rules::effects::Effects::of_save", reason = "`game::effects::saved::of_save` leaves out what no table knows" },
     # When a zone sleeps follows from its resets and sweeps.
     { path = "game::world::live::World::wakes", reason = "`game::zones::Zones` does, when a reset is over" },

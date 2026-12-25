@@ -9,6 +9,8 @@ publish = false
 [dependencies]
 # How a save takes the place of the last one, and what a start makes of an interrupted one.
 rules = { path = "../rules" }
+# What is in a save.
+savefile = { path = "../savefile" }
 # The files that a save goes through, signals, and crypt(3).
 machine = { path = "../machine" }
 # Command-line parsing and --help.

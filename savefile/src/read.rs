@@ -41,7 +41,7 @@ fn unusual(file: &[u8], save: &Save, parts: &[Stretch; 4], notes: &mut Vec<Note>
 }
 
 /// The header of a save that can be read: the other parts begin at 0 or after it.
-fn header(from: &mut Reader) -> Result<Header, Damage> {
+pub(super) fn header(from: &mut Reader) -> Result<Header, Damage> {
     let mut header = Header::default();
     header.pass(from)?;
     if header.magic != MAGIC {
@@ -70,10 +70,10 @@ fn in_header(before: usize, field: &'static str, problem: Problem) -> Damage {
 
 /// A part of the file, and from where to where it goes.
 #[derive(Clone, Copy)]
-struct Stretch {
-    section: Section,
-    start: usize,
-    end: usize,
+pub(super) struct Stretch {
+    pub(super) section: Section,
+    pub(super) start: usize,
+    pub(super) end: usize,
 }
 
 fn parts(from: &mut Reader, header: &Header, save: &mut Save) -> Result<[Stretch; 4], Damage> {
@@ -150,10 +150,10 @@ fn section_at(parts: &[Stretch; 4], offset: usize) -> Section {
     section
 }
 
-struct Reader<'a> {
+pub(super) struct Reader<'a> {
     file: &'a [u8],
-    at: At,
-    notes: Vec<Note>,
+    pub(super) at: At,
+    pub(super) notes: Vec<Note>,
 }
 
 /// Where `length` bytes from `offset` on end, if a file of `all` bytes has them.
@@ -166,7 +166,7 @@ pub(super) fn end_of(offset: usize, length: usize, all: usize) -> Option<usize> 
 }
 
 impl<'a> Reader<'a> {
-    fn new(file: &'a [u8]) -> Reader<'a> {
+    pub(super) fn new(file: &'a [u8]) -> Reader<'a> {
         Reader {
             file,
             at: At::start(Section::Header, 0),
@@ -174,7 +174,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn damage(&self, problem: Problem) -> Damage {
+    pub(super) fn damage(&self, problem: Problem) -> Damage {
         Damage {
             at: self.at,
             problem,
@@ -183,7 +183,7 @@ impl<'a> Reader<'a> {
 
     /// Reads a part of the save, which begins at `offset`, not below 0, and says from where to where
     /// it goes.
-    fn section(
+    pub(super) fn section(
         &mut self,
         section: Section,
         offset: i32,

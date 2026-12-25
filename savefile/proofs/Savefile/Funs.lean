@@ -1355,7 +1355,8 @@ def LONGEST : Result Std.Usize := 16#usize <<< 20#i32
 @[global_simps, irreducible] def MAGIC : Std.U32 := 464371934#u32
 
 /-- [savefile::VERSION]
- -/
+
+    Visibility: public -/
 @[global_simps, irreducible] def VERSION : Std.I32 := 33#i32
 
 /-- [savefile::record::{impl core::clone::Clone for savefile::record::Alias}::clone]:

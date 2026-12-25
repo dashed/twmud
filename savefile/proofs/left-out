@@ -11,3 +11,6 @@
 {impl core::cmp::Eq for _}
 {impl core::iter::traits::collect::FromIterator<_> for _}
 {impl core::error::Error for _}
+# Whether a file is one whole save, and what is whole of one that was cut off. No theorem speaks of it:
+# what it gives is what the reader reads that is proved, and `conformance` compares it.
+savefile::whole::_

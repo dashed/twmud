@@ -1,42 +1,33 @@
 //! Mend a save that was cut off at the end, as `k/krin` and `m/maxx` in the repository's
-//! `lib/players.d` are: see [`saves::cut_off`]. Recovery does this before each start; see
+//! `lib/players.d` are: see [`savefile::cut_off`]. Recovery does this before each start; see
 //! step 4 of [`crate::runtime::recover_saves`].
 //!
-//! The mended save has the player section of the damaged one, byte for byte, the password
-//! included, and every object that is whole, unchanged. The object that the cut went through
-//! is kept only if every whole object in `players.d` that begins with the same bytes, in this
-//! save or another, agrees on the rest: its strings and effects. At least its fixed fields
-//! must be there, from its number to `no_loot`: fewer bytes match objects that differ. Where
-//! it was is not known (worn, carried, or inside the bag before it), so it goes straight into
-//! the inventory. Then come the right count, and the aliases that are whole, which are none if
-//! the cut came before them. What came after the cut is lost: nothing is made up. [`Cut`] says
-//! what came back, what was inferred, what was lost and why, and what is not known.
+//! The mended save has the character of the damaged one, the password included, and every item that
+//! is whole. The item that the cut went through is kept only if every whole item in `players.d` that
+//! begins with the same bytes, in this save or another, agrees on the rest: its texts and effects. At
+//! least its numbers must be there, from the one of its kind to `no_loot`: fewer bytes match items that
+//! differ. Where it was is not known (worn, carried, or inside the bag before it), so it goes straight
+//! into the inventory. Then come the aliases that are whole, which are none if the cut came before them.
+//! What came after the cut is lost: nothing is made up. [`Cut`] says what came back, what was
+//! inferred, what was lost and why, and what is not known.
+//!
+//! It is written as a server would write it, so it is a save that every server reads.
 
 use std::fmt;
-use std::ops::Range;
 
-use crate::saves::{self, CutAt, CutOff, OBJECT_FIXED, OBJECT_PLACE};
+use savefile::{Begun, CutAt, CutOff, Holder, Item, Items, Note, TooLong};
 
-/// A mended save. It checks as exact, but it is not a save that the server wrote: what came
-/// after the cut is lost, and the item that the cut went through may be inferred. Only [`mend`]
-/// makes one, and only step 4 of [`recover_saves`](crate::runtime::recover_saves) puts one in a
-/// character's place, after keeping the damaged file; installing it consumes it.
-#[derive(Debug)]
+use crate::saves::Whole;
+
+/// A mended save. It is whole, but it is not a save that the server wrote: what came after the cut is
+/// lost, and the item that the cut went through may be inferred. Only [`mend`] makes one, and only
+/// step 4 of [`recover_saves`](crate::runtime::recover_saves) puts one in a character's place,
+/// after keeping the damaged file.
 pub struct Mended {
-    bytes: Vec<u8>,
-    cut: Cut,
-}
-
-impl Mended {
-    /// The bytes of the mended save, to write.
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-
-    /// What the mended save has of the damaged one, once it is in place.
-    pub fn into_cut(self) -> Cut {
-        self.cut
-    }
+    pub save: Whole,
+    pub cut: Cut,
+    /// What else the damaged file had that no server would keep.
+    pub notes: Vec<Note>,
 }
 
 /// Where a save was cut off, and so what the mended save has of it. Its
@@ -49,15 +40,19 @@ pub enum Cut {
     /// In the items. The first `whole` of the `were` items are whole and come back unchanged,
     /// and `through` says what became of the next one.
     InItems {
-        were: u16,
-        whole: u16,
+        were: usize,
+        whole: usize,
         through: Through,
     },
     /// After its `items`, all of which come back, and before the number of aliases: whether it
     /// had any aliases is not known.
-    BeforeAliases { items: u16 },
+    BeforeAliases { items: usize },
     /// In the aliases. All the `items` come back, and the first `whole` of the `were` aliases.
-    InAliases { items: u16, were: u8, whole: u8 },
+    InAliases {
+        items: usize,
+        were: usize,
+        whole: usize,
+    },
 }
 
 /// The item that a cut in the items went through.
@@ -83,27 +78,6 @@ pub enum Unknown {
     NoneLike,
     /// The `of` whole items that begin with the same bytes are `kinds` different items.
     Differ { kinds: usize, of: usize },
-}
-
-/// Why [`mend`] made nothing. The damaged save is left as it is.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Refused {
-    /// The save it made does not check as exact: a fault of this code.
-    NotExact(saves::Problem),
-    /// Every item number is taken, so the item that the cut went through cannot have one.
-    NoItemNumber,
-}
-
-impl fmt::Display for Refused {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Refused::NotExact(problem) => write!(
-                f,
-                "the mended save would not check as exact ({problem}), which is a fault of tw"
-            ),
-            Refused::NoItemNumber => write!(f, "every item number is taken"),
-        }
-    }
 }
 
 /// "1 item", "3 items".
@@ -138,17 +112,16 @@ impl fmt::Display for Cut {
                 whole,
                 through,
             } => {
-                let were = usize::from(*were);
                 let completed = matches!(through, Through::Completed { .. });
-                let back = usize::from(*whole) + usize::from(completed);
+                let back = whole + usize::from(completed);
                 let lost = were - back;
-                if back == were {
-                    write!(f, "{}; {NO_ALIASES}", all_back(were))?;
+                if back == *were {
+                    write!(f, "{}; {NO_ALIASES}", all_back(*were))?;
                 } else if back == 0 {
                     write!(
                         f,
                         "its {} and any aliases it had are lost",
-                        count(were, "item", "items")
+                        count(*were, "item", "items")
                     )?;
                 } else {
                     write!(
@@ -191,18 +164,17 @@ impl fmt::Display for Cut {
                 }
             }
             Cut::BeforeAliases { items } => {
-                write!(f, "{}; {NO_ALIASES}", all_back(usize::from(*items)))
+                write!(f, "{}; {NO_ALIASES}", all_back(*items))
             }
             Cut::InAliases { items, were, whole } => {
-                let (were, whole) = (usize::from(*were), usize::from(*whole));
                 let lost = count(were - whole, "alias is", "aliases are");
-                if whole == 0 {
-                    write!(f, "{}; its {lost} lost", all_back(usize::from(*items)))
+                if *whole == 0 {
+                    write!(f, "{}; its {lost} lost", all_back(*items))
                 } else {
                     write!(
                         f,
                         "{}, and {whole} of its {were} aliases; {lost} lost",
-                        all_back(usize::from(*items))
+                        all_back(*items)
                     )
                 }
             }
@@ -210,67 +182,40 @@ impl fmt::Display for Cut {
     }
 }
 
-/// Every whole object of the other saves, without its place, for [`mend`] to complete a cut
-/// one from.
+/// Every whole item of the other saves, for [`mend`] to complete a cut one from.
 #[derive(Default)]
 pub struct Evidence {
-    objects: Vec<Vec<u8>>,
+    items: Vec<Item>,
 }
 
 impl Evidence {
-    /// The objects of `save`, if it is exact.
-    pub fn add(&mut self, save: &[u8]) {
-        if saves::check(save).is_err() {
-            return;
-        }
-        // An exact save is a cut-off one with nothing cut: its count and objects read.
-        let objects_at = i32::from_le_bytes(save[12..16].try_into().unwrap()) as usize;
-        let count = u16::from_le_bytes([save[objects_at], save[objects_at + 1]]);
-        let mut at = objects_at + 2;
-        for _ in 0..count {
-            let place = saves::object_place(&save[at..]).expect("an exact save's object");
-            let end = at + place + OBJECT_PLACE + 30;
-            self.objects.push(unplaced(&save[at..end]));
-            at = end;
+    /// The items of `save`, if it is whole.
+    pub fn add(&mut self, save: Vec<u8>) {
+        if let Ok(save) = Whole::read(save) {
+            let items = save.save().items.iter();
+            self.items.extend(items.map(|(_, _, item)| item.clone()));
         }
     }
 }
 
-/// An object, or the start of one, without its place fields.
-fn unplaced(object: &[u8]) -> Vec<u8> {
-    match saves::object_place(object) {
-        Some(place) => {
-            let after = (place + OBJECT_PLACE).min(object.len());
-            [&object[..place], &object[after..]].concat()
-        }
-        None => object.to_vec(),
+/// What the item that begins so must be: the one that every whole item in `own` and `evidence` that
+/// begins so agrees on, and how many there are.
+fn complete(begun: Begun, own: &Items, evidence: &Evidence) -> Result<(Item, usize), Unknown> {
+    if begun.len() < Begun::NUMBERS {
+        return Err(Unknown::TooShort { bytes: begun.len() });
     }
-}
-
-/// What the object that begins with `start` must be: the one that every whole object in
-/// `own` and `evidence` that begins so agrees on, without its place, and how many there are.
-fn complete(
-    start: &[u8],
-    own: &[Vec<u8>],
-    evidence: &Evidence,
-) -> Result<(Vec<u8>, usize), Unknown> {
-    if start.len() < OBJECT_FIXED {
-        return Err(Unknown::TooShort { bytes: start.len() });
-    }
-    let start = unplaced(start);
-    let own: Vec<Vec<u8>> = own.iter().map(|o| unplaced(o)).collect();
-    // Each different object that begins so, and how many there are of it.
-    let mut found: Vec<(&Vec<u8>, usize)> = Vec::new();
-    let all = own.iter().chain(&evidence.objects);
-    for object in all.filter(|o| o.starts_with(&start)) {
-        match found.iter_mut().find(|(o, _)| *o == object) {
+    // Each different item that begins so, and how many there are of it.
+    let mut found: Vec<(&Item, usize)> = Vec::new();
+    let own = own.iter().map(|(_, _, item)| item);
+    for item in own.chain(&evidence.items).filter(|i| begun.may_be(i)) {
+        match found.iter_mut().find(|(other, _)| *other == item) {
             Some((_, n)) => *n += 1,
-            None => found.push((object, 1)),
+            None => found.push((item, 1)),
         }
     }
     match found[..] {
         [] => Err(Unknown::NoneLike),
-        [(object, n)] => Ok((object.clone(), n)),
+        [(item, n)] => Ok((item.clone(), n)),
         _ => Err(Unknown::Differ {
             kinds: found.len(),
             of: found.iter().map(|(_, n)| n).sum(),
@@ -278,398 +223,191 @@ fn complete(
     }
 }
 
-/// An object's short description, printable.
-fn short_description(object: &[u8]) -> String {
-    let short = saves::object_string(object, 1).expect("a whole object's short description");
-    let short = String::from_utf8_lossy(short);
+/// An item's short description, printable.
+fn short_description(item: &Item) -> String {
+    let short = String::from_utf8_lossy(item.short_description.as_bytes());
     short.chars().filter(|c| !c.is_control()).collect()
 }
 
 /// Whether mending `cut` would use [`Evidence`].
 pub fn needs_evidence(cut: &CutOff) -> bool {
-    match &cut.at {
-        CutAt::Objects { partial, .. } => partial.as_ref().is_some_and(|p| p.len() >= OBJECT_FIXED),
-        _ => false,
-    }
+    matches!(&cut.at, CutAt::InItems { begun: Some(begun), .. } if begun.len() >= Begun::NUMBERS)
 }
 
-/// Mend `damaged`, which [`saves::cut_off`] found to be `cut`.
-pub fn mend(damaged: &[u8], cut: &CutOff, evidence: &Evidence) -> Result<Mended, Refused> {
-    let bytes = |range: &Range<usize>| &damaged[range.clone()];
-    let mut objects: Vec<Vec<u8>> = cut.objects.iter().map(|o| bytes(o).to_vec()).collect();
-    let whole = u16::try_from(objects.len()).expect("no more objects than the count gives");
-    let (outcome, aliases): (Cut, &[Range<usize>]) = match &cut.at {
-        CutAt::ObjectCount => (Cut::BeforeItems, &[]),
-        CutAt::Objects { count, partial } => {
-            let through = match partial {
+/// Mends what [`savefile::cut_off`] has found. With the rest of the item that the cut went through, the
+/// longest save there can be may have no room any more: then it stays as it is.
+pub fn mend(cut: CutOff, evidence: &Evidence) -> Result<Mended, TooLong> {
+    let CutOff {
+        mut save,
+        notes,
+        at,
+    } = cut;
+    let items = save.items.len();
+    let cut = match at {
+        CutAt::BeforeItems => Cut::BeforeItems,
+        CutAt::InItems { were, begun } => {
+            let completed = begun.map(|begun| complete(begun, &save.items, evidence));
+            let through = match completed {
                 None => Through::Nothing,
-                Some(partial) => match complete(bytes(partial), &objects, evidence) {
-                    Err(why) => Through::Lost(why),
-                    Ok((object, from)) => {
-                        objects.push(placed(&object, &objects)?);
-                        let short = short_description(objects.last().unwrap());
-                        Through::Completed { short, from }
-                    }
-                },
+                Some(Err(why)) => Through::Lost(why),
+                Some(Ok((item, from))) => {
+                    let short = short_description(&item);
+                    let added = save.items.add(Holder::Carried, item);
+                    added.expect("the file counts more than are whole");
+                    Through::Completed { short, from }
+                }
             };
-            let outcome = Cut::InItems {
-                were: *count,
-                whole,
+            Cut::InItems {
+                were,
+                whole: items,
                 through,
-            };
-            (outcome, &[])
+            }
         }
-        CutAt::AliasCount => (Cut::BeforeAliases { items: whole }, &[]),
-        CutAt::Aliases { count, whole: kept } => {
-            let outcome = Cut::InAliases {
-                items: whole,
-                were: *count,
-                whole: u8::try_from(kept.len()).expect("no more aliases than the count gives"),
-            };
-            (outcome, kept)
-        }
+        CutAt::BeforeAliases => Cut::BeforeAliases { items },
+        CutAt::InAliases { were, whole } => Cut::InAliases { items, were, whole },
     };
-
-    let mut save = damaged[..cut.objects_at].to_vec();
-    save.extend(
-        u16::try_from(objects.len())
-            .expect("no more objects than the count gives")
-            .to_le_bytes(),
-    );
-    for object in &objects {
-        save.extend(object);
-    }
-    let aliases_at = i32::try_from(save.len()).expect("a save is far smaller");
-    save[16..20].copy_from_slice(&aliases_at.to_le_bytes());
-    save.push(u8::try_from(aliases.len()).expect("no more aliases than the count gives"));
-    for alias in aliases {
-        save.extend(bytes(alias));
-    }
-    saves::check(&save).map_err(Refused::NotExact)?;
-    Ok(Mended {
-        bytes: save,
-        cut: outcome,
-    })
-}
-
-/// `object`, which has no place fields, in the inventory: position -1, owner 0, and the next
-/// number, which no whole object has, and so no object inside it either.
-fn placed(object: &[u8], whole: &[Vec<u8>]) -> Result<Vec<u8>, Refused> {
-    let ident = |o: &Vec<u8>| {
-        let at = saves::object_place(o).expect("a whole object") + 4;
-        i16::from_le_bytes([o[at], o[at + 1]])
-    };
-    let next = whole
-        .iter()
-        .map(ident)
-        .max()
-        .unwrap_or(0)
-        .checked_add(1)
-        .ok_or(Refused::NoItemNumber)?;
-    let place = saves::object_place(object).expect("the object that every like it agrees on");
-    let mut placed = object[..place].to_vec();
-    placed.extend((-1i16).to_le_bytes()); // position: not worn
-    placed.extend(0i16.to_le_bytes()); // owner: in no container
-    placed.extend(next.to_le_bytes());
-    placed.extend(&object[place..]);
-    Ok(placed)
+    let save = Whole::of(save)?;
+    Ok(Mended { save, cut, notes })
 }
 
 #[cfg(test)]
 mod tests {
+    use savefile::{Change, Save, cut_off};
+
     use super::*;
-    use crate::saves::tests::{Save, object, player};
-
-    /// An object's game number, short description, and place: position, owner and number.
-    type Object<'a> = (u16, &'a str, (i16, i16, i16));
-
-    /// An exact save with `objects` and `aliases`.
-    fn save_with(objects: &[Object], aliases: &[(&str, &str)]) -> Vec<u8> {
-        let mut s = Save::default();
-        s.d(0x1bad_c0de).d(33).d(0).d(0).d(0);
-        let player_at = s.0.len();
-        player(&mut s, "A tester stands here.");
-        let objects_at = s.0.len();
-        s.w(objects.len() as u16);
-        for &(vnum, short, place) in objects {
-            object(&mut s, vnum, short, place);
-        }
-        let aliases_at = s.0.len();
-        s.b(aliases.len() as u8);
-        for (pattern, alias) in aliases {
-            s.s(pattern).s(alias);
-        }
-        s.patch(8, player_at);
-        s.patch(12, objects_at);
-        s.patch(16, aliases_at);
-        s.0
-    }
+    use crate::saves::tests::{add_alias, end, file, first, item, set, worn};
 
     /// A worn helmet, a bag that holds a sword, two potions, and three aliases.
-    const RICH: [Object; 5] = [
-        (3100, "a helmet", (6, 0, 1)),
-        (3101, "a bag", (-1, 0, 2)),
-        (3010, "a sword", (-1, 2, 3)),
-        (3200, "a red potion", (-1, 0, 4)),
-        (3201, "a blue potion", (-1, 0, 5)),
-    ];
-
-    const ALIASES: [(&str, &str); 3] = [("k", "kill"), ("l", "look"), ("gg", "get all corpse")];
-
-    fn rich() -> Vec<u8> {
-        save_with(&RICH, &ALIASES)
-    }
-
-    fn header(save: &[u8], field: usize) -> usize {
-        i32::from_le_bytes(save[4 * field..4 * field + 4].try_into().unwrap()) as usize
-    }
-
-    /// Every object of an exact save, as bytes.
-    fn objects_of(save: &[u8]) -> Vec<Vec<u8>> {
-        let cut = cut_off(&save[..header(save, 4)]).expect("cut at the aliases");
-        cut.objects
-            .iter()
-            .map(|o| save[o.clone()].to_vec())
-            .collect()
-    }
-
-    fn cut_off(bytes: &[u8]) -> Option<CutOff> {
-        saves::cut_off(bytes)
-    }
-
-    #[test]
-    fn an_exact_save_is_not_cut_off() {
-        let save = rich();
-        assert_eq!(saves::check(&save), Ok(()));
-        assert_eq!(cut_off(&save), None);
-        let mut longer = save.clone();
-        longer.push(0);
-        assert_eq!(
-            cut_off(&longer),
-            None,
-            "bytes after the aliases are not a cut"
-        );
-    }
-
-    /// The rule for every cut, with and without other saves to complete an object from.
-    #[test]
-    fn every_cut_is_mended_exactly_or_refused() {
-        let save = rich();
-        let (objects_at, aliases_at) = (header(&save, 3), header(&save, 4));
-        let whole = objects_of(&save);
-        // Where each object ends.
-        let ends: Vec<usize> = (0..=whole.len())
-            .map(|n| objects_at + 2 + whole[..n].iter().map(Vec::len).sum::<usize>())
-            .collect();
-        let mut others = Evidence::default();
-        others.add(&save);
-        let mut completed = 0;
-        for len in 0..save.len() {
-            let damaged = &save[..len];
-            let Some(cut) = cut_off(damaged) else {
-                assert!(
-                    len < objects_at,
-                    "refused a cut at {len} after the player section"
-                );
-                continue;
-            };
-            assert!(len >= objects_at, "took a cut at {len} for a mendable one");
-            for evidence in [&Evidence::default(), &others] {
-                let m = mend(damaged, &cut, evidence).expect("mended");
-                let bytes = m.bytes().to_vec();
-                assert_eq!(saves::check(&bytes), Ok(()), "cut at {len}");
-                // Header and player section unchanged, apart from where the aliases start.
-                assert_eq!(bytes[..16], save[..16]);
-                assert_eq!(bytes[20..objects_at], save[20..objects_at]);
-                let back = objects_of(&bytes);
-                let aliases = &bytes[header(&bytes, 4)..];
-                match m.into_cut() {
-                    Cut::BeforeItems => {
-                        assert!(len < objects_at + 2, "cut at {len}");
-                        assert!(back.is_empty() && aliases == [0]);
-                    }
-                    Cut::InItems {
-                        were,
-                        whole: kept,
-                        through,
-                    } => {
-                        let kept = usize::from(kept);
-                        assert_eq!(were, 5);
-                        assert!(ends[kept] <= len && len < ends[kept + 1], "cut at {len}");
-                        assert_eq!(back[..kept], whole[..kept], "cut at {len}");
-                        assert_eq!(aliases, [0], "no aliases");
-                        let left = len - ends[kept];
-                        match through {
-                            Through::Nothing => {
-                                assert_eq!((left, back.len()), (0, kept));
-                            }
-                            Through::Lost(Unknown::TooShort { bytes }) => {
-                                assert_eq!(bytes, left);
-                                assert!(0 < left && left < OBJECT_FIXED);
-                                assert_eq!(back.len(), kept);
-                            }
-                            Through::Lost(Unknown::NoneLike) => {
-                                // The objects of the save itself all differ.
-                                assert!(left >= OBJECT_FIXED);
-                                assert!(evidence.objects.is_empty());
-                                assert_eq!(back.len(), kept);
-                            }
-                            Through::Lost(other) => panic!("{other:?} at {len}"),
-                            Through::Completed { short, from } => {
-                                completed += 1;
-                                assert!(left >= OBJECT_FIXED);
-                                assert!(std::ptr::eq(evidence, &others));
-                                // Only the object itself, in the other copy of the save: the
-                                // objects before it in the damaged one have other numbers.
-                                assert_eq!(from, 1);
-                                let expected_short = saves::object_string(&whole[kept], 1);
-                                assert_eq!(Some(short.as_bytes()), expected_short);
-                                // The object that was cut, in the inventory, with the next
-                                // number.
-                                let mut expected = whole[kept].clone();
-                                let place = saves::object_place(&expected).unwrap();
-                                let ident = 1 + kept as i16;
-                                let placed = [
-                                    (-1i16).to_le_bytes(),
-                                    0i16.to_le_bytes(),
-                                    ident.to_le_bytes(),
-                                ];
-                                expected.splice(place..place + 6, placed.concat());
-                                assert_eq!(back[kept..], [expected], "cut at {len}");
-                            }
-                        }
-                    }
-                    Cut::BeforeAliases { items } => {
-                        assert_eq!((len, items), (aliases_at, 5));
-                        assert_eq!(bytes[..aliases_at], save[..aliases_at]);
-                        assert_eq!(aliases, [0]);
-                    }
-                    Cut::InAliases {
-                        items,
-                        were,
-                        whole: kept,
-                    } => {
-                        assert!(len > aliases_at, "cut at {len}");
-                        assert_eq!((items, were), (5, 3));
-                        // All objects, and every alias pair before the cut behind their number.
-                        assert_eq!(bytes[..aliases_at], save[..aliases_at]);
-                        let pair_ends: Vec<usize> = (0..=ALIASES.len())
-                            .map(|n| {
-                                let pairs = ALIASES[..n].iter();
-                                let len = pairs.map(|(p, a)| 2 + p.len() + a.len());
-                                aliases_at + 1 + len.sum::<usize>()
-                            })
-                            .collect();
-                        let pairs = pair_ends.iter().filter(|end| **end <= len).count() - 1;
-                        assert_eq!(usize::from(kept), pairs, "cut at {len}");
-                        let kept_pairs = &save[aliases_at + 1..pair_ends[pairs]];
-                        assert_eq!(bytes[aliases_at + 1..], *kept_pairs);
-                    }
-                }
-            }
+    fn rich() -> Save {
+        let mut save = Save::default();
+        let mut add = |holder, item| save.items.add(holder, item).unwrap();
+        add(worn(6), item(3100, "a helmet"));
+        let bag = add(Holder::Carried, item(3101, "a bag"));
+        add(Holder::In(bag), item(3010, "a sword"));
+        add(Holder::Carried, item(3200, "a red potion"));
+        add(Holder::Carried, item(3201, "a blue potion"));
+        for (word, line) in [("k", "kill"), ("l", "look"), ("gg", "get all corpse")] {
+            add_alias(&mut save, word, line);
         }
-        assert!(completed > 100, "{completed}");
+        save
     }
 
+    fn evidence<const N: usize>(saves: [&Save; N]) -> Evidence {
+        let mut evidence = Evidence::default();
+        for save in saves {
+            evidence.add(file(save));
+        }
+        evidence
+    }
+
+    fn mended(damaged: &[u8], evidence: &Evidence) -> Mended {
+        mend(cut_off(damaged).expect("cut off"), evidence).unwrap()
+    }
+
+    fn completed(short: &str, from: usize) -> Through {
+        let short = short.to_string();
+        Through::Completed { short, from }
+    }
+
+    /// Each way in which a file can end too early after the character, from its first byte to its last:
+    /// where it was cut, what is said, and which items and aliases are back.
     #[test]
-    fn aliases_that_are_whole_are_kept() {
+    fn each_kind_of_cut_is_mended() {
         let save = rich();
-        let aliases_at = header(&save, 4);
-        // Cut in the middle of the third alias.
-        let damaged = &save[..save.len() - 3];
-        let m = mend(damaged, &cut_off(damaged).unwrap(), &Evidence::default()).unwrap();
-        assert_eq!(m.bytes()[..aliases_at], save[..aliases_at]);
-        assert_eq!(m.bytes(), save_with(&RICH, &[("k", "kill"), ("l", "look")]));
-        let expected = Cut::InAliases {
+        let file = file(&save);
+        let end = |n| end(&save, n);
+        let items = |whole, through| Cut::InItems {
+            were: 5,
+            whole,
+            through,
+        };
+        let too_short = |bytes| Through::Lost(Unknown::TooShort { bytes });
+        let aliases = |whole| Cut::InAliases {
             items: 5,
             were: 3,
-            whole: 2,
+            whole,
         };
-        assert_eq!(m.into_cut(), expected);
-        // Cut before the number of aliases.
-        let damaged = &save[..aliases_at];
-        let m = mend(damaged, &cut_off(damaged).unwrap(), &Evidence::default()).unwrap();
-        assert_eq!(m.into_cut(), Cut::BeforeAliases { items: 5 });
-    }
-
-    /// What became of the object that the cut went through.
-    fn through(damaged: &[u8], evidence: &Evidence) -> (usize, Through) {
-        let m = mend(damaged, &cut_off(damaged).unwrap(), evidence).unwrap();
-        let back = objects_of(m.bytes()).len();
-        match m.into_cut() {
-            Cut::InItems { through, .. } => (back, through),
-            other => panic!("{other:?}"),
+        let all = Begun::NUMBERS;
+        let others = evidence([&save]);
+        for (len, cut, back) in [
+            (end(0) - 2, Cut::BeforeItems, (0, 0)),
+            (end(0) - 1, Cut::BeforeItems, (0, 0)),
+            (end(0), items(0, Through::Nothing), (0, 0)),
+            (end(3), items(3, Through::Nothing), (3, 0)),
+            (end(3) + 1, items(3, too_short(1)), (3, 0)),
+            (end(3) + all - 1, items(3, too_short(all - 1)), (3, 0)),
+            (end(3) + all, items(3, completed("a red potion", 1)), (4, 0)),
+            (end(4) - 1, items(3, completed("a red potion", 1)), (4, 0)),
+            (end(5) - 1, items(4, completed("a blue potion", 1)), (5, 0)),
+            (end(5), Cut::BeforeAliases { items: 5 }, (5, 0)),
+            (end(5) + 1, aliases(0), (5, 0)),
+            (file.len() - 1, aliases(2), (5, 2)),
+        ] {
+            let mended = mended(&file[..len], &others);
+            assert_eq!(mended.cut, cut, "cut at {len}");
+            assert_eq!(mended.notes, []);
+            let back = first(&save, back.0, back.1);
+            assert!(*mended.save.save() == back, "cut at {len}");
         }
+        // The sword was in the bag. Where it was is not known, although the last byte that is gone is one
+        // of its effects.
+        let mended = mended(&file[..end(3) - 1], &others);
+        assert_eq!(mended.cut, items(2, completed("a sword", 1)));
+        let mut back = first(&save, 2, 0);
+        back.items
+            .add(Holder::Carried, item(3010, "a sword"))
+            .unwrap();
+        assert!(*mended.save.save() == back);
     }
 
-    /// The object that was cut is completed only when all objects that begin the same agree,
-    /// and it is never taken from a few bytes.
+    /// The item that was cut is completed only when all items that begin the same agree.
     #[test]
-    fn the_cut_object_needs_its_fixed_fields_and_agreement() {
+    fn the_cut_item_needs_agreement() {
         let save = rich();
-        let objects = objects_of(&save);
-        let start = header(&save, 3) + 2 + objects[..3].iter().map(Vec::len).sum::<usize>();
-        // Cut inside the red potion's short description, after "a red". Every object is
-        // named "sword".
-        let damaged = &save[..start + OBJECT_FIXED + 1 + 5 + 1 + 5];
+        // Cut inside the red potion's short description, after "a red". Every item is named "sword".
+        let damaged = &file(&save)[..end(&save, 3) + Begun::NUMBERS + 1 + 5 + 1 + 5];
         assert!(needs_evidence(&cut_off(damaged).unwrap()));
-        let mut agree = Evidence::default();
-        agree.add(&save);
-        agree.add(&save);
-        let short = "a red potion".to_string();
-        let completed = Through::Completed { short, from: 2 };
-        assert_eq!(through(damaged, &agree), (4, completed));
-
-        // Another save has an object that begins the same and differs after the cut.
-        let other = save_with(&[(3200, "a red potato", (-1, 0, 1))], &[]);
-        let mut disagree = Evidence::default();
-        disagree.add(&save);
-        disagree.add(&other);
-        let differ = Through::Lost(Unknown::Differ { kinds: 2, of: 2 });
-        assert_eq!(through(damaged, &disagree), (3, differ));
-        // None like it at all.
-        let none = Through::Lost(Unknown::NoneLike);
-        assert_eq!(through(damaged, &Evidence::default()), (3, none));
-
-        // Not even all of the fixed fields: lost, whatever the others say.
-        let short = &save[..start + OBJECT_FIXED - 1];
-        assert!(!needs_evidence(&cut_off(short).unwrap()));
-        let too_short = Unknown::TooShort {
-            bytes: OBJECT_FIXED - 1,
+        let through = |evidence| match mended(damaged, &evidence).cut {
+            Cut::InItems { through, .. } => through,
+            other => panic!("{other:?}"),
         };
-        assert_eq!(through(short, &agree), (3, Through::Lost(too_short)));
-
+        let agree = evidence([&save, &save]);
+        assert_eq!(through(agree), completed("a red potion", 2));
+        // Another save has an item that begins the same and differs after the cut.
+        let mut other = Save::default();
+        let potato = item(3200, "a red potato");
+        other.items.add(Holder::Carried, potato).unwrap();
+        let differ = Through::Lost(Unknown::Differ { kinds: 2, of: 3 });
+        assert_eq!(through(evidence([&save, &other, &save])), differ);
+        let none = || Through::Lost(Unknown::NoneLike);
+        assert_eq!(through(Evidence::default()), none());
         // A damaged save adds nothing.
-        let mut none = Evidence::default();
-        none.add(&save[..save.len() - 1]);
-        assert!(none.objects.is_empty());
+        let mut cut = Evidence::default();
+        cut.add(damaged.to_vec());
+        assert_eq!(through(cut), none());
     }
 
-    /// The whole objects of the damaged save count as much as those of the others: here they
-    /// are the only ones like it, and then one that differs in another save.
+    /// The whole items of the damaged save count as much as those of the others, wherever they are.
     #[test]
-    fn the_cut_object_can_be_completed_from_its_own_save() {
-        let objects = [
-            (3200, "a potion", (2, 0, 1)),
-            (3200, "a potion", (-1, 0, 2)),
-            (3200, "a potion", (17, 0, 3)),
-        ];
-        let save = save_with(&objects, &[("k", "kill")]);
-        let damaged = &save[..header(&save, 4) - 10];
-        let cut = cut_off(damaged).unwrap();
-        let m = mend(damaged, &cut, &Evidence::default()).unwrap();
-        let mut moved = objects;
-        moved[2].2.0 = -1;
-        assert_eq!(m.bytes(), save_with(&moved, &[]));
-        let short = "a potion".to_string();
-        let completed = Through::Completed { short, from: 2 };
-        assert_eq!(through(damaged, &Evidence::default()), (3, completed));
-
-        let mut other = Evidence::default();
-        other.add(&save_with(&[(3200, "a potion", (-1, 0, 1))], &[]));
-        let short = "a potion".to_string();
-        let completed = Through::Completed { short, from: 3 };
-        assert_eq!(through(damaged, &other), (3, completed));
+    fn the_cut_item_can_be_completed_from_its_own_save() {
+        let mut save = Save::default();
+        for holder in [worn(2), Holder::Carried, worn(17)] {
+            save.items.add(holder, item(3200, "a potion")).unwrap();
+        }
+        let damaged = &file(&save)[..end(&save, 3) - 10];
+        let mended = mended(damaged, &Evidence::default());
+        let through = completed("a potion", 2);
+        let (were, whole) = (3, 2);
+        assert_eq!(
+            mended.cut,
+            Cut::InItems {
+                were,
+                whole,
+                through
+            }
+        );
+        let last = mended.save.save().items.iter().last().unwrap();
+        assert_eq!((last.1, last.2), (Holder::Carried, &item(3200, "a potion")));
     }
 
     #[test]
@@ -748,43 +486,51 @@ mod tests {
             aliases(1, 2, 0),
             "its 1 item is back; its 2 aliases are lost"
         );
-        assert_eq!(
-            Refused::NotExact(saves::Problem::Trailing(1)).to_string(),
-            "the mended save would not check as exact (1 unexpected bytes after the aliases), \
-             which is a fault of tw"
-        );
     }
 
     #[test]
     fn other_damage_is_not_a_cut() {
         let save = rich();
-        let objects_at = header(&save, 3);
-        let cut = &save[..objects_at + 40];
+        let (file, items_at) = (file(&save), end(&save, 0) - 2);
+        let cut = &file[..items_at + 40];
         assert!(cut_off(cut).is_some());
-        let mut magic = cut.to_vec();
-        magic[0] ^= 1;
-        assert_eq!(cut_off(&magic), None);
-        // The header puts the aliases where the objects do not end.
-        let mut misplaced = cut.to_vec();
-        misplaced[16..20].copy_from_slice(&(objects_at as i32 + 10).to_le_bytes());
-        assert_eq!(cut_off(&misplaced), None);
-        // A damaged player section.
-        let mut player = cut.to_vec();
-        player[12..16].copy_from_slice(&(objects_at as i32 - 1).to_le_bytes());
-        assert_eq!(cut_off(&player), None);
-        // Cut inside the player section.
-        assert_eq!(cut_off(&save[..objects_at - 1]), None);
-        // A whole save with a byte too many inside the objects.
-        let mut grown = save.clone();
-        grown.insert(objects_at + 2, 0);
-        assert_eq!(cut_off(&grown), None);
-        // A byte between the objects and the aliases, which the header counts, and a cut in
-        // the aliases.
-        let aliases_at = header(&save, 4);
-        let mut gap = save.clone();
+        let changed = |at, number| {
+            let mut changed = cut.to_vec();
+            set(&mut changed, at, number);
+            changed
+        };
+        let items_at = items_at as i32;
+        for (what, damaged) in [
+            ("a whole save", file.clone()),
+            ("a byte too many", [&file[..], &[0]].concat()),
+            ("the first number", changed(0, 1)),
+            ("another version", changed(4, 32)),
+            ("aliases in the items", changed(16, items_at + 10)),
+            ("items in the character", changed(12, items_at - 1)),
+            (
+                "cut in the character",
+                cut[..items_at as usize - 1].to_vec(),
+            ),
+        ] {
+            assert_eq!(cut_off(&damaged), None, "{what}");
+        }
+        // A byte between the items and the aliases, which the header counts, and a cut in the aliases.
+        let aliases_at = end(&save, 5);
+        let mut gap = file.clone();
         gap.insert(aliases_at, 200);
-        gap[16..20].copy_from_slice(&(aliases_at as i32 + 1).to_le_bytes());
-        assert!(saves::check(&gap).is_err());
+        set(&mut gap, 16, aliases_at as i32 + 1);
         assert_eq!(cut_off(&gap[..gap.len() - 3]), None);
+    }
+
+    /// The byte after the tongues means nothing, and saves of the first servers have one there.
+    #[test]
+    fn what_no_server_keeps_is_said() {
+        let save = rich();
+        let mut damaged = file(&save)[..end(&save, 5)].to_vec();
+        damaged[20 + 4 + 20] = 7;
+        let mended = mended(&damaged, &Evidence::default());
+        let changes = mended.notes.iter().map(|note| note.change);
+        assert!(changes.eq([Change::NoTongue]), "{:?}", mended.notes);
+        assert!(*mended.save.save() == first(&save, 5, 0));
     }
 }

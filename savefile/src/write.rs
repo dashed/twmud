@@ -29,8 +29,8 @@ pub fn write(save: &Save) -> Result<Vec<u8>, TooLong> {
 }
 
 #[derive(Default)]
-struct Writer {
-    file: Vec<u8>,
+pub(super) struct Writer {
+    pub(super) file: Vec<u8>,
 }
 
 impl Writer {
