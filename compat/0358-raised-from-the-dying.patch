@@ -1,0 +1,30 @@
+Let nobody who is raised to a level lie there dying.
+
+`questup`, and `mpquestup` in a program, give a monster the numbers of a level.
+Level 0 gave it -18 hit points, of -18 at most, and level 0 in each class. Only
+levels above 0 are changed, so no other `questup` could ever raise it again. The
+lowest is 1 now. The shipped programs never ask for less.
+
+Hit points were written without its position. A monster that lay there mortally
+wounded had thousands of them, and went on lying there until something else
+changed them. It gets up now, as with any other help.
+
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -6311,7 +6311,7 @@
+ 
+     origLevel = GetMaxLevel(target);
+     level = MIN(250, level);
+-    level = MAX(0, level);
++    level = MAX(1, level); /* with none it would lie there dying, and never have another */
+ 
+     for(i = 0; i<MAX_LEVEL_IND;i++)
+     {
+@@ -6351,6 +6351,7 @@
+     target->mult_att = (int)(level / 10) + 1;
+     GET_AC(target) = ((GetMaxLevel(target) * -1) + 20) * 10;
+     random_mob_points(target);
++    update_pos(target);
+     return 1;
+ 
+ }

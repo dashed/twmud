@@ -205,6 +205,11 @@ committed; with the patches applied some of them move by a few lines.
   the server takes that room for the end of the new trail too. In Rust it is the
   same, and `spec/hunt.spock` says so for both. With any of them mended monsters
   would hunt better than they ever did, so it is for the owner to decide.
+- **What a monster is worth after `questup` depends on what it was before**
+  (`generate_mob_by_level`, `act.wizard.c`): its experience is worked out from
+  the new hit points and dice, but from the armor and the number of attacks that
+  it had until then. A second `questup` to the same level gives another worth. In
+  Rust it is the same.
 - **Some attacks on a player never ask whether they are allowed** (`can_pkill`,
   `act.offensive.c`: guilds, levels, and what the gods have set). These do not:
   - the spells teleport and dispel magic, at somebody else by name: their row in
