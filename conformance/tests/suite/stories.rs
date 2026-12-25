@@ -2707,6 +2707,23 @@ fn in_a_drunk(story: History) -> History {
                 (FAY, "force drunk wizlock"),
             ],
         ),
+        // Whoever is above them is so in any body.
+        (
+            "a lesser god finds dee in the drunk",
+            &[
+                (GOD, "transfer drunk"),
+                (GOD, "teleport drunk 3001"),
+                (GOD, "stealth drunk"),
+                (GOD, "freeze drunk"),
+                (GOD, "noshout drunk"),
+                (GOD, "nohassle drunk"),
+                (GOD, "csocket 45"),
+            ],
+        ),
+        (
+            "a drunk is above bob",
+            &[(DEE, "freeze propbob"), (DEE, "freeze propbob")],
+        ),
         ("dee is back", &[(DEE, "return")]),
     ];
     (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
@@ -3164,7 +3181,15 @@ fn programs_do_the_same() {
 fn commands_of_gods_do_the_same() {
     let told = tell_all(gods, &NOT_YET_IN_GODS);
     // The steps on which more depends than that both servers say the same.
+    let finds_dee = "a lesser god finds dee in the drunk";
     let shows = [
+        // Each command finds her there, or it would not have asked whom it may touch.
+        (finds_dee, GOD, "I think "),
+        (finds_dee, GOD, "Maybe you shouldn't do that."),
+        (finds_dee, GOD, "I don't think so!"),
+        (finds_dee, GOD, "might object to that"),
+        (finds_dee, GOD, "No, that's violent."),
+        ("a drunk is above bob", DEE, "Unfrozen."),
         // The prompt of a monster.
         ("a god is a monster", GOD, "*H:"),
         ("eve listens to a monster", EVE, "is already in use"),

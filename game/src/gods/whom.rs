@@ -36,10 +36,9 @@ pub enum Whom {
 /// What is compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
-    /// The trust of the body. That of another shape is 0, as that of any monster.
-    Body,
-    /// The trust of the player who acts in it.
-    Player,
+    /// The trust of the player who acts in this body, whatever body it is. A monster that nobody is in
+    /// has none.
+    Trust,
     /// The level of the body.
     Level,
 }
@@ -86,39 +85,39 @@ macro_rules! deeds {
 
 deeds! {
     /// `transfer NAME`
-    Transfer to NotHigher by Body;
+    Transfer to NotHigher by Trust;
     /// `transfer all`
-    TransferAll to Lower by Body;
+    TransferAll to Lower by Trust;
     /// `teleport NAME ROOM`
-    Teleport to Lower by Body;
+    Teleport to Lower by Trust;
     /// `scatter`, also of players whom it names
-    Scatter to Everybody by Body;
+    Scatter to Everybody by Trust;
     /// `stealth NAME`
-    Stealth to NotHigher by Body;
+    Stealth to NotHigher by Trust;
     /// `force NAME`. For players it takes the group of commands of `snoop`, too.
-    Force to LowerOrHighest by Player;
+    Force to LowerOrHighest by Trust;
     /// `force room` and `force all`
-    ForceAll to Lower by Player;
+    ForceAll to Lower by Trust;
     /// `deny NAME`
     Deny to NotHigher by Level;
     /// `freeze NAME`
-    Freeze to Lower by Body;
+    Freeze to Lower by Trust;
     /// `logall NAME`
-    LogAll to Everybody by Body;
+    LogAll to Everybody by Trust;
     /// `allow NAME`
-    Allow to Everybody by Body;
+    Allow to Everybody by Trust;
     /// `judge NAME`
-    Judge to NotHigher by Body;
+    Judge to NotHigher by Trust;
     /// `noshout NAME`
-    NoShout to Lower by Body;
+    NoShout to Lower by Trust;
     /// `nohassle`, and for others `nohassle NAME`
-    NoHassle to NotHigher by Body;
+    NoHassle to NotHigher by Trust;
     /// `csocket NUMBER`
-    CloseSocket to Lower by Body;
+    CloseSocket to Lower by Trust;
     /// `switch NAME`. The body of a player is refused besides, whoever they are.
-    Switch to NotHigher by Body;
+    Switch to NotHigher by Trust;
     /// `snoop NAME`
-    Snoop to LowerOrHighest by Player;
+    Snoop to LowerOrHighest by Trust;
 }
 
 /// That a god may do this to somebody. It is asked for each time.
@@ -144,26 +143,26 @@ impl<D: Deed> Right<D> {
     }
 }
 
-/// What somebody is trusted with, by the body that they are in.
+/// What somebody is trusted with, by the body that they are in: in another shape it is nothing. Nobody is
+/// compared with another by it.
 pub(super) fn trust(world: &World, who: CharacterId) -> i32 {
     world.rank(who).trust.number().into()
 }
 
+/// What the player who acts in this body is trusted with.
+pub(super) fn trust_of_player(world: &World, body: CharacterId) -> i32 {
+    trust(world, world.who_is(body))
+}
+
 /// Whether one may do this to somebody who has no body in the world, and is trusted with this.
 pub fn may<D: Deed>(world: &World, by: CharacterId, theirs: i32) -> bool {
-    D::TO.may(trust(world, by), theirs)
+    D::TO.may(trust_of_player(world, by), theirs)
 }
 
 /// Whether one may do this to the other.
 pub fn right<D: Deed>(world: &World, by: CharacterId, to: CharacterId) -> Result<Right<D>, Above> {
     let trusted = |who| match D::OF {
-        Of::Body => world.character(who).map(|_| trust(world, who)),
-        Of::Player => world.character(who).map(|_| {
-            let player = world
-                .character(world.who_is(who))
-                .and_then(|is| is.player());
-            player.map_or(0, |player| player.rank.trust.into())
-        }),
+        Of::Trust => world.character(who).map(|_| trust_of_player(world, who)),
         Of::Level => world.character(who).map(|is| is.life().level().into()),
     };
     match (trusted(by), trusted(to)) {

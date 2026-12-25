@@ -373,6 +373,7 @@ so whether there were any is not known.
 | A god's `rsave` passed the file name to a shell, so it could run any command on the machine. | The file is renamed without a shell. | [0047](compat/0047-rsave-no-shell.patch) |
 | The server listened on whatever address the machine's name pointed to. | It accepts connections only from your own machine unless you use `--bind`. | [0005](compat/0005-bind-address.patch) |
 | While a god was in the body of a monster, what others had that monster do was done with the rights of the god. | Only what the god types is. For whatever else a body does, its own rights count, `force` asks for the trust of the player in it, and nobody makes a pet of it meanwhile. | [0357](compat/0357-whose-line-it-is.patch) |
+| Gods in the body of a monster or in another shape were protected from other gods as if they had no trust: a lesser one could move, freeze or delete them. | It is asked who the player in the body is, and how far they are trusted. | [0363](compat/0363-trust-of-the-player.patch) |
 
 ## Memory that was used wrongly
 

@@ -1,0 +1,134 @@
+A god in another body is trusted with no less
+
+Before a god does something to somebody, the command compares what the two are
+trusted with. Most of them asked the body, and a god in a monster or in
+another shape has no trust in that one.
+
+They ask the player who is in it now, for both, as `force` and `snoop` do.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -160,6 +160,14 @@
+ return;
+ }
+ 
++/* The trust of the player who is in this body, whatever body it is. It is asked
++   for before a god does something to somebody: whoever is in a monster or
++   has another shape is trusted with no less for it. */
++static int trust_of_player(struct char_data *ch)
++{
++  return TRUST(real_character(ch));
++}
++
+ void do_zap(struct char_data *ch, char *arg, int cmd)
+ {
+   struct obj_data *crat;
+@@ -177,7 +185,7 @@
+   if (!victim){
+     send_to_char("Who?\n\r", ch);return;
+   }
+-  if (TRUST(ch) < TRUST(victim)){
++  if (trust_of_player(ch) < trust_of_player(victim)){
+     send_to_char("ow fishy fish fish!\n\r",ch);
+     sprintf(name,"%s tried to delete you.\n\r",GET_REAL_NAME(ch));
+     send_to_char(name,victim);
+@@ -203,7 +211,7 @@
+   death_cry(victim);
+ 
+   strcpy(name,GET_REAL_NAME(victim));
+-  trust = TRUST(victim);
++  trust = trust_of_player(victim);
+ 
+   /* the body too: its next save would bring the player back */
+   victim = curr_character(victim);
+@@ -1773,7 +1781,7 @@
+ 	if (!(victim = get_char_vis_world(ch,buf, NULL)) ||
+ 	    (!IS_NPC(victim) && !CAN_SEE(ch,victim)))
+ 	    send_to_char("No-one by that name around.\n\r",ch);
+-	else if (TRUST(ch) < TRUST(victim)) {
++	else if (trust_of_player(ch) < trust_of_player(victim)) {
+ 		send_to_char_formatted("$CGI think $CRNOT$CN!\n\r",ch);
+ 	} else
+ 	{
+@@ -1795,7 +1803,7 @@
+ 	{
+ 	    if (i->character != ch && !i->connected) {
+ 		victim = i->character;
+-		if (TRUST(ch) <= TRUST(victim))
++		if (trust_of_player(ch) <= trust_of_player(victim))
+ 		    continue;
+ 		act("$Cg$n$CB disappears with a loud bang!", FALSE, victim, 0, 0, TO_ROOM);
+ 		target = ch->in_room;
+@@ -1828,7 +1836,7 @@
+     send_to_char("No-one by that name around.\n\r",ch);
+   else if (victim == ch)
+     send_to_char("Use 'goto' to teleport yourself.\r\n", ch);
+-  else if (TRUST(victim) >= TRUST(ch))
++  else if (trust_of_player(victim) >= trust_of_player(ch))
+     send_to_char("Maybe you shouldn't do that.\r\n", ch);
+   else if (!*buf2)
+     send_to_char("Where do you wish to send this person?\r\n", ch);
+@@ -4027,7 +4035,7 @@
+ 		if (d->descriptor == i)
+ 		{
+ 		    if (d->character &&
+-			TRUST(ch) <= TRUST(d->character))
++			trust_of_player(ch) <= trust_of_player(d->character))
+ 			send_to_char("No, that's violent.\n\r", ch);
+ 		    else
+ 		    {
+@@ -4060,7 +4068,7 @@
+ 	send_to_char("You can't seem to find anyone by that name!\n\r",ch);
+ 	return;
+     }
+-    if (TRUST(mob) >= TRUST(ch)) {
++    if (trust_of_player(mob) >= trust_of_player(ch)) {
+ 	send_to_char("I don't think so!\n\r",ch);
+ 	return;
+     }
+@@ -4524,7 +4532,7 @@
+           return;
+         }
+ 	if (IS_PC(vict) &&
+-	    (((TRUST(ch) < TRUST(vict)) && (TRUST(ch) >= TRUST_SAINT))
++	    (((TRUST(ch) < trust_of_player(vict)) && (TRUST(ch) >= TRUST_SAINT))
+             || (TRUST(ch) < TRUST_SAINT))) {
+ 	  send_to_char("I'm sorry, Dave.  I can't let you do that.\n\r", ch);
+ 	  return;
+@@ -5074,7 +5082,7 @@
+     if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy) ||
+ 	(!CAN_SEE(ch,vict)))
+ 	send_to_char("Couldn't find any such creature.\n\r", ch);
+-    else if (TRUST(vict) >= TRUST(ch))
++    else if (trust_of_player(vict) >= trust_of_player(ch))
+ 	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
+     else if (IS_SET(vict->specials.flags, PLR_NOSHOUT))
+     {
+@@ -5111,7 +5119,7 @@
+ 	}
+     else if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy))
+ 	send_to_char("Couldn't find any such creature.\n\r", ch);
+-    else if (TRUST(vict) > TRUST(ch))
++    else if (trust_of_player(vict) > trust_of_player(ch))
+ 	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
+     else if (IS_SET(vict->specials.flags, PLR_NOHASSLE))
+     {
+@@ -5155,7 +5163,7 @@
+       }
+   else if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy))
+     send_to_char("Couldn't find any such creature.\n\r", ch);
+-  else if (TRUST(vict) > TRUST(ch))
++  else if (trust_of_player(vict) > trust_of_player(ch))
+     act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
+   else if (IS_SET(vict->specials.flags, PLR_STEALTH))
+   {
+@@ -5685,7 +5693,7 @@
+ 	return;
+     }
+ 
+-    if(TRUST(victim) > TRUST(ch))
++    if(trust_of_player(victim) > trust_of_player(ch))
+     {
+ 	send_to_char("They appeal to a higher court, themselves...\n\r", ch);
+ 	return;

@@ -1,18 +1,18 @@
 //! The connections to the server: `users` of act.info.c and `csocket` of act.wizard.c.
 
 use super::admission::Doorkeeping;
-use super::whom::{CloseSocket, may, trust};
+use super::whom::{CloseSocket, may, trust, trust_of_player};
 use crate::commands::{number, whole};
 use crate::session::{Rank, Seen};
 use crate::telling::{Pages, Telling, padded};
 use crate::world::live::{CharacterId, World};
 
-/// Of whoever has this connection. If they play, their body says it: in that of a monster a god is none.
+/// Of whoever has this connection. If they play, who sees them is said by the body that they are in.
 fn rank(world: &World, seen: &Seen) -> Rank {
     let of_the_body = || {
         let body = world.body_of(world.find_player(seen.name.as_ref()?)?);
         Some(Rank {
-            trust: trust(world, body),
+            trust: trust_of_player(world, body),
             unseen_below: world.unseen_below(body).into(),
         })
     };
