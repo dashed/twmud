@@ -12,7 +12,7 @@ use crate::spells::gives::{By, GIFT, Gift, If, Step, affected, on, seen, tell};
 use crate::world::flags::AffectFlags;
 
 /// What hands hold and wear that are weapons: `shifter_form_test` in act.info.c.
-const FORMED: &[Slot] = &[
+pub const FORMED: &[Slot] = &[
     Slot::RightFinger,
     Slot::LeftFinger,
     Slot::Hands,
@@ -29,6 +29,9 @@ pub const PLATED: &[Slot] = &[Slot::Body, Slot::Legs, Slot::Arms];
 
 /// What extra arms can hold.
 pub const IN_ARMS: &[Slot] = &[Slot::Light, Slot::Shield, Slot::Wielded, Slot::Held];
+
+/// From this level on they grow two of them instead of one.
+pub const TWO_LIMBS_AT: u8 = 50;
 
 /// How extra arms end, whether they are reabsorbed or there is no mana for them.
 pub const ARMS_ARE_GONE: &str = "As your extra hands disappear and your normal hands reform, your \
@@ -205,7 +208,7 @@ pub(super) const LIMB: Feat = Feat {
             Step::Free(Actor, Skill::Limb),
         ],
     }),
-    instead: Some((If::LevelIn(Actor, Class::Shifter, 50), &TWO_LIMBS)),
+    instead: Some((If::LevelIn(Actor, Class::Shifter, TWO_LIMBS_AT), &TWO_LIMBS)),
     trial: Trial {
         well: Cost {
             mana: Mana::All,

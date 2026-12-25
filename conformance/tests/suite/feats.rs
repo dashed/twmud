@@ -113,7 +113,7 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
 
 /// What this skill makes of the body of a shifter, for as long as there is mana for it. The newest
 /// is the last one.
-fn grown(g: &mut Source, skill: Skill) -> Vec<Grown> {
+pub(super) fn grown(g: &mut Source, skill: Skill) -> Vec<Grown> {
     let some = |on, by, AffectFlags(flags), mana, hands| Grown {
         skill,
         change: Change {

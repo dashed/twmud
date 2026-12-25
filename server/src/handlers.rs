@@ -14,7 +14,7 @@ use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
     asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading,
-    settings, tells, who,
+    settings, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -99,6 +99,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Fsave => |play, given| notices::saves(play, given.who),
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Gold => |play, given| oneself::gold(play, given.who),
+        Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Help => |play, given| {
             let texts = play.texts();
@@ -178,6 +179,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.today);
         },
         Handler::Recite => lets_out_magic,
+        Handler::Remove => |play, given| wearing::remove(play, given.who, given.argument),
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
@@ -213,6 +215,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
         Handler::Use => lets_out_magic,
+        Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
             let weather = play.game.calendar.weather;
             asking::weather(play, given.who, weather);
@@ -225,6 +228,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let in_zone = given.number == WHOZONE;
             who::who(play, given.who, given.argument, in_zone);
         },
+        Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -301,7 +305,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Give
         | Handler::Goto
         | Handler::Gouge
-        | Handler::Grab
         | Handler::GreatSight
         | Handler::GroupAttack
         | Handler::Guard
@@ -379,7 +382,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Read
         | Handler::Reimburse
         | Handler::Remort
-        | Handler::Remove
         | Handler::Report
         | Handler::Reroll
         | Handler::Rescue
@@ -444,8 +446,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Vote
         | Handler::Vprint
         | Handler::Wake
-        | Handler::Wear
-        | Handler::Wield
         | Handler::Wimp
         | Handler::Wings
         | Handler::Wizcomm

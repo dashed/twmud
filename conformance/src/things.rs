@@ -1,7 +1,7 @@
 //! Where all things are in a small land, for the commands that move them: what the C++ server says
 //! (`drive/things.h`), and the same in the world of `game`.
 
-use game::carrying;
+use game::carrying::{self, Handling};
 use game::presence::Saves;
 use game::program::Handled;
 use game::random::Random;
@@ -55,7 +55,9 @@ impl carrying::Scene for Ours<'_> {
     fn springs(&mut self, _: CharacterId, _: ItemId) -> bool {
         false
     }
+}
 
+impl Handling for Ours<'_> {
     fn handled(&mut self, _: CharacterId, _: ItemId, _: Handled) {}
 }
 

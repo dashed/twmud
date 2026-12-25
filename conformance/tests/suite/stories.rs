@@ -89,14 +89,37 @@ const COMMANDS: &[(&str, Lines)] = &[
         "flags",
         &[(ANN, "display"), (ANN, "flags"), (ANN, "display")],
     ),
+    ("grab", &[(ANN, "grab key"), (ANN, "grab nothing")]),
+    ("hold", &[(ANN, "hold torch"), (ANN, "equipment")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("quaff", &[(ANN, "quaff potion")]),
     ("recite", &[(ANN, "recite scroll bob")]),
+    (
+        "remove",
+        &[
+            (ANN, "remove 2.torch"),
+            (ANN, "remove torch"),
+            (ANN, "remove all"),
+            // For `use`.
+            (ANN, "hold wand"),
+        ],
+    ),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
     ("title", &[(ANN, "title of the guards"), (BOB, "look ann")]),
     ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),
+    (
+        "wear",
+        &[
+            (ANN, "wear torch"),
+            (ANN, "wear all"),
+            (ANN, "equipment"),
+            (ANN, "remove all"),
+            (BOB, "wear all"),
+        ],
+    ),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
+    ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -284,6 +307,18 @@ fn bag() -> Object {
     }
 }
 
+/// A large torch, as it was saved before there was a flag for the place of lights.
+fn torch() -> Object {
+    Object {
+        vnum: 3882,
+        type_flag: 1,
+        wear_flags: 1 | 16_384,
+        value: [0, 0, 24, 0],
+        name: b"torch".to_vec(),
+        ..item(5, -1)
+    }
+}
+
 /// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
 /// nothing. All have slept for an hour before they come: one who had more of everything than they can
 /// have, one in a room that is gone from the world, and the god in room 0, which means none.
@@ -291,7 +326,7 @@ fn commands(seed: u64) -> History {
     let someone = |name| in_room(GUARDS, name);
     let mut ann = knows(someone(ANN), Class::Cleric, Skill::Armor);
     ann.objects = magic_things();
-    ann.objects.extend([key(), bag()]);
+    ann.objects.extend([key(), bag(), torch(), item(6, -1)]);
     let mut bob = knows(someone(BOB), Class::Bard, Skill::Blur);
     bob.objects = vec![saxophone()];
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);

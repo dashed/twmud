@@ -7,6 +7,7 @@ use std::rc::Rc;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::weather::Sky;
 use game::calendar::{Sunlight, UnixTime};
+use game::carrying::Handling;
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::lasting::Due;
@@ -401,7 +402,7 @@ impl<P> speech::Speaking for Play<'_, P> {
         programs.speech_in_room(self, moment, speaker, words);
     }
 
-    fn write_on(&mut self, _: CharacterId, _: game::world::live::ItemId) {
+    fn write_on(&mut self, _: CharacterId, _: ItemId) {
         self.is_missing(Part::WritingOnThings);
     }
 }
@@ -483,7 +484,7 @@ impl<P> movement::Scene for Play<'_, P> {
 
     fn trap(&mut self, who: CharacterId, _: Direction) -> bool {
         let world = &self.game.world;
-        let is_trap = |item: &game::world::live::ItemId| {
+        let is_trap = |item: &ItemId| {
             let is = world.item(*item);
             is.is_some_and(|is| is.kind.known() == Some(game::world::code::ItemKind::Trap))
         };
@@ -545,7 +546,9 @@ impl<P> carrying::Scene for Play<'_, P> {
         }
         false
     }
+}
 
+impl<P> Handling for Play<'_, P> {
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
         let programs = self.programs();
         programs.handled(self, &mut Moment::begins(), how, item, who);

@@ -596,6 +596,12 @@ spells	live	suite	magic::whoever_casts_learns_as_in_the_server	ok	any
 spells	live	suite	magic::every_shipped_thing_works_as_in_the_server	ok	any
 spells	live	suite	feats::skills_do_what_they_do_in_the_server	ok	any
 spells	live	suite	feats::what_a_shifter_has_made_needs_mana	ok	any
+items	live	suite	wearing::both_servers_dress_everybody_alike	ok	any
+items	live	suite	wearing::everything_goes_by_its_name_where_wear_all_puts_it	ok	any
+items	proof	kani	game::wearing::proofs::each_thing_goes_to_a_free_place_of_its_own	proved	linux
+items	proof	kani	game::wearing::proofs::an_empty_body_takes_everything	proved	linux
+items	proof	kani	game::wearing::proofs::four_hands_are_enough_for_every_place	proved	linux
+items	proof	kani	game::wearing::proofs::one_class_that_may_is_enough	proved	linux
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::saved_effects_count_once_and_end_cleanly	ok	any

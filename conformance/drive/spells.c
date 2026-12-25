@@ -28,6 +28,8 @@
  *                        NUMBER, or of no kind for -1, but for what comes behind it. Of PLACE: from
  *                        0 on WHERE wears it there, at -1 they carry it, at -2 it lies in the room
  *                        WHERE, and at -3 it is in the thing WHERE
+ *   program THING WHAT   it has a program that runs when somebody puts it on or takes it off: at 1 the
+ *                        thing is gone then, and at 2 all that they carry lies on the floor
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
@@ -53,6 +55,8 @@
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          newcomers N, who are in the game now and were not before
+ *                          handled THING WHO HOW, before its program does anything: 0 for put
+ *                          on and 1 for taken off
  *                          charge SPELL WHOM
  *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
@@ -159,6 +163,7 @@ static struct person {
 
 static int things;
 static struct obj_data *thing[MOST];
+static int program[MOST];
 
 static int number_of(struct char_data *ch)
 {
@@ -419,6 +424,37 @@ void note_peace(struct char_data *ch, int room)
 #undef stop_opponents
 #undef cprintf
 
+/* What the triggers of an item stand for here. */
+static void note_handled(struct obj_data *obj, struct char_data *ch, int how)
+{
+    if (obj->gone || ch->gone) return;
+    int which = 0;
+    while (thing[which] != obj) which++;
+    told();
+    printf("handled %d %d %d\n", which, number_of(ch), how);
+    if (program[which] == 1) extract_obj(obj);
+    else if (program[which] == 2)
+        while (ch->carrying) {
+            struct obj_data *one = ch->carrying;
+            obj_from_char(one);
+            obj_to_room(one, ch->in_room);
+        }
+}
+
+#define ban_list_element ban_list_element_for_things
+#define special_affect_type special_affect_type_for_things
+#define specialaffects specialaffects_for_things
+#define attack_hit_type attack_hit_type_for_things
+#define oprog_wear_trigger(obj, ch) note_handled(obj, ch, 0)
+#define oprog_remove_trigger(obj, ch) note_handled(obj, ch, 1)
+#include "act.obj2.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#undef oprog_wear_trigger
+#undef oprog_remove_trigger
+
 /* ---- The scene ---- */
 
 static char *rest; /* of the request */
@@ -476,6 +512,7 @@ static void scene(void)
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
     memset(person, 0, sizeof person);
+    memset(program, 0, sizeof program);
     persons = things = 0;
     top_of_objt = kinds;
 }
@@ -587,7 +624,10 @@ static void new_person(void)
     while (has_word()) be(one);
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
-    if (ch->orig) ch->orig->player = ch->player;
+    if (ch->orig) {
+        ch->orig->player = ch->player;
+        ch->player.trust = 0;   /* a god has none in another shape */
+    }
     else if (IS_NPC(ch) && ch->desc) {
         /* Somebody has to be in it: a god, whose own body is nowhere. */
         ch->orig = &one->behind;
@@ -846,6 +886,10 @@ int main(int, char **file)
             else if (is_next("grown")) grown();
             else if (is_next("thing")) new_thing();
             else if (is_next("arms")) arms();
+            else if (is_next("program")) {
+                int which = word();
+                program[which] = word();
+            }
             else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
                 fights(ch, person[word()].ch);

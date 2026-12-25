@@ -103,6 +103,7 @@ mod trust;
 mod turns;
 mod walk;
 mod way_out;
+mod wearing;
 mod world;
 mod zones;
 

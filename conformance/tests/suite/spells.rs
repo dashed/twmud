@@ -953,7 +953,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Struck { .. }
             | Event::Reads { .. }
             | Event::Noticed { .. }
-            | Event::Attacked { .. } => None,
+            | Event::Attacked { .. }
+            | Event::Handled { .. } => None,
         });
     }
     if seen.events.is_empty() {

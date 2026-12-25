@@ -31,12 +31,17 @@ pub const DONATIONS: RoomNumber = RoomNumber(2625);
 /// The commands with which somebody gets something: `get` and `take`.
 const GETS: [CommandNumber; 2] = [CommandNumber::of("get"), CommandNumber::of("take")];
 
-/// What else happens when somebody handles a thing.
-pub trait Scene: Making + Saves + Eyes {
+/// Whatever gives, takes, puts on or takes off a thing says so here.
+pub trait Handling: Stage {
+    /// Runs the programs that a thing has for this. After it anybody and anything can be gone. If one of
+    /// the two is gone already, nothing runs.
+    fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled);
+}
+
+/// What else happens when somebody takes a thing.
+pub trait Scene: Making + Saves + Eyes + Handling {
     /// If this is a trap it may go off. Whether it has, whatever that did: `CheckForAnyTrap`.
     fn springs(&mut self, who: CharacterId, item: ItemId) -> bool;
-    /// Runs the programs that a thing has for this. After it anybody and anything can be gone.
-    fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled);
 }
 
 /// Somebody types `get` and this behind it: `do_get`.

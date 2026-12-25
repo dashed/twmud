@@ -85,9 +85,19 @@ impl ClassSet {
         self.0 >> class as u8 & 1 != 0
     }
 
+    pub const fn of(class: Class) -> ClassSet {
+        ClassSet(0).with(class)
+    }
+
     #[must_use]
     pub const fn with(self, class: Class) -> ClassSet {
         ClassSet(self.0 | 1 << class as u8)
+    }
+
+    /// Whether none of these is missing among the others.
+    pub const fn is_within(self, others: ClassSet) -> bool {
+        const ALL: u16 = (1 << Class::ALL.len()) - 1;
+        self.0 & !others.0 & ALL == 0
     }
 }
 

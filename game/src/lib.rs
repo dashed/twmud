@@ -56,6 +56,7 @@ pub mod speech;
 pub mod spells;
 pub mod telling;
 pub mod tells;
+pub mod wearing;
 pub mod who;
 pub mod world;
 pub mod zones;

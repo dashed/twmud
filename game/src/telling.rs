@@ -576,8 +576,8 @@ fn pronoun(view: &impl View, who: CharacterId, words: [&'static str; 3]) -> &'st
     word.as_bytes()
 }
 
-/// `OBJS`, or the first word that means it: `OBJN`.
-fn item_name(view: &impl View, item: ItemId, to: CharacterId, word: bool) -> &[u8] {
+/// What an item is called by one who reads of it: `OBJS`. Or the first word that means it: `OBJN`.
+pub(crate) fn item_name(view: &impl View, item: ItemId, to: CharacterId, word: bool) -> &[u8] {
     match view.world().item(item) {
         Some(one) if can_see_item(view, to, item) => match word {
             true => first_letters(one.name.as_bytes()),

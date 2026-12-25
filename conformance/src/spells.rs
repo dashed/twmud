@@ -11,8 +11,9 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use game::calendar::UnixTime;
+use game::carrying::Handling;
 use game::class::{Class, Classes};
-use game::commands::Actor;
+use game::commands::{Actor, Handler};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
@@ -20,6 +21,7 @@ use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Means, Power, Strikes};
 use game::learning;
+use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
@@ -30,6 +32,7 @@ use game::slot::Slot;
 use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
+use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
     AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
@@ -208,6 +211,16 @@ pub struct Thing {
     pub flags: ItemFlags,
     pub values: [i32; 4],
     pub effects: [Property; MOST_EFFECTS],
+    pub program: Option<Does>,
+}
+
+/// What a program of a thing does when somebody puts it on or takes it off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Does {
+    /// The thing is gone.
+    Vanish,
+    /// All that they carry lies on the floor.
+    DropAll,
 }
 
 impl Thing {
@@ -219,6 +232,7 @@ impl Thing {
             flags: ItemFlags::default(),
             values: [0; 4],
             effects: [Property::default(); MOST_EFFECTS],
+            program: None,
         };
         let is_worn = matches!(at, At::Worn(..));
         if let Some(kind) = Kinds::Some.known().items.find(number).filter(|_| !is_worn) {
@@ -308,6 +322,12 @@ pub enum Event {
     /// The file of a player is written.
     Saved {
         who: i64,
+    },
+    /// The programs of a thing run, for somebody who has put it on, or taken it off.
+    Handled {
+        thing: i64,
+        who: i64,
+        is_off: bool,
     },
 }
 
@@ -687,7 +707,7 @@ impl Scene {
                 }
             }
         }
-        for thing in &self.things {
+        for (which, thing) in self.things.iter().enumerate() {
             let (place, whose) = match thing.at {
                 At::Worn(who, slot) => (slot.number() as i64, who as i64),
                 At::Carried(who) => (-1, who as i64),
@@ -702,6 +722,9 @@ impl Scene {
                 write!(line, " {on} {by}").unwrap();
             }
             all.push(line);
+            if let Some(does) = thing.program {
+                all.push(format!("program {which} {}", does as u8 + 1));
+            }
             if let At::Worn(who, slot) = thing.at
                 && self.people[who].is_monster()
             {
@@ -764,25 +787,27 @@ impl Scene {
     /// The same with `game::commands`, `game::spells` and `game::skills`.
     pub fn ours_reads(&self, line: &str, seed: u64) -> Seen {
         let mut ours = Ours::new(self, seed);
-        let me = ours.ids[0];
-        let world = &ours.world;
-        let is = world.character(me).unwrap();
-        let flags = world.flags_of(me).unwrap().affected;
-        let actor = Actor {
-            hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(world, me),
-            paralysed: flags.has(AffectFlags::PARALYSIS),
-            ..somebody(
-                is.life().position().known().unwrap(),
-                is.life().level(),
-                self.people[0].is_god.into(),
-            )
-        };
-        types(&mut ours, actor, me, line, Ours::come_out, |ours, call| {
-            if !use_magic(ours, &call) {
-                use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
-            }
-        });
+        ours.reads(line);
         ours.seen()
+    }
+
+    /// The first one types one line after the other in the C++ server. What came of each, in the
+    /// scene as the one before has left it.
+    pub fn server_reads_all(&self, server: &mut Program, lines: &[String]) -> Vec<Seen> {
+        self.enter(server);
+        server.tell("seed 0");
+        let read = |line| Seen::read(&server.lines(&format!("types {line}"))).0;
+        lines.iter().map(read).collect()
+    }
+
+    /// The same with `game::commands` and what they are for.
+    pub fn ours_reads_all(&self, lines: &[String]) -> Vec<Seen> {
+        let mut ours = Ours::new(self, 0);
+        let read = |line: &String| {
+            ours.reads(line);
+            ours.seen()
+        };
+        lines.iter().map(read).collect()
     }
 
     /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same
@@ -927,6 +952,11 @@ impl Seen {
                 }),
                 "peace" => seen.events.push(Event::Peace { who: number(0) }),
                 "saves" => seen.events.push(Event::Saved { who: number(0) }),
+                "handled" => seen.events.push(Event::Handled {
+                    thing: number(0),
+                    who: number(1),
+                    is_off: number(2) != 0,
+                }),
                 "thing" => seen.things.push(ThingAfter {
                     at: [number(0), number(1)],
                     behind: number(2),
@@ -1193,6 +1223,32 @@ impl<'a> Ours<'a> {
     }
 
     /// Something happens, after all that was read until now.
+    fn reads(&mut self, line: &str) {
+        let me = self.ids[0];
+        let is = self.world.character(me).unwrap();
+        let flags = self.world.flags_of(me).unwrap().affected;
+        let actor = Actor {
+            hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(&self.world, me),
+            paralysed: flags.has(AffectFlags::PARALYSIS),
+            ..somebody(
+                is.life().position().known().unwrap(),
+                is.life().level(),
+                self.scene.people[0].is_god.into(),
+            )
+        };
+        types(self, actor, me, line, Ours::come_out, |ours, call| {
+            let argument = call.argument();
+            match call.command().handler() {
+                Handler::Wear => wearing::wear(ours, me, argument),
+                Handler::Wield => wearing::wield(ours, me, argument),
+                Handler::Grab => wearing::grab(ours, me, argument),
+                Handler::Remove => wearing::remove(ours, me, argument),
+                _ if use_magic(ours, &call) => {}
+                _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
+            }
+        });
+    }
+
     fn happens(&mut self, event: Option<Event>) {
         for (who, text) in self.read.iter_mut().enumerate().rev() {
             if !text.is_empty() {
@@ -1214,7 +1270,8 @@ impl<'a> Ours<'a> {
         Fate::Died
     }
 
-    fn seen(mut self) -> Seen {
+    /// What has happened since the last time, and how it all is now.
+    fn seen(&mut self) -> Seen {
         self.happens(None);
         let mut waits = Waits::default();
         waits.take(&mut self.world);
@@ -1222,7 +1279,7 @@ impl<'a> Ours<'a> {
             let Some(character) = self.world.character(*id) else {
                 return DEAD;
             };
-            // A monster waits by itself, also if a player stands in for it.
+            // A monster waits by itself.
             let person = self.person(*id);
             let is_connected = person.is_monster() || !person.is_away;
             let room = self
@@ -1334,10 +1391,10 @@ impl<'a> Ours<'a> {
                 // A god who was in a monster that is dead is nowhere, as before.
                 .filter(|(id, _)| self.world.room_of(*id).is_some())
                 .count() as i64,
-            events: self.events,
-            charges: self.charges,
+            events: std::mem::take(&mut self.events),
+            charges: self.charges.clone(),
             known,
-            drawn: self.random.drawn,
+            drawn: std::mem::take(&mut self.random.drawn),
         }
     }
 }
@@ -1405,6 +1462,33 @@ impl Chances for Ours<'_> {
 impl Stage for Ours<'_> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.world
+    }
+}
+
+impl Handling for Ours<'_> {
+    fn handled(&mut self, by: CharacterId, item: ItemId, how: Handled) {
+        if self.world.item(item).is_none() || self.world.character(by).is_none() {
+            return;
+        }
+        let which = self.things.iter().position(|one| *one == item).unwrap();
+        self.happens(Some(Event::Handled {
+            thing: which as i64,
+            who: self.number(by),
+            is_off: how == Handled::Removed,
+        }));
+        match self.scene.things[which].program {
+            Some(Does::Vanish) => {
+                self.world.remove_item(item).unwrap();
+            }
+            Some(Does::DropAll) => {
+                let floor = ItemPlace::Room(self.world.room_of(by).unwrap());
+                let carried: Vec<_> = self.world.items_in(ItemPlace::Carried(by)).collect();
+                for item in carried {
+                    self.world.put(item, floor).unwrap();
+                }
+            }
+            None => {}
+        }
     }
 }
 

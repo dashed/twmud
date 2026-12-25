@@ -1,0 +1,401 @@
+//! `wear`, `wield`, `grab` and `remove`: a history of them that somebody types, with the server's own
+//! act.obj2.c beside `game::wearing`. Where a thing goes and who may use it is proved there for every
+//! input: here both servers say the same, and it is asked of all shipped things.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use conformance::compile::{self, Build};
+use conformance::spells::{At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
+use ephyra::Source;
+use game::class::Class;
+use game::skills::Skill;
+use game::world::code::{ItemKind, Sector};
+use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
+use game::world::live::Slot;
+use game::world::number::ItemNumber;
+use game::world::template::ItemTemplate;
+use rules::position::Position;
+
+use crate::feats::grown;
+use crate::spells::{person, rarely, rig, somebody};
+use crate::{cover, reaches};
+
+/// All of the shipped file that can be worn somewhere, or that is a light.
+fn all_kinds() -> impl Iterator<Item = &'static ItemTemplate> {
+    let neither = WearFlags::TAKE.with(WearFlags::THROW);
+    let kinds = Kinds::All.known().items.iter();
+    kinds.filter(move |kind| {
+        kind.wear.without(neither) != WearFlags::default()
+            || kind.kind.known() == Some(ItemKind::Light)
+    })
+}
+
+fn words_for(number: ItemNumber) -> Vec<String> {
+    let kind = Kinds::All.known().items.find(number).unwrap();
+    let name = String::from_utf8(kind.name.as_bytes().to_vec()).unwrap();
+    name.split_whitespace().map(str::to_owned).collect()
+}
+
+fn field(people: Vec<Person>, things: Vec<Thing>) -> Scene {
+    Scene {
+        sector: Sector::Field,
+        flags: RoomFlags::default(),
+        sky: 0,
+        sun: 1,
+        is_dark: false,
+        people,
+        things,
+        kinds: Kinds::All,
+    }
+}
+
+/// Somebody with some things and an onlooker, and what they type.
+fn history(g: &mut Source) -> (Scene, Vec<String>) {
+    let mut who = Person {
+        // Some become a monster below, or go into the shape of one.
+        body: Body::Player,
+        follows: None,
+        flees: false,
+        hit_points: 1_000,
+        mana: 100,
+        ..person(g, &[])
+    };
+    who.affected = AffectFlags::default();
+    who.abilities[0] = *g.pick(&[3, 10, 18, 18]);
+    if rarely(g, 4) {
+        // They can carry few things.
+        for level in &mut who.classes.levels.0 {
+            *level = (*level).min(g.int(1..4));
+        }
+        who.abilities[3] = 3;
+    }
+    if rarely(g, 3) {
+        let skill = *g.pick(&[Skill::Plate, Skill::Limb, Skill::Form]);
+        who.classes.levels.0[Class::Shifter as usize] = g.int(48..=51);
+        who.grown = grown(g, skill);
+    }
+    if rarely(g, 5) {
+        let (kind, ..) = *g.pick(&KINDS);
+        who = match g.bool() {
+            true => who.of_kind(kind),
+            false => who.in_shape_of(kind),
+        };
+    }
+    who.position = *g.weighted(&[(20, Position::Standing), (1, Position::Sleeping)]);
+    if rarely(g, 12) {
+        who.affected = who.affected.with(AffectFlags::BLIND);
+    }
+    let onlooker = Person {
+        place: Place::Here,
+        ..person(g, std::slice::from_ref(&who))
+    };
+
+    let (aim, parts) = parts_for(g);
+    // Another body has the strength of its kind.
+    if aim != Aim::None && who.body == Body::Player {
+        who.abilities[0] = 18;
+        who.is_god |= g.bool();
+    }
+    let mut things = Vec::new();
+    for part in parts {
+        let fit: Vec<_> = all_kinds()
+            .filter(|kind| kind.wear.has(part))
+            .map(|kind| kind.number)
+            .collect();
+        let mut thing = Thing::new(At::Carried(0), *g.pick(&fit));
+        let for_both_hands = match part == WearFlags::WIELD && aim == Aim::FullHands {
+            true => 1,
+            false => 12,
+        };
+        for (flag, one_in) in [
+            (ItemFlags::NODROP, 12),
+            (ItemFlags::INVISIBLE, 12),
+            (ItemFlags::TWO_HANDED, for_both_hands),
+            (ItemFlags::PURE_CLASS, 20),
+            (ItemFlags::ANTI_MAGE, 12),
+            (ItemFlags::ANTI_FIGHTER, 12),
+            (ItemFlags::ANTI_SHIFTER, 12),
+            // It zaps whoever is so.
+            (ItemFlags::ANTI_GOOD, 6),
+            (ItemFlags::ANTI_NEUTRAL, 6),
+            (ItemFlags::ANTI_EVIL, 6),
+        ] {
+            if rarely(g, one_in) {
+                thing.flags = thing.flags.with(flag);
+            }
+        }
+        if rarely(g, 8) {
+            thing.program = Some(*g.pick(&[Does::Vanish, Does::DropAll]));
+        }
+        things.push(thing);
+    }
+    let carried: Vec<ItemNumber> = things.iter().map(|thing| thing.number).collect();
+    if rarely(g, 3) {
+        let mut missile = Thing::new(At::Worn(0, Slot::Loaded), carried[0]);
+        if g.bool() {
+            missile.flags = ItemFlags::NODROP;
+        }
+        things.push(missile);
+    }
+    // Whoever has an aim puts on one thing after the other first.
+    let first = match aim {
+        Aim::None => &[][..],
+        Aim::OnePart | Aim::FullHands => &carried,
+    };
+    let first = first.iter().map(|thing| puts_on(g, *thing));
+    let mut lines: Vec<String> = first.collect();
+    if aim != Aim::None && g.bool() {
+        let words = words_for(*g.pick(&carried));
+        lines.push(format!("remove {}", g.pick(&words)));
+    }
+    let more = (0..g.int(1..12 - lines.len())).map(|_| line(g, &carried));
+    lines.extend(more.collect::<Vec<_>>());
+    let mut scene = field(vec![who, onlooker], things);
+    scene.is_dark = rarely(g, 5);
+    (scene, lines)
+}
+
+/// What somebody wants with all that they have.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aim {
+    None,
+    /// To have too much on one part of the body.
+    OnePart,
+    /// To have something in each hand.
+    FullHands,
+}
+
+/// Which parts the things are for that somebody has.
+fn parts_for(g: &mut Source) -> (Aim, Vec<WearFlags>) {
+    let all = (1..=16).map(|bit| WearFlags(1 << bit));
+    let all: Vec<WearFlags> = all.filter(|part| *part != WearFlags::THROW).collect();
+    let mut in_hand = [
+        WearFlags::WIELD,
+        WearFlags::HOLD,
+        WearFlags::WEAR_SHIELD,
+        WearFlags::WEAR_LIGHT,
+    ];
+    // Here are places for two.
+    let doubles = [
+        WearFlags::WEAR_FINGER,
+        WearFlags::WEAR_NECK,
+        WearFlags::WEAR_WRIST,
+    ];
+    match g.weighted(&[(4, Aim::None), (3, Aim::OnePart), (2, Aim::FullHands)]) {
+        Aim::None => {
+            // Half of what they have is for the hands.
+            let part = |g: &mut Source| match g.bool() {
+                true => *g.pick(&in_hand),
+                false => *g.pick(&all),
+            };
+            (Aim::None, (0..g.int(2..12)).map(|_| part(g)).collect())
+        }
+        Aim::OnePart => {
+            let part = match rarely(g, 3) {
+                true => *g.pick(&doubles),
+                false => *g.pick(&all),
+            };
+            (Aim::OnePart, vec![part; g.int(3..6)])
+        }
+        Aim::FullHands => {
+            for last in (1..in_hand.len()).rev() {
+                in_hand.swap(last, g.int(0..=last));
+            }
+            (Aim::FullHands, in_hand.to_vec())
+        }
+    }
+}
+
+/// The command for this thing, by one of its names.
+fn puts_on(g: &mut Source, thing: ItemNumber) -> String {
+    let wear = Kinds::All.known().items.find(thing).unwrap().wear;
+    let command = match () {
+        () if wear.has(WearFlags::WIELD) => "wield",
+        () if wear.has(WearFlags::HOLD) => "grab",
+        () => "wear",
+    };
+    format!("{command} {}", g.pick(&words_for(thing)))
+}
+
+fn line(g: &mut Source, things: &[ItemNumber]) -> String {
+    let words = words_for(*g.pick(things));
+    let name = match g.weighted(&[(20, 0), (1, 1), (1, 2)]) {
+        0 => g.pick(&words).clone(),
+        1 => format!("2.{}", g.pick(&words)),
+        _ => "xyzzy".to_owned(),
+    };
+    let place = |g: &mut Source| g.int(0..21);
+    match g.weighted(&[
+        (6, 0),
+        (4, 1),
+        (2, 2),
+        (4, 3),
+        (4, 4),
+        (3, 5),
+        (3, 6),
+        (1, 7),
+    ]) {
+        0 => format!("wear {name}"),
+        1 => {
+            let parts = [
+                "light", "finger", "neck", "body", "head", "legs", "feet", "hands", "arms",
+                "shield", "about", "waist", "wrist", "wield", "hold", "w", "ha", "on the l",
+                "nose",
+            ];
+            format!("wear {name} {}", g.pick(&parts))
+        }
+        2 => "wear all".to_owned(),
+        3 => format!("wield {name}"),
+        4 => format!("{} {name}", g.pick(&["grab", "hold"])),
+        5 => format!("remove {name}"),
+        6 => match g.int(0..5) {
+            0 => "remove all".to_owned(),
+            1 => format!("remove {}", place(g)),
+            2 => format!("remove {},{}", place(g), place(g)),
+            3 => format!("remove {}.{name}", place(g)),
+            _ => format!(
+                "remove {}{}",
+                place(g),
+                g.pick(&["x", ",x", ",", ",,3", ",4294967297"])
+            ),
+        },
+        _ => (*g.pick(&["wear", "wield", "grab", "remove", "remove ,5"])).to_owned(),
+    }
+}
+
+/// What the four commands say, from their own source: each piece between the names. `quickdraw`,
+/// which stands among them, is not here.
+fn texts() -> BTreeSet<String> {
+    let lines = compile::lines(Build::Normal);
+    let lines = lines.iter().filter(|(file, _)| file == "act.obj2.c");
+    let mut texts = BTreeSet::new();
+    let (mut is_here, mut is_other) = (false, false);
+    for (_, line) in lines {
+        is_here |= line.starts_with("void perform_wear");
+        is_other = !line.starts_with("void do_grab")
+            && (is_other || line.starts_with("void do_quick_draw"));
+        if !is_here || is_other {
+            continue;
+        }
+        for literal in line.split('"').skip(1).step_by(2) {
+            let text = literal.replace("\\n", "").replace("\\r", "");
+            // A name stands for `%s`, `$p` and the like.
+            let mut pieces = text.split(['%', '$']).enumerate();
+            let pieces = pieces
+                .by_ref()
+                .map(|(place, piece)| if place == 0 { piece } else { &piece[1..] });
+            let longest = pieces.max_by_key(|piece| piece.len()).unwrap_or_default();
+            if longest.trim().contains(' ') {
+                texts.insert(longest.to_owned());
+            }
+        }
+    }
+    texts
+}
+
+/// Each line of a history comes to the same in both servers: who reads what, where each thing is, and
+/// how everybody is. Everything that the commands can say is read by somebody.
+#[test]
+fn both_servers_dress_everybody_alike() {
+    /// Nothing leads there: a number that no part has, a rule that is a comment only, and two that
+    /// would need a fifth thing in hand: see `four_hands_are_enough_for_every_place`.
+    const NEVER: [&str; 4] = [
+        "Unknown type called in wear.",
+        "You can't hold any more items in your hands.",
+        "You can't remove that when fighting!",
+        "You cannot hold any more items in your hands.",
+    ];
+    let outcomes = [
+        "worn",
+        "taken off",
+        "zapped",
+        "a program ends it",
+        "a program takes the others",
+        "a monster",
+        "a shape",
+        "in the dark",
+    ];
+    let mut server = rig();
+    let mut read: BTreeMap<String, u32> = texts().into_iter().map(|text| (text, 0)).collect();
+    assert!(read.len() > 60, "{read:#?}");
+    reaches(&outcomes, 2_500, history, |(scene, lines)| {
+        let theirs = scene.server_reads_all(&mut server, &lines);
+        for seen in &theirs {
+            notes(&scene, seen);
+            for event in &seen.events {
+                if let Event::Reads { text, .. } = event {
+                    for (piece, times) in &mut read {
+                        *times += u32::from(text.contains(piece.as_str()));
+                    }
+                }
+            }
+        }
+        for ((ours, theirs), line) in scene.ours_reads_all(&lines).iter().zip(&theirs).zip(&lines) {
+            assert_eq!(ours, theirs, "{line}");
+        }
+    });
+    // EPHYRA_REPLAY repeats one history.
+    if std::env::var_os("EPHYRA_REPLAY").is_none() {
+        let rarest = read.iter().filter(|(_, times)| **times < 40);
+        eprintln!("read by few: {:#?}", rarest.collect::<Vec<_>>());
+        let left = read.iter().filter(|(_, times)| **times == 0);
+        let left: Vec<&str> = left.map(|(piece, _)| piece.as_str()).collect();
+        assert_eq!(left, NEVER, "nobody has read these");
+    }
+}
+
+fn notes(scene: &Scene, seen: &Seen) {
+    let who = &scene.people[0];
+    let mut is_worn = false;
+    for event in &seen.events {
+        match event {
+            Event::Handled { thing, is_off, .. } => {
+                is_worn = true;
+                cover(!is_off, "worn");
+                cover(*is_off, "taken off");
+                let program = scene.things[usize::try_from(*thing).unwrap()].program;
+                cover(program == Some(Does::Vanish), "a program ends it");
+                cover(program == Some(Does::DropAll), "a program takes the others");
+            }
+            Event::Reads { text, .. } => {
+                cover(text.contains("You are zapped by"), "zapped");
+                cover(text.contains("something"), "in the dark");
+            }
+            _ => {}
+        }
+    }
+    cover(is_worn && who.is_monster(), "a monster");
+    cover(is_worn && who.is_shape(), "a shape");
+}
+
+/// Everything that can be worn goes by its name where `wear all` puts it. Thirteen things are for the
+/// place of lights and for another one, and are no lights: by name they go to the other one.
+#[test]
+fn everything_goes_by_its_name_where_wear_all_puts_it() {
+    const DIFFER: [i32; 13] = [
+        19, 2547, 3551, 6707, 6713, 6731, 6750, 6754, 6761, 6762, 6778, 7800, 12808,
+    ];
+    let mut server = rig();
+    let mut differ = Vec::new();
+    let mut worn = 0;
+    for ItemTemplate { number, .. } in all_kinds() {
+        let [by_name, with_all] = [words_for(*number)[0].as_str(), "all"].map(|what| {
+            let who = Person {
+                is_god: true,
+                abilities: [18; 5],
+                ..somebody()
+            };
+            let scene = field(vec![who], vec![Thing::new(At::Carried(0), *number)]);
+            let lines = [format!("wear {what}")];
+            let theirs = scene.server_reads_all(&mut server, &lines);
+            assert_eq!(scene.ours_reads_all(&lines), theirs, "{lines:?} {number:?}");
+            theirs[0].things[0].at[0]
+        });
+        worn += u32::from(by_name >= 0);
+        if by_name != with_all {
+            differ.push(number.0);
+        }
+    }
+    assert_eq!(differ, DIFFER);
+    assert!(worn > 1_500, "only {worn} can be worn at all");
+}
