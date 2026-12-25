@@ -845,6 +845,7 @@ spells	live	suite	game::only_who_has_lived_can_be_raised	ok	any
 spells	live	suite	game::a_sample_is_of_a_monster_and_leaves_it_one	ok	any
 commands	live	suite	game::a_hide_says_what_it_is_of	ok	any
 spells	live	suite	game::no_spell_goes_on_after_its_caster_has_quit	ok	any
+spells	live	suite	game::a_new_mount_frees_the_old_one	ok	any
 spells	live	suite	game::a_copy_of_a_corpse_rots	ok	any
 spells	live	suite	game::who_joins_a_probe_can_fail	ok	any
 spells	live	suite	game::nobody_charges_through_an_exit_to_nowhere	ok	any

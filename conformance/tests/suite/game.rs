@@ -1355,6 +1355,60 @@ fn no_spell_goes_on_after_its_caster_has_quit() {
     world.delete();
 }
 
+/// Whoever called a second mount by magic from the saddle of the first stayed its rider as well,
+/// until they left the game: no room showed it, and when it was to go somewhere, they went.
+#[test]
+fn a_new_mount_frees_the_old_one() {
+    let world = quiet_world("two-mounts");
+    person(&world, MORTAL, |save| {
+        skilled(save, 0x7ff, 0..11, 50);
+        save.alignment = 0;
+    });
+    god(&world);
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    let mut rider = enter(&server, MORTAL);
+    let mounts = |god: &mut Client| {
+        let looks = ["look", "look horse", "look 2.horse"];
+        looks.map(|look| shown(god, look)).concat()
+    };
+    for _ in 0..2 {
+        until(
+            &mut rider,
+            "cast 'mount'",
+            &["You hop on your mount's back"],
+        );
+    }
+    let riding = mounts(&mut god);
+    let dismounts = shown(&mut rider, "dismount");
+    let on_foot = mounts(&mut god);
+    for horse in ["horse", "2.horse"] {
+        shown(&mut god, &format!("force {horse} north"));
+    }
+    let led = shown(&mut rider, "look");
+    // Whoever has left the game is no longer there to be named.
+    rider.quit();
+    rider.leave_menu();
+    let gone = mounts(&mut god);
+    let ended = server.wait(Duration::from_secs(1));
+    drop((god, rider, server));
+    let reports = new_reports(&world);
+
+    let all = format!(
+        "riding: {riding}\non foot: {dismounts}{on_foot}\nled: {led}\ngone: {gone}\n{ended:?} {reports:#?}"
+    );
+    assert!(ended.is_none() && reports.is_empty(), "{all}");
+    assert_eq!(riding.matches("is ridden by").count(), 1, "{all}");
+    assert_eq!(on_foot.matches("is ridden by").count(), 0, "{all}");
+    assert!(!led.contains("Alas") && !led.contains("fall off"), "{all}");
+    assert_eq!(gone.matches("is ridden by").count(), 0, "{all}");
+    world.delete();
+}
+
 /// Whoever joined the probe of another psi and failed ended the server: it wanted to say whom they
 /// had not probed, and had not looked that up yet.
 #[test]

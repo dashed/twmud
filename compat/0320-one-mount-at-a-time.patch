@@ -1,0 +1,21 @@
+Get off the old mount before the spell brings a new one
+
+Whoever cast mount while they were riding sat on the new mount, and the old one
+still had them as its rider. No room showed it any more, nobody could mount it,
+and when it was made to walk, its rider had to, wherever they were. That ended
+when they left the game: extract_char frees every mount of whoever goes.
+
+They get off the old one first.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -2496,6 +2496,8 @@
+   act("In a flash of light, $n appears.", FALSE, m, 0, 0, TO_ROOM);
+   send_to_char("You hop on your mount's back.\n\r", ch);
+ 
++  if (MOUNTED(ch))
++    Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+   MOUNTED(ch) = m;
+   RIDDEN(m)   = ch;
+   GET_POS(ch) = POSITION_MOUNTED;

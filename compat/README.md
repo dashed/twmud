@@ -55,7 +55,9 @@ committed; with the patches applied some of them move by a few lines.
   room as `long`, and `purge_one_room` (`act.wizard.c:4258`) reads them as
   `int`, so the last room is 0. It is left for the port of the commands of
   gods: once it works, rooms really go, and whatever else points to one has to
-  be looked at first.
+  be looked at first. By reading, three timers keep the number of a room and ask
+  for it later as if it were there: the end of a druid's forest
+  (`magic.c:6338`), a pulse (`skills.c:6509`) and an aura (`skills.c:6865`).
 - **78 titles of high levels lack a comma** in `title.c`: those of a ranger
   from level 150 to 243, with a gap, and of a cleric of 161 and 162. The
   title of a man is there joined with that of a woman, and a woman has a null
