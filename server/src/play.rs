@@ -5,12 +5,13 @@ use std::io;
 use std::rc::Rc;
 
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
-use game::calendar::UnixTime;
+use game::calendar::weather::Sky;
+use game::calendar::{Sunlight, UnixTime};
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
-use game::fight::{self, Blow, Flees, Strikes};
+use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
@@ -21,23 +22,27 @@ use game::player::{self, ToWrite};
 use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
 use game::sight::View;
+use game::skills::{Played, Skill};
+use game::spells::working::Magic;
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Telling, To};
 use game::who::Crowd;
 use game::world::flags::MonsterFlags;
 use game::world::live::{
-    CharacterId, Gone, Here, Lasting, Place, RoomId, Settled, Things, Timer, World,
+    CharacterId, Feeling, Gone, Here, ItemId, Lasting, Place, RoomId, Settled, Things, Timer, World,
 };
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    following, hunt, lightning, monsters, movement, newcomers, presence, recovery, sounds, speech,
+    feelings, following, hunt, learning, lightning, monsters, movement, newcomers, presence,
+    recovery, sounds, speech,
 };
 use rules::install::Disk;
 
 use crate::acting::Acting;
 use crate::game::Game;
-use crate::missing::Part;
+use crate::handlers::MISSING;
+use crate::missing::{Missing, Part};
 use crate::texts::Texts;
 
 /// Where whoever is in the way of a sweep goes.
@@ -45,12 +50,16 @@ const VOID: RoomNumber = RoomNumber(0);
 
 /// Both halves of what there is. Whoever has them makes one of these for as long as something is
 /// done.
-pub struct Play<'a> {
+///
+/// `by` is who does it, for what somebody has typed. Where nobody has, there is nothing in it, and
+/// what asks for a [`Played`] does not compile.
+pub struct Play<'a, P = ()> {
     pub sessions: &'a mut Sessions,
     pub game: &'a mut Game,
+    pub by: P,
 }
 
-impl Play<'_> {
+impl<P> Play<'_, P> {
     pub fn is_missing(&mut self, part: Part) {
         self.game.is_missing(part);
     }
@@ -214,7 +223,7 @@ impl Play<'_> {
 
 // ---- What is so ----
 
-impl View for Play<'_> {
+impl<P> View for Play<'_, P> {
     fn world(&self) -> &World {
         &self.game.world
     }
@@ -226,7 +235,7 @@ impl View for Play<'_> {
     }
 }
 
-impl Connections for Play<'_> {
+impl<P> Connections for Play<'_, P> {
     fn attention(&self, who: CharacterId) -> Attention {
         if self.arrives(who) {
             return Attention::Reads;
@@ -279,7 +288,7 @@ impl Connections for Play<'_> {
     }
 }
 
-impl Pages for Play<'_> {
+impl<P> Pages for Play<'_, P> {
     fn page(&mut self, who: CharacterId, text: &[u8]) {
         let reader = self.reader(who);
         if self.arrives(who) {
@@ -296,19 +305,19 @@ impl Pages for Play<'_> {
     }
 }
 
-impl Chances for Play<'_> {
+impl<P> Chances for Play<'_, P> {
     fn random(&mut self) -> &mut impl Random {
         &mut self.game.random
     }
 }
 
-impl Stage for Play<'_> {
+impl<P> Stage for Play<'_, P> {
     fn world_mut(&mut self) -> &mut World {
         &mut self.game.world
     }
 }
 
-impl Sweeps for Play<'_> {
+impl<P> Sweeps for Play<'_, P> {
     fn wake(&mut self, zone: ZoneNumber) {
         let Game {
             zones,
@@ -323,13 +332,13 @@ impl Sweeps for Play<'_> {
     }
 }
 
-impl Peace for Play<'_> {
+impl<P> Peace for Play<'_, P> {
     fn has_peace(&self) -> bool {
         true
     }
 }
 
-impl Eyes for Play<'_> {
+impl<P> Eyes for Play<'_, P> {
     fn now(&self) -> UnixTime {
         self.game.heart.now()
     }
@@ -341,14 +350,14 @@ impl Eyes for Play<'_> {
 
 // ---- Speaking ----
 
-impl Crowd for Play<'_> {
+impl<P> Crowd for Play<'_, P> {
     /// Nobody counts the hours in which somebody types nothing yet: see [`Part::Idling`].
     fn idle(&self, _: CharacterId) -> i32 {
         0
     }
 }
 
-impl Listening for Play<'_> {
+impl<P> Listening for Play<'_, P> {
     fn has_quests(&self) -> bool {
         self.game.has_quests
     }
@@ -358,7 +367,7 @@ impl Listening for Play<'_> {
     }
 }
 
-impl speech::Speaking for Play<'_> {
+impl<P> speech::Speaking for Play<'_, P> {
     fn overhear(&mut self, speaker: CharacterId, _: &[u8]) {
         let world = &self.game.world;
         let hears = |who| self.game.has_program(who, &[Trigger::Speech]);
@@ -373,13 +382,13 @@ impl speech::Speaking for Play<'_> {
     }
 }
 
-impl following::Obeying for Play<'_> {
+impl<P> following::Obeying for Play<'_, P> {
     fn does(&mut self, who: CharacterId, line: &[u8]) {
         Acting::of(self, who).does(line);
     }
 }
 
-impl Boarding for Play<'_> {
+impl<P> Boarding for Play<'_, P> {
     fn boards(&mut self) -> (&mut Boards, impl Shelf) {
         let Game {
             boards,
@@ -409,7 +418,7 @@ impl Boarding for Play<'_> {
     }
 }
 
-impl Publishing for Play<'_> {
+impl<P> Publishing for Play<'_, P> {
     type Error = io::Error;
 
     fn ready(&mut self) -> &mut Option<Ready> {
@@ -442,7 +451,7 @@ impl Publishing for Play<'_> {
 
 // ---- Going ----
 
-impl movement::Scene for Play<'_> {
+impl<P> movement::Scene for Play<'_, P> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         let number = CommandNumber(u16::from(direction.number()) + 1);
         ask_specials(&mut Acting::of(self, who), number, b"").is_some()
@@ -511,7 +520,7 @@ impl movement::Scene for Play<'_> {
 
 // ---- The hour, the weather and the monsters ----
 
-impl recovery::Scene for Play<'_> {
+impl<P> recovery::Scene for Play<'_, P> {
     fn now(&self) -> UnixTime {
         self.game.heart.now()
     }
@@ -525,28 +534,99 @@ impl recovery::Scene for Play<'_> {
     }
 }
 
-impl lightning::Scene for Play<'_> {
+impl<P> lightning::Scene for Play<'_, P> {
     fn dies(&mut self, _: Settled) {
         self.is_missing(Part::Death);
     }
 }
 
 /// Without what sees to the dead there are no fights: `game::fight::Scene`.
-impl Strikes for Play<'_> {
+impl<P> Strikes for Play<'_, P> {
     fn strikes(&mut self, who: CharacterId, _: CharacterId, _: Blow) -> Result<Here, Gone> {
         self.is_missing(Part::Fights);
         self.game.world.still_there(who)
     }
 }
 
-impl Flees for Play<'_> {
+impl<P> Breaks for Play<'_, P> {
+    fn breaks(&mut self, _: CharacterId, _: ItemId) {
+        self.is_missing(Part::Fights);
+    }
+}
+
+impl<P> Flees for Play<'_, P> {
     fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
         self.is_missing(Part::Fights);
         self.game.world.still_there(who)
     }
 }
 
-impl monsters::Scene for Play<'_> {
+impl<P> learning::Scene for Play<'_, P> {
+    fn saves(&mut self, who: CharacterId) {
+        presence::saves(self, who, false);
+    }
+}
+
+impl<P> Magic for Play<'_, P> {
+    fn now(&self) -> UnixTime {
+        self.game.heart.now()
+    }
+
+    fn is_raining(&self) -> bool {
+        matches!(
+            self.game.calendar.weather.sky(),
+            Sky::Raining | Sky::Lightning
+        )
+    }
+
+    fn is_night(&self) -> bool {
+        self.game.calendar.shows().sunlight() == Sunlight::Dark
+    }
+
+    fn attacks(&mut self, _: CharacterId, _: CharacterId) {
+        self.is_missing(Part::Fights);
+    }
+
+    fn strikes_back(&mut self, _: CharacterId, _: CharacterId) {
+        self.is_missing(Part::Fights);
+    }
+
+    fn leaves_the_fight(&mut self, _: CharacterId) {
+        self.is_missing(Part::Fights);
+    }
+
+    fn hates(&mut self, who: CharacterId, whom: CharacterId) {
+        feelings::begin(self, Feeling::Hate, who, whom);
+    }
+
+    fn hurt(&mut self, _: CharacterId, _: CharacterId, _: i32, _: Means) -> Fate {
+        self.is_missing(Part::Fights);
+        Fate::Lives
+    }
+
+    fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
+        self.is_missing(Part::Charges);
+    }
+
+    fn notices(&mut self, monster: CharacterId, _: CharacterId, _: Skill) {
+        if self.game.has_program(monster, &[Trigger::Spell]) {
+            self.is_missing(Part::MonsterPrograms);
+        }
+    }
+
+    fn lacks(&mut self, caster: CharacterId, _: Skill) {
+        self.game.missing.asks(Missing::Spells);
+        self.tell(caster, MISSING);
+    }
+}
+
+impl Played for Play<'_, CharacterId> {
+    fn player(&self) -> CharacterId {
+        self.by
+    }
+}
+
+impl<P> monsters::Scene for Play<'_, P> {
     fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone> {
         let here = self.game.world.still_there(who)?;
         match procedures::of(&self.game.world, who) {
@@ -575,7 +655,7 @@ impl monsters::Scene for Play<'_> {
 
 // ---- Coming and leaving ----
 
-impl presence::Scene for Play<'_> {
+impl<P> presence::Scene for Play<'_, P> {
     fn parts(&mut self) -> (&mut World, &mut impl Random) {
         (&mut self.game.world, &mut self.game.random)
     }

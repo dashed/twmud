@@ -47,7 +47,7 @@ procedures! {
 
 impl Procedure {
     /// What this one has.
-    fn of(play: &Play<'_>, owner: Owner) -> Option<Procedure> {
+    fn of<P>(play: &Play<'_, P>, owner: Owner) -> Option<Procedure> {
         let world = &play.game.world;
         match owner {
             Owner::Room(room) => {
@@ -67,8 +67,8 @@ impl Procedure {
 
 /// Somebody has typed a command where this one is. Whether it takes it, and nobody else hears of it:
 /// `SPEC_CMD`.
-pub fn takes(
-    play: &mut Play<'_>,
+pub fn takes<P>(
+    play: &mut Play<'_, P>,
     owner: Owner,
     who: CharacterId,
     command: CommandNumber,
@@ -92,11 +92,11 @@ pub fn takes(
 }
 
 /// Without this flag a monster has no procedure, whatever its kind has.
-fn has_one(play: &Play<'_>, who: CharacterId) -> bool {
+fn has_one<P>(play: &Play<'_, P>, who: CharacterId) -> bool {
     play.has_flag(who, MonsterFlags::SPEC)
 }
 
-impl shops::Scene for Play<'_> {
+impl<P> shops::Scene for Play<'_, P> {
     fn hour(&self) -> u8 {
         self.game.calendar.shows().hour()
     }
@@ -111,7 +111,7 @@ impl shops::Scene for Play<'_> {
     }
 }
 
-impl bank::Scene for Play<'_> {
+impl<P> bank::Scene for Play<'_, P> {
     fn sends_a_hunter(&mut self, level: u8) {
         let Some(kind) = bank::hunter(level) else {
             return;

@@ -1,7 +1,7 @@
 //! Which part of the game does what a command says.
 
 use game::channels::{self, Channel};
-use game::commands::{CommandNumber, Handler};
+use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::socials;
@@ -31,9 +31,11 @@ pub struct Given<'a> {
     pub who: CharacterId,
     pub number: CommandNumber,
     pub argument: &'a [u8],
+    /// Which command and which argument that is, for what wants to know that somebody may do it now.
+    pub call: Call<'a>,
 }
 
-type Does = fn(&mut Play<'_>, &Given<'_>);
+type Does = fn(&mut Play<'_, CharacterId>, Given<'_>);
 
 /// None: nothing does it yet. Every new handler has to be named here.
 pub fn doing(handler: Handler) -> Option<Does> {
@@ -456,7 +458,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
 }
 
 /// Somebody goes away from their keyboard, or is back: `do_afk`.
-pub fn afk(play: &mut Play<'_>, who: CharacterId) {
+pub fn afk<P>(play: &mut Play<'_, P>, who: CharacterId) {
     let world = &mut play.game.world;
     let is_away = !world.has_chosen(who, PlayerFlags::AFK);
     world.choose(who, PlayerFlags::AFK, is_away);

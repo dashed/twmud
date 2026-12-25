@@ -171,6 +171,7 @@ impl<H: Host> Server<H> {
         Play {
             sessions: &mut self.sessions,
             game: &mut self.game,
+            by: (),
         }
     }
 
