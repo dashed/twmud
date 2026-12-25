@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use conformance::casting::{DRAGON, Hero, Holds, Other, Scene};
+use conformance::casting::{DRAGON, Hero, Holds, Other, Scene, Seen};
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use ephyra::Source;
@@ -13,6 +13,7 @@ use game::commands::Command;
 use game::skills::{NOBODY, Skill, Targets};
 use game::spells::casting::{Art, Refusal, Silence};
 use game::spells::target::{NoTarget, Where};
+use game::world::flags::RoomFlags;
 use rules::position::Position;
 
 use crate::{cover, reaches, spock_test};
@@ -32,6 +33,51 @@ fn the_magic_words_are_the_servers() {
     for spell in Skill::ALL.iter().filter(|spell| spell.terms().is_cast) {
         let theirs = server.ask(&format!("words {}", spell.number()));
         assert_eq!(spell.magic_words(), theirs, "{spell:?}");
+    }
+}
+
+/// For a spell that only looks for a name the server makes a thing that has this name. It is gone after
+/// the cast, whatever came of it. Before compat/0254 each cast left one behind if the spell did not work.
+#[test]
+fn nothing_is_left_of_a_word_that_was_cast_on() {
+    const CASTS: i64 = 500;
+    let locate_object = Skill::LocateObject.number();
+    let mut server = Program::new(program());
+    let (concentrates, does_not) = (format!("knows {locate_object} 100"), "");
+    for (room, facts, answer) in [
+        (0, [&concentrates, "be mana 200"], "Ok."),
+        (0, [does_not, "be mana 200"], "You lost your concentration!"),
+        (0, [does_not, "be mana 0"], "You can't summon enough energy"),
+        (
+            RoomFlags::NO_MAGIC.0,
+            [&concentrates, "be mana 200"],
+            "The magic fades away.",
+        ),
+    ] {
+        server.ask("who 0 2 0 100 0 0 0 0 0 0 0 0 0 15 18 15 15 15 15 0 1 1");
+        let (mut before, mut came) = (0, 0);
+        for cast in 0..=CASTS {
+            // What the first one needs stays with the server.
+            if cast == 1 {
+                before = server.ask("held").parse().unwrap();
+            }
+            if cast == 0 {
+                server.tell(&format!("scene {room}"));
+            }
+            for fact in facts.iter().filter(|fact| !fact.is_empty()) {
+                server.tell(fact);
+            }
+            let cast = format!("cast {locate_object} 'locate object' lantern");
+            let seen = Seen::new(&server.ask(&cast));
+            came += i64::from(seen.read[0].contains(answer));
+        }
+        // Somebody who knows it well can fail, too.
+        assert!(came > CASTS / 2, "{answer} {came} times");
+        let left = server.ask("held").parse::<i64>().unwrap() - before;
+        assert!(
+            left < 16 * CASTS,
+            "{answer} {left} bytes are left of {CASTS} casts"
+        );
     }
 }
 

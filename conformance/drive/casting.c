@@ -29,6 +29,7 @@
  *   rounds SKILL         CalcStunDuration, of the player against the monster
  *   save KIND OWN BONUS  ImpSaveSpell: whether they are saved, and how many numbers were drawn
  *   words SKILL          what others hear of it
+ *   held                 how many bytes of memory the server has and has not given back
  *
  * The player casts, too. What a spell does is not asked here: in the place of each spell is a
  * function that notes how it was called, and does what `then` says.
@@ -83,6 +84,13 @@
 #include "spell_util.h"
 #include "spells.h"
 #include "spelltab.h"
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+static size_t bytes_held(void) { return mstats().bytes_used; }
+#else
+#include <malloc.h>
+static size_t bytes_held(void) { return mallinfo2().uordblks; }
+#endif
 #include "utility.h"
 
 #ifndef __THROW
@@ -687,6 +695,7 @@ int main(void)
         if (!strcmp(what, "table")) table();
         else if (!strcmp(what, "go")) go_on(word());
         else if (!strcmp(what, "throws")) throws();
+        else if (!strcmp(what, "held")) printf("%zu", bytes_held());
         else if (!strcmp(what, "seed")) seed = strtoull(strtok(0, " "), 0, 10), printf("done");
         else if (!strcmp(what, "who")) who();
         else if (!strcmp(what, "classes"))

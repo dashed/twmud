@@ -587,6 +587,55 @@ fn a_spell_is_over_for_whom_it_has_killed() {
     world.delete();
 }
 
+/// A scroll looks for the same name three times, and another one makes a zombie of a corpse three
+/// times. Before compat/0254 the first gave the same memory back three times, and of the second there
+/// were three zombies.
+#[test]
+fn what_a_spell_works_on_ends_once() {
+    const ANIMATE_DEAD: i32 = 63;
+    const LOCATE_OBJECT: i32 = 31;
+    const BEGGAR: i32 = 3065;
+    let world = quiet_world("words");
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.class = 1;
+        save.level = [0; 16];
+        save.level[0] = 100;
+        save.max_level = save.level;
+        let thrice = |name, spell| magic(name, 2, [100, spell, spell, spell], -1);
+        save.objects = vec![
+            thrice("scroll", LOCATE_OBJECT),
+            thrice("parchment", ANIMATE_DEAD),
+        ];
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    shown(&mut god, &format!("load mob {BEGGAR}"));
+    // The beggar can save themselves from some of it.
+    let dies = |_| shown(&mut god, "cast 'shocking grasp' beggar").contains("beggar is dead!");
+    assert!((0..20).any(dies), "the beggar lives");
+    let mut problems = Vec::new();
+    for (command, shows, answer, times) in [
+        ("recite scroll zzyxqv", "", "where zzyxqv is located", 3),
+        ("recite parchment corpse", "look", "slowly animating", 1),
+    ] {
+        let said = shown(&mut god, command) + &shown(&mut god, shows);
+        if said.matches(answer).count() != times {
+            problems.push(format!("{command}: {said}"));
+        }
+        let reports = new_reports(&world).into_iter();
+        problems.extend(reports.map(|r| format!("{command}: {r}")));
+    }
+    drop(server);
+    assert!(problems.is_empty(), "{problems:#?}");
+    world.delete();
+}
+
 /// Somebody can be dead when what they use is through with them, and then their corpse has it. A
 /// potion of fear makes them run, and the greetings of many shipped monsters begin with `kill $n`.
 /// Whoever reads a scroll can die of the last wish of the one that it kills. Before compat/0231 the

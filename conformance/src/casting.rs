@@ -338,7 +338,8 @@ impl Ours<'_> {
 }
 
 impl Seen {
-    fn new(line: &str) -> Seen {
+    /// From the answer to `cast`, `sing`, `asks` or `able`.
+    pub fn new(line: &str) -> Seen {
         let all: Value = serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}: {line}"));
         let number = |value: &Value| value.as_i64().unwrap();
         let text = |value: &Value| {
