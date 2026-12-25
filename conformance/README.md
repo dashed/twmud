@@ -71,6 +71,24 @@ Of the 24 drivers in `drive/`, four do not build on macOS: `casting` uses `ucont
 In the scenes of `src/land.rs`, a room is in the zone that the scene says. One that was swept has a zone
 of its own in both servers, which sleeps unless a mortal player is there: `Room::zone`, `Land::asleep`.
 
+## A proof, a model or a comparison
+
+What the claim is about decides that, not what is written fastest:
+
+- **A rule that only counts, compares or reckons** gets a proof for every input, and no random cases:
+  Kani for numbers and flags (`prove.sh`), Lean for what goes through any number of entries
+  ([rules/proofs](../rules/proofs/README.md)). Kani can read a C++ function as well, and then show that
+  it gives the same as the rule in Rust.
+- **Steps that come one after the other,** where one can come too early, twice or not at all (a save, a
+  takeover, a timer), get a model in [spec/](../spec/README.md). Spock goes through all of it, and then
+  has both servers take its steps.
+- **What needs the whole server** gets a comparison with the C++ one: who reads what in a full room, the
+  files, the connections. A table is compared entry by entry, and only what has no end by chance.
+
+A comparison stays only for what no proof says. Whoever brings a proof takes the comparison away in the
+same commit, and names the proof there. If the proof has a bound or an assumption that the comparison
+does not have, that part stays, and says why.
+
 ## What is checked
 
 | Test | Claim | Where the expectation comes from |
