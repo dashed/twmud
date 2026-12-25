@@ -204,9 +204,6 @@ static void told_fall(struct char_data *ch, struct char_data *mount)
 }
 
 static void told_look(struct char_data *ch, char *, int) { event("look", ch); done(); }
-/* WAIT_STATE asks for this first, but of no god. Whose the line is that waits is not asked here. */
-static int told_wait(struct char_data *ch, int cycle) { return asked("wait", ch, cycle, 1); }
-static struct char_data *themselves(struct char_data *ch) { return ch; }
 static void told_entry(struct char_data *ch) { event("entry", ch); done(); }
 static void told_entry2(struct char_data *ch) { event("entry2", ch); done(); }
 static void told_greet(struct char_data *ch) { event("greet", ch); done(); }
@@ -309,8 +306,6 @@ static void told_fading(const char *text, int hide, struct char_data *ch, struct
 #undef specialaffects
 #undef attack_hit_type
 
-#define mob_wait_state told_wait
-#define charm_master themselves
 #define special asked_special
 #define CheckForMoveTrap asked_trap
 #define saves_spell asked_save
@@ -364,9 +359,12 @@ static void everything(void)
             printf("null");
             continue;
         }
+        /* A monster with a line is one that a god has borrowed, whom there is nobody for here. */
+        int waits = !IS_PC(ch) ? ch->fight_delay : ch->desc ? ch->desc->wait : 0;
         printf("{\"leader\":%d,\"mount\":%d,\"rider\":%d,\"position\":%d,\"moves\":%d,"
-               "\"affected\":%lu,\"effects\":[", character(ch->master), character(MOUNTED(ch)),
-               character(RIDDEN(ch)), GET_POS(ch), GET_MOVE(ch), AFF_FLAGS(ch));
+               "\"waits\":%d,\"affected\":%lu,\"effects\":[", character(ch->master),
+               character(MOUNTED(ch)), character(RIDDEN(ch)), GET_POS(ch), GET_MOVE(ch), waits,
+               AFF_FLAGS(ch));
         int length = 0;
         for (int i = 0; i < 3; i++)
             if (affected_by_spell(ch, spells[i].spell))
@@ -597,7 +595,10 @@ static void be(void)
         ch->player.name = ss_make(name);
     }
     else if (!strcmp(what, "hunting")) ch->hunt_info = value ? &path : 0;
-    else if (!strcmp(what, "connected")) ch->desc = value ? &lines[n] : 0;
+    else if (!strcmp(what, "connected")) {
+        lines[n].wait = 0;
+        ch->desc = value ? &lines[n] : 0;
+    }
     else if (!strcmp(what, "effect"))
         affect(ch, value == 0 ? SPELL_WEB : value == 1 ? SKILL_SPELL_SHIELD
                : value == 2 ? SPELL_CAMOUFLAGE : SKILL_CHAMELEON);

@@ -223,10 +223,9 @@ pub struct Body {
     pub spells: Vec<i64>,
     pub hates: Vec<Who>,
     pub holds: Option<Who>,
-    /// So many blows more they have in their next turn, and for so many pulses they only strike.
+    /// So many blows more they have in their next turn.
     pub more_blows: i64,
-    pub held_back: i64,
-    /// So many pulses pass until a player's next command, or a monster's next blow.
+    /// So many pulses pass until a player's next command, and a monster only strikes for so many.
     pub waits: i64,
     pub experience: i64,
     pub alignment: i64,
@@ -380,7 +379,6 @@ impl Body {
             hates: all(&body["hates"], known),
             holds: one(&body["holds"]),
             more_blows: int(&body["bonus"]),
-            held_back: int(&body["delay"]),
             waits: int(&body["waits"]),
             experience: int(&body["experience"]),
             alignment: int(&body["alignment"]),

@@ -491,7 +491,7 @@ fn try_to<S: Scene>(scene: &mut S, art: Art, line: &[u8]) -> Result<(), &'static
     let begun = wish.say(&caster).map_err(|refusal| refusal.text(art))?;
     say(scene, art, spell);
     if let Some(pulses) = begun.wait() {
-        scene.waits(pulses);
+        scene.waits(pulses.into());
     }
 
     let chance = spell.chance(scene.known(spell), &caster.learner);

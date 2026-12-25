@@ -114,10 +114,6 @@ pub trait Magic: Stage {
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 
-    /// They get no other command for so many pulses: `WAIT_STATE`. A god does not wait, and for
-    /// somebody under a charm whoever has charmed them does.
-    fn waits(&mut self, who: CharacterId, pulses: u8);
-
     // The programs.
 
     /// A monster may have one for this spell.

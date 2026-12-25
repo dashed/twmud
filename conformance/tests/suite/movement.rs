@@ -498,6 +498,17 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
     (land, who, way)
 }
 
+/// The first or the second of them has charmed the other one, and is there.
+fn charm(land: &mut Land, who: usize) {
+    let master = usize::from(who == 0);
+    land.characters[who].affected |= AFF_CHARM;
+    if land.characters.len() > 1 {
+        land.characters[master].room = land.characters[who].room;
+        land.follow.retain(|(one, _)| *one != master && *one != who);
+        land.follow.push((who, master));
+    }
+}
+
 /// What takes several things at once to come about.
 fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
     let to = g.int(0..=land.rooms.len() - 1);
@@ -512,7 +523,7 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
     walker.moves = 1000;
     let kind = *g.pick(&[
         0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10,
-        11, 11, 11, 12, 13, 13, 13, 14, 14, 15, 16, 17, 18, 18, 18,
+        11, 11, 11, 12, 13, 13, 13, 14, 14, 14, 14, 15, 16, 17, 18, 18, 18,
     ]);
     let mounted = kind <= 3 && land.characters.len() > 1 && g.bool_with(0.8);
     if mounted {
@@ -620,19 +631,23 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
             walker.affected &= !AFF_SNEAK;
             there.sector = Sector::Sky as usize;
         }
+        // Whoever stays in a web waits, but for gods, and for those whose master does.
         14 => {
             walker.webbed = true;
             walker.fate.saves = g.bool_with(0.3);
-        }
-        15 => {
-            walker.affected |= AFF_CHARM;
-            let master = usize::from(who == 0);
-            if land.characters.len() > 1 {
-                land.characters[master].room = room;
-                land.follow.retain(|(one, _)| *one != master && *one != who);
-                land.follow.push((who, master));
+            match g.int(0..=3) {
+                0 => god(walker),
+                1 => {
+                    walker.body = 0;
+                    charm(land, who);
+                    if let Some(master) = land.characters.get_mut(usize::from(who == 0)) {
+                        (master.body, master.trust) = (0, 0);
+                    }
+                }
+                _ => {}
             }
         }
+        15 => charm(land, who),
         // The door is secret, which counts for more.
         16 => {
             walker.body |= ACT_LIQUID;
@@ -688,7 +703,7 @@ fn something_seldom(g: &mut Source, land: &mut Land, who: usize, way: usize) {
 }
 
 /// What everybody reads who is refused, and more that is seldom.
-const OUTCOMES: [&str; 49] = [
+const OUTCOMES: [&str; 53] = [
     "Alas, you cannot go that way",
     "seems to be closed",
     "an Immortal?",
@@ -738,6 +753,10 @@ const OUTCOMES: [&str; 49] = [
     "a swept zone wakes",
     "a room behind a closed door is for others",
     "light and darkness meet where somebody comes in",
+    "a player in a web waits",
+    "a monster in a web waits",
+    "whoever is in a web is under the charm of somebody, who waits",
+    "a god in a web waits for nothing",
 ];
 
 fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
@@ -751,7 +770,7 @@ fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
         let is = |event: &Event| matches!(event, Event::Part(part, ..) if part == what);
         walked.events.iter().filter(|event| is(event)).count()
     };
-    let (texts, others) = OUTCOMES.split_at(OUTCOMES.len() - 10);
+    let (texts, others) = OUTCOMES.split_at(OUTCOMES.len() - 14);
     for text in texts {
         cover(reads(text), *text);
     }
@@ -804,6 +823,18 @@ fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
             is_there.is_some_and(|after| before.affected & !after.affected & glow != 0)
         });
     cover(meet, others[9]);
+    let waits = |who: usize| {
+        let is = walked.after.characters[who].as_ref();
+        is.is_some_and(|is| is.waits > 0)
+    };
+    let is_monster = walker.body & (ACT_ISNPC | ACT_POLYSELF) == ACT_ISNPC;
+    let is_caught = reads("You are entrapped");
+    cover(is_caught && !is_monster && waits(who), others[10]);
+    cover(is_caught && is_monster && waits(who), others[11]);
+    let another = (0..land.characters.len()).any(|one| one != who && waits(one));
+    cover(is_caught && another, others[12]);
+    let is_a_god = walker.trust > 0 && walker.body & ACT_ISNPC == 0;
+    cover(is_caught && is_a_god && !waits(who), others[13]);
 }
 
 /// Whether each sees each and the room around them, with every flag that has to do with it and

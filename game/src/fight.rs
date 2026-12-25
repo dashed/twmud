@@ -12,11 +12,10 @@
 //! TODO(#20): [`Scene`] sees to the dead.
 
 use crate::effects::cuts::Disguise;
-use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, Death, ItemId};
+use crate::world::live::{CharacterId, Death, Gone, Here, ItemId};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -34,20 +33,6 @@ pub use damage::{damage, shot};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};
 pub use whom::{attacker, hated};
-
-/// Somebody does nothing else for so many pulses: `WAIT_STATE`. A monster still strikes. For whoever is
-/// under a charm it is the one who has charmed them who waits, and nobody does if that is a god.
-pub fn holds_up(scene: &mut impl Scene, who: CharacterId, pulses: u32) {
-    let world = scene.world();
-    let answers = world.answers_for(who);
-    let is = world.character(answers);
-    if is.is_none_or(|is| is_immortal(is, &scene.rank(answers))) {
-        return;
-    }
-    if !scene.world_mut().holds_back(who, pulses) {
-        scene.waits(answers, pulses);
-    }
-}
 
 /// What has become of somebody who was struck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,8 +52,28 @@ pub struct Most {
     pub movement: i16,
 }
 
+/// Somebody runs away. TODO(#20): this becomes a function on the way that `game::movement` has.
+pub trait Flees: Stage {
+    /// `do_flee`. They may leave the game on the way, or whoever they fight.
+    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone>;
+}
+
+/// Whatever begins a fight without being in one asks for a blow here. The game has this from its
+/// [`Scene`], and a test of who strikes whom needs no fight.
+pub trait Strikes: Stage {
+    /// `who` strikes `whom`, and they fight from then on: `hit`. Whether `who` is still there.
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId, blow: Blow) -> Result<Here, Gone>;
+}
+
+impl<S: Scene> Strikes for S {
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId, blow: Blow) -> Result<Here, Gone> {
+        strike(self, who, whom, blow);
+        self.world().still_there(who)
+    }
+}
+
 /// What a fight asks of the rest of the game. Each belongs to the part that is named.
-pub trait Scene: Stage {
+pub trait Scene: Flees {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
     fn most(&self, who: CharacterId) -> Most;
@@ -82,10 +87,6 @@ pub trait Scene: Stage {
 
     /// Whether a rider stays up, who is that much better or worse at it now: `RideCheck`.
     fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool;
-    /// The connection of a player takes no command for so many pulses. Only [`holds_up`] asks for it.
-    fn waits(&mut self, who: CharacterId, pulses: u32);
-    /// `do_flee`. They may leave the game on the way, or whoever they fight.
-    fn flees(&mut self, who: CharacterId);
     /// Somebody has come somewhere, and sees what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
     /// They go this way to whom they charge, if it is clear: `clearpath` and `do_move`.

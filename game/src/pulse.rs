@@ -27,6 +27,10 @@ use timers::{Due, Timer, Timers};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Tick(pub u64);
 
+/// How many pulses a round of a fight has: `PULSE_VIOLENCE`. What somebody does often costs them one or
+/// two.
+pub const ROUND: u32 = 12;
+
 /// How many pulses an hour of the game has: 75 seconds of 4 pulses.
 pub const PULSES_IN_AN_HOUR: u16 = 300;
 

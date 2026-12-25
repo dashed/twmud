@@ -12,6 +12,7 @@ use rules::position::Position;
 use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::first_letters;
+use crate::pulse::ROUND;
 use crate::sight::{View, can_see, is_immortal, is_player, trust};
 use crate::skills::Skill;
 use crate::telling::{Act, Attention, Line, Stage, Telling, To};
@@ -248,9 +249,6 @@ pub trait Scene: Stage + Sweeps {
     fn run_entry(&mut self, who: CharacterId);
     /// Run the programs of the monsters that greet them.
     fn run_greetings(&mut self, who: CharacterId);
-
-    /// No command of theirs is looked at for a round of fighting: `WAIT_STATE`.
-    fn wait(&mut self, who: CharacterId);
 }
 
 /// Why somebody stays where they are.
@@ -582,7 +580,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
     if walker.webbed {
         if !scene.breaks_free(who) {
             scene.tell(who, b"You are entrapped in sticky webs!\n\r");
-            scene.wait(who);
+            scene.world_mut().holds_back(who, ROUND);
             return None;
         }
         end_spell(scene, who, Skill::Web);
@@ -670,7 +668,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         if walker.player {
             scene.tell(who, b"You search for a trail.\n\r");
         }
-        scene.wait(who);
+        scene.world_mut().holds_back(who, ROUND);
     }
     Some(from)
 }

@@ -627,9 +627,9 @@ impl UserScene for Ours<'_> {
         Known(known.filter(|_| self.scene.hero.has_skills).unwrap_or(0))
     }
 
-    fn waits(&mut self, pulses: u8) {
+    fn waits(&mut self, pulses: u32) {
         if let Some(who) = self.who_waits() {
-            self.waits[who] = pulses.into();
+            self.waits[who] = pulses.cast_signed();
         }
     }
 

@@ -46,6 +46,7 @@ pub mod steps;
 pub mod telling;
 pub mod trails;
 pub mod typed;
+mod waits;
 pub mod waking;
 pub mod walks;
 pub mod world;

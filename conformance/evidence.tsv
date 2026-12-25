@@ -466,6 +466,7 @@ fights	refused	doc-tests of rules	aims::Aims - compile fail #1	ok	any
 fights	live	suite	fights::both_do_what_the_spec_says	ok	any
 fights	live	suite	fights::people_fight_as_in_the_server	ok	any
 fights	live	suite	fights::a_monster_waits_as_many_pulses_as_it_is_told	ok	any
+fights	live	suite	fights::the_player_waits_who_answers_for_somebody	ok	any
 fights	live	suite	fights::some_cannot_begin	ok	any
 fights	live	suite	goes_round::a_breath_scares_those_who_are_there	ok	any
 fights	live	suite	goes_round::an_aura_burns_nobody_next_door	ok	any

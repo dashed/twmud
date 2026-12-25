@@ -35,6 +35,7 @@ use crate::places::{Lowest, bind, give};
 use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::a_warrior_in;
+use crate::waits::Waits;
 use crate::world::{NOW, room_number, with_zones_asleep};
 use crate::zones::EmptyZones;
 
@@ -288,6 +289,8 @@ pub struct Now {
     pub rider: Option<usize>,
     pub position: i64,
     pub moves: i64,
+    /// For so many pulses they do nothing by themselves.
+    pub waits: i64,
     pub affected: i64,
     /// `web`, `shield` and `camouflage`.
     pub effects: Vec<String>,
@@ -624,6 +627,7 @@ fn now(character: &Value) -> Option<Now> {
         rider: one(&character["rider"]),
         position: number("position"),
         moves: number("moves"),
+        waits: number("waits"),
         affected: number("affected"),
         effects: effects.map(|e| e.as_str().unwrap().to_string()).collect(),
         map: serde_json::from_slice(map).unwrap(),
@@ -954,7 +958,9 @@ impl<'a> Ours<'a> {
         })
     }
 
-    fn after(&self) -> After {
+    fn after(&mut self) -> After {
+        let mut waits = Waits::default();
+        waits.take(&mut self.world);
         let world = &self.world;
         assert_eq!(world.check(), Vec::<String>::new());
         let number = |who| self.number(who);
@@ -969,6 +975,7 @@ impl<'a> Ours<'a> {
                 rider: world.rider(*who).map(number),
                 position: is.life().position().number().into(),
                 moves: is.energy().movement().into(),
+                waits: waits.of(world, *who, self.land.characters[number(*who)].connected),
                 affected: world.flags_of(*who)?.affected.0.cast_signed(),
                 effects: effects.map(|(name, _)| name.to_string()).collect(),
                 map: self.map(*who),
@@ -1092,14 +1099,6 @@ impl Scene for Ours<'_> {
         self.part("greet", who, 0);
         if self.world.room_of(who).is_some() {
             self.part("greet2", who, 0);
-        }
-    }
-
-    fn wait(&mut self, who: CharacterId) {
-        // WAIT_STATE makes no god wait.
-        let is = self.world.character(who).unwrap();
-        if !game::sight::is_immortal(is, &self.rank(who)) {
-            self.part("wait", who, 12); // PULSE_VIOLENCE
         }
     }
 }

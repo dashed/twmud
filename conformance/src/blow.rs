@@ -14,7 +14,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{self, Besides, Blow, Fate, Means, Most};
+use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
 use game::monsters::prey::Prey;
 use game::random::{Chances, Random};
 use game::sight::{Rank, View};
@@ -26,7 +26,9 @@ use game::world::flags::{
     AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
 use game::world::live::{Causes, Charm, Feeling, Life, OwnFlags, Player, Unbound};
-use game::world::live::{CharacterId, Death, Item, ItemId, Place, RoomId, Things, World};
+use game::world::live::{
+    CharacterId, Death, Gone, Here, Item, ItemId, Place, RoomId, Things, World,
+};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::{self, Deeds, Immunity};
 use rules::position::Position;
@@ -36,6 +38,7 @@ use crate::land::strike;
 use crate::places::Lowest;
 use crate::repo;
 use crate::session::login;
+use crate::waits::Waits;
 use crate::world::{NOW, body, files, room_number, small};
 
 /// The first who came is 0.
@@ -109,8 +112,9 @@ pub enum Bond {
 pub struct Habits {
     /// So many blows a monster has.
     pub attacks: i16,
-    /// So many more they have in their next turn, and for so many pulses they only strike.
+    /// So many more they have in their next turn.
     pub more_blows: i16,
+    /// So many pulses they have to wait at first, or whoever answers for them.
     pub held_back: u32,
     /// What comes of each thing that they do besides, in the order of [`Besides`].
     pub does: [Flight; 5],
@@ -246,7 +250,6 @@ pub struct Body {
     pub hates: Vec<Who>,
     pub holds: Option<Who>,
     pub more_blows: i64,
-    pub held_back: bool,
     /// They leave their zone. In a round they only begin to if they begin to hunt.
     pub roams: bool,
     /// By their numbers in the driver.
@@ -355,7 +358,7 @@ pub struct Ours<'a> {
     ids: Vec<CharacterId>,
     items: Vec<ItemId>,
     most: Vec<Most>,
-    waits: Vec<i64>,
+    waits: Waits,
     log: Vec<String>,
     random: Drawn,
     is_killed: bool,
@@ -566,7 +569,7 @@ impl<'a> Ours<'a> {
             world,
             items,
             most: vec![Most::default(); ids.len()],
-            waits: vec![0; ids.len()],
+            waits: Waits::default(),
             ids,
             log: Vec::new(),
             random: Drawn {
@@ -720,10 +723,8 @@ impl<'a> Ours<'a> {
         ] {
             server.set(format_args!("be {who} {what} {value}"));
         }
-        if person.played.is_none() {
-            let held_back = person.habits.held_back;
-            server.set(format_args!("be {who} delay {held_back}"));
-        }
+        let held_back = person.habits.held_back;
+        server.set(format_args!("be {who} held_back {held_back}"));
         for (which, comes) in person.habits.does.iter().enumerate() {
             server.set(format_args!("be {who} does_{which} {}", comes.number()));
         }
@@ -787,6 +788,7 @@ impl<'a> Ours<'a> {
             }
         };
         assert_eq!(self.world.check(), Vec::<String>::new());
+        self.waits.take(&mut self.world);
         let mut events = gathered(std::mem::take(&mut self.random.events));
         if self.is_killed {
             let end = events.iter().position(is_killing).unwrap();
@@ -862,6 +864,7 @@ impl<'a> Ours<'a> {
         let flags = world.flags_of(id)?;
         let room = world.room(world.room_of(id)?)?.number();
         let one = |who: Option<CharacterId>| who.map(|who| self.place(who));
+        let played = &self.setting.people[self.place(id)].played;
         let worn = Slot::ALL.iter().filter_map(|slot| world.worn(id, *slot));
         let worn = worn.map(|worn| self.items.iter().position(|item| *item == worn).unwrap());
         let effects = is.causes().effects().list().iter();
@@ -877,11 +880,10 @@ impl<'a> Ours<'a> {
             attacked_first: world.is_aggressor(id),
             affected: [flags.affected.0.cast_signed(), flags.more.0.cast_signed()],
             spells: effects.map(|(_, effect)| effect.of.into()).collect(),
-            waits: self.waits[self.place(id)],
+            waits: self.waits.of(world, id, played.is_some()),
             hates: self.others(|other| world.feels(Feeling::Hate, id, other)),
             holds: one(world.captive(id)),
             more_blows: world.more_blows(id).into(),
-            held_back: world.is_held_back(id),
             roams: is.traits().flags.has(MonsterFlags::ROAM),
             worn: worn.collect(),
         })
@@ -970,6 +972,14 @@ impl Stage for Ours<'_> {
     }
 }
 
+impl Flees for Ours<'_> {
+    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.part("flee", vec![self.number(who)]);
+        self.comes(who, self.setting.people[self.place(who)].flight);
+        self.world.still_there(who)
+    }
+}
+
 impl fight::Scene for Ours<'_> {
     fn texts(&self) -> &[template::Blow] {
         texts()
@@ -983,16 +993,6 @@ impl fight::Scene for Ours<'_> {
         let who = self.place(rider);
         self.part("ride", vec![self.number(rider), by.into()]);
         self.setting.people[who].stays_mounted
-    }
-
-    fn waits(&mut self, who: CharacterId, pulses: u32) {
-        let who = self.place(who);
-        self.waits[who] = pulses.into();
-    }
-
-    fn flees(&mut self, who: CharacterId) {
-        self.part("flee", vec![self.number(who)]);
-        self.comes(who, self.setting.people[self.place(who)].flight);
     }
 
     fn looks(&mut self, who: CharacterId) {
@@ -1171,11 +1171,10 @@ pub fn theirs(server: &mut Server, step: Step, fights: impl Fn(Who) -> Option<Wh
             attacked_first: flags.has(MonsterFlags::PATTACK),
             affected: body.affected,
             spells: body.spells.clone(),
-            waits: if body.held_back > 0 { 0 } else { body.waits },
+            waits: body.waits,
             hates: body.hates.clone(),
             holds: body.holds,
             more_blows: body.more_blows,
-            held_back: body.held_back > 0,
             roams: flags.has(MonsterFlags::ROAM),
             worn: body.worn.iter().filter_map(|worn| *worn).collect(),
         })

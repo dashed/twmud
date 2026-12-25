@@ -7,13 +7,13 @@ use std::sync::OnceLock;
 use conformance::combat::Server;
 use conformance::compile::{Build, driver};
 use conformance::fights::{Cpp, Outcome, Rust, Side, Step, Who};
-use conformance::life::player;
+use conformance::life::{god, player};
 use conformance::places::Lowest;
 use conformance::places::definitions;
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
-use game::world::live::{CannotAim, World};
+use game::world::live::{CannotAim, Charm, Things, World};
 use game::world::number::{Direction, MonsterNumber};
 
 use crate::{cover, reaches, spock_test};
@@ -207,7 +207,7 @@ fn some_cannot_begin() {
 }
 
 /// `mob_wait_state`, and the loop of main.c in which each monster waits one pulse less. A player gets
-/// no command instead, which is not for the world to say.
+/// no command instead, which their connection has to know.
 #[test]
 fn a_monster_waits_as_many_pulses_as_it_is_told() {
     let mut world = World::new(definitions().clone());
@@ -215,18 +215,60 @@ fn a_monster_waits_as_many_pulses_as_it_is_told() {
     let monster = monster.expect("the server has this one, too");
     let player = player(&mut world, 0, Levels::one(Class::Warrior, 1));
     for (before, pulses) in (0..30).flat_map(|before| (0..30).map(move |pulses| (before, pulses))) {
-        assert!(world.holds_back(monster, before));
+        world.holds_back(monster, before);
         // The last word counts, also if it is less.
-        assert!(world.holds_back(monster, pulses));
-        assert!(!world.holds_back(player, pulses));
+        world.holds_back(monster, pulses);
+        world.holds_back(player, before);
+        world.holds_back(player, pulses);
+        assert_eq!(world.takes_delays(), [(player, pulses)]);
+        assert_eq!(world.takes_delays(), [], "it is told once");
         for gone in 0..32 {
-            assert_eq!(
-                world.is_held_back(monster),
-                gone < pulses,
-                "{gone} of {pulses}"
-            );
-            assert!(!world.is_held_back(player));
+            let left = pulses.saturating_sub(gone);
+            assert_eq!(world.held_back(monster), left, "{gone} of {pulses}");
+            assert_eq!(world.held_back(player), 0);
             world.monsters_recover();
         }
     }
+}
+
+/// Whoever answers for a player waits for them, and a god for nobody: `charm_master`. Players, their
+/// shapes and gods are compared with the server where they walk. A monster that a god has borrowed is
+/// not, as nobody walks in one there.
+#[test]
+fn the_player_waits_who_answers_for_somebody() {
+    let mut world = World::new(definitions().clone());
+    let mut monster = || {
+        let monster = world.new_monster(MonsterNumber(1), NOW, &mut Lowest);
+        monster.expect("the server has this one, too")
+    };
+    let (pet, borrowed) = (monster(), monster());
+    let levels = Levels::one(Class::Warrior, 1);
+    let [master, servant] = [0, 1].map(|name| player(&mut world, name, levels));
+    let god = god(&mut world, 0, levels);
+
+    world.charm(pet, master, Charm::ForGood).unwrap();
+    world.holds_back(pet, 7);
+    assert_eq!((world.held_back(pet), world.takes_delays()), (7, vec![]));
+
+    world.charm(servant, master, Charm::ForGood).unwrap();
+    world.holds_back(servant, 7);
+    assert_eq!(world.takes_delays(), [(master, 7)]);
+
+    // The god waits, though they would not in their own body.
+    world.borrow(god, borrowed).unwrap();
+    world.stop_following(servant).unwrap();
+    world.charm(servant, borrowed, Charm::ForGood).unwrap();
+    world.holds_back(servant, 7);
+    assert_eq!(world.takes_delays(), [(god, 7)]);
+    world.holds_back(borrowed, 7);
+    let both = (world.held_back(borrowed), world.takes_delays());
+    assert_eq!(both, (7, vec![]));
+
+    // Nobody waits in the body that they have left, or in the game that they have left.
+    world.holds_back(god, 7);
+    assert_eq!(world.takes_delays(), []);
+    world.holds_back(master, 7);
+    let _ = world.extract_character(master, Things::Go).unwrap();
+    world.holds_back(master, 7);
+    assert_eq!(world.takes_delays(), []);
 }

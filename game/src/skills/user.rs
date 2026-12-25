@@ -106,8 +106,9 @@ impl<S: Played> Scene for S {
         Known(self.world().skill_of(self.player(), skill).unwrap_or(0))
     }
 
-    fn waits(&mut self, pulses: u8) {
-        Magic::waits(self, self.player(), pulses);
+    fn waits(&mut self, pulses: u32) {
+        let me = self.player();
+        self.world_mut().holds_back(me, pulses);
     }
 
     fn takes_mana(&mut self, mana: i32) {

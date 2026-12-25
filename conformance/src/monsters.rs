@@ -5,6 +5,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use game::calendar::UnixTime;
+use game::fight::{Blow, Flees, Strikes};
 use game::monsters::Procedure;
 use game::peace::Peace;
 use game::pulse::Tick;
@@ -655,8 +656,6 @@ impl movement::Scene for Ours<'_> {
             self.comes_of(Deed::Arrives, self.inner.land.number(who));
         }
     }
-
-    fn wait(&mut self, _: CharacterId) {}
 }
 
 impl Peace for Ours<'_> {
@@ -665,10 +664,21 @@ impl Peace for Ours<'_> {
     }
 }
 
-impl hunt::Scene for Ours<'_> {
-    fn strikes(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone> {
+impl Strikes for Ours<'_> {
+    fn strikes(&mut self, who: CharacterId, whom: CharacterId, blow: Blow) -> Result<Here, Gone> {
+        let deed = match blow {
+            Blow::Plain => Deed::Strikes,
+            Blow::Backstab => Deed::Stabs,
+            Blow::OffHand | Blow::Missile => unreachable!("{blow:?} begins no fight"),
+        };
         self.lands(who, whom);
-        self.does(Deed::Strikes, who, Some(whom))
+        self.does(deed, who, Some(whom))
+    }
+}
+
+impl Flees for Ours<'_> {
+    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        self.does(Deed::Flees, who, None)
     }
 }
 
@@ -703,14 +713,5 @@ impl monsters::Scene for Ours<'_> {
 
     fn remembers(&mut self, who: CharacterId) -> Result<Here, Gone> {
         self.does(Deed::Remembers, who, None)
-    }
-
-    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
-        self.does(Deed::Flees, who, None)
-    }
-
-    fn stabs(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone> {
-        self.lands(who, whom);
-        self.does(Deed::Stabs, who, Some(whom))
     }
 }

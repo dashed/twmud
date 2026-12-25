@@ -3,6 +3,7 @@
 use super::harm::{Near, how_near, throw_down};
 use super::saving::Saving;
 use super::working::{Fate, Magic, Working, is_god, level_of, reads, saves, show};
+use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::{Ability, Contest, Skill};
 use crate::telling::{Act, Line, Telling, To};
@@ -57,7 +58,7 @@ pub(super) fn turn(stage: &mut impl Magic, working: &Working, target: CharacterI
         // The server means to tell them that the hand of a god strikes them, and names nobody who
         // could read it.
     }
-    stage.waits(caster, 24);
+    stage.world_mut().holds_back(caster, 2 * ROUND);
 }
 
 /// `spell_gust`. A strong one also throws down whoever is around.

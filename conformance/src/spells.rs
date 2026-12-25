@@ -41,6 +41,7 @@ use crate::repo;
 use crate::session::login;
 use crate::shapes::in_shape;
 use crate::typed::{somebody, types};
+use crate::waits::Waits;
 use crate::world::{NOW, Seeded, small_with};
 
 /// Where somebody is.
@@ -793,7 +794,6 @@ struct Ours<'a> {
     /// What each has read since the last event.
     read: Vec<String>,
     flees: Vec<bool>,
-    waits: Vec<i64>,
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
@@ -937,7 +937,6 @@ impl<'a> Ours<'a> {
             corpses: Vec::new(),
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
-            waits: vec![0; scene.people.len()],
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
@@ -972,10 +971,15 @@ impl<'a> Ours<'a> {
 
     fn seen(mut self) -> Seen {
         self.happens(None);
+        let mut waits = Waits::default();
+        waits.take(&mut self.world);
         let after = |id: &CharacterId| {
             let Some(character) = self.world.character(*id) else {
                 return DEAD;
             };
+            // A monster waits by itself, also if a player stands in for it.
+            let person = self.person(*id);
+            let is_connected = person.is_monster() || !person.is_away;
             let room = self
                 .world
                 .room_of(*id)
@@ -1013,7 +1017,7 @@ impl<'a> Ours<'a> {
                 resistant: flags.immunity.resistant,
                 immune: flags.immunity.immune,
                 mana: character.energy().mana().into(),
-                waits: self.waits[self.place(*id)],
+                waits: waits.of(&self.world, *id, is_connected),
                 moves: character.energy().movement().into(),
                 hit_points: character.life().hit_points().into(),
                 effects: effects.collect(),
@@ -1196,15 +1200,6 @@ impl Magic for Ours<'_> {
             who: self.number(who),
             whom: self.number(whom),
         }));
-    }
-
-    fn waits(&mut self, who: CharacterId, pulses: u8) {
-        // Nobody here is under a charm. For a player it is the connection that waits.
-        let place = self.place(who);
-        let person = &self.scene.people[place];
-        if !person.is_god && (person.is_monster() || !person.is_away) {
-            self.waits[place] = pulses.into();
-        }
     }
 
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Skill) -> Fate {

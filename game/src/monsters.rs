@@ -5,6 +5,7 @@
 //! to do is all that it does in it. Only a hunt is no turn of its own: whoever is on one goes a room
 //! farther every 10 pulses.
 
+use crate::fight::{Blow, Flees};
 use crate::hunt;
 use crate::pulse::Tick;
 use crate::random::Random;
@@ -32,17 +33,13 @@ const STABS: [i32; 3] = [1, 10, 11];
 
 /// What other parts of the game do for a monster that has its turn. It may be somewhere else after
 /// that, or gone, which is the end of its turn.
-pub trait Scene: hunt::Scene + recovery::Scene {
+pub trait Scene: hunt::Scene + recovery::Scene + Flees {
     /// The procedure that is compiled in for its kind, if there is one, has its turn.
     fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone>;
     /// Those of its programs that run by chance: `mprog_random_trigger` and `mprog_random_trigger2`.
     fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone>;
     /// Its programs for what it has seen since its last turn: `mprog_run_acts`.
     fn remembers(&mut self, who: CharacterId) -> Result<Here, Gone>;
-    /// `do_flee`
-    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone>;
-    /// It strikes from behind, which begins a fight: `hit` with `SKILL_BACKSTAB`.
-    fn stabs(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone>;
 }
 
 /// What the procedure of a monster that is still there has done.
@@ -176,7 +173,7 @@ fn helps(scene: &mut impl Scene, who: CharacterId) -> Result<bool, Gone> {
     let Some(enemy) = enemy.filter(is_there) else {
         return Ok(false);
     };
-    scene.strikes(who, enemy)?;
+    scene.strikes(who, enemy, Blow::Plain)?;
     Ok(true)
 }
 
@@ -325,11 +322,13 @@ fn attacks(scene: &mut impl Scene, who: CharacterId, prey: Prey) -> Result<bool,
         if prey::is_paladin(world, whom) && is_good(world, whom) && is_good(world, who) {
             scene.world_mut().becomes_neutral(who);
         }
-        let _: Result<Here, Gone> = scene.strikes(whom, who);
-    } else if stabs(world, who) {
-        scene.stabs(who, whom)?;
+        let _: Result<Here, Gone> = scene.strikes(whom, who, Blow::Plain);
     } else {
-        scene.strikes(who, whom)?;
+        let blow = match stabs(world, who) {
+            true => Blow::Backstab,
+            false => Blow::Plain,
+        };
+        scene.strikes(who, whom, blow)?;
     }
     Ok(true)
 }
@@ -364,7 +363,7 @@ fn guards(scene: &mut impl Scene, who: CharacterId) -> Result<bool, Gone> {
     let world = scene.world();
     let reaches = can_see(scene, who, enemy) && world.room_of(who) == world.room_of(master);
     if reaches {
-        scene.strikes(who, enemy)?;
+        scene.strikes(who, enemy, Blow::Plain)?;
     }
     Ok(reaches)
 }

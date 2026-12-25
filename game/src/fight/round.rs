@@ -53,7 +53,7 @@ pub enum Besides {
 }
 
 impl Besides {
-    /// A monster that is [held back](World::is_held_back) does none of these.
+    /// A monster that is [held back](World::held_back) does none of these.
     const OF_A_MONSTER: [Besides; 4] = [
         Besides::Special,
         Besides::Health,
@@ -148,7 +148,7 @@ fn fights(scene: &mut impl Scene, who: CharacterId, whom: CharacterId, is_apart:
     } else {
         blows(scene, who);
     }
-    let is_free = !scene.world().is_held_back(who);
+    let is_free = scene.world().held_back(who) == 0;
     let of_a_monster = Besides::OF_A_MONSTER.iter().filter(|_| is_free);
     for besides in of_a_monster.chain(&[Besides::Items]) {
         // Each of them can end the fight, or one of the two.

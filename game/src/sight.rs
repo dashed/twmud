@@ -2,7 +2,7 @@
 
 use rules::position::Position;
 
-use crate::world::flags::{AffectFlags, ItemFlags, MonsterFlags};
+use crate::world::flags::{AffectFlags, ItemFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Kind, Light, RoomId, World};
 
 #[cfg(kani)]
@@ -79,7 +79,7 @@ pub fn is_player(who: &Character) -> bool {
 pub fn is_immortal(who: &Character, rank: &Rank) -> bool {
     match is_player(who) {
         true => rank.trust != 0,
-        false => who.traits().flags.has(MonsterFlags::IMMORTAL),
+        false => who.is_immortal(),
     }
 }
 

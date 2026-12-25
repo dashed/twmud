@@ -50,6 +50,7 @@ use super::chance::Known;
 use super::table::{Skill, Targets, Terms};
 use crate::class::Classes;
 use crate::commands::{Call, first_that_counts};
+use crate::pulse::ROUND;
 use crate::random::{Chances, Random};
 use crate::spells::target::{self, Around, NoTarget, Target};
 use crate::telling::{Connections, Line, Telling};
@@ -57,9 +58,6 @@ use crate::world::live::CharacterId;
 
 #[cfg(kani)]
 mod proofs;
-
-/// A round of a fight, in pulses: `PULSE_VIOLENCE` in structs.h.
-const ROUND: u8 = 12;
 
 /// What of somebody counts when they want to use a skill.
 #[derive(Clone, Copy, Debug)]
@@ -86,9 +84,9 @@ pub trait Scene: Connections + Around + Chances {
     /// How well they know a skill or a spell.
     fn known(&self, skill: Skill) -> Known;
 
-    /// They get no other command for so many pulses: `WAIT_STATE`. Who has to wait, they or
-    /// whoever has them under a charm, and that gods do not, is the same for all commands.
-    fn waits(&mut self, pulses: u8);
+    /// They get no other command for so many pulses:
+    /// [`World::holds_back`](crate::world::live::World::holds_back).
+    fn waits(&mut self, pulses: u32);
 
     fn takes_mana(&mut self, mana: i32);
 }
@@ -289,7 +287,7 @@ impl<'a> Able<'a> {
         };
         scene.takes_mana(cost.mana.of(self.skill.terms()));
         if cost.rounds > 0 {
-            scene.waits(cost.rounds * ROUND);
+            scene.waits(u32::from(cost.rounds) * ROUND);
         }
         drawn
     }

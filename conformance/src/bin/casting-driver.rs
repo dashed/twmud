@@ -274,7 +274,7 @@ impl UserScene for Room {
         Known(50)
     }
 
-    fn waits(&mut self, _: u8) {}
+    fn waits(&mut self, _: u32) {}
 
     fn takes_mana(&mut self, mana: i32) {
         self.now.mana -= mana;

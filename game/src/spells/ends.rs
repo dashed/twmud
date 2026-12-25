@@ -7,6 +7,7 @@ use super::working::{
     Magic, Working, is_god, level_of, people_around, reads, saves, show, show_actor,
 };
 use crate::effects::cuts::{Dispelling, Dispels};
+use crate::pulse::ROUND;
 use crate::sight::is_player;
 use crate::telling::{Line, Telling};
 use crate::world::live::CharacterId;
@@ -81,7 +82,7 @@ pub(super) fn unweave(stage: &mut impl Magic, working: &Working) {
         }
     }
     stage.world_mut().pay_mana(caster, 50);
-    stage.waits(caster, 24);
+    stage.world_mut().holds_back(caster, 2 * ROUND);
 }
 
 /// `spell_faerie_fog`. The others read of everybody that they are revealed, hidden or not.

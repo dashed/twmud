@@ -310,6 +310,15 @@ impl Character {
         self.player().is_some() || self.is_shape()
     }
 
+    /// A god, or a monster that nobody can harm: `IS_IMMORTAL`. A god in another shape has the trust of
+    /// the shape, which is none.
+    pub fn is_immortal(&self) -> bool {
+        match self.player() {
+            Some(player) => player.is_god(),
+            None => !self.is_shape() && self.traits().flags.has(MonsterFlags::IMMORTAL),
+        }
+    }
+
     /// The shape that a player has taken: `ACT_POLYSELF`.
     pub fn is_shape(&self) -> bool {
         matches!(self.who, Who::Shape(_))

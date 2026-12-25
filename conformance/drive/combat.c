@@ -883,7 +883,7 @@ static void everything(void)
             continue;
         }
         printf("{\"most\":[%d,%d,%d],", GET_MAX_HIT(ch), GET_MAX_MOVE(ch), GET_MAX_MANA(ch));
-        printf("\"waits\":%d,", IS_NPC(ch) ? ch->fight_delay : ch->desc ? ch->desc->wait : 0);
+        printf("\"waits\":%d,", !IS_PC(ch) ? ch->fight_delay : ch->desc ? ch->desc->wait : 0);
         printf("\"room\":%d,\"fights\":%d,\"attackers\":%d,\"holds\":%d,\"held_by\":%d,"
                "\"charges\":%d,\"leader\":%d,\"mount\":%d,\"rider\":%d,", room(ch->in_room),
                character(ch->specials.fighting), ch->attackers, character(ch->specials.binding),
@@ -891,11 +891,11 @@ static void everything(void)
                character(ch->master), character(MOUNTED(ch)), character(RIDDEN(ch)));
         printf("\"position\":%d,\"hit\":%d,\"mana\":%d,\"move\":%d,\"gold\":%d,\"bank\":%d,"
                "\"experience\":%lld,\"alignment\":%d,\"body\":%lu,\"flags\":%lu,"
-               "\"affected\":[%lu,%lu],\"bonus\":%d,\"delay\":%d,\"kills\":[%d,%d,%d],"
+               "\"affected\":[%lu,%lu],\"bonus\":%d,\"kills\":[%d,%d,%d],"
                "\"back\":[%d,%d,%d,%ld],\"conditions\":[%d,%d,%d],\"spells\":[", GET_POS(ch),
                GET_HIT(ch), GET_MANA(ch), GET_MOVE(ch), GET_GOLD(ch), GET_BANK(ch),
                (long long)GET_EXP(ch), GET_ALIGNMENT(ch), ch->specials.mob_act, ch->specials.flags,
-               AFF_FLAGS(ch), AFF2_FLAGS(ch), ch->specials.bonus_attks, ch->fight_delay,
+               AFF_FLAGS(ch), AFF2_FLAGS(ch), ch->specials.bonus_attks,
                ch->player.pkillinfo.count, ch->player.pkillinfo.killed,
                (int)ch->player.pkillinfo.status, ch->res_info.valid, ch->res_info.clss,
                ch->res_info.level, ch->res_info.exp, GET_COND(ch, 0), GET_COND(ch, 1),
@@ -1144,7 +1144,7 @@ static void be(void)
     else if (!strcmp(of, "immune")) ch->M_immune = value;              /* IMM_* */
     else if (!strcmp(of, "resists")) ch->immune = value;
     else if (!strcmp(of, "suffers")) ch->susc = value;
-    else if (!strcmp(of, "delay")) ch->fight_delay = value;
+    else if (!strcmp(of, "held_back")) { WAIT_STATE(ch, value); }
     else if (!strcmp(of, "home")) GET_HOME(ch) = value < 0 ? 1 : FIRST_ROOM + value;
     else if (!strcmp(of, "town")) GET_HOME(ch) = value;                /* any room, by its number */
     else if (!strcmp(of, "class")) {                                   /* and level_N */

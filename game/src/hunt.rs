@@ -3,6 +3,7 @@
 //! mobact.c, track.c.
 
 use crate::doors;
+use crate::fight::{Blow, Strikes};
 use crate::movement;
 use crate::peace::Peace;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -13,10 +14,9 @@ use crate::world::number::Direction;
 use crate::world::template::{Exit, Room};
 
 /// What other parts of the game do for a hunter.
-pub trait Scene: movement::Scene + Peace {
-    /// `who` strikes `whom`, which begins a fight: `hit`. Whether `who` is still there.
-    fn strikes(&mut self, who: CharacterId, whom: CharacterId) -> Result<Here, Gone>;
-}
+pub trait Scene: movement::Scene + Peace + Strikes {}
+
+impl<S: movement::Scene + Peace + Strikes> Scene for S {}
 
 /// `who` begins to hunt `whom`, if they hunt nobody yet: `SetHunting`. The more different the two are,
 /// the farther away it finds them, and twice as far if it hates them.
@@ -170,7 +170,7 @@ pub(crate) fn attack(
         let act = Act::new(Phrase::from(text), who).towards(whom).hidden();
         scene.act(&act, to);
     }
-    scene.strikes(who, whom)
+    scene.strikes(who, whom, Blow::Plain)
 }
 
 #[cfg(kani)]

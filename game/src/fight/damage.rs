@@ -10,7 +10,8 @@ use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
 use super::words::{MISSES, Said, of_a_hit};
-use super::{Fate, Means, Scene, Strike, begin, falls, holds_up, shields, shown, stop};
+use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
+use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
@@ -18,12 +19,11 @@ use crate::slot::Slot;
 use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
-use crate::world::live::{CharacterId, ItemId, World};
+use crate::world::live::{CharacterId, Gone, Here, ItemId, World};
 use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
-/// Two rounds: `PULSE_VIOLENCE * 2`.
-const TO_GET_UP: u32 = 24;
+const TO_GET_UP: u32 = 2 * ROUND;
 
 /// Whoever has more attackers than this has no hand free for one more.
 const MOST_TO_FIGHT_BACK: usize = 5;
@@ -378,7 +378,7 @@ fn rocks(scene: &mut impl Scene, who: CharacterId, left: i32) {
     };
     if !scene.stays_mounted(rider, by) {
         falls(scene, rider);
-        holds_up(scene, rider, TO_GET_UP);
+        scene.world_mut().holds_back(rider, TO_GET_UP);
     }
 }
 
@@ -537,7 +537,8 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
             scene.act(&Act::new(text, who), To::Actor);
         }
         if is_wimpy || scene.world().has_chosen(who, PlayerFlags::WIMPY) {
-            scene.flees(who);
+            // Whoever asked for the damage finds out if they are gone.
+            let _: Result<Here, Gone> = scene.flees(who);
         }
     }
     // Nobody falls from this. They only learn from it.
