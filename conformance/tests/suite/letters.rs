@@ -18,6 +18,8 @@ const SILENT: i64 = 335;
 /// A biscuit.
 const THING: i32 = 3013;
 const WOLF: u32 = 60;
+/// A weapon into which a command of a zone puts armor.
+const MACE: u32 = 50;
 /// Both begin like this, for those who record what becomes of their files.
 const BOTH: &str = "prop";
 const SENDER: &str = "propmira";
@@ -210,6 +212,29 @@ fn a_borrowed_monster_receives_nothing() {
     let said = post.says(god, "receive");
     assert!(said.contains("She hands you"), "{said}");
     assert_eq!(post.saved("zorbane"), 1);
+    post.game.end();
+}
+
+/// Zones put things into some that are no containers. A letter has one item, so the others would be
+/// nowhere.
+#[test]
+fn what_has_something_in_it_is_not_sent() {
+    let mut post = Post::start(0);
+    post.leaves(post.friend);
+    let line = format!("post mace {FRIEND}");
+    post.game.see(&format!("give {SENDER} {MACE}"));
+    post.game.see(&format!("inside {SENDER} {THING}"));
+    let count = post.count();
+    let said = post.says(post.sender, &line);
+    assert!(said.contains("there is something in that"), "{said}");
+    assert!(!post.letters(FRIEND).exists());
+    assert!(post.says(post.sender, "inventory").contains("a mace"));
+    assert_eq!(post.count(), count);
+
+    // Another one, with nothing in it.
+    post.game.see(&format!("give {SENDER} {MACE}"));
+    let said = post.says(post.sender, &line);
+    assert!(said.contains("She smiles and melts"), "{said}");
     post.game.end();
 }
 

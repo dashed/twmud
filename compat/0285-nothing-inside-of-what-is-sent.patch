@@ -1,0 +1,25 @@
+Send no thing that has others in it.
+
+A letter has one item. Zones put things into a mace (50) and a book (18522),
+which are no containers, so the elf took them with all that was in them.
+Whoever received the mace got it without the rest, which was nowhere. Now
+the elf refuses it, as she refuses a container.
+
+diff --git a/src/mail.c b/src/mail.c
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -562,6 +562,14 @@
+ 	return;
+     } 
+    
++    /* a letter has room for one thing */
++
++    if (item->contains)
++    {
++	send_to_char("Sorry, there is something in that, and I can mail only one thing at a time.\n\r", ch);
++	return;
++    }
++   
+     /* if the item cannot be rented, then it shouldn't be able to be mailed! */   
+     if (item->obj_flags.cost_per_day < 0)
+     {

@@ -57,6 +57,8 @@
  *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
  *                          of the things that it has, with a comma after each
  *   give NAME ITEM         they carry one more of this kind of item
+ *   inside NAME ITEM       one more of this kind is in what they were given last, as a zone puts it
+ *                          there, whatever that is
  *   set NAME WHAT VALUE    change something of them, or of a monster with a name: see set() below
  *   page NAME BYTES        they are shown this text, page by page (page_string)
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
@@ -1172,6 +1174,8 @@ static void answer(char *request)
             extract_obj(acts->carrying);
     } else if (IS("give", 2))
         obj_to_char(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch));
+    else if (IS("inside", 2))
+        obj_to_obj(make_object(atoi(word[2]), VIRTUAL | NORAND), curr_character(ch)->carrying);
     else if (IS("place", 2)) {
         char_from_room(ch);
         char_to_room(ch, atoi(word[2]));
