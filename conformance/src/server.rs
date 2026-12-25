@@ -28,7 +28,8 @@ const PORTS: std::ops::Range<u16> = 6800..6900;
 const HOST: Ipv4Addr = Ipv4Addr::LOCALHOST;
 /// Far longer than anything here takes; reaching it means the server hangs.
 const PATIENCE: Duration = Duration::from_secs(20);
-/// Microseconds. The 300 pulses to the first game tick are then still 24 seconds.
+/// Microseconds. The 300 pulses of an hour of the game are then still 24 seconds. How many of them are
+/// over when a server starts, the clock says: see [`Hour`](crate::hour::Hour).
 pub const QUICK: u32 = 80_000;
 /// How long a client waits for text before it looks at the time again.
 const POLL: Duration = Duration::from_millis(50);
@@ -138,13 +139,8 @@ impl World {
     /// Start a server whose pulses take [`QUICK`] and which is [watched](World::watch), and
     /// wait until it takes connections.
     pub fn start(&self) -> Server<'_> {
-        self.start_at(QUICK)
-    }
-
-    /// The same with pulses of at least so many `microseconds`.
-    pub fn start_at(&self, microseconds: u32) -> Server<'_> {
         let mut server = self.launch(Build::Normal, |command| {
-            World::hurry(command, microseconds);
+            World::hurry(command, QUICK);
             self.watch(command, Build::Normal);
         });
         assert!(
@@ -254,7 +250,8 @@ impl World {
 
     /// Shorten the server's pulses from 250,000 `microseconds`. It reads one line from each
     /// player per pulse, so a test spends most of its time waiting for them. Game time runs
-    /// faster too: after 300 pulses, characters get hungry and heal.
+    /// faster too: every 300 pulses characters get hungry and heal, for the first time when the
+    /// clock says so, which can be in the first pulse. See [`Hour`](crate::hour::Hour).
     pub fn hurry(command: &mut Command, microseconds: u32) {
         static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
         crate::insert(command, LIBRARY.get_or_init(|| crate::interposer("pace")));

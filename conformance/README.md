@@ -486,6 +486,10 @@ The server reads one line from each player in a pulse, four times a second. `log
 `roundtrip`, `save_trace`, `effects` and `passwords` shorten the pulses, so game time runs
 faster there too.
 
+Everybody gets hungry and heals as an hour of the game begins, and a server begins one when the
+clock says so, which can be in its first pulse. A test that compares what an hour changes plays in
+`Hour::of` (`src/hour.rs`), whose servers all start and end in one hour.
+
 A login may change only these fields:
 
 | Field | Why |

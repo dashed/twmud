@@ -23,6 +23,7 @@ pub mod find;
 pub mod following;
 pub mod guilds;
 pub mod held;
+pub mod hour;
 pub mod inventory;
 pub mod land;
 pub mod life;

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime};
 
+use conformance::hour::Hour;
 use conformance::playable::{character, name, named, plain_character};
 use conformance::save::Save;
 use conformance::saved::to_write;
@@ -605,6 +606,19 @@ fn a_wrong_order_is_noticed_where_it_happens() {
 /// what the C++ server has saved. So whoever has tried the Rust server can go back.
 #[test]
 fn both_servers_go_on_from_each_other() {
+    for (who, before, after) in Hour::of(played_after_rust) {
+        assert_eq!(after.items(), before.items(), "{who}");
+        // Each login turns the items round.
+        let after = Save {
+            objects: before.objects.clone(),
+            ..after
+        };
+        check_updated(&before, &after, &who);
+    }
+}
+
+/// Everybody as Rust left them, and after they have played.
+fn played_after_rust(hour: &Hour) -> Vec<(String, Save, Save)> {
     let world = World::new("install-both");
     // Killed before each operation of one save, and not at all; and, on a full disk, before a second
     // try takes away the half of the first.
@@ -644,7 +658,10 @@ fn both_servers_go_on_from_each_other() {
     };
     let found = |name: &str| Save::decode(&fs::read(world.save_path(name)).unwrap()).unwrap();
     // One is another one, with other items, aliases and numbers, but the same name and password.
-    let made = |seed: usize, name: &str| named(character(&mut Source::new(seed as u64, 30)), name);
+    let made = |seed: usize, name: &str| Save {
+        logon: hour.began(),
+        ..named(character(&mut Source::new(seed as u64, 30)), name)
+    };
 
     // Two were killed when all of the new save was there, which is kept, and one when half was.
     let recovers = || {
@@ -668,18 +685,15 @@ fn both_servers_go_on_from_each_other() {
     }
     recovers();
 
+    let mut played = Vec::new();
     for round in ["the first time", "after Rust has saved again"] {
-        let server = world.start();
+        let server = hour.start(&world);
         visit(&server, names.len());
         server.stop();
         assert_eq!(start(), Recovery::default());
         for (n, name) in names.iter().enumerate() {
             let who = format!("{name}, {round}");
-            let mut after = load(&world, name);
-            assert_eq!(after.items(), before[n].items(), "{who}");
-            // Each login turns the items round.
-            after.objects.clone_from(&before[n].objects);
-            check_updated(&before[n], &after, &who);
+            played.push((who, before[n].clone(), load(&world, name)));
         }
         if round != "the first time" {
             break;
@@ -697,6 +711,7 @@ fn both_servers_go_on_from_each_other() {
         recovers();
     }
     world.delete();
+    played
 }
 
 /// Writes down what it is asked to do, and one of these fails.
