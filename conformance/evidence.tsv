@@ -544,6 +544,7 @@ skills	live	suite	skills::a_word_means_the_same_spell	ok	any
 skills	live	suite	skills::every_spell_and_skill_is_the_servers	ok	any
 skills	live	suite	skills::one_spell_is_cast_by_nobody_and_nothing	ok	any
 skills	live	suite	skills::skills_go_well_and_get_better_as_in_the_server	ok	any
+skills	live	suite	skills::whoever_is_she_makes_friends_like_a_woman	ok	any
 skills	live	suite	skills::it_goes_as_well_against_somebody_as_in_the_server	ok	any
 skills	live	suite	skills::a_stun_is_as_long_as_in_the_server	ok	any
 spells	trace	suite	casting::both_pay_what_the_spec_says	ok	any

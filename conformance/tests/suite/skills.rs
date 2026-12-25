@@ -8,6 +8,7 @@ use conformance::casting::cut;
 use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
 use conformance::repo;
+use conformance::reward::makes_friends;
 use conformance::world::Seeded;
 use ephyra::{Gen, GenExt, gens};
 use game::class::{ClassSet, Classes, Levels};
@@ -300,6 +301,14 @@ fn skills_go_well_and_get_better_as_in_the_server() {
         cover(seen[2], "improved");
         cover(seen[3], "learned all there is");
     });
+}
+
+/// Whoever is neither a man nor without a sex is "she", also with a number that has no name.
+#[test]
+fn whoever_is_she_makes_friends_like_a_woman() {
+    let [neither, man, woman, other, below] = [0, 1, 2, 3, -1].map(makes_friends);
+    assert_eq!([neither, woman], [man, man + 10]);
+    assert_eq!([other, below], [woman, woman]);
 }
 
 #[test]

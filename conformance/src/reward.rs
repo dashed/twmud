@@ -5,6 +5,7 @@ use game::learning;
 use game::random::{Chances, Random};
 use game::save::LongText;
 use game::sight::{Rank, View};
+use game::skills::{Known, Skill};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
 use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::{CharacterId, Charm, Item, Player, RoomId, World};
@@ -484,6 +485,20 @@ pub fn lives_in_rust(levels: Levels, sex: i8, before: i64, by: i32) -> (Learned,
         },
     };
     (learned, lives)
+}
+
+/// How likely somebody of this sex, whatever number it is, is to make friends in a world.
+pub fn makes_friends(sex: i8) -> i32 {
+    let mut world = World::new(small(&monster(1, MonsterFlags::default(), 0, 1, 1)));
+    let body = with_body(
+        &mut world,
+        MonsterNumber(1),
+        0,
+        Levels::one(Class::Bard, 20),
+    );
+    let who = world.enter_player(login("Somebody"), of_sex(body, sex), Player::default());
+    world.teach(who, Skill::Friends, Known(50));
+    world.chance_of(who, Skill::Friends)
 }
 
 /// The same in the server.
