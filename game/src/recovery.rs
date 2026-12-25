@@ -128,30 +128,26 @@ pub fn rests(
         position: Position::Sleeping.into(),
         ..body
     };
-    let has = |world: &World| {
-        let is = world.character(who)?;
+    let before = game.world().character(who).map(|is| {
         let (life, energy) = (is.life(), is.energy());
-        Some((life.hit_points(), energy.mana(), energy.movement()))
-    };
-    let before = has(game.world());
+        (life.hit_points(), energy.mana(), energy.movement())
+    });
     let in_all = |gain: u32| u32::try_from(i64::from(gain) * hours * 2).unwrap_or(u32::MAX);
 
     let mana = in_all(body.mana_gain(game.random()));
-    let most = body.most_mana();
-    game.world_mut().mana_comes_back(who, mana, most);
     let gain = body.hit_gain(game.random());
     if gain.feels_at_home {
         game.tell(who, AT_HOME);
     }
     let points = i64::from(gain.points) * hours * 2;
     let points = points.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
-    let most = body.most_hit_points();
-    game.world_mut().recover(who, points, most);
     let movement = in_all(body.movement_gain(game.random()));
-    let most = body.most_movement();
-    game.world_mut().movement_comes_back(who, movement, most);
+    let world = game.world_mut();
+    world.recover(who, points, body.most_hit_points());
+    let most = Energy::new(body.most_mana(), body.most_movement());
+    world.recover_energy(who, mana, movement, most);
 
-    if has(game.world()) != before {
+    if before != Some((body.most_hit_points(), most.mana(), most.movement())) {
         game.tell(who, "You recovered while you rested.\n\r");
     }
 }
