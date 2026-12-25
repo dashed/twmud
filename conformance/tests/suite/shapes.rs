@@ -292,6 +292,29 @@ fn nobody_gets_into_the_shape_of_a_player() {
     play.end();
 }
 
+/// Whoever goes back into their own body reads who stops following them, as who follows the shape. By the
+/// time that they stopped, nobody was in the shape any more, and the player stood by and read of
+/// somebody who stops following a wolf.
+#[test]
+fn whoever_comes_back_reads_who_follows_no_longer() {
+    let mut play = Play::new(0);
+    play.see(&format!("shape {OTHER} {WOLF}"));
+    let read = play.does(GOD, &format!("follow {OTHER}"));
+    assert!(read.contains("starts following you"), "{read:?}");
+    let returns = format!("do {OTHER} {}", hex(b"return"));
+    let mut read = String::new();
+    for request in [returns.as_str(), "pulse"] {
+        read += &play.0.see(request).clients[&2].text();
+    }
+    let stops: Vec<_> = read
+        .lines()
+        .filter(|line| line.contains("stops following"))
+        .collect();
+    assert_eq!(stops.len(), 1, "{read:?}");
+    assert!(stops[0].ends_with("stops following you."), "{read:?}");
+    play.end();
+}
+
 /// How well the other one has learned to break doors, by the save that they make now.
 fn knows(play: &mut Play) -> i32 {
     play.does(OTHER, "save");

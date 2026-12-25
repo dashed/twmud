@@ -3,7 +3,7 @@
 
 use conformance::blow::HUMAN;
 use conformance::combat::number::{
-    ACT_ISNPC, ACT_SCAVENGER, ITEM_ARMOR, PLR_AUTOLOOT, TYPE_HIT, TYPE_RANGEWEAPON,
+    ACT_ISNPC, ACT_SCAVENGER, ITEM_ARMOR, PLR_AUTOGOLD, PLR_AUTOLOOT, TYPE_HIT, TYPE_RANGEWEAPON,
 };
 use conformance::combat::{Answer, Event, Server, What};
 use game::effects::race;
@@ -79,18 +79,22 @@ fn whoever_loots_takes_what_this_death_has_left() {
     }
 }
 
-/// A monster that gathers gold did so only from what is called a corpse.
+/// Whoever takes only gold did so only from what is called a corpse: a monster that gathers it, and a
+/// player who has asked for that.
 #[test]
-fn a_monster_that_gathers_gold_finds_it_in_dust() {
-    let gathers = format!("be 0 body {}", ACT_ISNPC | ACT_SCAVENGER);
-    for race in [HUMAN, race::UNDEAD, race::HEAVEN, race::ELEMENTAL] {
-        let killed = kills_the_second(std::slice::from_ref(&gathers), race, Dies::Here).seen;
-        assert_eq!(killed.body(0).gold, [30, 0], "of race {race}");
-        let left = killed.thing(OF_THE_SECOND);
-        assert!(
-            left.by.is_none() && left.within.is_some(),
-            "it takes nothing else"
-        );
+fn whoever_gathers_gold_finds_it_in_dust() {
+    let monster = format!("be 0 body {}", ACT_ISNPC | ACT_SCAVENGER);
+    let player = format!("be 0 flags {PLR_AUTOGOLD}");
+    for gathers in [monster, player] {
+        for race in [HUMAN, race::UNDEAD, race::HEAVEN, race::ELEMENTAL] {
+            let killed = kills_the_second(std::slice::from_ref(&gathers), race, Dies::Here).seen;
+            assert_eq!(killed.body(0).gold, [30, 0], "{gathers}, of race {race}");
+            let left = killed.thing(OF_THE_SECOND);
+            assert!(
+                left.by.is_none() && left.within.is_some(),
+                "{gathers}: they take nothing else"
+            );
+        }
     }
 }
 

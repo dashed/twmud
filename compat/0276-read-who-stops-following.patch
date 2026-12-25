@@ -3,8 +3,25 @@ Whoever had a shape reads who stops following them
 0217 says that whoever follows a shape is told off before its player goes back.
 But it did that only for those whom the shape itself followed. The others
 stopped when the shape left the game, and by then nobody was in it to read
-"Bella stops following you."
+"Bella stops following you." They read as one who stands by that Bella stops
+following a bear.
 
+It is so for whoever dies in a shape, and for whoever goes back by `return` or
+because a skill has ended.
+
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3816,8 +3816,8 @@
+     return;
+ 
+   /* it is the shape that somebody has charmed, and not their own body */
+-  if (IS_SET(ch->specials.mob_act, ACT_POLYSELF) && ch->master)
+-    stop_follower(ch);
++  if (IS_SET(ch->specials.mob_act, ACT_POLYSELF))
++    die_follower(ch);
+ 
+   if (!(per = pop_character(ch))) {
+     send_to_char("Arglebargle, glop-glyf!?!\n\r", ch);
 --- a/src/utility.c
 +++ b/src/utility.c
 @@ -2073,8 +2073,8 @@

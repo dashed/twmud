@@ -37,6 +37,17 @@ fn who_kills_in_another_shape_gets_the_point() {
     assert_eq!(killed.seen.body(OWN).kills[0], 1);
 }
 
+/// The program of the zone gives them another life, so that they are there to be asked.
+#[test]
+fn whoever_is_killed_in_another_shape_has_it_counted() {
+    let mut server = in_a_shape();
+    server.set(format_args!("be {SHAPE} hit 1"));
+    server.set(format_args!("be {OWN} dies 1"));
+    let killed = server.does(format_args!("damage 2 {SHAPE} 60 {TYPE_HIT}"));
+    assert!(killed.seen.characters[SHAPE].is_none());
+    assert_eq!(killed.seen.body(OWN).kills[1], 1);
+}
+
 #[test]
 fn whoever_dies_in_another_shape_reads_who_follows_no_longer() {
     let mut server = in_a_shape();

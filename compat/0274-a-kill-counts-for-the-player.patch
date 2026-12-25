@@ -2,8 +2,8 @@ A kill counts for the player, and not for their shape
 
 Whoever kills another player gets points, and whoever is killed by one has it
 counted. Both were written on the body that fought. The shape of a monster goes
-when its player is back, and nothing brought them along: `finger` never showed
-a point that a druid had won as a bear.
+when its player is back, and nothing brought them along: `pkill stat` never
+showed a point that a druid had won as a bear.
 
 It is the only thing of worth that a shape kept. Gold, experience, skills,
 flags, hunger and the guild go along in SwitchStuff(). The bank and all who
