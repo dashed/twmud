@@ -648,9 +648,7 @@ const TAKES_NOTHING: &str = "a shield finds less than nothing";
 const SNAPS: &str = "a weapon snaps in a backstab";
 const LAST_POINT: &str = "somebody whose life could be saved is left with one hit point";
 const SAVED: &str = "the life of somebody in another shape is saved";
-const FREE: &str = "somebody avoids a blow in a crowd, and fights back";
 const ARMED: &str = "a monster strikes who has just taken up a weapon";
-const FULL: &str = "somebody avoids a blow in a crowd, and has no room to fight back";
 const SHAPE: &str = "somebody strikes in another shape";
 const STRUCK: &str = "somebody is struck in another shape";
 
@@ -699,7 +697,7 @@ impl Mark {
 #[test]
 fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
-    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, FREE, FULL, ARMED]);
+    outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, ARMED]);
     outcomes.extend([SAVED, SHAPE, STRUCK]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
@@ -778,12 +776,6 @@ fn a_whole_blow_is_as_in_the_server() {
             if let Some(struck) = &then.people[other] {
                 let is_saved = struck.affected[0] & AffectFlags::LIFE_PROT.0.cast_signed() != 0;
                 cover(struck.hit_points == 1 && is_saved, LAST_POINT);
-                if setting.people.len() > 4
-                    && Mark::Text("lands on an illusion").is_in(&ours.events)
-                {
-                    cover(struck.fights == Some(one), FREE);
-                    cover(struck.fights.is_none(), FULL);
-                }
                 let below = |has: i64, text| has < 0 && Mark::Text(text).is_in(&ours.events);
                 let nothing = below(struck.mana, "energies are replenished")
                     || below(struck.movement, "movement is replenished");
@@ -795,4 +787,86 @@ fn a_whole_blow_is_as_in_the_server() {
     println!("{all} steps, {of_the_gone} of the gone, {of_the_fallen} of the fallen");
     assert!(of_the_gone * 10 < all, "{of_the_gone} of {all}");
     assert!(of_the_fallen * 10 < all, "{of_the_fallen} of {all}");
+}
+
+/// Whoever avoids a blow fights back, unless as many as can be fight the one who struck already. That is
+/// rare in what is made by chance, so it is played here each time.
+#[test]
+fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
+    let mut server = server();
+    for (around, fights_back) in [(10, true), (11, false)] {
+        let mut people = vec![monster(); 2 + around];
+        people[0].played = Some(Played {
+            is_god: false,
+            flags: PlayerFlags(0),
+            wimpy: 0,
+            home: 0,
+            learned: Vec::new(),
+        });
+        people[1].own.affected = AffectFlags::ILLUSION;
+        let setting = Setting {
+            flags: RoomFlags(0),
+            sector: Sector::Inside,
+            exits: Vec::new(),
+            is_free_for_all: false,
+            is_chaos_night: false,
+            people,
+            things: Vec::new(),
+        };
+        let mut ours = Ours::new(&setting);
+        // The lowest of all draws: the blow lands on an illusion.
+        ours.enter(&mut server, &[0; 80]);
+        let begin = (0..around).map(|who| Step::Begins(2 + who, 0));
+        for step in [Step::Begins(0, 1)].into_iter().chain(begin) {
+            let theirs = theirs(&mut server, step, |_| None);
+            assert_eq!(ours.does(step), theirs, "{around} around them: {step:?}");
+        }
+        let step = Step::Strikes(Blow::Plain, 0, 1);
+        let theirs = theirs(&mut server, step, |_| None);
+        let ours = ours.does(step);
+        assert_eq!(ours, theirs, "{around} around them");
+        let text = "lands on an illusion";
+        assert!(Mark::Text(text).is_in(&ours.events), "{:?}", ours.events);
+        let struck = ours.then.people[1].as_ref().expect("they live");
+        assert_eq!(struck.fights, fights_back.then_some(0));
+    }
+}
+
+/// Somebody who can do nothing special, and is healthy.
+fn monster() -> Person {
+    Person {
+        played: None,
+        at: Where::Here,
+        warrior: 20,
+        thief: 0,
+        others: Vec::new(),
+        race: HUMAN,
+        flags: MonsterFlags(0),
+        hit_points: 300,
+        most_hit_points: 300,
+        mana: 100,
+        movement: 150,
+        position: Position::Standing,
+        strength: Strength {
+            points: 15,
+            percent: 0,
+        },
+        dexterity: 15,
+        armor: 0,
+        hit_bonus: 0,
+        damage_bonus: 0,
+        dice: 1,
+        sides: 1,
+        bare_hands: None,
+        own: Flags::NONE,
+        under: Vec::new(),
+        follows: None,
+        bond: Bond::Follows,
+        rides: None,
+        stays_mounted: true,
+        flight: Flight::Stays,
+        habits: Habits::default(),
+        estate: Estate::default(),
+        shape_of: None,
+    }
 }
