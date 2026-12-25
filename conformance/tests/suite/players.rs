@@ -239,9 +239,17 @@ fn whoever_comes_in_is_called_after_the_file() {
     both.stop();
 }
 
-/// Generated characters hardly ever meet each entry of a table, so here is each of them: what an
-/// effect and an item can change, by a little and by more than there is room for, on a strength of
-/// 18, and on people of each sex, race and dexterity; and each place to wear something.
+/// One of each kind that an effect or an item can change: strength, an ability, the sex, the age, a
+/// number of 16 bits and one of 32, all saving throws, both numbers of the dice, flags of each word
+/// and what somebody resists, a skill, the guild, nothing but flags, and what nobody knows. That each of
+/// the others does the same is proved: `equal::change`.
+const CHANGES: [u8; 18] = [
+    0, 1, 2, 6, 9, 13, 14, 25, 26, 29, 32, 41, 44, 48, 49, 100, 128, 255,
+];
+
+/// Generated characters hardly ever meet each entry of a table, so here is each of them: people of each
+/// race and dexterity, and each place to wear something. And here is what an effect and an item change,
+/// by a little and by more than there is room for, on a strength of 18 and on people of each sex.
 #[test]
 fn each_table_is_that_of_the_cpp_server() {
     let mut both = Both::start();
@@ -250,7 +258,7 @@ fn each_table_is_that_of_the_cpp_server() {
         change(&mut save);
         both.compare(&save.encode()).unwrap()
     };
-    for to in 0..=255 {
+    for to in CHANGES {
         for by in [-3, 200, i32::MIN] {
             same(&|save| {
                 save.abilities[..2].copy_from_slice(&[18, 40]);

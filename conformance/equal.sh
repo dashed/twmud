@@ -154,13 +154,16 @@ EOF
   fi
 
   mapfile -t sound < <(sound "$name")
+  # Without one, Kani would take all, and what is wrong on purpose fails with every fault. It begins with
+  # the last one in the file, and the first that fails says enough: so what takes long stands first.
+  ((${#sound[@]})) || { echo "$name: no proof in it is meant to hold" >&2; bad=1; continue; }
   while IFS= read -r wrong; do
     fault=${wrong%%:*}
     sed -E "${wrong#*: }" "$out/$name.c" > "$out/$fault.c"
     if cmp -s "$out/$name.c" "$out/$fault.c"; then
       echo "$name: $fault changes nothing in the C++ text" >&2
       bad=1
-    elif prove "$name" "$out/$fault.c" --exact "${sound[@]}" > /dev/null 2> "$out/$fault.log" ||
+    elif prove "$name" "$out/$fault.c" --fail-fast --exact "${sound[@]}" > /dev/null 2> "$out/$fault.log" ||
       ! grep -q '^Failed Checks: assertion failed' "$out/$fault.log"; then
       cat "$out/$fault.log" >&2
       echo "$name: $fault is not noticed" >&2

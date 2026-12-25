@@ -10,6 +10,7 @@ use game::sight::{Looks, Rank, sees, sees_item, sees_room};
 use game::world::code::Coded;
 use game::world::live::Light;
 use game::world::trust::Trust;
+use rules::position::Position;
 
 /// `struct eyes` in sight.c.
 #[repr(C)]
@@ -141,9 +142,7 @@ fn everybody_sees_the_same_things() {
     things_are_seen_the_same(sees_item);
 }
 
-#[kani::proof]
-#[kani::unwind(13)]
-fn everybody_sees_the_same_rooms() {
+fn rooms_are_seen_the_same(rule: impl Fn(&Looks, Option<Position>, Light) -> bool) {
     let own = Eyes::anybody();
     // Nobody has a number below 0. Some monsters have 10, which is no position.
     kani::assume(own.position >= 0);
@@ -151,10 +150,27 @@ fn everybody_sees_the_same_rooms() {
     let position = Coded::from_number(own.position).known();
     let here = own
         .light()
-        .is_some_and(|light| sees_room(&own.looks(), position, light));
+        .is_some_and(|light| rule(&own.looks(), position, light));
     assert!(here == (there && own.is_somewhere));
     kani::cover!(there && position.is_none(), "in no position");
     kani::cover!(there && own.is_night && !own.is_lit, "in the dark");
+}
+
+#[kani::proof]
+#[kani::unwind(13)]
+fn everybody_sees_the_same_rooms() {
+    rooms_are_seen_the_same(sees_room);
+}
+
+/// Whoever is stunned looks around.
+#[kani::proof]
+#[kani::unwind(13)]
+#[kani::should_panic]
+fn a_room_seen_by_the_stunned_here_is_noticed() {
+    rooms_are_seen_the_same(|viewer, position, light| {
+        let position = position.filter(|is| *is != Position::Stunned);
+        sees_room(viewer, position, light)
+    });
 }
 
 /// Whoever stands in the light sees nobody in the dark.

@@ -1,5 +1,6 @@
 // WRONG a_level_too_far_there_is_noticed: s/GetMaxLevel\(o\) - 30/GetMaxLevel(o) - 29/
 // WRONG a_light_for_both_there_is_noticed: s/(is_lit\(real_roomp\()o->in_room/\1s->in_room/g
+// WRONG a_room_seen_asleep_there_is_noticed: /^static int sees_room/,/^}/s/position\) <= ?4/position) <= 3/
 #include "utility.c"
 #include "multiclass.c"
 #include "gmcp.c"

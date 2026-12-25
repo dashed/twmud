@@ -44,38 +44,6 @@ fn cast(change: Change) -> String {
     format!("effect 1 5 {by} {on} {flags} 0 0 0 0")
 }
 
-/// Each place that an effect or an item can name changes the same, and nothing is left of it.
-#[test]
-fn each_place_is_that_of_the_original() {
-    let mut server = Server::new(program());
-    server.ask("player 58");
-    server.ask("set strength 18");
-    server.ask("set more 40");
-    let own = server.ask("set skilled 30");
-    let mut changing = 0;
-    for on in i8::MIN..=i8::MAX {
-        let worn = Change {
-            on,
-            by: 5,
-            flags: 0,
-        };
-        // Some of its flags are those of the race.
-        let effect = Change {
-            flags: 0x4801,
-            ..worn
-        };
-        let after = server.ask(&wear(5, &[worn]));
-        assert_eq!(seen(&after), expect(&own, 30, &[worn]), "worn, {on}");
-        assert_eq!(seen(&server.ask("take 5")), seen(&own), "taken off, {on}");
-        changing += usize::from(seen(&after) != seen(&own));
-        let after = server.ask(&cast(effect));
-        assert_eq!(seen(&after), expect(&own, 30, &[effect]), "cast, {on}");
-        assert_eq!(seen(&server.ask("end 0")), seen(&own), "ended, {on}");
-    }
-    // All of `APPLY_*` but the 9 that do nothing here, and 66, which the server does not know.
-    assert_eq!(changing, 66);
-}
-
 /// Puts on or casts something, or takes off or ends the one with this number. By 0 nothing would
 /// change: they begin to know skills then, with all of it upon them.
 type Step = (bool, i64, i64, i64);

@@ -13,6 +13,8 @@ mod attacks;
 #[cfg(all(kani, feature = "game"))]
 mod chance;
 #[cfg(kani)]
+mod change;
+#[cfg(kani)]
 mod damage;
 #[cfg(all(kani, feature = "game"))]
 mod duels;

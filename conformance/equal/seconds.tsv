@@ -2,6 +2,7 @@ pair	seconds
 alignment	15
 armor	11
 attacks	25
+change	206
 damage	27
 duels	58
 experience	112
@@ -13,6 +14,6 @@ recovery	167
 rested	52
 saving	40
 scraps	71
-sight	40
+sight	50
 skill	174
 strength	9

@@ -597,7 +597,6 @@ world	live	suite	world::a_healing_spell_gives_the_least_that_it_promises	ok	any
 effects	live	suite	effects::a_death_ends_every_effect	ok	any
 effects	live	suite	effects::a_flag_stays_while_something_gives_it	ok	any
 effects	live	suite	effects::coming_back_from_the_menu_is_a_new_login	ok	any
-effects	live	suite	effects::numbers::each_place_is_that_of_the_original	ok	any
 effects	live	suite	effects::numbers::only_what_is_there_counts	ok	any
 effects	live	suite	effects::numbers::the_own_guild_is_kept	ok	any
 effects	live	suite	effects::numbers::what_makes_better_never_makes_worse	ok	any
@@ -726,6 +725,11 @@ effects	proof	kani	equal::armor::one_wrong_share_there_is_noticed	refuted	linux
 effects	proof	kani	equal::skill::any_2_changes_add_up_the_same	proved	linux
 effects	proof	kani	equal::skill::one_wrong_skill_here_is_noticed	refuted	linux
 effects	proof	kani	equal::skill::one_wrong_end_there_is_noticed	refuted	linux
+effects	proof	kani	equal::change::whatever_begins_or_ends_changes_the_same	proved	linux
+effects	proof	kani	equal::change::up_to_12_steps_of_strength_begin_and_end_the_same	proved	linux
+effects	proof	kani	equal::change::a_throw_too_few_here_is_noticed	refuted	linux
+effects	proof	kani	equal::change::a_throw_for_another_there_is_noticed	refuted	linux
+effects	proof	kani	equal::change::a_weight_that_stays_there_is_noticed	refuted	linux
 effects	proof	kani	equal::strength::up_to_12_steps_are_the_same	proved	linux
 effects	proof	kani	equal::strength::the_heaviest_weapon_is_the_same	proved	linux
 effects	proof	kani	equal::strength::one_wrong_step_here_is_noticed	refuted	linux
@@ -1596,6 +1600,8 @@ movement	proof	kani	equal::sight::everybody_sees_the_same_things	proved	linux
 movement	proof	kani	equal::sight::everybody_sees_the_same_rooms	proved	linux
 movement	proof	kani	equal::sight::one_light_for_both_here_is_noticed	refuted	linux
 movement	proof	kani	equal::sight::things_as_dark_as_people_here_are_noticed	refuted	linux
+movement	proof	kani	equal::sight::a_room_seen_by_the_stunned_here_is_noticed	refuted	linux
+movement	proof	kani	equal::sight::a_room_seen_asleep_there_is_noticed	refuted	linux
 movement	proof	kani	equal::sight::a_level_too_far_there_is_noticed	refuted	linux
 movement	proof	kani	equal::sight::a_light_for_both_there_is_noticed	refuted	linux
 find	live	suite	find::a_name_finds_whom_and_what_the_server_finds	ok	any

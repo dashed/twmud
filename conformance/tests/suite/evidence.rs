@@ -419,7 +419,7 @@ fn what_takes_too_long_is_named() {
     let text = fs::read_to_string(repo().join("conformance/slow.tsv")).unwrap();
     let mut gone = may_be_slow(&text).unwrap();
     // Make this smaller when a test has gone from the list. One more is one more minute for everybody.
-    assert_eq!(gone.len(), 11);
+    assert_eq!(gone.len(), 10);
     gone.retain(|id, _| !needs.iter().any(|need| need.id == *id));
     assert!(gone.is_empty(), "{gone:?}");
 }
