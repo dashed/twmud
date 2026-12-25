@@ -1,7 +1,6 @@
 //! What comes back to somebody with every hour, in `game::recovery` and in the server's periodic.c
 //! and limits.c, through `drive/recovery.c`.
 
-use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -10,23 +9,15 @@ use conformance::compile::{self, Build};
 use conformance::land::{self, Character, Land, Room, Vitals};
 use conformance::movement::flag::{ACT_ISNPC, PLR_STEALTH};
 use conformance::places::Place;
-use conformance::playable::{PASSWORD, name, now, plain_character};
 use conformance::recovery::{Ours, Scene, Server, Shield, Storm, Thing};
-use conformance::save::Save;
-use conformance::server::World;
 use conformance::telling;
 use conformance::world::{NOW, Seeded};
 use ephyra::{Gen, Source};
 use game::calendar::SECONDS_IN_A_YEAR;
 use game::calendar::weather::Sky;
-use game::class::{Class, ClassSet, Classes, Levels};
 use game::decay::How;
 use game::random::Random;
-use game::recovery::amounts::Body;
-use game::world::code::Sector;
 use game::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
-
-use rules::position::Position;
 
 use crate::shapes::{some_in_another_body, waits};
 use crate::{cover, reaches};
@@ -440,91 +431,6 @@ fn a_druid_with_less_than_nothing_loses_no_more() {
         let has = line.unwrap().split(' ').nth(3);
         assert_eq!(has, Some("-150"));
     }
-}
-
-/// Whoever rents sleeps until they come back, and every hour counts twice. Without patch 0195 that was
-/// more than 32 bits hold after four and a half years, for whoever casts spells.
-#[test]
-fn whoever_was_away_for_years_has_all_that_they_can_have() {
-    const INN: i32 = 3008;
-    const FIELD: i32 = 50;
-    /// `MAX_MORT`
-    const HIGHEST: u8 = 125;
-    const DAY: i64 = 24 * 3_600;
-    const YEAR: i64 = 365 * DAY;
-    let world = World::new("rested");
-    let server = world.start();
-    let now = i64::from(now());
-    let mut n = 0;
-    let mut has_all_after = |away: i64, class: Class, level: u8, room: i32, more: (i32, i16)| {
-        n += 1;
-        let name = name(n);
-        // In the middle of a year, so that nobody gets older on the way.
-        let age = away / SECONDS_IN_A_YEAR + 20;
-        let who = Body {
-            is_player: true,
-            flags: MonsterFlags::default(),
-            affected: AffectFlags::default(),
-            position: Position::Standing.into(),
-            classes: Classes {
-                set: ClassSet(1 << class as u16),
-                levels: Levels::one(class, level),
-            },
-            level,
-            race: 1,
-            age: age as i16,
-            constitution: 10,
-            meditation: 0,
-            is_hungry: false,
-            is_thirsty: false,
-            sector: Sector::Inside.into(),
-            is_outside: false,
-            most_hit_points: more.0,
-            more_mana: more.1,
-            more_movement: more.1,
-        };
-        let mut save = plain_character(&name);
-        save.class = who.classes.set.0 as i16;
-        save.level[..who.classes.levels.0.len()].copy_from_slice(&who.classes.levels.0);
-        save.level[who.classes.levels.0.len()..].fill(0);
-        save.max_level = save.level;
-        save.race = who.race;
-        save.in_room = room;
-        save.rent_cost = 0;
-        save.logon = (now - away) as i32;
-        save.birth = (now - age * SECONDS_IN_A_YEAR - SECONDS_IN_A_YEAR / 2) as i32;
-        let points = &mut save.points;
-        (points.mana, points.hit, points.moves) = (1, 1, 1);
-        (points.max_mana, points.max_move) = (who.more_mana, who.more_movement);
-        points.max_hit = who.most_hit_points;
-        fs::write(world.save_path(&name), save.encode()).unwrap();
-        let mut client = server.connect();
-        client.log_in(&name, PASSWORD);
-        client.enter_game();
-        let after = Save::decode(&fs::read(world.save_path(&name)).unwrap()).unwrap();
-        client.leave();
-        let points = after.points;
-        let most = (who.most_mana(), who.most_hit_points(), who.most_movement());
-        let what = format!(
-            "{class:?} {level}, away for {} days, in room {room}",
-            away / DAY
-        );
-        assert_eq!((points.mana, points.hit, points.moves), most, "{what}");
-    };
-    for class in Class::ALL {
-        for (years, level) in [(5, 50), (13, HIGHEST), (20, 50)] {
-            has_all_after(years * YEAR, class, level, INN, (2_000, 100));
-        }
-    }
-    // No inn is in the wild, but the sum is the same there. It is the largest that there is.
-    for years in [7, 16, 20] {
-        has_all_after(years * YEAR, Class::Druid, HIGHEST, FIELD, (30_000, 100));
-    }
-    // One who can have less than nothing, and one who can have more than there is room for.
-    has_all_after(DAY, Class::Druid, 50, FIELD, (2_000, -500));
-    has_all_after(DAY, Class::Mage, 50, INN, (2_000, i16::MAX));
-    server.stop();
-    world.delete();
 }
 
 #[test]

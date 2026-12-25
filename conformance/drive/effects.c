@@ -57,8 +57,6 @@
  *   back MANA MOVEMENT POINTS
  *                        mana_back and move_back. For each of the two: what they have then, and the
  *                        most that they can have. Then both after rest_fully
- *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
- *                        and the most that they can have
  *   another HIT MOST THERE YEARS MANA MOVEMENT ALIGNMENT DRUNK FULL THIRST GOLD LOSES
  *                        they have these numbers, and are so many years old. They go into a body that
  *                        can have THERE hit points, as polymorph does it. It loses so many percent of
@@ -562,7 +560,7 @@ static void energy(const char *what)
         GET_MANA(other) = word();
         do_drain_mana(other, name, 0);
         printf("%d %d %d\n", GET_MANA(hero), GET_MANA(other), mana_limit(other));
-    } else if (!strcmp(what, "back")) {
+    } else {
         GET_MANA(hero) = word();
         GET_MOVE(hero) = word();
         int points = word();
@@ -572,14 +570,6 @@ static void energy(const char *what)
         printf("%d %d\n", GET_MOVE(hero), move_limit(hero));
         rest_fully(hero);
         printf("%d %d\n", GET_MANA(hero), GET_MOVE(hero));
-    } else {
-        GET_MANA(hero) = word();
-        GET_MOVE(hero) = word();
-        int gain[2] = {mana_gain(hero), move_gain(hero)};
-        int most[2] = {mana_limit(hero), move_limit(hero)};
-        give_regens(0);
-        printf("%d %d %d\n", GET_MANA(hero), gain[0], most[0]);
-        printf("%d %d %d\n", GET_MOVE(hero), gain[1], most[1]);
     }
 }
 
@@ -693,7 +683,7 @@ int main(int argc, char **argv)
         else if (!strcmp(what, "races") || !strcmp(what, "messages") || !strcmp(what, "throws"))
             table = true, tables(what);
         else if (!strcmp(what, "charge") || !strcmp(what, "gouge") || !strcmp(what, "drain") ||
-                 !strcmp(what, "back") || !strcmp(what, "rest"))
+                 !strcmp(what, "back"))
             table = true, energy(what);
         else if (!strcmp(what, "abilities")) table = true, abilities();
         else if (!strcmp(what, "another")) table = true, another_body();

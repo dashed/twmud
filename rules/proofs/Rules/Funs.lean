@@ -9652,6 +9652,26 @@ def life.Living.nearest
 def life.Living.points (self : life.Living) : Result Std.I32 := do
   ok self
 
+/-- [rules::life::restored]:
+
+    Visibility: public -/
+def life.restored
+  (has : Std.I32) (gain : Std.U64) (most : Std.I32) : Result Std.I32 := do
+  let i ← lift (IScalar.cast .I64 most)
+  let i1 ← lift (IScalar.cast .I64 has)
+  let room ← i - i1
+  if room < 0#i64
+  then ok most
+  else
+    let i2 ← lift (IScalar.hcast .U64 room)
+    if gain >= i2
+    then ok most
+    else
+      let i3 ← lift (IScalar.cast .I64 has)
+      let i4 ← lift (UScalar.hcast .I64 gain)
+      let i5 ← i3 + i4
+      ok (IScalar.cast .I32 i5)
+
 /-- [rules::position::{impl core::cmp::Ord for rules::position::Position}::cmp]:
 
     Visibility: public -/
@@ -9979,13 +9999,11 @@ def life.Life.healed
   let by1 ← if «by» < 0#i32
               then ok 0#i32
               else ok «by»
-  let sum ← lift (core.num.I32.saturating_add self.hit_points by1)
+  let i ← lift (IScalar.hcast .U64 by1)
   let most1 ← if most < 1#i32
                 then ok 1#i32
                 else ok most
-  let after ← if sum > most1
-                then ok most1
-                else ok sum
+  let after ← life.restored self.hit_points i most1
   let had ← if after < self.hit_points
               then ok self.hit_points
               else ok after
@@ -9995,7 +10013,7 @@ def life.Life.healed
 
     Visibility: public -/
 def life.Life.recovered
-  (self : life.Life) (gain : Std.I32) (most : Std.I32) (body : life.Body) :
+  (self : life.Life) (gain : Std.U64) (most : Std.I32) (body : life.Body) :
   Result (Option life.Life)
   := do
   match self.position with
@@ -10003,73 +10021,52 @@ def life.Life.recovered
   | position.Position.MortallyWounded => ok none
   | position.Position.Incapacitated => ok none
   | position.Position.Stunned =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Stunned hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Sleeping =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Sleeping hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Resting =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Resting hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Sitting =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Sitting hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Fighting =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Fighting hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Standing =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Standing hit_points body
     ok (some { hit_points, position := p })
   | position.Position.Mounted =>
-    let sum ← lift (core.num.I32.saturating_add self.hit_points gain)
-    let sum1 ← if sum > most
-                 then ok most
-                 else ok sum
-    let hit_points ← if sum1 < 1#i32
+    let sum ← life.restored self.hit_points gain most
+    let hit_points ← if sum < 1#i32
                        then ok 1#i32
-                       else ok sum1
+                       else ok sum
     let p ← life.position position.Position.Mounted hit_points body
     ok (some { hit_points, position := p })
 

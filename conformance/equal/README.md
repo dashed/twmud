@@ -63,10 +63,15 @@ When it says
   is left to show. A loop around such a loop is better compared.
   Best is a number that is no input. When how many changes a skill has was unknown, Kani went around as
   often as `unwind` allows, and the machine had no memory left.
+- **Products of two unknown numbers**: dear among other things. `rested` took nine minutes with three of
+  them in one proof. Now one proof has the product alone, for every number, and another all that
+  is around it, for factors of up to 3: 52 s with all that has to fail.
 - **Long sums**: dear if both sides add in another order. `skill` took three minutes with three changes,
   so it has two, and the first stands for all before.
-- **Lists, memory, text, the whole world**: compare. A function that decides and does in one can be cut
-  no finer than it is: give empty bodies to what it does, or leave it.
+- **Lists, memory, text, the whole world**: compare. For a function that decides and does in one, give
+  empty bodies to what it does. If only a stretch of it is the rule, and the rest has nothing to do with
+  that, `// PART FILE: SOURCE /FROM/,/TO/` in NAME.c takes it out of the server's text from one line to
+  another, and NAME.c includes FILE in a function of its own: `rested`.
 
 ## How the C++ text is cut, and how one sees that it is right
 

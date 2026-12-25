@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::Command;
+use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -83,10 +84,15 @@ fn a_request_to_end_saves_everybody() {
 }
 
 /// The effects of a save are over for whoever was away for 24 hours, and go on for whoever comes back
-/// an hour before that.
+/// an hour before that. And whoever has slept at an inn for two hours of the game has as much of
+/// everything as in the other server, which is not all that they can have.
 #[test]
-fn a_day_away_ends_every_effect() {
+fn the_time_away_does_the_same() {
     const HOUR: i32 = 60 * 60;
+    /// Two hours of the game, and half of a third.
+    const TWO: i32 = 75 * 5 / 2;
+    const INN: i32 = 3008;
+    const LEFT: (i16, i32, i16) = (1, 1, 1);
     /// `SPELL_ARMOR`, with more hours to go than the test takes, and what it changes: `APPLY_AC`.
     const ARMOR: Affect = Affect {
         kind: 1,
@@ -95,27 +101,52 @@ fn a_day_away_ends_every_effect() {
         location: 17,
         bitvector: 0,
     };
-    both("day-away", |world, build| {
-        let come = [("propann", 24), ("propbob", 23)];
-        for (name, hours) in come {
-            let mut save = plain_character(name);
-            save.affects = vec![ARMOR];
-            save.logon = now() - hours * HOUR;
-            fs::write(world.save_path(name), save.encode()).unwrap();
-        }
+    let rested = Mutex::new(Vec::new());
+    both("time-away", |world, build| {
         let server = ready(world, build, |_| ());
-        let [ann, bob] = come.map(|(name, _)| {
+        let come = |name, change: &dyn Fn(&mut Save)| {
+            let mut save = plain_character(name);
+            change(&mut save);
+            fs::write(world.save_path(name), save.encode()).unwrap();
             let mut client = server.connect();
             client.log_in(name, PASSWORD);
             client.enter_game();
+            let save = save_of(world, name);
             client.leave();
-            save_of(world, name).affects
-        });
+            save
+        };
+        let after = |hours| {
+            move |save: &mut Save| {
+                save.affects = vec![ARMOR];
+                save.logon = now() - hours * HOUR;
+            }
+        };
+        let kinds = |save: Save| -> Vec<i16> { save.affects.iter().map(|one| one.kind).collect() };
+        let none: [i16; 0] = [];
+        assert_eq!(kinds(come("propann", &after(24))), none, "{build:?}");
+        assert_eq!(
+            kinds(come("propbob", &after(23))),
+            [ARMOR.kind],
+            "{build:?}"
+        );
+
+        let points = come("propcat", &|save| {
+            (save.in_room, save.rent_cost) = (INN, 0);
+            save.logon = now() - TWO;
+            let points = &mut save.points;
+            (points.mana, points.hit, points.moves) = LEFT;
+            (points.max_mana, points.max_hit, points.max_move) = (2_000, 2_000, 2_000);
+        })
+        .points;
         server.stop();
-        assert_eq!(ann, [], "{build:?}");
-        let kinds: Vec<_> = bob.iter().map(|effect| effect.kind).collect();
-        assert_eq!(kinds, [ARMOR.kind], "{build:?}");
+        let has = (points.mana, points.hit, points.moves);
+        rested.lock().unwrap().push(has);
     });
+    let rested = rested.into_inner().unwrap();
+    assert_eq!(rested[0], rested[1]);
+    let (mana, hit, moves) = rested[0];
+    let all = [i32::from(mana), hit, i32::from(moves)];
+    assert!(all.iter().all(|has| (2..2_000).contains(has)), "{all:?}");
 }
 
 /// SIGABRT breaks the server: everybody has a new save beside their last one, and it aborts.

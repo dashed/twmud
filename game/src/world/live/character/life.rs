@@ -426,11 +426,11 @@ impl World {
         lives
     }
 
-    /// An hour passes, which adds `gain`: `give_regens`. Afterwards nobody has more than `most`.
+    /// Time passes, which gives so much back. Afterwards nobody has more than `most`.
     /// Unlike [`World::heal`], it leaves nobody whom it helps without a hit point, and does not help
     /// everybody: false, and nothing changes, for who is gone or dead, and for who lies
     /// incapacitated or mortally wounded.
-    pub fn recover(&mut self, who: CharacterId, gain: i32, most: i32) -> bool {
+    pub fn recover(&mut self, who: CharacterId, given: u64, most: i32) -> bool {
         let body = self.body(who);
         let Some(who) = self.characters.get_mut(who) else {
             return false;
@@ -439,7 +439,7 @@ impl World {
         if who.life.position().number() < stunned {
             return false;
         }
-        let after = who.life.before(body).recovered(gain, most, body);
+        let after = who.life.before(body).recovered(given, most, body);
         after.map(|now| who.life.settle(now)).is_some()
     }
 

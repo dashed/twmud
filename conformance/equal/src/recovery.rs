@@ -166,7 +166,7 @@ fn everybody_can_have_as_much_movement() {
 fn as_many_hit_points_come_back() {
     let (body, gain) = is_the_same(cpp_hit_gain, |body, chance| {
         let gain = body.hit_gain(chance);
-        (gain.points, gain.feels_at_home)
+        (gain.points as i32, gain.feels_at_home)
     });
     kani::cover!(!body.is_player && gain == 65, "a strong monster");
     kani::cover!(gain > 1 << 29, "a druid of whom a save says too much");

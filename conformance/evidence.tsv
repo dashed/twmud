@@ -251,7 +251,7 @@ login	trace	suite	bodies::bodies_conform	ok	any
 login	trace	suite	bodies::a_late_end_changes_nothing	ok	any
 login	trace	suite	bodies::wrong_bodies_are_rejected	ok	any
 login	live	suite	login::a_name_in_the_making_is_taken	ok	any
-effects	live	suite	port::a_day_away_ends_every_effect	ok	any
+effects	live	suite	port::the_time_away_does_the_same	ok	any
 login	live	suite	port::the_game_goes_on_without_a_log	ok	any
 login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 saves	live	suite	port::an_abort_saves_everybody_beside	ok	any
@@ -685,7 +685,6 @@ effects	live	suite	effects::energy::a_drain_takes_what_is_there	ok	any
 effects	live	suite	effects::energy::everything_comes_back_in_one_place	ok	any
 effects	live	suite	effects::energy::nobody_loses_what_they_have_by_getting_more	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
-effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
 effects	live	suite	effects::energy::everything_is_paid_in_one_place	ok	any
 effects	live	suite	effects::energy::a_skill_costs_its_mana	ok	any
 effects	live	suite	effects::histories::each_spell_and_flag_ends_as_there	ok	any
@@ -1108,7 +1107,6 @@ world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
 lightning	live	suite	recovery::lightning_strikes_the_same_people	ok	any
 recovery	live	suite	recovery::an_hour_does_the_same_to_everybody	ok	any
 recovery	live	suite	recovery::a_druid_with_less_than_nothing_loses_no_more	ok	any
-recovery	live	suite	recovery::whoever_was_away_for_years_has_all_that_they_can_have	ok	any
 decay	live	suite	recovery::what_decays_is_gone_as_soon_as_in_the_original	ok	any
 decay	live	suite	players::hours::hours_go_on_from_save_to_save	ok	any
 decay	proof	kani	game::world::live::perishing::proofs::every_hour_brings_the_end_closer	proved	linux
@@ -1121,6 +1119,7 @@ decay	refused	doc-tests of game	world::live::perishing::Item::has_hours - compil
 recovery	proof	kani	game::recovery::amounts::proofs::age_gives_within_the_tables	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_limit_is_a_number	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_hit_points_is_a_number	proved	linux
+recovery	proof	kani	game::recovery::amounts::proofs::whoever_sleeps_draws_only_for_hit_points	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_mana_is_a_number	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_movement_is_a_number	proved	linux
 recovery	proof	kani	equal::recovery::everybody_can_have_as_many_hit_points	proved	linux
@@ -1132,6 +1131,11 @@ recovery	proof	kani	equal::recovery::as_much_movement_comes_back	proved	linux
 recovery	proof	kani	equal::recovery::one_wrong_constitution_here_is_noticed	refuted	linux
 recovery	proof	kani	equal::recovery::a_year_too_few_there_is_noticed	refuted	linux
 recovery	proof	kani	equal::recovery::another_rest_there_is_noticed	refuted	linux
+recovery	proof	kani	equal::rested::any_time_gives_back_as_much	proved	linux
+recovery	proof	kani	equal::rested::everybody_has_rested_as_much	proved	linux
+recovery	proof	kani	equal::rested::an_hour_that_counts_once_here_is_noticed	refuted	linux
+recovery	proof	kani	equal::rested::an_hour_that_counts_once_there_is_noticed	refuted	linux
+recovery	proof	kani	equal::rested::more_than_they_can_have_there_is_noticed	refuted	linux
 recovery	proof	kani	game::world::live::character::energy::proofs::an_hour_leaves_nobody_above_the_most	proved	linux
 recovery	proof	kani	game::world::live::character::conditions::proofs::what_never_changes_stays_and_the_rest_is_from_0_to_24	proved	linux
 recovery	proof	kani	game::world::live::character::conditions::proofs::nothing_else_changes	proved	linux

@@ -1,12 +1,14 @@
 //! How much somebody can have of hit points, mana and movement, and how much of it comes back in
-//! an hour: limits.c, and the three `..._gain` in periodic.c.
+//! an hour, or in all those that they were away: limits.c, and the three `..._gain` in periodic.c.
 //!
 //! This is only arithmetic with a [`Body`]. Its numbers are as wide as those of a save or of a file of
 //! the world, so any of them may come out of one that is damaged. The proofs below say that nothing
 //! overflows for any of them.
 
+use crate::calendar::GameHours;
 use crate::class::{Class, Classes};
 use crate::effects::race::{DWARF, ELF};
+use crate::fight::Most;
 use crate::random::Random;
 use crate::world::code::{Coded, Sector};
 use crate::world::flags::{AffectFlags, MonsterFlags};
@@ -40,12 +42,49 @@ pub struct Body {
     pub more_movement: i16,
 }
 
-/// What comes back.
+/// The hit points that come back in an hour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gain {
-    pub points: i32,
+    pub points: u32,
     /// Druids and rangers feel stronger in the wild, and read so.
     pub feels_at_home: bool,
+}
+
+/// All that comes back in an hour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct AnHour {
+    pub hit_points: u32,
+    pub mana: u32,
+    pub movement: u32,
+    /// See [`Gain::feels_at_home`].
+    pub feels_at_home: bool,
+}
+
+/// What comes back in any number of hours, if they can have so much.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Back {
+    pub hit_points: u64,
+    pub mana: u64,
+    pub movement: u64,
+}
+
+impl AnHour {
+    pub fn times(self, hours: u32) -> Back {
+        let in_all = |an_hour: u32| u64::from(an_hour) * u64::from(hours);
+        Back {
+            hit_points: in_all(self.hit_points),
+            mana: in_all(self.mana),
+            movement: in_all(self.movement),
+        }
+    }
+}
+
+/// How many hours of sleep in the game do as much for somebody as such a time outside of it: each is
+/// worth two. None before the first is over. `enter_game` in interpreter.c.
+pub fn asleep(away: GameHours) -> Option<u32> {
+    let hours = away.0.clamp(0, (u32::MAX / 2).into()) as u32;
+    (hours > 0).then_some(2 * hours)
 }
 
 /// What changes with age: `graf`. From 15 on it goes from one value to the next every 15 years. From
@@ -223,6 +262,26 @@ impl Body {
         gain + u32::from(self.meditated(random))
     }
 
+    /// The most that they can have of each.
+    pub fn most(&self) -> Most {
+        Most {
+            hit_points: self.most_hit_points(),
+            mana: self.most_mana(),
+            movement: self.most_movement(),
+        }
+    }
+
+    /// What `give_regens` gives to one of them.
+    pub fn an_hour(&self, random: &mut impl Random) -> AnHour {
+        let gain = self.hit_gain(random);
+        AnHour {
+            hit_points: gain.points,
+            feels_at_home: gain.feels_at_home,
+            mana: self.mana_gain(random),
+            movement: self.movement_gain(random),
+        }
+    }
+
     /// `hit_gain`.
     pub fn hit_gain(&self, random: &mut impl Random) -> Gain {
         let mut gain = if self.recovers_as_a_player() {
@@ -231,7 +290,7 @@ impl Body {
             } else {
                 by_age(self.age, [2, 5, 10, 18, 6, 4, 2]).into()
             };
-            i32::from(rested + self.more_at_rest(rested))
+            u32::from(rested + self.more_at_rest(rested))
         } else {
             let slowly =
                 self.affected.has(AffectFlags::CHARM) || self.flags.has(MonsterFlags::POLYSELF);
@@ -243,7 +302,7 @@ impl Body {
                 30..40 => (10, 40),
                 40.. => (15, 65),
             };
-            random.number(least, most)
+            random.number(least, most).unsigned_abs()
         };
         if self.race == DWARF {
             gain += 3;
@@ -254,7 +313,8 @@ impl Body {
         let mut feels_at_home = false;
         if self.is_in_the_wild() || self.sector == Sector::Desert.into() {
             if self.is(Class::Druid) {
-                gain = self.most_hit_points() / 4;
+                // Nobody can have less than one.
+                gain = self.most_hit_points().unsigned_abs() / 4;
                 feels_at_home = true;
             }
             if self.is(Class::Ranger) {
@@ -262,7 +322,7 @@ impl Body {
                 feels_at_home = true;
             }
         }
-        gain += i32::from(self.meditated(random));
+        gain += u32::from(self.meditated(random));
         if self.affected.has(AffectFlags::REGENERATE) {
             gain *= 2;
         }
@@ -415,7 +475,32 @@ mod proofs {
             gain.points > 1 << 29,
             "a druid of whom a save says too much"
         );
-        assert!(gain.points >= 0);
+    }
+
+    /// So the order in which these are asked for is no matter.
+    #[kani::proof]
+    fn whoever_sleeps_draws_only_for_hit_points() {
+        struct Nothing;
+        impl Random for Nothing {
+            fn number(&mut self, _: i32, _: i32) -> i32 {
+                unreachable!("they sleep")
+            }
+
+            fn dice(&mut self, _: i32, _: i32) -> i32 {
+                unreachable!("they sleep")
+            }
+
+            fn number_range(&mut self, _: i32, _: i32) -> i32 {
+                unreachable!("they sleep")
+            }
+        }
+        let who = Body {
+            position: Position::Sleeping.into(),
+            ..anybody()
+        };
+        let gain = who.mana_gain(&mut Nothing);
+        who.movement_gain(&mut Nothing);
+        kani::cover!(gain > 0 && who.affected.has(AffectFlags::MEDITATE));
     }
 
     #[kani::proof]

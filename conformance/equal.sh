@@ -15,6 +15,9 @@
 # PROVE_PART="2 3" does the second of three parts, so that several machines can share the work. How long
 # each pair takes is in equal/seconds.tsv. This says at the end of each how long it took.
 #
+# Each `// PART FILE: SOURCE /FROM/,/TO/` in NAME.c is a stretch of a long function of the server, from one
+# line to another, that goes into FILE as it is. NAME.c includes it where a function of its own begins.
+#
 # A `double` is more than Kani can calculate with for every number. Each `// EVERY int VAR: THEIRS = OURS`
 # in NAME.c is an expression of the server that gives an `int` by way of one, and the same in whole
 # numbers. The compiler of the server tries both for each `int` that there is, and Kani then gets ours,
@@ -91,6 +94,11 @@ for name in $names; do
   began=$SECONDS
   own=$here/src/$name.c
   whole=$out/$name.whole
+  while IFS= read -r stretch; do
+    of=${stretch#*: } into=$out/patched/src/${stretch%%:*}
+    sed -n "${of#* }p" "$out/patched/src/${of%% *}" > "$into"
+    [ -s "$into" ] || { echo "$name: ${of%% *} has nothing like ${of#* }" >&2; exit 1; }
+  done < <(sed -n 's|^// PART ||p' "$own")
   (cd "$here/src" && g++ -E -std=gnu++98 "${includes[@]}" "$name.c" -o "$whole.ii")
   "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; exit 1; }
 

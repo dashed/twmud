@@ -157,36 +157,7 @@ fn a_drain_takes_what_is_there() {
     }
 }
 
-/// What comes back with the hours stops at the most, and who has more is cut down to it.
-#[test]
-fn a_rest_stops_at_the_most() {
-    let mut server = Server::new(program());
-    let (mut whole, mut stopped, mut cut) = (0, 0, 0);
-    for left in (-30..=400).step_by(3).map(|left: i16| [left, 370 - left]) {
-        let lines = numbers(
-            &mut server,
-            "player 0",
-            &format!("rest {} {}", left[0], left[1]),
-        );
-        let ours = after(left, |world, who| {
-            let [mana, movement] = [0, 1].map(|of| lines[of][1] as u32);
-            let most = [0, 1].map(|of| lines[of][2] as i16);
-            world.recover_energy(who, mana, movement, Energy::new(most[0], most[1]));
-        });
-        assert_eq!(ours, [lines[0][0], lines[1][0]], "{left:?}");
-        for (line, left) in lines.iter().zip(left.map(i32::from)) {
-            whole += usize::from(line[0] == left + line[1]);
-            stopped += usize::from(left <= line[2] && left + line[1] > line[2]);
-            cut += usize::from(left > line[2]);
-        }
-    }
-    assert!(
-        whole > 0 && stopped > 0 && cut > 0,
-        "{whole} {stopped} {cut}"
-    );
-}
-
-/// What comes back in another way stops at the most as well. It takes nothing from whoever has more, and
+/// What a spell or a god gives back stops at the most. It takes nothing from whoever has more, and
 /// neither does somebody who gives back all.
 #[test]
 fn nobody_loses_what_they_have_by_getting_more() {

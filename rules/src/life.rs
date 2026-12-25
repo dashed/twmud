@@ -68,6 +68,18 @@ impl Living {
     }
 }
 
+/// What somebody has of their hit points, mana or movement when so much comes back, up to the most
+/// that they can have. Whoever has more than that is cut down to it: `come_back` in limits.c.
+#[must_use]
+pub fn restored(has: i32, gain: u64, most: i32) -> i32 {
+    let room = most as i64 - has as i64;
+    if room < 0 || gain >= room as u64 {
+        most
+    } else {
+        (has as i64 + gain as i64) as i32
+    }
+}
+
 impl Life {
     /// Somebody new, or back in the game: alive, and on their feet if they have hit points and can
     /// move. Fewer than 0 are 0.
@@ -120,23 +132,20 @@ impl Life {
     /// whoever has more than that keeps them, until [`Life::recovered`].
     pub fn healed(self, by: i32, most: i32, body: Body) -> (Life, Outcome) {
         let by = if by < 0 { 0 } else { by };
-        let sum = self.hit_points.saturating_add(by);
-        let most = if most < 1 { 1 } else { most };
-        let after = if sum > most { most } else { sum };
+        let after = restored(self.hit_points, by as u64, if most < 1 { 1 } else { most });
         let had = self.hit_points;
         self.with(if after < had { had } else { after }, body)
     }
 
-    /// An hour passes, which adds `gain`. Afterwards nobody has more than `most`, not even who had
+    /// Time passes, which gives them so much back. Afterwards nobody has more than `most`, not even who had
     /// more before, nor less than one. None for the dead, and for whoever is down worse than
-    /// stunned: an hour does not help them.
+    /// stunned: that does not help them.
     #[must_use]
-    pub fn recovered(self, gain: i32, most: i32, body: Body) -> Option<Life> {
+    pub fn recovered(self, gain: u64, most: i32, body: Body) -> Option<Life> {
         match self.position {
             Position::Dead | Position::MortallyWounded | Position::Incapacitated => None,
             _ => {
-                let sum = self.hit_points.saturating_add(gain);
-                let sum = if sum > most { most } else { sum };
+                let sum = restored(self.hit_points, gain, most);
                 let hit_points = if sum < 1 { 1 } else { sum };
                 Some(Life {
                     hit_points,
@@ -379,7 +388,7 @@ mod proofs {
         kani::cover!(most < 1 && after.hit_points() == 1, "a most below one");
     }
 
-    /// What separates an hour from healing: it leaves nobody without a hit point, and does nothing
+    /// What separates time from healing: it leaves nobody without a hit point, and does nothing
     /// for who is dead or down worse than stunned.
     #[kani::proof]
     fn an_hour_is_not_healing() {
@@ -392,16 +401,18 @@ mod proofs {
         };
         assert!(before.position() >= Position::Stunned);
         assert!(is_sound(after) && !after.is_dead());
-        let sum = before.hit_points() as i64 + gain as i64;
-        let sum = if sum > most as i64 { most as i64 } else { sum };
-        assert!(after.hit_points() as i64 == if sum < 1 { 1 } else { sum });
+        let sum = before.hit_points() as i128 + gain as i128;
+        let sum = if sum > most as i128 {
+            most as i128
+        } else {
+            sum
+        };
+        assert!(after.hit_points() as i128 == if sum < 1 { 1 } else { sum });
         // Only whoever was stunned gets up by it.
         assert!(before.position() == Position::Stunned || after.position() == before.position());
-        let (healed, _) = before.healed(gain, most, body);
-        kani::cover!(
-            healed.hit_points() > after.hit_points(),
-            "an hour that takes"
-        );
+        let by = kani::any_where(|by| *by >= 0 && *by as u64 == gain);
+        let (healed, _) = before.healed(by, most, body);
+        kani::cover!(healed.hit_points() > after.hit_points(), "time that takes");
         kani::cover!(healed.hit_points() < after.hit_points(), "one hit point");
         kani::cover!(healed == after && after != before, "as healing does");
         kani::cover!(after.position() > before.position(), "they get up");

@@ -29,6 +29,8 @@ mod position;
 #[cfg(all(kani, feature = "game"))]
 mod recovery;
 #[cfg(all(kani, feature = "game"))]
+mod rested;
+#[cfg(all(kani, feature = "game"))]
 mod saving;
 #[cfg(all(kani, feature = "game"))]
 mod scraps;

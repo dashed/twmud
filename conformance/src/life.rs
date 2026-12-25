@@ -582,7 +582,8 @@ impl Rust {
     /// The same hour: those whom the server gave something gain that, and nothing helps the others.
     pub fn hour(&mut self, most: i32, gains: &[Option<i32>]) {
         for (who, gain) in self.people.iter().zip(gains) {
-            let helped = self.world.recover(*who, gain.unwrap_or(1), most);
+            let given = gain.map_or(1, |gain| gain.try_into().expect("an hour takes nothing"));
+            let helped = self.world.recover(*who, given, most);
             assert_eq!(helped, gain.is_some(), "an hour for {who:?}");
         }
         assert_eq!(self.world.check(), Vec::<String>::new());

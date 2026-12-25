@@ -18,7 +18,7 @@ use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, RoomId, Sl
 use crate::world::number::ZoneNumber;
 use crate::world::trust;
 
-use amounts::Body;
+use amounts::{Body, asleep};
 
 pub mod amounts;
 
@@ -49,16 +49,7 @@ fn one(game: &mut impl Scene, who: CharacterId) {
     };
     // Whoever lies there worse than stunned does not recover by themselves.
     if body.position.number() >= Coded::from(Position::Stunned).number() {
-        let gain = body.hit_gain(game.random());
-        if gain.feels_at_home {
-            game.tell(who, AT_HOME);
-        }
-        let mana = body.mana_gain(game.random());
-        let movement = body.movement_gain(game.random());
-        let world = game.world_mut();
-        world.recover(who, gain.points, body.most_hit_points());
-        let most = Energy::new(body.most_mana(), body.most_movement());
-        world.recover_energy(who, mana, movement, most);
+        recovers(game, who, &body, 1);
     }
     if !body.is_played() {
         return;
@@ -86,11 +77,7 @@ pub fn most_hit_points(game: &impl Scene, who: CharacterId) -> i32 {
 
 /// The most that they can have of each. Nothing for whoever is gone or nowhere.
 pub fn most(game: &impl Scene, who: CharacterId) -> Most {
-    body(game, who, game.now()).map_or_else(Most::default, |body| Most {
-        hit_points: body.most_hit_points(),
-        mana: body.most_mana(),
-        movement: body.most_movement(),
-    })
+    body(game, who, game.now()).map_or_else(Most::default, |body| body.most())
 }
 
 /// They have all hit points, mana and movement that they can have where they are. Whoever is gone,
@@ -99,13 +86,10 @@ pub fn is_well(game: &mut impl Stage, who: CharacterId, now: UnixTime) {
     let Some(body) = body(game, who, now) else {
         return;
     };
-    let world = game.world_mut();
-    let most = body.most_hit_points();
-    world.recover(who, most, most);
-    let most = body.most_mana();
-    world.mana_comes_back(who, most.unsigned_abs().into(), most);
-    let most = body.most_movement();
-    world.movement_comes_back(who, most.unsigned_abs().into(), most);
+    let (world, most) = (game.world_mut(), body.most());
+    world.recover(who, u64::MAX, most.hit_points);
+    world.mana_comes_back(who, u32::MAX, most.mana);
+    world.movement_comes_back(who, u32::MAX, most.movement);
 }
 
 /// They have slept for so long in this room, where they are not any more, and recover twice as fast
@@ -116,9 +100,10 @@ pub fn rests(
     room: RoomId,
     (from, to): (UnixTime, UnixTime),
 ) {
-    let hours = GameHours::between(from, to).0;
-    let body = body_in(game.world(), who, room, to).filter(|_| hours > 0);
-    let Some(body) = body else {
+    let Some(hours) = asleep(GameHours::between(from, to)) else {
+        return;
+    };
+    let Some(body) = body_in(game.world(), who, room, to) else {
         return;
     };
     let body = Body {
@@ -127,26 +112,29 @@ pub fn rests(
     };
     let before = game.world().character(who).map(|is| {
         let (life, energy) = (is.life(), is.energy());
-        (life.hit_points(), energy.mana(), energy.movement())
+        Most {
+            hit_points: life.hit_points(),
+            mana: energy.mana(),
+            movement: energy.movement(),
+        }
     });
-    let in_all = |gain: u32| u32::try_from(i64::from(gain) * hours * 2).unwrap_or(u32::MAX);
-
-    let mana = in_all(body.mana_gain(game.random()));
-    let gain = body.hit_gain(game.random());
-    if gain.feels_at_home {
-        game.tell(who, AT_HOME);
-    }
-    let points = i64::from(gain.points) * hours * 2;
-    let points = points.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
-    let movement = in_all(body.movement_gain(game.random()));
-    let world = game.world_mut();
-    world.recover(who, points, body.most_hit_points());
-    let most = Energy::new(body.most_mana(), body.most_movement());
-    world.recover_energy(who, mana, movement, most);
-
-    if before != Some((body.most_hit_points(), most.mana(), most.movement())) {
+    // The server asks for mana first, but whoever sleeps draws only for hit points.
+    recovers(game, who, &body, hours);
+    if before != Some(body.most()) {
         game.tell(who, "You recovered while you rested.\n\r");
     }
+}
+
+fn recovers(game: &mut impl Stage, who: CharacterId, body: &Body, hours: u32) {
+    let an_hour = body.an_hour(game.random());
+    if an_hour.feels_at_home {
+        game.tell(who, AT_HOME);
+    }
+    let (back, most) = (an_hour.times(hours), body.most());
+    let world = game.world_mut();
+    world.recover(who, back.hit_points, most.hit_points);
+    let most = Energy::new(most.mana, most.movement);
+    world.recover_energy(who, back.mana, back.movement, most);
 }
 
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
