@@ -15,6 +15,8 @@ use conformance::commands::{
 };
 use conformance::compile::{Build, driver};
 use conformance::inventory;
+use conformance::playable::PASSWORD;
+use conformance::save::Affect;
 use conformance::spock::{agrees, differs};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, Source};
@@ -1003,6 +1005,17 @@ fn whoever_may_not_use_a_command_reads_why() {
         save.trust = 9;
         save.god_info = [1, -1];
     });
+    let paralysed = "propnumb";
+    person(&world, paralysed, |save| {
+        save.home = ARENA;
+        save.affects = vec![Affect {
+            kind: 64, // SPELL_PARALYSIS
+            duration: 9,
+            modifier: 0,
+            location: 0,
+            bitvector: PARALYSED.try_into().unwrap(),
+        }];
+    });
     let server = world.start();
     let mut god = enter(&server, GOD);
     let mut mortal = enter(&server, MORTAL);
@@ -1043,12 +1056,12 @@ fn whoever_may_not_use_a_command_reads_why() {
     told(&only_back, back);
     assert!(!only_back.contains(away), "{only_back}");
 
-    // They may resist, but not for ever.
-    let paralyze = format!("cast 'paralyze' {MORTAL}");
-    let paralysed = |_: &i32| shown(&mut god, &paralyze).contains("is paralyzed!");
-    (0..50).find(paralysed).expect("never paralysed");
-    mortal.send("north");
-    mortal.expect(Refusal::Paralysed.text().trim());
+    // From their save: a god who paralyses somebody by a spell fights them as well, and may kill them.
+    let mut client = server.connect();
+    client.log_in(paralysed, PASSWORD);
+    client.send("1");
+    client.send("north");
+    client.expect(Refusal::Paralysed.text().trim());
 
     assert!(!world.handled().contains("north"), "somebody walked");
     // Which is not one for monsters.
