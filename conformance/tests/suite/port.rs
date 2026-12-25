@@ -147,6 +147,8 @@ fn a_body_waits_for_its_player() {
     });
 }
 
+/// The bank of the first city.
+const BANK: i32 = 2638;
 /// From the room where a newcomer begins to the bank of the first city, and from there to the general store.
 const TO_THE_BANK: [&str; 6] = ["down", "down", "south", "south", "up", "west"];
 const TO_THE_STORE: [&str; 4] = ["east", "down", "down", "south"];
@@ -237,14 +239,17 @@ fn the_bank_sends_a_hunter() {
             killer.create(name, PASSWORD);
             // Whoever comes for the first time has no flags yet, whatever their save says.
             killer.enter_game();
-            killer.quit();
+            killer.leave();
             let mut save = save_of(server.world, name);
             save.flags |= PKILLER;
             let class = save.level.iter().position(|level| *level > 0);
             save.level[class.expect("they have a class")] = level;
+            // On the way there a guard would kill them. No monster comes into the bank, and nobody fights there.
+            save.home = BANK;
             fs::write(server.world.save_path(name), save.encode()).unwrap();
+            let mut killer = comes_back(server, name);
             killer.enter_game();
-            walks(&mut killer, &TO_THE_BANK, "Bank of Sanctuary");
+            types(&mut killer, "look", "Bank of Sanctuary");
             let is_hunted = (0..MOST).any(|_| {
                 types(&mut killer, "balance", "a poster on the wall.");
                 server.world.log().contains(told)
@@ -282,16 +287,24 @@ fn people_ask_and_show() {
     });
 }
 
+/// Somebody who has been here before is at the menu, and is as their save has them.
+fn comes_back(server: &Server, name: &str) -> Client {
+    let mut client = server.connect();
+    types(&mut client, name, "Password: ");
+    types(&mut client, PASSWORD, "PRESS RETURN: ");
+    types(&mut client, "", "Pick one: ");
+    client
+}
+
 /// Comes into the game, new or not, and walks to the board that is for everybody.
 fn at_the_board(server: &Server, name: &str, is_new: bool) -> Client {
-    let mut client = server.connect();
-    if is_new {
+    let mut client = if is_new {
+        let mut client = server.connect();
         client.create(name, PASSWORD);
+        client
     } else {
-        types(&mut client, name, "Password: ");
-        types(&mut client, PASSWORD, "PRESS RETURN: ");
-        types(&mut client, "", "Pick one: ");
-    }
+        comes_back(server, name)
+    };
     client.enter_game();
     walks(&mut client, &TO_THE_BOARD, "The Writing Room");
     client
