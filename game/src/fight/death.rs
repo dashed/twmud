@@ -22,7 +22,7 @@ use crate::rent::Rates;
 use crate::save::InFile;
 use crate::session::Account;
 use crate::skills::Skill;
-use crate::spells::dispel_all;
+use crate::spells::{dispel_all, together};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{DoorFlags, ItemFlags, RoomFlags, WearFlags};
@@ -149,7 +149,7 @@ fn is_back(scene: &mut impl Dying, back: Option<Back>) {
     let Some(back) = back else { return };
     scene.is_back(&back);
     if let Some(from) = back.from {
-        stop_all(scene, from.left.attackers);
+        stop_all(scene, from.left.ends);
     }
 }
 
@@ -243,6 +243,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
         }
         scene.rots(corpse, how, hours);
     }
+    together::all_ends(scene, who);
     leaves(scene, laid);
     corpse
 }
@@ -317,6 +318,7 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     text.truncate(MOST_OF_A_NAME);
     text.extend(b" died and stays: the save failed.");
     scene.log(&text);
+    together::all_ends(scene, who);
     following::part(scene, who);
     let world = scene.world_mut();
     world.dismount(who, Position::Standing);

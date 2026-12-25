@@ -1,0 +1,197 @@
+//! Enforest and inferno, which several cast together, and what becomes of the rooms: `game::spells::together`
+//! must do what the server does, whoever comes, goes or casts again meanwhile. The server ends here if it uses
+//! memory that is not its own, as it did for both: patches 0339 and 0340.
+
+use conformance::together::{Side, Step, Together};
+use game::skills::Skill;
+
+use super::looking::{careful, text_for};
+use super::*;
+
+const ROOMS: usize = 3;
+/// More than those for whom the server had room.
+const MOST: usize = 14;
+const ROOM_FOR: usize = 11;
+const INDOORS: i64 = 1 << 3;
+const DRUID: i64 = 1 << 5;
+
+const ALONE: &str = "somebody waits";
+const SPREAD: &str = "they have come together";
+const AGAIN: &str = "somebody casts twice";
+const GREW: &str = "a room becomes a forest";
+const OVER: &str = "their time is over";
+const BACK: &str = "a room is itself again";
+const LEFT: &str = "a room is itself again when somebody goes";
+const CHANGED: &str = "a god changes a forest";
+const MANY: &str = "more druids than there was room for";
+const FIRE: &str = "somebody names whoever waits for the fire";
+const OUTCOMES: [&str; 10] = [
+    ALONE, SPREAD, AGAIN, GREW, OVER, BACK, LEFT, CHANGED, MANY, FIRE,
+];
+
+#[derive(Clone, Debug)]
+struct Case {
+    scene: Scene,
+    steps: Vec<Step>,
+}
+
+/// Of the classes that an inferno wants, or druids of about the level that it takes. The magic of the low ones
+/// lasts for 40 pulses or for none.
+fn some_person(g: &mut Source, number: usize) -> Character {
+    Character {
+        classes: *g.pick(&[DRUID, DRUID, 1, 2, 1 << 6]),
+        level: *g.pick(&[1, 22, 23, 24, 24, 24, 26, 33]),
+        sex: g.int(0..=2),
+        trust: i64::from(g.bool_with(0.05)),
+        ..somebody(&format!("Druid{}", (b'a' + number as u8) as char))
+    }
+}
+
+fn some_step(g: &mut Source, people: usize, spell: Skill) -> Step {
+    let who = g.int(0..=people as i64 - 1) as usize;
+    let room = g.int(0..=ROOMS as i64 - 1) as usize;
+    match g.int(0..20) {
+        0..8 => Step::Casts(spell, who),
+        8..11 => Step::Comes(who, room),
+        11 => Step::Goes(who),
+        12 => Step::IsIndoors(room, g.bool()),
+        _ => Step::Pulses(*g.pick(&[1, 1, 1, 2, 38, 39, 40, 41, 80])),
+    }
+}
+
+fn some_case(g: &mut Source) -> Case {
+    let people = g.pick(&[2, 3, 4, 5, MOST]).to_owned();
+    let mut scene = scene((0..people).map(|number| some_person(g, number)).collect());
+    scene.land.items.clear();
+    let ground = |g: &mut Source| Room {
+        flags: if g.bool() { INDOORS } else { 0 },
+        sector: g.int(0..=5),
+        ..Room::default()
+    };
+    scene.land.rooms = (0..ROOMS).map(|_| ground(g)).collect();
+    let spell = match g.bool_with(0.25) {
+        true => Skill::Inferno,
+        false => Skill::Enforest,
+    };
+    let mut steps: Vec<Step> = Vec::new();
+    if people == MOST {
+        steps.extend((0..people).map(|who| Step::Casts(spell, who)));
+    }
+    let more = g.int(4..=25);
+    steps.extend((0..more).map(|_| some_step(g, people, spell)));
+    // Whoever is gone does nothing any more.
+    let mut gone = Vec::new();
+    steps.retain(|step| match *step {
+        Step::Casts(_, who) | Step::Comes(who, _) => !gone.contains(&who),
+        Step::Goes(who) => {
+            let is_there = !gone.contains(&who);
+            gone.push(who);
+            is_there
+        }
+        Step::Pulses(_) | Step::IsIndoors(..) => true,
+    });
+    Case { scene, steps }
+}
+
+/// Whatever the two do, what was a forest by magic alone is none when all have gone.
+#[test]
+fn spells_for_several_go_on_as_in_the_server() {
+    const FOREST: i64 = 3;
+    let mut server = careful();
+    reaches(&OUTCOMES, 400, some_case, |case| {
+        server.lay_out(&case.scene);
+        let mut ours = Together::new(&case.scene);
+        let own: Vec<i64> = case
+            .scene
+            .land
+            .rooms
+            .iter()
+            .map(|room| room.sector)
+            .collect();
+        let people = 0..case.scene.land.characters.len();
+        let has_gone = |who: &usize| case.steps.contains(&Step::Goes(*who));
+        let rest = people.filter(|who| !has_gone(who)).map(Step::Goes);
+        let mut before = server.grounds();
+        for step in case.steps.iter().copied().chain(rest) {
+            let theirs = server.does(step);
+            assert_eq!(ours.does(step), theirs, "{step:?}");
+            let now = server.grounds();
+            assert_eq!(ours.grounds(), now, "{step:?}");
+
+            let read = |text: &str| {
+                let read = theirs.iter().filter(|event| match event {
+                    Event::Read(_, read) => String::from_utf8_lossy(read.as_bytes()).contains(text),
+                    _ => false,
+                });
+                read.count()
+            };
+            let reads = |text: &str| read(text) > 0;
+            cover(reads("Waiting for another"), ALONE);
+            cover(reads("You now will convert"), SPREAD);
+            cover(read("You now will convert") > ROOM_FOR, MANY);
+            cover(reads("already cast that spell"), AGAIN);
+            cover(reads("has run out"), OVER);
+            cover(reads("Casters are:"), FIRE);
+            let is_back = reads("suddenly returns back");
+            cover(is_back && matches!(step, Step::Pulses(_)), BACK);
+            cover(is_back && matches!(step, Step::Goes(_)), LEFT);
+            let grew = |room: usize| own[room] != FOREST && now[room].0 == FOREST;
+            cover((0..ROOMS).any(grew), GREW);
+            let is_changed = |room: usize| grew(room) && now[room].1 != before[room].1;
+            let by_a_god = matches!(step, Step::IsIndoors(..));
+            cover(by_a_god && (0..ROOMS).any(is_changed), CHANGED);
+            before = now;
+        }
+        let last: Vec<i64> = before.iter().map(|(sector, _)| *sector).collect();
+        assert_eq!(last, own, "a room stays what it was not");
+    });
+}
+
+/// Three rooms, and so many druids in the first who are good enough for both spells.
+fn druids(number: usize) -> Scene {
+    let druid = |number| Character {
+        classes: DRUID,
+        level: 33,
+        ..somebody(&format!("Druid{}", (b'a' + number as u8) as char))
+    };
+    let mut scene = scene((0..number).map(druid).collect());
+    scene.land.items.clear();
+    scene.land.rooms = vec![Room::default(); ROOMS];
+    scene
+}
+
+/// The server had room for ten of them besides whoever casts it, and wrote the eleventh behind that.
+#[test]
+fn twelve_druids_can_make_forests_together() {
+    let mut server = careful();
+    server.lay_out(&druids(MOST));
+    for who in 0..MOST {
+        let events = server.does(Step::Casts(Skill::Enforest, who));
+        let read = text_for(who, &events);
+        let says = match who {
+            0 => "Waiting for another druid",
+            _ => "You now will convert",
+        };
+        assert!(read.contains(says), "{who}: {read}");
+    }
+}
+
+/// Nobody had the first place any more, and the server took a name from what lay in its memory there.
+#[test]
+fn an_inferno_names_only_who_is_there() {
+    let mut server = careful();
+    server.lay_out(&druids(2));
+    for (who, names) in [(0, ""), (0, "Druida\n"), (1, "Druida\n")] {
+        let events = server.does(Step::Casts(Skill::Inferno, who));
+        let read = text_for(who, &events);
+        let named = read
+            .split_once("Casters are:\n")
+            .map_or("", |(_, rest)| rest);
+        assert!(named.starts_with(names), "{who}: {read}");
+        assert_eq!(
+            named.matches("Druid").count(),
+            names.lines().count(),
+            "{read}"
+        );
+    }
+}

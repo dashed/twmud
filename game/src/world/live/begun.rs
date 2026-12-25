@@ -6,7 +6,7 @@
 //! [`Heart::next`] takes it from there before anything else happens. That order matters: of two that are due
 //! together, the one that began last comes first.
 
-use super::{CharacterId, Moved, World};
+use super::{CharacterId, Moved, Performing, World};
 use crate::decay::Decaying;
 use crate::effects::EffectId;
 use crate::pulse::{Event, Heart};
@@ -20,6 +20,7 @@ pub enum Timer {
     Sound(Sounding),
     Decay(Decaying),
     Effect(Lasting),
+    Rite(Performing),
 }
 
 /// The timer of an effect. There is one for each: only the world makes one, when the effect begins, and
@@ -66,6 +67,7 @@ impl Timer {
                 let who = world.character(lasting.who);
                 who.is_some_and(|who| who.causes().effects().get(lasting.effect).is_some())
             }
+            Timer::Rite(rite) => rite.is_there(world),
         }
     }
 }

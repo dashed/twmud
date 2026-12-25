@@ -65,6 +65,9 @@ const FAY: &str = "propfay";
 const GUS: &str = "propgus";
 /// Somebody who sleeps in the inn.
 const HAL: &str = "prophal";
+/// Two druids, who make a forest where they are.
+const IDA: &str = "propida";
+const JAN: &str = "propjan";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -1885,9 +1888,38 @@ fn trade(seed: u64) -> History {
         ..item(2, -1)
     };
     hal.objects = vec![key(), stays];
+    let druid = |name| {
+        let mut save = knows(in_room(INN, name), Class::Druid, &[Skill::Enforest]);
+        (save.level, save.max_level) = ([50; 16], [50; 16]);
+        (save.points.mana, save.points.max_mana) = (300, 300);
+        save.points.gold = 1000;
+        save.objects = vec![key()];
+        save
+    };
+    let casts = "cast 'enforest'";
     story
         .player(HAL, hal, false)
+        .player(IDA, druid(IDA), false)
+        .player(JAN, druid(JAN), false)
         .log_in(HAL)
+        .log_in(IDA)
+        .log_in(JAN)
+        // Each tries again, as one in ten loses their concentration.
+        .step(
+            "the druids make a forest",
+            &[(IDA, casts), (JAN, casts)].repeat(3),
+            110,
+        )
+        // Nobody goes in the same step: whoever came last is the first whose line counts.
+        .step("there is a forest", &[(HAL, "terrain")], 4)
+        // It is that of one of them, and then of the other. Whoever goes last reads of the end, as they are
+        // still there.
+        .step(
+            "the druids go",
+            &[(IDA, "rent"), (JAN, "look"), (JAN, "look"), (JAN, "rent")],
+            12,
+        )
+        .step("the forest is gone", &[(HAL, "terrain")], 45)
         .step("the inn", &[(HAL, "offer"), (HAL, "rent")], 8)
         .step(
             "hal is back",
@@ -3710,4 +3742,16 @@ fn procedures_do_the_same() {
         "Launching bounty hunter 12010",
         "Problem loading bounty hunter: 10760",
     ]);
+    let is_over = "The room suddenly returns back to it's original form.";
+    told.are_read_in(
+        &[
+            ("the druids make a forest", IDA, "You now will convert"),
+            ("the druids make a forest", JAN, "You now will convert"),
+            ("there is a forest", HAL, "outdoor area is forest"),
+            ("the druids go", HAL, is_over),
+            ("the druids go", JAN, is_over),
+            ("the forest is gone", HAL, "indoor area is inside"),
+        ],
+        &[("the forest is gone", HAL, is_over)],
+    );
 }

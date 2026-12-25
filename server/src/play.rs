@@ -36,6 +36,7 @@ use game::session::{Account, Id, Name, Pager, Reader, Sent, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::saving::{Saver, Saving};
+use game::spells::together;
 use game::spells::working::Magic;
 use game::telling::{
     Act, Attention, Connections, Making, Noticed, Pages, Stage, Target, Telling, To,
@@ -219,6 +220,7 @@ impl<P> Play<'_, P> {
             }
             Timer::Decay(item) => game::decay::due(item, self),
             Timer::Effect(timer) => self.effect_is_due(timer),
+            Timer::Rite(rite) => together::goes_on(self, rite),
         }
     }
 

@@ -51,6 +51,7 @@ mod score;
 mod settings;
 mod shops;
 mod socials;
+mod together;
 mod whereabouts;
 mod who;
 

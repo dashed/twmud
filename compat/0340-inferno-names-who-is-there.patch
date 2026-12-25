@@ -1,0 +1,64 @@
+Name only those who are there for an inferno
+
+Whoever casts inferno reads who has cast it before them in this room. Each of
+those had a place from 0 to 3 in an array, by how many there were before them.
+Whoever cast it twice, or was left there by somebody, took a place behind one
+that was nobody's, and the server followed what was in memory there. A fifth
+one also read two texts that nobody had written, and the next one after them
+was written behind the array.
+
+They are in the order of their places now, however many are missing. With four
+of them the log has its line, and nothing else happens: the spell was never
+finished, and does nothing with four either.
+
+Only gods can cast inferno.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -6339,7 +6339,8 @@
+ 		   struct char_data *victim, struct obj_data *obj) {
+    spevent_list *slist,*snext;
+    pre_inferno_extra *spextra;
+-   char_data *caster[4], *vict;
++   char_data *vict;
++   struct { char_data *who; int pos; } caster[4];
+    spevent_type *se;
+    pre_inferno_extra *extra;
+    int numcasters, i;
+@@ -6359,10 +6360,15 @@
+       SPEVENT_CHECK_CHAR(slist,snext,vict,SPELL_INFERNO) {
+ 	 SPEVENT_CAST(slist,snext,vict,SPELL_INFERNO);
+ 	 
+-	 if(numcasters > 4) break;
+-	 
++	 /* In the order in which they have cast it. Two can have the same place,
++	    and a place can be nobody's: some leave, and others cast it anew. */
+ 	 spextra = (pre_inferno_extra *)slist->sp_event->extra;
+-	 caster[spextra->cast_pos] = vict;
++	 if(numcasters < 4) {
++	    for(i=numcasters;i>0 && caster[i-1].pos>spextra->cast_pos;i--)
++	      caster[i] = caster[i-1];
++	    caster[i].who = vict;
++	    caster[i].pos = spextra->cast_pos;
++	 }
+ 	 numcasters++;
+       }
+    }
+@@ -6412,6 +6418,7 @@
+       break;
+     default:
+       log_msg("Illegal number of casters in inferno!");
++      return;
+    }
+    
+    if((slist = spevent_on_char(ch, SPELL_INFERNO))) {
+@@ -6431,7 +6438,7 @@
+       if(!i) {
+ 	 cprintf(ch, "Casters are:\n");
+       }
+-      cprintf(ch, "%s\n", GET_NAME(caster[i]));
++      cprintf(ch, "%s\n", GET_NAME(caster[i].who));
+    }
+    
+    if(numcasters == 4) {

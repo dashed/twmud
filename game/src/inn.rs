@@ -8,6 +8,7 @@ use crate::player::saving::{IN_THE_GAME, Kept, Saving, here, keep_lodged};
 use crate::random::Random;
 use crate::rent::{self, MOST_THINGS, Offer, Rates};
 use crate::socials::Acting;
+use crate::spells::together;
 use crate::telling::{Act, Phrase, To};
 use crate::world::flags::{ItemFlags, MonsterFlags};
 use crate::world::live::money::Purse;
@@ -40,8 +41,13 @@ pub enum NoRoom {
 pub trait Scene: Saving + Acting {
     /// Whether they sell or buy what is up for auction now.
     fn is_at_auction(&self, who: CharacterId) -> bool;
-    /// What of theirs waits for a pulse of its own ends: `spevent_remove_all_char`.
-    fn ends_timers(&mut self, who: CharacterId);
+    /// What of theirs waits for a pulse of its own ends: `spevent_remove_all_char`. A test may look at when.
+    fn ends_timers(&mut self, who: CharacterId)
+    where
+        Self: Sized,
+    {
+        together::all_ends(self, who);
+    }
     /// They are in their file, and out of the game with all that they have: `extract_char`.
     fn leaves(&mut self, who: CharacterId, kept: Kept);
 }

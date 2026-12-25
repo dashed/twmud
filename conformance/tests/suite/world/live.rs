@@ -378,7 +378,7 @@ fn a_monster_that_vanishes_lets_go_of_everybody() {
     let (_, left) = world.vanish(&death, Things::To(floor)).unwrap();
     assert_eq!(left.followers, [follower]);
     assert_eq!(left.rider, Some(rider));
-    assert_eq!(left.attackers.who(), [attacker]);
+    assert_eq!(left.ends.attackers(), [attacker]);
     assert_eq!(world.body_of(god), god);
     assert!(world.character(god).is_some());
     assert_eq!(world.place(bag), Some(floor));

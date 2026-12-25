@@ -37,6 +37,10 @@
  *   announce WHAT TEXT           what is said of an "auction" or a "vote"
  *   voices                       [whether quests are on, for everybody the channels that they do not
  *                                listen to, their mana, and the item that they write on or -1]
+ *   casts SPELL C                the function of the spell with this number, as C casts it for nobody
+ *   pulses N                     so many pulses of events (event_process), from the next one on
+ *   grounds                      [the sector and the ROOM_* of every room]
+ *   indoors ROOM IS              the room is INDOORS from now on, or not
  *   held                         how many bytes of memory are in use
  *   seed N                       srandom()
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
@@ -60,7 +64,7 @@
  *
  * and those of shops.h, bank.h, things.h, guildhall.h, keeps.h and mail.h.
  *
- * "shelf", "is_board", "follow", "seed" and those that make the land answer "done". All others answer with a line of
+ * "shelf", "is_board", "follow", "indoors", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
  * what everybody read and what else happened, in order, or the text. Last is for how many pulses
  * whoever typed a command has to wait (WAIT_STATE), if at all. Of what happens when somebody
@@ -791,6 +795,39 @@ static void gone(void)
     who[n] = 0;
 }
 
+static void casts(void)
+{
+    struct spell_info *spell = spell_by_number(number());
+    struct char_data *ch = who[number()];
+    (*spell->spell_pointer)(GetMaxLevel(ch), ch, "", SPELL_TYPE_SPELL, 0, 0);
+    tell_events();
+}
+
+static void pulses(void)
+{
+    for (long n = number(); n > 0; n--) {
+        pulse = (pulse + 1) % PULSE_PER_MUD_HOUR;
+        event_process(pulse);
+    }
+    tell_events();
+}
+
+static void grounds(void)
+{
+    for (int r = 0; r < rooms; r++) {
+        struct room_data *rp = room_db[first_room + r];
+        printf(r ? ",[%d,%lu]" : "[[%d,%lu]", rp->sector_type, (unsigned long)rp->room_flags);
+    }
+    printf("]\n");
+}
+
+static void indoors(void)
+{
+    struct room_data *rp = room_db[first_room + number()];
+    if (number()) SET_BIT(rp->room_flags, INDOORS);
+    else REMOVE_BIT(rp->room_flags, INDOORS);
+}
+
 static void company(void)
 {
     printf("[");
@@ -900,6 +937,13 @@ static bool obey(char *kind)
     }
     else if (!strcmp(kind, "wears_off")) wears_off();
     else if (!strcmp(kind, "gone")) gone();
+    else if (!strcmp(kind, "casts")) casts();
+    else if (!strcmp(kind, "pulses")) pulses();
+    else if (!strcmp(kind, "grounds")) grounds();
+    else if (!strcmp(kind, "indoors")) {
+        indoors();
+        puts("done");
+    }
     else if (!strcmp(kind, "held")) printf("%zu\n", bytes_held());
     else if (!strcmp(kind, "announce")) announce();
     else if (!strcmp(kind, "voices")) voices();

@@ -40,29 +40,6 @@ pub enum CannotAim {
     Down,
 }
 
-/// Whoever fought somebody who has left, from the newest in the game to the oldest. They fight nobody
-/// now, and stand. But whoever was berserk still is, and has read nothing of it:
-/// [`fight::stop_all`](crate::fight::stop_all) takes these, and nothing else in the game does.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[must_use = "whoever was berserk still is: `fight::stop_all` takes these"]
-pub struct Attackers(Vec<CharacterId>);
-
-impl Attackers {
-    /// To look at them alone.
-    pub fn who(&self) -> &[CharacterId] {
-        &self.0
-    }
-
-    pub(crate) fn into_each(self) -> impl Iterator<Item = CharacterId> {
-        self.0.into_iter()
-    }
-
-    pub(super) fn and(mut self, others: Attackers) -> Attackers {
-        self.0.extend(others.0);
-        self
-    }
-}
-
 /// What somebody does whose turn it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
@@ -317,7 +294,7 @@ impl World {
 
     /// Nobody fights or charges who is gone. Says who did fight them, from the newest in the game to
     /// the oldest, as the server goes through all: they stand now.
-    pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Attackers {
+    pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
         self.disarm(gone);
         self.acquit(gone);
         self.fights.rhythms.forget(gone);
@@ -325,7 +302,7 @@ impl World {
     }
 
     /// Nobody fights them any more, or is on the way to. Says who did fight them.
-    pub(super) fn is_let_alone(&mut self, whom: CharacterId) -> Attackers {
+    pub(super) fn is_let_alone(&mut self, whom: CharacterId) -> Vec<CharacterId> {
         while let Some(who) = self.fights.charges.last_at(whom.birth()) {
             self.stop_charge(Id::new(who));
         }
@@ -333,7 +310,7 @@ impl World {
         for who in &attackers {
             self.stop_fight(*who);
         }
-        Attackers(attackers)
+        attackers
     }
 
     /// What does not fit, for [`World::check`].

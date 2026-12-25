@@ -222,9 +222,6 @@ impl<P> inn::Scene for Play<'_, P> {
         presence::Scene::is_in_the_auction(self, who)
     }
 
-    // TODO(#19): the spells that go on by themselves end here.
-    fn ends_timers(&mut self, _: CharacterId) {}
-
     fn leaves(&mut self, who: CharacterId, kept: Kept) {
         presence::leaves(self, who, kept);
     }

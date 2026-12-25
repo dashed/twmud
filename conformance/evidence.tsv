@@ -1997,6 +1997,10 @@ spells	refused	doc-tests of game	skills::using - compile fail #1	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #2	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #3	ok	any
 spells	refused	doc-tests of game	skills::using - compile fail #4	ok	any
+spells	live	suite	telling::together::spells_for_several_go_on_as_in_the_server	ok	any
+spells	live	suite	telling::together::twelve_druids_can_make_forests_together	ok	any
+spells	live	suite	telling::together::an_inferno_names_only_who_is_there	ok	any
+spells	refused	doc-tests of game	world::live::rites::Performing - compile fail #1	ok	any
 gods	live	suite	gods::both_have_the_same_bounds	ok	any
 gods	live	suite	gods::what_does_not_go_there_changes_nothing	ok	any
 gods	live	suite	gods::whoever_has_the_least_of_something_goes_on	ok	any

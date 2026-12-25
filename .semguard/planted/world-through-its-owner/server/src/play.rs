@@ -4,12 +4,13 @@ impl Play<'_> {
         self.game.world.enter_player(planted()); //~ world-through-its-owner
         self.game.world.begins_to_hunt(who, whom, planted(), planted()); //~ world-through-its-owner
         self.game.world.lets_perish(planted(), 1); //~ world-through-its-owner
+        self.game.world.end_rites(who); //~ world-through-its-owner
         crate::movement::come_into(self, who, planted());
     }
     fn planted_does_all_but_save(&mut self, who: CharacterId, death: Unrewarded) {
         following::part(self, who);
         if let Ok((_, left)) = self.game.world.extract_unsaved(who, Things::Go) { //~ world-through-its-owner
-            game::fight::stop_all(self, left.attackers);
+            game::fight::stop_all(self, left.ends);
         }
         let _ = self.game.world.bury(death, planted(), planted()); //~ world-through-its-owner
     }
@@ -17,7 +18,7 @@ impl Play<'_> {
     fn planted_does_it_by_hand(&mut self, who: CharacterId) {
         if let Ok((_, left)) = self.game.world.extract_character(who, Things::Go) { //~ world-through-its-owner
             following::part(self, who);
-            game::fight::stop_all(self, left.attackers);
+            game::fight::stop_all(self, left.ends);
         }
     }
     // The god is out of it, and nobody has told them.

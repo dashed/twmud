@@ -288,6 +288,8 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             | Doing::BecomesATree
             | Doing::Copies
             | Doing::BringsBack
+            | Doing::Enforests
+            | Doing::CallsFire
             | Doing::OnlyForThings,
         )
         | None => (),
@@ -604,6 +606,8 @@ fn all_that_is_read(spell: Skill) -> Vec<&'static str> {
             // See `around`.
             | Doing::Unlocks
             | Doing::ChangesTheSky
+            | Doing::Enforests
+            | Doing::CallsFire
             | Doing::OnlyForThings,
         )
         | None => Vec::new(),

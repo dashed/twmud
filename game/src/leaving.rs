@@ -14,7 +14,9 @@
 //!    could be asked. What they wear and what they are under is gone there by then, so whoever is berserk
 //!    by one of these reads nothing.
 //! 5. They are out of the world, with all that they have. From here on nobody finds them.
-//! 6. Whoever fought them stops (`stop_fighting` for each `k`). That is the last step because they get
+//! 6. What they made forests by magic are the rooms that they were (`spevent_remove_all_char`), and whoever
+//!    is there reads of it.
+//! 7. Whoever fought them stops (`stop_fighting` for each `k`). That is the last step because they get
 //!    up and may come to their senses, which the room reads, and whoever left is not in it any more.
 //!
 //! Not everybody takes each step: `Leaver::steps` says who does, and why the others do not.
@@ -116,6 +118,6 @@ pub fn leaves(game: &mut impl Stage, leaver: Leaver<'_>) -> Result<(), CannotLea
         Leaver::Player(who, saved) => world.extract_saved(who, saved),
         Leaver::Dead(laid, saved) => world.let_go(laid, saved),
     }?;
-    fight::stop_all(game, left.attackers);
+    fight::stop_all(game, left.ends);
     Ok(())
 }

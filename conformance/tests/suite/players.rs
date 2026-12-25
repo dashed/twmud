@@ -113,7 +113,7 @@ impl Both {
             assert_eq!(self.server.leave(LEFT.0, time).unwrap(), ["left"]);
             let Gone { saved, left } = leaves(&mut self.world, who, LEFT.0, time.into());
             assert_eq!((left.followers, left.rider), (vec![], None));
-            assert_eq!(left.attackers.who(), []);
+            assert_eq!(left.ends.attackers(), []);
             self.is_written(&saved.save, &format!("leaving {cycle}"));
             assert_eq!(
                 self.world.characters().count() + self.world.items().count(),

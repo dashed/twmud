@@ -12,7 +12,7 @@ impl Ours<'_> {
     /// Only a monster can, and only by its own last words. A player has no program for their death.
     fn vanishes(&mut self, death: &Settled) {
         if let Ok((_, left)) = self.world.vanish(death, Things::Go) {
-            fight::stop_all(self, left.attackers);
+            fight::stop_all(self, left.ends);
         }
     }
 

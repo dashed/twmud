@@ -1059,7 +1059,7 @@ impl<'a> Ours<'a> {
 
     fn leaves(&mut self, who: CharacterId) {
         let (_, left) = self.world.extract_unsaved(who, Things::Go).unwrap();
-        fight::stop_all(self, left.attackers);
+        fight::stop_all(self, left.ends);
     }
 
     /// Whom a monster picks, as `pick` of the driver has it.

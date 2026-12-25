@@ -32,6 +32,7 @@ pub mod money;
 mod perishing;
 mod places;
 mod rhythm;
+mod rites;
 pub mod trail;
 mod within;
 
@@ -46,6 +47,7 @@ use fights::Fights;
 use guilds::Guilds;
 use money::{Gold, Outside, Purse};
 use places::Places;
+use rites::Forests;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
@@ -63,7 +65,7 @@ pub use character::{
 pub use character::{life, player};
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
-pub use fights::{Attackers, CannotAim, Turn};
+pub use fights::{CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Corpse, Edge, Item, ItemTraits, Remains, Weight};
 pub use kept::Rent;
@@ -72,12 +74,14 @@ pub use listeners::{CannotListen, Listeners};
 pub use lodging::Lodged;
 pub use money::Money;
 pub use perishing::{How as HowItPerishes, Perishing, Wear};
+pub use places::EndsWithThem;
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{
     CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Given, Gone, Here,
     Left, Light, Place,
 };
+pub use rites::{Over, Performing, Rite, RiteId};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
@@ -115,6 +119,9 @@ pub struct World {
     guilds: Guilds,
     begun: Begun,
     listeners: Listeners,
+    /// The magic that goes on by itself.
+    rites: Arena<Rite>,
+    forests: Forests,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -230,6 +237,8 @@ impl World {
             guilds: Guilds::default(),
             begun: Begun::default(),
             listeners: Listeners::default(),
+            rites: Arena::default(),
+            forests: Forests::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -743,6 +752,7 @@ impl World {
         wrong.extend(self.check_fights());
         wrong.extend(self.check_gold());
         wrong.extend(self.check_listeners());
+        wrong.extend(self.check_rites());
         wrong
     }
 }

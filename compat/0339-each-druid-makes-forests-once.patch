@@ -1,0 +1,158 @@
+Let each druid make forests once, and end each as it began
+
+Druids who cast enforest together were written into an array for ten, and with
+the twelfth in a room the server wrote behind it.
+
+The forests hang on whoever made them, with the same number as the spell. So a
+druid who had made some counted once more for each of them when another one
+joined: the average level was wrong, their forests ended, they read the same
+text again and again, and as many timers went on by them from then on.
+
+What made a room a forest put back all flags of the room at its end, also
+those that a god or another spell had changed meanwhile. It is INDOORS alone
+that it takes away, so that is what it gives back.
+
+Only gods can cast enforest.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -6106,27 +6106,55 @@
+ static int enforest_check(spevent_type *se, long now);
+ static int enforest_free(spevent_type *se, long now);
+ 
++/* With what somebody waits for others, or makes forests. The forests themselves
++   are of the same type, and hang on whoever made them as well. */
++static spevent_type *enforest_part(struct char_data *ch) {
++   spevent_list *each = NULL;
++   
++   while((each = spevent_on_char(ch, SPELL_ENFOREST, each)))
++     if(each->sp_event->caster == ch &&
++	each->sp_event->expire_func != (event_func) enforest_done)
++       return each->sp_event;
++   
++   return NULL;
++}
++
++/* From now on each room where they are becomes a forest. */
++static void enforest_begin(struct char_data *ch, int avglevel) {
++   spevent_type *se = spevent_new();
++   
++   se->type = SPELL_ENFOREST;
++   se->caster = ch;
++   se->is_pulse = 1;
++   se->duration = 1;
++   se->expire_func = (event_func) enforest_keep;
++   CREATE(se->extra, enforest_extra, 1);
++   enforest_extra *sex = (enforest_extra *) se->extra;
++   sex->left = 5+(avglevel-32)/2;
++   sex->left *= 40;
++   
++   spevent_depend_char(se, ch);
++   spevent_start(se);
++   
++   cprintf(ch, "You now will convert every room you"
++	       " enter into an outdoor forest.\n\r");
++}
++
+ void spell_enforest(ubyte level, struct char_data *ch, int type,
+ 		    struct char_data *victim, struct obj_data *obj) {
+-   struct char_data *vict, *caster[10];
+-   int casters, a, avglevel;
+-   spevent_list *slist,*snext;
++   struct char_data *vict;
++   int casters, avglevel;
++   spevent_type *se;
+    
+-   SPEVENT_CHECK_CHAR(slist,snext,ch,SPELL_ENFOREST) {
+-      SPEVENT_CAST(slist,snext,ch,SPELL_ENFOREST);
+-      
++   if(enforest_part(ch)) {
+       send_to_char("You have already cast that spell...\n\r", ch);
+       return;
+    }
+    
+    casters=avglevel=0;
+    for(vict=real_roomp(ch->in_room)->people;vict;vict=vict->next_in_room) {
+-      SPEVENT_CHECK_CHAR(slist,snext,vict,SPELL_ENFOREST) {
+-	 SPEVENT_CAST(slist,snext,vict,SPELL_ENFOREST);
+-	 
+-	 if(casters > 10) break;
+-	 
+-	 caster[casters++] = vict;
++      if(enforest_part(vict)) {
++	 casters++;
+ 	 avglevel += GetMaxLevel(vict);
+       }
+    }
+@@ -6134,55 +6162,14 @@
+    avglevel += GetMaxLevel(ch);
+    avglevel /= casters+1;
+    
+-   spevent_type *se;
+-   
+    if((casters >= 1) || (IS_IMMORTAL(ch))) {
+-      for(a=0;a<casters;a++) {
+-	 SPEVENT_CHECK_CHAR(slist,snext,caster[a],SPELL_ENFOREST) {
+-	    SPEVENT_CAST(slist,snext,caster[a],SPELL_ENFOREST);
+-	    
+-	    spevent_destroy(slist->sp_event);
+-	    slist=NULL;
+-	    
+-	    se = spevent_new();
+-	    
+-	    se->type = SPELL_ENFOREST;
+-	    se->caster = caster[a];
+-	    se->is_pulse = 1;
+-	    se->duration = 1;
+-	    se->expire_func = (event_func) enforest_keep;
+-	    CREATE(se->extra, enforest_extra, 1);
+-	    enforest_extra *sex = (enforest_extra *) se->extra;
+-	    sex->left = 5+(avglevel-32)/2;
+-	    sex->left *= 40;
+-	    
+-	    spevent_depend_char(se, caster[a]);
+-	    spevent_start(se);
+-	    
+-	    cprintf(caster[a], "You now will convert every room you"
+-		               " enter into an outdoor forest.\n\r");
++      for(vict=real_roomp(ch->in_room)->people;vict;vict=vict->next_in_room) {
++	 if((se = enforest_part(vict))) {
++	    spevent_destroy(se);
++	    enforest_begin(vict, avglevel);
+ 	 }
+       }
+-      
+-      se = spevent_new();
+-      
+-      CREATE(se->extra, enforest_extra, 1);
+-      enforest_extra *sex = (enforest_extra *) se->extra;
+-      
+-      se->type = SPELL_ENFOREST;
+-      se->caster = ch;
+-      se->is_pulse = 1;
+-      se->duration = 1;
+-      se->expire_func = (event_func) enforest_keep;
+-      sex->left = 5+(avglevel-32)/2;
+-      sex->left *= 40;
+-      
+-      spevent_depend_char(se, ch);
+-      spevent_start(se);
+-      
+-      cprintf(ch, "You now will convert every room you"
+-	          " enter into an outdoor forest.\n\r");
+-      
++      enforest_begin(ch, avglevel);
+       return;
+    }
+    
+@@ -6260,7 +6247,8 @@
+    
+    send_to_room("The room suddenly returns back to it's original form.\n\r",se->in_room);
+    real_roomp(se->in_room)->sector_type = sex->prev_sector;
+-   real_roomp(se->in_room)->room_flags = sex->prev_bits;
++   if(IS_SET(sex->prev_bits, INDOORS))
++     SET_BIT(real_roomp(se->in_room)->room_flags, INDOORS);
+    
+    return 0;
+ }

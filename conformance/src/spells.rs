@@ -466,6 +466,8 @@ pub struct Seen {
     pub sky: i64,
     /// What is left around the caster, the newest first: of which spell, and on whom it was cast.
     pub charges: Vec<(i64, i64)>,
+    /// The spells for several that the caster takes part in now.
+    pub rites: Vec<i64>,
     /// What the players know who are still there: who, which skill, and how well in percent.
     pub known: Vec<[i64; 3]>,
     pub drawn: u32,
@@ -1353,6 +1355,7 @@ impl Seen {
             doors: Vec::new(),
             sky: 0,
             charges: Vec::new(),
+            rites: Vec::new(),
             known: Vec::new(),
             drawn: 0,
             fights: Vec::new(),
@@ -1471,6 +1474,7 @@ impl Seen {
                         .collect(),
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
+                "rite" => seen.rites.push(number(0)),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "door" => seen.doors.push([0, 1, 2].map(number)),
                 "sky" => seen.sky = number(0),
@@ -1498,6 +1502,7 @@ impl Seen {
                 _ => panic!("what is {line}?"),
             }
         }
+        seen.rites.sort_unstable();
         (seen, said)
     }
 }
@@ -2035,6 +2040,9 @@ impl<'a> Ours<'a> {
                 Some([number.0, way.number().into(), flags.into()])
             })
         });
+        let takes_part = |spell: &Skill| self.world.takes_part(self.ids[0], *spell).is_some();
+        let rites = [Skill::Enforest, Skill::Inferno].into_iter();
+        let rites = rites.filter(takes_part).map(|spell| spell.number().into());
         let fights = |(who, id): (usize, &CharacterId)| {
             let whom = self.world.opponent(*id)?;
             Some((who as i64, self.number(whom)))
@@ -2050,6 +2058,7 @@ impl<'a> Ours<'a> {
             built: comers.iter().map(|id| built(&self.world, *id)).collect(),
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
+            rites: rites.collect(),
             known,
             drawn: std::mem::take(&mut self.random.drawn),
             fights,

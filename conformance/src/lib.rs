@@ -62,6 +62,7 @@ pub mod spock;
 pub mod steps;
 pub mod telling;
 pub mod things;
+pub mod together;
 pub mod trails;
 pub mod typed;
 mod waits;

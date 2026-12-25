@@ -209,7 +209,7 @@ fn read(scene: &Scene, command: &str, argument: &str) -> String {
     )
 }
 
-fn text_for(reader: usize, events: &[Event]) -> String {
+pub(super) fn text_for(reader: usize, events: &[Event]) -> String {
     let text = |event: &Event| match event {
         Event::Read(who, text) if *who == reader => {
             String::from_utf8_lossy(text.as_bytes()).into_owned()

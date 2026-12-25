@@ -28,6 +28,7 @@ mod skies;
 mod songs;
 pub mod target;
 pub mod things;
+pub mod together;
 mod words;
 pub mod working;
 

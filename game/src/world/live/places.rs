@@ -21,7 +21,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{Attackers, CharacterId, ItemId, Money, RoomId, World};
+use super::{CharacterId, ItemId, Money, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
@@ -240,9 +240,39 @@ pub struct Left {
     pub followers: Vec<CharacterId>,
     /// They ride nothing now, and stand if their wounds let them.
     pub rider: Option<CharacterId>,
-    pub attackers: Attackers,
+    pub ends: EndsWithThem,
     /// What they had in hand and in the bank.
     pub money: Money,
+}
+
+/// What is over with somebody who has left, or whose life begins again. The world has ended it, but others
+/// have to read of it: [`fight::stop_all`](crate::fight::stop_all) takes this, and nothing else in the game does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[must_use = "others have to read of it: `fight::stop_all` takes this"]
+pub struct EndsWithThem {
+    /// Whoever fought them, from the newest in the game to the oldest. They fight nobody now, and stand. But
+    /// whoever was berserk still is.
+    pub(super) attackers: Vec<CharacterId>,
+    /// The rooms that were forests by them, and are what they were again.
+    pub(super) rooms: Vec<RoomId>,
+}
+
+impl EndsWithThem {
+    /// To look at them alone.
+    pub fn attackers(&self) -> &[CharacterId] {
+        &self.attackers
+    }
+
+    /// The attackers and the rooms.
+    pub(crate) fn into_parts(self) -> (Vec<CharacterId>, Vec<RoomId>) {
+        (self.attackers, self.rooms)
+    }
+
+    fn and(mut self, others: EndsWithThem) -> EndsWithThem {
+        self.attackers.extend(others.attackers);
+        self.rooms.extend(others.rooms);
+        self
+    }
 }
 
 impl Left {
@@ -253,7 +283,7 @@ impl Left {
         };
         all.followers.extend(self.followers);
         all.rider = all.rider.or(self.rider);
-        all.attackers = all.attackers.and(self.attackers);
+        all.ends = all.ends.and(self.ends);
         // The shape has handed on its gold by then.
         all.money = self.money;
         all
@@ -719,11 +749,14 @@ impl World {
         if let Some(rider) = rider {
             self.take_position(rider, Position::Standing);
         }
-        let attackers = self.forget_opponent(character);
+        let ends = EndsWithThem {
+            rooms: self.end_rites(character),
+            attackers: self.forget_opponent(character),
+        };
         Left {
             followers,
             rider,
-            attackers,
+            ends,
             money,
         }
     }

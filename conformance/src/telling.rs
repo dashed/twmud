@@ -807,6 +807,7 @@ impl<'a> Ours<'a> {
         let gone = self.land.world.extract_unsaved(who, Things::Go);
         let (_, left) = gone.expect("they are there, and live");
         assert!(left.followers.is_empty(), "each of them has read of it");
+        fight::stop_all(self, left.ends);
         std::mem::take(&mut self.events)
     }
 

@@ -341,7 +341,9 @@ impl Game {
                         let heard = sounds::due(sounding, &mut self.world, &mut self.random);
                         self.hear(heard);
                     }
-                    Timer::Decay(_) | Timer::Effect(_) => unreachable!("a zone brings neither"),
+                    Timer::Decay(_) | Timer::Effect(_) | Timer::Rite(_) => {
+                        unreachable!("a zone brings none of them")
+                    }
                 },
                 Event::Phase(Phase::Zones) => self.hour(),
                 Event::Phase(_) => {}
@@ -529,7 +531,9 @@ impl Game {
                         format!("item {}", self.world.item(item).unwrap().number())
                     }
                 },
-                Timer::Decay(_) | Timer::Effect(_) => unreachable!("a zone brings neither"),
+                Timer::Decay(_) | Timer::Effect(_) | Timer::Rite(_) => {
+                    unreachable!("a zone brings none of them")
+                }
             };
             lines.push(format!("timer {} {what}", tick.of_the_hour().number()));
         }

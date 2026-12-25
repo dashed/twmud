@@ -21,6 +21,7 @@ use super::returns;
 use super::saving::{Saver, Saving};
 use super::skies;
 use super::things;
+use super::together;
 use crate::calendar::weather::Sky;
 use crate::class::Classes;
 use crate::doors;
@@ -206,6 +207,10 @@ pub enum Doing {
     Copies,
     /// Somebody dead lives again.
     BringsBack,
+    /// Each room where they go becomes a forest, if somebody joins them.
+    Enforests,
+    /// Fire from the heavens, for which four have to come together.
+    CallsFire,
     /// It is for things alone: see [`things::of`].
     OnlyForThings,
 }
@@ -256,6 +261,8 @@ pub fn doing(spell: Skill) -> Option<Doing> {
         Skill::Tree => Some(Doing::BecomesATree),
         Skill::Clone => Some(Doing::Copies),
         Skill::Resurrection => Some(Doing::BringsBack),
+        Skill::Enforest => Some(Doing::Enforests),
+        Skill::Inferno => Some(Doing::CallsFire),
         _ => (harm::of(spell).map(Doing::Harms))
             .or_else(|| gives::of(spell).map(Doing::Gives))
             .or_else(|| gives::ward(spell).map(Doing::Wards))
@@ -385,6 +392,8 @@ fn one(stage: &mut impl Magic, working: Working, doing: Doing, on: Option<Charac
         (Doing::Moves(moves), _) => moves::carry_out(stage, &working, moves),
         (Doing::Assembles, _) => company::assemble(stage, &working),
         (Doing::Mounts, _) => company::mount(stage, &working),
+        (Doing::Enforests, _) => together::enforest(stage, working.caster),
+        (Doing::CallsFire, _) => together::call_fire(stage, working.caster),
         (
             Doing::Gives(_)
             | Doing::Wards(_)
@@ -527,7 +536,7 @@ pub(super) fn classes_of(world: &World, who: CharacterId) -> Classes {
 }
 
 /// `IS_IMMORTAL`
-pub(crate) fn is_god(stage: &impl Magic, who: CharacterId) -> bool {
+pub(crate) fn is_god(stage: &impl Stage, who: CharacterId) -> bool {
     let character = stage.world().character(who);
     character.is_some_and(|character| is_immortal(character, &stage.world().rank(who)))
 }

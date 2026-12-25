@@ -390,6 +390,16 @@ void note_log(const char *text)
     put_text(text);
 }
 
+static void note_debug(const char *format, ...)
+{
+    char text[MAX_STRING_LENGTH];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(text, sizeof text, format, args);
+    va_end(args);
+    note_log(text);
+}
+
 /* As World::start_fight in Rust: nobody fights themselves, or while they lie there dying. */
 static void fights(struct char_data *ch, struct char_data *victim)
 {
@@ -446,6 +456,7 @@ void note_peace(struct char_data *ch, int room)
 #define stop_opponents(ch, room) note_peace(ch, room)
 #define cprintf(ch, ...) note_printf(ch, __VA_ARGS__)
 #define log_msg(text) note_log(text)
+#define dlog note_debug
 #define do_look(ch, argument, cmd) note_look(ch)
 #define do_death_trap(ch) note_trap(ch)
 #define do_flee(ch, argument, cmd) note_flight(ch)
@@ -455,6 +466,7 @@ void note_peace(struct char_data *ch, int room)
 #undef do_flee
 #undef do_death_trap
 #undef do_look
+#undef dlog
 #undef log_msg
 #undef ban_list_element
 #undef special_affect_type
@@ -1039,8 +1051,13 @@ static void state(void)
             if (exit) printf("door %d %d %d\n", places[i], way, exit->exit_info);
         }
     printf("sky %d\n", weather_info.sky);
-    for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next)
-        printf("charge %d %d\n", all->sp_event->type, number_of(all->sp_event->victim));
+    for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next) {
+        int spell = all->sp_event->type;
+        if (spell == SPELL_ENFOREST || spell == SPELL_INFERNO) {
+            /* It ends with whoever dies, which belongs to the death. */
+            if (person[0].ch->in_room != NOWHERE) printf("rite %d\n", spell);
+        } else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
+    }
     for (int i = 0; i < persons; i++) {
         if (person[i].ch->in_room == NOWHERE || IS_NPC(person[i].ch)) continue;
         for (int skill = 0; skill < MAX_SKILLS; skill++) {

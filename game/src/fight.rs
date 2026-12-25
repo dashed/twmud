@@ -14,9 +14,10 @@
 use crate::effects::cuts::Disguise;
 use crate::find::unseen::real_names;
 use crate::skills::Skill;
+use crate::spells::together;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{Attackers, CharacterId, Gone, Here, ItemId, RoomId};
+use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -171,9 +172,13 @@ pub fn stop(scene: &mut impl Stage, who: CharacterId) {
     }
 }
 
-/// It is over for all who fought somebody who has left.
-pub fn stop_all(scene: &mut impl Stage, attackers: Attackers) {
-    for one in attackers.into_each() {
+/// Somebody has left. It is over for all who fought them, and for what their magic did to rooms.
+pub fn stop_all(scene: &mut impl Stage, ends: EndsWithThem) {
+    let (attackers, rooms) = ends.into_parts();
+    for room in rooms {
+        together::is_itself_again(scene, room);
+    }
+    for one in attackers {
         stop(scene, one);
     }
 }

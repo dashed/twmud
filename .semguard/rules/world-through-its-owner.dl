@@ -35,6 +35,9 @@ owner("is_copied", "game::last_corpse"). owner("stale_copy", "game::last_corpse"
 % life. Whoever only wants a stronger monster gives it another kind.
 owner("builds", "game::spells::company"). owner("comes_to_life", "game::spells::returns").
 owner("calms_down", "game::spells").
+% Magic for which several come together: whoever is in a room reads that it is itself again.
+owner("waits_for_others", "game::spells::together"). owner("spreads_forests", "game::spells::together").
+owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spells::together").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 % Whose body is whose (A12): a god who is let out of a monster is told so.
