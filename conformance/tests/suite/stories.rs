@@ -54,6 +54,10 @@ const GOD: &str = "propgod";
 const DEE: &str = "propdee";
 
 const SEEDS: [u64; 2] = [1, 2];
+/// A story whose seed has this added starts at four o'clock in the morning, and not at one. Plants grow at
+/// three and at eight in the evening, which nothing in the server in Rust does yet (`Part::Plants`), so it
+/// may last for fifteen hours.
+const PLANTS_HAVE_GROWN: u64 = 3 * 75;
 
 /// What the server in Rust does not do yet and a story shows. Whoever ports it takes the line away: one
 /// that is no longer needed is a failure too.
@@ -344,7 +348,7 @@ fn commands(seed: u64) -> History {
         trust: 9,
         ..someone(DEE)
     };
-    let story = History::new("commands", seed, city)
+    let story = History::new("commands", seed + PLANTS_HAVE_GROWN, city)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -567,8 +571,7 @@ fn commands(seed: u64) -> History {
             ],
             8,
         )
-        // It ends before the hour in which plants grow, as they do not yet: `Part::Plants`.
-        .step("time passes", &[], 200)
+        .step("time passes", &[], 320)
         .stop()
 }
 
