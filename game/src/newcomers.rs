@@ -14,6 +14,12 @@ use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, W
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
 
+/// Whoever gives somebody something new.
+pub trait Gives {
+    /// A new one of this kind comes to somebody, as [`item`] makes it. None if there is no such kind.
+    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId>;
+}
+
 pub fn monster<T>(
     number: MonsterNumber,
     world: &mut World,

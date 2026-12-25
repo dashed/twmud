@@ -1949,6 +1949,8 @@ fn trade(seed: u64) -> History {
                 (ANN, "drink beer"),
                 (ANN, "drink water"),
                 (ANN, "drink fountain"),
+                // TODO(#23): with `@set chaos 1` of a god before, she is lent things. Until that command is in
+                // the server in Rust, no night of chaos begins there.
                 (ANN, "beg"),
                 (ANN, "down"),
             ],

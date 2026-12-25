@@ -13,6 +13,9 @@
  *   fountain C COMMAND TEXT
  *                          C types the command with this number and TEXT after it where a fountain is
  *   alms LEVEL GOLD        this is what a god has set for whoever begs at a fountain
+ *   chaos IS               a night of chaos begins, or is over with 0
+ *   lent C                 what the character carries, from the first to the last: its name, how many hours it
+ *                          has, and whether its timer is that of what the gods lend
  *   learned C              prints the experience of the character
  *   meals                  for each item its words, its four values and what it weighs, or null when it is
  *                          gone, and for each character how drunk, full and quenched they are, and what
@@ -57,6 +60,22 @@ static void alms(void)
 {
     FOUNTAIN_LEVEL = number();
     FOUNTAIN_GOLD = number();
+}
+
+int reimb_timer(object_event *event, long now);
+
+static void lent(void)
+{
+    struct char_data *ch = who[number()];
+    putchar('[');
+    for (const struct obj_data *obj = ch->carrying; obj; obj = obj->next_content) {
+        const event_t *timer = obj->corpse_timer;
+        bool fades = timer && timer->proc == (event_func)reimb_timer;
+        printf(obj == ch->carrying ? "[" : ",[");
+        put_text(ss_data(obj->short_description));
+        printf(",%d,%s]", obj->obj_flags.timer, fades ? "true" : "false");
+    }
+    puts("]");
 }
 
 static void disk(void)
@@ -145,6 +164,9 @@ static bool things_obey(char *kind, void (*tell)(void))
     } else if (!strcmp(kind, "meals")) {
         meals();
         return true;
+    } else if (!strcmp(kind, "lent")) {
+        lent();
+        return true;
     } else if (!strcmp(kind, "learned")) {
         printf("%lld\n", (long long)GET_EXP(who[number()]));
         return true;
@@ -166,6 +188,7 @@ static bool things_obey(char *kind, void (*tell)(void))
     else if (!strcmp(kind, "cup")) cup();
     else if (!strcmp(kind, "disk")) disk();
     else if (!strcmp(kind, "alms")) alms();
+    else if (!strcmp(kind, "chaos")) CHAOS = number();
     else return false;
     puts("done");
     return true;

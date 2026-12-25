@@ -632,10 +632,6 @@ impl<P> drinking::Scene for Play<'_, P> {
     fn begins(&mut self, _: CharacterId, _: i64, _: ItemId) {
         self.is_missing(Part::FoodSpells);
     }
-
-    fn lends(&mut self, _: CharacterId, _: u8) {
-        self.is_missing(Part::LentThings);
-    }
 }
 
 // ---- The hour, the weather and the monsters ----

@@ -3,13 +3,15 @@
 
 use game::carrying::{self, Handling, Loot};
 use game::commands::CommandNumber;
+use game::decay::How;
 use game::program::Handled;
+use game::pulse::Heart;
 use game::random::Random;
 use game::sight::View;
 use game::slot::Slot;
 use game::telling::Making;
 use game::world::live::money::Purse;
-use game::world::live::{Alms, CharacterId, Condition, ItemId, Place, World};
+use game::world::live::{Alms, CharacterId, Condition, ItemId, Place, Timer, World};
 
 use game::drinking;
 
@@ -44,6 +46,9 @@ impl Server {
     }
 }
 
+/// What somebody carries, from the first to the last: its name, how many hours it has, and whether it fades
+/// then.
+pub type Lent = Vec<(String, i32, bool)>;
 /// The words of an item, its four values and what it weighs. None for one that is gone.
 pub type Meal = Option<(String, [i32; 4], i32)>;
 /// How drunk, full and quenched somebody is, and what they are under: the spell, the hours, what it
@@ -66,6 +71,15 @@ impl Server {
     /// What a god has set for whoever begs there.
     pub fn set_alms(&mut self, alms: Alms) {
         self.0.tell(&format!("alms {} {}", alms.level, alms.gold));
+    }
+
+    /// A night of chaos begins, or is over.
+    pub fn set_chaos(&mut self, is_on: bool) {
+        self.0.tell(&format!("chaos {}", u8::from(is_on)));
+    }
+
+    pub fn lent(&mut self, who: usize) -> Lent {
+        serde_json::from_str(&self.0.ask(&format!("lent {who}"))).expect("three of each")
     }
 
     pub fn experience(&mut self, who: usize) -> i64 {
@@ -100,10 +114,6 @@ impl drinking::Scene for Ours<'_> {
     fn begins(&mut self, _: CharacterId, spell: i64, _: ItemId) {
         panic!("a spell in food: {spell}");
     }
-
-    fn lends(&mut self, _: CharacterId, _: u8) {
-        panic!("a night of chaos");
-    }
 }
 
 impl Ours<'_> {
@@ -116,6 +126,34 @@ impl Ours<'_> {
 
     pub fn set_alms(&mut self, alms: Alms) {
         self.land.world.set_alms(alms);
+    }
+
+    pub fn set_chaos(&mut self, is_on: bool) {
+        self.land.world.set_chaos(is_on);
+    }
+
+    /// The timers of all that was lent are those of one heart, which is of no use after this.
+    pub fn lent(&mut self, who: usize, heart: &mut Heart<Timer>) -> Lent {
+        let world = &mut self.land.world;
+        heart.hears(world);
+        let fades = |item: ItemId| {
+            let timers = heart.timers().waiting();
+            let decays = timers.filter_map(|(_, what)| match what {
+                Timer::Decay(decays) if decays.item() == item => Some(decays.how()),
+                _ => None,
+            });
+            decays.eq([How::Fades])
+        };
+        let carried = world.items_in(Place::Carried(self.land.characters[who]));
+        let is = carried.map(|item| {
+            let is = world.item(item).expect("it is carried");
+            (
+                hex(is.short_description.as_bytes()),
+                is.hours(),
+                fades(item),
+            )
+        });
+        is.collect()
     }
 
     pub fn experience(&self, who: usize) -> i64 {

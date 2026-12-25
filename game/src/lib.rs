@@ -37,6 +37,7 @@ pub mod inn;
 pub mod last_corpse;
 pub mod learning;
 pub mod leaving;
+pub mod lent;
 pub mod lightning;
 pub mod looking;
 pub mod mail;

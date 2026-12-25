@@ -14,7 +14,9 @@ use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::find::{self, Among, Found, Things, Wanted};
 use crate::gods::Field;
+use crate::lent::lends;
 use crate::looking::Eyes;
+use crate::newcomers::Gives;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
@@ -66,13 +68,10 @@ pub const FOUNTAINS: [RoomNumber; 15] = [
 const FROM_A_FOUNTAIN: i32 = 12;
 
 /// What else happens when somebody eats.
-pub trait Scene: Making + Eyes {
+pub trait Scene: Making + Eyes + Gives {
     /// Food has a spell with this number, which begins for whoever has eaten it. After it anybody and
     /// anything can be gone.
     fn begins(&mut self, who: CharacterId, spell: i64, food: ItemId);
-
-    /// In a night of chaos whoever begs gets the things of this level for a while: `give_reimb_items`.
-    fn lends(&mut self, who: CharacterId, level: u8);
 }
 
 /// Somebody types `drink` and this behind it: `do_drink`.
@@ -323,8 +322,8 @@ pub fn at_a_fountain(
     }
 }
 
-/// Whoever has learned nothing yet gets what the gods have set for that. False for a monster, and for
-/// somebody in its shape.
+/// Whoever has learned nothing yet gets what the gods have set for that, and in a night of chaos everybody
+/// is [lent](crate::lent) things, each time. False for a monster, and for somebody in its shape.
 fn begs(game: &mut impl Scene, who: CharacterId) -> bool {
     let world = game.world();
     if world.character(who).is_none_or(|is| is.player().is_none()) {
@@ -332,7 +331,7 @@ fn begs(game: &mut impl Scene, who: CharacterId) -> bool {
     }
     let (Alms { level, gold }, is_chaos) = (world.alms(), world.is_chaos_night());
     if is_chaos {
-        game.lends(who, level);
+        lends(game, who, level);
     }
     let experience: i64 = (0..level).map(experience::for_next).sum();
     let most = i64::from(*Field::Experience.bounds().end());

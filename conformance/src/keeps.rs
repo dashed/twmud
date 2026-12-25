@@ -3,6 +3,7 @@
 
 use game::clans;
 use game::commands::CommandNumber;
+use game::newcomers::Gives;
 use game::sight::View;
 use game::world::live::money::Purse;
 use game::world::live::{CharacterId, ItemId, Place};
@@ -110,7 +111,7 @@ impl Server {
     }
 }
 
-impl clans::forge::Scene for Ours<'_> {
+impl Gives for Ours<'_> {
     fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId> {
         let kind = self.land.world.item_kinds().find(kind)?.clone();
         let item = varied_item(&kind, &mut self.random);

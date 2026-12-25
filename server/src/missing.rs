@@ -38,7 +38,6 @@ parts! {
     Gmcp "the map and the health of the client (GMCP)",
     GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",
     Holding "somebody holds another one, who struggles to get free",
-    LentThings "whoever begs at a fountain in a night of chaos gets things for a while",
     ListOfKillings "the file of who has killed whom",
     Lists "the lists of heroes and gods",
     Messages "gods read what others have left for them",

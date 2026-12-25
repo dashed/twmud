@@ -1611,6 +1611,7 @@ items	live	suite	items::what_comes_from_no_zone_is_there_once	ok	any
 items	live	suite	telling::carrying::things_go_where_the_server_puts_them	ok	any
 items	live	suite	telling::carrying::the_thousandth_scene_is_as_the_first	ok	any
 items	live	suite	telling::meals::everybody_eats_and_drinks_as_in_the_server	ok	any
+items	live	suite	telling::lent::whoever_begs_is_lent_the_same	ok	any
 movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_to_its_end_and_not_its_rider	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any

@@ -232,7 +232,7 @@ impl<P> bank::Scene for Play<'_, P> {
     }
 }
 
-impl<P> clans::forge::Scene for Play<'_, P> {
+impl<P> newcomers::Gives for Play<'_, P> {
     fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId> {
         let game = &mut *self.game;
         let to = Place::Carried(who);

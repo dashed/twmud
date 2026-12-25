@@ -3,6 +3,7 @@
 use super::{LIST, named, pays, tell_others};
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::{self, Things, Wanted};
+use crate::newcomers::Gives;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::telling::{Line, Making, Telling};
@@ -14,12 +15,6 @@ use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, MOST_EFFECTS};
 
 const FORGE: CommandNumber = CommandNumber::of("forge");
-
-/// What the forger needs besides telling and the world.
-pub trait Scene: Making {
-    /// A new one of this kind comes to somebody, as `make_object` makes it. None if there is no such kind.
-    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId>;
-}
 
 /// The workpiece for a weapon that hurts like this, what becomes of it, and the word that means it then.
 fn piece(edge: Edge) -> (ItemNumber, &'static str, &'static str) {
@@ -41,7 +36,7 @@ const HOW: &str = "In order to forge, type:\n\r\tforge <weapon1 name> <weapon2 n
 
 /// `forge sword katana`, for two things that somebody carries. Whether the forger takes a command.
 pub fn command(
-    game: &mut impl Scene,
+    game: &mut (impl Making + Gives),
     who: CharacterId,
     command: CommandNumber,
     argument: &[u8],
@@ -137,7 +132,11 @@ fn dice(
 }
 
 /// The new weapon, or what somebody reads instead. Nothing has changed then, unless there is no workpiece.
-fn forge(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> Result<(), Vec<u8>> {
+fn forge(
+    game: &mut (impl Making + Gives),
+    who: CharacterId,
+    argument: &[u8],
+) -> Result<(), Vec<u8>> {
     let (first, rest) = first_that_counts(argument);
     let (second, _) = first_that_counts(rest);
     if first.is_empty() || second.is_empty() {
@@ -269,7 +268,7 @@ fn forge(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> Result<(),
 }
 
 /// The first jewel on the floor is gone, and the weapon has a property.
-fn adds_a_jewel(game: &mut impl Scene, who: CharacterId, weapon: ItemId) {
+fn adds_a_jewel(game: &mut impl Making, who: CharacterId, weapon: ItemId) {
     let world = game.world();
     let floor = world.room_of(who).map(Place::Room);
     let is_jewel = |item: &ItemId| {

@@ -38,6 +38,7 @@ mod crowds;
 mod far;
 mod guildhall;
 mod guilds;
+mod lent;
 mod looking;
 mod meals;
 mod notes;

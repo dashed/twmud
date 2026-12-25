@@ -331,10 +331,25 @@ committed; with the patches applied some of them move by a few lines.
 - **What perishes does not after a login.** A save keeps how many hours an item
   has left (`obj_flags.timer`), and `object_from_data` (`db.player.c:2601`)
   starts no timer for it. So a pile of scraps, and the "REIMB" armor that a god
-  hands out with `reimb`, stay for ever once their owner has quit and come
-  back. Corpses and heads are in no save. `players::hours` shows it on both
-  servers. If a login started the timer again, players would lose things that
-  they have now, so that is the owner's to decide.
+  hands out with `reimb` and a fountain lends to whoever begs in a night of
+  chaos, stay for ever once their owner has quit and come back. The same holds
+  for them after a start of the server, in a letter that its reader fetches
+  later, and in a corpse that comes back out of its copy after a crash. Corpses
+  and heads are in no save. `players::hours` shows it on both servers. If a
+  login started the timer again, players would lose things that they have now,
+  so that is the owner's to decide.
+- **Nobody counts what is begged in a night of chaos** (`SPECIAL(Fountain)`,
+  `spec_rooms.c`): each `beg` lends up to 19 things more, also to somebody who
+  has them all or can carry nothing. After 1,725 lines that is more than a save
+  can count. The C++ server then writes a number below 0 (`putobjects`,
+  `db.player.c`), and the next login gives them nothing. The Rust server refuses
+  the save, and they stay until they have let go of enough. Known from reading
+  the code only. To lend only what somebody does not have would change the game,
+  so that is the owner's to decide.
+- **For a level above 60 the C++ server lends what is no list** (`@set fountlev`,
+  `give_reimb_items`, `act.wizard.c`): in a night of chaos it reads on behind the
+  end of its list, which is marked with level 61. The Rust server stops there.
+  Patch 0353 is to mend it.
 - **Some monsters never do all that they could** (`engine.c`, `englogic.c`).
   A monster with spells and skills does the best thing of the first set in
   which anything is of use. For twenty that its tables name, such as `bless`,
