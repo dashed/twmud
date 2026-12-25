@@ -58,6 +58,7 @@ struct Actor {
 const STEED: u32 = 1 << 21;
 const WIMPY: u32 = 1 << 7;
 const CHARMED: u32 = 1 << 22;
+const PARALYSED: u32 = 1 << 14;
 const UNDEAD: i32 = 25;
 const HARMLESS: &str = "10 20 -30 30000 1d1+0";
 const WEAK: &str = "1 20 10 1 1d1+0";
@@ -115,12 +116,15 @@ const ACTORS: [Actor; 18] = [
               mpforce $who quit\n ]\n}\n",
         ..PLAIN
     },
+    // Strikes nobody, so that whoever is nearly dead lives until it dies itself. It could give no
+    // command either, but its program has whoever killed it give one.
     Actor {
         number: 537,
         name: "martyr",
+        affected: PARALYSED,
         fights: WEAK,
-        new: ">death_prog(100, who=$n) {\n SendToRoom(\"Follow me.\", GetInRoom(who))\n [\n  mpset fighting $who\n  \
-              mpforce $who quit\n ]\n}\n",
+        new: ">death_prog(100, who=$n) {\n SendToRoom(\"Follow me.\", GetInRoom(who))\n StopFighting(who)\n \
+              DoWith(who) {\n  [\n   quit\n  ]\n }\n}\n",
         ..PLAIN
     },
     Actor {
@@ -868,7 +872,8 @@ const SCENES: &[Scene] = &[
         actors: &[],
         play: |god, anna, _, name, _| {
             assert!(shown(anna, "aura fire").contains("You create a fire aura"));
-            // Whoever leaves when they are nearly dead dies, and that ends their spells.
+            // Whoever leaves when they are nearly dead dies, and that ends their spells. The aura can
+            // fail each time that it strikes, and then the martyr is still there.
             shown(god, &format!("@set hitpts {name} -7"));
             shown(god, &format!("load mob {}", number_of("martyr")));
         },
