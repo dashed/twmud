@@ -1375,7 +1375,6 @@ gold	live	suite	gold::nobody_adds_gold_without_a_question	ok	any
 gold	live	suite	gold::a_refusal_changes_nothing	ok	any
 gold	live	suite	gold::gold_comes_and_goes_for_a_reason	ok	any
 gold	live	suite	gold::gold_in_hand_goes_along_into_a_shape	ok	any
-gold	live	suite	gold::whoever_makes_gold_is_on_the_list	ok	any
 gold	live	suite	players::a_pile_that_owes_is_told	ok	any
 gold	trace	suite	gold::both_do_what_the_spec_says	ok	any
 gold	refused	doc-tests of game	world::live::money - compile fail #1	ok	any
@@ -1637,7 +1636,6 @@ evidence	live	suite	evidence::whatever_a_mistake_breaks_the_design_keeps	ok	any
 evidence	live	suite	evidence::what_takes_too_long_is_named	ok	any
 evidence	live	suite	evidence::whatever_is_missing_is_named	ok	any
 evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
-evidence	live	suite	evidence::whatever_must_not_compile_says_why	ok	any
 evidence	live	suite	evidence::every_test_is_asked_for	ok	any
 evidence	live	suite	evidence::every_model_is_asked_for	ok	any
 evidence	live	suite	scratch::a_build_stays_when_another_process_has_made_it_too	ok	any

@@ -1,14 +1,12 @@
 //! What becomes of gold, in the whole game.
 
 use std::fs;
-use std::path::Path;
 
 use conformance::compile::{Build, lines};
 use conformance::effects::rust::somebody;
 use conformance::places::{
     GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, blank, definitions,
 };
-use conformance::repo;
 use conformance::save::Save;
 use conformance::session::{Body, Game, hex, login};
 use conformance::spock::{agrees, differs};
@@ -890,115 +888,6 @@ fn a_refusal_changes_nothing() {
             assert_eq!(purses.world.check(), Vec::<String>::new());
         }
     });
-}
-
-/// Every line in `game/src` and `server/src` that can make gold, or destroy it, and why it may. It
-/// names the world outside as the one who pays or is paid, or it says what somebody brings into the
-/// game. A new one is written down here by hand, and somebody has to look at it: nothing else keeps it
-/// from making gold. See A5 in ASSURANCE.md.
-const MAKES_GOLD: [(&str, &str, &str); 11] = [
-    (
-        "player/enter.rs",
-        "let mut money = Money::new(c.points.gold, c.points.bank);",
-        "a player has what is in their save",
-    ),
-    (
-        "player/enter.rs",
-        "if is_god && money != Money::new(GOLD_OF_A_GOD, 0) {",
-        "only compares: whether a god is told that it changes",
-    ),
-    (
-        "player/enter.rs",
-        "money = Money::new(GOLD_OF_A_GOD, 0);",
-        "a god has the same at each login, as in LoadChar",
-    ),
-    (
-        "world/live/mod.rs",
-        "Ok(self.enter_character(who, newcomer, Outside::New))",
-        "a new monster brings its gold",
-    ),
-    (
-        "world/live/mod.rs",
-        "self.enter_character(who, newcomer, Outside::Save)",
-        "a player comes with that of their save",
-    ),
-    (
-        "newcomers.rs",
-        "let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));",
-        "a keeper who opens has the gold of their shop, and not that of their record",
-    ),
-    (
-        "world/live/mod.rs",
-        "Kind::Player => Outside::Save,",
-        "a player who leaves has it in their save again",
-    ),
-    (
-        "world/live/mod.rs",
-        "Outside::New",
-        "what a monster still has when it ends is gone",
-    ),
-    (
-        "world/live/mod.rs",
-        "self.heaps(id, coins, Outside::Item);",
-        "a pile comes into the world as an item, from a file or a save",
-    ),
-    (
-        "world/live/mod.rs",
-        "if let Some(coins) = self.melts(id, Outside::Item) {",
-        "a pile that ends takes its coins with it, into a save too",
-    ),
-    (
-        "world/making.rs",
-        "money: Money::new(gold, 0),",
-        "a new monster has what its record says, more or less",
-    ),
-];
-
-/// Whoever gives the reason another name (`Outside as`) or none (`Outside::*`) is found as well.
-fn makes_gold(line: &str) -> bool {
-    let line = line.trim_start();
-    let is_said = [
-        "Outside::",
-        "Outside as ",
-        "Outside(",
-        "Money::new(",
-        "Money as ",
-    ];
-    !line.starts_with("//") && is_said.iter().any(|word| line.contains(word))
-}
-
-fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
-    let files = fs::read_dir(dir).unwrap().map(|file| file.unwrap().path());
-    let inside = |path: std::path::PathBuf| match path.is_dir() {
-        true => rust_files(&path),
-        false => vec![path],
-    };
-    files.flat_map(inside).collect()
-}
-
-#[test]
-fn whoever_makes_gold_is_on_the_list() {
-    let sources = ["game/src", "server/src"].map(|folder| repo().join(folder));
-    let files = sources
-        .iter()
-        .flat_map(|src| rust_files(src).into_iter().map(move |path| (src, path)));
-    let mut found = Vec::new();
-    for (src, path) in files {
-        let name = path.strip_prefix(src).unwrap().to_str().unwrap();
-        // The one way that all of them take.
-        if name == "world/live/money.rs" {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        let lines = text.lines().filter(|line| makes_gold(line));
-        found.extend(lines.map(|line| (name.to_owned(), line.trim().to_owned())));
-    }
-    let mut known: Vec<_> = MAKES_GOLD
-        .map(|(file, line, _)| (file.to_owned(), line.to_owned()))
-        .into();
-    found.sort();
-    known.sort();
-    assert_eq!(found, known, "MAKES_GOLD says who makes gold, and why");
 }
 
 /// Two gods and a mortal who leads them, near the end of what a purse holds. Only what a mortal has

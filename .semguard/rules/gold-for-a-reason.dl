@@ -1,0 +1,25 @@
+% Gold comes from nowhere, or goes for good, only where it is written down here, and why.
+%
+% `World::pay` gives to one what it takes from another, and the core proves that (A5). Whoever pays or is paid
+% by the world outside (`Outside`), or says what somebody brings (`Money::new`), makes gold or destroys it, and
+% nothing else keeps them from it. So a new place gets its line by hand, and somebody has to look at it.
+%
+% A player has what is in their save, and a god the same at each login, as in `LoadChar`.
+may("game::player::enter::character", "Money::new").
+may("game::world::live::World::enter_player", "Save").
+% A player who leaves has it in their save again. What a monster still has when it ends is gone.
+may("game::world::live::World::end_character", "Save").
+may("game::world::live::World::end_character", "New").
+% A new monster has what its record says, more or less, and brings it.
+may("game::world::making::monster", "Money::new").
+may("game::world::live::World::enter_monster", "New").
+% A keeper who opens has the gold of their shop, and not that of their record.
+may("game::newcomers::opens", "New").
+% A pile comes into the world as an item, from a file or a save, and takes its coins with it when it ends.
+may("game::world::live::World::add_item", "Item").
+may("game::world::live::World::remove_item", "Item").
+makes(F, "Money::new", File, Line) :- ref(F, "game::world::live::money::Money::new", _, File, Line).
+makes(F, Why, File, Line) :- parent(To, "game::world::live::money::Outside"), symbol(To, _, Why),
+  ref(F, To, _, File, Line).
+% The one way that all of them take is in `money.rs`.
+makes(F, Why, File, Line), runs(F, _), !defined_at(F, "game/src/world/live/money.rs", _), !may(F, Why)

@@ -73,7 +73,7 @@ guarantee, and only a comparison with the old game can show that.
 
 Some rules are about who calls whom, so no type, proof or test of one part can say them.
 [semguard](https://github.com/leostera/semguard) reads the names in the whole program and checks them in
-two seconds (`conformance/guard.sh`, one file for each rule in `.semguard/rules`); a planted mistake for
+seconds (`conformance/guard.sh`, one file for each rule in `.semguard/rules`); a planted mistake for
 each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 
 | Rule | What it is for |
@@ -97,6 +97,8 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
 | `properties-leave-a-line` | Only `reaches` of the suite asks Ephyra whether a property holds: it leaves a line of how many cases ran, and the job Evidence refuses a replay, too few of them, and a property without a line |
+| `gold-for-a-reason` | Who may make gold or destroy it, and why (A5): whoever pays or is paid by the world outside, or says what somebody brings into the game |
+| `refused-for-a-reason` | Each example that must not compile names the error that it is refused with, or a typo would pass for a way that is closed |
 
 Ten more rules hold for the C++ server that players are on, with all patches of `compat/`: that nobody goes
 around the owners which these made, as with `install_save` for a save. See
@@ -358,9 +360,9 @@ player who goes on changing, and may promise this and no more:
 
 - **Ways around it:** in the C++ server everywhere: 84 lines of it write somebody's gold. In Rust
   whoever calls `World::pay` can name the world outside as the one who pays, which makes gold, so
-  each such call needs its reason (`Outside`) and a look: `gold::whoever_makes_gold_is_on_the_list`
-  has all of them, and fails when there is another. `World::add_item` believes an item that says "a pile
-  of coins", from a file, a save or whoever has made it, and a god can change the kind of one.
+  each such call needs its reason (`Outside`) and a look: the rule `gold-for-a-reason` has all who
+  do, and reports another. `World::add_item` believes an item that says "a pile of coins", from a file, a
+  save or whoever has made it, and a god can change the kind of one.
 - **Closed:** writing what somebody has, in hand, in the bank or in a pile: the example does not
   compile. `World::pay` is the one way, and it takes from one what it gives to the other. What
   somebody comes with and leaves with (`Money`) is a copy that nobody in the game has. `Gold` cannot

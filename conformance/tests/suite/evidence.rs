@@ -230,35 +230,6 @@ fn every_model_is_asked_for() {
     );
 }
 
-/// An example that is refused for no reason in particular shows nothing: a typo would do.
-#[test]
-fn whatever_must_not_compile_says_why() {
-    let mut examples = 0;
-    let mut folders = ["game/src", "rules/src", "savefile/src"]
-        .map(|dir| repo().join(dir))
-        .to_vec();
-    while let Some(folder) = folders.pop() {
-        for entry in fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
-            let text = fs::read_to_string(&path).unwrap();
-            for (at, line) in text.lines().enumerate() {
-                let Some((_, after)) = line.split_once("```compile_fail") else {
-                    continue;
-                };
-                examples += 1;
-                let code = after.strip_prefix(",E").unwrap_or_default();
-                let is_code = code.len() == 4 && code.bytes().all(|b| b.is_ascii_digit());
-                assert!(is_code, "{}:{}: {line}", path.display(), at + 1);
-            }
-        }
-    }
-    assert!(examples > 0, "none found");
-}
-
 /// Every test that `inventory.tsv` names must run too, without a line in `evidence.tsv`.
 #[test]
 fn the_evidence_of_the_inventory_must_run() {

@@ -1,0 +1,6 @@
+% An example that must not compile names the error that it is refused with: ```compile_fail,E0616.
+%
+% One that is refused for no reason in particular shows nothing, as a typo would do. Rustdoc checks the number
+% only if there is one. These examples show that a way around a guarantee is closed (see ASSURANCE.md).
+rust:node(N, "Attribute", Line, _, _), rust:text(N, Text), matchesRegex(Text, "```.*compile_fail"),
+  !matchesRegex(Text, "```compile_fail,E[0-9]{4}$"), rust:file(File)
