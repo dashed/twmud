@@ -165,6 +165,8 @@ fn killings(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
     for one in &mut setting.people {
         one.estate = estate(g);
         one.estate.hears_no_shouts = once(g, 5);
+        // The longest that fits into the line of `name`.
+        one.estate.shown_as = once(g, 6).then(|| "N".repeat(g.int(200..=249)));
         one.habits.does = dies_with(g);
         gets_what_ends(g, one);
         if one.played.is_none() && once(g, 4) {

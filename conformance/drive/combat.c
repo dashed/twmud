@@ -1445,6 +1445,12 @@ static bool sets(const char *kind)
         if (!name) exit(2);
         ss_free(ch->player.name);
         ch->player.name = ss_make(name);
+    } else if (!strcmp(kind, "shown")) {
+        struct char_data *ch = somebody();
+        char *name = strtok(0, " \n");
+        if (!name) exit(2);
+        ss_free(ch->player.short_descr);
+        ch->player.short_descr = ss_make(name);
     } else if (!strcmp(kind, "loose")) {
         GET_OBJ_WEAR(something()) |= ITEM_TAKE;
     } else if (!strcmp(kind, "kept")) {

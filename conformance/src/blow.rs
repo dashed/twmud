@@ -590,7 +590,8 @@ impl<'a> Ours<'a> {
                     world.new_monster(kind, NOW, &mut Lowest).unwrap()
                 }
                 Some(played) => {
-                    let name = format!("Body{who}");
+                    let shown_as = person.estate.shown_as.clone();
+                    let name = shown_as.unwrap_or_else(|| format!("Body{who}"));
                     let mut newcomer = pattern.clone();
                     newcomer.about.short_description = name.as_str().into();
                     newcomer.traits.race = person.race;
@@ -762,7 +763,12 @@ impl<'a> Ours<'a> {
                     let bits = bits.join(" ");
                     server.set(format_args!("record {who} {} {bits}", affected.0));
                 }
-                Some(played) => be_player(be, played),
+                Some(played) => {
+                    be_player(be, played);
+                    if let Some(name) = &person.estate.shown_as {
+                        server.set(format_args!("shown {who} {name}"));
+                    }
+                }
             }
         }
         for (what, thing) in self.setting.things.iter().enumerate() {

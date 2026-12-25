@@ -50,6 +50,8 @@ pub struct Estate {
     pub is_unsaved: bool,
     /// They do not listen to shouts, and hear nothing of the deaths of others.
     pub hears_no_shouts: bool,
+    /// How a god is shown, who has chosen it with `name`.
+    pub shown_as: Option<String>,
 }
 
 pub(super) const CONDITIONS: [Condition; 3] =
