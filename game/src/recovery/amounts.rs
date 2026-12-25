@@ -6,13 +6,11 @@
 //! overflows for any of them.
 
 use crate::class::{Class, Classes};
+use crate::effects::race::{DWARF, ELF};
 use crate::random::Random;
 use crate::world::code::{Coded, Sector};
 use crate::world::flags::{AffectFlags, MonsterFlags};
 use rules::position::Position;
-
-const ELF: i16 = 1;
-const DWARF: i16 = 2;
 
 /// Somebody, as far as it matters for how they recover.
 #[derive(Clone, Copy, Debug, PartialEq)]

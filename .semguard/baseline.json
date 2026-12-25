@@ -263,6 +263,12 @@
     {
       "rule": "written-once",
       "bindings": {
+        "F": "game::color::CYAN"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
         "F": "game::color::GREEN"
       }
     },
@@ -282,12 +288,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::effects::cuts::FLAGS"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::effects::race::UNDEAD"
       }
     },
     {
@@ -347,12 +347,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::monsters::abilities::judging::UNDEAD"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::movement::TRUST_OF_A_LORD"
       }
     },
@@ -396,36 +390,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::program::script::LONGEST_NAME"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::prompt::CYAN"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::prompt::NORMAL"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::prompt::RED"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::recovery::amounts::DWARF"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::skills::chance::DWARF"
       }
     },
     {

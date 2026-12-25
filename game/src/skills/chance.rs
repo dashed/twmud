@@ -4,6 +4,7 @@ use rules::abilities::CutAbilities;
 
 use super::table::{Modifiers, Skill};
 use crate::class::{Class, Classes};
+use crate::effects::race::{DWARF, GNOME};
 use crate::random::Random;
 
 /// How well somebody knows a skill, in percent. 0 is not at all.
@@ -37,9 +38,6 @@ pub enum Learning {
     Improved(Known),
     Nothing,
 }
-
-const DWARF: i16 = 2;
-const GNOME: i16 = 4;
 
 /// For each number of an ability from 1 to 25.
 const FOR_ABILITY: [i32; 25] = [

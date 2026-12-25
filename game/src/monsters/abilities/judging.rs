@@ -8,15 +8,13 @@ use super::Scene;
 use super::reckoning::{self, Fighter, Stab, Takes, when};
 use crate::class::Class;
 use crate::effects::change::Flags;
+use crate::effects::race::UNDEAD;
 use crate::following::has_place_for_more;
 use crate::skills::{Contender, Skill, reaction, upper_hand};
 use crate::spells::saving::{Saving, throw};
 use crate::spells::working::{Around, is_around, is_under};
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
 use crate::world::live::{Character, CharacterId, Kind, Slot, World};
-
-/// `RACE_UNDEAD`
-const UNDEAD: i16 = 25;
 
 /// Against nothing in particular.
 const NOTHING: Immunities = Immunities(0);

@@ -9,6 +9,8 @@ use sign::{Sign, sign};
 pub(crate) const NORMAL: &str = "\x1b[0m";
 pub(crate) const RED: &str = "\x1b[31m";
 pub(crate) const GREEN: &str = "\x1b[32m";
+pub(crate) const MAGENTA: &str = "\x1b[35m";
+pub(crate) const CYAN: &str = "\x1b[36m";
 
 /// The text as a client gets it. `$C` and a letter is a color, and `$c` and a letter one behind
 /// the text; both are left out for whoever sees none, and a letter that is no color always. `$$`

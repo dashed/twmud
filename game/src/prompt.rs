@@ -2,17 +2,13 @@
 //! line: `player_prompt` in comm.c.
 
 use crate::calendar::UnixTime;
+use crate::color::{CYAN, MAGENTA, NORMAL, RED};
 use crate::recovery;
 use crate::sight::is_immortal;
 use crate::telling::Connections;
 use crate::world::flags::PlayerFlags;
 use crate::world::live::CharacterId;
 use crate::world::number::RoomNumber;
-
-const RED: &str = "\x1b[31m";
-const MAGENTA: &str = "\x1b[35m";
-const CYAN: &str = "\x1b[36m";
-const NORMAL: &str = "\x1b[0m";
 
 pub fn prompt(game: &impl Connections, who: CharacterId, now: UnixTime) -> Vec<u8> {
     let world = game.world();
