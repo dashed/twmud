@@ -213,8 +213,7 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
     Ok(ran)
 }
 
-/// The output of `cargo test`, with what cargo says itself (2>&1): that has the names of the
-/// programs. The tests are counted, so that a log which breaks off is not taken for a whole one.
+/// The output of `cargo test` from log-tests.sh or doc-tests.sh, with the names of the programs. The tests are counted, so that a log which breaks off is not taken for a whole one.
 fn cargo(text: &str) -> Result<Ran, String> {
     let mut ran = Vec::new();
     let mut program = None;
@@ -250,8 +249,8 @@ fn cargo(text: &str) -> Result<Ran, String> {
                 left = None;
             }
         } else if let Some(left @ 1..) = &mut left {
-            // `test NAME ... ` and its result are printed one after the other, and what a program
-            // that a test has started says to stderr may get between them.
+            // `test NAME ... ` and its result are printed one after the other, and what another
+            // test prints itself may get between them.
             let (name, outcome) = match line.strip_prefix("test ").and_then(named) {
                 Some((name, result)) => match outcome(result) {
                     Some(outcome) => (name.to_owned(), outcome),

@@ -105,8 +105,8 @@ fn wrong_note(row: &Row) -> Option<String> {
     Some(format!("its note names {gone}, which is not there"))
 }
 
-/// What is not covered, on the terminal of every run: not with `println!`, which the test
-/// program only shows when a test fails.
+/// What is not covered, in the log of every run: not with `println!`, which the test program only
+/// shows when a test fails.
 fn summary(list: &[Row]) {
     let mut kinds: BTreeMap<&str, BTreeMap<Coverage, usize>> = BTreeMap::new();
     for row in list {
@@ -125,7 +125,7 @@ fn summary(list: &[Row]) {
     }
     let ran = list.iter().filter(ran).count();
     text += &format!("inventory: the sweep ran {ran} of the unobserved commands\n");
-    std::io::stderr().write_all(text.as_bytes()).unwrap();
+    std::io::stdout().write_all(text.as_bytes()).unwrap();
 }
 
 /// The sanitizer build and the one that `tw` makes for players have the same tables.

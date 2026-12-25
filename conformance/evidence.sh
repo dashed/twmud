@@ -16,9 +16,10 @@ git describe --always --dirty --abbrev=40 '--exclude=*' > "$logs/commit"
 spock check spec --no-cache --json > "$logs/models.jsonl"
 spec/check-charts.sh > "$logs/charts.tsv"
 node --test --test-reporter=tap runner/tests/page.test.mjs > "$logs/page.test.mjs.tap"
-cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$logs/workspace.txt" >&2
+conformance/log-tests.sh "$logs/workspace.txt" cargo test --workspace --tests --locked --no-fail-fast >&2
+conformance/doc-tests.sh | tee "$logs/doc-tests.txt" >&2
 # These build and run the real server through tw serve.
-cargo test -p tw --locked --no-fail-fast --test play --test gmcp -- --ignored 2>&1 |
-  tee "$logs/server.txt" >&2
+conformance/log-tests.sh "$logs/server.txt" \
+  cargo test -p tw --locked --no-fail-fast --test play --test gmcp -- --ignored >&2
 
 cargo run -q -p conformance --locked --bin evidence -- "$logs"

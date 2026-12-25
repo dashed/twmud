@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::process::Command;
 
 use conformance::evidence::{
     Id, Need, On, Outcome, Ran, folder, from_inventory, judge, log, needs,
@@ -375,6 +376,58 @@ fn a_log_that_breaks_off_shows_nothing_new() {
         }
         assert!(refused > text.len() / 2, "{file}: {refused}");
     }
+}
+
+/// What a server says that a test has started tears no result, whenever it says it: log-tests.sh keeps
+/// that out of the log. With both streams in one file, the result of `one` is lost.
+#[test]
+fn what_a_server_says_is_not_in_the_log() {
+    const TESTS: &str = "
+        echo '     Running tests/first.rs (target/debug/deps/first-0c8d)' >&2
+        echo 'running 2 tests'
+        printf 'test one ... ok'; echo 'Sun Jun 15 15:06:40 2025 :: GMCP: 0 rooms' >&2; echo
+        echo 'test two ... FAILED'
+        echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored'
+        printf '\\033[1m     Running\\033[0m tests/second.rs (target/debug/deps/second-0c8d)\\n' >&2
+        echo 'running 1 test'
+        echo 'test one ... ok'
+        echo 'test result: ok. 1 passed; 0 failed; 0 ignored'";
+    let folder = scratch("log-tests");
+    let file = folder.join("suite.txt");
+    let logged = |tests: &str| {
+        let script = repo().join("conformance/log-tests.sh");
+        let mut run = Command::new(script);
+        run.arg(&file).args(["bash", "-c", tests]);
+        let run = run.output().unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        (run.status.code(), log("suite.txt", &text), run)
+    };
+    let id = |source: &str, name: &str| Id {
+        source: source.into(),
+        name: name.into(),
+    };
+    let ran = vec![
+        (id("first", "one"), Outcome::As("ok".into())),
+        (id("first", "two"), Outcome::Failed("FAILED".into())),
+        (id("second", "one"), Outcome::As("ok".into())),
+    ];
+    // Whoever runs it still reads everything, and knows that a test has failed.
+    let (code, read, run) = logged(&format!("{TESTS}; exit 101"));
+    assert_eq!((code, read), (Some(101), Ok(ran.clone())));
+    assert!(String::from_utf8_lossy(&run.stderr).contains("GMCP: 0 rooms"));
+    assert!(String::from_utf8_lossy(&run.stdout).contains("test two ... FAILED"));
+    assert_eq!(logged(TESTS).0, Some(0));
+    // A name without its tests, or tests without a name, could give the results to another program.
+    let fewer = TESTS.replacen("echo 'running 1 test'", ":", 1);
+    assert_eq!(logged(&fewer).0, Some(1));
+    let nameless = TESTS.replacen("Running tests/first", "tests/first", 1);
+    assert_eq!(logged(&nameless).0, Some(1));
+
+    let mixed = format!("exec 2>&1; {TESTS}");
+    let mixed = Command::new("bash").args(["-c", &mixed]).output().unwrap();
+    let read = log("suite.txt", &String::from_utf8_lossy(&mixed.stdout));
+    assert!(read.unwrap_err().contains("not all there"));
+    fs::remove_dir_all(folder).unwrap();
 }
 
 /// What no program wrote like this is an error, and not a log in which nothing failed.

@@ -466,7 +466,8 @@ comes to break another rule, change its line in the same commit: the job names i
 runs, which are ignored by default.
 
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
-each command: `*.txt` from `cargo test` with `2>&1` and from `doc-tests.sh`, `*.jsonl` from `spock check --json`, `*.tap`
+each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from
+`spock check --json`, `*.tap`
 from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh`, `prove.sh` and `prove-lean.sh`. Anything else in it is an error, and so are logs of two commits.
 

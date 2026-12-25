@@ -20,4 +20,10 @@ if (cd "$dir" && rustdoc --test other.rs) > "$dir/log" 2>&1 ||
   exit 1
 fi
 
-cargo test --doc -p game -p rules -p savefile --locked --no-fail-fast 2>&1
+# The names are for the evidence job: cargo says them on stderr, where others speak as well.
+code=0
+for crate in game rules savefile; do
+  echo "   Doc-tests $crate"
+  cargo test --doc -p "$crate" --locked --no-fail-fast || code=$?
+done
+exit "$code"

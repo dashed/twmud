@@ -48,7 +48,9 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/evidence"
           git describe --always --dirty --abbrev=40 '--exclude=*' > "$RUNNER_TEMP/evidence/commit"
-      - run: cargo test -p tw --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/evidence/tw.txt"
+      - run: >
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/tw.txt"
+          cargo test -p tw --locked --no-fail-fast
       # What the documentation of the rules shows, and what the compiler must refuse.
       - run: conformance/doc-tests.sh | tee "$RUNNER_TEMP/evidence/doc-tests.txt"
       # With the Node that the runner has.
@@ -84,14 +86,14 @@ jobs:
       - *start_logs
       - name: Play on the server through tw serve
         run: >
-          cargo test -p tw --locked --test play -- --ignored 2>&1
-          | tee "$RUNNER_TEMP/evidence/play.txt"
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/play.txt"
+          cargo test -p tw --locked --test play -- --ignored
         env:
           TMPDIR: ${{ runner.temp }}
       - name: GMCP on the server, and through tw web
         run: >
-          cargo test -p tw --locked --test gmcp -- --ignored 2>&1
-          | tee "$RUNNER_TEMP/evidence/gmcp.txt"
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/gmcp.txt"
+          cargo test -p tw --locked --test gmcp -- --ignored
         env:
           TMPDIR: ${{ runner.temp }}
       - *keep_logs
@@ -293,7 +295,9 @@ jobs:
       - *note_tools
       - run: cargo test -p conformance --locked --no-run
       - name: Run the conformance tests that Linux can run
-        run: conformance/suite-part.sh ${{ matrix.part }} 4 2>&1 | tee "$RUNNER_TEMP/evidence/suite.txt"
+        run: >
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/suite.txt"
+          conformance/suite-part.sh ${{ matrix.part }} 4
         env:
           TMPDIR: ${{ runner.temp }}
       - *keep_logs

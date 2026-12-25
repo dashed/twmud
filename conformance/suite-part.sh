@@ -11,7 +11,8 @@ part=${1:?which part} parts=${2:?of how many}
 ((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
 
 suite=(cargo test -p conformance --locked --no-fail-fast --test suite --)
-listed=$("${suite[@]}" --list --format terse)
+# Quiet, so that cargo names the program only once: when it runs.
+listed=$(CARGO_TERM_QUIET=true "${suite[@]}" --list --format terse)
 mapfile -t tests < <(sed -n 's/: test$//p' <<< "$listed" | LC_ALL=C sort)
 all=${#tests[@]}
 # A list that was not understood would leave tests out in silence.
