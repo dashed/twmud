@@ -10,6 +10,7 @@ use conformance::land::Own;
 use conformance::scratch_for_process;
 use conformance::telling::PLR_CONTINUOUS;
 use conformance::world::NOW;
+use game::save::InFile;
 
 use super::looking::{does, in_one, shown};
 use super::socials::server;
@@ -40,7 +41,9 @@ struct Case {
     /// What the two files have at the start.
     files: [String; 2],
     roles: Vec<(usize, i32)>,
+    /// There is no room for the two files, or none for the save of a player.
     disk_is_full: bool,
+    can_save: bool,
     steps: Vec<Step>,
 }
 
@@ -273,6 +276,7 @@ fn some_case(g: &mut Source) -> Case {
         files: some_files(g),
         roles,
         disk_is_full: g.bool_with(0.05),
+        can_save: g.bool_with(0.9),
         scene,
     }
 }
@@ -404,14 +408,17 @@ fn a_shape_is_in_its_guild_what_its_owner_is() {
 fn guilds_are_kept_as_the_server_keeps_them() {
     let mut server = server();
     let dir = scratch_for_process("guildhall");
-    let outcomes = SEEN.map(|(outcome, _)| outcome);
+    // The guild is written all the same, as in the server.
+    let refused = "gold is moved, and the save is refused";
+    let outcomes = [&SEEN.map(|(outcome, _)| outcome)[..], &[refused]].concat();
     reaches(&outcomes, 3_000, some_case, |case| {
         let case = &case;
         lay_out(&dir, case);
         server.lay_out(&case.scene);
-        server.has_a_disk(true);
+        server.has_a_disk(case.can_save);
         server.opens_guilds(&dir, &case.roles);
         let mut ours = Ours::new(&case.scene);
+        ours.mail.cannot_save = (!case.can_save).then_some(InFile::Last);
         let [guilds, log] = &case.files;
         ours.opens_guilds([guilds.as_bytes(), log.as_bytes()]);
         if case.disk_is_full {
@@ -443,6 +450,7 @@ fn guilds_are_kept_as_the_server_keeps_them() {
                 for (outcome, words) in SEEN {
                     cover(text.contains(words), outcome);
                 }
+                cover(!case.can_save && text.contains("Thank you."), refused);
             }
         }
     });
