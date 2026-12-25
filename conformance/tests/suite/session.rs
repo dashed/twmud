@@ -5,6 +5,7 @@
 #![allow(clippy::ptr_arg)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 
 use conformance::compile::{self, Build};
 use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step};
@@ -706,7 +707,17 @@ fn a_new_password_from_a_god_opens_the_save() {
     game.types(player, "quit");
     game.ask(&format!("hangup {player}"));
     game.see("pulse");
-    game.types(god, "chpwd zorbane another");
+    const REFUSED: &str = "The password could not be changed.";
+    let hash = game.saved("zorbane")["hash"].clone();
+    // No new file can be made where this is.
+    let in_the_way = game.lib().join("players.d/z/zorbane.tmp");
+    fs::create_dir(&in_the_way).unwrap();
+    let said = game.types(god, "chpwd zorbane lost").text();
+    assert!(said.contains(REFUSED), "{said}");
+    assert_eq!(game.saved("zorbane")["hash"], hash);
+    fs::remove_dir(&in_the_way).unwrap();
+    let said = game.types(god, "chpwd zorbane another").text();
+    assert!(!said.contains(REFUSED), "{said}");
     assert_eq!(game.saved("zorbane")["hash"].len(), 10);
     for (typed, opens) in [(PASSWORD, false), ("another", true)] {
         let (client, _) = game.connect("10.0.0.2");
