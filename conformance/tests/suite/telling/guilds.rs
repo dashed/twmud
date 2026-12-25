@@ -1,13 +1,19 @@
-//! The guilds, which the server's own guilds.c keeps in two tables and in two files.
+//! The guilds, which the server's own guilds.c keeps in two tables and in two files, and `game::guilds` in
+//! the same files.
 
 use std::fs;
 
 use conformance::bank::Visit;
-use conformance::guilds::FILES;
+use conformance::guilds::{FILES, all_of};
 use conformance::land::Own;
 use conformance::scratch_for_process;
 
+use game::guilds::{file, log};
+use game::world::live::Guild;
+use game::world::live::guilds::log::Deed;
+
 use super::looking::{careful, does, in_one};
+use super::socials::server;
 use super::*;
 
 const DEPOSIT: u16 = 219;
@@ -66,4 +72,109 @@ fn the_guilds_stay_in_their_tables() {
         let has = (guilds[0].3, guilds[0].4, guilds.len());
         assert_eq!(has, (GOLD + 14, EXPERIENCE, 25));
     }
+}
+
+const NAMES: [&str; 5] = ["IMMORTAL", "FOO", "BARS", "G", "OLDEST"];
+/// Of the guilds that may be in a file.
+const NUMBERS: [i64; 5] = [1, 2, 3, 24, 25];
+
+/// `guilds.dat` and `guilds.log`, and what is in them.
+fn some_files(g: &mut Source) -> ([String; 2], Vec<&'static str>) {
+    let mut guilds = String::new();
+    let mut has = Vec::new();
+    let mut see = |is_so: bool, what| has.extend(is_so.then_some(what));
+    for (number, name) in NUMBERS.into_iter().zip(NAMES) {
+        if !g.bool_with(0.6) {
+            continue;
+        }
+        let state = *g.pick(&[2, 2, 2, 2, 4]);
+        let gold = *g.pick(&[0, 4_999_999, -10_000_000, 3_000_000_000_i64]);
+        let experience = *g.pick(&[0, 0, 12_345, 5_000_000_000_i64]);
+        let more = *g.pick(&["", "", "", "AND LONGER THAN THAT"]);
+        let about = *g.pick(&[
+            "",
+            "  ",
+            "the best",
+            "a text of more than thirty letters is cut",
+        ]);
+        guilds +=
+            &format!("{number}\n{state}\n{name}{more}\n{about}\n{gold}\n{experience}\n1\n7\n");
+        see(state == 4, "a closed guild");
+        see(gold < 0, "debts");
+        see(gold > i32::MAX.into(), "more than 32 bits hold");
+        see(!more.is_empty(), "a long name");
+        see(about.len() > 30, "a long description");
+    }
+    let mut log = String::new();
+    let entries = *g.pick(&[0, 1, 3, 499, 500, 501]);
+    for n in 0..entries {
+        let (deed, guild) = (g.int(0..=4), *g.pick(&[1, 1, 2, 26]));
+        log += &format!("Somebody\n{deed}\n{n}\n{guild}\n");
+    }
+    see(entries == 0, "an empty log");
+    see(entries > 500, "the older half goes");
+    ([guilds, log].map(|file| file + "69\n"), has)
+}
+
+const OUTCOMES: [&str; 7] = [
+    "a closed guild",
+    "a long description",
+    "a long name",
+    "an empty log",
+    "debts",
+    "more than 32 bits hold",
+    "the older half goes",
+];
+
+/// What the server has read is what we have, and each writes the same again. A file of guilds that breaks
+/// off anywhere is refused: the server would go on without those behind that place, and write the others.
+#[test]
+fn both_files_are_kept_as_the_server_keeps_them() {
+    let mut server = server();
+    let dir = scratch_for_process("guilds");
+    let scene = scene(vec![somebody("Ann")]);
+    let some_case = |g: &mut Source| {
+        let deed = *g.pick(&[Deed::BringsExperience, Deed::BringsGold, Deed::TakesGold]);
+        (some_files(g), deed, g.int(1..=u32::MAX), *g.pick(&NUMBERS))
+    };
+    reaches(
+        &OUTCOMES,
+        1_000,
+        some_case,
+        |((files, has), deed, amount, guild)| {
+            for what in OUTCOMES {
+                cover(has.contains(&what), what);
+            }
+            for (name, file) in FILES.into_iter().zip(&files) {
+                fs::write(dir.join(name), file).unwrap();
+            }
+            server.lay_out(&scene);
+            server.opens_guilds(&dir, &[]);
+            let [guilds, entries] = files.each_ref().map(String::as_bytes);
+            let mut ours = Ours::new(&scene);
+            let world = &mut ours.land.world;
+            let records = file::read(guilds).unwrap();
+            world.open_guilds(records, log::read(entries)).unwrap();
+            assert_eq!(all_of(world), server.state_of_guilds().0);
+
+            server.writes_guilds("Ann", deed as i32, amount, guild as i32);
+            let mut all = world.log_of_guilds().clone();
+            let guild = Guild::from_number(guild as i32).unwrap();
+            all.add(b"Ann", deed, amount, guild);
+            for (name, ours) in FILES
+                .into_iter()
+                .zip([file::write(world), log::write(&all)])
+            {
+                let theirs = fs::read(dir.join(name)).unwrap();
+                let [ours, theirs] = [ours, theirs].map(|is| String::from_utf8(is).unwrap());
+                assert_eq!(ours, theirs, "{name}");
+            }
+            for end in 0..guilds.len() - 1 {
+                assert!(
+                    file::read(&guilds[..end]).is_err(),
+                    "it breaks off at {end}"
+                );
+            }
+        },
+    );
 }

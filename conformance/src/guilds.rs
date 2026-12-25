@@ -1,7 +1,10 @@
-//! The guilds in a small land: what the C++ server does (`drive/guildhall.h`).
+//! The guilds in a small land: what the C++ server does (`drive/guildhall.h`), and what is in a world of
+//! `game`.
 
 use std::path::Path;
 
+use game::world::live::money::Purse;
+use game::world::live::{Guild, World};
 use game::world::text::Text;
 
 use crate::bank::Visit;
@@ -18,6 +21,22 @@ pub type State = (Vec<About>, Vec<(i32, i32, i64)>);
 /// The two files.
 pub const FILES: [&str; 2] = ["guilds.dat", "guilds.log"];
 
+/// What the world has, as [`Server::state_of_guilds`] says it.
+pub fn all_of(world: &World) -> Vec<About> {
+    let about = |guild: Guild| {
+        let gold = world.gold_in(Purse::Guild(guild)).unwrap_or_default();
+        match world.about_guild(guild) {
+            Some(is) => {
+                let [name, description] = [&is.name, &is.description].map(Text::clone);
+                let state = if world.is_guild_open(guild) { 2 } else { 4 };
+                (state, name, description, gold, is.experience)
+            }
+            None => (1, Text::default(), Text::default(), gold, 0),
+        }
+    };
+    Guild::all().map(about).collect()
+}
+
 impl Server {
     /// The game has guilds from here on: those of the files in this directory.
     pub fn opens_guilds(&mut self, dir: &Path, roles: &[(usize, i32)]) {
@@ -32,6 +51,13 @@ impl Server {
         let request = format!("vault {} {} {argument}", visit.who, visit.command);
         let events = self.events(&request);
         (events, self.0.ask("served") == "1")
+    }
+
+    /// Both files are written: the guilds, and the log with this at its end, which somebody has done.
+    pub fn writes_guilds(&mut self, name: &str, deed: i32, amount: u32, guild: i32) {
+        self.0.tell("kept");
+        self.0
+            .tell(&format!("noted {name} {deed} {amount} {guild}"));
     }
 
     pub fn state_of_guilds(&mut self) -> State {

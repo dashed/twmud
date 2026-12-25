@@ -21,7 +21,7 @@ use rules::gold::{self, Account};
 pub use rules::gold::{CannotPay, MOST};
 
 use super::super::making;
-use super::{CannotPut, CharacterId, ItemId, Place, World};
+use super::{CannotPut, CharacterId, Guild, ItemId, Place, World};
 use crate::random::Random;
 
 /// Where gold can be.
@@ -31,6 +31,9 @@ pub enum Purse {
     Bank(CharacterId),
     /// An item of the kind [`ItemKind::Money`](crate::world::code::ItemKind::Money).
     Pile(ItemId),
+    /// Each has one, whether there is such a guild or not. It can have debts, but nobody can take from it
+    /// what it does not have.
+    Guild(Guild),
     /// Not in the game: whoever takes from there makes gold, and whoever pays there destroys it.
     Outside(Outside),
 }
@@ -109,12 +112,17 @@ const HAND: u8 = 0;
 const BANK: u8 = 1;
 const PILE: u8 = 2;
 
+/// The accounts of the guilds stand behind those of the reasons, since only these can owe something in
+/// the core.
+const GUILDS: u8 = 100;
+
 impl From<Purse> for Account {
     fn from(purse: Purse) -> Account {
         match purse {
             Purse::Hand(who) => Account::Purse(HAND, who.birth()),
             Purse::Bank(who) => Account::Purse(BANK, who.birth()),
             Purse::Pile(item) => Account::Purse(PILE, item.birth()),
+            Purse::Guild(guild) => Account::Outside(GUILDS + guild.number() as u8),
             Purse::Outside(why) => Account::Outside(why as u8),
         }
     }
@@ -163,7 +171,27 @@ impl World {
     /// Takes from one and gives the same to another, or does nothing and says why. How much
     /// somebody may carry or have in the bank, whoever calls this has to ask before.
     pub fn pay(&mut self, from: Purse, to: Purse, amount: u32) -> Result<(), CannotPay> {
+        let is_guild = matches!(from, Purse::Guild(_));
+        if is_guild && self.gold_in(from).is_some_and(|has| has < amount.into()) {
+            return Err(CannotPay::TooLittle);
+        }
         self.gold.0.pay(from.into(), to.into(), amount)
+    }
+
+    /// A guild has this from its file, or these debts.
+    pub(super) fn guild_comes_with(&mut self, guild: Guild, gold: i64) -> Result<(), CannotPay> {
+        let (purse, save) = (Purse::Guild(guild), Purse::Outside(Outside::Save));
+        let (from, to) = match gold {
+            ..0 => (purse, save),
+            _ => (save, purse),
+        };
+        let mut left = gold.unsigned_abs();
+        while left > 0 {
+            let part = u32::try_from(left).unwrap_or(u32::MAX);
+            self.gold.0.pay(from.into(), to.into(), part)?;
+            left -= u64::from(part);
+        }
+        Ok(())
     }
 
     /// Somebody splits coins with others: `do_split`. Each of the others gets the same, and whoever

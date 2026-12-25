@@ -22,6 +22,7 @@ pub mod find;
 pub mod following;
 pub mod gods;
 pub mod gold;
+pub mod guilds;
 pub mod hunt;
 pub mod learning;
 pub mod lightning;

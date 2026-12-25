@@ -1,4 +1,5 @@
-//! Which guild somebody is in: `GuildInfo::inguild` in guilds.h.
+//! Which guilds there are, what each has, and in which of them somebody is: `struct Guild` and
+//! `GuildInfo` in guilds.h.
 //!
 //! A save has two numbers of a guild. This one is that of its
 //! [`GuildPapers`](crate::save::record::GuildPapers), which the commands of the guilds write. The other
@@ -16,6 +17,10 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+pub mod log;
+
+use self::log::Log;
+use super::money::CannotPay;
 use super::{CharacterId, World};
 use crate::world::text::Text;
 
@@ -36,33 +41,170 @@ impl Guild {
     pub fn number(self) -> i32 {
         self.0
     }
+
+    /// Every number that a guild can have.
+    pub fn all() -> impl Iterator<Item = Guild> {
+        NUMBERS.map(Guild)
+    }
 }
 
-/// The guilds that there are, `GUILD_ACTIVE` in `guilds`, and what each is called.
+/// What a guild is and has, but for its gold, which is in [`Purse::Guild`](super::money::Purse::Guild).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Charter {
+    pub name: Text,
+    pub description: Text,
+    pub experience: i64,
+    /// Nothing uses these two.
+    pub spells: i32,
+    pub skills: i32,
+}
+
+/// A guild as a file has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub guild: Guild,
+    pub is_open: bool,
+    pub about: Charter,
+    /// Less than nothing if the guild has debts.
+    pub gold: i64,
+}
+
+/// What somebody is in their guild.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub enum Role {
+    Member = 0,
+    /// `GUILD_GM`
+    Master = 1,
+    /// `GUILD_ASSISTANT`
+    Assistant = 2,
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    /// `GUILD_ACTIVE`, or else `GUILD_DELETED`.
+    is_open: bool,
+    about: Charter,
+}
+
+/// The table `guilds`, and the list of what was brought and taken.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Guilds(BTreeMap<Guild, Text>);
+pub(super) struct Guilds {
+    /// Whether the game has guilds: [`World::open_guilds`].
+    are_there: bool,
+    all: BTreeMap<Guild, Entry>,
+    log: Log,
+}
 
 impl World {
-    /// There is this guild from now on, with this name.
+    /// The game has guilds from now on, and these: `bootguilds`. Before, there is none, and nobody can
+    /// found one.
+    ///
+    /// # Errors
+    ///
+    /// One of them has more gold than there can be. The reader of the file lets none through.
+    pub fn open_guilds(&mut self, records: Vec<Record>, log: Log) -> Result<(), CannotPay> {
+        self.guilds = Guilds {
+            are_there: true,
+            all: BTreeMap::new(),
+            log,
+        };
+        for record in records {
+            let entry = Entry {
+                is_open: record.is_open,
+                about: record.about,
+            };
+            self.guilds.all.insert(record.guild, entry);
+            self.guild_comes_with(record.guild, record.gold)?;
+        }
+        Ok(())
+    }
+
+    /// There is this guild from now on, with this name and nothing else.
     pub fn found_guild(&mut self, guild: Guild, name: Text) {
-        self.guilds.0.insert(guild, name);
+        let about = Charter {
+            name,
+            ..Charter::default()
+        };
+        let entry = Entry {
+            is_open: true,
+            about,
+        };
+        self.guilds.all.insert(guild, entry);
+    }
+
+    /// Each guild that there is or was since the start, and whether it is open.
+    pub fn guilds(&self) -> impl Iterator<Item = (Guild, bool, &Charter)> {
+        let all = self.guilds.all.iter();
+        all.map(|(guild, entry)| (*guild, entry.is_open, &entry.about))
+    }
+
+    /// The first number that no guild has, if the game has guilds and there is one.
+    pub fn free_guild(&self) -> Option<Guild> {
+        let is_free = |guild: &Guild| !self.guilds.all.contains_key(guild);
+        Guild::all().find(is_free).filter(|_| self.guilds.are_there)
+    }
+
+    pub fn is_guild_open(&self, guild: Guild) -> bool {
+        self.guilds.all.get(&guild).is_some_and(|is| is.is_open)
+    }
+
+    /// Also a closed one. None if there is none with this number.
+    pub fn about_guild(&self, guild: Guild) -> Option<&Charter> {
+        self.guilds.all.get(&guild).map(|entry| &entry.about)
+    }
+
+    pub fn about_guild_mut(&mut self, guild: Guild) -> Option<&mut Charter> {
+        let entry = self.guilds.all.get_mut(&guild);
+        entry.map(|entry| &mut entry.about)
     }
 
     /// What a guild is called. Nothing if there is none with this number.
     pub fn name_of_guild(&self, guild: Guild) -> &[u8] {
-        self.guilds.0.get(&guild).map_or(b"", Text::as_bytes)
+        let about = self.about_guild(guild);
+        about.map_or(b"", |about| about.name.as_bytes())
+    }
+
+    /// The first that is called so, in capital letters. Also a closed one.
+    pub fn guild_called(&self, name: &[u8]) -> Option<Guild> {
+        let name = name.to_ascii_uppercase();
+        let mut all = self.guilds();
+        all.find_map(|(guild, _, about)| (about.name.as_bytes() == name).then_some(guild))
     }
 
     /// There is no such guild any more, and whoever was in it is in none. Their save still has its
     /// number, and they are in it again if it is opened again.
     pub fn close_guild(&mut self, guild: Guild) {
-        self.guilds.0.remove(&guild);
+        self.sets_guild(guild, false);
+    }
+
+    /// A closed guild is there again, with all that it had.
+    pub fn reopen_guild(&mut self, guild: Guild) {
+        self.sets_guild(guild, true);
+    }
+
+    fn sets_guild(&mut self, guild: Guild, is_open: bool) {
+        if let Some(entry) = self.guilds.all.get_mut(&guild) {
+            entry.is_open = is_open;
+        }
+    }
+
+    pub fn log_of_guilds(&self) -> &Log {
+        &self.guilds.log
     }
 
     /// The guild that somebody is in, whatever shape they have. A monster is in none, whoever has
     /// borrowed it.
     pub fn guild_of(&self, who: CharacterId) -> Option<Guild> {
         let guild = Guild::from_number(self.player_of(who)?.guild.papers.number)?;
-        self.guilds.0.contains_key(&guild).then_some(guild)
+        self.is_guild_open(guild).then_some(guild)
+    }
+
+    /// What somebody is in their guild, whether it is open or not. None for whoever has papers that say
+    /// something else, and for monsters.
+    pub fn role_of(&self, who: CharacterId) -> Option<Role> {
+        let flags = self.player_of(who)?.guild.papers.flags;
+        let all = [Role::Member, Role::Master, Role::Assistant];
+        all.into_iter().find(|role| *role as i32 == flags)
     }
 }

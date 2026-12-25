@@ -19,7 +19,7 @@ mod character;
 pub mod due;
 mod duels;
 mod fights;
-mod guilds;
+pub mod guilds;
 mod item;
 pub mod money;
 mod perishing;
@@ -53,7 +53,7 @@ pub use character::{
 pub use character::{life, player};
 pub use duels::{CannotAttack, Duels, NoGuild};
 pub use fights::{Attackers, CannotAim, Turn};
-pub use guilds::Guild;
+pub use guilds::{Charter, Guild, Role};
 pub use item::{Item, ItemTraits, Remains};
 pub use money::Money;
 pub use perishing::{Perishing, Wear};

@@ -38,6 +38,9 @@ use crate::texts::Texts;
 
 /// `avail_descs`, without those that the C++ server has open besides.
 const MOST_CONNECTIONS: usize = 120;
+/// The original authors have switched the guilds off: nothing calls `bootguilds` in db.c. Whether they
+/// come back, the owner decides. Without them every guild is closed, and whoever is in one stays in it.
+const HAS_GUILDS: bool = false;
 const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
 
 pub struct Server<H: Host> {
@@ -134,6 +137,9 @@ impl<H: Host> Server<H> {
             cannot_write_addresses: false,
             cannot_let_in: false,
         };
+        if HAS_GUILDS {
+            server.game.opens_guilds().map_err(|why| failed(&why))?;
+        }
         let going = server.game.zones.start();
         server.play().go_on(going);
         server.game.log(b"Entering game loop.");

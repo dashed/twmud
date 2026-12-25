@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
+use game::guilds;
 use game::player::{ToWrite, away::ToDelete};
 use game::save::{FileName, Installed, Why};
 use game::session::Name;
@@ -130,9 +131,29 @@ impl Files {
         place.install(list).map(drop)
     }
 
+    /// None if there is no such file.
+    pub fn guilds(&self, file: guilds::File) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.place_of_guilds(file).name))
+    }
+
+    pub fn write_guilds(&self, file: guilds::File, bytes: &[u8]) -> io::Result<()> {
+        self.place_of_guilds(file).install(bytes).map(drop)
+    }
+
+    fn place_of_guilds(&self, file: guilds::File) -> Place {
+        self.place_of(match file {
+            guilds::File::Guilds => "guilds.dat",
+            guilds::File::Log => "guilds.log",
+        })
+    }
+
     /// The file of one of the texts that gods write.
     pub fn notice(&self, notice: Notice) -> Place {
-        let name = notice.file();
+        self.place_of(notice.file())
+    }
+
+    /// The new one is made right beside it.
+    fn place_of(&self, name: &str) -> Place {
         Place {
             new: self.lib.join(format!("{name}.tmp")),
             name: self.lib.join(name),

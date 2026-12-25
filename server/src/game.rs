@@ -26,7 +26,7 @@ use game::world::live::{CharacterId, Kind, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template::{Notice, Trigger};
 use game::zones::Zones;
-use game::{find, newcomers, presence};
+use game::{find, guilds, newcomers, presence};
 
 use crate::files::{self, Bans, Files, NotSure};
 use crate::handlers;
@@ -82,6 +82,24 @@ impl Called {
 impl Game {
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);
+    }
+
+    /// From here on there are the guilds of the two files.
+    ///
+    /// # Errors
+    ///
+    /// One of the files cannot be read. The game does not go on without what is in it, as it would
+    /// write over it.
+    pub fn opens_guilds(&mut self) -> Result<(), String> {
+        let read = |file| self.files.guilds(file).map_err(|why| why.to_string());
+        let [records, log] = [read(guilds::File::Guilds)?, read(guilds::File::Log)?];
+        let records = match records {
+            Some(records) => guilds::file::read(&records).map_err(|why| why.to_string())?,
+            None => Vec::new(),
+        };
+        let log = guilds::log::read(&log.unwrap_or_default());
+        let opened = self.world.open_guilds(records, log);
+        opened.map_err(|why| format!("guilds.dat: {why:?}"))
     }
 
     pub fn is_missing(&mut self, part: Part) {
