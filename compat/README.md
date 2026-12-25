@@ -126,10 +126,10 @@ committed; with the patches applied some of them move by a few lines.
   game.
 - **Guilds are switched off** (`db.c:196`): the call that loads
   `guilds.dat` and `guilds.log` was commented out by the original authors, so
-  the game knows no guild unless a god makes one after each start. If they are
-  ever switched on, `guildlog` (`guilds.c:35`) needs one entry more: the
-  500th deposit or withdrawal is written past its end, over the count of
-  entries.
+  the game knows no guild. A god cannot make one either: `guild add` looks for
+  a place that this call has marked as empty. If they are ever switched on,
+  `guildlog` (`guilds.c:35`) needs one entry more: the 500th deposit or
+  withdrawal is written past its end, over the count of entries.
 - **A flag that code sets by hand goes with an item or effect that also gives
   it.** Patches 0062 and 0085 know what the race or the record of a monster,
   the effects and the worn items give. Nothing keeps that `sneak` or `hide`
