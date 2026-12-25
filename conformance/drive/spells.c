@@ -606,6 +606,10 @@ static void state(void)
     struct obj_data *obj;
     AITER_F(each, obj, struct obj_data *, &object_list) {
         struct char_data *owner = obj->carried_by ? obj->carried_by : obj->equipped_by;
+        bool is_new = true;
+        for (int i = 0; i < things; i++) is_new &= thing[i] != obj;
+        /* What the dead have made is gone with them in the game. */
+        if (is_new && owner && owner->in_room == NOWHERE) continue;
         int place = NOWHERE_AT_ALL, where = -1;
         /* What becomes of the things of the dead is not asked. */
         if (owner && owner->in_room != NOWHERE)
