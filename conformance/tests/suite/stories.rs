@@ -2053,10 +2053,10 @@ say What is that, $n?
 ];
 
 /// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
-const PROGRAMS_OF_FIGHTS: [(&str, &str); 13] = [
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 16] = [
     (
         "mobprogs/mobprog.ini",
-        "545 boxer\n546 victim\n549 ghost\n550 victim\n",
+        "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n",
     ),
     (
         "progs/mobprog.ini",
@@ -2064,6 +2064,43 @@ const PROGRAMS_OF_FIGHTS: [(&str, &str); 13] = [
     ),
     ("progs/objprog.ini", "1597 ring\n"),
     ("progs/roomprog.ini", "3106 cafe\n"),
+    ("progs/zoneprog.ini", "3106 city\n"),
+    (
+        "mobprogs/mourner.prg",
+        "\
+>speech_prog p you have killed me, propann.
+mpkill weakling
+~
+@
+",
+    ),
+    (
+        "progs/zoneprogs/city.prg",
+        "\
+>death_prog(ch=$n) {
+  if(GetName(ch) == \"propfay\") {
+    return 2
+  }
+  SetFlags(ch, \"Exp\", 0)
+  return 1
+}
+
+>arena_prog(ch=$n) {
+  if(GetName(ch) != \"propdee\") {
+    return 0
+  }
+  SendCharToRoom(ch, 3131)
+  SetFlags(ch, \"Hp\", GetFlags(ch, \"MaxHP\"))
+  SendToChar(\"The city sees to you.\", ch)
+  DoWith(ch) {
+    [
+    look
+    ]
+  }
+  return 1
+}
+",
+    ),
     (
         "mobprogs/boxer.prg",
         "\
@@ -2091,6 +2128,7 @@ mpkill victim
 >kill_prog(100, dead=$n) {
   [
   say That was $dead.
+  mppurge victim
   ]
 }
 ",
@@ -2702,6 +2740,12 @@ fn is_for_programs(what: &Called) -> bool {
 /// A ghost ends another fight and its own in the middle of a round, and somebody leaves theirs. What would
 /// come after that in the same round does not.
 ///
+/// Whoever dies does so once, and leaves a corpse: the boxer would purge whom it has just killed, and a
+/// mourner strikes at somebody who says that they have been killed.
+///
+/// The zone has programs for the players who die in it. It spares two, and sees to one of them. The other
+/// wakes up in the temple. The third one is dead, and leaves a corpse: `Part::CopiesOfCorpses` says so.
+///
 /// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
 fn programs_of_fights(seed: u64) -> History {
     fn world(label: &str) -> World {
@@ -2709,7 +2753,10 @@ fn programs_of_fights(seed: u64) -> History {
         // The one who leaves has a ring, too.
         let ring = format!("E 1 {RING} 5 1");
         let (leaver, bystander) = resets.split_at(5);
-        let resets: Vec<&str> = (leaver.iter().chain([&ring]).chain(bystander))
+        // Another one of them stands alone, and kills whoever begins with it.
+        let killer = format!("M 0 552 2 {PARK}");
+        let others = bystander.iter().chain([&killer]);
+        let resets: Vec<&str> = (leaver.iter().chain([&ring]).chain(others))
             .map(String::as_str)
             .collect();
         let world = world_with(label, &resets);
@@ -2728,7 +2775,14 @@ fn programs_of_fights(seed: u64) -> History {
                 let monster = toughen(monster).replace("dummy~", &format!("{name}~"));
                 let own = "50 20 -30 30000 1d1+0";
                 assert!(monster.contains(own), "{monster}");
-                monster.replace(own, is)
+                let monster = monster.replace(own, is);
+                // A timid one helps nobody, so only who is struck fights, whatever the dice say.
+                let (stays, timid) = ("\n2 0 0 A 1\n", "\n130 0 0 A 1\n");
+                assert!(monster.contains(stays), "{monster}");
+                match is == lasting {
+                    true => monster.replace(stays, timid),
+                    false => monster,
+                }
             });
         }
         edit(&world, "tinyworld.wld", CAFE, |room| {
@@ -2742,6 +2796,11 @@ fn programs_of_fights(seed: u64) -> History {
     let healthy = |name| {
         let mut save = in_room(CAFE, name);
         (save.points.hit, save.points.max_hit) = (3_000, 3_000);
+        save
+    };
+    let weak = |name| {
+        let mut save = in_room(PARK, name);
+        (save.points.hit, save.points.max_hit) = (5, 5);
         save
     };
     let mut ann = healthy(ANN);
@@ -2758,6 +2817,9 @@ fn programs_of_fights(seed: u64) -> History {
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
         .player(CID, healthy(CID), false)
+        .player(DEE, weak(DEE), false)
+        .player(EVE, weak(EVE), false)
+        .player(FAY, weak(FAY), false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
@@ -2770,6 +2832,14 @@ fn programs_of_fights(seed: u64) -> History {
             40,
         )
         .step("one leaves", &[(CID, "hit leaver")], 40)
+        .log_in(DEE)
+        .step("dee dies", &[(DEE, "hit bystander")], 100)
+        .step("dee goes on", &[(DEE, "score")], 5)
+        .log_in(EVE)
+        .step("eve dies", &[(EVE, "hit bystander")], 100)
+        .step("eve goes on", &[(EVE, "score")], 5)
+        .log_in(FAY)
+        .step("fay dies", &[(FAY, "hit bystander")], 100)
         .step("a fight goes on", &[(ANN, "hit boxer")], 60)
         .step(
             "the ring comes off",
@@ -2782,7 +2852,13 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = [
+        "Part(CopiesOfCorpses)",
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Readings)",
+        "Part(RentOfCorpses)",
+    ];
     let told = tell_all(programs_of_fights, &not_yet);
     told.are_read(&[
         "Ouch, ",
@@ -2795,14 +2871,16 @@ fn programs_of_fights_do_the_same() {
         "That was ",
         "Nobody strikes a ghost.",
         "I am off.",
+        "The city sees to you.",
+        "A man in black appears before you",
     ]);
     let goes_on = |one: &Telling| one.is_read("I should be gone.");
     assert!(
         !told.tellings.iter().any(goes_on),
         "somebody who was purged goes on"
     );
-    let read = "Programs: older language: monsters 4, newer one: monsters 5, items 1, rooms 1, \
-                zones 3. Files that are not there: 0.";
+    let read = "Programs: older language: monsters 5, newer one: monsters 5, items 1, rooms 1, \
+                zones 1. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
 

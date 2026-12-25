@@ -1,6 +1,8 @@
 //! What a death asks of the rest of the game, as [`Play`] sees to it.
 
 use game::fight::{Dying, Most};
+use game::moment::Moment;
+use game::program::OfZone;
 use game::random::Random;
 use game::session::Account;
 use game::world::live::{Back, CharacterId, ItemId, RoomId, World};
@@ -10,10 +12,11 @@ use crate::missing::Part;
 use crate::play::Play;
 
 impl<P> Play<'_, P> {
-    fn has_zone_program(&self, who: CharacterId) -> bool {
-        let world = &self.game.world;
-        let room = world.room_of(who).and_then(|room| world.room(room));
-        room.is_some_and(|room| world.programs().zones.contains_key(&room.zone))
+    /// What the program of the zone says in which they are. 0 if there is none.
+    fn zone_says(&mut self, what: OfZone, who: CharacterId) -> i64 {
+        let programs = self.programs();
+        let says = programs.zone(self, &mut Moment::begins(), what, who);
+        says.unwrap_or(0)
     }
 }
 
@@ -23,17 +26,11 @@ impl<P> Dying for Play<'_, P> {
     }
 
     fn spares(&mut self, who: CharacterId) -> bool {
-        if self.has_zone_program(who) {
-            self.is_missing(Part::ZonePrograms);
-        }
-        false
+        self.zone_says(OfZone::Death, who) == 1
     }
 
     fn sees_to(&mut self, who: CharacterId) -> bool {
-        if self.has_zone_program(who) {
-            self.is_missing(Part::ZonePrograms);
-        }
-        false
+        self.zone_says(OfZone::Arena, who) != 0
     }
 
     /// Nothing here is kept by the body: whose connection it is, the world says.

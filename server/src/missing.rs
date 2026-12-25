@@ -55,7 +55,6 @@ parts! {
     Webs "a throw to get out of a web",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",
-    ZonePrograms "programs of zones for whoever dies there",
 }
 
 /// Something that is not ported yet.

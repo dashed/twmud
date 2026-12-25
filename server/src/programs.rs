@@ -9,7 +9,7 @@
 //! | What happens | Older language | Newer one | In the C++ server |
 //! |---|---|---|---|
 //! | something or gold is given to a monster | `give`, `bribe` | `give` | `do_give` |
-//! | somebody dies in a zone or its arena, or is hunted there | | `zone` | `die`, `arena_die`, track.c |
+//! | somebody is hunted in a zone | | `zone` | track.c |
 
 use std::rc::Rc;
 
