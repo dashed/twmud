@@ -11,6 +11,7 @@ use super::{Most, SENSES, begin, calms_down, stop};
 use crate::decay::How;
 use crate::effects::race;
 use crate::following;
+use crate::movement::come_into;
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::spells::dispel_all;
@@ -24,9 +25,10 @@ use crate::world::live::{
 };
 use crate::world::making::exact_item;
 use crate::world::number::{Direction, ItemNumber, RoomNumber};
+use crate::zones::Sweeps;
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
-pub trait Dying: Stage {
+pub trait Dying: Stage + Sweeps {
     /// Both at once, for what the world makes by chance.
     fn world_and_random(&mut self) -> (&mut World, &mut impl Random);
 
@@ -74,7 +76,7 @@ pub trait Dying: Stage {
 const SHAPES_GO_ON: std::ops::RangeInclusive<i64> = 33300..=33399;
 
 /// Whoever dies in an arena comes to themselves here.
-const TEMPLE: RoomNumber = RoomNumber(3001);
+pub(super) const TEMPLE: RoomNumber = RoomNumber(3001);
 
 const HEAD: ItemNumber = ItemNumber(15);
 const CORPSE: ItemNumber = ItemNumber(21);
@@ -190,12 +192,7 @@ fn lives_again(scene: &mut impl Dying, death: Settled) {
     everything_ends(scene, who);
     let world = scene.world_mut();
     world.give_hit_points(who, Living::nearest(1, 1));
-    let entered = world
-        .find_room(TEMPLE)
-        .map(|temple| world.enter(who, temple));
-    if let Some(Ok(entered)) = entered {
-        scene.arrived(entered);
-    }
+    is_taken_to(scene, who, TEMPLE);
     scene.tell(who, MAN_IN_BLACK);
     scene.looks(who);
     scene.saves(who);
@@ -318,17 +315,27 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
         stop(scene, attacker);
     }
     scene.world_mut().starts_again(laid);
-    let world = scene.world_mut();
-    let home = world.player_of(who).map(|player| player.home.as_saved());
-    let home = home.and_then(|home| world.find_room(RoomNumber(home.into())));
-    let entered = home
-        .or(world.find_room(TEMPLE))
-        .map(|room| world.enter(who, room));
-    if let Some(Ok(entered)) = entered {
-        scene.arrived(entered);
-    }
+    let player = scene.world().player_of(who);
+    let home = player.map_or(TEMPLE, |player| RoomNumber(player.home.as_saved().into()));
+    is_taken_to(scene, who, home);
     scene.tell(who, SAVE_FAILED);
     scene.looks(who);
+}
+
+/// Somebody is taken out of where they died, or would have died, to this room. If there is none of
+/// this number, or its zone does not wake, they come to the temple. `char_to_room` refuses nobody: it
+/// takes room 0 where even that is missing. Here they stay where they are then, and the log says so.
+pub(super) fn is_taken_to(scene: &mut (impl Stage + Sweeps), who: CharacterId, home: RoomNumber) {
+    for number in [home, TEMPLE] {
+        if let Some(room) = scene.world().find_room(number)
+            && come_into(scene, who, room).is_ok()
+        {
+            return;
+        }
+    }
+    let mut text = scene.world().name_of(who).unwrap_or_default().to_vec();
+    text.extend(b" cannot be taken home, nor to the temple.");
+    scene.log(&text);
 }
 
 const MOST_OF_A_NAME: usize = 64;

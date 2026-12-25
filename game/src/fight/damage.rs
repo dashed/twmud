@@ -9,6 +9,7 @@ use rules::blows::{
 use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
+use super::death::{TEMPLE, is_taken_to};
 use super::killed::killed;
 use super::words::{MISSES, Said, of_a_hit};
 use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
@@ -21,7 +22,6 @@ use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, Gone, Here, ItemId, World};
-use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
 const TO_GET_UP: u32 = 2 * ROUND;
@@ -340,26 +340,17 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
         return;
     }
     let home = world.home_of(who).unwrap_or(TEMPLE);
-    let room = world.find_room(home);
-    if room.is_none() {
+    if world.find_room(home).is_none() {
         let mut text = b"Recalling ".to_vec();
         text.extend(name_of(world, who));
         text.extend(format!(" to non-exist room {}\n\r", home.0).as_bytes());
         scene.log(&text);
     }
-    let Some(room) = room.or_else(|| scene.world().find_room(TEMPLE)) else {
-        return;
-    };
-    if let Ok(entered) = scene.world_mut().enter(who, room) {
-        scene.arrived(entered);
-    }
+    is_taken_to(scene, who, home);
     let act = Act::new("$n appears in the middle of the room.", who);
     scene.act(&act.hidden(), To::Room);
     scene.looks(who);
 }
-
-/// Where everybody comes to who has no other home.
-const TEMPLE: RoomNumber = RoomNumber(3001);
 
 pub(super) fn name_of(world: &World, who: CharacterId) -> Vec<u8> {
     let is = world.character(who);
