@@ -10,16 +10,13 @@ use crate::random::Random;
 use crate::save::record::Tongues;
 use crate::save::{Skill, Skills};
 use crate::world::flags::PlayerFlags;
+use crate::world::trust;
 
 /// `GetMaxLevel` at which the old rule for hit points counts for whoever has none: `hpsystem`.
 const OLD_FROM: u8 = 28;
 /// The town in which everybody begins, which is the number of the room, too.
 const START: i32 = 1800;
 const NO_ARMOR: i16 = 200;
-/// `TRUST_GOD`: whoever has more is never hungry.
-const TRUST_OF_A_GOD: i8 = 6;
-/// `TRUST_IMP`: whoever has this knows all.
-const TRUST_OF_AN_IMP: i8 = 9;
 
 /// Whoever begins to play, by what the world does not know.
 #[derive(Clone, Copy, Debug)]
@@ -110,13 +107,14 @@ impl World {
         own.armor = NO_ARMOR;
         own.saving_throws = [0; 5];
 
-        let trust = player.rank.trust;
+        let own_trust = i32::from(player.rank.trust);
         player.home.town = START;
         player.account.played = 0;
         player.account.logon = beginner.now.0;
         player.learned.tongues = Tongues::default();
         player.learned.practices = 0;
-        player.learned.skills = match trust >= TRUST_OF_AN_IMP {
+        // Such a god knows all.
+        player.learned.skills = match own_trust >= trust::IMPLEMENTOR {
             false => Skills::default(),
             true => {
                 let skill = Skill {
@@ -133,7 +131,8 @@ impl World {
             true => flags.with(PlayerFlags::COLOR),
             false => flags,
         };
-        let need = if trust > TRUST_OF_A_GOD { -1 } else { 24 };
+        // A high god is never hungry.
+        let need = if own_trust > trust::GOD { -1 } else { 24 };
         character.conditions = Conditions::new(0, need, need);
         true
     }

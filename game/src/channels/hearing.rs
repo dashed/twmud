@@ -6,9 +6,8 @@ use super::{Blocked, Channel};
 use crate::sounds::is_deaf;
 use crate::world::live::{CharacterId, Guild, World};
 use crate::world::number::ZoneNumber;
+use crate::world::trust;
 
-/// `TRUST_GRGOD`
-const TRUST_GRGOD: i32 = 7;
 /// Whoever wants to spread a rumor needs a higher level.
 const NO_RUMORS: u8 = 15;
 
@@ -59,7 +58,7 @@ impl Hearing {
         let hears = self.has_ears && self.is_awake;
         match channel {
             Channel::Think | Channel::Log => self.trust != 0,
-            Channel::Imp => self.trust > TRUST_GRGOD,
+            Channel::Imp => self.trust > trust::GREAT_GOD,
             Channel::Guild => self.guild.is_some() && self.guild == speaker.guild,
             Channel::Brujah => self.is_brujah && speaker.is_brujah,
             Channel::Auction | Channel::Vote => self.has_ears,

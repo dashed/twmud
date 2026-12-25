@@ -13,15 +13,11 @@ use crate::telling::{Attention, Connections, Line, Stage, Telling};
 use crate::world::flags::Worded;
 use crate::world::live::CharacterId;
 use crate::world::text::Text;
+use crate::world::trust;
 
 pub use score::score;
 
 mod score;
-
-/// Who may choose more of their name than others, by their trust.
-const CREATOR: i32 = 2;
-const GOD: i32 = 6;
-const IMPLEMENTOR: i32 = 9;
 
 /// The most letters of a name that somebody chooses.
 const LONGEST_NAME: usize = 20;
@@ -246,7 +242,7 @@ fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32>
 /// They choose what others read as their name, or read what it is. Their real name stays in it,
 /// but for the highest gods: where they write `~N`, or else at its end.
 pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let trust = game.world().rank(who).trust;
+    let own_trust = game.world().rank(who).trust;
     let Some(they) = game.world().character(who) else {
         return;
     };
@@ -269,7 +265,7 @@ pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let mut appended = false;
     if let Some(at) = wanted.windows(2).position(|two| two == b"~N") {
         let (before, after) = (&wanted[..at], &wanted[at + 2..]);
-        let stands_alone = trust < CREATOR;
+        let stands_alone = own_trust < trust::CREATOR;
         chosen.extend_from_slice(before);
         if stands_alone && before.last().is_some_and(|last| *last != b' ') {
             chosen.push(b' ');
@@ -281,7 +277,7 @@ pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         chosen.extend_from_slice(after);
     } else {
         chosen.extend_from_slice(wanted);
-        appended = trust < IMPLEMENTOR;
+        appended = own_trust < trust::IMPLEMENTOR;
         if appended {
             chosen.push(b' ');
             chosen.extend_from_slice(real);
@@ -290,7 +286,7 @@ pub fn name(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if appended {
         game.tell(who, "Real Name appended to shown name\n\r");
     }
-    if chosen.len() > LONGEST_NAME && trust < GOD {
+    if chosen.len() > LONGEST_NAME && own_trust < trust::GOD {
         return game.tell(who, "Your name must be less than 20 chars long\n\r");
     }
     let text = [b"Name set to: '", &*chosen, b"'\n\r"].concat();

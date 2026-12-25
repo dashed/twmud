@@ -11,3 +11,4 @@ pub mod number;
 mod proofs;
 pub mod template;
 pub mod text;
+pub(crate) mod trust;

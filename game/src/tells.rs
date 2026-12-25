@@ -9,10 +9,8 @@ use crate::telling::{Act, Attention, Other, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::text::Text;
+use crate::world::trust;
 use rules::position::Position;
-
-/// `TRUST_CREATOR`
-const TRUST_CREATOR: i32 = 2;
 
 /// To whom something is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,7 +164,7 @@ fn may_tell(game: &impl Stage, who: CharacterId, other: CharacterId) -> Result<(
     } else if others.life().position().known() == Some(Position::Sleeping) {
         Err(Unheard::Asleep)
     } else if game.world().has_chosen(other, PlayerFlags::NOTELL)
-        && (own < TRUST_CREATOR || own < theirs)
+        && (own < trust::CREATOR || own < theirs)
     {
         let text = "Sorry, that player is ignoring tells and can't hear you.\n\r";
         Err(Unheard::Because(text))

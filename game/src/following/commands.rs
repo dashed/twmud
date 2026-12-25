@@ -10,9 +10,7 @@ use crate::telling::{Act, Line, Phrase, Stage, Telling, To};
 use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, World};
 use crate::world::number::RoomNumber;
-
-/// `TRUST_IMP`
-const TRUST_IMP: i32 = 9;
+use crate::world::trust;
 
 /// Somebody types `follow` and this behind it, or `shadow`: `do_follow` in act.move.c.
 pub fn follow(game: &mut impl Stage, who: CharacterId, argument: &[u8], manner: Manner) {
@@ -213,8 +211,8 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 
 /// Any god but the highest.
 fn is_lesser_god(game: &impl Stage, who: CharacterId) -> bool {
-    let trust = game.world().rank(who).trust;
-    trust != 0 && trust < TRUST_IMP
+    let own = game.world().rank(who).trust;
+    own != 0 && own < trust::IMPLEMENTOR
 }
 
 fn show_group(game: &mut impl Stage, who: CharacterId) {
