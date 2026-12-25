@@ -31,7 +31,7 @@ parts. `capability` is the name in `evidence.tsv`.
 |---|---|---|---|---|---|---|---|
 | A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L5 part | L5 | 2 |
 | A2 | A save is never lost or half written, when the process is killed (both servers) and when the power is lost (Rust and `tw` only) | `rules::install` | `saves` | L3 part | L5 part | L5 | 5 |
-| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 | L5 | done |
+| A3 | Each item is in one place, never doubled, never nowhere | `World`, `Within` | `places` | L3 | L5 part | L5 | 3 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | `World`, `rules::gold` | `gold` | L3 part | L5 part | L5 | 3 |
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
@@ -53,7 +53,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
-| B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for | `Hunt` in `World` | `hunting` | L3 | L4 | L4 | done |
+| B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for | `Hunt` in `World` | `hunting` | L3 | L4 part | L4 | 6 |
 | B13 | A monster has one turn in thirty pulses, whoever comes or goes in between, and whoever dies in their turn does nothing more | `game::monsters` | `turns` | L3 | L3 | L3 | done |
 | B14 | Whoever listens to a channel hears what is said there, if it can reach them, and nobody else does; each channel is blocked by itself | `game::channels` | `channels` | L3 | L5 part | L5 | 6 |
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
@@ -96,10 +96,11 @@ loop that does not end stop a server as well, and these rules do not see them.
 
 ## How L5 is reached
 
-**One small crate has all that is proved** (`rules/`). It has the fields that a rule protects, and
-they are private, so the compiler refuses every way around it. `game` calls it and has no second
-copy. It is plain Rust, so that the tools can read it: no closures, no iterator chains, no unsafe
-code. Whatever is convenient but needs no proof stays in `game`.
+**What Lean proves is in two small crates** (`rules/` and `savefile/`). They have the fields that a rule
+protects, and these are private, so the compiler refuses every way around it. `game` calls them and has
+no second copy. `game` itself is not translated: how it uses them is read and tested, and the text of
+each guarantee says what that leaves. The two are plain Rust, so that the tools can read them: no closures,
+no iterator chains, no unsafe code. Whatever is convenient but needs no proof stays in `game`.
 
 **Few abstractions, each proved once and used many times.** They take away a whole class of faults:
 
@@ -129,12 +130,12 @@ beside the other. `spock test` drives both servers with the same steps.
 
 1. CI translates and proves the code of the same commit. A proof that did not run is no evidence.
 2. No `sorry`, no `native_decide`, and no axiom but those that are listed: CI prints them.
-3. Each theorem has a wrong version of the code that it refuses, for the reason that is meant, and an
-   example that shows that what it speaks of can happen.
+3. Each file of claims has a wrong version of the code, at least one, of which Lean proves that a claim is
+   false. Not each theorem has its own. A proof with Kani says which cases it has reached.
 4. Each way around an owner has an example in its documentation that does not compile, and that names
    the error. `conformance/doc-tests.sh` runs them, and makes sure that the error is looked at.
-5. The proved function is the one that runs: a mistake planted in `rules/` fails a test that plays
-   on the whole server.
+5. The proved function is the one that runs: `proved-is-used` sees that what ships uses its module. That a
+   mistake planted in `rules/` fails a test is shown for `rules::position` alone.
 6. A test reads the table above (`conformance/tests/suite/assurance.rs`). It fails if a level has no
    such evidence, or a guarantee no text.
 
@@ -247,9 +248,9 @@ player who goes on changing, and may promise this and no more:
 - It may be killed at any moment: then a save without an answer is there, or the one before it is.
 - A stop of the server waits for every answer.
 
-- **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there
-  without `rules::install`: no type stops that yet. `Installed` is made there alone, so nobody can
-  say that a save is in place who has not put it there.
+- **Ways around it:** in C++, whoever opens a file in `players.d`. In Rust, whoever writes there without
+  `rules::install`: no type stops that, only the rule `files-in-one-place`. `Installed` is made there
+  alone, so nobody can say that a save is in place who has not put it there.
 - **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Lean proves on the code
   of `install` and `recovery::plan`, for any number of saves, kills, losses of power and starts of
   `tw`, in any order, whatever each operation does and whatever the program hears of it:
@@ -271,10 +272,10 @@ player who goes on changing, and may promise this and no more:
   model (`install::server`). A test over its source finds whoever leaves out a flush. Each
   operation with which `tw` brings a save back fails once, too: after the next start NAME is that save,
   as old as it was, in a file of which no flush has failed.
-- **Missing:** the server around the game, which has to keep two saves of one character apart, and
-  has to keep whoever leaves until there is an `Installed`. A loss of power is only in the model and
-  in the proof: no test takes it away, and a disk that says it has flushed and has not breaks both
-  promises.
+- **Missing:** the thread above. Until then the server writes each save before it goes on, and
+  `presence::quits` keeps whoever leaves until theirs is in place, by reading: no type asks for an
+  `Installed`. A loss of power is only in the model and in the proof: no test takes it away, and a disk
+  that says it has flushed and has not breaks both promises.
 - **How:** Lean for the steps; the files are killed for real.
 - **Must fail:** renaming before the file is on the disk; saying so before the folder is; putting a save
   in place that was cut off; writing in place; flushing a file again whose flush has failed, and
@@ -283,7 +284,8 @@ player who goes on changing, and may promise this and no more:
 
 ### A3 Each item is in one place
 
-- **Ways around it:** none from outside: `World` has the only `Places`, and none of its functions
+- **Ways around it:** an `Item` can be copied, so whoever has the world can bring in a second one with
+  `World::add_item`. Otherwise none from outside: `World` has the only `Places`, and none of its functions
   leaves an item without one. Inside `game::world::live`, whoever takes an item out of the lists has to
   end it: `World::remove_item` alone does.
 - **In the C++ server:** one item is in no place for as long as an auction of it lasts
@@ -296,26 +298,29 @@ player who goes on changing, and may promise this and no more:
   from place to place, `World::remove_item` ends it, and `World::extract_character` has to be told
   where the things of somebody go who goes: to the floor, into a corpse, out of the world with them.
   A character may be in no room, as in the C++ server; this is about items.
-- **Shown:** `rules::within`, by Lean, for any steps of any number of members: each is with one
-  holder or none, both ends agree, nobody is in themselves, whoever comes is the first on the list,
-  and whoever moves changes nothing for the others. That each `Place` has a number of its own there,
-  by Kani. `spec/places.spock`, proved for any number of items; both servers driven by it. That no
-  item is nowhere, by the types, with examples that do not compile, and by `World::check` after each
-  step of the generated histories.
-- **By the model and the tests alone:** one thing to a slot, and what a container weighs.
+- **Shown, the lists (L5):** Lean proves on the code of `rules::within`, for any fewer than `usize::MAX` steps
+  by any members: each is with one holder or none, both ends agree, nobody is in themselves, whoever
+  comes is the first on the list, and whoever moves changes nothing for the others. Kani proves that
+  each `Place` has a number of its own there.
+- **Shown, the world (L4 and L3):** that no item is nowhere, by the types, with examples that do not
+  compile, and by `World::check` after each step of the generated histories. `spec/places.spock`, proved
+  for any number of items, drives both servers.
+- **Missing:** a theorem about `World`: that `add_item`, `put`, `remove_item`, `remove_room` and whatever takes
+  somebody out leave each item in a place that is there, with one thing to a slot.
 
 ### A4 A handle finds what it was made for, or nothing
 
-- **Ways around it:** none from outside: `World` gives a `&mut` to no whole character, item or room.
-  What is trusted is `Arena`, which adds the type to the number, and the files in
-  `game/src/world/live/`: they own the tables, and could still put something else behind an `Id`.
+- **Ways around it:** none from outside: `World` gives a `&mut` to no whole character, item or room. The
+  files in `game/src/world/live/` own the tables, and could still put something else behind an `Id`. The
+  theorem would call that a change of the thing. None of them does, by reading.
 - **Closed:** writing an `Id` or a `Birth`; putting another character, item or room behind an `Id`:
   whoever changes an item or a room gets all about it but its number. Examples that go these ways
   do not compile.
-- **Shown:** `rules::handles`, by Lean, for any steps by any number of things: a handle finds what
-  came with it, with the changes made to it since, or nothing; once it finds nothing it never finds
-  anything again; a number is never given twice. `spec/handles.spock`, and the code driven by it. In
-  `game`, `Arena` only adds the type to the number.
+- **Shown:** Lean proves on the code of `rules::handles::Handles`, for any fewer than `usize::MAX` steps: a
+  handle finds what came with it, with the changes made to it since, or nothing; once it finds nothing it
+  never finds anything again; a number is never given twice. `spec/handles.spock` drives the code.
+- **By reading and tests:** `Arena`, which `World` has for each kind of thing, only adds the type to the
+  number; and the handles that `World` keeps itself are of what is there, as `World::check` finds.
 - **Must fail:** a number that is given again; whatever compiles and goes a way that is closed.
 
 ### A5 Gold only moves
@@ -323,14 +328,15 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** in the C++ server everywhere: 84 lines of it write somebody's gold. In Rust
   whoever calls `World::pay` can name the world outside as the one who pays, which makes gold, so
   each such call needs its reason (`Outside`) and a look: `gold::whoever_makes_gold_is_on_the_list`
-  has all of them, and fails when there is another. The kind of an item can be changed, as a
-  god can, and a save that says "a pile of coins" is believed.
+  has all of them, and fails when there is another. `World::add_item` believes an item that says "a pile
+  of coins", from a file, a save or whoever has made it, and a god can change the kind of one.
 - **Closed:** writing what somebody has, in hand, in the bank or in a pile: the example does not
   compile. `World::pay` is the one way, and it takes from one what it gives to the other. What
   somebody comes with and leaves with (`Money`) is a copy that nobody in the game has.
 - **Shown, the code:** `rules::gold`, by Lean, for any number of purses: a payment moves what it says
   or changes nothing, nobody has less than nothing or more than a number can hold, all purses and the
-  world outside together have 0, and a purse goes only when it is empty.
+  world outside together have 0, and a purse goes only when it is empty. That `World` opens a purse for
+  whoever comes, and closes it when they go, is shown by `World::check` in the histories.
 - **Shown, both servers:** `spec/gold.spock`, proved for any number of purses, with what goes wrong
   when somebody pays themselves, when a payment does not fit, and when a split loses the rest;
   `spec/purses.spock`, which drives both servers through gifts, the bank, piles, programs and
@@ -389,8 +395,7 @@ player who goes on changing, and may promise this and no more:
   password, and who gives way. That is for texts and lists of a few entries. That the login asks for
   them where the C++ server does rests on generated logins, which are the same on both, and on a
   test of the kinds of hashes that a save can have.
-- **Missing:** that `Sessions` as a whole keeps what the model proves, for any number; the program
-  around the game, so that somebody can log in to the Rust server at all.
+- **Missing:** that `Sessions` as a whole keeps what the model proves, for any number.
 - **How:** Lean for `Sessions`, or its lists as one `Within`. `crypt` itself is trusted.
 - **Must fail:** an empty hash that matches; two connections with one body.
 - **Done when:** the theorem of `spec/session.spock` is proved of the code.
@@ -436,7 +441,8 @@ player who goes on changing, and may promise this and no more:
 - **Assumed:** memory never runs out, nor does the stack, which no part of a file makes deeper; the
   translation by Charon and Aeneas is right; and three functions of Rust's library do what is written
   by hand (above).
-- **Not said:** that it is the right save. That is A1.
+- **Not said:** that it is the right save. That is A1. Nor that whoever has the save can go on with it:
+  that no save stops `player::enter` is shown by generated characters, most of them damaged.
 - **Must fail:** a length that is believed; a loop over a text that stays where it is.
 
 ### A12 A player is in one body, and what is theirs is in one place
@@ -493,26 +499,25 @@ player who goes on changing, and may promise this and no more:
   versions are refuted: one that lets the oldest go first, and one that gives a number again once its
   timer was taken back. Shown on both servers: `spec/timers.spock` drives them, and generated histories
   are the same.
-  Not proved: that the pulse asks until nothing more is due, and with the right pulse and time
-  (`Heart` in `game`), which the drivers show; and that whoever needs a timer asks for one.
+  Not proved: that each pulse asks until nothing more is due, with the right pulse and time
+  (`Heart::advance` in `game`), which the drivers show; that whoever is gone is said to be gone
+  (`Timer::is_there` in `server`), which is only read; and that whoever needs a timer asks for one.
 - **B2** Numbers and flags are worked out from their causes: `rules::effects` has the effects, and only
-  `live/character/causes.rs` writes them and what is somebody's own; a file in `live/` could still put
-  a whole character in the place of another. Closed: writing the effects, the flags or the own numbers
-  from anywhere else; examples that do so do not compile. Shown: `spec/flags.spock` and
-  `spec/effects.spock`, proved for any number of items and effects; both servers driven by them, and
-  compared after each step of generated histories. Kani proves on the code how long an effect lasts,
-  and that two changes give the same flags in either order. Lean proves on the code, for any number of
-  effects and items: a flag is seen if something gives it and nothing holds it down; what ends takes
-  its own flags and numbers with it and nothing else; what has ended does nothing; each effect of a
-  save counts once; and no order of the changes matters for a number, as long as only one of them is
+  `live/character/causes.rs` writes them and what is somebody's own. Closed: writing the effects, the
+  flags or the own numbers from anywhere else; examples that do so do not compile. Shown:
+  `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both servers
+  driven by them, and compared after each step of generated histories. Kani proves on the code how long
+  an effect lasts, and that two changes give the same flags in either order. Lean proves on the code, for
+  any number of effects and items: a flag is seen if something gives it and nothing holds it down; what
+  ends takes its own flags and numbers with it and nothing else; what has ended does nothing; each effect
+  of a save counts once; and no order of the changes matters for a number, as long as only one of them is
   about the guild. Two wrong ends are refuted: one that takes a flag away that something else still
-  gives, as the server did, and one that brings back what an attack took away. Missing for the
-  whole: a file in `live/` that puts a whole character in the place of another, and what `World` does
-  with the effects when somebody comes and goes, which is only compared. In C++ the tests cover what
-  0062 and the patches after it mended.
-  Continual light and continual darkness take each other away when somebody comes into a room:
-  `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to `Telling`, or
-  the build warns, which CI refuses.
+  gives, as the server did, and one that brings back what an attack took away. Missing for the whole:
+  nothing stops a file in `live/` that puts a whole character in the place of another; and what `World`
+  does with the effects when somebody comes and goes is only compared. In C++ the tests cover what 0062
+  and the patches after it mended. Continual light and continual darkness take each other away when somebody
+  comes into a room: `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to
+  `Telling`, or the build warns, which CI refuses.
 - **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; and no date is before the calendar.
@@ -526,6 +531,10 @@ player who goes on changing, and may promise this and no more:
   at enough bits. **Not so:** that each number can come from `number_range`. Its generator draws 24
   bits, so of more than 2^24 numbers only the lowest 2^24 ever come, in both servers. That the generator
   behind `number` gives each draw is not shown.
+- **B6** Proved (Kani), for everybody and whatever a command could need: `Actor::may_use` says yes to just
+  those who have the level or the trust, the group and the position, and can move, and tells all others
+  the first that they lack. Shown: `commands::interpret` asks it for each command, and the table has the
+  needs of the C++ server. Only read: what `server::acting` says of somebody in the world.
 - **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset
   that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
@@ -550,16 +559,16 @@ player who goes on changing, and may promise this and no more:
   `player::away::write` for a save that is written meanwhile. Only these and `player::save` make a
   `ToWrite`, and nothing else has the bytes of a file or can be installed, so a save that the world has
   not counted does not compile. `player::away::delete` takes the count off and gives a `ToDelete`,
-  which nobody else can make; no function of ours deletes the file yet, and the one that will has to
-  ask for it. Ways around it: `savefile::write`, which clippy refuses; whoever hands bytes of their
-  own to `rules::install`, as `tw` does with what it mends before the server starts; and that of A3,
-  `*item_mut(id) = other`.
+  which nobody else can make, and without which `server::files` deletes nothing. Ways around it:
+  `savefile::write`, which clippy refuses; and whoever hands bytes of their own to `rules::install`, as
+  `tw` does with what it mends before the server starts.
   **A known fault in Rust:** a `ToWrite` counts when it is made. When it cannot be installed and whoever
   has it gives up, the world counts what is in no file, and the last file, which is still there, does
-  not count. The C++ server counts what it reads back. It is not reached yet, since no Rust server
-  writes a save. The world has to keep what each player's file has, also while they play, and only an
-  `Installed` may change that; after a failure of the last step the file has to be read back. That
-  comes with the mail, which needs the same order. Shown:
+  not count. The C++ server counts what it reads back. In the same way a file that cannot be deleted
+  does not count any more. By reading, the Rust server comes to the second alone, as it writes the save of
+  whoever leaves before they do. The world has to keep what each player's file has, also while they
+  play, and only an `Installed` may change that; after a failure of the last step the file has to be read
+  back. That comes with the mail, which needs the same order. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).
@@ -621,6 +630,7 @@ player who goes on changing, and may promise this and no more:
   same answers as `can_pkill` for generated people, the same guild for every pair of the two numbers in
   a save, and Kani proves for every two players outside of an arena that the rule is the one of the
   server and that the reason given is true.
+  Not the same yet: teams that capture flags, which Rust does not know.
   Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
   not in the C++ server; that is only read there, and nothing compares it.
 - **B16** Only `Field::number` and `Field::added` make a `Number`, from what was typed, and an example
@@ -668,10 +678,10 @@ player who goes on changing, and may promise this and no more:
 
 ## Order
 
-1. The crate, the translation and the gate in CI, with A4 and A3: done.
+1. The crate, the translation and the gate in CI, with A4 and the lists of A3: done.
 2. A1. For the file it is proved; what is left is the way to the live character and back.
-3. A5 to A7, **before** fights, spells and shops are built on public fields. The owners come first
-   and the proofs follow; the parts that are being written now already use them.
+3. A3 for the world, and A5 to A7, **before** fights, spells and shops are built on public fields. The
+   owners come first and the proofs follow; the parts that are being written now already use them.
 4. A8 to A10 with the parts that they belong to.
 5. A2 with the program around the game.
 6. What is left of B1 to B18.
