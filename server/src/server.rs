@@ -274,12 +274,12 @@ impl<H: Host> Server<H> {
             }
             Phase::DrainedLife => self.misses(Part::DrainedLife, |_| false),
             Phase::ItemPrograms => {
-                let round = self.round_of_programs();
-                self.play().runs_programs_of_items(round);
+                let round = monsters::round(self.game.heart.tick());
+                self.play().runs_programs_of_items(round.into());
             }
             Phase::RoomPrograms => {
-                let round = self.round_of_programs();
-                self.play().runs_programs_of_rooms(round);
+                let round = monsters::round(self.game.heart.tick());
+                self.play().runs_programs_of_rooms(round.into());
             }
             Phase::Fights => {
                 self.misses(Part::Fights, |game| game.world.fights().next().is_some());
@@ -287,11 +287,6 @@ impl<H: Host> Server<H> {
             // Nobody can begin one yet.
             Phase::Auction | Phase::Vote => {}
         }
-    }
-
-    /// How often items and rooms have had a turn in this hour.
-    fn round_of_programs(&self) -> i64 {
-        (self.game.heart.tick().of_the_hour().number() / monsters::PULSES).into()
     }
 
     /// Something that nobody does yet, if there is anything to do.

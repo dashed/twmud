@@ -47,6 +47,7 @@ mod conditions;
 mod energy;
 mod feelings;
 mod goes_along;
+mod habits;
 mod hunt;
 mod knowing;
 pub mod life;
@@ -60,6 +61,7 @@ pub use company::{CannotTakeIn, Charm, Group};
 pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feeling, Feelings};
+pub use habits::Habits;
 pub use hunt::{Hunt, Trace};
 pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Life, Settled};
@@ -474,22 +476,6 @@ impl World {
     pub fn hears_from(&mut self, id: CharacterId, name: Option<Text>) {
         if let Some(who) = self.characters.get_mut(id) {
             who.heard_from = name;
-        }
-    }
-
-    /// A monster behaves in these ways as well from now on. False if they are gone. That it is the
-    /// shape of a player is no such way: only [`World::take_shape`] makes one.
-    pub fn takes_on(&mut self, id: CharacterId, ways: MonsterFlags) -> bool {
-        let ways = ways.without(MonsterFlags::POLYSELF);
-        let who = self.characters.get_mut(id);
-        who.map(|who| who.traits.flags = who.traits.flags.with(ways))
-            .is_some()
-    }
-
-    /// A monster behaves in these ways no more.
-    pub fn leaves_off(&mut self, id: CharacterId, ways: MonsterFlags) {
-        if let Some(who) = self.characters.get_mut(id) {
-            who.traits.flags = who.traits.flags.without(ways);
         }
     }
 

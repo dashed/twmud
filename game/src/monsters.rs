@@ -25,7 +25,7 @@ pub mod prey;
 pub mod procedures;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.
-pub const PULSES: u16 = 10;
+const PULSES: u16 = 10;
 
 /// Every so many times it is the turn of the same ones: `MOB_DIVISOR`.
 const PARTS: u16 = 3;
@@ -62,10 +62,15 @@ enum Turn {
     GoesOn,
 }
 
+/// How often there have been turns in this hour. Items and rooms count their programs by it, too.
+pub fn round(now: Tick) -> u16 {
+    now.of_the_hour().number() / PULSES
+}
+
 /// All monsters whose turn it is have one, whoever came last into the world first, and all others that
 /// hunt go on with that.
 pub fn turns(scene: &mut impl Scene, now: Tick) {
-    let part = now.of_the_hour().number() / PULSES % PARTS;
+    let part = round(now) % PARTS;
     let mut next = scene.world().characters().next().map(|(who, _)| who);
     while let Some(who) = next {
         // Whoever is gone by it has had their turn, and the walk goes on without them.

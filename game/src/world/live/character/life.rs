@@ -85,6 +85,7 @@ use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
 use super::super::{Attackers, Back, Item, ItemId, Left, Money, Place, RoomId, Things};
 use super::{Character, CharacterId, Who, World};
+use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
 use crate::random::Random;
@@ -371,8 +372,20 @@ impl World {
         got.map_or(0, |(now, before)| now - before)
     }
 
-    /// A program says how many hit points somebody has. False if they are gone or dead.
-    pub fn give_hit_points(&mut self, who: CharacterId, points: Living) -> bool {
+    /// A program says how many hit points somebody has. They get so many, or what is nearest to that
+    /// of what they can have: how many it is now. None if they are gone or dead.
+    pub fn give_hit_points(
+        &mut self,
+        who: CharacterId,
+        asked: i64,
+        now: UnixTime,
+    ) -> Option<Living> {
+        let points = Living::nearest(asked, self.most_hit_points(who, now));
+        self.has_hit_points(who, points).then_some(points)
+    }
+
+    /// False if they are gone or dead.
+    pub(crate) fn has_hit_points(&mut self, who: CharacterId, points: Living) -> bool {
         let lives = self
             .characters
             .get(who)
@@ -380,7 +393,7 @@ impl World {
         let death = self.live(who, |life, body| {
             (life.given(points, body), Outcome::Nothing)
         });
-        debug_assert!(death.is_none(), "a program kills nobody");
+        debug_assert!(death.is_none(), "nobody dies who gets hit points");
         lives
     }
 

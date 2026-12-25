@@ -47,7 +47,7 @@ pub use bodies::{Back, CannotChange, Reformed, STORE, Shaped, ToSave};
 pub(crate) use character::MORGUE;
 pub use character::{
     About, Beginner, Buried, CannotTakeIn, Causes, Character, Charm, Condition, Conditions, Death,
-    Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Hunt, Kind, Life, Login,
+    Dislikes, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Habits, Hunt, Kind, Life, Login,
     Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
@@ -244,6 +244,13 @@ impl World {
 
     pub fn find_room(&self, number: RoomNumber) -> Option<RoomId> {
         self.by_number.get(&number).copied()
+    }
+
+    /// Where somebody is whom a program sends to this room: in the void if there is none with this
+    /// number: `char_to_room`.
+    pub fn find_room_or_void(&self, number: RoomNumber) -> Option<RoomId> {
+        const VOID: RoomNumber = RoomNumber(0);
+        self.find_room(number).or_else(|| self.find_room(VOID))
     }
 
     pub fn room(&self, id: RoomId) -> Option<&Room> {

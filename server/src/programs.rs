@@ -29,9 +29,7 @@ use game::sight::{can_see, can_see_item};
 use game::slot::Slot;
 use game::telling::{Connections, Line, Stage, Telling};
 use game::world::code::ItemKind;
-use game::world::flags::{
-    self, AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, WearFlags,
-};
+use game::world::flags::{self, WearFlags};
 use game::world::live::{
     CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled, Unbound,
     money::{Coins, Purse},
@@ -39,15 +37,11 @@ use game::world::live::{
 use game::world::number::{self, Direction, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::text::Text;
 use game::{effects::change::Flags, fight, hunt, movement::come_into, newcomers, recovery};
-use rules::life::Living;
 use rules::position::Position;
 
 use crate::acting::Acting;
 use crate::game::Game;
 use crate::play::Play;
-
-/// Where somebody goes whom a program sends to a room that does not exist: `char_to_room`.
-const ROOM_FOR_THE_LOST: RoomNumber = RoomNumber(0);
 
 type Here<'moment, T> = moment::Here<'moment, T>;
 
@@ -100,18 +94,12 @@ impl<P> Play<'_, P> {
         }
     }
 
-    fn put_affections(&mut self, who: CharacterId, now: Flags, flags: Flags) {
-        let taken = Flags {
-            affected: now.affected.without(flags.affected),
-            more: now.more.without(flags.more),
-            ..Flags::NONE
-        };
-        // The other two are of whoever charms or leads them. They are as they were in what a program
-        // hands over, so they are in neither of these.
-        let (given, _) = Unbound::split(flags);
+    /// Those that they have now in the same word go, but for the two of whoever charms or leads them.
+    fn put_affections(&mut self, who: CharacterId, now: Flags, flags: Unbound) {
+        let (now, _) = Unbound::split(now);
         if let Some(mut effects) = self.game.world.effects_mut(who) {
-            effects.clear(taken);
-            effects.set(given);
+            effects.clear(now.without(flags));
+            effects.set(flags);
         }
     }
 }
@@ -442,37 +430,34 @@ impl<P> program::World for Play<'_, P> {
 
     // ---- What a program changes ----
 
-    fn put_flags(&mut self, who: Here<CharacterId>, which: CharacterFlags, flags: i64) {
+    fn put_flags(&mut self, who: Here<CharacterId>, flags: CharacterFlags) {
         let who = who.id();
         let world = &mut self.game.world;
-        let bits = flags as u64;
-        match which {
-            CharacterFlags::Behaviour => {
-                let now = world.character(who).map(|is| is.traits().flags);
-                let (now, flags) = (now.unwrap_or_default(), MonsterFlags(bits));
-                world.leaves_off(who, now.without(flags));
-                world.takes_on(who, flags);
-            }
-            CharacterFlags::Settings => {
-                let (now, flags) = (world.chosen(who), PlayerFlags(bits));
+        match flags {
+            CharacterFlags::Behaviour(habits) => world.has_only(who, habits),
+            CharacterFlags::Settings(flags) => {
+                let now = world.chosen(who);
                 world.choose(who, now.without(flags), false);
                 world.choose(who, flags, true);
             }
-            CharacterFlags::Affections => {
-                let now = world.flags_of(who).unwrap_or_default();
-                let affected = AffectFlags(bits);
-                self.put_affections(who, now, Flags { affected, ..now });
+            CharacterFlags::Affections(flags) => {
+                let now = world.flags_of(who).unwrap_or_default().affected;
+                self.put_affections(who, Flags::affected(now), flags);
             }
-            CharacterFlags::MoreAffections => {
-                let now = world.flags_of(who).unwrap_or_default();
-                let more = MoreAffectFlags(bits);
-                self.put_affections(who, now, Flags { more, ..now });
+            CharacterFlags::MoreAffections(more) => {
+                let now = world.flags_of(who).unwrap_or_default().more;
+                let of = |more| Flags {
+                    more,
+                    ..Flags::NONE
+                };
+                self.put_affections(who, of(now), Unbound::split(of(more)).0);
             }
         }
     }
 
-    fn give_hit_points(&mut self, who: Here<CharacterId>, points: Living) {
-        self.game.world.give_hit_points(who.id(), points);
+    fn give_hit_points(&mut self, who: Here<CharacterId>, asked: i64) {
+        let now = self.game.heart.now();
+        self.game.world.give_hit_points(who.id(), asked, now);
     }
 
     fn put_mana(&mut self, who: Here<CharacterId>, mana: i16) {
@@ -580,9 +565,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn move_to(&mut self, who: Here<CharacterId>, room: i64) {
-        let world = &self.game.world;
-        let room = world.find_room(RoomNumber(room));
-        if let Some(room) = room.or_else(|| world.find_room(ROOM_FOR_THE_LOST)) {
+        if let Some(room) = self.game.world.find_room_or_void(RoomNumber(room)) {
             // Whoever cannot come in stays where they are.
             let _ = come_into(self, who.id(), room);
         }

@@ -3,9 +3,9 @@
 use crate::moment::{Acting, Deaths, Here, Holds};
 use crate::random::Chances;
 use crate::world::flags::{MonsterFlags, RoomFlags};
+use crate::world::flags::{MoreAffectFlags, PlayerFlags};
+use crate::world::live::{Habits, Unbound};
 use crate::world::number::ZoneNumber;
-
-use rules::life::Living;
 
 use super::old::{self, Act};
 use super::script::Function;
@@ -58,16 +58,16 @@ pub type ActingIn<'moment, W> = Acting<'moment, <W as World>::Character, DeathIn
 /// ```compile_fail,E0308
 /// # use game::{moment::Here, program::{CharacterNumber, World}};
 /// fn rich<W: World>(world: &mut W, who: Here<W::Character>) {
-///     world.put_flags(who, CharacterNumber::Gold, 1_000_000);
+///     world.put_flags(who, CharacterNumber::Gold);
 /// }
 /// ```
 ///
 /// while it can change what somebody has chosen:
 ///
 /// ```
-/// # use game::{moment::Here, program::{CharacterFlags, World}};
+/// # use game::{moment::Here, program::{CharacterFlags, World}, world::flags::PlayerFlags};
 /// fn quiet<W: World>(world: &mut W, who: Here<W::Character>) {
-///     world.put_flags(who, CharacterFlags::Settings, 0);
+///     world.put_flags(who, CharacterFlags::Settings(PlayerFlags::default()));
 /// }
 /// ```
 pub trait World:
@@ -159,11 +159,12 @@ pub trait World:
     // ---- What a program changes ----
 
     /// They have these flags of this kind from now on, and no others. Those that say something of
-    /// somebody else, such as that they are charmed, are always as they were.
-    fn put_flags(&mut self, who: Here<Self::Character>, which: CharacterFlags, flags: i64);
-    /// They have so many hit points from now on, and get up if they lay there wounded. A program
-    /// neither kills anybody nor brings back the dead: there is no [`Living`] for that.
-    fn give_hit_points(&mut self, who: Here<Self::Character>, points: Living);
+    /// somebody else, such as that they are charmed, are in none of these types and stay as they are.
+    fn put_flags(&mut self, who: Here<Self::Character>, flags: CharacterFlags);
+    /// They have so many hit points from now on, or what is nearest to that of what they can have,
+    /// and get up if they lay there wounded. A program neither kills anybody nor brings back the
+    /// dead: there is no [`Living`](rules::life::Living) for that.
+    fn give_hit_points(&mut self, who: Here<Self::Character>, asked: i64);
     fn put_mana(&mut self, who: Here<Self::Character>, mana: i16);
     /// There is no way for a program to give any.
     fn lose_experience(&mut self, who: Here<Self::Character>, lost: u64);
@@ -270,14 +271,16 @@ pub enum CharacterNumber {
 }
 
 /// The flags of somebody that a program can change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CharacterFlags {
     /// `ACT_`
-    Behaviour,
+    Behaviour(Habits),
     /// `PLR_`
-    Settings,
-    Affections,
-    MoreAffections,
+    Settings(PlayerFlags),
+    /// `AFF_`
+    Affections(Unbound),
+    /// `AFF2_`
+    MoreAffections(MoreAffectFlags),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

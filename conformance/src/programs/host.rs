@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
+use game::effects::change::Flags;
 use game::find::{first_letters, is_named};
 use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
@@ -19,6 +20,8 @@ use game::program::{
     PLACES_TO_WEAR, Pile, Programs, Time, Value, ValueIn, VariablesIn, World, old,
 };
 use game::random::{Chances, Random};
+use game::world::flags::{AffectFlags, MonsterFlags};
+use game::world::live::{Habits, Unbound};
 use game::world::number::ZoneNumber;
 use rules::life::Living;
 
@@ -1124,19 +1127,33 @@ impl World for Host<'_> {
         self.thing_mut(id_of(of)).memory.set(name, value);
     }
 
-    fn put_flags(&mut self, who: Here<Who>, which: CharacterFlags, flags: i64) {
-        let who = who.id();
-        let what = match which {
-            CharacterFlags::Behaviour => CharacterNumber::Behaviour,
-            CharacterFlags::Settings => CharacterNumber::Settings,
-            CharacterFlags::Affections => CharacterNumber::Affections,
-            CharacterFlags::MoreAffections => CharacterNumber::MoreAffections,
+    /// Those that are not in what is handed over stay.
+    fn put_flags(&mut self, who: Here<Who>, flags: CharacterFlags) {
+        let (what, bits) = match flags {
+            CharacterFlags::Behaviour(habits) => {
+                let now = MonsterFlags(self.number_of(who, CharacterNumber::Behaviour) as u64);
+                let owned = Habits::split(now).1;
+                (
+                    CharacterNumber::Behaviour,
+                    MonsterFlags::from(habits).0 | owned.0,
+                )
+            }
+            CharacterFlags::Settings(flags) => (CharacterNumber::Settings, flags.0),
+            CharacterFlags::Affections(flags) => {
+                let now = AffectFlags(self.number_of(who, CharacterNumber::Affections) as u64);
+                let owned = Unbound::split(Flags::affected(now)).1;
+                let flags = Flags::from(flags).affected;
+                (CharacterNumber::Affections, flags.0 | owned.0)
+            }
+            CharacterFlags::MoreAffections(flags) => (CharacterNumber::MoreAffections, flags.0),
         };
-        self.set_number_of(who, what, flags);
+        self.set_number_of(who.id(), what, bits as i64);
     }
 
     /// With them they get up, unless they cannot move: `update_pos`. Nobody rides here.
-    fn give_hit_points(&mut self, who: Here<Who>, points: Living) {
+    fn give_hit_points(&mut self, who: Here<Who>, asked: i64) {
+        let most = self.number_of(who, CharacterNumber::MostHit) as i32;
+        let points = Living::nearest(asked, most);
         self.set_number_of(who.id(), CharacterNumber::Hit, points.points().into());
         let thing = self.who(who.id());
         if thing.number("pos") <= STUNNED && thing.number("aff") & IS_PARALYSED == 0 {

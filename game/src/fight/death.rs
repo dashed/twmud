@@ -190,7 +190,7 @@ fn lives_again(scene: &mut impl Dying, death: Settled) {
     }
     everything_ends(scene, who);
     let world = scene.world_mut();
-    world.give_hit_points(who, Living::nearest(1, 1));
+    world.has_hit_points(who, Living::nearest(1, 1));
     is_taken_to(scene, who, TEMPLE);
     scene.tell(who, MAN_IN_BLACK);
     scene.looks(who);

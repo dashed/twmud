@@ -18,10 +18,12 @@ use conformance::effects::rust::{somebody, world};
 use conformance::programs::both;
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
 use conformance::session::login;
-use game::world::live::World;
+use game::calendar::UnixTime;
+use game::effects::Effects;
+use game::effects::numbers::Numbers;
 use game::world::live::player::Player;
+use game::world::live::{Causes, Newcomer, OwnFlags, World};
 use game::world::number::RoomNumber;
-use rules::life::Living;
 use rules::position::Position;
 
 mod entries;
@@ -34,6 +36,8 @@ mod scene;
 const GUARD: i64 = 3009;
 const OTHER_GUARD: i64 = 3010;
 const ROOM: i64 = 3001;
+/// Whoever was born in 1970 is older than any age that counts.
+const NOW: UnixTime = UnixTime(1_750_000_000);
 
 /// The shipped world.
 fn definitions() -> &'static template::Definitions {
@@ -1105,7 +1109,15 @@ fn a_program_gives_from_one_hit_point_to_the_most() {
     for had in [-10, -5, -2, 0, 1, 40] {
         for asked in [-20, 0, 1, 2, 75, 76, 77, 1000, 1 << 32, (1 << 32) - 5] {
             let mut world = world();
-            let anna = somebody(&mut world);
+            // As the driver makes her.
+            let own = Numbers {
+                most_hit_points: 50,
+                ..Numbers::default()
+            };
+            let anna = Newcomer {
+                causes: Causes::new(own, OwnFlags::OfRace, Effects::default()),
+                ..somebody(&mut world)
+            };
             let anna = world.enter_player(login("anna"), anna, Player::default());
             let life = |world: &World| *world.character(anna).unwrap().life();
             let wound = life(&world).hit_points() - had;
@@ -1130,8 +1142,8 @@ fn a_program_gives_from_one_hit_point_to_the_most() {
             };
 
             let most = i32::try_from(number("maxhit")).unwrap();
-            let gets = Living::nearest(asked, most);
-            assert!(world.give_hit_points(anna, gets));
+            assert_eq!(world.most_hit_points(anna, NOW), most);
+            let gets = world.give_hit_points(anna, asked, NOW).expect("she lives");
             let after = life(&world);
             let case = format!("{asked} for somebody with {had}");
             assert_eq!(number("hit"), i64::from(after.hit_points()), "{case}");

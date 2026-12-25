@@ -3,12 +3,14 @@
 use rules::life::Living;
 use rules::position::Position;
 
+use crate::effects::change::Flags;
 use crate::find::{first_letters, is_named};
 use crate::gods::Field;
 use crate::moment::Here;
 use crate::random::Random;
 use crate::world::code::Code;
-use crate::world::flags::{AffectFlags, MonsterFlags};
+use crate::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags};
+use crate::world::live::{Habits, Unbound};
 
 use super::builtin::{Builtin, Fallback};
 use super::look::Look;
@@ -48,21 +50,6 @@ enum OfARoom {
     Door,
 }
 const OF_A_ROOM: [(&str, OfARoom); 2] = [("Flags", OfARoom::Flags), ("Door", OfARoom::Door)];
-
-/// Flags that say something of somebody else, or of what somebody is, and their names. They change only
-/// with that: whoever charms, groups or attacks somebody, or has somebody hate, does it by the
-/// function for it. So a program leaves them as they are.
-const OWNED_BEHAVIOUR: [(i64, &str); 5] = [
-    (MonsterFlags::ISNPC.0 as i64, "isnpc"),
-    (MonsterFlags::POLYSELF.0 as i64, "polyself"),
-    (MonsterFlags::HATEFUL.0 as i64, "hateful"),
-    (MonsterFlags::AFRAID.0 as i64, "afraid"),
-    (MonsterFlags::PATTACK.0 as i64, "pattack"),
-];
-const OWNED_AFFECTIONS: [(i64, &str); 2] = [
-    (AffectFlags::CHARM.0 as i64, "charm"),
-    (AffectFlags::GROUP.0 as i64, "group"),
-];
 
 /// The one that a program means by its name, or by its place in the list.
 fn chosen<T: Copy, C, I, R>(all: &[(&str, T)], by: &Value<C, I, R>) -> Result<T, Wrong> {
@@ -546,19 +533,23 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
         let now = self.world.number_of(who, what);
         match what {
             CharacterNumber::Behaviour => {
-                let new = self.without_owned(now, new, &OWNED_BEHAVIOUR);
-                self.world.put_flags(who, CharacterFlags::Behaviour, new);
+                self.owned_stay(now ^ new, Habits::OWNED.map(|(flag, name)| (flag.0, name)));
+                let (habits, _) = Habits::split(MonsterFlags(new as u64));
+                let flags = CharacterFlags::Behaviour(habits);
+                self.world.put_flags(who, flags);
             }
             CharacterNumber::Settings => {
-                self.world.put_flags(who, CharacterFlags::Settings, new);
+                let flags = CharacterFlags::Settings(PlayerFlags(new as u64));
+                self.world.put_flags(who, flags);
             }
             CharacterNumber::Affections => {
-                let new = self.without_owned(now, new, &OWNED_AFFECTIONS);
-                self.world.put_flags(who, CharacterFlags::Affections, new);
+                self.owned_stay(now ^ new, Unbound::OWNED.map(|(flag, name)| (flag.0, name)));
+                let (flags, _) = Unbound::split(Flags::affected(AffectFlags(new as u64)));
+                self.world.put_flags(who, CharacterFlags::Affections(flags));
             }
             CharacterNumber::MoreAffections => {
-                self.world
-                    .put_flags(who, CharacterFlags::MoreAffections, new);
+                let flags = CharacterFlags::MoreAffections(MoreAffectFlags(new as u64));
+                self.world.put_flags(who, flags);
             }
             CharacterNumber::Hit => {
                 let position = self.world.number_of(who, CharacterNumber::Position);
@@ -566,9 +557,9 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
                     return;
                 }
                 let most = self.world.number_of(who, CharacterNumber::MostHit) as i32;
-                let gets = Living::nearest(new, most);
-                self.says_what_they_get("HP", new, gets.points().into());
-                self.world.give_hit_points(who, gets);
+                let gets = Living::nearest(new, most).points();
+                self.says_what_they_get("HP", new, gets.into());
+                self.world.give_hit_points(who, new);
             }
             CharacterNumber::Mana => {
                 let most = self.world.number_of(who, CharacterNumber::MostMana);
@@ -592,16 +583,13 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
         }
     }
 
-    /// The flags that a program asks for, but the `owned` ones as they are now.
-    fn without_owned(&mut self, now: i64, asked: i64, owned: &[(i64, &'static str)]) -> i64 {
-        let mut gets = asked;
+    /// Some of these would change by what a program asks, and stay as they are.
+    fn owned_stay<const N: usize>(&mut self, changes: i64, owned: [(u64, &'static str); N]) {
         for (flag, name) in owned {
-            if (now ^ asked) & flag != 0 {
-                gets ^= flag;
+            if changes as u64 & flag != 0 {
                 self.complain(Wrong::OwnedFlag(name));
             }
         }
-        gets
     }
 
     fn says_what_they_get(&mut self, what: &'static str, asked: i64, gets: i64) {

@@ -1696,6 +1696,8 @@ programs	model	spec/programs.spock	bug_the_dying_are_taken_away	step_property(Ga
 programs	refused	doc-tests of game	program - compile fail #1	ok	any
 programs	refused	doc-tests of game	program::world::World - compile fail #1	ok	any
 programs	refused	doc-tests of game	program::world::World - compile fail #2	ok	any
+programs	refused	doc-tests of game	world::live::character::habits::Habits - compile fail #1	ok	any
+programs	refused	doc-tests of game	world::live::character::habits::Habits - compile fail #2	ok	any
 programs	live	doc-tests of game	program::world::World #1	ok	any
 programs	proof	kani	game::moment::proofs::only_a_death_that_is_told_has_last_words	proved	linux
 programs	live	suite	programs::entries::every_text_that_a_function_reads	ok	linux

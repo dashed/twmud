@@ -659,7 +659,9 @@ player who goes on changing, and may promise this and no more:
   with them, and all ask these two: orders, the reward for a kill, `gtell`, spells for a group.
   `World::charm` and `World::take_in` need somebody whom they follow, and `World::follow` ends both.
   A skill or a spell cannot set the flag of one by itself: `EffectsMut::set` takes `Unbound`, which has
-  neither, and whoever makes one gets the two back as what is left over.
+  neither, and whoever makes one gets the two back as what is left over. A program asks for the flags of
+  somebody in the same type, and for those of a monster in `Habits`, which has none that say whom it
+  hates, fears or has attacked, or what it is.
   Shown: `spec/followers.spock`, proved for any number of people, both servers driven by it, and
   generated histories in which everybody reads the same in both. Six kinds of monsters are charmed by
   their file and follow nobody: they obey nobody, and the model has them.

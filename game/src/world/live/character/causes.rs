@@ -137,16 +137,37 @@ impl Causes {
 pub struct Unbound(Flags);
 
 impl Unbound {
+    /// The two others.
+    pub const OWNED: [(AffectFlags, &'static str); 2] =
+        [(AffectFlags::CHARM, "charm"), (AffectFlags::GROUP, "group")];
+
     /// Those that anything can set, and which there are of the two others.
     #[must_use]
     pub const fn split(flags: Flags) -> (Unbound, AffectFlags) {
-        let both = AffectFlags::CHARM.0 | AffectFlags::GROUP.0;
+        let [(charm, _), (group, _)] = Unbound::OWNED;
+        let both = charm.0 | group.0;
         let affected = flags.affected.0;
         let free = Flags {
             affected: AffectFlags(affected & !both),
             ..flags
         };
         (Unbound(free), AffectFlags(affected & both))
+    }
+
+    /// Those of the two words of affections that `others` have not.
+    #[must_use]
+    pub fn without(self, others: Unbound) -> Flags {
+        Flags {
+            affected: self.0.affected.without(others.0.affected),
+            more: self.0.more.without(others.0.more),
+            ..Flags::NONE
+        }
+    }
+}
+
+impl From<Unbound> for Flags {
+    fn from(Unbound(flags): Unbound) -> Flags {
+        flags
     }
 }
 
