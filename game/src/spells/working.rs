@@ -116,6 +116,9 @@ pub trait Magic: learning::Scene + Breaks + Strikes {
 
     /// A monster may have one for this spell.
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill);
+
+    /// Somebody lets out a spell that is [`NotHere`]. TODO(#20): when all are here, this goes.
+    fn lacks(&mut self, caster: CharacterId, spell: Skill);
 }
 
 /// Nothing here knows what this spell does. TODO(#20): when all are here, this goes.

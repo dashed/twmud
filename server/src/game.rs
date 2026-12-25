@@ -287,6 +287,7 @@ impl Outside for Game {
         let mut play = Play {
             sessions,
             game: self,
+            by: (),
         };
         let (who, adjustments) = presence::comes(&mut play, coming);
         for adjustment in adjustments {
@@ -311,6 +312,7 @@ impl Outside for Game {
         let mut play = Play {
             sessions,
             game: self,
+            by: (),
         };
         presence::loses_the_link(&mut play, who, why);
     }
@@ -337,6 +339,7 @@ impl Outside for Game {
         let mut play = Play {
             sessions,
             game: self,
+            by: (),
         };
         play.game.arrives = Some((who, Vec::new()));
         let host = presence::is_back(&mut play, who, host);

@@ -1553,6 +1553,10 @@ impl Magic for Ours<'_> {
             spell: spell.number().into(),
         }));
     }
+
+    fn lacks(&mut self, _: CharacterId, spell: Skill) {
+        panic!("{spell:?} is not here yet");
+    }
 }
 
 /// Everything that can make somebody more or less immune against poison.

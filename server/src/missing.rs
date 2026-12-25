@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use game::commands::{Command, Handler};
+use game::skills::Skill;
+use game::spells::working::doing;
 
 macro_rules! parts {
     ($($part:ident $what:literal,)*) => {
@@ -28,6 +30,7 @@ parts! {
     AuctionEnds "whoever loses their link leaves the auction",
     Banished "players without a link go to the void when their zone is swept",
     Casino "the bank of the casino earns",
+    Charges "monks take what is left of the power of a spell",
     CharmHolds "a throw to break a charm",
     CommandPrograms "programs that hear a command",
     CrashSaves "everybody is saved in a crash",
@@ -66,6 +69,8 @@ parts! {
 pub enum Missing {
     /// All commands that this one serves.
     Commands(Handler),
+    /// All spells that nothing does yet: [`NotHere`](game::spells::working::NotHere).
+    Spells,
     Part(Part),
 }
 
@@ -77,9 +82,22 @@ impl fmt::Display for Missing {
                 let names: Vec<&str> = served.map(Command::name).collect();
                 write!(f, "command {}", names.join(", "))
             }
+            Missing::Spells => {
+                let names: Vec<&str> = spells().map(|spell| spell.terms().name).collect();
+                write!(f, "spells {}", names.join(", "))
+            }
             Missing::Part(part) => write!(f, "{}", part.what()),
         }
     }
+}
+
+/// All that can be cast, and do nothing yet.
+fn spells() -> impl Iterator<Item = Skill> {
+    let all = Skill::ALL
+        .iter()
+        .copied()
+        .filter(|spell| spell.terms().is_cast);
+    all.filter(|spell| doing(*spell).is_none())
 }
 
 /// How often the game came to each since the server started.
@@ -103,6 +121,8 @@ pub fn all() -> impl Iterator<Item = Missing> {
     handlers.dedup();
     let handlers = handlers.into_iter();
     let commands = handlers.filter(|handler| crate::handlers::doing(*handler).is_none());
+    let commands = commands.map(Missing::Commands);
+    let spells = spells().next().map(|_| Missing::Spells);
     let parts = Part::ALL.iter().copied().map(Missing::Part);
-    commands.map(Missing::Commands).chain(parts)
+    commands.chain(spells).chain(parts)
 }

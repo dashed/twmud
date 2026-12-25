@@ -162,7 +162,6 @@ pub(super) fn goes_off(
     };
     // TODO(#20): when all spells are here, this goes.
     if let Err(NotHere(spell)) = work(stage, working) {
-        let text = format!("{} is not in this server yet", spell.terms().name);
-        stage.log(text.as_bytes());
+        stage.lacks(caster, spell);
     }
 }
