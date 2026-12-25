@@ -20,6 +20,7 @@
 //! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
 //! word: the command has to be done, and not refused because of their level or because they lie there.
 //! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
+//! What only programs can type is in [`programs`].
 //!
 //! The first number that is drawn differently changes all that are drawn later. So a failure says what
 //! differs in the first pulse in which anything does, and what was typed last. Everything that was
@@ -605,6 +606,7 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> (Seen, String) 
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
         // A number is for the menu.
         .filter(|word| word.parse::<u32>().is_err() && Command::find(word.as_bytes()).is_none())
+        .filter(|word| word != ONLY_FOR_A_PROGRAM)
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
     let (mut all, mut logs) = (Seen::default(), String::new());
@@ -720,6 +722,335 @@ fn trade(seed: u64) -> History {
         .stop()
 }
 
+const WALKER: i32 = 546;
+
+/// The programs of [`programs`]: of two monsters in both languages, of an item and of a room.
+const PROGRAMS: [(&str, &str); 10] = [
+    ("mobprogs/mobprog.ini", "545 dummy\n546 walker\n"),
+    ("progs/mobprog.ini", "545 dummy\n546 walker\n"),
+    ("progs/objprog.ini", "3010 bread\n"),
+    ("progs/roomprog.ini", "3111 road\n"),
+    (
+        "mobprogs/dummy.prg",
+        "\
+>greet_prog 100
+if ispc($n)
+  say Halt, $n.
+  open door
+else
+  say $I sees $N.
+endif
+~
+>all_greet_prog 50
+yawn
+~
+>speech_prog p what time
+if level($n) > 5
+  say Time to go, $n.
+else
+  say Ask me later, $n.
+endif
+insult $n
+~
+>speech_prog p show me
+mpload o 3015
+mpload o 3022
+mpload m 546
+mpsend here A cold wind blows.
+mpsend around A wind goes by.
+mpsend char $n The wind is for you.
+mpsend room $n The wind is for $n.
+mpat 3131 mpsend here Somebody was here.
+mpat $n say So you are $n.
+mpforce $n say I am forced.
+mpforce all smile
+mpjunk key
+~
+>speech_prog p throw it out
+mpjunk all
+~
+>speech_prog p leave us
+mpgoto 3131
+say I am away.
+mpgoto 3111
+mptransfer propbob
+mppurge walker
+mpset fighting self
+~
+>act_prog p smiles at you
+say Why does $n smile at me?
+smile $n
+~
+>rand_prog 30
+if rand(50)
+  say $r waits with me.
+else
+  weather
+endif
+~
+>weather_prog all
+say So late.
+~
+@
+",
+    ),
+    (
+        "mobprogs/walker.prg",
+        "\
+>entry_prog 100
+say Here I am.
+~
+>act_prog p says
+whisper $n Not so loud.
+~
+>spell_prog all
+say What is that, $n?
+~
+@
+",
+    ),
+    (
+        "progs/mobprogs/dummy.prg",
+        "\
+#define SOME 3010
+
+>greet_prog(100, ch=$n) {
+  %seen = GetVar(ch, \"seen\") + 1
+  SetVar(ch, \"seen\", seen)
+  [
+  say Welcome, $ch. I have seen you $seen times.
+  smile $ch
+  ]
+}
+
+>all_greet_prog(50, ch=$n) {
+  SendToRoom(\"A bell rings for \" + GetName(ch) + \".\", GetInRoom(ch))
+}
+
+>speech_prog(bread, ch=$n, buf=$s) {
+  LoadObjOnChar(ch, SOME)
+  [
+  say You said: $buf
+  tell $ch Eat.
+  ]
+}
+
+>speech_prog(away, ch=$n) {
+  SendCharToRoom(ch, 3131)
+  [
+  say Off with you.
+  ]
+}
+
+>speech_prog(change, me=$t, ch=$n) {
+  SetFlags(ch, \"Hit\", 20)
+  SetFlags(me, \"Mana\", 5)
+  SetShort(me, \"Another slave\")
+  SetWaitState(ch, 4)
+  ForEachMobInRoom(\"one\", GetInRoom(me)) {
+    SendToChar(\"Something changes.\", one)
+  }
+}
+
+>speech_prog(count, me=$t) {
+  if(HasObj(me, 3015)) {
+    [
+    say I have the key.
+    ]
+  }
+  if(HasObj(me, 3022)) {
+    [
+    say I have a sword.
+    ]
+  }
+}
+
+>command_prog(pull, ch=$n, buf=$s) {
+  SendToChar(\"You pull at \" + buf + \".\", ch)
+  return 1
+}
+
+>command_prog(look, ch=$n) {
+  SendToChar(\"Somebody sees you look.\", ch)
+  return 0
+}
+
+>rand_prog(20, ch=$r) {
+  %hour = GetTime(\"hour\")
+  [
+  say It is $hour already, $ch.
+  ]
+}
+
+>weather_prog(100, me=$t) {
+  [
+  say The hour strikes.
+  ]
+}
+",
+    ),
+    (
+        "progs/mobprogs/walker.prg",
+        "\
+>entry_prog(100, me=$t) {
+  %room = GetNum(GetInRoom(me))
+  [
+  say So this is $room.
+  look
+  ]
+}
+
+>speech_prog(go north, me=$t) {
+  SetHuntRoom(me, 3131)
+}
+
+>speech_prog(come, me=$t, ch=$n) {
+  SetHuntChar(me, ch)
+}
+",
+    ),
+    (
+        "progs/objprogs/bread.prg",
+        "\
+>rand_prog(30, ch=$r) {
+  if(ch) {
+    SendToChar(\"The bread smells good.\", ch)
+  }
+}
+
+>command_prog(sniff, ch=$n) {
+  SendToChar(\"It is bread.\", ch)
+  return 1
+}
+
+>drop_prog(100, ch=$n) {
+  SendToChar(\"Crumbs fall.\", ch)
+  [
+  say Mind the crumbs.
+  ]
+}
+
+>get_prog(100, ch=$n, me=$t) {
+  SendToChar(\"You have \" + GetShort(me) + \" again.\", ch)
+}
+",
+    ),
+    (
+        "progs/roomprogs/road.prg",
+        "\
+>rand_prog(20, ch=$r) {
+  SendToRoom(\"Leaves fall.\", 3111)
+}
+
+>speech_prog(echo, ch=$n, buf=$s) {
+  SendToRoomExcept(\"The road says: \" + buf, GetInRoom(ch), ch)
+}
+
+>command_prog(knock, ch=$n) {
+  SendToChar(\"Nobody opens.\", ch)
+  return 1
+}
+",
+    ),
+];
+
+/// The room takes this word, which nobody else knows.
+const ONLY_FOR_A_PROGRAM: &str = "knock";
+
+/// Whatever sets a program off, as far as the server in Rust does it, in both languages. Somebody
+/// comes, and a monster does; somebody says something, does something that a monster sees, and types
+/// a line that a monster, an item or a room takes; an item is dropped and taken, a spell is cast at a
+/// monster; the hour strikes, and chance has its rounds. The programs type commands of their own, and
+/// change who and what is there.
+fn programs(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        // Nobody can load more of an item than its zone allows.
+        let resets = [
+            "M 0 545 1 3111",
+            "M 0 546 1 3111",
+            "G 1 3015 5",
+            "E 1 3022 5 16",
+            "O 0 3010 1 3111",
+        ];
+        let world = world_with(label, &resets);
+        edit(&world, "tinyworld.mob", DUMMY, toughen);
+        edit(&world, "tinyworld.mob", WALKER, |monster| {
+            toughen(monster).replace("dummy~", "walker~")
+        });
+        for (file, text) in PROGRAMS {
+            fs::write(world.lib().join(file), text).unwrap();
+        }
+        world
+    }
+    let mut ann = in_room(ROAD, ANN);
+    ann.objects = vec![item(3010, -1)];
+    let bob = knows(in_room(ROAD, BOB), Class::Cleric, Skill::Armor);
+    History::new("programs", seed, world)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "they come and go",
+            &[(BOB, "north"), (BOB, "south"), (ANN, "look")],
+            8,
+        )
+        .step(
+            "they talk",
+            &[
+                (ANN, "say give me bread"),
+                (ANN, "say what time is it"),
+                (BOB, "say an echo"),
+                (BOB, "say change"),
+                (ANN, "say away"),
+                (ANN, "south"),
+            ],
+            14,
+        )
+        .step(
+            "they are seen",
+            &[(ANN, "smile dummy"), (BOB, "yawn"), (BOB, "insult walker")],
+            14,
+        )
+        .step(
+            "a line is taken",
+            &[
+                (ANN, "pull the rope"),
+                (ANN, "sniff"),
+                (ANN, "knock"),
+                (BOB, "knock twice"),
+                (BOB, "look walker"),
+            ],
+            8,
+        )
+        .step(
+            "things and a spell",
+            &[
+                (ANN, "drop bread"),
+                (ANN, "get bread"),
+                (BOB, "cast 'armor' walker"),
+            ],
+            14,
+        )
+        .step(
+            "what only monsters can",
+            &[
+                (BOB, "north"),
+                (ANN, "say show me"),
+                (ANN, "say count"),
+                (ANN, "look dummy"),
+                (ANN, "say throw it out"),
+                (ANN, "say count"),
+                (ANN, "say leave us"),
+            ],
+            14,
+        )
+        .step("walker goes", &[(ANN, "say go north")], 60)
+        .step("walker comes", &[(BOB, "north"), (ANN, "say come")], 60)
+        .step("time passes", &[], 320)
+        .stop()
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -759,12 +1090,36 @@ fn commands_do_the_same() {
     );
     let (seen, _) = tell_all(commands, &not_yet);
     let is_command = |what: &Called| matches!(what, Called::Command(_));
-    let never = never_done(&seen, Called::all().filter(is_command));
+    let of_players = |what: &Called| is_command(what) && !is_for_programs(what);
+    let never = never_done(&seen, Called::all().filter(of_players));
     assert!(
         never.is_empty(),
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
          an entry in COMMANDS, in conformance/tests/suite/stories.rs. If it has one, it was refused there."
     );
+}
+
+/// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].
+fn is_for_programs(what: &Called) -> bool {
+    matches!(what, Called::Command(handler) if format!("{handler:?}").starts_with("Mp"))
+}
+
+/// Whoever connects one of these commands adds it to the programs of this story, and whoever has the
+/// server ask for a program where it did not before, a program and a step that sets it off.
+#[test]
+fn programs_do_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let (seen, log) = tell_all(programs, &not_yet);
+    let never = never_done(&seen, Called::all().filter(is_for_programs));
+    assert!(
+        never.is_empty(),
+        "The server in Rust does these commands of programs, and nothing compares them with C++: \
+         {never:?}. Have a program type each, in PROGRAMS in conformance/tests/suite/stories.rs."
+    );
+    // A program that is not found is silent in the game.
+    let read = "Programs: older language: monsters 2, newer one: monsters 2, items 1, rooms 1, \
+                zones 3. Files that are not there: 0.";
+    assert_eq!(log.matches(read).count(), SEEDS.len(), "{log}");
 }
 
 /// And whoever connects a procedure to this one.

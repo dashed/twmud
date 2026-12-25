@@ -1,0 +1,6 @@
+% Only `server::acting` carries out a line, whoever typed it or whatever program wrote it.
+%
+% There each command is counted while programs run: that is what ends one that starts itself by what it types.
+% A command that comes in by another way is not counted, and nobody asks whether the one who does it is dying.
+line("game::commands::dispatch::interpret").
+ref(From, To, call, File, Line), line(To), runs(From, _), !within(From, "server::acting")

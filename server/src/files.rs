@@ -117,9 +117,9 @@ impl Files {
         Ok(false)
     }
 
-    /// Who comes from the same address.
-    pub fn addresses(&self) -> io::Result<Vec<u8>> {
-        Ok(there(fs::read(self.lib.join(ADDRESSES)))?.unwrap_or_default())
+    /// Who comes from the same address, if there is such a list.
+    pub fn addresses(&self) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.lib.join(ADDRESSES)))
     }
 
     pub fn write_addresses(&self, list: &[u8]) -> io::Result<()> {
@@ -166,9 +166,10 @@ impl Files {
         OnTheShelf { files: self, now }
     }
 
-    pub fn bans(&self) -> io::Result<Bans> {
-        let file = there(fs::read(self.lib.join(BANS)))?.unwrap_or_default();
-        Ok(Bans::read(&file))
+    /// Who may not come here, if there is such a list.
+    pub fn bans(&self) -> io::Result<Option<Bans>> {
+        let file = there(fs::read(self.lib.join(BANS)))?;
+        Ok(file.map(|file| Bans::read(&file)))
     }
 }
 
@@ -236,8 +237,7 @@ fn add_names(names: &mut Vec<String>, folder: &Path, prefix: &str) -> io::Result
         let entry = entry?;
         let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
         if entry.file_type()?.is_dir() {
-            // Only in these are any.
-            if ["progs", "mobprogs", "greeting"].contains(&name.as_str()) {
+            if template::Files::may_hold(&name) {
                 add_names(names, &entry.path(), &format!("{name}/"))?;
             }
         } else if template::Files::is_wanted(&name) {

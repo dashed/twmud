@@ -13,6 +13,7 @@ use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
 use game::commands::{Typed, Typing};
 use game::lightning::Lightning;
+use game::program::{Memory, Programs};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
@@ -22,7 +23,7 @@ use game::session::{
 use game::telling::Telling;
 use game::world::live::World;
 use game::world::number::RoomNumber;
-use game::world::template::{self, Trigger};
+use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
 use game::{monsters, recovery};
 
@@ -92,6 +93,15 @@ impl<H: Host> Server<H> {
         let read = files.of_the_world().map_err(|why| failed(&why))?;
         let texts = Texts::load(&read).map_err(|why| failed(&why))?;
         let loaded = template::load(&read).map_err(|why| failed(&why))?;
+        let written = &loaded.definitions.programs;
+        let have = [
+            ("older language: monsters", written.old.len()),
+            ("newer one: monsters", written.monsters.len()),
+            ("items", written.items.len()),
+            ("rooms", written.rooms.len()),
+            ("zones", written.zones.len()),
+        ];
+        let (programs, problems) = Programs::read(written);
         let world = World::new(loaded.definitions);
         let door = Door {
             locked: options.locked,
@@ -105,6 +115,10 @@ impl<H: Host> Server<H> {
         let addresses = files.addresses().map_err(|why| failed(&why))?;
         let bans = files.bans().map_err(|why| failed(&why))?;
         let story = texts.writings.background.as_bytes().to_vec();
+        let has_bans = bans.is_some();
+        let greets = !texts.writings.greetings.is_empty();
+        let is_absent = |note: &&Note| matches!(note.oddity, Oddity::NoProgram(_));
+        let absent = loaded.notes.iter().filter(is_absent).count();
         let mut game = Game {
             zones: Zones::new(&world),
             world,
@@ -113,7 +127,9 @@ impl<H: Host> Server<H> {
             random,
             lightning: Lightning::default(),
             texts: Rc::new(texts),
-            bans,
+            programs: Rc::new(programs),
+            memory: Memory::default(),
+            bans: bans.unwrap_or_default(),
             boards: Boards::default(),
             notice: None,
             clients: BTreeMap::new(),
@@ -127,6 +143,28 @@ impl<H: Host> Server<H> {
         for note in &loaded.notes {
             game.log(note.to_string().as_bytes());
         }
+        for problem in &problems.old {
+            game.log(problem.to_string().as_bytes());
+        }
+        for problem in &problems.new {
+            game.log(problem.to_string().as_bytes());
+        }
+        // What is not there is told, and not taken for a file in which nothing is.
+        let have = have
+            .map(|(what, count)| format!("{what} {count}"))
+            .join(", ");
+        let programs = format!("Programs: {have}. Files that are not there: {absent}.");
+        game.log(programs.as_bytes());
+        if !greets {
+            game.log(b"There is no greeting/1: nobody is greeted.");
+        }
+        if !has_bans {
+            game.log(b"There is no ban.list: nobody is banned.");
+        }
+        if addresses.is_none() {
+            game.log(b"There is no trackchar.list: who shares an address is not known.");
+        }
+        let addresses = addresses.unwrap_or_default();
         let addresses = Addresses::read(&addresses, |name| game.saved_standing(name));
         let mut server = Server {
             host,
@@ -236,16 +274,12 @@ impl<H: Host> Server<H> {
             }
             Phase::DrainedLife => self.misses(Part::DrainedLife, |_| false),
             Phase::ItemPrograms => {
-                self.misses(Part::ItemPrograms, |game| {
-                    let programs = &game.world.programs().items;
-                    let mut items = game.world.items();
-                    items.any(|(_, item)| programs.contains_key(&item.number()))
-                });
+                let round = self.round_of_programs();
+                self.play().runs_programs_of_items(round);
             }
             Phase::RoomPrograms => {
-                self.misses(Part::RoomPrograms, |game| {
-                    !game.world.programs().rooms.is_empty()
-                });
+                let round = self.round_of_programs();
+                self.play().runs_programs_of_rooms(round);
             }
             Phase::Fights => {
                 self.misses(Part::Fights, |game| game.world.fights().next().is_some());
@@ -253,6 +287,11 @@ impl<H: Host> Server<H> {
             // Nobody can begin one yet.
             Phase::Auction | Phase::Vote => {}
         }
+    }
+
+    /// How often items and rooms have had a turn in this hour.
+    fn round_of_programs(&self) -> i64 {
+        (self.game.heart.tick().of_the_hour().number() / monsters::PULSES).into()
     }
 
     /// Something that nobody does yet, if there is anything to do.
@@ -531,12 +570,7 @@ impl<H: Host> Server<H> {
                     self.game.is_missing(Part::Pirates);
                 }
                 Hour::CasinoEarns(_) => self.game.is_missing(Part::Casino),
-                Hour::WeatherPrograms(_) => {
-                    self.misses(Part::WeatherPrograms, |game| {
-                        let mut all = game.world.characters();
-                        all.any(|(who, _)| game.has_program(who, &[Trigger::Weather]))
-                    });
-                }
+                Hour::WeatherPrograms(stroke) => self.play().hears_the_hour(stroke.number()),
             }
         }
     }

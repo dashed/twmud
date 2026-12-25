@@ -12,6 +12,7 @@ use game::commands::{Command, Handler};
 use game::lightning::Lightning;
 use game::notices::Ready;
 use game::player::{self, away};
+use game::program::{Memory, Programs};
 use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
@@ -22,9 +23,9 @@ use game::session::{
     Seat, Sent, Sessions, Standing, Unreadable,
 };
 use game::world::flags::PlayerFlags;
-use game::world::live::{CharacterId, Kind, Timer, World};
+use game::world::live::{CharacterId, Timer, World};
 use game::world::number::RoomNumber;
-use game::world::template::{Notice, Trigger};
+use game::world::template::Notice;
 use game::zones::Zones;
 use game::{find, guilds, newcomers, presence};
 
@@ -43,6 +44,9 @@ pub struct Game {
     pub random: Generators,
     pub lightning: Lightning,
     pub texts: Rc<Texts>,
+    /// Those of monsters, items, rooms and zones.
+    pub programs: Rc<Programs>,
+    pub memory: Memory,
     pub bans: Bans,
     pub boards: Boards,
     pub notice: Option<Ready>,
@@ -164,10 +168,11 @@ impl Game {
         self.idle.remove(&who);
     }
 
-    /// Whoever is gone is not idle.
+    /// Whoever is gone is not idle, and nothing is kept with them.
     pub fn forgets_the_gone(&mut self) {
         let world = &self.world;
         self.idle.retain(|who, _| world.character(*who).is_some());
+        self.memory.forgets_the_gone(world);
     }
 }
 
@@ -370,15 +375,6 @@ impl Game {
         player
             .map(|player| player.settings.flags)
             .unwrap_or_default()
-    }
-
-    /// Whether a monster has an old program for one of these.
-    pub fn has_program(&self, who: CharacterId, triggers: &[Trigger]) -> bool {
-        let Some(Kind::Monster(number)) = self.world.character(who).map(|is| is.kind()) else {
-            return false;
-        };
-        let programs = self.world.programs().old.get(&number);
-        programs.is_some_and(|all| all.iter().any(|one| triggers.contains(&one.trigger)))
     }
 
     /// The rooms of all mazes, which a map does not show.

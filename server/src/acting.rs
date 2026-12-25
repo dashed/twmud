@@ -5,17 +5,19 @@ use game::commands::{
     Actor, Alias, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
     Watched, Words, interpret,
 };
+use game::moment;
 use game::movement::{self, come_into};
+use game::program::{self, ActingIn};
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
 use game::world::flags::{AffectFlags, PlayerFlags};
-use game::world::live::{CharacterId, ItemId, Kind, Place, RoomId};
+use game::world::live::{CharacterId, ItemId, Kind, Place, RoomId, Settled};
 use game::world::number::RoomNumber;
 use rules::position::Position;
 
 use crate::game::Called;
 use crate::handlers::{self, Given};
-use crate::missing::{Missing, Part};
+use crate::missing::Missing;
 use crate::play::Play;
 use crate::specials;
 
@@ -28,15 +30,13 @@ pub struct Acting<'a> {
     play: Play<'a, CharacterId>,
     /// Those of the player, as the line began.
     aliases: Vec<Alias>,
+    /// Their death, while it is being told: they do this as if they stood there. See
+    /// [`game::moment::Acting`].
+    dies: Option<&'a Settled>,
 }
 
 /// Who hears a line, before it is known to be a command.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Owner {
-    Room(RoomId),
-    Monster(CharacterId),
-    Item(ItemId),
-}
+pub type Owner = program::Owner<CharacterId, ItemId, RoomId>;
 
 /// Where one of them is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,30 +61,27 @@ impl<'a> Acting<'a> {
                 game: play.game,
                 by: who,
             },
+            dies: None,
         }
     }
 
-    pub fn does(&mut self, line: &[u8]) -> Outcome {
-        interpret(self, line)
+    /// Whoever a program has do something, also while they die.
+    pub fn by<P>(play: &'a mut Play<'_, P>, who: &'a ActingIn<'_, Play<'_, P>>) -> Acting<'a> {
+        let (who, dies) = match who {
+            moment::Acting::Lives(who) => (who.id(), None),
+            moment::Acting::Dies(who) => (who.id(), Some(who.death())),
+        };
+        Acting {
+            dies,
+            ..Acting::of(play, who)
+        }
     }
 
-    fn has_programs(&self, owner: Owner) -> bool {
-        let world = &self.play.game.world;
-        let programs = world.programs();
-        match owner {
-            Owner::Room(room) => {
-                let number = world.room(room).map(|room| room.number());
-                number.is_some_and(|number| programs.rooms.contains_key(&number))
-            }
-            Owner::Monster(who) => match world.character(who).map(|is| is.kind()) {
-                Some(Kind::Monster(number)) => programs.monsters.contains_key(&number),
-                _ => false,
-            },
-            Owner::Item(item) => {
-                let number = world.item(item).map(|item| item.number());
-                number.is_some_and(|number| programs.items.contains_key(&number))
-            }
-        }
+    /// None: nothing, as too much is inside each other already. The log has that.
+    pub fn does(&mut self, line: &[u8]) -> Option<Outcome> {
+        let programs = self.play.programs();
+        let _level = programs.room_for_a_command(&mut self.play)?;
+        Some(interpret(self, line))
     }
 }
 
@@ -129,7 +126,7 @@ impl Hearers for Acting<'_> {
                     is.is_some_and(|is| is.kind() != Kind::Player)
                 };
                 let people = world.people(room).filter(is_monster);
-                people.map(Owner::Monster).collect()
+                people.map(Owner::Character).collect()
             }
             List::Items(place) => world.items_in(place).map(Owner::Item).collect(),
         }
@@ -139,16 +136,13 @@ impl Hearers for Acting<'_> {
         let world = &self.play.game.world;
         match owner {
             Owner::Room(room) => Some(List::Room(room)),
-            Owner::Monster(who) => world.room_of(who).map(List::Monsters),
+            Owner::Character(who) => world.room_of(who).map(List::Monsters),
             Owner::Item(item) => world.place(item).map(List::Items),
         }
     }
 
-    fn program(&mut self, owner: Owner, _: &Words) -> Option<i64> {
-        if self.has_programs(owner) {
-            self.play.is_missing(Part::CommandPrograms);
-        }
-        None
+    fn program(&mut self, owner: Owner, words: &Words) -> Option<i64> {
+        self.play.hears_a_line(owner, self.play.by, words)
     }
 }
 
@@ -174,7 +168,10 @@ impl Scene for Acting<'_> {
             away: flags.has(PlayerFlags::AFK),
             hidden: movement::hides(world, self.play.by),
             paralysed: has.has(AffectFlags::PARALYSIS),
-            position: is.life().position().known(),
+            position: match self.dies {
+                Some(_) => Some(Position::Standing),
+                None => is.life().position().known(),
+            },
             watched,
             real: Real {
                 level: real.life().level(),
@@ -241,6 +238,7 @@ impl Scene for Acting<'_> {
             number: call.command().number(),
             argument: call.argument(),
             call,
+            death: self.dies,
         };
         match handlers::doing(handler) {
             Some(does) => {

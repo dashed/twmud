@@ -4,12 +4,13 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::program::deeds::{self, Deed};
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
 use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
-use game::world::live::CharacterId;
+use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
     asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading,
@@ -35,6 +36,8 @@ pub struct Given<'a> {
     pub argument: &'a [u8],
     /// Which command and which argument that is, for what wants to know that somebody may do it now.
     pub call: Call<'a>,
+    /// Theirs, if they do this while it is being told.
+    pub death: Option<&'a Settled>,
 }
 
 type Does = fn(&mut Play<'_, CharacterId>, Given<'_>);
@@ -123,6 +126,15 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 movement::walk(play, given.who, way);
             }
         },
+        Handler::Mpat => |play, given| by_a_program(play, given, Deed::At),
+        Handler::Mpforce => |play, given| by_a_program(play, given, Deed::Force),
+        Handler::Mpgoto => |play, given| by_a_program(play, given, Deed::GoTo),
+        Handler::Mpjunk => |play, given| by_a_program(play, given, Deed::Junk),
+        Handler::Mpload => |play, given| by_a_program(play, given, Deed::Load),
+        Handler::Mppurge => |play, given| by_a_program(play, given, Deed::Purge),
+        Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
+        Handler::Mpset => |play, given| by_a_program(play, given, Deed::Set),
+        Handler::Mptransfer => |play, given| by_a_program(play, given, Deed::Transfer),
         Handler::Name => |play, given| oneself::name(play, given.who, given.argument),
         Handler::News => |play, given| {
             let texts = play.texts();
@@ -330,19 +342,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Melt
         | Handler::Mkick
         | Handler::Mount
-        | Handler::Mpat
-        | Handler::Mpforce
-        | Handler::Mpgoto
-        | Handler::Mpjunk
         | Handler::Mpkill
-        | Handler::Mpload
-        | Handler::Mppurge
         | Handler::Mpquestup
-        | Handler::Mpsend
-        | Handler::Mpset
         | Handler::Mpstat
         | Handler::Mptrackgo
-        | Handler::Mptransfer
         | Handler::Mysongs
         | Handler::Myspells
         | Handler::Nohassle
@@ -488,4 +491,8 @@ pub fn afk<P>(play: &mut Play<'_, P>, who: CharacterId) {
             play.act(&Act::new(others, who).towards(one), To::Other);
         }
     }
+}
+
+fn by_a_program(play: &mut Play<'_, CharacterId>, given: Given<'_>, deed: Deed) {
+    deeds::does(play, deed, given.who, given.death, given.argument);
 }

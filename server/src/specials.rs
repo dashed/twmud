@@ -56,7 +56,7 @@ impl Procedure {
                 carrying::DONATIONS => Some(Procedure::Chests),
                 number => BANKS.contains(&number).then_some(Procedure::Bank),
             },
-            Owner::Monster(who) => {
+            Owner::Character(who) => {
                 let keeps = has_one(play, who) && shops::kept_by(world, who).is_some();
                 keeps.then_some(Procedure::Keeper)
             }
@@ -81,7 +81,7 @@ pub fn takes<P>(
     };
     let takes = match (procedure, owner) {
         (Procedure::Bank, _) => bank::command(play, who, command, argument),
-        (Procedure::Keeper, Owner::Monster(keeper)) => {
+        (Procedure::Keeper, Owner::Character(keeper)) => {
             shops::command(play, keeper, who, command, argument)
         }
         (Procedure::Board, _) => boards::hears(play, who, command, argument),

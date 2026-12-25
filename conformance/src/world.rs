@@ -132,8 +132,7 @@ pub fn names(lib: &Path) -> Vec<String> {
             let entry = entry?;
             let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
             if entry.file_type()?.is_dir() {
-                // Only in these are any.
-                if name.starts_with("progs") || name.starts_with("mobprogs") {
+                if Files::may_hold(&name) {
                     add(names, &entry.path(), &format!("{name}/"))?;
                 }
             } else if Files::is_wanted(&name) {

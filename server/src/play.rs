@@ -13,25 +13,29 @@ use game::effects::lasting::Due;
 use game::effects::texts;
 use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Strikes};
 use game::looking::{self, Eyes};
+use game::moment::Moment;
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
 use game::movement::come_into;
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
 use game::player::{self, ToWrite};
+use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::working::Magic;
-use game::telling::{Act, Attention, Connections, Making, Noticed, Pages, Stage, Telling, To};
+use game::telling::{
+    Act, Attention, Connections, Making, Noticed, Pages, Stage, Target, Telling, To,
+};
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live::{
-    CharacterId, Feeling, Gone, Here, Item, ItemId, Lasting, Place, RoomId, Settled, Things, Timer,
-    World,
+    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId, Settled, Things,
+    Timer, World,
 };
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
@@ -279,11 +283,24 @@ impl<P> Connections for Play<'_, P> {
     }
 
     fn watches(&self, who: CharacterId) -> bool {
-        self.game.has_program(who, &[Trigger::Act])
+        let Some(Kind::Monster(number)) = self.game.world.character(who).map(|is| is.kind()) else {
+            return false;
+        };
+        self.game.programs.old().has(number, Trigger::Act)
     }
 
-    fn noticed(&mut self, _: CharacterId, _: Noticed) {
-        self.is_missing(Part::MonsterPrograms);
+    fn noticed(&mut self, who: CharacterId, what: Noticed) {
+        let act = program::Act {
+            actor: Some(what.actor),
+            text: what.text,
+            item: what.item,
+            target: what.other.map(|other| match other {
+                Target::Character(who) => program::Target::Character(who),
+                Target::Item(item) => program::Target::Item(item),
+            }),
+        };
+        let programs = self.programs();
+        programs.old().saw(self, &mut Moment::begins(), who, act);
     }
 
     fn log(&mut self, text: &[u8]) {
@@ -377,13 +394,11 @@ impl<P> Listening for Play<'_, P> {
 }
 
 impl<P> speech::Speaking for Play<'_, P> {
-    fn overhear(&mut self, speaker: CharacterId, _: &[u8]) {
-        let world = &self.game.world;
-        let hears = |who| self.game.has_program(who, &[Trigger::Speech]);
-        let room = world.room_of(speaker);
-        if room.is_some_and(|room| world.people(room).any(hears)) {
-            self.is_missing(Part::MonsterPrograms);
-        }
+    fn overhear(&mut self, speaker: CharacterId, words: &[u8]) {
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        programs.old().speech(self, moment, speaker, words);
+        programs.speech(self, moment, speaker, words);
+        programs.speech_in_room(self, moment, speaker, words);
     }
 
     fn write_on(&mut self, _: CharacterId, _: game::world::live::ItemId) {
@@ -507,23 +522,15 @@ impl<P> movement::Scene for Play<'_, P> {
     }
 
     fn run_entry(&mut self, who: CharacterId) {
-        if self.game.has_program(who, &[Trigger::Entry]) {
-            self.is_missing(Part::GreetingPrograms);
-        }
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        programs.old().entry(self, moment, who);
+        programs.entry(self, moment, who);
     }
 
     fn run_greetings(&mut self, who: CharacterId) {
-        let world = &self.game.world;
-        let Some(room) = world.room_of(who) else {
-            return;
-        };
-        let greets = [Trigger::Greet, Trigger::AllGreet];
-        if world
-            .people(room)
-            .any(|one| self.game.has_program(one, &greets))
-        {
-            self.is_missing(Part::GreetingPrograms);
-        }
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        programs.old().greet(self, moment, who);
+        programs.greet(self, moment, who);
     }
 }
 
@@ -539,12 +546,9 @@ impl<P> carrying::Scene for Play<'_, P> {
         false
     }
 
-    fn handled(&mut self, _: CharacterId, item: ItemId, _: Handled) {
-        let world = &self.game.world;
-        let number = world.item(item).map(|item| item.number());
-        if number.is_some_and(|number| world.programs().items.contains_key(&number)) {
-            self.is_missing(Part::ItemPrograms);
-        }
+    fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
+        let programs = self.programs();
+        programs.handled(self, &mut Moment::begins(), how, item, who);
     }
 }
 
@@ -638,10 +642,11 @@ impl<P> Magic for Play<'_, P> {
         self.is_missing(Part::Charges);
     }
 
-    fn notices(&mut self, monster: CharacterId, _: CharacterId, _: Skill) {
-        if self.game.has_program(monster, &[Trigger::Spell]) {
-            self.is_missing(Part::MonsterPrograms);
-        }
+    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        programs
+            .old()
+            .spell(self, moment, monster, caster, spell.number().into());
     }
 
     fn lacks(&mut self, caster: CharacterId, _: Skill) {
@@ -671,14 +676,15 @@ impl<P> monsters::Scene for Play<'_, P> {
     }
 
     fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone> {
-        if self.game.has_program(who, &[Trigger::Rand]) {
-            self.is_missing(Part::MonsterPrograms);
-        }
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        programs.old().random(self, moment, who);
+        programs.random(self, moment, who);
         self.game.world.still_there(who)
     }
 
-    /// Nothing is kept for it: [`Connections::noticed`] counts.
     fn remembers(&mut self, who: CharacterId) -> Result<Here, Gone> {
+        let programs = self.programs();
+        programs.old().react(self, &mut Moment::begins(), who);
         self.game.world.still_there(who)
     }
 }
