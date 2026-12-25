@@ -7,11 +7,12 @@ use std::io::Write as _;
 
 use conformance::compile::Build;
 use conformance::inventory::updating;
-use conformance::program_list::{path, rows, shown, text};
+use conformance::program_list::{Shown, path, rows, shown, text};
 use conformance::{repo, world};
-use game::gods::listings;
+use game::gods::listings::{self, Listing, Of};
 use game::world::live::World;
 use game::world::template;
+use game::world::text::Text;
 
 /// What the programs use, what the server has and what of it never runs is in the list as it is.
 #[test]
@@ -45,21 +46,25 @@ fn the_list_is_what_the_programs_use() {
     std::io::stderr().write_all(summary.as_bytes()).unwrap();
 }
 
-/// `mpstat` for each kind of monster by its number, by all its names and by the first of them, and for
-/// what is no number and no name.
+/// By what somebody can ask for a kind: its number, all its names, and the first of them.
+fn asked(number: i32, names: &Text) -> [Vec<u8>; 3] {
+    // One monster has the end of a line in its names, which nobody can type.
+    let names = String::from_utf8_lossy(names.as_bytes()).replace('\n', " ");
+    let names = names.trim_start().as_bytes();
+    let first = names.split(|byte| *byte == b' ').next().unwrap_or_default();
+    [
+        number.to_string().into_bytes(),
+        names.to_vec(),
+        first.to_vec(),
+    ]
+}
+
+/// `mpstat`, `opstat` and `rpstat` for each kind of monster and item, for each room, and for what is no
+/// number and no name.
 #[test]
-fn a_god_reads_the_programs_of_each_monster() {
+fn a_god_reads_all_programs() {
     let files = world::files(&repo().join("lib"));
     let world = World::new(template::load(&files).unwrap().definitions);
-    let mut arguments: Vec<Vec<u8>> = Vec::new();
-    for kind in world.monster_kinds().iter() {
-        // One has the end of a line in its names, which nobody can type.
-        let names = String::from_utf8_lossy(kind.name.as_bytes()).replace('\n', " ");
-        let names = names.trim_start().as_bytes();
-        let first = names.split(|byte| *byte == b' ').next().unwrap_or_default();
-        let number = kind.number.0.to_string();
-        arguments.extend([number.into_bytes(), names.to_vec(), first.to_vec()]);
-    }
     let odd = [
         "",
         " ",
@@ -73,43 +78,70 @@ fn a_god_reads_the_programs_of_each_monster() {
         "2.guard",
         "guard.",
         "GUARD",
+        "Bread",
         "nobody at all",
         "31999",
+        "2147483648",
         "4294970305",
         "99999999999999999999",
     ];
-    arguments.extend(odd.map(|argument| argument.as_bytes().to_vec()));
-    let arguments: Vec<&[u8]> = arguments.iter().map(|argument| &argument[..]).collect();
+    let odd = || odd.iter().map(|argument| argument.as_bytes().to_vec());
+    let monsters = world.monster_kinds().iter();
+    let monsters = monsters.flat_map(|kind| asked(kind.number.0, &kind.name));
+    let items = world.item_kinds().iter();
+    let items = items.flat_map(|kind| asked(kind.number.0, &kind.name));
+    let rooms = world.rooms().map(|(_, room)| room.number().to_string());
+    let commands = [
+        ("mpstat", Of::Monsters, monsters.chain(odd()).collect()),
+        ("opstat", Of::Items, items.chain(odd()).collect()),
+        (
+            "rpstat",
+            Of::Room,
+            rooms
+                .map(String::into_bytes)
+                .chain(odd())
+                .collect::<Vec<_>>(),
+        ),
+    ];
+    let all = commands.iter().flat_map(|(command, of, arguments)| {
+        let arguments = arguments.iter();
+        arguments.map(move |argument| (*command, *of, &argument[..]))
+    });
+    let all: Vec<(&str, Of, &[u8])> = all.collect();
+    let asked: Vec<_> = all
+        .iter()
+        .map(|(command, _, what)| (*command, *what))
+        .collect();
 
-    let theirs = shown(Build::Normal, &arguments);
-    let mut with_programs = [0; 2];
-    for (argument, theirs) in arguments.iter().zip(&theirs) {
-        let ours = listings::shown(&world, argument);
-        let text = |listing: &Option<Vec<u8>>| {
-            // A letter for each byte.
-            let text = listing.iter().flatten().map(|byte| char::from(*byte));
-            let text: String = text.collect();
+    // How many of them have programs in the older language and in the newer one.
+    let (mut old, mut new) = (0, BTreeMap::<&str, u32>::new());
+    for ((command, of, argument), theirs) in all.iter().zip(shown(Build::Normal, &asked)) {
+        let ours = match listings::shown(&world, *of, argument) {
+            Listing::Programs(text) => vec![Shown::Pages(text)],
+            Listing::Nothing(why) => {
+                let lines = why.iter().map(|line| line.as_bytes().to_vec());
+                lines.map(Shown::Line).collect()
+            }
+        };
+        let texts = |shown: &[Shown]| -> Vec<String> {
+            let texts = shown.iter().map(|shown| match shown {
+                Shown::Pages(text) => format!("page by page: {}", text.escape_ascii()),
+                Shown::Line(text) => format!("a line: {}", text.escape_ascii()),
+            });
             // Kind 8005 has an empty line before its names. The server reads the names for its table in
             // another way than those of the monster, and has one end of a line less there.
-            text.replacen("Mob: [\n\n\r", "Mob: [\n\r", 1)
+            let texts = texts.map(|text| text.replacen(r"Mob: [\n\n\r", r"Mob: [\n\r", 1));
+            texts.collect()
         };
-        assert_eq!(
-            ours.is_some(),
-            theirs.is_some(),
-            "{}",
-            argument.escape_ascii()
-        );
-        assert_eq!(text(&ours), text(theirs), "{}", argument.escape_ascii());
-        let has = |what: &[u8]| {
-            ours.iter()
-                .any(|text| text.windows(what.len()).any(|w| w == what))
-        };
-        with_programs[0] += u32::from(has(b"Type: ["));
-        with_programs[1] += u32::from(has(b"Num Args: ["));
+        let what = argument.escape_ascii();
+        let ours = texts(&ours);
+        assert_eq!(ours, texts(&theirs), "{command} {what}");
+        old += u32::from(ours.iter().any(|text| text.contains("Type: [")));
+        let has_new = ours.iter().any(|text| text.contains("Num Args: ["));
+        *new.entry(command).or_default() += u32::from(has_new);
     }
-    // There are 413 and 55 of these.
-    assert!(
-        with_programs.iter().all(|count| *count > 50),
-        "{with_programs:?}"
-    );
+    assert!(old > 50, "{old}");
+    // Only four rooms have any.
+    let few = new.values().filter(|count| **count < 4).count();
+    assert!(new.len() == 3 && few == 0, "{new:?}");
 }

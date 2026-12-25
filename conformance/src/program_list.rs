@@ -195,16 +195,29 @@ impl Driver {
     }
 }
 
-/// What a god reads for each of these arguments of `mpstat`: None if there is no such monster.
-pub fn shown(build: Build, arguments: &[&[u8]]) -> Vec<Option<Vec<u8>>> {
+/// What a god reads at once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// Page by page.
+    Pages(Vec<u8>),
+    Line(Vec<u8>),
+}
+
+/// What a god reads for each of these: `mpstat`, `opstat` or `rpstat`, and an argument.
+pub fn shown(build: Build, commands: &[(&str, &[u8])]) -> Vec<Vec<Shown>> {
     let (mut driver, _) = Driver::start(build);
-    let mut show = |argument: &&[u8]| {
-        let line = [b"shows\t", *argument, b"\n"].concat();
+    let mut show = |(command, argument): &(&str, &[u8])| {
+        let line = [command.as_bytes(), b"\t", argument, b"\n"].concat();
         driver.input.write_all(&line).unwrap();
-        let shown = driver.line();
-        (shown != NONE).then(|| commands::unhex(&shown))
+        let line = driver.line();
+        let texts = line.split(' ').skip(1);
+        let texts = texts.map(|text| match text.split_at(1) {
+            ("=", text) => Shown::Pages(commands::unhex(text)),
+            (_, text) => Shown::Line(commands::unhex(text)),
+        });
+        texts.collect()
     };
-    arguments.iter().map(&mut show).collect()
+    commands.iter().map(&mut show).collect()
 }
 
 impl Tables {

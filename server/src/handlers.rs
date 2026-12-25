@@ -210,7 +210,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Mpsend => |play, given| by_a_program(play, given, Deed::Send),
         Handler::Mpset => |play, given| by_a_program(play, given, Deed::Set),
-        Handler::Mpstat => |play, given| listings::of_a_monster(play, given.who, given.argument),
+        Handler::Mpstat => |play, given| lists(play, given, listings::Of::Monsters),
         Handler::Mptrackgo => |play, given| {
             let tracked = match given.number {
                 MPOTRACK => Tracked::Something,
@@ -231,6 +231,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
+        Handler::Opstat => |play, given| lists(play, given, listings::Of::Items),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
@@ -292,6 +293,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
+        Handler::Rpstat => |play, given| lists(play, given, listings::Of::Room),
         Handler::Save => |play, given| save(play, given.who, true),
         Handler::Say => |play, given| speech::say(play, given.who, given.argument, Tone::Plain),
         Handler::Scan => |play, given| {
@@ -432,7 +434,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Myspells
         | Handler::Nominate
         | Handler::OngoingMana
-        | Handler::Opstat
         | Handler::Page
         | Handler::Palm
         | Handler::Passwd
@@ -460,7 +461,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Retreat
         | Handler::Rewiz
         | Handler::Rload
-        | Handler::Rpstat
         | Handler::Rsave
         | Handler::Run
         | Handler::Sample
@@ -518,6 +518,10 @@ fn uses_a_skill(play: &mut Play<'_, Doer>, given: Given<'_>) {
 fn lets_out_magic(play: &mut Play<'_, Doer>, given: Given<'_>) {
     let is_known = use_magic(play, &given.call);
     debug_assert!(is_known, "a command that lets out no magic");
+}
+
+fn lists(play: &mut Play<'_, Doer>, given: Given<'_>, of: listings::Of) {
+    listings::list(play, given.who, of, given.argument);
 }
 
 fn by_a_program(play: &mut Play<'_, Doer>, given: Given<'_>, deed: Deed) {

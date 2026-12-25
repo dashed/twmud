@@ -610,6 +610,18 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "opstat",
+        &[
+            (GOD, "opstat"),
+            (GOD, "opstat nothing"),
+            // Whoever is no god reads nothing.
+            (ANN, "opstat 4"),
+            (GOD, "opstat bread"),
+            (GOD, "opstat 4"),
+            (GOD, ENOUGH),
+        ],
+    ),
+    (
         "poofin",
         &[
             (GOD, "poofin"),
@@ -650,6 +662,18 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "questup dummy 0"),
             // No number at all is 1.
             (GOD, "questup dummy sixty"),
+        ],
+    ),
+    (
+        "rpstat",
+        &[
+            (GOD, "rpstat"),
+            (GOD, "rpstat here"),
+            (GOD, "rpstat 99999999"),
+            (ANN, "rpstat 1820"),
+            (GOD, "rpstat 3001"),
+            (GOD, "rpstat 1820"),
+            (GOD, ENOUGH),
         ],
     ),
     (

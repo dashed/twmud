@@ -132,6 +132,17 @@ pub(crate) fn begins(typed: &[u8], word: impl AsRef<[u8]>) -> bool {
 /// there is none. One with too many digits becomes the largest that there is, in 64 bits, and the
 /// server keeps the lower half of that: 4294967297 is 1.
 pub(crate) fn number(argument: &[u8]) -> Option<i32> {
+    long_number(argument).map(|number| number as i32)
+}
+
+/// The number of a word that begins with a digit, where the server asks for one before it reads the rest:
+/// all 64 bits of it, as `atol` gives them. Of `atoi`, it keeps the lower half.
+pub(crate) fn without_sign(word: &[u8]) -> Option<i64> {
+    word.first().filter(|first| first.is_ascii_digit())?;
+    long_number(word)
+}
+
+fn long_number(argument: &[u8]) -> Option<i64> {
     let text = without_space(argument);
     let (is_below_zero, digits) = match text {
         [b'-', digits @ ..] => (true, digits),
@@ -144,7 +155,7 @@ pub(crate) fn number(argument: &[u8]) -> Option<i32> {
         let digit = if is_below_zero { -digit } else { digit };
         number = number.saturating_mul(10).saturating_add(digit);
     }
-    Some(number as i32)
+    Some(number)
 }
 
 /// The line that is meant when this follows an alias for this line, or nothing if it is too long.

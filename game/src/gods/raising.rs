@@ -1,6 +1,6 @@
 //! A god or a program gives a monster a level: `do_questup` in act.wizard.c.
 
-use crate::commands::{halves, number};
+use crate::commands::{halves, without_sign};
 use crate::find::{self, People, Wanted};
 use crate::telling::{Making, Telling};
 use crate::world::live::{Character, CharacterId};
@@ -15,8 +15,7 @@ pub fn raise(game: &mut impl Making, who: CharacterId, argument: &[u8]) {
         return game.tell(who, "Syntax: questup <mob name> <desired level>\n");
     }
     let (name, behind) = halves(argument);
-    let is_number = behind.first().is_some_and(u8::is_ascii_digit);
-    let asked = number(behind).filter(|_| is_number).unwrap_or(1);
+    let asked = without_sign(behind).map_or(1, |number| number as i32);
     let Some(whom) = find::person(game, who, Wanted::read(name), People::HereOrInTheWorld) else {
         return game.tell(who, FAILED);
     };

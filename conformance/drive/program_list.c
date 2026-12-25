@@ -28,7 +28,8 @@
  *   command WORD     the command that a monster gives with this word, or -
  *   mob NUMBER       1 if there is one, or 0. The same for object and room.
  *   zone ROOM        the place in the table of the zone with this room
- *   shows ARGUMENT   what do_mpstat shows to a god, in hexadecimal: "-" if there is no such monster
+ *   mpstat ARGUMENT  what a god reads for it: a page is = and its text in hexadecimal, and a line is
+ *                    - and its text, each with a space in front. The same for opstat and rpstat.
  *
  * Head and code are in hexadecimal. A procedure is an address, for nm to name. */
 
@@ -50,15 +51,28 @@ static void complain(const char *, int = 0) { complaints++; }
 #include "spec_assign.c"
 #undef AGAIN
 
-/* What a god reads of the programs of a kind. */
-static void shown(struct string_block *text, struct char_data *) { hex(text->data); }
-static void shows_nothing(const char *, struct char_data *) { putchar('-'); }
+/* What a god reads of programs. */
+static void shows(const char *how, const char *text)
+{
+    printf(" %s", how);
+    hex(text);
+}
+static void shows_page(struct string_block *text, struct char_data *) { shows("=", text->data); }
+static void shows_line(const char *text, struct char_data *) { shows("-", text); }
+static void shows_text(struct char_data *, const char *text, ...) { shows("-", text); }
 
-#define page_string_block shown
-#define send_to_char_formatted shows_nothing
+#define page_string_block shows_page
+#define send_to_char_formatted shows_line
+#define cprintf shows_text
 #define AGAIN 5
 #include "mobcmd.c"
 #undef AGAIN
+#define AGAIN 6
+#define attack_hit_type NUMBERED(attack_hit_type_, AGAIN) /* spells.h has no guard */
+#include "act.info.c"
+#undef attack_hit_type
+#undef AGAIN
+#undef cprintf
 #undef send_to_char_formatted
 #undef page_string_block
 
@@ -176,6 +190,16 @@ static void specials(void)
     }
 }
 
+static void ask(void (*command)(struct char_data *, char *, int), struct char_data *monster, char *about)
+{
+    /* Whoever is no god reads nothing. */
+    command(monster, about, 0);
+    SET_BIT(monster->specials.mob_act, ACT_IMMORTAL);
+    command(monster, about, 0);
+    REMOVE_BIT(monster->specials.mob_act, ACT_IMMORTAL);
+    putchar('\n');
+}
+
 static void answer(struct char_data *monster, char *what, char *about)
 {
     char check[MAX_STRING_LENGTH];
@@ -195,14 +219,13 @@ static void answer(struct char_data *monster, char *what, char *about)
         puts(real_roomp(atol(about)) ? "1" : "0");
     else if (!strcmp(what, "zone"))
         printf("%d\n", real_roomp(atol(about))->zone);
-    else if (!strcmp(what, "shows")) {
-        /* Whoever is no god sees nothing, not even an end of the line. */
-        do_mpstat(monster, about, 0);
-        SET_BIT(monster->specials.mob_act, ACT_IMMORTAL);
-        do_mpstat(monster, about, 0);
-        REMOVE_BIT(monster->specials.mob_act, ACT_IMMORTAL);
-        putchar('\n');
-    } else {
+    else if (!strcmp(what, "mpstat"))
+        ask(do_mpstat, monster, about);
+    else if (!strcmp(what, "opstat"))
+        ask(do_opstat, monster, about);
+    else if (!strcmp(what, "rpstat"))
+        ask(do_rpstat, monster, about);
+    else {
         fprintf(stderr, "program_list: %s?\n", what);
         exit(1);
     }

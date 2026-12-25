@@ -1837,7 +1837,7 @@ evidence	live	suite	chance::a_property_says_what_it_did	ok	any
 evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
 evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any
 programs	live	suite	program_list::the_list_is_what_the_programs_use	ok	linux
-programs	live	suite	program_list::a_god_reads_the_programs_of_each_monster	ok	linux
+programs	live	suite	program_list::a_god_reads_all_programs	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
