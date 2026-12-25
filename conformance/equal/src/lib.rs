@@ -22,6 +22,8 @@ mod flee;
 mod position;
 #[cfg(all(kani, feature = "game"))]
 mod recovery;
+#[cfg(all(kani, feature = "game"))]
+mod sight;
 #[cfg(kani)]
 mod skill;
 #[cfg(kani)]

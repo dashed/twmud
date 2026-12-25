@@ -1483,6 +1483,13 @@ movement	proof	kani	game::sight::proofs::whoever_sees_people_sees_things	proved	
 movement	proof	kani	game::sight::proofs::some_are_never_seen_and_some_always	proved	linux
 movement	proof	kani	game::sight::proofs::better_eyes_see_no_less	proved	linux
 movement	proof	kani	game::sight::proofs::great_sight_shows_everybody	refuted	linux
+movement	proof	kani	equal::sight::everybody_sees_the_same_people	proved	linux
+movement	proof	kani	equal::sight::everybody_sees_the_same_things	proved	linux
+movement	proof	kani	equal::sight::everybody_sees_the_same_rooms	proved	linux
+movement	proof	kani	equal::sight::one_light_for_both_here_is_noticed	refuted	linux
+movement	proof	kani	equal::sight::things_as_dark_as_people_here_are_noticed	refuted	linux
+movement	proof	kani	equal::sight::a_level_too_far_there_is_noticed	refuted	linux
+movement	proof	kani	equal::sight::a_light_for_both_there_is_noticed	refuted	linux
 find	live	suite	find::a_name_finds_whom_and_what_the_server_finds	ok	any
 find	live	suite	find::a_name_means_whom_the_server_says	ok	any
 find	live	suite	find::numbers_and_amounts_are_read_as_the_server_does	ok	any

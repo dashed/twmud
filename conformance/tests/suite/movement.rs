@@ -882,11 +882,13 @@ fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
     cover(is_caught && is_a_god && !waits(who), others[13]);
 }
 
-/// Whether each sees each and the room around them, with every flag that has to do with it and
-/// without. In the light and in the dark: that is asked only of those whom nothing else decides about.
+/// Whether each sees each and the room around them, with each flag that has to do with it and without.
+/// In the light and in the dark: that is asked only of those whom nothing else decides about. That the
+/// rules are the same for all flags together, `equal::sight` proves.
 #[test]
 fn everybody_sees_whom_they_see_in_the_server() {
-    const VIEWERS: [i64; 6] = [
+    const VIEWERS: [i64; 7] = [
+        0,
         AFF_BLIND,
         AFF_GREAT_SIGHT,
         AFF_TRUE_SIGHT,
@@ -894,16 +896,7 @@ fn everybody_sees_whom_they_see_in_the_server() {
         AFF_DETECT_INVISIBLE,
         AFF_HIDE,
     ];
-    const OTHERS: [i64; 3] = [AFF_HIDE, AFF_INVISIBLE, AFF_BLIND];
-    fn sets_of(flags: &[i64]) -> impl Iterator<Item = i64> {
-        (0..1usize << flags.len()).map(move |set| {
-            let flags = flags.iter().enumerate();
-            flags
-                .filter(|(n, _)| set >> n & 1 != 0)
-                .map(|(_, flag)| flag)
-                .sum()
-        })
-    }
+    const OTHERS: [i64; 4] = [0, AFF_HIDE, AFF_INVISIBLE, AFF_BLIND];
     let classes = [0, CLASS_THIEF, CLASS_PSI, CLASS_THIEF | CLASS_PSI];
     let mut server = Server::new(program());
     let mut asked = [0, 0];
@@ -912,7 +905,7 @@ fn everybody_sees_whom_they_see_in_the_server() {
         let mut land = street_and_house();
         land.rooms[0].flags = if dark { DARK } else { 0 };
         let mut bodies = Vec::new();
-        for affected in sets_of(&VIEWERS) {
+        for affected in VIEWERS {
             for class in classes {
                 bodies.push(Character {
                     affected,
@@ -923,7 +916,7 @@ fn everybody_sees_whom_they_see_in_the_server() {
             }
         }
         let viewers = bodies.len();
-        for affected in sets_of(&OTHERS) {
+        for affected in OTHERS {
             for (class, level, flags) in [
                 (0, 70, 0),
                 (0, 71, 0),
