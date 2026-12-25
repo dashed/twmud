@@ -24,8 +24,11 @@ use crate::world::template::{Exit, Room};
 use crate::world::trust;
 use crate::zones::{Sweeps, wake_for};
 
+mod indoors;
 #[cfg(kani)]
 mod proofs;
+
+pub use indoors::{enter, leave};
 
 /// Where somebody comes from who went this way.
 fn origin(direction: Direction) -> &'static str {

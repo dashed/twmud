@@ -94,6 +94,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
+        Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
@@ -150,6 +151,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Kill => |play, given| attacking::kill(play, given.who, given.argument),
+        Handler::Leave => |play, given| movement::leave(play, given.who),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Levitate => uses_a_skill,
         Handler::Limb => uses_a_skill,
@@ -338,7 +340,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Echo
         | Handler::Edit
         | Handler::EgoWhip
-        | Handler::Enter
         | Handler::Events
         | Handler::Explode
         | Handler::Expset
@@ -371,7 +372,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Kick
         | Handler::Laston
         | Handler::LayOnHands
-        | Handler::Leave
         | Handler::Load
         | Handler::Logall
         | Handler::MailCheck

@@ -105,6 +105,11 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("cls", &[(ANN, "cls")]),
     ("color", &[(BOB, "color"), (BOB, "look"), (BOB, "color")]),
+    // The door of the guards is locked.
+    (
+        "enter",
+        &[(ANN, "enter"), (ANN, "enter the Door"), (ANN, "enter sofa")],
+    ),
     (
         "flags",
         &[(ANN, "display"), (ANN, "flags"), (ANN, "display")],
@@ -134,6 +139,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("kil", &[(ANN, "kil bob")]),
     // It is another word for a god alone: see [`slayings`].
     ("kill", &[(CID, "kill dummy")]),
+    ("leave", &[(ANN, "leave")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
@@ -985,7 +991,21 @@ fn trade(seed: u64) -> History {
             ],
             6,
         )
-        .step("to the grocer", &[(ANN, "down"), (ANN, "down")], 6)
+        .step(
+            "to the grocer",
+            &[
+                (ANN, "leave"),
+                (ANN, "leave"),
+                // The bank is nearer than the grocer.
+                (ANN, "enter"),
+                (ANN, "leave"),
+                (ANN, "west"),
+                (ANN, "enter"),
+                (ANN, "east"),
+                (ANN, "down"),
+            ],
+            12,
+        )
         .step(
             "the grocer",
             &[
