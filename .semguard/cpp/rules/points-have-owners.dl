@@ -3,14 +3,14 @@
 % | What changes | Call |
 % |---|---|
 % | hit points go up | `heal`, `heal_fully` |
-% | hit points go down | `damage`, or `lean` for what somebody does to themselves |
+% | hit points go down | `damage`, or `lean` for what somebody does to themselves, or `hurt_by_door` |
 % | mana, movement | `pay_mana`, `mana_back`, `drain_mana`, and the same with `move` |
 % | gold goes up | `add_gold` |
 % | position | `bring_to`, `stun`, `StandUp`; `update_pos` after a change of hit points |
 %
 % A number that is written by hand wraps round, goes below 0 (0213) or above the most (0219), and a position
 % that is written by hand lifts whoever is dying, whom the next hour then saves (0161, 0175).
-own("hit", "heal"). own("hit", "lean"). own("hit", "DoDamage"). own("hit", "give_regens").
+own("hit", "heal"). own("hit", "lean"). own("hit", "DoDamage"). own("hit", "hurt_by_door"). own("hit", "give_regens").
 own("mana", "pay_mana"). own("mana", "mana_back"). own("mana", "drain_mana"). own("mana", "give_regens").
 own("move", "pay_move"). own("move", "move_back"). own("move", "drain_move"). own("move", "give_regens").
 own("position", "cpp_update_pos"). own("position", "update_pos"). own("position", "bring_to").

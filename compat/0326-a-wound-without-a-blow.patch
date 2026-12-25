@@ -1,0 +1,88 @@
+Let a wound without a blow count like any other.
+
+Two places took hit points themselves and asked nothing of the position:
+
+- a door that bursts open (do_doorbash) could leave somebody standing with none
+  or less;
+- the evil eye of the palmreader (StatTeller) took somebody far below the end,
+  and they fought on.
+
+When that was over, the next hour gave them a hit point. The most that somebody
+can have went below 0 as well by the eye, for good.
+
+A door leaves nobody less than 0 now, as one that holds does, and whoever has
+none left lies there. Whom the eye takes the last one falls or dies as by a
+blow, and the most stays above 0, as when somebody loses a level. It takes
+nothing from a god, like all that monsters do.
+
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -25,6 +25,7 @@
+ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
++int DamageEpilog(struct char_data* ch, struct char_data* victim, int at_type);
+ int heal(struct char_data* ch, int points, int most);
+ void heal_fully(struct char_data* ch);
+ void lean(struct char_data* ch, int by);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4559,6 +4559,14 @@
+   }
+ }
+ 
++/* Whoever runs into a door loses so much, but no more than they have.
++   Whoever has none left lies there. */
++static void hurt_by_door(struct char_data *ch, int by)
++{
++  GET_HIT(ch) = MAX(GET_HIT(ch) - by, 0);
++  update_pos(ch);
++}
++
+ void slam_into_wall( struct char_data *ch, struct room_direction_data *exitp)
+ {
+   char doorname[128];
+@@ -4579,10 +4587,8 @@
+   send_to_char("OUCH!  That REALLY Hurt!\n\r", ch);
+   sprintf(buf, "$n crashes against the %s with no effect\n\r", doorname);
+   act(buf, FALSE, ch, 0, 0, TO_ROOM);
+-  GET_HIT(ch) -= number(1, 10)*2;
+-  if (GET_HIT(ch) < 0)
+-    GET_HIT(ch) = 0;
+-  GET_POS(ch) = POSITION_STUNNED;
++  hurt_by_door(ch, number(1, 10)*2);
++  bring_to(ch, POSITION_STUNNED);
+   return;
+ }
+ 
+@@ -4688,7 +4694,7 @@
+ 	send_to_char(buf, ch);
+ 	raw_unlock_door(ch, exitp, dir);
+ 	raw_open_door(ch, dir);
+-	GET_HIT(ch) -= number(1,5);
++	hurt_by_door(ch, number(1,5));
+ 	/*
+ 	  Now a dex check to keep from flying into the next room
+ 	*/
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3061,8 +3061,14 @@
+ 		FALSE, teller, 0, teller->specials.fighting, TO_VICT);
+ 	    act("$n gives $N the evil eye!  $N seems weaker!",
+ 		FALSE, teller, 0, teller->specials.fighting, TO_NOTVICT);
+-	    teller->specials.fighting->points.max_hit -= 10;
+-	    teller->specials.fighting->points.hit -= 10;
++	    struct char_data *vict = teller->specials.fighting;
++	    if (IS_IMMORTAL(vict))
++		return TRUE;
++	    vict->points.max_hit = MAX(vict->points.max_hit - 10, 1);
++	    vict->points.hit -= 10;
++	    /* whoever has none left falls, as by a blow */
++	    update_pos(vict);
++	    DamageEpilog(teller, vict, TYPE_UNDEFINED);
+ 	    return TRUE;
+ 	}
+ 

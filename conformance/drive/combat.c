@@ -126,6 +126,8 @@
  *   unseat C                Dismount, so that they sit where they had a mount
  *   consider C OTHER        do_consider
  *   skill C OTHER N         do_thrust, do_pinch or do_stun, by the number of the skill: C at OTHER
+ *   eye C D                 StatTeller: what the palmreader C does in a round to D, whom they fight
+ *   burst C                 do_doorbash: C breaks open the door to the north
  *   leave C                 extract_char
  *   take I C                out of the item in which it is, as with get
  *   dissolve I              the time of a player's corpse is over: pc_corpse_timer
@@ -1595,7 +1597,7 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); thing = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start") || !strcmp(kind, "charge") || !strcmp(kind, "shoot")
                || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")
-               || !strcmp(kind, "consider")) {
+               || !strcmp(kind, "consider") || !strcmp(kind, "eye")) {
         ch = somebody(); other = somebody();
     }
     else if (!strcmp(kind, "skill")) { ch = somebody(); other = somebody(); type = given(); }
@@ -1615,7 +1617,8 @@ static bool plays(const char *kind)
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
              || !strcmp(kind, "stun") || !strcmp(kind, "unseat")
-             || !strcmp(kind, "run")) ch = somebody();
+             || !strcmp(kind, "run")
+             || !strcmp(kind, "burst")) ch = somebody();
     else if (strcmp(kind, "round") && strcmp(kind, "hour") && strcmp(kind, "restart")
              && strcmp(kind, "see") && strcmp(kind, "tables")) return false;
 
@@ -1659,6 +1662,14 @@ static bool plays(const char *kind)
         else if (type == SKILL_STUN) do_stun(ch, name, 0);
         else exit(2);
     } else if (!strcmp(kind, "unseat")) Dismount(ch, MOUNTED(ch), POSITION_SITTING);
+    else if (!strcmp(kind, "eye")) {
+        char nothing[] = "";
+        if (!ch->specials.fighting) set_fighting(ch, other);
+        StatTeller(ch, 0, 0, nothing, SPEC_FIGHT);
+    } else if (!strcmp(kind, "burst")) {
+        char door[] = "door north";
+        do_doorbash(ch, door, 397);
+    }
     else if (!strcmp(kind, "leave")) leave_the_world(ch);
     else if (!strcmp(kind, "hour")) pass_hour();
     else if (!strcmp(kind, "tables")) tables();

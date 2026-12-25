@@ -1,19 +1,22 @@
 //! Who lives and who dies, and what a death leaves: the server's own functions (`drive/combat.c`)
 //! and the `World` of `game` do the same, and what spec/life.spock says.
 
-use rules::position::Position;
+use rules::position::{Condition, Position};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use conformance::combat::Server;
-use conformance::combat::number::MAX_WEAR;
+use conformance::combat::number::{ACT_ISNPC, MAX_WEAR};
+use conformance::combat::{Answer, Server};
 use conformance::compile::{self, Build, driver};
 use conformance::life::{
     Body, Comes, Cpp, HEALTHY, Means, Next, Outcome, POSITIONS, Rust, STANDING, Seen, Step, WORTH,
     Whose,
 };
+use conformance::movement::flag::{EX_CLOSED, EX_ISDOOR};
 use ephyra::Source;
+use game::skills::Skill;
+use game::world::code::Code;
 
 use crate::{cover, reaches, spock_test};
 
@@ -351,6 +354,86 @@ fn brings_to(by: Means) {
         );
         assert_eq!(theirs.step(Step::Leave(who)), ours.step(Step::Leave(who)));
     }
+}
+
+/// A door that bursts open and the evil eye of the palmreader take hit points without a blow (patch
+/// 0326). Whoever has none left lies there or dies as with any other wound: they stood, or fought on, and
+/// the next hour gave them one.
+#[test]
+fn a_wound_without_a_blow_is_a_wound() {
+    const READER: usize = 0;
+    const LOCKED: i64 = 1 << 2;
+    const PICKPROOF: i64 = 1 << 5;
+    let mut server = Server::new(program());
+    for request in ["room 0 0", "room 0 0", "character 0"] {
+        server.set(request);
+    }
+    let mut last = READER;
+    let mut comes = |server: &mut Server, hit: i32, most: i32| {
+        last += 1;
+        server.set("character 0");
+        for (what, value) in [
+            ("body", ACT_ISNPC),
+            ("max_hit", most.into()),
+            ("hit", hit.into()),
+            ("position", lies(hit)),
+        ] {
+            server.set(format_args!("be {last} {what} {value}"));
+        }
+        last
+    };
+    let is = |answer: &Answer, who: usize| {
+        let body = answer.seen.body(who);
+        (body.hit, body.position)
+    };
+    let as_wounds_have_it = |hit: i32| (i64::from(hit), lies(hit));
+
+    // One to five for a door that bursts, and twice one to ten for one that holds, which stuns.
+    let bursts = (1..=5).map(|by| (by - 1, by, EX_ISDOOR | EX_CLOSED));
+    let holds = (1..=10).map(|by| (by - 1, 2 * by, EX_ISDOOR | EX_CLOSED | LOCKED | PICKPROOF));
+    for (choice, by, exit) in bursts.chain(holds) {
+        for hit in 1..=21 {
+            let who = comes(&mut server, hit, 21);
+            let skill = Skill::DoorBash.number();
+            for set in [format!("skill_{skill} 100"), "move 100".to_owned()] {
+                server.set(format_args!("be {who} {set}"));
+            }
+            server.set(format_args!("exit 0 0 1 {exit}"));
+            // The door gives way, it takes so much, and they do not fall through it. One that holds
+            // asks only for the second.
+            let held = exit & PICKPROOF != 0;
+            server.set(match held {
+                true => format!("choices {choice}"),
+                false => format!("choices 0 {choice} 0"),
+            });
+            let answer = server.does(format_args!("burst {who}"));
+            let left = (hit - by).max(0);
+            let position = lies(if held { 0 } else { left });
+            assert_eq!(is(&answer, who), (left.into(), position), "{hit} - {by}");
+            server.does(format_args!("leave {who}"));
+        }
+    }
+
+    // Ten in each round, and of the most that they can have too, which stays above 0.
+    let who = comes(&mut server, 25, 25);
+    for (left, most) in [(15, 15), (5, 5), (-5, 1)] {
+        let answer = server.does(format_args!("eye {READER} {who}"));
+        assert_eq!(is(&answer, who), as_wounds_have_it(left));
+        assert_eq!(answer.seen.body(who).most_hit_points, most);
+    }
+    let answer = server.does(format_args!("eye {READER} {who}"));
+    assert!(answer.seen.characters[who].is_none(), "{answer:?}");
+    assert_eq!(answer.seen.body(READER).fights, None);
+}
+
+/// The number of the position in which somebody with so many hit points lies there or stands.
+fn lies(hit_points: i32) -> i64 {
+    let position = Position::Standing.updated(Condition {
+        hit_points,
+        paralysed: false,
+        mounted: false,
+    });
+    i64::from(position.number())
 }
 
 /// Wounds decide who is down, and nobody gets up from that by wanting to.

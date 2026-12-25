@@ -1730,13 +1730,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "hit",
-        "In": "do_doorbash"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "hit",
         "In": "do_explode"
       }
     },
@@ -1782,14 +1775,6 @@
         "Field": "hit",
         "In": "save_char"
       }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "hit",
-        "In": "slam_into_wall"
-      },
-      "count": 2
     },
     {
       "rule": "points-have-owners",
@@ -2201,13 +2186,6 @@
       "bindings": {
         "Field": "position",
         "In": "sisyphus_block"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
-        "In": "slam_into_wall"
       }
     },
     {

@@ -433,6 +433,7 @@ life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nobody_stands_up_from_their_wounds	ok	any
 life	live	suite	life::nothing_but_healing_lifts_the_dying	ok	any
+life	live	suite	life::a_wound_without_a_blow_is_a_wound	ok	any
 life	live	suite	life::a_cure_takes_nothing	ok	any
 life	live	suite	life::an_alignment_moves_in_one_place	ok	any
 life	live	suite	game::healing_takes_nothing_from_anybody	ok	any
