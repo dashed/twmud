@@ -114,9 +114,13 @@ fn whatever_the_body(save: &Save) -> (Save, Vec<conformance::save::Item>) {
     (save, items)
 }
 
-/// The world with all that there is, and all kinds of monsters that can be in it.
+/// The world with all that there is, and all kinds of monsters that can be in it. No zone sleeps, so
+/// everybody can come as they are.
 fn all_kinds() -> (World, Vec<MonsterNumber>) {
-    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let mut loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    for zone in &mut loaded.definitions.zones {
+        zone.can_swap = false;
+    }
     let all = &loaded.definitions.monsters;
     // What is out of order in its file cannot be found, and there is none in the game.
     let kinds = all.iter().map(|kind| kind.number);
