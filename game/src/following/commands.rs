@@ -95,9 +95,9 @@ pub fn lose(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if game.world().leader(other) != Some(who) {
         let sex = game.world().numbers_of(other).map(|numbers| numbers.sex);
         let text = match sex.unwrap_or_default() {
-            0 => b"it hasn't following you.\n\r".as_slice(),
-            1 => b"he hasn't following you.\n\r",
-            _ => b"she hasn't following you.\n\r",
+            0 => b"it isn't following you.\n\r".as_slice(),
+            1 => b"he isn't following you.\n\r",
+            _ => b"she isn't following you.\n\r",
         };
         return say(game, text);
     }

@@ -45,7 +45,7 @@ pub fn tell(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 pub fn reply(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if let Some(silence) = silence(game, who) {
         game.tell(who, silence.text());
-        return game.tell(who, "Its very quiet here, you can't make a sound.\n\r");
+        return game.tell(who, "It's very quiet here, you can't make a sound.\n\r");
     }
     if game.world().has_chosen(who, PlayerFlags::NOSHOUT) {
         let text = "You have been No Silenced from annoying people.\n\r";
@@ -57,7 +57,7 @@ pub fn reply(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     };
     let is = game.world().character(who);
     let Some(name) = is.and_then(|is| is.heard_from().cloned()) else {
-        return game.tell(who, "But you have no one to reply to!.\n\r");
+        return game.tell(who, "But you have no one to reply to!\n\r");
     };
     let wanted = Wanted::read(name.as_bytes());
     if unseen::person(game.world(), wanted).is_none() {

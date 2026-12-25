@@ -311,7 +311,7 @@ fn glow(flags: &Flags) -> Option<Phrase> {
         more(MoreAffectFlags::ELECSHIELD, "$Cyelectrifying$CN"),
         more(MoreAffectFlags::ACIDSHIELD, "$Cberoding$CN"),
         more(MoreAffectFlags::COLDSHIELD, "$Ccfreezing$CN"),
-        more(MoreAffectFlags::POISONSHIELD, "$Cgvenemous$CN"),
+        more(MoreAffectFlags::POISONSHIELD, "$Cgvenomous$CN"),
         more(MoreAffectFlags::ENERGYSHIELD, "$Crenergizing$CN"),
         more(MoreAffectFlags::MANASHIELD, "$Cwvibrating$CN"),
         more(MoreAffectFlags::MOVESHIELD, "$Cyshimmering$CN"),

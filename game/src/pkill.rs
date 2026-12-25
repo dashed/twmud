@@ -99,7 +99,7 @@ pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let mut is_done = false;
     if begins(all, "on") {
         if !trust.may(Right::Agree) {
-            let text = "God's aren't supposed to go around killing players\n\r";
+            let text = "Gods aren't supposed to go around killing players\n\r";
             return game.tell(who, text);
         }
         if game.world_mut().agree(who).is_err() {

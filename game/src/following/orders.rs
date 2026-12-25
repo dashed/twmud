@@ -38,7 +38,7 @@ pub fn order(game: &mut impl Obeying, who: CharacterId, argument: &[u8]) {
         return game.tell(who, text);
     }
     if game.world().is_charmed(who) {
-        let text = "Your superior would not aprove of you giving orders.\n\r";
+        let text = "Your superior would not approve of you giving orders.\n\r";
         return game.tell(who, text);
     }
     match other {

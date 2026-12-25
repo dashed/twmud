@@ -135,7 +135,7 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
         });
         let needs: String = needs.collect();
         pieces.colored(format!(
-            "and you need$CG {needs}$CNtill you next level.$CN\n\r"
+            "and you need$CG {needs}$CNtill your next level.$CN\n\r"
         ));
     }
     let gold = world.money(who)?.in_hand().cast_signed();

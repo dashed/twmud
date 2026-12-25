@@ -59,7 +59,7 @@ const ASKS: [&str; 32] = [
 
 /// What somebody reads, and by which words it is known.
 const SEEN: [(&str, &str); 17] = [
-    ("no god agrees", "God's aren't"),
+    ("no god agrees", "Gods aren't"),
     ("nobody without a guild agrees", "must be in a clan"),
     ("agrees", "has now been set on"),
     ("nobody to ask", "pick a target"),

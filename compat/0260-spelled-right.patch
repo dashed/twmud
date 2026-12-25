@@ -1,0 +1,82 @@
+Spell right what players read.
+
+Seven slips in `score`, `look`, `pkill`, `reply`, `lose` and `order`:
+a missing letter, a wrong apostrophe, "hasn't following". No wording of the
+authors changes, no program of a monster and nothing in the browser waits for
+one of these texts.
+
+diff --git a/src/act.comm.c b/src/act.comm.c
+--- a/src/act.comm.c
++++ b/src/act.comm.c
+@@ -178,7 +178,7 @@
+     char buf[500];
+ 
+     if (apply_soundproof(ch)){
+-      send_to_char("Its very quiet here, you can't make a sound.\n\r",ch);
++      send_to_char("It's very quiet here, you can't make a sound.\n\r",ch);
+       return;
+     }
+ 
+@@ -193,7 +193,7 @@
+     }
+ 
+     if (ch->reply == NULL){
+-      send_to_char("But you have no one to reply to!.\n\r",ch);
++      send_to_char("But you have no one to reply to!\n\r",ch);
+       return;
+     }
+ 
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -917,7 +917,7 @@
+       char* m_aff_elecshield = "$Cyelectrifying$CN, ";
+       char* m_aff_acidshield = "$Cberoding$CN, ";
+       char* m_aff_coldshield = "$Ccfreezing$CN, ";
+-      char* m_aff_poisonshield = "$Cgvenemous$CN, ";
++      char* m_aff_poisonshield = "$Cgvenomous$CN, ";
+       char* m_aff_energyshield = "$Crenergizing$CN, ";
+       char* m_aff_manashield = "$Cwvibrating$CN, ";
+       char* m_aff_moveshield = "$Cyshimmering$CN, ";
+@@ -1561,7 +1561,7 @@
+     arg = one_argument(arg, choice2);
+     if(is_abbrev(choice, "on")) {
+ 	if(IS_GOD(ch_inf)) {
+-	    send_to_char("God's aren't supposed to go around killing players\n\r", ch);
++	    send_to_char("Gods aren't supposed to go around killing players\n\r", ch);
+ 	    return;
+ 	}
+ 	if(!ch_inf->player.guildinfo.inguild()) {
+@@ -2488,7 +2488,7 @@
+ 	  SHOW_EXP_TO_LEVEL(Mo, MONK_LEVEL_IND);
+ 	  SHOW_EXP_TO_LEVEL(Ba, BARD_LEVEL_IND);
+ 
+-	  strcat(buf,"$CNtill you next level.$CN\n\r");
++	  strcat(buf,"$CNtill your next level.$CN\n\r");
+ 	  send_to_char_formatted(buf,to);
+   }
+ 
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -1522,7 +1522,7 @@
+    }
+    
+    if(k->master != ch) {
+-      cprintf(ch, "%s hasn't following you.\n\r", HSSH(k));
++      cprintf(ch, "%s isn't following you.\n\r", HSSH(k));
+       return;
+    }
+    
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -234,7 +234,7 @@
+      }
+    else if (IS_AFFECTED(ch, AFF_CHARM)) {
+       send_to_char(
+-		   "Your superior would not aprove of you giving orders.\n\r",ch);
++		   "Your superior would not approve of you giving orders.\n\r",ch);
+       return;
+    } else if(victim) {
+       if (check_soundproof(victim))
