@@ -8,8 +8,8 @@ use game::world::number::{Direction, ItemNumber, RoomNumber};
 
 use super::rarely;
 
-/// Parts of what somebody reads of a lock and of the weather, each of them once.
-pub(super) const READ: [&str; 30] = [
+/// Parts of what somebody reads of a lock, each of them once.
+pub(super) const OF_LOCKS: [&str; 17] = [
     " is not a container.",
     " isn't even closed!",
     " doesn't have a lock...",
@@ -27,6 +27,10 @@ pub(super) const READ: [&str; 30] = [
     "The lock quickly yields to your skills.",
     "That's not a direction.",
     "I see no ",
+];
+
+/// The same, of the weather.
+pub(super) const OF_THE_SKY: [&str; 13] = [
     "Do you want it to get better or worse?",
     "You need to be outside.",
     "The clouds disappear.",
@@ -50,7 +54,8 @@ pub(super) fn noted(seen: &Seen) -> Vec<&'static str> {
             _ => false,
         })
     };
-    READ.iter().copied().filter(read).collect()
+    let all = OF_LOCKS.iter().chain(&OF_THE_SKY);
+    all.copied().filter(read).collect()
 }
 
 /// What somebody types who wants another weather.

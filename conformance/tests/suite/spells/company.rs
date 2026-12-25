@@ -9,34 +9,81 @@ use game::world::flags::RoomFlags;
 use game::world::number::ItemNumber;
 
 use super::{number, rarely};
+use crate::seldom::Brings;
 
 /// What there is afterwards, and why there is nobody.
-pub(super) const LEADS_TO: [&str; 25] = [
-    "a zombie",
-    "a possessed one",
-    "with all that was in it",
-    "good, and weaker for it",
-    "bad, and stronger for it",
-    "no corpse",
-    "an elemental",
-    "with a stone of another kind",
-    "without a stone",
-    "no such being",
-    "a monster",
-    "an animal",
-    "no animal here",
-    "too small for it",
-    "a golem",
-    "a golem that has much in it",
-    "not all pieces",
-    "not in the wilderness",
-    "a mount",
-    "a mount for somebody good",
-    "a mount for somebody evil",
-    "a mount for others",
-    "nobody of that kind",
-    "it follows",
-    "it carries the caster",
+pub(super) const LEADS_TO: [Brings; 13] = [
+    Brings::These(&[Skill::AnimateDead], &["a zombie"]),
+    Brings::These(&[Skill::Possession], &["a possessed one"]),
+    Brings::These(
+        &[Skill::AnimateDead, Skill::Possession],
+        &[
+            "with all that was in it",
+            "good, and weaker for it",
+            "bad, and stronger for it",
+            "no corpse",
+        ],
+    ),
+    Brings::These(
+        &[Skill::ConjureElemental],
+        &[
+            "an elemental",
+            "with a stone of another kind",
+            "without a stone",
+        ],
+    ),
+    Brings::These(
+        &[
+            Skill::ConjureElemental,
+            Skill::MonsterSummoning,
+            Skill::AnimalSummoning,
+        ],
+        &["no such being"],
+    ),
+    Brings::These(
+        &[Skill::MonsterSummoning, Skill::AnimalSummoning],
+        &["too small for it"],
+    ),
+    Brings::These(&[Skill::MonsterSummoning], &["a monster"]),
+    Brings::These(&[Skill::AnimalSummoning], &["an animal", "no animal here"]),
+    Brings::These(
+        &[Skill::Golem],
+        &["a golem", "a golem that has much in it", "not all pieces"],
+    ),
+    Brings::These(
+        &[Skill::AnimalSummoning, Skill::Golem],
+        &["not in the wilderness"],
+    ),
+    Brings::These(
+        &[Skill::Mount],
+        &[
+            "a mount",
+            "a mount for somebody good",
+            "a mount for somebody evil",
+            "a mount for others",
+            "it carries the caster",
+        ],
+    ),
+    Brings::These(
+        &[
+            Skill::AnimateDead,
+            Skill::Possession,
+            Skill::Golem,
+            Skill::Mount,
+        ],
+        &["nobody of that kind"],
+    ),
+    Brings::These(
+        &[
+            Skill::AnimateDead,
+            Skill::Possession,
+            Skill::ConjureElemental,
+            Skill::MonsterSummoning,
+            Skill::AnimalSummoning,
+            Skill::Golem,
+        ],
+        &["it follows"],
+    ),
 ];
 
 /// What the functions of the server say, as it stands there.

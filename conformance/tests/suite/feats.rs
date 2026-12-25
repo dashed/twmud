@@ -20,7 +20,7 @@ use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::position::Position;
 
-use crate::seldom::Seldom;
+use crate::seldom::{Brings, Seldom};
 use crate::spells::{change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
@@ -596,32 +596,91 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
 
 /// Each skill of the table goes the same way in both servers: who may use it, who reads what, what
 /// is drawn, what it costs, and what the user and the others are and have then. Each text of each
-/// skill is read, and each of these outcomes comes up. Some do for one or two skills only.
+/// skill is read, and each of these outcomes comes up.
 #[test]
 fn skills_do_what_they_do_in_the_server() {
     let outcomes = [
-        "refused",
-        "for somebody else",
-        "nobody is meant",
-        "gives something",
-        "a flag by hand",
-        "is over",
-        "costs mana",
-        "costs movement",
-        "waits",
-        "a god",
-        "nothing drawn",
-        "a monster does it",
-        "a monster cannot do it",
-        "a shape does what the own body could not",
-        "a monster that knows nothing is changed",
-        "hurts somebody",
-        "misses",
-        "is struck back",
-        "dies of it",
-        "a shield rocks them",
-        "takes something off",
-        "hands are something else",
+        Brings::Each(&[
+            "refused",
+            "nothing drawn",
+            "waits",
+            "a god",
+            "a monster does it",
+            "a monster cannot do it",
+            "a shape does what the own body could not",
+        ]),
+        Brings::These(
+            &[
+                Skill::Adrenalize,
+                Skill::Levitate,
+                Skill::Thrust,
+                Skill::Blast,
+            ],
+            &["nobody is meant"],
+        ),
+        Brings::These(
+            &[Skill::Adrenalize, Skill::Levitate],
+            &["for somebody else"],
+        ),
+        Brings::These(
+            &[
+                Skill::Adrenalize,
+                Skill::ChameleonSkin,
+                Skill::Form,
+                Skill::Gills,
+                Skill::GreatSight,
+                Skill::IllusionaryShroud,
+                Skill::Levitate,
+                Skill::Limb,
+                Skill::Meditate,
+                Skill::Plate,
+                Skill::SpellShield,
+                Skill::Tolerance,
+                Skill::Vanish,
+                Skill::Wings,
+            ],
+            &["gives something"],
+        ),
+        Brings::These(
+            &[
+                Skill::Adrenalize,
+                Skill::Blast,
+                Skill::ChameleonSkin,
+                Skill::Form,
+                Skill::Gills,
+                Skill::GreatSight,
+                Skill::IllusionaryShroud,
+                Skill::Levitate,
+                Skill::Limb,
+                Skill::Meditate,
+                Skill::Plate,
+                Skill::SpellShield,
+                Skill::Tolerance,
+                Skill::Vanish,
+                Skill::Wings,
+            ],
+            &["costs mana"],
+        ),
+        Brings::These(
+            &[Skill::Hide, Skill::Sneak, Skill::Berserk],
+            &["a flag by hand"],
+        ),
+        Brings::These(&[Skill::Sneak], &["is over"]),
+        Brings::These(&[Skill::Berserk, Skill::Thrust], &["costs movement"]),
+        Brings::These(
+            &[Skill::Hide, Skill::Sneak, Skill::Thrust, Skill::Blast],
+            &["a monster that knows nothing is changed"],
+        ),
+        Brings::These(
+            &[Skill::Thrust, Skill::Blast],
+            &["hurts somebody", "misses", "a shield rocks them"],
+        ),
+        Brings::These(&[Skill::Thrust], &["is struck back", "dies of it"]),
+        Brings::These(
+            &[Skill::Form, Skill::Limb, Skill::Plate],
+            &["takes something off"],
+        ),
+        Brings::These(&[Skill::Form], &["hands are something else"]),
     ];
     let feats = feats();
     let texts = { feats.iter() }.flat_map(|(skill, feat, _)| {

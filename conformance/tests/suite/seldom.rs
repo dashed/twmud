@@ -9,25 +9,60 @@ use game::skills::Skill;
 
 use crate::reaches;
 
-/// How often somebody read each text of each skill, and how often each outcome of all of them came up.
+/// Which skills bring these outcomes, by the code of the server. They are used again until each
+/// outcome has come up, so whoever adds one says of whom it is.
+#[derive(Clone, Copy)]
+pub enum Brings {
+    /// One of these skills. What another one brings does not count.
+    These(&'static [Skill], &'static [&'static str]),
+    /// Every one that is compared, or nearly.
+    Each(&'static [&'static str]),
+}
+
+/// How often one outcome came up.
+struct Outcome {
+    /// None if each can bring it.
+    by: Option<&'static [Skill]>,
+    times: u32,
+}
+
+impl Outcome {
+    fn is_of(&self, skill: Skill) -> bool {
+        self.by.is_none_or(|by| by.contains(&skill))
+    }
+}
+
+/// How often somebody read each text of each skill, and how often each outcome came up.
 pub struct Seldom {
     texts: BTreeMap<(Skill, &'static str), u32>,
-    outcomes: BTreeMap<&'static str, u32>,
+    outcomes: BTreeMap<&'static str, Outcome>,
 }
 
 impl Seldom {
     pub fn new(
         texts: impl IntoIterator<Item = (Skill, &'static str)>,
-        outcomes: &[&'static str],
+        outcomes: &[Brings],
     ) -> Seldom {
+        let all = outcomes.iter().flat_map(|brings| {
+            let (by, outcomes) = match *brings {
+                Brings::Each(outcomes) => (None, outcomes),
+                Brings::These(by, outcomes) => (Some(by), outcomes),
+            };
+            outcomes.iter().map(move |outcome| (*outcome, by))
+        });
+        let mut outcomes = BTreeMap::new();
+        for (outcome, by) in all {
+            let before = outcomes.insert(outcome, Outcome { by, times: 0 });
+            assert!(before.is_none(), "{outcome} is there twice");
+        }
         Seldom {
             texts: texts.into_iter().map(|text| (text, 0)).collect(),
-            outcomes: outcomes.iter().map(|outcome| (*outcome, 0)).collect(),
+            outcomes,
         }
     }
 
-    /// Of one case of this skill: what somebody read, and what came of it. Whatever nobody waits for does
-    /// not count.
+    /// Of one case of this skill: what somebody read, and what came of it. Whatever nobody waits for,
+    /// or not of this skill, does not count.
     pub fn notes(&mut self, skill: Skill, read: &[String], came: Vec<&str>) {
         for ((of, text), times) in &mut self.texts {
             if *of == skill && read.iter().any(|read| read == text) {
@@ -35,8 +70,10 @@ impl Seldom {
             }
         }
         for outcome in came {
-            if let Some(times) = self.outcomes.get_mut(outcome) {
-                *times += 1;
+            if let Some(outcome) = self.outcomes.get_mut(outcome)
+                && outcome.is_of(skill)
+            {
+                outcome.times += 1;
             }
         }
     }
@@ -44,15 +81,19 @@ impl Seldom {
     /// Whether this skill still has something to show.
     fn is_wanted(&self, skill: Skill) -> bool {
         let mut texts = self.texts.iter();
-        self.outcomes.values().any(|times| *times == 0)
+        let mut outcomes = self.outcomes.values();
+        outcomes.any(|outcome| outcome.times == 0 && outcome.is_of(skill))
             || texts.any(|((of, _), times)| *of == skill && *times == 0)
     }
 
     fn never(&self) -> Vec<String> {
         let texts = self.texts.iter().filter(|(_, times)| **times == 0);
         let texts = texts.map(|((skill, text), _)| format!("{skill:?}: {text}"));
-        let outcomes = self.outcomes.iter().filter(|(_, times)| **times == 0);
-        let outcomes = outcomes.map(|(outcome, _)| (*outcome).to_owned());
+        let outcomes = { self.outcomes.iter() }.filter(|(_, outcome)| outcome.times == 0);
+        let outcomes = outcomes.map(|(what, outcome)| match outcome.by {
+            None => (*what).to_owned(),
+            Some(by) => format!("{by:?}: {what}"),
+        });
         texts.chain(outcomes).collect()
     }
 
@@ -69,6 +110,14 @@ impl Seldom {
         const OF_EACH: u64 = 100;
         const LEAST: u64 = 1_500;
         const MORE: u64 = 300;
+        for (what, outcome) in &self.outcomes {
+            let mut by = outcome.by.unwrap_or(all).iter();
+            let absent = by.find(|skill| !all.contains(skill));
+            assert!(
+                absent.is_none(),
+                "{what} is of {absent:?}, who is not in {name}"
+            );
+        }
         let least = LEAST.max(OF_EACH * u64::try_from(all.len()).unwrap());
         let done = Cell::new(0);
         let mut next = (least, all.to_vec());
@@ -99,7 +148,7 @@ impl fmt::Display for Seldom {
         let texts = { self.texts.iter() }
             .map(|((skill, text), times)| (times, format!("{skill:?}: {text}")));
         let outcomes =
-            { self.outcomes.iter() }.map(|(outcome, times)| (times, (*outcome).to_owned()));
+            { self.outcomes.iter() }.map(|(what, outcome)| (&outcome.times, (*what).to_owned()));
         let mut all: Vec<_> = texts.chain(outcomes).collect();
         all.sort();
         all.iter()
