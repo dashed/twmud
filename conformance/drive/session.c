@@ -100,6 +100,7 @@
 #include <unistd.h>
 
 #include <map>
+#include <new>
 #include <string>
 
 struct descriptor_data;
@@ -115,6 +116,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #undef nanny
 
 #include "array.h"
+#include "trackchar.h"
 #include "handler.h"
 #include "recept.h"
 #include "modify.h"
@@ -518,7 +520,9 @@ static void start_again(void)
     WizLock = AUTH_PLAYER = no_passwords = 0;
     player_count = 1;
     now = START;
-    if (system("find players.d gods.d eqlist.d -type f -delete 2>/dev/null"))
+    TrackingSystem.~CharTracker();
+    new (&TrackingSystem) CharTracker;
+    if (system("find players.d gods.d eqlist.d trackchar.list -type f -delete 2>/dev/null"))
         ;
 }
 

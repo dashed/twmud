@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use game::session::{Arrival, Door, Name, Newcomers, News, Password, Sessions};
+use game::session::{Addresses, Arrival, Door, Name, Newcomers, News, Password, Sessions};
 use game::world::live::Login;
 
 use crate::compile::{Build, driver};
@@ -46,7 +46,7 @@ pub fn alone(name: &[u8]) -> (Sessions, Arrival) {
         nobody_yet: false,
         passwords: true,
     };
-    let mut sessions = Sessions::new(door, News::default());
+    let mut sessions = Sessions::new(door, News::default(), Addresses::default());
     let arrival = sessions.load(Name::saved(name.to_vec()));
     (sessions, arrival.expect("nobody is there"))
 }

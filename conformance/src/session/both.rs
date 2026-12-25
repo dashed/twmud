@@ -10,9 +10,9 @@ use game::calendar::UnixTime;
 use game::commands::{Typed, Typing};
 use game::random::Random;
 use game::session::{
-    Account, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
-    Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt, Seat,
-    Sent, Sessions, Site, Unreadable, Verdict, Waiting,
+    Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
+    Name, Newcomer, Newcomers, News, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt,
+    Seat, Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
 };
 
 use super::{Client, Game, Seen, hex, unhex};
@@ -70,6 +70,8 @@ struct Body {
     flags: u64,
     /// The room that they come into, until it has been compared.
     starts: Option<Room>,
+    /// How many came before.
+    came: usize,
 }
 
 /// What the C++ server knows, and what the saves should have.
@@ -87,6 +89,12 @@ struct Facts {
     left_alone: [Vec<(Name, bool)>; 2],
     /// What else has come up in this pulse.
     events: Vec<&'static str>,
+    /// How many bodies have come into the world.
+    came: usize,
+    /// What `trackchar.list` says of each now, and who was in the world when it was last read.
+    /// Only the C++ server knows their things, and when they are saved.
+    listed: BTreeMap<Name, Standing>,
+    were_there: Vec<Name>,
 }
 
 struct World<'a> {
@@ -105,6 +113,12 @@ fn reader(flags: u64) -> Reader {
 impl World<'_> {
     fn yes(&mut self, question: &str) -> bool {
         self.game.ask(question) == ["1"]
+    }
+
+    /// Another body is in the world. This is its number.
+    fn comes(&mut self) -> usize {
+        self.facts.came += 1;
+        self.facts.came
     }
 
     /// The save has what the body has.
@@ -231,6 +245,7 @@ impl Outside for World<'_> {
             account,
             flags: 0,
             starts: (!beginner).then_some(entry.room),
+            came: self.comes(),
         };
         let old = self.facts.bodies.insert(name.clone(), body);
         assert!(old.is_none(), "{name:?} is in the world twice");
@@ -257,6 +272,55 @@ impl Outside for World<'_> {
             host: body.account.host.replace(host.to_vec()),
         }
     }
+
+    fn saved_standing(&mut self, name: &Name) -> Option<Standing> {
+        let save = self.facts.saves.get(name).filter(|save| save.readable)?;
+        let mut standing = self.facts.listed.get(name).cloned().unwrap_or_default();
+        standing.host = save.account.host.clone().unwrap_or_default();
+        Some(standing)
+    }
+
+    fn ctime(&mut self, time: UnixTime) -> Vec<u8> {
+        let mut text = [0; 26];
+        // SAFETY: the library writes 26 bytes at most, and there is a 0 behind the text.
+        unsafe { libc::ctime_r(&raw const time.0, text.as_mut_ptr().cast()) };
+        text.split(|byte| *byte == b'\n').next().unwrap().to_vec()
+    }
+
+    fn standing(&mut self, body: &Name) -> Standing {
+        let mut standing = self.facts.listed.get(body).cloned().unwrap_or_default();
+        let host = &self.facts.bodies[body].account.host;
+        standing.host = host.clone().unwrap_or_default();
+        standing
+    }
+
+    fn newest_first(&mut self, players: &mut Vec<Name>) {
+        players.sort_by_key(|name| std::cmp::Reverse(self.facts.bodies[name].came));
+    }
+}
+
+/// Who is in a `trackchar.list`.
+fn listed(file: &[u8]) -> BTreeMap<Name, Standing> {
+    let lines = String::from_utf8_lossy(file).into_owned();
+    let lines = lines
+        .lines()
+        .filter(|line| !line.starts_with(['-', '*', '$']));
+    let of = |line: &str| {
+        let words: Vec<&str> = line.split(' ').collect();
+        let [name, level, things, last_on, host] = words[..] else {
+            panic!("{line:?} is in trackchar.list");
+        };
+        let standing = Standing {
+            level: level.parse().unwrap(),
+            things: things.parse().unwrap(),
+            last_on: Some(last_on.parse().unwrap())
+                .filter(|time| *time > 0)
+                .map(UnixTime),
+            host: host.into(),
+        };
+        (Name::saved(name.into()), standing)
+    };
+    lines.map(of).collect()
 }
 
 /// The generator of drive/session.c.
@@ -318,6 +382,8 @@ pub struct Both {
     seed: u64,
     sessions: Sessions,
     facts: Facts,
+    /// `trackchar.list` as `sessions` last wanted it.
+    addresses: Vec<u8>,
     clients: BTreeMap<u32, Line>,
     wires: BTreeMap<u32, Wire>,
     sites: Vec<String>,
@@ -391,8 +457,9 @@ impl Both {
         let mut both = Both {
             game,
             seed: 0,
-            sessions: Sessions::new(Both::open(), news),
+            sessions: Sessions::new(Both::open(), news, Addresses::default()),
             facts: Facts::default(),
+            addresses: Vec::new(),
             clients: BTreeMap::new(),
             wires: BTreeMap::new(),
             sites: Vec::new(),
@@ -431,19 +498,19 @@ impl Both {
         self.game.start_again(seed);
         self.seed = seed;
         self.facts = Facts::default();
+        self.addresses.clear();
         self.sites.clear();
         self.log.clear();
         self.nobody_is_connected();
     }
 
     fn nobody_is_connected(&mut self) {
-        let news = Both::news(&mut self.game);
-        self.sessions = Sessions::new(Both::open(), news);
         self.facts = Facts {
             saves: std::mem::take(&mut self.facts.saves),
             later: self.facts.later,
             ..Facts::default()
         };
+        self.sessions_are_new(Both::open());
         self.clients.clear();
         self.wires.clear();
         self.comes = None;
@@ -458,6 +525,14 @@ impl Both {
         self.game.crash();
         self.game.ask(&format!("clock {}", self.facts.later));
         self.nobody_is_connected();
+    }
+
+    /// The list of who comes from the same address is this one when both start again, which they do now.
+    pub fn starts_with_list(&mut self, list: &str) {
+        self.log.push(format!("the list is\n{list}"));
+        std::fs::write(self.game.lib().join("trackchar.list"), list).unwrap();
+        self.addresses = list.into();
+        self.crash();
     }
 
     /// The server has started like this. Nobody is connected yet.
@@ -477,8 +552,51 @@ impl Both {
         ] {
             self.game.ask(&format!("door {what} {value}"));
         }
+        self.sessions_are_new(door);
+    }
+
+    /// The server has just read the list of who comes from the same address.
+    fn sessions_are_new(&mut self, door: Door) {
         let news = Both::news(&mut self.game);
-        self.sessions = Sessions::new(door, news);
+        self.facts.listed = listed(&self.their_addresses());
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        let addresses = Addresses::read(&self.addresses, |name| {
+            Outside::saved_standing(&mut world, name)
+        });
+        self.sessions = Sessions::new(door, news, addresses);
+    }
+
+    fn their_addresses(&self) -> Vec<u8> {
+        std::fs::read(self.game.lib().join("trackchar.list")).unwrap_or_default()
+    }
+
+    /// Both have the same groups of players who come from the same address, down to the order.
+    fn compare_addresses(&mut self) {
+        let theirs = self.their_addresses();
+        let there: Vec<Name> = self.facts.bodies.keys().cloned().collect();
+        let were_there = std::mem::replace(&mut self.facts.were_there, there);
+        let now = listed(&theirs);
+        // Whoever is in the game is saved when the server likes to.
+        for (name, standing) in &now {
+            let is_there = self.facts.bodies.contains_key(name) || were_there.contains(name);
+            if is_there && self.facts.listed.get(name) != Some(standing) {
+                self.sessions.was_saved(name, standing.clone());
+            }
+        }
+        self.facts.listed = now;
+        if let Some(file) = self.sessions.unsaved_addresses() {
+            self.addresses = file;
+        }
+        let [theirs, ours] = [&theirs, &self.addresses].map(|file| String::from_utf8_lossy(file));
+        assert_eq!(
+            theirs,
+            ours,
+            "{}\n\nthe list in C++ and in Rust",
+            self.story()
+        );
     }
 
     pub fn door(&self) -> Door {
@@ -741,6 +859,11 @@ impl Both {
         self.noise = true;
         let body = self.facts.bodies.get_mut(name).unwrap();
         (body.account.trust, body.account.level) = (9, 60);
+        let mut world = World {
+            game: &mut self.game,
+            facts: &mut self.facts,
+        };
+        world.save(name);
     }
 
     /// What the command of a god does to the connections of others, as the world will do it. The
@@ -822,6 +945,11 @@ impl Both {
                     reads("There is already a player by that name.");
                 }
             }
+            ["find", ..] => {
+                let text = self.sessions.find(&line.as_bytes()[4..], &mut world);
+                self.by_gods.push("asks who comes from the same address");
+                reads(&String::from_utf8_lossy(&text));
+            }
             ["load", "player", name] => {
                 let name = named(name);
                 let save = world.facts.saves.get(&name).filter(|save| save.readable);
@@ -835,6 +963,7 @@ impl Both {
                             account,
                             flags: 0,
                             starts: None,
+                            came: world.comes(),
                         };
                         self.facts.bodies.insert(name.clone(), body);
                         // From here on the world makes their save, as if they had played.
@@ -936,6 +1065,8 @@ impl Both {
 
     fn goes_by(&mut self, pulse: &str) {
         let seen = self.game.see(pulse);
+        let now = listed(&self.their_addresses());
+        let before_this = std::mem::replace(&mut self.facts.listed, now);
         let known: Vec<u32> = self.clients.keys().rev().copied().collect();
         let mut newest = None;
         if let Some((number, host, greeting)) = self.comes.take() {
@@ -993,6 +1124,8 @@ impl Both {
         let later = newest.and_then(|number| self.wires.remove_entry(&number));
         self.compare(&seen);
         self.compare_told(&seen);
+        self.facts.listed = before_this;
+        self.compare_addresses();
         for (client, text) in std::mem::take(&mut self.texts) {
             let theirs = self.game.ask(&format!("written {client}"));
             let ours = format!("text {}", hex(&text));

@@ -191,6 +191,7 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             Stage::Deleting(player) => match first(line) {
                 b'y' => {
                     self.outside.delete(player.account());
+                    self.sessions.was_deleted(player.name());
                     None
                 }
                 b'n' => {
@@ -754,6 +755,8 @@ impl<O: Outside, R: Random> Step<'_, O, R> {
             return self.answer.turn_away(texts::UNREADABLE);
         };
         self.answer.say(text);
+        let (host, outside) = (self.host, &mut *self.outside);
+        self.sessions.has_entered(seat.body(), host, outside);
         Some(Stage::Playing(seat, Busy::default()))
     }
 

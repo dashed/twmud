@@ -18,8 +18,9 @@ use conformance::session::{Game, PASSWORD, state, unhex};
 use game::calendar::UnixTime;
 use game::random::Random;
 use game::session::{
-    Account, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer, Newcomers,
-    News, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Unreadable,
+    Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
+    Newcomers, News, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site,
+    Standing, Unreadable,
 };
 use serde_json::{Value, json};
 
@@ -248,6 +249,20 @@ impl Outside for Saves {
     fn back(&mut self, _: &Seat, _: &[u8]) -> Back {
         Back::default()
     }
+
+    fn saved_standing(&mut self, _: &Name) -> Option<Standing> {
+        None
+    }
+
+    fn ctime(&mut self, _: UnixTime) -> Vec<u8> {
+        Vec::new()
+    }
+
+    fn standing(&mut self, _: &Name) -> Standing {
+        Standing::default()
+    }
+
+    fn newest_first(&mut self, _: &mut Vec<Name>) {}
 }
 
 /// Nobody here makes a character.
@@ -294,7 +309,7 @@ impl Rust {
             story: Vec::new(),
         };
         Rust {
-            sessions: Sessions::new(door, news),
+            sessions: Sessions::new(door, news, Addresses::default()),
             saves: Saves::default(),
             ids: Vec::new(),
             had: BTreeMap::new(),

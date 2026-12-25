@@ -1,6 +1,7 @@
 //! What the connections need of the rest of the server: the saves, the world, and what only the
 //! program around the game has.
 
+use super::addresses::Standing;
 use super::making::{Classes, Race, Scores};
 use super::password::{Hash, Password, Salt};
 use super::player::{Arrival, Seat};
@@ -221,12 +222,16 @@ pub trait Outside {
     fn change(&mut self, name: &Name, change: Change<'_>) -> bool;
     /// The save goes, with all items.
     fn delete(&mut self, account: &Account);
+    /// What `find` says of this player, by their save, or nothing if they have none.
+    fn saved_standing(&mut self, name: &Name) -> Option<Standing>;
 
     // What the program around the game has.
 
     /// `crypt` of the C library, or nothing if that has no answer. Then the password is wrong.
     fn crypt(&mut self, typed: &[u8], salt: Salt) -> Option<Hash>;
     fn now(&mut self) -> UnixTime;
+    /// A time as `ctime` writes it where the server is, without the end of the line.
+    fn ctime(&mut self, time: UnixTime) -> Vec<u8>;
 
     // The world (#12).
 
@@ -246,4 +251,9 @@ pub trait Outside {
     fn lost_link(&mut self, seat: &Seat, taken_over: bool);
     /// Somebody from this host controls it again.
     fn back(&mut self, seat: &Seat, host: &[u8]) -> Back;
+    /// What `find` says of the player of this body, as it is now.
+    fn standing(&mut self, body: &Name) -> Standing;
+    /// These play. The one whose body came last into the world comes first, and the body of
+    /// somebody in another shape is that shape.
+    fn newest_first(&mut self, players: &mut Vec<Name>);
 }

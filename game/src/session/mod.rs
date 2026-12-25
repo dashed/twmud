@@ -31,6 +31,7 @@
 //! in working hours (`TimeCheck` in `interpreter.c`). What the C++ server tells its gods and logs
 //! about logins comes with the log.
 
+mod addresses;
 mod color;
 mod decide;
 mod editor;
@@ -44,6 +45,7 @@ mod texts;
 
 use std::collections::BTreeMap;
 
+pub use addresses::{Addresses, Standing};
 pub use color::colored;
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
@@ -354,16 +356,18 @@ pub struct Sessions {
     all: BTreeMap<Id, Session>,
     /// The bodies whose link is lost.
     adrift: Adrift,
+    addresses: Addresses,
 }
 
 impl Sessions {
-    pub fn new(door: Door, news: News) -> Sessions {
+    pub fn new(door: Door, news: News, addresses: Addresses) -> Sessions {
         Sessions {
             door,
             news,
             next: 0,
             all: BTreeMap::new(),
             adrift: Adrift::default(),
+            addresses,
         }
     }
 
@@ -515,10 +519,48 @@ impl Sessions {
             .ok_or(NotRenamed::NotInTheWorld)?;
         let moved = if another { moves(body, &new) } else { Ok(()) };
         let name = moved.map(|()| seat.renamed(new));
+        if let Ok(name) = &name {
+            self.addresses.renamed(name.old(), name.new_name());
+        }
         if let Some(seat) = adrift {
             self.adrift.add(seat);
         }
         name
+    }
+
+    /// Somebody has entered the game from this address. Their connection is not among the others.
+    fn has_entered(&mut self, player: &Name, host: &[u8], outside: &mut impl Outside) {
+        let there = self.all.values().filter(|session| session.host == host);
+        let mut others: Vec<Name> = there
+            .filter_map(|session| match &session.stage {
+                Stage::Playing(seat, _) => Some(seat.body().clone()),
+                _ => None,
+            })
+            .collect();
+        outside.newest_first(&mut others);
+        self.addresses.comes(player, &others, outside);
+    }
+
+    /// Somebody in the game was saved, and `find` says this of them from now on.
+    pub fn was_saved(&mut self, player: &Name, standing: Standing) {
+        self.addresses.is_now(player, standing);
+    }
+
+    /// A god has deleted a player who is not in the world. Whoever deletes themself does it here.
+    pub fn was_deleted(&mut self, player: &Name) {
+        self.addresses.deleted(player);
+    }
+
+    /// The command `find`, with what follows it, and what its god reads.
+    pub fn find(&mut self, line: &[u8], outside: &mut impl Outside) -> Vec<u8> {
+        let there = self.bodies().into_iter().map(|(body, _)| body.clone());
+        let there: Vec<Name> = there.collect();
+        self.addresses.find(line, &there, outside)
+    }
+
+    /// `trackchar.list` as it is to be written, if it has changed since the last time.
+    pub fn unsaved_addresses(&mut self) -> Option<Vec<u8>> {
+        self.addresses.unsaved()
     }
 
     /// The connections that are using this name, the newest first.
@@ -855,7 +897,7 @@ mod tests {
             nobody_yet: false,
             passwords: true,
         };
-        let mut sessions = Sessions::new(door, News::default());
+        let mut sessions = Sessions::new(door, News::default(), Addresses::default());
         let [ann, ben] = [&b"Ann"[..], b"Ben"].map(|name| Name::saved(name.to_vec()));
         for name in [&ann, &ben] {
             let _arrival = sessions.load(name.clone()).unwrap();

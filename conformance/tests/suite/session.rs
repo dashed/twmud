@@ -1417,7 +1417,11 @@ const OUTCOMES: [&str; 46] = [
 
 /// Somebody new comes to the menu, and types these lines there.
 fn comes_new(both: &mut Both, name: &str, more: &[&str]) -> u32 {
-    let client = both.connect("10.0.0.1");
+    comes_new_from("10.0.0.1", both, name, more)
+}
+
+fn comes_new_from(host: &str, both: &mut Both, name: &str, more: &[&str]) -> u32 {
+    let client = both.connect(host);
     both.pulse();
     let new = ["y", PASSWORD, PASSWORD, "1", "m", "1", "1", "", ""];
     for line in [&[name], &new[..], more].concat() {
@@ -1867,6 +1871,239 @@ fn logins_go_the_same_way() {
             players.act(*act);
         }
     });
+}
+
+// ---- Who comes from the same address ----
+
+/// Players who come and go from three addresses, and a god who asks who they are and says who is not
+/// the same.
+struct Neighbours {
+    both: Both,
+    god: u32,
+    /// Every name that somebody has.
+    names: Vec<String>,
+}
+
+const NEIGHBOURS: [&str; 5] = ["zorbane", "korbath", "azure", "quillon", "wendel"];
+const FREE_NAMES: [&str; 3] = ["Ulrikke", "thalgrin", "ORVIN"];
+
+/// What a history gets to.
+const OF_ADDRESSES: [&str; 12] = [
+    "a group ignores all",
+    "a group ignores another",
+    "a group of three",
+    "a list is read",
+    "deletes themself",
+    "has another name",
+    "is asked for by a number",
+    "is brought into the world by a god",
+    "is in a group of their own again",
+    "is in the group of another",
+    "is looked up",
+    "two groups are one",
+];
+
+impl Neighbours {
+    fn new() -> Neighbours {
+        Neighbours {
+            both: Both::new(Game::start(Build::Normal)),
+            god: 0,
+            names: Vec::new(),
+        }
+    }
+
+    fn start_again(&mut self, seed: u64) {
+        self.both.start_again(seed);
+        self.god = comes_new(&mut self.both, "melkorin", &["1"]);
+        self.both.make_god(&Name::saved(b"Melkorin".to_vec()));
+        self.names = NEIGHBOURS.map(str::to_owned).to_vec();
+        for (at, name) in NEIGHBOURS.iter().enumerate() {
+            let client = comes_new_from(HOSTS[at % 3], &mut self.both, name, &["1"]);
+            if at % 2 == 0 {
+                self.leaves(client);
+            }
+        }
+    }
+
+    fn leaves(&mut self, client: u32) {
+        for line in ["quit", "0"] {
+            self.both.send(client, line.as_bytes());
+            self.both.pulse();
+        }
+    }
+
+    /// They are in the game, from there if they were not. Whoever has never played is left at the
+    /// menu.
+    fn enters(&mut self, name: &str, host: &str) {
+        let client = self.both.connect(host);
+        self.both.pulse();
+        for line in [name, PASSWORD, "", "1"] {
+            if self.both.at(client) == Some(At::Playing) {
+                break;
+            }
+            self.both.send(client, line.as_bytes());
+            self.both.pulse();
+        }
+    }
+
+    fn god_is_back(&mut self) {
+        self.enters("melkorin", HOSTS[0]);
+        let god = Name::saved(b"Melkorin".to_vec());
+        self.god = self.both.controller(&god).expect("they are back");
+    }
+
+    fn says(&mut self, line: &str) {
+        self.both.send(self.god, line.as_bytes());
+        self.both.pulse();
+    }
+
+    fn groups(&self) -> Vec<Vec<String>> {
+        let list = std::fs::read_to_string(self.both.game.lib().join("trackchar.list"));
+        let list = list.unwrap_or_default();
+        let groups = list.split("---\n").skip(1);
+        groups
+            .map(|group| {
+                let words = group.lines().map(|line| line.split(' ').next().unwrap());
+                words.map(str::to_ascii_lowercase).collect()
+            })
+            .collect()
+    }
+
+    fn act(&mut self, (what, who, whom, how): (u8, u8, u8, u8)) {
+        let pick = |n: u8| self.names[usize::from(n) % self.names.len()].clone();
+        let (name, other) = (pick(who), pick(whom));
+        let body = Name::saved(name.clone().into_bytes());
+        let client = self.both.controller(&body);
+        let is_there = self.both.bodies().contains(&body);
+        let before = self.groups();
+        match what {
+            0..80 => {
+                if let Some(client) = client.filter(|_| how < 128) {
+                    self.leaves(client);
+                } else {
+                    self.enters(&name, HOSTS[usize::from(how) % 3]);
+                }
+            }
+            80..95 => {
+                if let Some(client) = client {
+                    self.both.hang_up(client);
+                    self.both.pulse();
+                }
+            }
+            95..125 => self.says(&format!("find !ignore {name} {other}")),
+            125..135 => self.says(&format!("find !IG {name} all")),
+            135..155 => self.says(&format!("find !move {name} {other}")),
+            155..175 => {
+                self.says(&format!("find !disconnect {name}"));
+                let alone = |groups: &[Vec<String>]| groups.contains(&vec![name.clone()]);
+                let is_new = !alone(&before) && alone(&self.groups());
+                cover(is_new, "is in a group of their own again");
+            }
+            175..195 => {
+                let word = ["all", "", "nobody", &name][usize::from(how) % 4];
+                self.says(&format!("find !update {word}"));
+                cover(word == "all", "is looked up");
+            }
+            195..215 => {
+                let number = format!("{}x", how % 4);
+                let word = ["all", "", "nobody", "the", &number, &name];
+                self.says(&format!("find {}", word[usize::from(whom) % 6]));
+                cover(whom % 6 == 4, "is asked for by a number");
+            }
+            215..225 if is_there => {
+                self.both.pulse();
+                self.both.pulse();
+                let new = FREE_NAMES[usize::from(how) % 3];
+                if self.both.rename(&body, new) {
+                    self.names.retain(|one| *one != name);
+                    self.names.push(new.to_ascii_lowercase());
+                    cover(true, "has another name");
+                }
+            }
+            225..235 if !is_there && self.names.len() > 2 => {
+                self.enters(&name, HOSTS[usize::from(how) % 3]);
+                let Some(client) = self.both.controller(&body) else {
+                    return;
+                };
+                for line in ["quit", "5", "y"] {
+                    self.both.send(client, line.as_bytes());
+                    self.both.pulse();
+                }
+                self.names.retain(|one| *one != name);
+                cover(true, "deletes themself");
+            }
+            235..252 if !is_there => {
+                self.says(&format!("load player {name}"));
+                cover(true, "is brought into the world by a god");
+            }
+            252..=255 => {
+                self.both.crash();
+                self.god_is_back();
+                cover(true, "a list is read");
+            }
+            _ => {}
+        }
+        self.both.pulse();
+        let after = self.groups();
+        let is = |line: &str| after.iter().flatten().any(|one| one.starts_with(line));
+        cover(is("**"), "a group ignores all");
+        cover(is("*") && !is("**"), "a group ignores another");
+        let people = |group: &&Vec<String>| {
+            let people = group.iter().filter(|one| !one.starts_with(['*', '$']));
+            people.count()
+        };
+        cover(
+            after.iter().any(|group| people(&group) > 2),
+            "a group of three",
+        );
+        let is_more = after.len() < before.len();
+        cover(is_more && what < 80, "two groups are one");
+        cover(
+            before != after && (135..155).contains(&what),
+            "is in the group of another",
+        );
+    }
+}
+
+/// The C++ server and `game::session` have the same list of who comes from the same address after
+/// every pulse, and a god who asks for it reads the same.
+#[test]
+fn both_know_who_comes_from_the_same_address() {
+    let mut there = Neighbours::new();
+    let byte = || gens::int(0u8..=255);
+    let acts = gens::vec((byte(), byte(), byte(), byte())).len(10..=60);
+    let histories = (gens::int(1u64..=1 << 40), acts);
+    reaches(&OF_ADDRESSES, 60, histories, |(seed, acts)| {
+        there.start_again(seed);
+        for act in acts.iter() {
+            there.act(*act);
+        }
+    });
+}
+
+/// What a list from before compat/0246 can have: somebody without an address and with a time that
+/// nobody set, a group that ignores another one that does not ignore it, and one that ignores itself.
+/// Both servers read it alike, and everybody in it logs in.
+#[test]
+fn an_old_list_does_no_harm() {
+    let mut there = Neighbours::new();
+    there.start_again(1);
+    there.both.starts_with_list(
+        "---\nKorbath 1 3 7142784112020037677 \nZorbane 1 3 -7 \nNobody 1 3 12 \n*Azure\n*Zorbane\n\
+         ---\nAzure 1 3 1000000000 192.168.7.7\n\
+         ---\nQuillon 1 3 1000000000 10.0.0.1\n**\n---\nWendel 1 3 0 10.0.0.2\n*Azure\n$\n",
+    );
+    there.god_is_back();
+    there.says("find all");
+    for name in ["korbath", "azure", "zorbane", "quillon", "wendel"] {
+        there.enters(name, HOSTS[1]);
+        let body = Name::saved(name.as_bytes().to_vec());
+        let client = there.both.controller(&body);
+        assert!(client.is_some(), "{name} is not in the game");
+        there.says("find all");
+    }
+    // The two groups that one side ignored are still apart.
+    assert_eq!(there.groups().len(), 4, "{:?}", there.groups());
 }
 
 // ---- Who controls whom ----
