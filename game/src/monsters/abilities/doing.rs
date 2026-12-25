@@ -5,6 +5,7 @@
 //! the command.
 
 use crate::effects::change::Flags;
+use crate::following::{Obeying, order};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::feats::{self, SHIELDED};
@@ -19,6 +20,8 @@ use crate::world::live::{CharacterId, Unbound};
 enum Way {
     /// The others see this if they see it at all, and then the spell works.
     Casts(Option<&'static str>, On),
+    /// The same, and all that obey it are told to look after it, the one that this calls as well.
+    Calls(&'static str),
     /// The others see this, and it has these flags until something takes them away.
     Has(&'static str, Flags),
     /// By chance, and at a price that is not the one of the list.
@@ -117,6 +120,9 @@ const fn way(what: Skill) -> Option<Way> {
         | Skill::IllusionaryShroud
         | Skill::Tolerance => Way::Uses(Named::Nobody),
         Skill::Blast | Skill::Thrust => Way::Uses(Named::Target),
+        Skill::AnimalSummoning => {
+            Way::Calls("$n conjures assistance from the wilds with an utterance of 'ansum'.")
+        }
         Skill::AcidBlast => {
             casts("The air reeks with noxious fumes as $n utters the words 'acid blast'.")
         }
@@ -266,20 +272,19 @@ const fn way(what: Skill) -> Option<Way> {
 
 /// Whoever acts here does it now, and this is whom it is of use for. Nothing has happened if nothing
 /// here can do it yet.
-pub fn goes_off(stage: &mut impl Played, what: Skill, target: CharacterId) -> Result<(), NotHere> {
+pub fn goes_off(
+    stage: &mut (impl Played + Obeying),
+    what: Skill,
+    target: CharacterId,
+) -> Result<(), NotHere> {
     let who = stage.player();
     match way(what).ok_or(NotHere(what))? {
-        Way::Casts(says, on) => {
-            doing(what).ok_or(NotHere(what))?;
-            if let Some(says) = says {
-                stage.act(&Act::new(says, who).hidden(), To::Room);
-            }
-            let on = match on {
-                On::Target => target,
-                On::Itself => who,
-            };
-            // Whoever dies of it is gone, and there is nothing else to do to them here.
-            let _: Fate = monster_casts(stage, who, what, on)?;
+        Way::Casts(says, On::Target) => lets_out(stage, what, says, target)?,
+        Way::Casts(says, On::Itself) => lets_out(stage, what, says, who)?,
+        Way::Calls(says) => {
+            lets_out(stage, what, Some(says), target)?;
+            // semguard: -commands-through-interpret -- nobody typed it: the server calls `do_order` here as well
+            order(stage, who, b"followers guard on");
         }
         Way::Has(says, flags) => {
             stage.act(&Act::new(says, who).hidden(), To::Room);
@@ -302,6 +307,23 @@ pub fn goes_off(stage: &mut impl Played, what: Skill, target: CharacterId) -> Re
             feats::uses(stage, what, &name).map_err(|_| NotHere(what))?;
         }
     }
+    Ok(())
+}
+
+/// The spell works on that one.
+fn lets_out(
+    stage: &mut impl Played,
+    what: Skill,
+    says: Option<&'static str>,
+    on: CharacterId,
+) -> Result<(), NotHere> {
+    doing(what).ok_or(NotHere(what))?;
+    let who = stage.player();
+    if let Some(says) = says {
+        stage.act(&Act::new(says, who).hidden(), To::Room);
+    }
+    // Whoever dies of it is gone, and there is nothing else to do to them here.
+    let _: Fate = monster_casts(stage, who, what, on)?;
     Ok(())
 }
 

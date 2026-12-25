@@ -897,7 +897,7 @@ static void state(void)
                ch->specials.conditions[0], ch->specials.conditions[1],
                ch->specials.conditions[2], number_of(ch->specials.mounted_on),
                number_of(ch->master),
-               (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL)),
+               (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL | ACT_GUARDIAN)),
                IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0, GET_GOLD(ch));
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
@@ -1079,7 +1079,9 @@ static void goes(void)
     struct char_data *whom = person[word()].ch;
 
     drawn = 0;
+    goes_off = true;
     spell_list[number].pre_call_pointer(person[0].ch, whom);
+    goes_off = false;
     told();
     state();
 }

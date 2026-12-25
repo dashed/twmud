@@ -16,15 +16,17 @@ use game::calendar::{Clock, SECONDS_IN_A_YEAR, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::class::{Class, Classes, Levels};
-use game::commands::{Actor, Handler};
+use game::commands::{Actor, CommandNumber, Handler};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
+use game::following::Obeying;
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, goes_off};
+use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
 use game::peace::Peace;
@@ -70,6 +72,7 @@ use rules::position::Position;
 use crate::drive::{Program, numbers};
 use crate::effects::counted;
 use crate::effects::rust::timer_of;
+use crate::following;
 use crate::land::strike;
 use crate::mail::whose;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
@@ -538,8 +541,12 @@ pub struct ThingAfter {
 /// Nowhere, or left by somebody who is dead.
 pub const LOST: [i64; 2] = [-4, -1];
 
-const TAMED: MonsterFlags =
-    MonsterFlags(MonsterFlags::AGGRESSIVE.0 | MonsterFlags::META_AGG.0 | MonsterFlags::SENTINEL.0);
+const TAMED: MonsterFlags = MonsterFlags(
+    MonsterFlags::AGGRESSIVE.0
+        | MonsterFlags::META_AGG.0
+        | MonsterFlags::SENTINEL.0
+        | MonsterFlags::GUARDIAN.0,
+);
 
 const DEAD: After = After {
     room: None,
@@ -2198,6 +2205,29 @@ impl abilities::Scene for Ours<'_> {
     fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId) {
         assert_eq!(who, self.player());
         self.can_all &= goes_off(self, what, on).is_ok();
+    }
+}
+
+impl Obeying for Ours<'_> {
+    fn does(&mut self, who: CharacterId, line: &[u8]) {
+        following::does(self, who, line);
+    }
+}
+
+/// Monsters order whoever obeys them to look after them, and nothing else.
+impl following::Commands for Ours<'_> {
+    fn carries_out(
+        &mut self,
+        who: CharacterId,
+        handler: Handler,
+        _: CommandNumber,
+        argument: &[u8],
+    ) -> bool {
+        let is_guard = handler == Handler::Guard;
+        if is_guard {
+            guard::guard(self, who, argument);
+        }
+        is_guard
     }
 }
 

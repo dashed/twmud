@@ -7,8 +7,7 @@ use game::commands::{
 };
 use game::effects::change::Flags;
 use game::following::{self, Manner, Obeying};
-use game::sight::View;
-use game::telling::{Act, Attention, Connections, Stage, Telling, To};
+use game::telling::{Act, Attention, Stage, Telling, To};
 use game::tells;
 use game::world::flags::{AffectFlags, PlayerFlags};
 use game::world::live::{Aliases, CharacterId, Kind};
@@ -54,18 +53,47 @@ pub(crate) fn obey(
 
 impl Obeying for Ours<'_> {
     fn does(&mut self, who: CharacterId, line: &[u8]) {
-        interpret(&mut Body { ours: self, who }, line);
+        does(self, who, line);
     }
+}
+
+impl Commands for Ours<'_> {
+    fn carries_out(
+        &mut self,
+        who: CharacterId,
+        handler: Handler,
+        number: CommandNumber,
+        argument: &[u8],
+    ) -> bool {
+        obey(self, who, handler, number, argument)
+    }
+}
+
+/// The commands that a scene has for those who get an order there.
+pub(crate) trait Commands: Stage {
+    /// False if it is none of them.
+    fn carries_out(
+        &mut self,
+        who: CharacterId,
+        handler: Handler,
+        number: CommandNumber,
+        argument: &[u8],
+    ) -> bool;
+}
+
+/// [`Obeying::does`] in such a scene.
+pub(crate) fn does(ours: &mut impl Commands, who: CharacterId, line: &[u8]) {
+    interpret(&mut Body { ours, who }, line);
 }
 
 /// Somebody who gets a line. Nothing here has a program or a special procedure, nobody rides who is
 /// told something, and nobody has an alias.
-struct Body<'a, 'b> {
-    ours: &'a mut Ours<'b>,
+struct Body<'a, S> {
+    ours: &'a mut S,
     who: CharacterId,
 }
 
-impl commands::Hearers for Body<'_, '_> {
+impl<S: Commands> commands::Hearers for Body<'_, S> {
     type Owner = ();
     type List = ();
 
@@ -94,7 +122,7 @@ impl commands::Hearers for Body<'_, '_> {
     }
 }
 
-impl commands::Scene for Body<'_, '_> {
+impl<S: Commands> commands::Scene for Body<'_, S> {
     fn actor(&self) -> Option<Actor> {
         let world = self.ours.world();
         let is = world.character(self.who)?;
@@ -173,7 +201,8 @@ impl commands::Scene for Body<'_, '_> {
         if handler == Handler::Quit {
             return;
         }
-        let is_known = obey(self.ours, self.who, handler, number, call.argument());
+        let ours = &mut *self.ours;
+        let is_known = ours.carries_out(self.who, handler, number, call.argument());
         assert!(is_known, "nobody is told to {} here", command.name());
     }
 }

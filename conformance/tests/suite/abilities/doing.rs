@@ -18,8 +18,7 @@ use crate::{cover, reaches};
 
 /// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
 /// for nothing then.
-const MISSING: [Skill; 10] = [
-    Skill::AnimalSummoning,
+const MISSING: [Skill; 9] = [
     Skill::Backstab,
     Skill::Bash,
     Skill::Disarm,
@@ -131,6 +130,8 @@ fn what_a_monster_chooses_does_what_it_does_in_the_server() {
         "it finds a player in a shape by their name",
         "it goes on with whom it fights",
         "it learns by healing",
+        "whom it called guards it",
+        "nobody obeys it",
         "it dies of it",
         "whom it is for dies",
         "whom it is for is somewhere else",
@@ -204,6 +205,11 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
             _ => false,
         })
     };
+    let reads = |what| {
+        let mut all = seen.events.iter();
+        all.any(|event| matches!(event, Event::Reads { text, .. } if text.contains(what)))
+    };
+    let calls = what == Skill::AnimalSummoning;
     let is_blow = is_blow(what);
     let begins = is_blow && before.fights.is_none() && strikes_whom(whom) && whom != 0;
     let can_vanish = what == Skill::Vanish && !before.affected.has(AffectFlags::INVISIBLE);
@@ -241,6 +247,11 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
             "it learns by healing",
             is_healing(what) && after.experience > before.experience,
         ),
+        (
+            "whom it called guards it",
+            calls && !seen.built.is_empty() && reads("alertly watches"),
+        ),
+        ("nobody obeys it", calls && seen.built.is_empty()),
         ("it dies of it", is_gone(0)),
         ("whom it is for dies", whom != 0 && is_gone(whom)),
         (
