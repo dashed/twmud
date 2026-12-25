@@ -178,6 +178,8 @@ fn a_keeper_sells_and_the_bank_keeps() {
         ann.create("propann", PASSWORD);
         let mut save = save_of(server.world, "propann");
         save.points.gold = 1000;
+        // By three dice they can be so clumsy that the six things of a newcomer are all they can carry.
+        save.abilities = [18; 7];
         fs::write(server.world.save_path("propann"), save.encode()).unwrap();
         ann.enter_game();
         types(&mut ann, "list", NOT_HERE);
