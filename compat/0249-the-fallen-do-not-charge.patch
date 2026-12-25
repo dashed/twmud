@@ -1,0 +1,54 @@
+Let nobody charge who has fallen, sleeps or is held
+
+Who is shot from another room charges in the next round: perform_violence lets
+them run there, and strike if they meet whom they look for, or else hunt them.
+It did not ask what had become of them in between. Who had fallen, slept or
+could not move ran and struck all the same. The blow began a fight, which put
+them on their feet with 0 hit points or fewer, though their wounds say that they
+lie there. And who was in the grip of somebody got out of it by running, though
+nobody can flee from there.
+
+They stay where they are now and forget the charge, as after any other one. So
+does who falls asleep on the way. Who only sits gets up first.
+
+diff --git a/src/fight.c b/src/fight.c
+index 5c04ee9..c4a2a2d 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -755,6 +755,13 @@ static bool is_charging(struct char_data *ch)
+   return FALSE;
+ }
+ 
++/* Who has fallen since they began, sleeps, or is held in the grip of somebody
++   does not run, does not strike and does not hunt. */
++static bool can_charge(struct char_data *ch)
++{
++  return AWAKE(ch) && !ch->specials.binded_by;
++}
++
+ int corpse_timer(object_event* event, long now)
+ {
+     struct obj_data* j = event->object;
+@@ -3747,14 +3754,20 @@ void perform_violence(int pulse)
+         STATE1("perform_violence - charging: %s", GET_NAME(ch));
+ 	charging_next_dude = ch->next_charging;
+ 
+-	if (clearpath(ch, ch->in_room, ch->charge_dir))
+-	    do_move(ch,"\0",ch->charge_dir+1);
++	if (can_charge(ch)) {
++	    if (GET_POS(ch) < POSITION_FIGHTING)
++		StandUp(ch);
++	    if (clearpath(ch, ch->in_room, ch->charge_dir))
++		do_move(ch,"\0",ch->charge_dir+1);
++	}
+ 
+ 	/* On the way they may have died or left, or the other one has. */
+ 	if (!is_charging(ch))
+ 	    continue;
+ 	vict = ch->specials.charging;
+ 	stop_charging(ch);
++	if (!can_charge(ch))
++	    continue;
+ 
+ 	if (ch->in_room == vict->in_room)
+ 	{
