@@ -27,6 +27,7 @@ pub mod number {
     pub const AFF2_SLOW: i64 = 1 << 1;
     pub const AFF2_TOLERANCE: i64 = 1 << 3;
     pub const PLR_AUTOLOOT: i64 = 1 << 21;
+    pub const PLR_AUTOGOLD: i64 = 1 << 23;
     pub const ITEM_NODROP: i64 = 1 << 7;
     pub const ITEM_TAKE: i64 = 1 << 0;
     pub const ITEM_THROW: i64 = 1 << 15;
