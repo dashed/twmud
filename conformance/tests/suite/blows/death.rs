@@ -58,6 +58,7 @@ pub(super) fn estate(g: &mut Source) -> Estate {
         carried: (0..g.int(0..4))
             .map(|_| *g.pick(&[-1, 0, 5, 40_000]))
             .collect(),
+        is_packed: once(g, 2),
         spares: once(g, 12),
         sees_to: *g.pick(&[
             Verdict::Taken,
@@ -193,6 +194,7 @@ const REMAINS: &str = "somebody leaves remains";
 const GOLD: &str = "there is gold in a corpse";
 const FULL: &str = "there are things in a corpse";
 const LEFT_OUT: &str = "a thing that nobody can keep is not in the corpse";
+const PACKED: &str = "what nobody can keep stays in a bag, and is in the corpse";
 const DEAR: &str = "a corpse costs something in the morgue";
 const TAKEN: &str = "a program takes somebody out of the game who has died in an arena";
 const RESTORED: &str = "somebody stays in a night of chaos, with all their strength";
@@ -218,6 +220,8 @@ fn note(setting: &Setting, who: usize, came: &Came) {
     let is_thing = |lies: &Lying| lies.names[0].starts_with("thing");
     cover(holds(&|lies| !is_thing(lies)), GOLD);
     cover(holds(&is_thing), FULL);
+    let is_packed = |bag: &Lying| bag.within.iter().any(|lies| lies.rent < 0);
+    cover(holds(&|lies| is_thing(lies) && is_packed(lies)), PACKED);
     cover(
         lie(came).any(|lies| is_thing(lies) && lies.rent < 0),
         LEFT_OUT,
@@ -246,6 +250,7 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         GOLD,
         FULL,
         LEFT_OUT,
+        PACKED,
         DEAR,
         TAKEN,
         RESTORED,

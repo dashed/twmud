@@ -647,11 +647,14 @@ impl<'a> Ours<'a> {
             items.push(world.add_item(item, place).unwrap());
         }
         for (who, person) in setting.people.iter().enumerate() {
-            for rent in &person.estate.carried {
+            let first = items.len();
+            for (place, rent) in person.estate.carried.iter().enumerate() {
                 let mut item = nothing_much(items.len());
                 item.kind = ItemKind::Trash.into();
                 item.rent = (*rent).into();
-                items.push(world.add_item(item, Place::Carried(ids[who])).unwrap());
+                let bag = person.estate.holds(place).map(|bag| items[first + bag]);
+                let place = bag.map_or(Place::Carried(ids[who]), Place::Inside);
+                items.push(world.add_item(item, place).unwrap());
             }
         }
         for (who, (id, person)) in ids.iter().zip(&setting.people).enumerate() {
@@ -800,10 +803,14 @@ impl<'a> Ours<'a> {
         }
         let mut what = self.setting.things.len();
         for (who, person) in self.setting.people.iter().enumerate() {
-            for rent in &person.estate.carried {
+            let first = what;
+            for (place, rent) in person.estate.carried.iter().enumerate() {
                 let kind = ItemKind::Trash as i64;
                 server.set(format_args!("item {kind} 0 0 0 0 0 {rent} 1"));
-                server.set(format_args!("carry {what} {who}"));
+                match person.estate.holds(place) {
+                    Some(bag) => server.set(format_args!("put {what} {}", first + bag)),
+                    None => server.set(format_args!("carry {what} {who}")),
+                }
                 what += 1;
             }
         }

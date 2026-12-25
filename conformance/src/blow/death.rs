@@ -46,6 +46,8 @@ pub struct Estate {
     pub conditions: [i8; 3],
     /// What it costs to keep each thing that they carry. With less than 0 nobody can keep it.
     pub carried: Vec<i32>,
+    /// The last of these is inside the one before it, if there is one.
+    pub is_packed: bool,
     /// What the programs of the zone say to their death, and to one in an arena.
     pub spares: bool,
     pub sees_to: Verdict,
@@ -59,6 +61,14 @@ pub struct Estate {
 
 pub(super) const CONDITIONS: [Condition; 3] =
     [Condition::Drunk, Condition::Full, Condition::Quenched];
+
+impl Estate {
+    /// The place among [`carried`](Estate::carried) of what has this one in it.
+    pub(super) fn holds(&self, place: usize) -> Option<usize> {
+        let is_last = place + 1 == self.carried.len();
+        place.checked_sub(1).filter(|_| self.is_packed && is_last)
+    }
+}
 
 /// Something that lies in a room, and all that is in it, the first thing first.
 #[derive(Clone, Debug, PartialEq, Eq)]
