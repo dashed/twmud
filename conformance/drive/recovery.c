@@ -3,10 +3,6 @@
  * line: those of land.h, and
  *
  *   seed N                  the random numbers follow from N, as in drive/world.c
- *   body SHAPE FLAGS AFFECTED POSITION CLASSES LEVEL RACE AGE CONSTITUTION MEDITATION FULL THIRST
- *        SECTOR ROOM HIT MANA MOVEMENT (LEVEL of each class)...
- *                           somebody with these numbers, in a room with these flags. SHAPE is 1 for
- *                           a monster (ACT_ISNPC), and AGE is in years
  *   lies ROOM ZONE SECTOR   the room is in this zone, and like this
  *   thing I KIND TIMER LIGHT
  *                           what the item is, in how many hours it goes bad, and for how long it
@@ -19,10 +15,6 @@
  *                           what does nothing to C, and what only half (IMM_*)
  *   hour                    300 pulses: give_regens in the first of an hour, and the events of each
  *   storm PEACE SKY         beware_lightning under this sky (SKY_*); without PEACE no room is peaceful
- *
- * The answer to a body is a line: its constitution as it counts in play, the most that it can have of
- * mana, hit points and movement (limits.c), what it gets back of hit points, mana and movement
- * (periodic.c), whether it reads something about it, and how many random numbers were drawn.
  *
  * The answer to an hour or a storm is some lines and an empty one: who idles or dies, then how
  * everybody and everything is, and where, before which other item there, or that it is gone, what each
@@ -47,14 +39,6 @@
 #define __THROW
 #endif
 
-static bool told;
-
-static void noted_send_to_char(const char *text, struct char_data *ch)
-{
-    told = true;
-    send_to_char(text, ch);
-}
-
 /* What it does is not for this program: only when it comes. */
 static void noted_check_idling(struct char_data *ch)
 {
@@ -66,11 +50,9 @@ static void noted_check_idling(struct char_data *ch)
 #define special_affect_type special_affect_type_again
 #define specialaffects specialaffects_again
 #define attack_hit_type attack_hit_type_again
-#define send_to_char noted_send_to_char
 #define check_idling noted_check_idling
 #include "periodic.c"
 #undef check_idling
-#undef send_to_char
 
 /* The same for a death, after which they are there again with one hit point. */
 static struct obj_data *noted_die(struct char_data *ch)
@@ -93,7 +75,7 @@ static struct obj_data *noted_die(struct char_data *ch)
 #include "weather.c"
 #undef die
 
-enum { HERE = 1800, NOW = 1749999990 };
+enum { NOW = 1749999990 };
 
 /* ---- What the server asks the C library ---- */
 
@@ -125,51 +107,11 @@ time_t time(time_t *out) __THROW
     return NOW;
 }
 
-/* ---- One body ---- */
-
-static struct char_data *one;
-static struct room_data room;
-
 static void begin_seed(void)
 {
     seed = number();
     init_mm();
     drawn = 0;
-}
-
-static void body(void)
-{
-    int i, hit, mana, movement;
-    long years;
-
-    one->specials.mob_act = number() ? ACT_ISNPC : 0;
-    one->specials.mob_act |= number();
-    AFF_FLAGS(one) = number();
-    GET_POS(one) = number();
-    one->player.clss = number();
-    one->player.maxlevel = number();
-    GET_RACE(one) = number();
-    /* In the middle of a year. Before a birth the years are below 0. */
-    years = number();
-    one->player.time.birth = NOW - years * SECS_PER_MUD_YEAR
-                             - (years < 0 ? -1 : 1) * SECS_PER_MUD_YEAR / 2;
-    one->abilities.con = number();
-    learns(one, SKILL_MEDITATE, number());
-    GET_COND(one, FULL) = number();
-    GET_COND(one, THIRST) = number();
-    room.sector_type = number();
-    room.room_flags = number();
-    one->points.max_hit = number();
-    one->points.max_mana = number();
-    one->points.max_move = number();
-    for (i = 0; i <= MAX_LEVEL_IND; i++)
-        GET_LEVEL(one, i) = number();
-    told = false;
-    hit = hit_gain(one);
-    mana = mana_gain(one);
-    movement = move_gain(one);
-    printf("%d %d %d %d %d %d %d %d %ld\n", GET_CON(one), mana_limit(one), hit_limit(one),
-           move_limit(one), hit, mana, movement, told, drawn);
 }
 
 /* ---- An hour ---- */
@@ -293,10 +235,6 @@ static void print_all(void)
 
 static bool obey(char *kind)
 {
-    if (!strcmp(kind, "body")) {
-        body();
-        return true;
-    }
     if (!strcmp(kind, "hour")) {
         hour();
         print_all();
@@ -323,14 +261,7 @@ int main(void)
 {
     setvbuf(stdout, 0, _IOFBF, 1 << 16);
     open_statlog("/dev/null");
-    CREATE(one, struct char_data, 1);
-    clear_char(one);
-    CREATE(one->skills, struct char_skill_data, MAX_SKILLS);
-    room.number = HERE;
-    room_db[HERE] = &room;
-    top_of_world = HERE;
     assign_max_race_attributes();
-    one->in_room = HERE;
     land_forget = forget;
     return land_serve(obey);
 }

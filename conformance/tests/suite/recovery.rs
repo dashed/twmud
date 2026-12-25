@@ -7,7 +7,6 @@ use std::sync::OnceLock;
 
 use conformance::commands::hex;
 use conformance::compile::{self, Build};
-use conformance::drive::Program;
 use conformance::land::{self, Character, Land, Room, Vitals};
 use conformance::movement::flag::{ACT_ISNPC, PLR_STEALTH};
 use conformance::places::Place;
@@ -24,7 +23,7 @@ use game::class::{Class, ClassSet, Classes, Levels};
 use game::decay::How;
 use game::random::Random;
 use game::recovery::amounts::Body;
-use game::world::code::{Coded, Sector};
+use game::world::code::Sector;
 use game::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
 
 use rules::position::Position;
@@ -36,193 +35,6 @@ fn program() -> &'static Path {
     static DRIVER: OnceLock<&Path> = OnceLock::new();
     let build = || Box::leak(compile::driver("recovery", Build::Normal).into_boxed_path());
     DRIVER.get_or_init(|| build())
-}
-
-/// The same numbers for both, and the same random numbers.
-struct Both {
-    driver: Program,
-    random: Seeded,
-}
-
-impl Both {
-    fn new(seed: u64) -> Both {
-        let mut driver = Program::new(program());
-        driver.tell(&format!("seed {seed}"));
-        let random = Seeded::new(seed);
-        Both { driver, random }
-    }
-
-    #[track_caller]
-    fn compare(&mut self, body: &Body) {
-        let numbers = [
-            i64::from(!body.is_player),
-            body.flags.0 as i64,
-            body.affected.0 as i64,
-            body.position.number().into(),
-            body.classes.set.0.into(),
-            body.level.into(),
-            body.race.into(),
-            body.age.into(),
-            body.constitution.into(),
-            body.meditation.into(),
-            if body.is_hungry { 0 } else { 7 },
-            if body.is_thirsty { 0 } else { -1 },
-            body.sector.number().into(),
-            if body.is_outside {
-                0
-            } else {
-                RoomFlags::INDOORS.0
-            },
-            body.most_hit_points.into(),
-            body.more_mana.into(),
-            body.more_movement.into(),
-        ];
-        let levels = body.classes.levels.0.map(i64::from);
-        let numbers: Vec<_> = numbers.iter().chain(&levels).map(i64::to_string).collect();
-        let said = self.driver.ask(&format!("body {}", numbers.join(" ")));
-        // Their constitution as it counts depends on the race, and is not worked out here.
-        let (constitution, theirs) = said.split_once(' ').unwrap();
-        let constitution = constitution.parse().unwrap();
-        let counts = Body {
-            constitution,
-            ..*body
-        };
-        let random = &mut self.random;
-        let hit = counts.hit_gain(random);
-        let mana = counts.mana_gain(random);
-        let movement = counts.movement_gain(random);
-        let ours = format!(
-            "{} {} {} {} {mana} {movement} {} {}",
-            counts.most_mana(),
-            counts.most_hit_points(),
-            counts.most_movement(),
-            hit.points,
-            i32::from(hit.feels_at_home),
-            self.random.drawn,
-        );
-        assert_eq!(ours, theirs, "{body:?}");
-    }
-}
-
-/// Numbers for the test itself, which the game does not see.
-struct Chance(Seeded);
-
-impl Chance {
-    fn number(&mut self, from: i32, to: i32) -> i32 {
-        self.0.number(from, to)
-    }
-
-    fn coin(&mut self) -> bool {
-        self.number(0, 1) == 1
-    }
-
-    fn body(&mut self) -> Body {
-        let mut flags = MonsterFlags::default();
-        for flag in [
-            MonsterFlags::IT,
-            MonsterFlags::STEED,
-            MonsterFlags::SHIFTER,
-            MonsterFlags::POLYSELF,
-        ] {
-            if self.number(0, 3) == 0 {
-                flags = flags.with(flag);
-            }
-        }
-        Body {
-            is_player: self.coin(),
-            flags,
-            affected: AffectFlags::default(),
-            position: Coded::from_number(self.number(0, 9) as i8),
-            classes: Classes {
-                set: ClassSet(self.number(0, (1 << 11) - 1) as u16),
-                levels: Levels(std::array::from_fn(|_| self.number(0, 125) as u8)),
-            },
-            level: self.number(0, 255) as u8,
-            race: self.number(0, 3) as i16,
-            age: self.number(-3, 130) as i16,
-            constitution: self.number(0, 25) as u8,
-            meditation: self.number(0, 101) as u8,
-            is_hungry: self.number(0, 7) == 0,
-            is_thirsty: self.number(0, 7) == 0,
-            sector: Coded::from_number(self.number(-1, 12) as i8),
-            is_outside: self.coin(),
-            most_hit_points: self.number(-100, 5000),
-            more_mana: self.more(),
-            more_movement: self.more(),
-        }
-    }
-
-    /// What items give and take, and sometimes what only a damaged save has.
-    fn more(&mut self) -> i16 {
-        match self.number(0, 19) {
-            0 => i16::MIN,
-            1 => i16::MAX,
-            _ => self.number(-1000, 300) as i16,
-        }
-    }
-}
-
-const AFFECTS: [AffectFlags; 4] = [
-    AffectFlags::POISON,
-    AffectFlags::CHARM,
-    AffectFlags::REGENERATE,
-    AffectFlags::MEDITATE,
-];
-
-/// Each class by itself, no class and several of them, in every position, in every kind of place,
-/// with each effect that counts and each mixture of these. The rest is drawn.
-#[test]
-fn as_much_comes_back_as_in_the_original() {
-    let mut both = Both::new(11);
-    let mut chance = Chance(Seeded::new(12));
-    let alone = Class::ALL.map(|class| Some(ClassSet(1 << class as u8)));
-    for class in alone.into_iter().chain([Some(ClassSet(0)), None]) {
-        for position in 0..=9 {
-            for sector in -1..=12 {
-                for affects in 0..1 << AFFECTS.len() {
-                    let mut body = chance.body();
-                    body.classes.set = class.unwrap_or(body.classes.set);
-                    body.position = Coded::from_number(position);
-                    body.sector = Coded::from_number(sector);
-                    for (bit, flag) in AFFECTS.into_iter().enumerate() {
-                        if affects >> bit & 1 != 0 {
-                            body.affected = body.affected.with(flag);
-                        }
-                    }
-                    both.compare(&body);
-                }
-            }
-        }
-    }
-}
-
-/// Every age of a player, and every level of a monster.
-#[test]
-fn age_and_level_count_as_in_the_original() {
-    let mut both = Both::new(13);
-    let mut chance = Chance(Seeded::new(14));
-    for age in -5..=200 {
-        for _ in 0..10 {
-            let is_player = true;
-            let body = chance.body();
-            both.compare(&Body {
-                age,
-                is_player,
-                ..body
-            });
-        }
-    }
-    for level in 0..=255 {
-        for _ in 0..10 {
-            let is_player = false;
-            let body = chance.body();
-            both.compare(&Body {
-                level,
-                is_player,
-                ..body
-            });
-        }
-    }
 }
 
 // ---- An hour for all ----------------------------------------------------------------------------

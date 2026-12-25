@@ -18,6 +18,8 @@ mod duels;
 mod flee;
 #[cfg(kani)]
 mod position;
+#[cfg(all(kani, feature = "game"))]
+mod recovery;
 #[cfg(kani)]
 mod skill;
 #[cfg(kani)]

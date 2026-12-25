@@ -1053,8 +1053,6 @@ world	live	suite	world::history::a_walk_ends_and_meets_who_was_there_and_still_i
 world	live	suite	world::the_shipped_world_is_as_in_the_original	ok	any
 lightning	live	suite	recovery::lightning_strikes_the_same_people	ok	any
 recovery	live	suite	recovery::an_hour_does_the_same_to_everybody	ok	any
-recovery	live	suite	recovery::as_much_comes_back_as_in_the_original	ok	any
-recovery	live	suite	recovery::age_and_level_count_as_in_the_original	ok	any
 recovery	live	suite	recovery::a_druid_with_less_than_nothing_loses_no_more	ok	any
 recovery	live	suite	recovery::whoever_was_away_for_years_has_all_that_they_can_have	ok	any
 decay	live	suite	recovery::what_decays_is_gone_as_soon_as_in_the_original	ok	any
@@ -1071,6 +1069,15 @@ recovery	proof	kani	game::recovery::amounts::proofs::every_limit_is_a_number	pro
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_hit_points_is_a_number	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_mana_is_a_number	proved	linux
 recovery	proof	kani	game::recovery::amounts::proofs::every_gain_of_movement_is_a_number	proved	linux
+recovery	proof	kani	equal::recovery::everybody_can_have_as_many_hit_points	proved	linux
+recovery	proof	kani	equal::recovery::everybody_can_have_as_much_mana	proved	linux
+recovery	proof	kani	equal::recovery::everybody_can_have_as_much_movement	proved	linux
+recovery	proof	kani	equal::recovery::as_many_hit_points_come_back	proved	linux
+recovery	proof	kani	equal::recovery::as_much_mana_comes_back	proved	linux
+recovery	proof	kani	equal::recovery::as_much_movement_comes_back	proved	linux
+recovery	proof	kani	equal::recovery::one_wrong_constitution_here_is_noticed	refuted	linux
+recovery	proof	kani	equal::recovery::a_year_too_few_there_is_noticed	refuted	linux
+recovery	proof	kani	equal::recovery::another_rest_there_is_noticed	refuted	linux
 recovery	proof	kani	game::world::live::character::energy::proofs::an_hour_leaves_nobody_above_the_most	proved	linux
 recovery	proof	kani	game::world::live::character::conditions::proofs::what_never_changes_stays_and_the_rest_is_from_0_to_24	proved	linux
 recovery	proof	kani	game::world::live::character::conditions::proofs::nothing_else_changes	proved	linux
