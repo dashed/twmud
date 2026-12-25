@@ -19,7 +19,7 @@ use conformance::compile::{Build, driver};
 use ephyra::Source;
 use rules::blows::{
     Harm, Landing, Sight, Skin, Striker, Struck, Wards, With, arrives, chance_to_hit, is_desperate,
-    is_exhausted, of_the_desperate, of_the_exhausted, resisted,
+    is_exhausted, of_the_desperate, of_the_exhausted,
 };
 use rules::flags::{Immunities, Immunity};
 
@@ -54,35 +54,6 @@ fn immune(server: &mut Server, who: usize, to: &Immunity) {
     server.set(format_args!("be {who} immune {}", to.immune.0));
     server.set(format_args!("be {who} resists {}", to.resistant.0));
     server.set(format_args!("be {who} suffers {}", to.susceptible.0));
-}
-
-/// Every number that a weapon, a spell or a skill can have, and some that none has, against
-/// somebody who is immune to one thing, and who swims or not.
-#[test]
-fn everything_does_the_harm_that_it_does_in_the_server() {
-    const DAMAGE: i32 = 2_000;
-    let mut server = server();
-    let mut known = 0;
-    for (sector, under_water) in [(ON_LAND, false), (UNDER_WATER, true)] {
-        two_people(&mut server, sector);
-        for bit in 0..Immunities::BARD.0.trailing_zeros() {
-            let to = Immunity {
-                immune: Immunities(1 << bit),
-                ..Immunity::default()
-            };
-            immune(&mut server, 0, &to);
-            for number in -1..=520 {
-                let harm = Harm::of(number);
-                known += usize::from(harm.is_some());
-                let there = server
-                    .does(format_args!("resist 0 {DAMAGE} {number}"))
-                    .answer;
-                let here = arrives(DAMAGE, harm, under_water, &to);
-                assert_eq!(i64::from(here), there, "{number} {to:?} {under_water}");
-            }
-        }
-    }
-    assert_eq!(known, 2 * 18 * 60);
 }
 
 /// Up to so much damage nothing overflows in the server. The most that a blow does is far below.
@@ -295,44 +266,6 @@ fn as_much_damage_is_left_as_in_the_server() {
     });
 }
 
-/// What comes from a shield of fire and the like, to somebody with wards.
-#[test]
-fn a_shield_hurts_as_much_as_in_the_server() {
-    const SOFTENED: &str = "a ward makes it less";
-    const ONE: &str = "a ward leaves 1 of nothing";
-    let mut server = server();
-    let inputs = |g: &mut Source| {
-        let wards = Wards {
-            sanctuary: g.bool(),
-            tolerance: g.bool(),
-        };
-        let immunity = Immunity {
-            resistant: immunities(g),
-            immune: immunities(g),
-            susceptible: immunities(g),
-        };
-        (damage(g), wards, immunity, Immunities(1 << g.int(0..=12)))
-    };
-    reaches(
-        &[SOFTENED, ONE],
-        400,
-        inputs,
-        |(damage, wards, to, harm)| {
-            two_people(&mut server, ON_LAND);
-            immune(&mut server, 0, &to);
-            let affected = i64::from(wards.sanctuary) * AFF_SANCTUARY;
-            server.set(format_args!("be 0 affected {affected}"));
-            let affected = i64::from(wards.tolerance) * AFF2_TOLERANCE;
-            server.set(format_args!("be 0 affected2 {affected}"));
-            let softened = wards.soften_shield(damage);
-            let there = server.does(format_args!("ward 0 {damage} {}", harm.0));
-            assert_eq!(i64::from(resisted(softened, harm, &to)), there.answer);
-            cover(softened < damage, SOFTENED);
-            cover(softened > damage, ONE);
-        },
-    );
-}
-
 fn hits(answer: &Answer) -> bool {
     let damages = |event: &Event| matches!(event, Event::Drew(how, [1, 1], _) if how == "dice");
     answer.events.iter().any(damages)
@@ -428,50 +361,6 @@ fn a_blow_hits_as_often_as_in_the_server() {
         cover(struck.attackers >= 10, CROWD);
         cover(striker.level > 125 || struck.level > 125, NO_MORTAL);
     });
-}
-
-/// Every skin, against monsters of every level around the ones that get through it, and against
-/// weapons that are a little better or worse than it.
-#[test]
-fn a_skin_lets_through_as_much_as_in_the_server() {
-    const DAMAGE: i32 = 100;
-    let mut server = server();
-    let monsters = (1..=20).map(|level| With::Nature { level });
-    let weapons = (-1..=6).map(|hit_bonus| With::Weapon { hit_bonus });
-    let all: Vec<_> = monsters.chain(weapons).chain([With::Hands]).collect();
-    for immune in [
-        Immunities::NONMAG,
-        Immunities::PLUS1,
-        Immunities::PLUS2,
-        Immunities::PLUS3,
-        Immunities::PLUS4,
-    ] {
-        let skin = Skin::of(immune).expect("a skin");
-        for with in &all {
-            two_people(&mut server, ON_LAND);
-            let immunity = Immunity {
-                resistant: Immunities(0),
-                immune,
-                susceptible: Immunities(0),
-            };
-            crate::blows::immune(&mut server, 1, &immunity);
-            strikes_with(&mut server, *with);
-            // They are not exhausted, which would count as well.
-            server.set("be 0 move 1000");
-            server.set("be 1 hit 1000");
-            // A number that makes no blow worse.
-            server.set("choices 0");
-            // Of bare hands the server knows by the kind of the blow.
-            let number = match with {
-                With::Weapon { .. } => TYPE_HIT + 1,
-                _ => TYPE_HIT,
-            };
-            let after = server.does(format_args!("damage 0 1 {DAMAGE} {number}"));
-            let lost = 1000 - after.seen.body(1).hit;
-            let expected = skin.let_through(DAMAGE, *with);
-            assert_eq!(lost, i64::from(expected), "{immune:?}, {with:?}");
-        }
-    }
 }
 
 /// Two of the sixty numbers make a blow worse, if it does anything.
