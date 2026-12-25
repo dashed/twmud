@@ -246,6 +246,7 @@ login	live	suite	login::a_name_in_the_making_is_taken	ok	any
 login	live	suite	port::a_newcomer_plays_and_is_saved	ok	any
 login	live	suite	port::a_body_waits_for_its_player	ok	any
 login	live	suite	port::people_ask_and_show	ok	any
+login	live	suite	port::two_kill_somebody	ok	any
 login	live	suite	port::the_game_goes_on_without_a_log	ok	any
 login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 boards	live	suite	port::a_message_stays_on_the_board	ok	any
@@ -400,6 +401,8 @@ life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	any
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	any
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	any
 life	proof	kani	rules::life::proofs::what_drains_kills_nobody_and_lifts_nobody	proved	any
+fights	proof	kani	game::attacking::proofs::the_best_levels_are_in_order	proved	any
+fights	proof	kani	game::attacking::proofs::nobody_gains_by_running_away	proved	any
 life	proof	kani	rules::life::proofs::whatever_is_set_kills_once	proved	any
 life	proof	kani	rules::life::proofs::an_end_comes_once	proved	any
 life	proof	kani	rules::life::proofs::what_a_program_gives_ends_nobody	proved	any

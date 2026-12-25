@@ -9,6 +9,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use conformance::compile::Build;
+use conformance::playable::{self, plain_character};
 use conformance::save::Save;
 use conformance::server::{Client, QUICK, Server, World, tail};
 
@@ -18,6 +19,10 @@ const PASSWORD: &str = "sesame";
 const SERVERS: [Build; 2] = [Build::Normal, Build::Port];
 /// Where a newcomer begins, and what is below it.
 const PHOENIX: &str = "The Phoenix";
+/// Where somebody has 200 hit points, and nobody else comes.
+const ARMORY: i32 = 24_773;
+/// Experience, less than anybody of level 20 has.
+const LITTLE: i32 = 1_000;
 
 /// Starts both servers, each in a world as it is shipped, but without its characters.
 fn both(label: &str, story: impl Fn(&World, Build) + Sync) {
@@ -339,6 +344,53 @@ fn a_message_stays_on_the_board() {
         types(&mut bob, &format!("read {}", count + 2), "The text of 2.");
         bob.leave();
         server.stop();
+    });
+}
+
+/// Two kill somebody together. The one strikes, the other helps, and both learn by it. The corpse of the
+/// dead lies there.
+#[test]
+fn two_kill_somebody() {
+    on_both("fights", |server| {
+        let names = ["propann", "propbob"];
+        for name in names {
+            let mut save = plain_character(name);
+            (save.home, save.flags) = (ARMORY, 0);
+            (save.points.hit, save.points.max_hit) = (30_000, 30_000);
+            (save.points.exp, save.points.damroll) = (LITTLE, 20);
+            fs::write(server.world.save_path(name), save.encode()).unwrap();
+        }
+        let [mut ann, mut bob] = names.map(|name| {
+            let mut client = server.connect();
+            client.log_in(name, playable::PASSWORD);
+            client.enter_game();
+            client
+        });
+
+        types(&mut ann, "hit nobody", "Hit who?");
+        types(&mut ann, "hit self", "You hit yourself..OUCH!.");
+        types(&mut ann, "flee", "From whom are you fleeing?");
+        types(&mut bob, "assist propann", "not fighting anyone.");
+        types(&mut bob, "rescue propann", "But nobody is fighting ");
+        types(&mut bob, "follow propann", "You now follow Propann.");
+        types(&mut ann, "group self", "You are now a member of ");
+        types(&mut ann, "group propbob", "Propbob is now in your group!");
+        ann.send("kill armorer");
+        bob.expect("Propann ");
+        types(&mut bob, "assist propann", "the armorer");
+        types(
+            &mut bob,
+            "assist propann",
+            "You have your hands full right now",
+        );
+        for client in [&mut ann, &mut bob] {
+            client.expect("the armorer is dead!");
+        }
+        types(&mut ann, "look", "corpse of the armorer");
+        for (mut client, name) in [(ann, names[0]), (bob, names[1])] {
+            client.leave();
+            assert!(save_of(server.world, name).points.exp > LITTLE, "{name}");
+        }
     });
 }
 
