@@ -200,7 +200,7 @@ fn some_line(g: &mut Source) -> Vec<u8> {
         }
     }
     if g.bool_with(0.1) {
-        line.extend(vec![b'w'; g.int(150..=250)]);
+        line.extend(vec![b'w'; g.int(150..=400)]);
     }
     line
 }
@@ -413,7 +413,7 @@ fn cases() -> BoxGen<Case> {
     .boxed()
 }
 
-const OUTCOMES: [&str; 21] = [
+const OUTCOMES: [&str; 22] = [
     "ran",
     "walked",
     "not theirs",
@@ -430,6 +430,7 @@ const OUTCOMES: [&str; 21] = [
     "taken by an item",
     "an alias",
     "an alias that is too long",
+    "longer than one can type",
     "came back",
     "betrayed",
     "logged",
@@ -475,6 +476,7 @@ fn note(case: &Case, outcome: Outcome, result: &conformance::commands::Result) {
         matches!(outcome, Outcome::Taken(S(h)) if item(h)),
         result.recent.matches("Shape: ").count() > 1,
         outcome == Outcome::AliasTooLong,
+        ran && case.line.len() > LONGEST_LINE,
         texts.contains("return to the keyboard"),
         texts.contains("reveal"),
         !result.log.is_empty(),

@@ -1,7 +1,7 @@
 //! Who gets a line first, and what becomes of it.
 
 use super::actor::{Actor, Refusal, Watched};
-use super::line::{Alias, Words, loggable, without_space};
+use super::line::{Alias, Line, Words, loggable, without_space};
 use super::table::{Command, CommandNumber};
 use super::{ALIAS_TOO_LONG, FROZEN, UNKNOWN};
 
@@ -171,13 +171,13 @@ pub enum Outcome {
 }
 
 /// Do what a line says, whether a player typed it, somebody forced it on the character, or a
-/// monster's program did: `command_interpreter`.
+/// monster's program did: `command_interpreter`. What is longer than a line that one can type is cut.
 pub fn interpret<S: Scene>(scene: &mut S, line: &[u8]) -> Outcome {
-    interpreted(scene, line, true)
+    interpreted(scene, Line::of(line), true)
 }
 
 /// `aliases`: whether the line may begin with one. The line that an alias stands for may not.
-fn interpreted<S: Scene>(scene: &mut S, line: &[u8], aliases: bool) -> Outcome {
+fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcome {
     let Some(actor) = scene.actor() else {
         return Outcome::Gone;
     };
@@ -198,7 +198,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: &[u8], aliases: bool) -> Outcome {
             scene.tell(ALIAS_TOO_LONG);
             return Outcome::AliasTooLong;
         };
-        return interpreted(scene, &line, false);
+        return interpreted(scene, Line::of(&line), false);
     }
 
     if let Some(holder) = ask_programs(scene, &words) {

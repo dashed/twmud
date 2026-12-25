@@ -76,7 +76,7 @@ const PLAIN: Actor = Actor {
 /// Whoever has this says "deeper" once they were forced to by somebody whom they had forced, and so
 /// on: [`FORCED`] is as often as there is room for it in a line.
 const DEEPER: &str = ">speech_prog(deeper) {\n [\n  FORCEDsay deeper\n ]\n}\n";
-const FORCED: (&str, usize) = ("mpforce reply mpforce echo ", 36);
+const FORCED: (&str, usize) = ("mpforce reply mpforce echo ", 9);
 
 /// Each says something that only its program says, and then takes somebody out of the game.
 const ACTORS: [Actor; 17] = [
@@ -820,7 +820,7 @@ const SCENES: &[Scene] = &[
             shown(anna, "say deeper");
             shown(god, "look");
         },
-        heard: &[("says 'deeper'", 3), ("echo is here", 1)],
+        heard: &[("says 'deeper'", 11), ("echo is here", 1)],
         leaves: false,
     },
     Scene {

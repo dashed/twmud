@@ -2,12 +2,28 @@
 //! `command_interpreter` in `interpreter.c`.
 
 use super::table::{Command, Handler};
+use super::typing::LONGEST_LINE;
 
 /// The most of a first word that is looked at. What follows is left out, and is not part of the
 /// argument either.
 const LONGEST_WORD: usize = 255;
 /// The most that an alias may give, with what was typed after it and an end.
 const LONGEST_EXPANSION: usize = 200;
+
+/// What the interpreter takes for one line, whoever it comes from. A program can put more together
+/// than anybody can type, but no command gets it: the rest is left out here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Line<'a>(&'a [u8]);
+
+impl<'a> Line<'a> {
+    pub(super) fn of(line: &'a [u8]) -> Line<'a> {
+        Line(&line[..line.len().min(LONGEST_LINE)])
+    }
+
+    pub(super) fn bytes(self) -> &'a [u8] {
+        self.0
+    }
+}
 
 /// A line in two parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,8 +38,8 @@ pub struct Words<'a> {
 
 impl Words<'_> {
     /// Nothing for a line without any word. A line holds no byte 0.
-    pub fn of(line: &[u8]) -> Option<Words<'_>> {
-        let line = without_space(line);
+    pub(super) fn of(line: Line<'_>) -> Option<Words<'_>> {
+        let line = without_space(line.bytes());
         let first = *line.first()?;
         if is_shorthand(first) {
             return Some(Words {
@@ -118,7 +134,8 @@ impl Alias {
 /// The line as a log may keep it. A god's `chpwd NAME PASSWORD` keeps the name and not the
 /// password, and what follows an alias for `chpwd` is left out as a whole. `aliases` are those
 /// that this line may use.
-pub(super) fn loggable(line: &[u8], aliases: &[Alias]) -> Vec<u8> {
+pub(super) fn loggable(line: Line<'_>, aliases: &[Alias]) -> Vec<u8> {
+    let line = line.bytes();
     // Not `Words`: this looks at the word before any of its rules.
     let (word, rest) = first_word(without_space(line));
     let secret = if changes_password(&word) {

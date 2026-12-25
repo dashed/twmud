@@ -526,6 +526,55 @@ fn a_kind_may_have_no_name() {
     world.delete();
 }
 
+/// Commands have room for a line that one can type. A program can put a longer one together, and so
+/// can `vprint` for a player to whom a program has given a variable. Before compat/0261 such a line
+/// wrote over the stack.
+#[test]
+fn no_line_is_longer_than_a_typed_one() {
+    const JAMIE: i32 = 1801;
+    const LONGEST: usize = 254;
+    let world = quiet_world("long");
+    let long = "z".repeat(150);
+    fs::write(
+        world.lib().join("progs/mobprogs/newbie/jamie.prg"),
+        format!(
+            ">speech_prog(pray, me=$t, ch=$n) {{\n  %x = \"{long}\"\n  SetVar(ch, \"x\", x)\n  [\n  \
+             say $x$x$x\n  say Amen.\n  ]\n}}\n\
+             >speech_prog(curse, me=$t) {{\n  %x = \"{long}\"\n  [\n  dispel a $x$x$x\n  \
+             say Alas.\n  ]\n}}\n"
+        ),
+    )
+    .unwrap();
+    person(&world, GOD, |save| {
+        save.trust = 9;
+        save.god_info = [1, -1];
+        save.flags = 1 << 9; // PLR_ECHO: they read what they say
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut god = enter(&server, GOD);
+    shown(&mut god, &format!("load mobile {JAMIE}"));
+    god.send("say pray");
+    let of_the_monster = god.expect("Amen.");
+    let own = shown(&mut god, "vprint say ~x~x~x");
+    // The sanitizer tells of each place only once, so this comes before the monster does the same.
+    shown(&mut god, "vprint dispel a ~x~x~x");
+    let of_the_player = new_reports(&world);
+    god.send("say curse");
+    god.expect("Alas.");
+    let reports = new_reports(&world);
+    drop(server);
+    assert!(reports.is_empty(), "{of_the_player:#?} {reports:#?}");
+    for said in [of_the_monster, own] {
+        let letters = said.matches('z').count();
+        assert_eq!(letters, LONGEST - "say ".len(), "{said}");
+    }
+    world.delete();
+}
+
 /// Whoever dies of a spell is gone at once, and the spell is over for them. Before compat/0135 the
 /// server went on with memory that it had given back: under water, where such a spell strikes
 /// everybody, with the next bolt; with the next spell of a scroll; and with a staff, whose power

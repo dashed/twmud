@@ -1027,6 +1027,7 @@ commands	live	suite	inventory::every_build_has_the_same_tables	ok	linux
 commands	live	suite	inventory::every_entry_is_missed	ok	linux
 commands	live	suite	inventory::the_list_is_what_the_server_has	ok	linux
 commands	live	suite	sweep::no_command_overflows_on_the_longest_line	ok	any
+commands	live	suite	game::no_line_is_longer_than_a_typed_one	ok	any
 places	model	spec/places.spock	places	ok	any
 places	model	spec/places.spock	people	ok	any
 places	model	spec/places.spock	any_places	proved	any

@@ -1,0 +1,85 @@
+Give no command a longer line than one can type
+
+Commands copy typed words into arrays of 255 bytes and more, and a line that
+somebody types is cut at 254 letters for that (0019, 0157). But two other ways
+lead to a command. A program can put its variables into a line, and "vprint"
+puts those that a program has given a player into what they type. Such a line
+could have 1,023 letters: "vprint dispel a ~x~x~x" wrote over the stack if x
+had 150. No shipped program does this. The only variable that one gives a player
+is "ctf_team", which holds "red" or "blue".
+
+command_interpreter is where every line goes through, so it cuts all of them at
+the same place. No shipped program loses anything by it. The longest line of the
+older ones has 152 letters, also with the longest names and titles in it. That of
+the newer ones has 98, and what they put into a line is the name of somebody or
+something, or a number, and at most two of these. An alias gives at most 200, and
+"force", "order", "at" and the like pass on a part of a line that was cut already.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1712,10 +1712,6 @@
+       }
+    }
+ 
+-   /* No command has room for more than what one can type. */
+-   if(strlen(sb.data) >= MAX_INPUT_LENGTH)
+-      sb.data[MAX_INPUT_LENGTH - 1] = '\0';
+-
+    command_interpreter(ch, sb.data, 1);
+    destroy_string_block(&sb);
+ }
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -69,12 +69,6 @@
+ 
+ #include "ansi.h"
+ 
+-/* Longest line a player can type, counting room for the terminator.
+-   Commands copy or print typed words into 256-byte buffers throughout. */
+-#define MAX_LINE_LENGTH 256
+-/* The shortest of these has 255 bytes, for what do_drink is told to drink:
+-   a longer line would write behind it. */
+-typedef char a_line_fits_everywhere[MAX_LINE_LENGTH - 1 <= 255 ? 1 : -1];
+ #include "proto.h"
+ 
+ 
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -206,11 +206,15 @@
+ static void carry_out(struct char_data *ch, char *argument, int expand);
+ 
+ /* What a program commands can be to force somebody to do something, and so on.
+-   So it counts. What somebody types does not: how long a line is limits it. */
++   So it counts. What somebody types does not: how long a line is limits it.
++   A program or "vprint" can put a longer line together. That is cut off here,
++   as comm.c does with what is typed. */
+ void command_interpreter(struct char_data *ch, char *argument, int expand)
+ {
+   int counts = a_program_runs();
+ 
++  if (strlen(argument) > MAX_LINE_LENGTH - 2)
++    argument[MAX_LINE_LENGTH - 2] = '\0';
+   if (counts && !program_goes_in(NULL))
+     return;
+   carry_out(ch, argument, expand);
+diff --git a/src/interpreter.h b/src/interpreter.h
+--- a/src/interpreter.h
++++ b/src/interpreter.h
+@@ -1,6 +1,14 @@
+ #ifndef INTERPRETER_H
+ #define INTERPRETER_H
+ 
++/* Longest line for a command, counting room for the terminator: comm.c takes
++   no longer one from a player, and command_interpreter from nobody else.
++   Commands copy or print typed words into 256-byte buffers throughout. */
++#define MAX_LINE_LENGTH 256
++/* The shortest of these has 255 bytes, for what do_drink is told to drink:
++   a longer line would write behind it. */
++typedef char a_line_fits_everywhere[MAX_LINE_LENGTH - 1 <= 255 ? 1 : -1];
++
+ void command_interpreter(struct char_data *ch, char *argument, int expand);
+ void argument_interpreter(char *argument, char *first_arg, char *second_arg);
+ bool at_menu(struct descriptor_data *d);
