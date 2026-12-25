@@ -15,7 +15,7 @@ comparison goes, in the same commit, unless it reaches what the proof takes for 
    and flags. `ANYBODY(who)` makes a character of whom nothing is known; set of them what the rule in
    Rust is told. Macros of the server work here.
    - What the function asks of others gets a body here, and what it answers is an input of the proof:
-     `int number(int from, int to) { return draws[drawn++]; }`, with `draws` from NAME.rs. Texts to
+     of `number` and `number_range`, that is written already: `chance.h` and `src/chance.rs`. Texts to
      people get an empty one: see `Find_Att_by_Race` in `strength.c`.
    - What NAME.c may not write, such as a skill, it can read: leave it unknown, and give what it is to
      the rule in Rust.

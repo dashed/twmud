@@ -157,6 +157,18 @@ generated cases is needed. A loop is proved for so many rounds as the name of th
 `equal::strength::up_to_12_steps_are_the_same` begins at every strength, so more steps than 12 are the
 same as long as each loop only repeats its step. That is read, and no tool shows it.
 
+**One loop is compared and not proved**: how often armor and a weapon are tried when they are harmed, up to
+76 times (`DamagedByAttack` in scrap.c, `harms` in `game::scraps`). One try is proved for any thing
+(`equal::scraps::a_thing_withstands_as_much`), and the suite compares the rest on real items
+(`scraps::what_breaks_is_what_breaks_in_the_server`). Kani did not end in ten minutes on a machine of
+GitHub, in any of these forms, so nobody needs to try them again:
+
+- 0 to 76 tries that end badly and then one that ends well, one number after the other, for a plain thing;
+- any thing, two tries with any number, and any number of bad ones after them;
+- the same in two halves: any thing with two open tries, and a plain one with any number of bad ones.
+
+Lean would see our side of it alone.
+
 ### What makes it count
 
 1. CI translates and proves the code of the same commit. A proof that did not run is no evidence.

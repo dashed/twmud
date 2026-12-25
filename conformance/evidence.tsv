@@ -595,6 +595,13 @@ effects	live	suite	effects::numbers::what_makes_better_never_makes_worse	ok	any
 skills	live	suite	feats::a_fight_teaches_a_monster_its_moves	ok	any
 blows	live	suite	feats::whoever_has_learned_something_rages	ok	any
 blows	live	suite	scraps::what_breaks_is_what_breaks_in_the_server	ok	any
+blows	proof	kani	equal::scraps::as_much_can_break	proved	linux
+blows	proof	kani	equal::scraps::one_wrong_bite_here_is_noticed	refuted	linux
+blows	proof	kani	equal::scraps::a_thing_withstands_as_much	proved	linux
+blows	proof	kani	equal::scraps::one_wrong_effect_here_is_noticed	refuted	linux
+blows	proof	kani	equal::scraps::one_wrong_throw_there_is_noticed	refuted	linux
+blows	proof	kani	equal::scraps::a_slash_too_weak_there_is_noticed	refuted	linux
+blows	proof	kani	equal::scraps::another_die_there_is_noticed	refuted	linux
 skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
 skills	live	suite	skills::a_word_means_the_same_spell	ok	any
 skills	live	suite	skills::every_spell_and_skill_is_the_servers	ok	any
