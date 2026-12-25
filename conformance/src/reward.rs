@@ -1,16 +1,22 @@
 //! Who gets experience for a kill, in the C++ server (`drive/combat.c`) and in the `World` of `game`.
 
 use game::class::{Class, Levels};
+use game::learning;
+use game::random::{Chances, Random};
+use game::sight::{Rank, View};
+use game::telling::{Attention, Connections, Noticed, Stage, colored};
+use game::world::code::{Coded, Sex};
 use game::world::flags::{AffectFlags, MonsterFlags};
-use game::world::live::{CharacterId, Charm, Item, World};
+use game::world::live::{CharacterId, Charm, Item, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
 
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
-use crate::combat::{Answer, Server};
+use crate::combat::{Answer, Event, Server};
 use crate::life::{god, player};
 use crate::places::{Lowest, set_flags};
 use crate::shapes::somebody_in;
+use crate::waits::Waits;
 use crate::world::{NOW, small};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +51,24 @@ pub struct Member {
     pub is_grouped: bool,
     pub is_there: bool,
     pub follows: bool,
+    /// Whoever follows can be under the charm of the first.
+    pub is_charmed: bool,
+}
+
+impl Member {
+    /// What binds them to others, if they are the one with this number: the first one leads, and
+    /// follows nobody.
+    fn bonds(&self, who: usize) -> AffectFlags {
+        let bonds = [
+            (self.is_grouped, AffectFlags::GROUP),
+            (
+                who > 0 && self.follows && self.is_charmed,
+                AffectFlags::CHARM,
+            ),
+        ];
+        let bonds = bonds.into_iter().filter(|(is, _)| *is);
+        bonds.fold(AffectFlags::default(), |all, (_, flag)| all.with(flag))
+    }
 }
 
 /// What a monster with one hit point would be worth here. No monster is worth less.
@@ -63,6 +87,136 @@ pub struct Kill {
     pub before: Vec<i64>,
     /// Who has a part in it, in their order, and what they learn by it.
     pub parts: Vec<(usize, Option<Learned>)>,
+    /// What came of it for each.
+    pub after: Vec<After>,
+}
+
+/// What somebody has after they learned or forgot something, what they read of it, how often their file
+/// was written, and for how many pulses they do nothing else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct After {
+    pub experience: i64,
+    pub read: String,
+    pub saves: usize,
+    pub waits: i64,
+}
+
+impl After {
+    /// Of the server.
+    pub fn of(answer: &Answer, who: usize) -> After {
+        // Who has killed how many players is not about experience.
+        let other = "You just gained $CW1$CN pkill point.";
+        let told = answer.events.iter().filter_map(|event| match event {
+            Event::Told(how, Some(one), text) if how == "tell_colored" && *one == who => Some(text),
+            _ => None,
+        });
+        let told = told.filter(|text| !text.starts_with(other));
+        let read = told.flat_map(|text| colored(text.as_bytes(), true));
+        let saves = answer.parts("autosave");
+        After {
+            experience: answer.seen.body(who).experience,
+            read: String::from_utf8(read.collect()).unwrap(),
+            saves: saves.iter().filter(|part| part[0] == who as i64).count(),
+            waits: answer.seen.body(who).waits,
+        }
+    }
+}
+
+/// Everybody reads what they learn, in colors, and nothing else goes on.
+struct Lesson {
+    world: World,
+    read: Vec<(CharacterId, String)>,
+    saved: Vec<CharacterId>,
+    waits: Waits,
+}
+
+impl Lesson {
+    fn new(world: World) -> Lesson {
+        Lesson {
+            world,
+            read: Vec::new(),
+            saved: Vec::new(),
+            waits: Waits::default(),
+        }
+    }
+
+    /// What came of it for somebody since the last time.
+    fn after(&mut self, who: CharacterId) -> After {
+        self.waits.take(&mut self.world);
+        let read = self.read.extract_if(.., |(one, _)| *one == who);
+        After {
+            waits: self.waits.of(&self.world, who, true),
+            experience: self.world.character(who).unwrap().life().experience(),
+            read: read.map(|(_, text)| text).collect(),
+            saves: self.saved.extract_if(.., |one| *one == who).count(),
+        }
+    }
+}
+
+impl View for Lesson {
+    fn world(&self) -> &World {
+        &self.world
+    }
+
+    fn rank(&self, _: CharacterId) -> Rank {
+        Rank::default()
+    }
+
+    fn night(&self, _: RoomId) -> bool {
+        false
+    }
+}
+
+impl Connections for Lesson {
+    fn attention(&self, _: CharacterId) -> Attention {
+        Attention::Reads
+    }
+
+    fn sees_colors(&self, _: CharacterId) -> bool {
+        true
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        Vec::new()
+    }
+
+    fn send(&mut self, who: CharacterId, text: &[u8]) {
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        self.read.push((who, text));
+    }
+
+    fn watches(&self, _: CharacterId) -> bool {
+        false
+    }
+
+    fn noticed(&mut self, _: CharacterId, what: Noticed) {
+        panic!("nobody watches, and yet {what:?}");
+    }
+
+    fn log(&mut self, text: &[u8]) {
+        panic!("{} is in the log", String::from_utf8_lossy(text));
+    }
+}
+
+impl Chances for Lesson {
+    fn random(&mut self) -> &mut impl Random {
+        fn none<'a>() -> &'a mut Lowest {
+            panic!("whoever learns draws nothing")
+        }
+        none()
+    }
+}
+
+impl Stage for Lesson {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+}
+
+impl learning::Scene for Lesson {
+    fn saves(&mut self, who: CharacterId) {
+        self.saved.push(who);
+    }
 }
 
 /// One of them kills somebody.
@@ -102,9 +256,7 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
         }
     }
     for (who, one) in people.iter().enumerate() {
-        if one.is_grouped {
-            set_flags(&mut world, ids[who], AffectFlags::GROUP);
-        }
+        set_flags(&mut world, ids[who], one.bonds(who));
     }
     let experience = |world: &World, who| world.character(who).unwrap().life().experience();
     let before = ids.iter().map(|who| experience(&world, *who)).collect();
@@ -131,8 +283,17 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
         assert!(learned.is_none_or(|learned| learned.experience == now));
         (place(reward.who), learned)
     });
-    let parts = parts.collect();
-    Kill { before, parts }
+    let parts: Vec<(usize, Option<Learned>)> = parts.collect();
+    let mut lesson = Lesson::new(world);
+    for (who, learned) in &parts {
+        learning::by_a_kill(&mut lesson, ids[*who], learned.as_ref());
+    }
+    let after = ids.iter().map(|who| lesson.after(*who)).collect();
+    Kill {
+        before,
+        parts,
+        after,
+    }
 }
 
 /// The server's answer to the same kill, when they have so much experience before it.
@@ -161,8 +322,8 @@ pub fn kill_in_cpp(
     }
     // Whoever begins to follow leaves the group that they were in.
     for (who, one) in people.iter().enumerate() {
-        let flags = if one.is_grouped { AFF_GROUP } else { 0 };
-        server.set(format_args!("be {who} affected {flags}"));
+        server.set(format_args!("be {who} affected {}", one.bonds(who).0));
+        server.set(format_args!("be {who} connected 1"));
     }
     let dead = people.len();
     server.set(format_args!("character {}", room(&people[killer])));
@@ -262,17 +423,69 @@ fn monster(number: usize, flags: MonsterFlags, level: u8, hit_points: i64) -> St
     )
 }
 
-/// Somebody who plays gains so much and loses it again, and another one like them dies: what they
-/// learn, and what is left after the loss and after the death.
-pub fn life_in_rust(levels: Levels, before: i64, by: i32) -> (Learned, i64, i64) {
-    let mut world = World::new(small(&monster(1, MonsterFlags::default(), 1, 1)));
-    let one = player(&mut world, before, levels);
-    let learned = world.learn(one, by).expect("they play");
-    world.forget(one, by);
-    let left = world.character(one).unwrap().life().experience();
-    let other = player(&mut world, before, levels);
-    let death = world.kill(other).expect("they lived").unrewarded();
+/// What comes of a gain, of the same by healing, of losing it again, and of dying.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lives {
+    pub learned: After,
+    pub healed: After,
+    pub lost: After,
+    /// What is left.
+    pub dead: i64,
+}
+
+/// Somebody who plays has so much experience, and then each of these happens to one like them.
+pub fn lives_in_rust(levels: Levels, sex: Sex, before: i64, by: i32) -> (Learned, Lives) {
+    let one = monster(1, MonsterFlags::default(), 1, 1);
+    let one = one.replace(
+        "\n8 8 0\n",
+        &format!("\n8 8 {}\n", Coded::from(sex).number()),
+    );
+    let mut world = World::new(small(&one));
+    let [learns, heals, dies] = [(); 3].map(|()| player(&mut world, before, levels));
+    let death = world.kill(dies).expect("they lived").unrewarded();
     let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
     let dead = buried.expect("they were there").character;
-    (learned, left, dead.life().experience())
+    let learned = world.learn(learns, by).expect("they play");
+    let mut lesson = Lesson::new(world);
+    learning::by_a_kill(&mut lesson, learns, Some(&learned));
+    let lives = Lives {
+        learned: lesson.after(learns),
+        healed: {
+            learning::by_healing(&mut lesson, heals, by);
+            lesson.after(heals)
+        },
+        lost: {
+            // Not the wait for what they learned.
+            lesson.waits = Waits::default();
+            learning::lose(&mut lesson, learns, by);
+            lesson.after(learns)
+        },
+        dead: dead.life().experience(),
+    };
+    (learned, lives)
+}
+
+/// The same in the server.
+pub fn lives_in_cpp(server: &mut Server, levels: Levels, sex: Sex, before: i64, by: i32) -> Lives {
+    let sex = Coded::from(sex).number();
+    let mut somebody = |experience: i64, happens: String| {
+        for request in ["new", "room 0 0", "character 0"] {
+            server.set(request);
+        }
+        for (class, level) in levels.0.into_iter().enumerate() {
+            server.set(format_args!("be 0 level_{class} {level}"));
+        }
+        server.set(format_args!("be 0 sex {sex}"));
+        server.set("be 0 connected 1");
+        server.set(format_args!("be 0 experience {experience}"));
+        server.does(happens)
+    };
+    let learned = After::of(&somebody(before, format!("gain 0 {by}")), 0);
+    let lost = somebody(learned.experience, format!("gain 0 {}", -by));
+    Lives {
+        lost: After::of(&lost, 0),
+        healed: After::of(&somebody(before, format!("heals 0 {by}")), 0),
+        dead: somebody(before, "die 0".to_owned()).parts("dead")[0][1],
+        learned,
+    }
 }

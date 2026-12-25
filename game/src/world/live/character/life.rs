@@ -64,7 +64,7 @@
 //! }
 //! ```
 
-use rules::experience::{self, Learned};
+use rules::experience::{self, Learned, Learner};
 use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
 
@@ -73,7 +73,7 @@ use super::super::super::flags::AffectFlags;
 use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
 use super::super::{Back, Item, ItemId, Money, Place, RoomId, Things};
-use super::{Character, CharacterId, Player, World};
+use super::{Character, CharacterId, World};
 use crate::class::Levels;
 use crate::random::Random;
 
@@ -322,26 +322,52 @@ impl World {
         true
     }
 
-    /// Somebody gains experience. None for monsters and gods, and for whoever is gone.
+    /// Somebody gains experience. None for monsters and gods, and for whoever is gone. What they read,
+    /// and that their file is written, comes with [`crate::learning`].
+    #[must_use = "they read it, and their file has to be written"]
     pub fn learn(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
+        self.gains(who, |before, learner| {
+            experience::learned(before, learner, by)
+        })
+    }
+
+    /// The same for healing somebody by so much. The server would give it to a monster, too, but asks
+    /// for a cleric before, and no monster is one: see [`World::classes_of`].
+    #[must_use = "they read it, and their file has to be written"]
+    pub(crate) fn learn_by_healing(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
+        self.gains(who, |before, learner| {
+            experience::learned_by_healing(before, learner, by)
+        })
+    }
+
+    fn gains(
+        &mut self,
+        who: CharacterId,
+        gain: impl FnOnce(i64, Learner) -> Learned,
+    ) -> Option<Learned> {
         let life = self.learner(who)?;
-        let learned = experience::learned(life.experience, life.levels.learner(), by);
+        let learned = gain(life.experience, life.levels.learner());
         life.experience = learned.experience;
         Some(learned)
     }
 
-    /// Somebody loses experience, as for running away. Monsters and gods keep theirs.
-    pub fn forget(&mut self, who: CharacterId, by: i32) {
-        if let Some(life) = self.learner(who) {
-            life.experience = experience::lost(life.experience, by);
-        }
+    /// Somebody loses experience, as for running away. False for monsters and gods, who keep theirs,
+    /// and for whoever is gone.
+    #[must_use = "their file has to be written"]
+    pub(crate) fn forget(&mut self, who: CharacterId, by: i32) -> bool {
+        let Some(life) = self.learner(who) else {
+            return false;
+        };
+        life.experience = experience::lost(life.experience, by);
+        true
     }
 
-    /// The life of somebody who learns and forgets.
+    /// The life of somebody who learns and forgets, which goes along with them from body to body.
     fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
-        let who = self.characters.get_mut(id)?;
-        let is_god = who.player().is_some_and(Player::is_god);
-        (who.is_player() && !is_god).then_some(&mut who.life)
+        if self.player_of(id)?.is_god() {
+            return None;
+        }
+        Some(&mut self.characters.get_mut(id)?.life)
     }
 
     /// The dead live on, with one hit point: in the arena.

@@ -5,20 +5,21 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use conformance::combat::{Answer, Event, Server};
+use conformance::combat::Server;
 use conformance::compile::{Build, driver};
 use conformance::reward::{
-    Body, LEAST_WORTH, Member, Victim, handed_over_in_cpp, handed_over_in_rust, kill_in_cpp,
-    kill_in_rust, life_in_rust,
+    After, Body, LEAST_WORTH, Member, Victim, handed_over_in_cpp, handed_over_in_rust, kill_in_cpp,
+    kill_in_rust, lives_in_cpp, lives_in_rust,
 };
 use ephyra::Source;
 use game::class::{Class, Levels};
-use rules::experience::{self, Learned};
+use game::telling::colored;
+use game::world::code::Sex;
+use rules::experience;
 
 use crate::{cover, reaches};
 
 const CLASSES: usize = Class::ALL.len();
-const COLORED: &str = "tell_colored";
 
 fn server() -> Server {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
@@ -36,70 +37,6 @@ fn somebody(server: &mut Server, levels: Levels, experience: i64) {
     server.set(format_args!("be 0 experience {experience}"));
 }
 
-/// Whom somebody is with when they learn something.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Company {
-    /// Or somebody whom they follow or lead, but not as a group.
-    Nobody,
-    Group,
-}
-
-/// What somebody reads who learns this much, but for the titles of their next levels.
-fn text(learned: Learned, company: Company) -> Vec<String> {
-    let (gets, limits) = match company {
-        Company::Nobody => (
-            "You get",
-            "Due to a maximum of 300k exp per kill and/or reaching maximum experience,",
-        ),
-        Company::Group => (
-            "You get your share of",
-            "Due to maximum of 300k exp per share and/or to reaching maximum exp.",
-        ),
-    };
-    let Learned { gained, wasted, .. } = learned;
-    let mut lines = vec![format!("$Cw{gets}$CG {gained}$Cw experience.$CN\n\r")];
-    if wasted > 0 {
-        lines.push(format!(
-            "  {limits}\n\r  You lost$CY {wasted}$CN experience.\n\r"
-        ));
-    }
-    if learned.full {
-        let line = "$CGYou must go gain before you can gain any more experience.$CN\n\r";
-        lines.push(line.to_owned());
-    }
-    lines
-}
-
-/// Whom one of these people is with.
-fn company(people: &[Member], who: usize) -> Company {
-    let follows = |one: &Member| one.follows;
-    let is_with_others = if who == 0 {
-        people[1..].iter().any(follows)
-    } else {
-        people[who].follows
-    };
-    if is_with_others && people[who].is_grouped {
-        Company::Group
-    } else {
-        Company::Nobody
-    }
-}
-
-fn read(answer: &Answer, who: usize) -> Vec<String> {
-    let told = answer.events.iter().filter_map(|event| match event {
-        Event::Told(how, Some(one), text) if how == COLORED && *one == who => Some(text.clone()),
-        _ => None,
-    });
-    // Of titles, and of who killed how many players.
-    let others = [
-        "$CgYou have received enough exp",
-        "$Cg  Or a",
-        "You just gained $CW1$CN pkill point.",
-    ];
-    let is_other = |line: &String| others.iter().any(|other| line.starts_with(other));
-    told.filter(|line| !is_other(line)).collect()
-}
-
 /// `exp_table`, entry by entry: what stops somebody of each level from learning more is the sum for
 /// their next two levels, and what a death leaves is one less than for the next one.
 #[test]
@@ -111,7 +48,8 @@ fn every_level_needs_as_much_as_in_the_server() {
         somebody(&mut server, levels, limit);
         let full = server.does("gain 0 1");
         assert_eq!(full.seen.body(0).experience, limit - 1, "level {level}");
-        assert!(read(&full, 0).len() > 1, "level {level} can learn more");
+        let read = After::of(&full, 0).read;
+        assert!(read.contains("You must go gain"), "level {level}: {read}");
         somebody(&mut server, levels, limit - 3);
         let more = server.does("gain 0 1");
         assert!(more.seen.body(0).experience > limit - 3, "level {level}");
@@ -133,9 +71,14 @@ const BEGINNER: &str = "a beginner";
 const ALL_LOST: &str = "a death costs everything";
 const ONE_LESS: &str = "a death costs what is above the next level";
 
+const NEXT_LEVEL: &str = "enough for the next level";
+const NEXT_LEVELS: &str = "enough for the next level of two classes";
+const WOMAN: &str = "a woman reads the name of her next level";
+const HEALER: &str = "healing brings more than a kill";
+
 /// Levels of some classes, what somebody has, and what they gain: anything, or what brings them to
-/// about as much as they may have, or more than anybody gets at once.
-fn a_gain(g: &mut Source) -> (Levels, i64, i32) {
+/// about as much as they may have or as the next level needs, or more than anybody gets at once.
+fn a_gain(g: &mut Source) -> (Levels, Sex, i64, i32) {
     let mut levels = Levels::default();
     let highest = [6, 60, 125][g.int(0..=2_usize)];
     for _ in 0..g.int(1..=4) {
@@ -146,14 +89,19 @@ fn a_gain(g: &mut Source) -> (Levels, i64, i32) {
     let by = match g.int(0..4) {
         // Twice as much, for a beginner, is more than an int of the server holds. Nobody gives more.
         0 => g.int(1_000_000_000..=i32::MAX / 2),
-        _ => g.int(0..=most),
+        // To lose nothing is to gain nothing, in the server.
+        _ => g.int(1..=most.max(1)),
     };
     let gained = experience::learned(0, levels.learner(), by).gained;
-    let before = match g.int(0..4) {
+    let has: Vec<u8> = levels.0.into_iter().filter(|level| *level > 0).collect();
+    let next = experience::for_next(*g.pick(&has));
+    let before = match g.int(0..5) {
         0 => (limit - gained + g.int(-1..=2_i64)).max(0),
+        1 | 2 => (next - gained + g.int(-1..=2_i64)).clamp(0, limit),
         _ => g.int(0..limit),
     };
-    (levels, before, by)
+    let sex = *g.pick(&[Sex::Neutral, Sex::Male, Sex::Female]);
+    (levels, sex, before, by)
 }
 
 #[test]
@@ -169,18 +117,22 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         BEGINNER,
         ALL_LOST,
         ONE_LESS,
+        NEXT_LEVEL,
+        NEXT_LEVELS,
+        WOMAN,
+        HEALER,
     ];
-    reaches(&outcomes, 400, a_gain, |(levels, before, by)| {
-        let (learned, lost, dead) = life_in_rust(levels, before, by);
-        somebody(&mut server, levels, before);
-        let theirs = server.does(format_args!("gain 0 {by}"));
-        assert_eq!(theirs.seen.body(0).experience, learned.experience);
-        assert_eq!(read(&theirs, 0), text(learned, Company::Nobody));
-        let theirs = server.does(format_args!("gain 0 {}", -by));
-        assert_eq!(theirs.seen.body(0).experience, lost);
-        somebody(&mut server, levels, before);
-        assert_eq!(server.does("die 0").parts("dead"), [[0, dead]]);
+    reaches(&outcomes, 1_000, a_gain, |(levels, sex, before, by)| {
+        let (learned, ours) = lives_in_rust(levels, sex, before, by);
+        let theirs = lives_in_cpp(&mut server, levels, sex, before, by);
+        assert_eq!(ours, theirs);
 
+        let dead = ours.dead;
+        let is_next = ours.learned.read.contains("enough exp to be");
+        cover(is_next, NEXT_LEVEL);
+        cover(ours.learned.read.contains("  Or"), NEXT_LEVELS);
+        cover(is_next && sex == Sex::Female, WOMAN);
+        cover(ours.healed.experience > ours.learned.experience, HEALER);
         let of = levels.learner();
         let limit = experience::limit(of);
         cover(learned.full, FULL);
@@ -210,6 +162,7 @@ fn everybody_reads_how_much_they_learn() {
             is_grouped,
             is_there: true,
             follows,
+            is_charmed: false,
         };
         let people = [member(false), member(follows)];
         let victim = Victim {
@@ -217,9 +170,10 @@ fn everybody_reads_how_much_they_learn() {
             experience: 90,
         };
         let answer = kill_in_cpp(&mut server, &people, &[1_000; 2], killer, victim);
-        read(&answer, killer).concat()
+        After::of(&answer, killer).read
     };
-    let alone = "$CwYou get$CG 90$Cw experience.$CN\n\r";
+    let colors = |text: &str| String::from_utf8(colored(text.as_bytes(), true)).unwrap();
+    let alone = colors("$CwYou get$CG 90$Cw experience.$CN\n\r");
     for (who, follows, killer) in [
         ("somebody alone", false, 0),
         ("a follower without a group", true, 1),
@@ -229,7 +183,7 @@ fn everybody_reads_how_much_they_learn() {
     }
     for killer in [0, 1] {
         let share = gains(true, true, killer);
-        assert!(share.starts_with("$CwYou get your share of$CG "), "{share}");
+        assert!(share.contains("You get your share of"), "{share}");
     }
 }
 
@@ -246,6 +200,8 @@ const TAMED: &str = "a monster leads";
 const SHAPED: &str = "a player in the shape of a monster learns";
 const GOD: &str = "a god has a part in it";
 const MURDER: &str = "a player dies";
+const PARTNER: &str = "a monster has a part in it, and only waits";
+const OWNER: &str = "whoever has charmed somebody waits for them";
 
 /// The most that a monster in the files can be worth: an Avatar with all the hit points it can get.
 const MOST_WORTH: i64 = 34_862_400;
@@ -278,6 +234,7 @@ fn a_kill(g: &mut Source) -> (Vec<Member>, usize, Victim) {
             is_grouped: mostly(g),
             is_there: mostly(g),
             follows: mostly(g),
+            is_charmed: g.int(0..=4) == 0,
         }
     };
     let people: Vec<Member> = (0..people).map(|_| member(g)).collect();
@@ -310,6 +267,8 @@ fn a_group_shares_as_in_the_server() {
         SHAPED,
         GOD,
         MURDER,
+        PARTNER,
+        OWNER,
     ];
     reaches(&outcomes, 400, a_kill, |(people, killer, victim)| {
         let ours = kill_in_rust(&people, killer, victim);
@@ -325,10 +284,7 @@ fn a_group_shares_as_in_the_server() {
                 learned.is_some(),
                 part.is_some() && one.body.plays() && !one.is_god
             );
-            let has = learned.map_or(ours.before[who], |learned| learned.experience);
-            assert_eq!(theirs.seen.body(who).experience, has);
-            let expected = learned.map(|learned| text(learned, company(&people, who)));
-            assert_eq!(read(&theirs, who), expected.unwrap_or_default());
+            assert_eq!(After::of(&theirs, who), ours.after[who], "{who}");
         }
 
         let has_part = |is: fn(&Member) -> bool| {
@@ -357,6 +313,11 @@ fn a_group_shares_as_in_the_server() {
         cover(has_part(|one| one.body == Body::Shape), SHAPED);
         cover(has_part(|one| one.is_god), GOD);
         cover(victim.body == Body::Player, MURDER);
+        let waits = |who: usize| ours.after[who].waits > 0;
+        let mut parts = ours.parts.iter();
+        let only_waits = |who: usize| people[who].body == Body::Monster && waits(who);
+        cover(parts.any(|part| only_waits(part.0)), PARTNER);
+        cover(waits(0) && !order.contains(&0), OWNER);
         assert!(victim.body == Body::Monster || gains.is_empty());
     });
 }

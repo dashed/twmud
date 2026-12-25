@@ -19,6 +19,7 @@ pub mod following;
 pub mod gods;
 pub mod gold;
 pub mod hunt;
+pub mod learning;
 pub mod lightning;
 pub mod looking;
 pub mod map;

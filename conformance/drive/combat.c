@@ -103,7 +103,7 @@
  *   charge C OTHER, halt C  start_charging to the north, and stop_charging
  *   die C                   die
  *   cure C                  spell_cure_light, which they cast on themselves
- *   gain C N                gain_exp
+ *   gain C N, heals C N     gain_exp, and gain_exp_heal
  *   regenerate C            what the slatherer does when it has nothing else to do: regenerator
  *   paralyze C D            spell_paralyze, which C casts on D
  *   stun C                  stun, by nobody
@@ -1106,6 +1106,7 @@ static void be(void)
     else if (!strcmp(of, "affected2")) AFF2_FLAGS(ch) = value;         /* AFF2_* */
     else if (!strcmp(of, "trust")) ch->player.trust = value;
     else if (!strcmp(of, "race")) GET_RACE(ch) = value;
+    else if (!strcmp(of, "sex")) ch->player.sex = value;
     else if (!strcmp(of, "kind")) ch->nr = value;
     else if (!strcmp(of, "position")) GET_POS(ch) = value;
     else if (!strcmp(of, "hit")) GET_HIT(ch) = value;
@@ -1369,7 +1370,10 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody();
     }
     else if (!strcmp(kind, "skill")) { ch = somebody(); other = somebody(); type = given(); }
-    else if (!strcmp(kind, "pick") || !strcmp(kind, "gain")) { ch = somebody(); n = given(); }
+    else if (!strcmp(kind, "pick") || !strcmp(kind, "gain") || !strcmp(kind, "heals")) {
+        ch = somebody();
+        n = given();
+    }
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
     else if (!strcmp(kind, "trivia") || !strcmp(kind, "skin")) {
@@ -1404,6 +1408,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "die")) die(ch);
     else if (!strcmp(kind, "cure")) spell_cure_light(1, ch, 0, ch, 0);
     else if (!strcmp(kind, "gain")) gain_exp(ch, n);
+    else if (!strcmp(kind, "heals")) gain_exp_heal(ch, n);
     else if (!strcmp(kind, "paralyze")) spell_paralyze(1, ch, 0, other, 0);
     else if (!strcmp(kind, "stun")) stun(ch);
     else if (!strcmp(kind, "bash")) {
