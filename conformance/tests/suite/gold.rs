@@ -904,13 +904,21 @@ fn rich(g: &mut Source) -> Rich {
         let some = g.int(0..=5);
         *g.pick(&[i32::MAX - some, i32::MAX / 2 + some, some])
     };
-    let has = [has(g), has(g), has(g)];
+    let mut has = [has(g), has(g), has(g)];
     let step = |g: &mut Source| {
         let (just, less) = (g.int(-2..=2), g.int(-i64::from(i32::MAX)..=0));
         let near = *g.weighted(&[(4, just), (1, less)]);
         (g.int(0u8..=5), g.int(0..=2), g.int(1..=2), near)
     };
-    let steps = (0..8).map(|_| step(g)).collect();
+    let mut steps: Vec<_> = (0..8).map(|_| step(g)).collect();
+    if *g.pick(&[true, false, false, false]) {
+        // A god brings the bank all that it takes, gets as much as fits, and wants something back. By
+        // chance that came once in 500 cases.
+        let god = g.int(1..=2);
+        (has[0], has[god]) = (i32::MAX, i32::MAX / 2);
+        let (gift, back) = (g.int(-2..=0), g.int(-1..=2));
+        steps.splice(..0, [(4, 0, god, 0), (0, 0, god, gift), (5, 0, god, back)]);
+    }
     Rich { has, steps }
 }
 
