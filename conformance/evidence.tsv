@@ -500,6 +500,7 @@ world	live	suite	world::a_function_may_be_called_like_a_number	ok	any
 world	live	suite	world::blanks_may_stand_behind_a_line_that_includes	ok	any
 world	live	suite	world::a_constant_may_be_wrong	ok	any
 world	live	suite	world::a_file_may_include_itself	ok	any
+world	live	suite	world::a_byte_of_a_program_may_be_another	ok	any
 world	live	suite	world::an_older_program_that_cannot_be_read_ends_its_file	ok	any
 world	live	suite	world::what_is_not_found_has_no_limit	ok	any
 world	live	suite	world::a_file_may_break_off_in_a_monster_or_an_item	ok	any

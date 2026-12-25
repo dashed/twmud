@@ -659,6 +659,93 @@ fn with_more(text: &str) -> [(&str, &str); 2] {
     [("mobprogs/new", text), ("include/more", more)]
 }
 
+/// A file of programs with something that it includes, and one byte of it another one.
+fn with_another_byte(g: &mut Source) -> Vec<u8> {
+    let part = *g.pick(&[
+        "#include ../include/more",
+        "#include nothing",
+        "#define ONE 1",
+        "#define ONE (1<<2)",
+        ">rand_prog(50) { // a } in a comment\n Do(\"a } in quotes\"); }",
+        ">speech_prog(hello, a=1)\n{\n if(a) { Do(a); }\n}",
+        "words between functions",
+        ">f0 (a, b) { Return(a); }",
+    ]);
+    let more = "#include ../include/more";
+    let text = if g.bool() {
+        format!("{part}\n{more}\n")
+    } else {
+        format!("{more}\n{part}\n")
+    };
+    let mut text = text.into_bytes();
+    let at = g.index(text.len());
+    let mut others = vec![
+        "\0", "#", "$", "~", "S", "9", "-", " ", "\n", ">", "{", "}", "(", "\"", "",
+    ];
+    if text[at].is_ascii_digit() {
+        others.extend(["x", "-1", "50000", "99999999999999999999"]);
+    }
+    let other = match g.index(others.len() + 1) {
+        0 => &[0xff][..],
+        n => others[n - 1].as_bytes(),
+    };
+    text.splice(at..=at, other.iter().copied());
+    text
+}
+
+/// Rooms with these programs, one each.
+fn rooms_with(programs: &[Vec<u8>]) -> Lib {
+    let mut lib = live::lib();
+    let more = b"#define MORE (1<<3)\n>more(a) { Str(a); }\n";
+    lib.0.push(("progs/include/more.prg".into(), more.to_vec()));
+    let (mut rooms, mut list) = (String::new(), String::new());
+    for (at, program) in programs.iter().enumerate() {
+        let number = at + 1;
+        rooms += &format!("#{number}\nA~\n~\n0 0 0\nS\n");
+        list += &format!("{number} p{number}\n");
+        let name = format!("progs/roomprogs/p{number}.prg");
+        lib.0.push((name, program.clone()));
+    }
+    for (name, bytes) in &mut lib.0 {
+        match name.as_str() {
+            "tinyworld.wld" => *bytes = format!("{rooms}$~\n").into_bytes(),
+            "tinyworld.zon" => *bytes = b"#1\nTown~\n999 30 2\nS\n$~\n".to_vec(),
+            "progs/roomprog.ini" => *bytes = list.clone().into_bytes(),
+            _ => {}
+        }
+    }
+    lib
+}
+
+/// Whatever one byte does to a program, both servers read the same. Many of them are the rooms of
+/// one world, since the server takes longer to start than to read them.
+#[test]
+fn a_byte_of_a_program_may_be_another() {
+    let programs = ephyra::gens::vec(with_another_byte).len(1..=200);
+    let is_read = |program: &Vec<u8>| {
+        let loaded = template::load(&files(&rooms_with(std::slice::from_ref(program))));
+        loaded.is_ok_and(|loaded| {
+            !world::describe(&loaded.definitions, &[1]).contains(world::NOT_WORKED_OUT)
+        })
+    };
+    reaches(&["most are read"], 8, programs, |mut programs| {
+        let all = programs.len();
+        programs.retain(is_read);
+        cover(programs.len() * 2 > all, "most are read");
+        if programs.is_empty() {
+            return;
+        }
+        let lib = rooms_with(&programs);
+        let dir = write(&lib);
+        let cpp = original(Build::Sanitize, &dir, &[1], 60);
+        delete(dir);
+        assert!(!cpp.log.contains("ERROR: "), "{}", cpp.log);
+        let definitions = template::load(&files(&lib)).unwrap().definitions;
+        let world = cpp.world.unwrap_or_else(|| panic!("{}", cpp.log));
+        assert_same(&world, &world::describe(&definitions, &[1]));
+    });
+}
+
 /// Patch 0233. Without it the server reads a file that includes itself again and again, until it has
 /// no more memory for that, and ends when it starts. Such a line is left out now, and so is one in a
 /// tenth file that each of the others includes.
