@@ -4,6 +4,7 @@
 use game::carrying::{self, Handling, Loot};
 use game::commands::CommandNumber;
 use game::decay::How;
+use game::giving::{self, Gift};
 use game::newcomers::{Making, Parts};
 use game::program::Handled;
 use game::pulse::Heart;
@@ -114,6 +115,10 @@ impl carrying::Scene for Ours<'_> {
     fn springs(&mut self, _: CharacterId, _: ItemId) -> bool {
         false
     }
+}
+
+impl giving::Scene for Ours<'_> {
+    fn has_got(&mut self, _: CharacterId, _: CharacterId, _: Gift) {}
 }
 
 impl Handling for Ours<'_> {

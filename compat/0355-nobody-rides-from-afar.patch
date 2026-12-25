@@ -191,7 +191,7 @@ diff --git a/src/mobcmd.c b/src/mobcmd.c
 diff --git a/src/spec_mobs.c b/src/spec_mobs.c
 --- a/src/spec_mobs.c
 +++ b/src/spec_mobs.c
-@@ -4043,6 +4043,7 @@ SPECIAL(guardian)
+@@ -4044,6 +4044,7 @@ SPECIAL(guardian)
  		act("$N opens the gate and guides you through.",
  		    FALSE, ch, 0, g, TO_CHAR);
  		rp = real_roomp(ch->in_room);
@@ -199,7 +199,7 @@ diff --git a/src/spec_mobs.c b/src/spec_mobs.c
  
  		char_from_room(ch);
  		char_to_room(ch,rp->dir_option[2]->to_room);
-@@ -4082,6 +4083,7 @@ SPECIAL(guardian)
+@@ -4083,6 +4084,7 @@ SPECIAL(guardian)
  		    act("$N recognizes $n, and escorts them through the gate.",
  			FALSE, ch, 0, g, TO_ROOM);
  		    rp = real_roomp(ch->in_room);

@@ -14,6 +14,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
 use game::fight::{self, Fate, Means};
+use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
 use game::gods::messages::{self, Messages, Paging};
 use game::idle::{self, Absent};
@@ -55,7 +56,7 @@ use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, feelings, following, hunt, inn, leaving, lightning, monsters, movement,
+    carrying, feelings, following, giving, hunt, inn, leaving, lightning, monsters, movement,
     newcomers::{self, Making, Parts},
     presence, recovery, sounds, speech,
 };
@@ -620,6 +621,22 @@ impl<P> Handling for Play<'_, P> {
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
         let programs = self.programs();
         programs.handled(self, &mut Moment::begins(), how, item, who);
+    }
+}
+
+impl<P> giving::Scene for Play<'_, P> {
+    fn has_got(&mut self, to: CharacterId, from: CharacterId, gift: Gift) {
+        let (programs, moment) = (self.programs(), &mut Moment::begins());
+        match gift {
+            Gift::Thing(item) => {
+                programs.old().give(self, moment, to, from, item);
+                programs.give(self, moment, to, from, item);
+            }
+            Gift::Coins(coins) => {
+                let coins = i32::try_from(coins).unwrap_or(i32::MAX);
+                programs.old().bribe(self, moment, to, from, coins);
+            }
+        }
     }
 }
 

@@ -1,11 +1,12 @@
 //! The commands that move things: `game::carrying` must say and save what the server's own `do_get`,
-//! `do_drop`, `do_put`, `do_junk`, `do_donate` and `get_out_of` do, and leave the same things and the same
-//! gold in the same order everywhere.
+//! `do_drop`, `do_put`, `do_junk`, `do_donate`, `do_give` and `get_out_of` do, and leave the same things and
+//! the same gold in the same order everywhere.
 //!
 //! This is the one comparison for all of these commands. That each thing is in one place, never two and
 //! never none, is proved (A3), and is no claim of this file.
 
 use conformance::land::Own;
+use conformance::movement::flag::ACT_LIQUID;
 use conformance::places::GROUP;
 use conformance::world::NOW;
 use game::carrying::Loot;
@@ -20,8 +21,8 @@ const ITEM_NODROP: i64 = 1 << 7;
 const CONTAINER: i64 = 15;
 const MONEY: i64 = 20;
 const CLOSED: i32 = 1 << 2;
-/// `TRUST_SAINT`: they take also what stays where it is.
-const SAINT: i64 = 3;
+/// `TRUST_DEMIGOD`: they take also what stays where it is, and keep the coins that they give.
+const DEMIGOD: i64 = 4;
 
 pub(super) const FULL: i32 = i32::MAX;
 const HANDS: i32 = 2_000_000;
@@ -171,6 +172,50 @@ const JUNKS: [&str; 15] = [
     "",
 ];
 
+/// A god has more than they give, and nobody can have more than is in a hand.
+const GIVES: [&str; 40] = [
+    " sword ben",
+    " sword ben",
+    " sword to the cat",
+    " sword ann",
+    " lamp ben",
+    " lamp ben",
+    " lamp cat",
+    " lamp cat",
+    " lamp ann",
+    " all.lamp ben",
+    " all.lamp cat",
+    " all.sword ann",
+    " all.crown ben",
+    " 2*lamp ben",
+    " 3*lamp cat",
+    " 9*sword ann",
+    " 2.lamp cat",
+    " bag ben",
+    " bag cat",
+    " all ben",
+    " all.all ben",
+    " lamp zoe",
+    " lamp 2.ben",
+    " lamp",
+    " the",
+    "",
+    " 5 coins ben",
+    " 5 coins to the cat",
+    " 1 COIN ann",
+    " 100001 coins ben",
+    " 100001 coins cat",
+    " 300000 coins cat",
+    " 2147483647 coins ben",
+    " 4294967295 coins ben",
+    " 0 coins ben",
+    " 5 coins",
+    " 5 coins zoe",
+    " 1.5 coins cat",
+    " 5 ben",
+    " 5",
+];
+
 const DONATIONS: [&str; 10] = [
     " sword",
     " lamp",
@@ -289,28 +334,52 @@ pub(super) fn some_scene(
 }
 
 /// What hardly ever comes about by itself, since much has to fit. Whoever types it has nothing but the things
-/// that are named here, and nothing has moved yet.
-const STICKS: [Line; 5] = [
+/// that are named here, the cat has none, and nothing has moved yet.
+const STICKS: [Line; 6] = [
     ("junk", " all.gem"),
     ("drop", " gem"),
     ("donate", " gem"),
     ("junk", " gem"),
     ("drop", " all"),
+    ("give", " 5 coins cat"),
 ];
-const OF_A_GOD: [Line; 3] = [("put", " gem box"), ("get", " altar"), ("get", " hoard")];
-const OF_THE_DEAD: [Line; 4] = [
+const OF_A_GOD: [Line; 5] = [
+    ("put", " gem box"),
+    ("get", " altar"),
+    ("give", " 300000 coins cat"),
+    ("give", " 300000 coins cat"),
+    ("get", " hoard"),
+];
+/// There is no chest for the gems.
+const OF_THE_DEAD: [Line; 5] = [
     (LOOTS, "gold"),
     ("get", " all.gem zoe"),
+    ("donate", " gem"),
     ("get", " zoe"),
     (LOOTS, "all"),
 ];
-const WITH_BAGS: [Line; 6] = [
+const WITH_BAGS: [Line; 8] = [
     ("put", " sack sack"),
+    ("put", " sack purse"),
     ("put", " sack pouch"),
+    ("get", " sack pouch"),
+    ("get", " anvil sack"),
     ("get", " gem box"),
     ("put", " gem box"),
-    ("get", " anvil sack"),
     ("junk", " all.gem"),
+];
+/// The cat gets it all until its hands are full, if it can. Nobody can donate something twice.
+const GIFTS: [Line; 10] = [
+    ("give", " all.gem cat"),
+    ("give", " gem cat"),
+    ("give", " crown cat"),
+    ("give", " anvil cat"),
+    ("drop", " anvil"),
+    ("donate", " pearl"),
+    ("get", " pearl misc"),
+    ("donate", " pearl"),
+    ("give", " all.pearl cat"),
+    ("give", " all.pea cat"),
 ];
 const ALONE: [Line; 4] = [
     ("donate", " gift"),
@@ -319,10 +388,12 @@ const ALONE: [Line; 4] = [
     ("drop", " all"),
 ];
 
+const FOR_MISC: &str = "chest donate misc";
+
 /// Brings the things for one of these now and then, and says what is typed first.
 fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
-    let begins = g.int(0..14);
-    if begins > 4 {
+    let begins = g.int(0..12);
+    if begins > 5 {
         return &[];
     }
     let who = PLAYERS[0];
@@ -333,9 +404,11 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
         own.gold[0] = 10;
     }
     for item in &mut land.items {
-        let is_alone = begins == 4 && item.place == Place::Room(0);
-        if is_alone || item.place == Place::Carried(who) {
+        let is_alone = begins == 5 && item.place == Place::Room(0);
+        if is_alone || [who, SHAPE].map(Place::Carried).contains(&item.place) {
             item.place = Place::Room(1);
+        } else if begins == 2 && item.words.as_bytes() == FOR_MISC.as_bytes() {
+            item.place = Place::Room(0);
         }
     }
     let next = land.items.len();
@@ -351,6 +424,10 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
         values: [50, mark, -1, 0],
         ..is(place, words)
     };
+    let chest = Thing {
+        values: [1000, 0, 0, 0],
+        ..holds(Place::Room(1), FOR_MISC, 0)
+    };
     let coins = |place, words: &str, coins: i32| Thing {
         kind: MONEY,
         values: [coins, 0, 0, 0],
@@ -363,6 +440,8 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
     let (things, lines): (Vec<_>, &[Line]) = match begins {
         // One that can go comes before the one that is cursed, from whichever end they are taken.
         0 => {
+            let cat = &mut land.characters[SHAPE];
+            (cat.room, cat.body) = (Some(0), cat.body | ACT_LIQUID);
             let unseen = Thing {
                 invisible: true,
                 ..is(hands, "pearl")
@@ -372,8 +451,10 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
         }
         1 => {
             let is_god = &mut land.characters[who];
-            is_god.trust = SAINT;
+            is_god.trust = DEMIGOD;
             is_god.flags |= PLR_AUTOSPLIT;
+            let cat = &mut land.characters[SHAPE];
+            (cat.room, cat.body) = (Some(0), cat.body & !ACT_LIQUID);
             let altar = Thing {
                 can_be_taken: false,
                 ..is(here, "altar")
@@ -399,29 +480,49 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
                 weight: 130,
                 ..is(Place::Inside(next), "anvil")
             };
-            // What is in the sack fills it to the last pound.
-            let pouch = Thing {
-                values: [131, 0, -1, 0],
-                ..holds(hands, "pouch", 0)
+            // What is in the sack fills the pouch to the last pound, and is one too much for the purse.
+            let has_room = |words, pounds| Thing {
+                values: [pounds, 0, -1, 0],
+                ..holds(hands, words, 0)
             };
             let all = vec![
                 holds(hands, "sack", 0),
                 anvil,
-                pouch,
+                has_room("pouch", 131),
+                has_room("purse", 130),
                 holds(here, "box", CLOSED),
-                is(Place::Inside(next + 3), "gem"),
+                is(Place::Inside(next + 4), "gem"),
                 is(hands, "gem"),
                 is(hands, "gem"),
             ];
             (all, &WITH_BAGS)
         }
+        4 => {
+            land.characters[who].room = Some(1);
+            let cat = &mut land.characters[SHAPE];
+            (cat.room, cat.body) = (Some(1), cat.body & !ACT_LIQUID);
+            // Whoever has it for a shape has its level.
+            cat.own = None;
+            for one in [Some(SHAPE), cat.shape_of].into_iter().flatten() {
+                land.characters[one].level = 1;
+            }
+            land.ask_monsters();
+            let peas = std::iter::repeat_n(is(hands, "pea"), 20);
+            let crown = Thing {
+                level: 51,
+                ..is(hands, "crown")
+            };
+            let anvil = Thing {
+                weight: 1000,
+                ..is(hands, "anvil")
+            };
+            let gems = [is(hands, "gem"), cursed, is(hands, "gem")];
+            let others = [is(hands, "pearl"), is(hands, "pearl"), crown, anvil, chest];
+            (gems.into_iter().chain(others).chain(peas).collect(), &GIFTS)
+        }
         // But somebody is with the chests.
         _ => {
             land.characters[SHAPE].room = Some(1);
-            let chest = Thing {
-                values: [1000, 0, 0, 0],
-                ..holds(Place::Room(1), "chest donate misc", 0)
-            };
             let all = vec![is(hands, "gift"), chest, is(hands, "pea"), is(hands, "pea")];
             (all, &ALONE)
         }
@@ -432,6 +533,7 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
 
 fn some_case(g: &mut Source) -> Case {
     let (mut scene, plays) = some_scene(g, some_player);
+    scene.land.characters[SHAPE].body |= some_of(g, &[ACT_LIQUID], 0.15);
     // The second one is where the chests are.
     scene.land.rooms.push(Room::default());
     scene.land.rooms_before = 2623;
@@ -474,7 +576,7 @@ fn some_case(g: &mut Source) -> Case {
         lines: Vec::new(),
     };
     let first = begins(g, &mut case);
-    let others = (first.len()..12).map(|_| {
+    let others = (first.len()..14).map(|_| {
         let who = match g.bool_with(0.06) {
             true => SHAPE,
             false => plays[usize::from(g.bool_with(0.35))],
@@ -485,11 +587,12 @@ fn some_case(g: &mut Source) -> Case {
         if is_grave && g.bool_with(0.15) {
             return (who, LOOTS, *g.pick(&["all", "gold"]));
         }
-        match g.int(0..12) {
+        match g.int(0..15) {
             0..5 => (who, "get", *g.pick(&GETS)),
             5..7 => (who, "drop", *g.pick(&DROPS)),
             7..9 => (who, "put", *g.pick(&PUTS)),
             9 => (who, "junk", *g.pick(&JUNKS)),
+            10..13 => (who, "give", *g.pick(&GIVES)),
             _ => (who, "donate", *g.pick(&DONATIONS)),
         }
     });
@@ -500,17 +603,22 @@ fn some_case(g: &mut Source) -> Case {
     case
 }
 
-const SEEN: [&str; 61] = [
+const SEEN: [&str; 79] = [
     "a corpse is robbed",
     "a corpse is robbed of a part",
     "a cursed gift",
+    "a cursed thing is not given",
+    "a gift is told to the log",
     "a god cannot put away what is cursed",
+    "a god gives coins that they keep",
     "a god takes what stays where it is",
     "all of a kind",
     "all of it is not put away",
+    "all of them are given",
     "all that is there",
     "coins",
     "coins are dropped",
+    "coins are given",
     "coins are shared",
     "coins are told to the log",
     "cursed",
@@ -518,29 +626,39 @@ const SEEN: [&str; 61] = [
     "cursed, and all others go",
     "donated",
     "dropped",
+    "given",
+    "given to oneself, or no coins",
+    "given, but the next one is cursed",
     "gold of the dead",
     "junk",
     "junk of a kind",
     "junk, but the next one is cursed",
     "less than no coins",
     "more than a hand is for",
+    "more than one is given",
     "no bag to put it in",
     "no container",
+    "no room for the coins",
     "no such container",
     "no such junk",
     "no such thing here",
     "no such thing in the bag",
     "no such thing in the hands",
+    "nobody to give coins to",
+    "nobody to give it to",
     "not so many as wanted",
     "not so many coins",
     "not told into what",
     "not told what",
     "not told what junk",
     "not told what to donate",
+    "not told what to give to whom",
+    "nothing goes to a pool",
     "nothing in the bag",
     "nothing in the hands",
     "nothing there",
     "nothing to donate",
+    "nothing to give",
     "nothing to put away",
     "out of a bag",
     "out of a bag that is too heavy to lift",
@@ -555,11 +673,14 @@ const SEEN: [&str; 61] = [
     "the bag is closed",
     "the dead are elsewhere",
     "the dead have nothing like it",
+    "the hands of the other one are full",
     "there is no chest",
     "too heavy",
+    "too heavy for the other one",
     "too many coins",
     "too many things",
     "too much for a bag",
+    "too powerful to be given",
     "too puny",
     "worth nothing",
 ];
@@ -724,13 +845,54 @@ fn things_go_where_the_server_puts_them() {
             cover(says("It seems to be closed"), "put into a closed bag");
             cover(says("into itself"), "put into itself");
             cover(says("It won't fit"), "too much for a bag");
+            // To somebody else:
+            let is_give = is("give");
+            let given = had[1][*who].len().saturating_sub(has[1][*who].len());
+            cover(is_give && given == 1, "given");
+            cover(is_give && given > 1, "more than one is given");
+            cover(
+                is_give && given == 0 && stuck,
+                "a cursed thing is not given",
+            );
+            cover(
+                is_give && given > 0 && stuck,
+                "given, but the next one is cursed",
+            );
+            cover(says("anything like that.") && given == 0, "nothing to give");
+            cover(
+                says("anything like that.") && given > 0,
+                "all of them are given",
+            );
+            cover(says("No one by that name"), "nobody to give it to");
+            cover(says("Give what to who?"), "not told what to give to whom");
+            cover(
+                says("can't give anything to that"),
+                "nothing goes to a pool",
+            );
+            cover(
+                says("object of that much power"),
+                "too powerful to be given",
+            );
+            cover(says("hands full."), "the hands of the other one are full");
+            cover(
+                says(" can't carry that much weight."),
+                "too heavy for the other one",
+            );
+            let is_ok = is_give && says("Ok.");
+            let (pays, gets) = (had_gold[*who][0] > holds[*who][0], had_gold != holds);
+            cover(is_ok && pays, "coins are given");
+            cover(is_ok && gets && !pays, "a god gives coins that they keep");
+            cover(is_ok && !gets, "given to oneself, or no coins");
+            cover(says("To who?"), "nobody to give coins to");
+            cover(says("person cant carry any more"), "no room for the coins");
+            cover(is_told(b" gave "), "a gift is told to the log");
             // Out of the world:
             let junk = says("You junk ");
             cover(junk && !says(")."), "junk");
             cover(junk && says(")."), "junk of a kind");
             cover(junk && stuck, "junk, but the next one is cursed");
             cover(is("junk") && !junk && stuck, "cursed junk");
-            cover(says("anything like that"), "no such junk");
+            cover(is("junk") && says("anything like that"), "no such junk");
             cover(says("Junk what?"), "not told what junk");
             // And to the chests:
             cover(says("You generously donate"), "donated");

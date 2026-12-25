@@ -167,6 +167,15 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("flee", &[(CID, "flee")]),
     ("forge", &[(ANN, "forge")]),
     ("gain", &[(ANN, "gain")]),
+    (
+        "give",
+        &[
+            (ANN, "give torch propbob"),
+            (BOB, "give jug propann"),
+            (ANN, "give 10 coins propbob"),
+            (BOB, "give 10 coins propann"),
+        ],
+    ),
     ("grab", &[(ANN, "grab key"), (ANN, "grab nothing")]),
     ("guard", &[(ANN, "guard"), (ANN, "guard on")]),
     (
@@ -2846,6 +2855,48 @@ fn slayings(seed: u64) -> History {
 
 const WALKER: i32 = 546;
 
+/// The programs of [`gifts`]. The last one of the older kind that is for a gift runs, and no other. 59 is the
+/// orc that somebody becomes with a spell. It goes as soon as it has something, whoever is in it.
+const PROGRAMS_OF_GIFTS: [(&str, &str); 5] = [
+    ("mobprogs/mobprog.ini", "545 dummy\n"),
+    ("progs/mobprog.ini", "545 dummy\n59 orc\n"),
+    (
+        "mobprogs/dummy.prg",
+        "\
+>give_prog all
+say Thank you for $o, $n.
+drop $o
+~
+>give_prog torch
+say A light, $n!
+~
+>bribe_prog 1
+say So little.
+~
+>bribe_prog 100
+say So much, $n?
+~
+@
+",
+    ),
+    (
+        "progs/mobprogs/dummy.prg",
+        "\
+>give_prog(all, me=$t, ch=$n, it=$o) {
+  SendToChar(\"You have lost \" + GetShort(it) + \".\", ch)
+}
+",
+    ),
+    (
+        "progs/mobprogs/orc.prg",
+        "\
+>give_prog(all, me=$t) {
+  SendCharToRoom(me, 3131)
+}
+",
+    ),
+];
+
 /// The programs of [`programs`]: of two monsters in both languages, of an item and of a room.
 const PROGRAMS: [(&str, &str); 10] = [
     ("mobprogs/mobprog.ini", "545 dummy\n546 walker\n"),
@@ -3363,6 +3414,63 @@ fn programs(seed: u64) -> History {
         .step("walker goes", &[(ANN, "say go north")], 60)
         .step("walker comes", &[(BOB, "north"), (ANN, "say come")], 60)
         .step("time passes", &[], 320)
+        .stop()
+}
+
+/// Gifts to a monster, whose programs in both languages hear of them, and to two orcs. Bob is in the one
+/// that is found first, and is away with his bread before the other one gets any. Both servers save him
+/// with it, or else he could lose it, and Ann would not have it back.
+fn gifts(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = world_with(label, &["M 0 545 1 3111", "M 0 546 1 3111"]);
+        edit(&world, "tinyworld.mob", DUMMY, toughen);
+        edit(&world, "tinyworld.mob", WALKER, |monster| {
+            toughen(monster).replace("dummy~", "orc~")
+        });
+        for (file, text) in PROGRAMS_OF_GIFTS {
+            fs::write(world.lib().join(file), text).unwrap();
+        }
+        world
+    }
+    let mut ann = in_room(ROAD, ANN);
+    ann.points.gold = 2000;
+    ann.objects = vec![torch(), bread(1), bread(2), bread(3), item(4, -1)];
+    let mut bob = knows(in_room(ROAD, BOB), Class::Mage, &[Skill::PolymorphSelf]);
+    (bob.points.mana, bob.points.max_mana) = (900, 900);
+    bob.objects = vec![torch()];
+    History::new("gifts", seed, world)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "a monster gets something",
+            &[
+                (ANN, "give torch dummy"),
+                (ANN, "give bread dummy"),
+                (ANN, "give 150 coins dummy"),
+                (ANN, "give 5 coins dummy"),
+                (ANN, "give 5 coins orc"),
+                (ANN, "give thing propbob"),
+            ],
+            9,
+        )
+        .step(
+            "bob is an orc",
+            &[(BOB, "cast 'polymorph self' orc"); 4],
+            60,
+        )
+        // Each gift is saved, and what an orc wears is no longer worn in that.
+        .step(
+            "two orcs get bread",
+            &[(BOB, "wear torch"), (ANN, "give 2*bread orc")],
+            5,
+        )
+        .step(
+            "one is gone with it",
+            &[(ANN, "look"), (ANN, "inventory"), (BOB, "inventory")],
+            6,
+        )
         .stop()
 }
 
@@ -4316,6 +4424,26 @@ fn programs_of_fights_do_the_same() {
     let read = "Programs: older language: monsters 5, newer one: monsters 5, items 1, rooms 1, \
                 zones 1. Files that are not there: 0.";
     told.are_logged(&[read]);
+}
+
+/// Whoever goes away with a gift is saved with it before somebody else gets the next one.
+#[test]
+fn gifts_do_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(gifts, &not_yet);
+    told.are_read(&[
+        "A light, ",
+        "Thank you for ",
+        "You have lost ",
+        "So much, ",
+        "So little.",
+        "You polymorph into",
+    ]);
+    for one in &told.tellings {
+        let read = &one.read[&("one is gone with it".to_owned(), BOB.to_owned())];
+        let has_a_loaf = (1..=3).any(|loaf| read.contains(&format!("thing {loaf}")));
+        assert!(has_a_loaf, "{read}");
+    }
 }
 
 /// Whoever connects one of these commands adds it to the programs of this story, and whoever has the

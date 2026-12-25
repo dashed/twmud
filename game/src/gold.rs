@@ -27,6 +27,18 @@ pub fn may_give_who_has(game: &impl Telling, from: CharacterId, to: CharacterId,
     has < MOST_IN_HAND || is_free(game, from) || is_free(game, to)
 }
 
+/// Whether so much more goes into the hand of the other one, whom somebody gives it: `do_give`.
+pub(crate) fn has_room(
+    game: &impl Telling,
+    from: CharacterId,
+    to: CharacterId,
+    coins: u32,
+) -> bool {
+    let has = game.world().gold_in(Purse::Hand(to));
+    let may_have_more = is_free(game, from) || is_free(game, to);
+    has.is_some_and(|has| fits(has, coins.into(), may_have_more))
+}
+
 /// Whoever is higher than a saint gives and gets as much as they want.
 fn is_free(game: &impl Telling, who: CharacterId) -> bool {
     game.world().rank(who).trust > trust::SAINT

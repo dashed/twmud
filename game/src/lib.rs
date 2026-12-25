@@ -29,6 +29,7 @@ pub mod fight;
 pub mod find;
 pub mod following;
 pub mod gateways;
+pub mod giving;
 pub mod gods;
 pub mod gold;
 pub mod guilds;

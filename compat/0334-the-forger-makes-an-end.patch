@@ -12,7 +12,7 @@ god can make one.
 diff --git a/src/spec_rooms.c b/src/spec_rooms.c
 --- a/src/spec_rooms.c
 +++ b/src/spec_rooms.c
-@@ -1680,6 +1680,8 @@
+@@ -1681,6 +1681,8 @@
  
  
  	fdice = number((int) sqrt(mindam), fdice);

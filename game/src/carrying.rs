@@ -465,11 +465,7 @@ fn puts(game: &mut impl Scene, who: CharacterId, item: ItemId, into: &[u8]) -> R
 /// Somebody types `junk` and this behind it: `do_junk`.
 pub fn junk(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let what = whole(argument);
-    // Here it is a name like any other.
-    let asked = match Asked::read(what) {
-        Asked::Everything => Asked::One(Wanted::read(what)),
-        asked => asked,
-    };
+    let asked = Asked::of_a_name(what);
     let Some(name) = asked.name().filter(|_| !what.is_empty()) else {
         return game.tell(who, "Junk what?");
     };
@@ -568,7 +564,7 @@ fn chest_for(world: &World, item: ItemId) -> Option<(RoomId, ItemId)> {
 }
 
 /// Whether it does not stick to them. Nothing sticks to a god.
-fn can_let_go(game: &impl Scene, who: CharacterId, item: ItemId) -> bool {
+pub(crate) fn can_let_go(game: &impl Telling, who: CharacterId, item: ItemId) -> bool {
     !sticks(game.world(), item) || is_a_god(game, who)
 }
 
@@ -577,7 +573,7 @@ fn sticks(world: &World, item: ItemId) -> bool {
     is.is_some_and(|is| is.flags.has(ItemFlags::NODROP))
 }
 
-fn is_a_god(game: &impl Scene, who: CharacterId) -> bool {
+fn is_a_god(game: &impl Telling, who: CharacterId) -> bool {
     let is = game.world().character(who);
     is.is_some_and(|is| is_immortal(is, &game.world().rank(who)))
 }

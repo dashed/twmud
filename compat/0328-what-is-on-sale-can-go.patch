@@ -17,7 +17,7 @@ now. Only a god of the highest rank can put on sale what has something in it.
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -1257,6 +1257,30 @@
+@@ -1259,6 +1259,30 @@
  			  curr_character(auction->buyer));
  }
  
@@ -48,7 +48,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  /* The connection of a player is closed, or the character is gone: the
     auction cannot go on without its buyer or seller. */
  void leave_auction(struct char_data* ch)
-@@ -1275,16 +1299,15 @@
+@@ -1277,16 +1301,15 @@
  	TRUE,seller,auction->item,NULL,TO_CHAR);
      act("The auctioneer appears before $n to return $p to $m.\n\r",
  	TRUE,seller,auction->item,NULL,TO_ROOM);
@@ -67,7 +67,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    auction->buyer = NULL;
    auction->seller = NULL;
  }
-@@ -1351,8 +1374,7 @@
+@@ -1353,8 +1376,7 @@
        sprintf (buf,"$CcSale of$CG %s$Cc has been stopped by God. Item confiscated.\n\r",
  	       ss_data(auction->item->short_description));
        talk_auction (buf);
@@ -77,7 +77,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
        return_bid();
        return;
      }
-@@ -1651,7 +1673,7 @@
+@@ -1653,7 +1675,7 @@
  		       TRUE,buyer,auction->item,NULL,TO_CHAR);
  		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
  		       buyer,auction->item,NULL,TO_ROOM);
@@ -86,7 +86,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  
  		  talk_auction("$CCAuction Concluded.\n\r");
  		  give_from_auction(auction->seller, auction->bet, NULL);
-@@ -1661,7 +1683,6 @@
+@@ -1663,7 +1685,6 @@
  		   } */
  
  
@@ -94,7 +94,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  		   auction->buyer = NULL;
  		   auction->seller = NULL;
  
-@@ -1681,10 +1702,9 @@
+@@ -1683,10 +1704,9 @@
  		    extract_obj(auction->item); /* destroy the item */
  #endif
  		  if (!(shopkeeper = get_char("grocer")))

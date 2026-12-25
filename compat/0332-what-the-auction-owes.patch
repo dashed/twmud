@@ -17,7 +17,7 @@ in the save of the buyer and in that of the seller, too, or the price was gone.
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -1223,28 +1223,142 @@
+@@ -1225,28 +1225,142 @@
     frees a character calls forget_char first.  For what players see and get,
     curr_character finds the shape that they are in by then. */
  
@@ -181,7 +181,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  }
  
  /* The auction is called off, but not by who made the last bid. */
-@@ -1252,9 +1366,9 @@
+@@ -1254,9 +1368,9 @@
  {
    if (auction->buyer == NULL)
      return;
@@ -194,7 +194,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  }
  
  /* Whoever gives away what is on sale takes it from here: from then on it
-@@ -1268,9 +1382,15 @@
+@@ -1270,9 +1384,15 @@
  }
  
  /* The thing is about to leave the game, as one that fades does. Nobody has
@@ -211,7 +211,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    if (auction == NULL || auction->item != obj)
      return;
  
-@@ -1299,7 +1419,7 @@
+@@ -1301,7 +1421,7 @@
  	TRUE,seller,auction->item,NULL,TO_CHAR);
      act("The auctioneer appears before $n to return $p to $m.\n\r",
  	TRUE,seller,auction->item,NULL,TO_ROOM);
@@ -220,7 +220,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    } else if (ch == auction->seller) { /* seller disappeared */
      talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
      talk_auction("Item kept by Auction Inc.\n\r");
-@@ -1374,7 +1494,7 @@
+@@ -1376,7 +1496,7 @@
        sprintf (buf,"$CcSale of$CG %s$Cc has been stopped by God. Item confiscated.\n\r",
  	       ss_data(auction->item->short_description));
        talk_auction (buf);
@@ -229,7 +229,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
        return_bid();
        return;
      }
-@@ -1450,7 +1570,7 @@
+@@ -1452,7 +1572,7 @@
  
        /* return the gold to the last buyer, if one exists */
        if (auction->buyer != NULL)
@@ -238,7 +238,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  
        GET_GOLD(ch) -= newbet; /* substract the gold - important :) */
        auction->buyer = real_character(ch);
-@@ -1537,7 +1657,7 @@
+@@ -1539,7 +1659,7 @@
  {
    char buf[MAX_STRING_LENGTH];
    int i, max_votes;
@@ -247,7 +247,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    int tie = 0;
    int rand_number;
  
-@@ -1619,11 +1739,7 @@
+@@ -1621,11 +1741,7 @@
  	}
  
  	// The winner is awarded one hero point to use for hero list
@@ -260,7 +260,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
  
  	// clear vote
  	clear_voting();
-@@ -1640,6 +1756,7 @@
+@@ -1642,6 +1758,7 @@
    char buf[MAX_STRING_LENGTH];
    struct char_data *shopkeeper, *buyer;
  
@@ -268,7 +268,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
    if (auction->item != NULL)
      {
        auction->pulse = PULSE_AUCTION;
-@@ -1673,10 +1790,10 @@
+@@ -1675,10 +1792,10 @@
  		       TRUE,buyer,auction->item,NULL,TO_CHAR);
  		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
  		       buyer,auction->item,NULL,TO_ROOM);

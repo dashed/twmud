@@ -283,6 +283,7 @@ fights	live	suite	stories::arms_do_the_same	ok	any
 fights	live	suite	stories::deaths_are_the_same	ok	any
 fights	live	suite	stories::fights_are_the_same	ok	any
 fights	live	suite	stories::slayings_are_the_same	ok	any
+letters	live	suite	stories::gifts_do_the_same	ok	any
 fights	proof	kani	game::attacking::proofs::nobody_gains_by_running_away	proved	linux
 fights	proof	kani	equal::flee::it_costs_as_much_to_run_away	proved	linux
 fights	proof	kani	equal::flee::one_wrong_level_here_is_noticed	refuted	linux

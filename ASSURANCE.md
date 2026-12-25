@@ -812,15 +812,17 @@ player who goes on changing, and may promise this and no more:
   changes the gold of a guild, `guild initiate` and `guild charge`, is not in the model; `guilds::keep`
   can be called without a player; and whoever calls `write_both` says which of the two gives, which only
   `save_both`, `guilds::bank` and `mail::sending` do.
-  `post` goes through the same two functions since 0362: the letters of somebody are one more `Owner`.
+  `post` goes through `write_both` since 0362: the letters of somebody are one more `Owner`.
   A thing goes out of the world, and the price out of the purse, only when the letter is written.
   `receive` does not: it writes one save and deletes the letters, and gives all back if it cannot.
-  In Rust the order is no choice: `World::give` makes a `Given`, and all that can be done with that is
-  `save_both`; letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
+  In Rust the order is no choice. Things and coins go from hand to hand inside `player::saving::handing`
+  and nowhere else, which semguard checks, and it saves both when somebody else gets something and at its
+  end. Generated gifts give the same texts, places, coins and saves in the same order as `do_give`; that
+  the first of two who get something is saved when a program takes them away is shown in one story, in
+  both servers. Letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
   receiver's save, and which goes with a deleted player. The same model drives it, on 40 walks, and
   generated commands give the same texts, files, saves and coins as `mail.c`. Ways around it:
-  `World::put` moves a thing between two players without a `Given`, and a `Given` can be dropped, with a
-  warning of the compiler.
+  `World::put` moves a thing between two players without anybody being saved.
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
   those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers

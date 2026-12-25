@@ -875,7 +875,7 @@ diff --git a/src/recept.c b/src/recept.c
 diff --git a/src/spec_mobs.c b/src/spec_mobs.c
 --- a/src/spec_mobs.c
 +++ b/src/spec_mobs.c
-@@ -5680,7 +5680,7 @@ SPECIAL(mob_hero_ring)
+@@ -5681,7 +5681,7 @@ SPECIAL(mob_hero_ring)
  	if(IS_NPC(ch))
  	    return(FALSE);
  

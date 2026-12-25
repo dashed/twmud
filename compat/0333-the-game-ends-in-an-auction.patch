@@ -11,7 +11,7 @@ could not get what is theirs until then has one more chance.
 diff --git a/src/act.obj1.c b/src/act.obj1.c
 --- a/src/act.obj1.c
 +++ b/src/act.obj1.c
-@@ -1432,6 +1432,25 @@
+@@ -1434,6 +1434,25 @@
    auction->seller = NULL;
  }
  

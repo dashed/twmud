@@ -13,7 +13,7 @@ left out for that.
 diff --git a/src/spec_rooms.c b/src/spec_rooms.c
 --- a/src/spec_rooms.c
 +++ b/src/spec_rooms.c
-@@ -1451,7 +1451,7 @@
+@@ -1452,7 +1452,7 @@
  	{
                  // affectsDuplicateCheck: TRUE==no duplicates, FALSE==there are duplicates
  		if (obj1->affected[i].location != APPLY_NONE) {
@@ -22,7 +22,7 @@ diff --git a/src/spec_rooms.c b/src/spec_rooms.c
  			{
  				// Is the affect a weapon spell, and is it already in the affects listing?
  				if ((obj1->affected[i].location == 30) && (obj1->affected[i].modifier == affects[j].modifier))
-@@ -1484,7 +1484,7 @@
+@@ -1485,7 +1485,7 @@
  	for(i = 0 ; i < MAX_OBJ_AFFECT ; ++i)
  	{
  		if (obj2->affected[i].location != APPLY_NONE) {
@@ -31,7 +31,7 @@ diff --git a/src/spec_rooms.c b/src/spec_rooms.c
  			{
  				// Is the affect a weapon spell, and is it already in the affects listing?
  				if ((obj2->affected[i].location == 30) && (obj2->affected[i].modifier == affects[j].modifier))
-@@ -1556,7 +1556,7 @@
+@@ -1557,7 +1557,7 @@
  			obj->affected[j] = rand_affects[i];
  		}
  		j++;

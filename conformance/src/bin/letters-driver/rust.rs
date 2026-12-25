@@ -14,7 +14,7 @@ use game::calendar::{Clock, UnixTime};
 use game::commands::CommandNumber;
 use game::guilds;
 use game::mail::{self, Letters, Mailing};
-use game::player::saving::{Saving, save, save_both};
+use game::player::saving::{Saving, handing, save};
 use game::player::{self, ToWrite, away};
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
@@ -101,9 +101,11 @@ impl Rust {
                 let (thing, to) = argument.split_once(' ').unwrap();
                 let to = self.people.iter().find(|(person, _)| full(person) == to);
                 let to = *to.unwrap().1;
-                let given = self.world.give(self.one(who, thing), to).unwrap();
-                self.tell(who, "You give it away.\n\r");
-                save_both(self, given);
+                let thing = self.one(who, thing);
+                handing(self, |game, hands| {
+                    hands.give(game, thing, to).unwrap();
+                    game.tell(who, "You give it away.\n\r");
+                });
             }
             "junk" => {
                 let one = self.one(who, argument);

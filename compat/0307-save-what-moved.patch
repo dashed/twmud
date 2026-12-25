@@ -8,6 +8,12 @@ at all. Whoever had handed something on kept it in their last save. The other
 one had it with their next save, and when the server was killed then, or lost
 its power, both had it.
 
+Two more ways go around that save. A program of whoever got the first of
+"2*sword NAME" can send them away, and the next one of that name gets the
+second: only the last of them was saved. And Lattimore throws food that he does
+not like on the floor, where anybody can take it.  What somebody donates to
+their guild lies in its house, and they had it in their save too.
+
 All of them save now what has moved, and "give" and "put" have one way out of
 their loop. "junk" does not: nobody else can have what is gone. "get" does not
 either: what lies somewhere is in no save.
@@ -57,7 +63,7 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
      struct obj_data *obj;
  
      argument=one_argument(argument,obj_name);
-@@ -948,46 +951,47 @@
+@@ -948,46 +951,49 @@
  	    {
  		if (num >= -1)
  		    send_to_char("You do not seem to have anything like that.\n\r",ch);
@@ -107,13 +113,15 @@ diff --git a/src/act.obj1.c b/src/act.obj1.c
 -		return;
 +		break;
  	    }
++	    if (taker && (taker != vict))
++		save_what_was_given(ch, taker);
  	    obj_from_char(obj);
  	    obj_to_char(obj, vict);
 +	    taker = vict;
  	    act("$n gives $p to $N.", 1, ch, obj, vict, TO_NOTVICT);
  	    act("$n gives you $p.", 0, ch, obj, vict, TO_VICT);
  	    act("You give $p to $N", 0, ch, obj, vict, TO_CHAR);
-@@ -999,7 +1003,8 @@
+@@ -999,7 +1005,8 @@
  
  	}
  #if   NODUPLICATES
@@ -135,3 +143,25 @@ diff --git a/src/shop.c b/src/shop.c
  }
  
  void shopping_value( char *arg, struct char_data *ch, 
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3501,6 +3501,7 @@
+ 			TRUE, latt, obj, 0, TO_ROOM);
+ 		    obj_from_char(obj);
+ 		    obj_to_room(obj,ch->in_room);
++		    do_save(ch, "", 0);
+ 		    if(!IS_MOB(ch) && CAN_SEE(latt,ch))
+ 			mem->index = affect_status(mem, latt, ch, -5);
+ 		    else return(TRUE);
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1337,6 +1337,7 @@
+    act("You generously donate $p to your clan keep.", TRUE, ch, obj, 0, TO_CHAR);
+    obj_from_char(obj);
+    obj_to_room(obj, clan_donation[pguild]);
++   do_save(ch, "", 0);
+    return TRUE;
+ }
+ 

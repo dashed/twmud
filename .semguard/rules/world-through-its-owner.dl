@@ -38,6 +38,8 @@ owner("calms_down", "game::spells").
 % Magic for which several come together: whoever is in a room reads that it is itself again.
 owner("waits_for_others", "game::spells::together"). owner("spreads_forests", "game::spells::together").
 owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spells::together").
+% What goes from hand to hand (A3): both are saved, and first whoever has it now.
+owner("give_item", "game::player::saving"). owner("give_gold", "game::player::saving").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 % Whose body is whose (A12): a god who is let out of a monster is told so.

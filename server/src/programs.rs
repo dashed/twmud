@@ -8,7 +8,6 @@
 //!
 //! | What happens | Older language | Newer one | In the C++ server |
 //! |---|---|---|---|
-//! | something or gold is given to a monster | `give`, `bribe` | `give` | `do_give` |
 //! | somebody is hunted in a zone | | `zone` | track.c |
 
 use std::rc::Rc;

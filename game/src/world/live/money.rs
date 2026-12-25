@@ -21,7 +21,7 @@ use rules::gold::{self, Account};
 pub use rules::gold::{CannotPay, MOST};
 
 use super::super::making;
-use super::{CannotPut, CharacterId, Guild, ItemId, Place, World};
+use super::{CannotPut, CharacterId, Given, Guild, ItemId, Place, World};
 use crate::random::Random;
 
 /// Where gold can be.
@@ -43,8 +43,8 @@ pub enum Purse {
 pub enum Outside {
     /// A player came with it, and has it again in their save.
     Save,
-    /// A new monster came with it or a program made it, or it was still there when a monster ended or
-    /// became the shape of a player.
+    /// A new monster came with it, a program made it or a god gave it, or it was still there when a monster
+    /// ended or became the shape of a player.
     New,
     /// It was in an item that came into the world, from a file or out of a save, or that ended.
     Item,
@@ -185,6 +185,23 @@ impl World {
     pub(super) fn pay_back(&mut self, from: Purse, to: Purse, amount: u32) {
         let paid = self.gold.0.pay(to.into(), from.into(), amount);
         debug_assert_eq!(paid, Ok(()), "{amount} from {to:?} to {from:?}");
+    }
+
+    /// Coins go from hand to hand, and both have to be saved: see [`Given`]. If they are `made` for it,
+    /// whoever gives them has as many as before.
+    pub(crate) fn give_gold(
+        &mut self,
+        from: CharacterId,
+        to: CharacterId,
+        coins: u32,
+        made: bool,
+    ) -> Result<Given, CannotPay> {
+        let out_of = match made {
+            true => Purse::Outside(Outside::New),
+            false => Purse::Hand(from),
+        };
+        self.pay(out_of, Purse::Hand(to), coins)?;
+        Ok(Given { from, to })
     }
 
     /// A guild pays for something, also what it does not have.

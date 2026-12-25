@@ -22,9 +22,9 @@ use game::telling::Telling;
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
-    aliases, asking, attacking, carrying, drinking, fame, fight, guilds, idle, looking, mail,
-    movement, notices, oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing,
-    who,
+    aliases, asking, attacking, carrying, drinking, fame, fight, giving, guilds, idle, looking,
+    mail, movement, notices, oneself, pkill, presence, reading, settings, shapes, tag, tells,
+    wearing, who,
 };
 
 use crate::missing::Part;
@@ -150,6 +150,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // Nothing is left of it in the C++ server either.
         Handler::Gain => |_, _| {},
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
+        Handler::Give => |play, given| giving::give(play, given.who, given.argument),
         Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Goto => |play, given| places::goto(play, given.who, given.argument),
@@ -459,7 +460,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Fury
         | Handler::Gateway
         | Handler::Generate
-        | Handler::Give
         | Handler::Gouge
         | Handler::GroupAttack
         | Handler::Highfive

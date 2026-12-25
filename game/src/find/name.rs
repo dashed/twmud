@@ -125,6 +125,14 @@ impl<'a> Asked<'a> {
             None => Asked::One(Wanted::read(word)),
         }
     }
+
+    /// The same for a command to which `all` alone is a name like any other.
+    pub fn of_a_name(word: &'a [u8]) -> Asked<'a> {
+        match Asked::read(word) {
+            Asked::Everything => Asked::One(Wanted::read(word)),
+            asked => asked,
+        }
+    }
 }
 
 /// `3*bread`, or `3*scroll recall`. More than 9 are 9, and less than 1 is no number.

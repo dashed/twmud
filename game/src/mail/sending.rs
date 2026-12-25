@@ -11,13 +11,13 @@ use crate::find::{self, Things, Wanted};
 use crate::last_corpse::settle_for_a_letter;
 use crate::player::away::Saves;
 use crate::player::item::to_save;
-use crate::player::saving::{Owner, save_both, write_both};
+use crate::player::saving::{Owner, handing, write_both};
 use crate::save::{self, FileName};
 use crate::sight::is_immortal;
 use crate::sounds::silence;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::{Coded, ItemKind};
-use crate::world::flags::{ItemFlags, MonsterFlags};
+use crate::world::flags::ItemFlags;
 use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CharacterId, Item, ItemId, Place, World};
 
@@ -178,7 +178,7 @@ fn can_take(game: &mut impl Mailing, from: CharacterId, to: CharacterId, item: I
         return false;
     };
     let position = is.life().position();
-    let is_liquid = is.traits().flags.has(MonsterFlags::LIQUID);
+    let is_liquid = game.world().is_a_pool(to);
     let is_busy = position == Position::Fighting.into()
         || position.number() < Coded::from(Position::Sleeping).number();
     if is_busy {
@@ -197,20 +197,34 @@ fn can_take(game: &mut impl Mailing, from: CharacterId, to: CharacterId, item: I
 
 /// They have it at once.
 fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: ItemId) {
-    let Ok(given) = game.world_mut().give(item, to) else {
-        return;
-    };
-    pays(game, who);
+    let name = short(game.world(), item);
+    let has_come = handing(game, |game, hands| {
+        let has_come = hands.give(game, item, to).is_ok();
+        if has_come {
+            pays(game, who);
+            tells_of_the_elf(game, who, to, item, &name);
+        }
+        has_come
+    });
+    if has_come {
+        let to = real_names(game.world(), to).to_vec();
+        logs(game, who, &name, &to);
+    }
+}
+
+fn tells_of_the_elf(
+    game: &mut impl Mailing,
+    who: CharacterId,
+    to: CharacterId,
+    item: ItemId,
+    name: &[u8],
+) {
     game.tell(
         who,
         "You summon the TWex delivery elf who appears in a screech of dust\n\r",
     );
-    let name = short(game.world(), item);
     let price = format!(" and {PRICE} coins.\n\r");
-    game.tell(
-        who,
-        &[b"You give her ", &name[..], price.as_bytes()].concat(),
-    );
+    game.tell(who, &[b"You give her ", name, price.as_bytes()].concat());
     game.tell(who, "She smiles and vanishes.\n\r");
     let act = Act::new("$n mails $p to $N.", who).with(item).towards(to);
     game.act(&act.hidden(), To::Room);
@@ -228,9 +242,6 @@ fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: 
     game.act(&act, To::Other);
     let text = "Sighing at its workload and pay scale, the elf wanders off.\n\r";
     game.tell(to, text);
-    save_both(game, given);
-    let to = real_names(game.world(), to).to_vec();
-    logs(game, who, &name, &to);
 }
 
 /// It is in a letter from now on, and nowhere else. If it cannot be, whoever sends it has it still, and

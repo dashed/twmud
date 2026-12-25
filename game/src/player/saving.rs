@@ -7,7 +7,8 @@ use crate::rent::Rates;
 use crate::save::{InFile, Installed};
 use crate::session::{Account, Standing};
 use crate::telling::{Stage, Telling};
-use crate::world::live::{CharacterId, Given, Lodged, World};
+use crate::world::live::money::CannotPay;
+use crate::world::live::{CannotPut, CharacterId, Given, ItemId, Lodged, World};
 
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
 pub const IN_THE_GAME: i32 = -2;
@@ -152,9 +153,70 @@ pub(crate) fn write_both<G: Saving>(
     Ok(())
 }
 
+/// What goes from hand to hand in one go: see [`handing`], which alone has one.
+///
+/// ```compile_fail,E0451
+/// let hands = game::player::saving::Hands { last: None };
+/// ```
+#[derive(Debug)]
+pub struct Hands {
+    /// What has gone last. Neither of the two is saved with it yet.
+    last: Option<Given>,
+}
+
+/// Somebody hands things or gold to others. Whoever gets something is saved with it before anybody else
+/// gets anything, or else at the end, and whoever gave it after them. So nobody can forget it with a gift
+/// or with a letter that comes at once; `steal` of a player has to go this way too.
+///
+/// A shop does not: a keeper is in no save, and what a customer pays and what they get for it are in the one
+/// file of the customer, which changes as a whole.
+pub fn handing<S: Saving, T>(game: &mut S, does: impl FnOnce(&mut S, &mut Hands) -> T) -> T {
+    let mut hands = Hands { last: None };
+    let done = does(game, &mut hands);
+    if let Some(given) = hands.last {
+        save_both(game, given);
+    }
+    done
+}
+
+impl Hands {
+    /// Whoever carries this has it no more, and the other one does.
+    pub fn give(
+        &mut self,
+        game: &mut impl Saving,
+        item: ItemId,
+        to: CharacterId,
+    ) -> Result<(), CannotPut> {
+        self.turn_to(game, to);
+        self.last = Some(game.world_mut().give_item(item, to)?);
+        Ok(())
+    }
+
+    /// The same for coins. If they are `made` for it, whoever gives them has as many as before. How much
+    /// the other one may carry, whoever calls this asks before.
+    pub fn pay(
+        &mut self,
+        game: &mut impl Saving,
+        (from, to): (CharacterId, CharacterId),
+        coins: u32,
+        made: bool,
+    ) -> Result<(), CannotPay> {
+        self.turn_to(game, to);
+        self.last = Some(game.world_mut().give_gold(from, to, coins, made)?);
+        Ok(())
+    }
+
+    /// A program can send away whoever got the last one, and the next one of that name gets the next.
+    fn turn_to(&mut self, game: &mut impl Saving, to: CharacterId) {
+        if let Some(given) = self.last.take_if(|given| given.goes_to() != to) {
+            save_both(game, given);
+        }
+    }
+}
+
 /// Something has gone from hand to hand, and both are saved. If whoever has it now cannot be, the other
 /// one still has it in their last save, until one of them is saved.
-pub fn save_both(game: &mut impl Saving, given: Given) {
+fn save_both(game: &mut impl Saving, given: Given) {
     let (from, to) = given.both();
     let _ = write_both(game, &from, &to);
 }

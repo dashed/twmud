@@ -77,7 +77,7 @@ impl Prey {
             && !world.are_grouped(who, whom)
             && !world.has_chosen(whom, PlayerFlags::NOHASSLE)
             && !is_sneaking(whom)
-            && !marked_monster(world, whom, MonsterFlags::LIQUID)
+            && !world.is_a_pool(whom)
             && match self {
                 Prey::Players => world.may_attack(who, whom).is_ok(),
                 Prey::OtherRaces => !is_like(world, who, whom),

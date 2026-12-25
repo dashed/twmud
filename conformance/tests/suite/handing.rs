@@ -14,6 +14,9 @@ const ROOM: i32 = 373;
 const ARMORER: i32 = 3020;
 /// Where the chests are for what somebody donates.
 const DONATIONS: i32 = 2625;
+/// Where a guild gets what somebody donates to it. What somebody without a guild does goes to the Void.
+const GUILD: i32 = 10422;
+const VOID: i32 = 0;
 /// A chain helm. It costs 100 coins.
 const HELM: i32 = 3078;
 const BAG: i32 = 3032;
@@ -28,7 +31,7 @@ struct Way {
     takes: &'static str,
 }
 
-const WAYS: [Way; 7] = [
+const WAYS: [Way; 8] = [
     Way {
         helms: 3,
         gives: &["give all.helm propanna"],
@@ -58,6 +61,12 @@ const WAYS: [Way; 7] = [
         gives: &["sell helm"],
         room: ARMORER,
         takes: "buy helm",
+    },
+    Way {
+        helms: 1,
+        gives: &["donate helm"],
+        room: VOID,
+        takes: "get helm",
     },
     // The other one sticks to them. A god is not able to put that away.
     Way {
@@ -89,7 +98,11 @@ fn what_is_handed_on_is_in_one_save() {
     let mut doubled = Vec::new();
     for way in &WAYS {
         game.start_again(1);
-        let room = if way.room == ARMORER { ARMORER } else { ROOM };
+        let room = match way.room {
+            ARMORER => ARMORER,
+            VOID => GUILD,
+            _ => ROOM,
+        };
         let [giver, taker] = [GIVER, TAKER].map(|name| {
             let who = game.make(name);
             game.types(who, "1");

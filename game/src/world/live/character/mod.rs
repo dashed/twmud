@@ -445,6 +445,13 @@ impl World {
         })
     }
 
+    /// Whether they are nothing but a pool on the floor, to which nobody can give anything: `ACT_LIQUID`.
+    /// A shifter who has melted is, and some monsters are.
+    pub fn is_a_pool(&self, who: CharacterId) -> bool {
+        let is = self.character(who);
+        is.is_some_and(|is| is.traits().flags.has(MonsterFlags::LIQUID))
+    }
+
     /// `HasClass`
     pub fn has_class(&self, who: CharacterId, class: Class) -> bool {
         self.classes_of(who).is_some_and(|is| is.set.has(class))

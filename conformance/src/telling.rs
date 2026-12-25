@@ -17,6 +17,7 @@ use game::effects::lasting::Lasts;
 use game::fame;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
+use game::giving;
 use game::guilds::{self, File};
 use game::hunt;
 use game::looking::{self, Eyes};
@@ -705,6 +706,7 @@ impl<'a> Ours<'a> {
             Handler::Put => carrying::put(self, who, argument),
             Handler::Junk => carrying::junk(self, who, argument),
             Handler::Donate => carrying::donate(self, who, argument),
+            Handler::Give => giving::give(self, who, argument),
             Handler::Eat => drinking::eat(self, who, argument),
             Handler::Drink => drinking::drink(self, who, argument),
             Handler::Pour => drinking::pour(self, who, argument),

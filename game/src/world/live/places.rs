@@ -47,8 +47,8 @@ pub enum Place {
 }
 
 /// Something has gone from somebody to somebody else, and both have it in their last save, or neither
-/// has. All that can be done with this is [`save_both`](crate::player::saving::save_both), which knows
-/// who is first. Nobody else can say that something was given:
+/// has. [`handing`](crate::player::saving::handing) does that, and knows who is first. Nobody else can say
+/// that something was given:
 ///
 /// ```compile_fail,E0451
 /// # fn nothing(who: game::world::live::CharacterId) {
@@ -58,11 +58,15 @@ pub enum Place {
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "both of them have to be saved"]
 pub struct Given {
-    from: CharacterId,
-    to: CharacterId,
+    pub(super) from: CharacterId,
+    pub(super) to: CharacterId,
 }
 
 impl Given {
+    pub(crate) fn goes_to(&self) -> CharacterId {
+        self.to
+    }
+
     pub(crate) fn both(self) -> (CharacterId, CharacterId) {
         (self.from, self.to)
     }
@@ -574,7 +578,7 @@ impl World {
     }
 
     /// What somebody carries goes to somebody else, and both have to be saved: see [`Given`].
-    pub fn give(&mut self, item: ItemId, to: CharacterId) -> Result<Given, CannotPut> {
+    pub(crate) fn give_item(&mut self, item: ItemId, to: CharacterId) -> Result<Given, CannotPut> {
         let Some(Place::Carried(from)) = self.place(item) else {
             return Err(CannotPut::Gone);
         };
