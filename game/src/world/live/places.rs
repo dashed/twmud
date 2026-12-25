@@ -699,6 +699,7 @@ mod proofs {
         kani::assume(carried > 0 && more > 0);
         let most = i32::from(LIFTS[25]);
         let sum = i64::from(carried) + i64::from(more);
+        kani::cover!(sum > i64::from(i32::MAX), "more than a number holds");
         assert!((carried.wrapping_add(more) <= most) == (sum <= i64::from(most)));
     }
 }
