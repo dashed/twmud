@@ -253,7 +253,7 @@ impl Outside for World<'_> {
         if save.copied {
             account.name = name.clone();
         }
-        let rested = entry.from.0 > 0;
+        let rested = entry.from.is_one();
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
             if could {

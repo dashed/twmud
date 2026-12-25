@@ -113,7 +113,8 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     world.plays_from(who, host);
     game.begins_to_read(who);
     game.tell(who, bill.text.as_slice());
-    if let Some(slept) = game.world().find_room(RoomNumber(from.0)) {
+    let slept = from.is_one().then_some(RoomNumber(from.0));
+    if let Some(slept) = slept.and_then(|room| game.world().find_room(room)) {
         recovery::rests(game, who, slept, (left, now));
     }
     // Whether it can be written now changes nothing: they play, and the next save has it, too.

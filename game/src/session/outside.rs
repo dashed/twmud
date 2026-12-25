@@ -84,8 +84,9 @@ impl Room {
     /// It was saved while it was in the world, and not when it rented a room.
     pub const AUTO_SAVED: Room = Room(-2);
 
-    /// Whether this can be a room. The world says whether there is one with this number.
-    pub(super) fn is_one(self) -> bool {
+    /// Whether this can be a room where somebody was. Some old saves have 0, which is the Void and
+    /// means none. The world says whether there is one with this number.
+    pub fn is_one(self) -> bool {
         self.0 > 0
     }
 }

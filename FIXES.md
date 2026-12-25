@@ -304,6 +304,7 @@ so whether there were any is not known.
 | `mpstat` for gods took an older program of a monster for a formatting instruction: a `%s` in one ended the server for everybody. None of those that are shipped has one. | The program is shown as it is written. | [0212](compat/0212-programs-as-they-are-written.patch) |
 | `users` ended the server from about 105 connections on. `stat` did it in a room with some hundreds of things, for somebody with very many followers, and for somebody under an effect that no spell or skill has any more. Only gods can type these. | They show all that there is. | [0187](compat/0187-one-way-to-make-a-list.patch) |
 | A builder could let a river flow into its own room. The server hung for everybody as soon as somebody came there and something lay in the water. No room of the game is so. | [0208](compat/0208-a-river-into-itself.patch) |
+| Whoever had rented a room that is no longer in the world ended the server at their next login, if they had been away for 75 seconds or more. | They come in at the usual place, and have not recovered while they were away. | [0294](compat/0294-an-inn-that-is-gone.patch) |
 
 ## Crashes at startup, and damaged files
 

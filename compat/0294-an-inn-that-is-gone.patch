@@ -1,0 +1,25 @@
+Let somebody in whose inn is gone
+
+Whoever comes back to a room that they have rented recovers for the time that
+they were away. How much depends on the kind of room, and nobody asked whether
+there still is one with the number in the save. If it was gone from the world,
+the login of whoever had been away for 75 seconds or more ended the server.
+
+They do not recover then, and come in where everybody does who has no room.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -2007,9 +2007,10 @@
+   if(time_off >= (24 *60 * 60))
+     affect_remove_all(ch);
+ 
+-  /* if they rented out heal them for the time they've been gone */
++  /* if they rented out heal them for the time they've been gone, unless the
++     room of the inn is gone too */
+   time_off /= SECS_PER_MUD_HOUR;
+-  if((ch->in_room > 0) && (time_off > 0))
++  if((ch->in_room > 0) && real_roomp(ch->in_room) && (time_off > 0))
+     {
+       int gain, limit, gained = 0;
+ 
