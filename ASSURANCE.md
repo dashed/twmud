@@ -224,7 +224,11 @@ could let a wrong proof pass, and we would not see it.
 - **Assumed:** what A11 assumes; and that the list of the functions that make a part of a save
   (`MadeWhole` in `savefile/proofs/Claims/Save.lean`) has all of them: somebody wrote it by hand.
   `Skills::from_iter` is not in it, as it is not translated; it goes through `Skills::new`.
-- **Missing:** the way to the live character and back.
+- **Missing:** the way into the game and back (`game::player`): that no item is lost, comes twice or
+  changes its bag, and that no number is cut. One theorem over the whole `World` is not planned: most
+  of `game` would have to be translated for it, and it would mostly say again that fields are copied.
+  The compiler already refuses a save or a player that lacks one, and generated logins find two that
+  are swapped.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.
 - **How:** Lean for the file; `spec/logins.spock` drives both servers through logins.
 - **Must fail:** a part that is read and then forgotten; a long text whose length is not written; a
