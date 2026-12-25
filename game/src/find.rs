@@ -10,12 +10,14 @@ use crate::sight::{View, can_see, can_see_item};
 use crate::slot::Slot;
 use crate::world::live::{CharacterId, ItemId, Place};
 
+mod each;
 pub mod far;
 mod name;
 #[cfg(kani)]
 mod proofs;
 pub mod unseen;
 
+pub use each::Each;
 pub use name::{Asked, Wanted, first_letters, is_named, whole_number};
 
 /// Among whom somebody is looked for.
