@@ -1,11 +1,12 @@
-//! Acting through others: `force`, which is in act.wizard.c.
+//! Acting through others: `force` and `switch`, which are in act.wizard.c. The way back is
+//! [`shapes::come_back`](crate::shapes::come_back).
 
-use super::whom::{Deed, Force, ForceAll, Right, right};
-use crate::commands::{Group, Groups, halves};
-use crate::find::{self, People, Wanted};
+use super::whom::{Deed, Force, ForceAll, Right, Switch, right};
+use crate::commands::{Group, Groups, halves, without_space};
+use crate::find::{self, People, Wanted, unseen};
 use crate::following::Obeying;
 use crate::sight::can_see;
-use crate::telling::{Act, Attention, Phrase, Telling, To};
+use crate::telling::{Act, Attention, Phrase, Stage, Telling, To};
 use crate::world::live::{CharacterId, World};
 
 fn has(world: &World, who: CharacterId, group: Group) -> bool {
@@ -98,4 +99,45 @@ fn has_to(game: &mut impl Obeying, right: Right<ForceAll>, line: &[u8]) {
 
 fn obeys(game: &mut impl Obeying, right: Right<impl Deed>, line: &[u8]) {
     game.does(right.to(), line);
+}
+
+/// A god goes on in the body of a monster: `do_switch`.
+pub fn switch(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let world = game.world();
+    let is_own = world.character(who).is_some_and(|is| is.player().is_some());
+    if !is_own || game.attention(who) == Attention::Away {
+        return;
+    }
+    let typed = without_space(argument);
+    if typed.is_empty() {
+        return game.tell(who, "Switch with who?\n\r");
+    }
+    // In the room also one whom the god does not see.
+    let wanted = Wanted::read(typed);
+    let here = world.room_of(who);
+    let here = here.and_then(|room| unseen::person_in(world, room, wanted));
+    let found = here.or_else(|| find::person(game, who, wanted, People::HereOrInTheWorld));
+    let Some(other) = found else {
+        return game.tell(who, "They aren't here.\n\r");
+    };
+    if other == who {
+        let text = "He he he... We are jolly funny today, eh?\n\r";
+        return game.tell(who, text);
+    }
+    let all = game.world().listeners();
+    if all.listener(who).is_some() || all.heard_by(who).is_some() {
+        return game.tell(who, "Switch has been temporarily disabled.\n\r");
+    }
+    let world = game.world_mut();
+    let is_a_player = world
+        .character(other)
+        .is_some_and(|is| is.player().is_some());
+    let is_free = !is_a_player && world.player_in(other).is_none();
+    let right = right::<Switch>(world, who, other).ok().filter(|_| is_free);
+    if right.is_none_or(|right| world.borrow(right.by(), right.to()).is_err()) {
+        let text = "You can't do that, the body is already in use!\n\r";
+        return game.tell(who, text);
+    }
+    // They read it where they are now.
+    game.tell(other, "Ok.\n\r");
 }

@@ -274,6 +274,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
+        Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
@@ -462,7 +463,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stun
         | Handler::Suggestion
         | Handler::Swapzone
-        | Handler::Switch
         | Handler::System
         | Handler::Tan
         | Handler::Taste

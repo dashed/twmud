@@ -390,6 +390,29 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "switch",
+        &[
+            (GOD, "switch"),
+            (GOD, "switch nobody"),
+            (GOD, "switch propgod"),
+            (GOD, "switch propann"),
+            (GOD, "transfer dummy"),
+            (GOD, "switch dummy"),
+            (GOD, "say it is me"),
+            (GOD, "look"),
+            (GOD, "goto 2638"),
+            (GOD, "return"),
+            (GOD, "look"),
+            // Somebody is in it already.
+            (DEE, "return"),
+            // The own body of whoever is in a monster has a save of its own.
+            (EVE, "transfer dummy"),
+            (EVE, "switch dummy"),
+            (GOD, "force propeve save"),
+            (EVE, "return"),
+        ],
+    ),
+    (
         "teleport",
         &[
             (GOD, "teleport"),
@@ -2020,7 +2043,7 @@ fn whoever_listens(story: History) -> History {
         &[(FAY, "snoop propdee"), (FAY, "look")],
         &[(DEE, "snoop propfay"), (DEE, "snoop propann")],
         // They leave whom they heard until now.
-        &[(GOD, "snoop propbob")],
+        &[(GOD, "snoop propbob"), (GOD, "switch dummy")],
         &[(DEE, "snoop propann")],
         &[(ANN, "say to others"), (GOD, "snoop propdee")],
         &[(FAY, "snoop propfay")],

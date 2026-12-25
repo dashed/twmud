@@ -95,6 +95,8 @@ deeds! {
     Force to LowerOrHighest by Body;
     /// `force room` and `force all`
     ForceAll to Lower by Body;
+    /// `switch NAME`. The body of a player is refused besides, whoever they are.
+    Switch to NotHigher by Body;
     /// `snoop NAME`
     Snoop to LowerOrHighest by Player;
 }

@@ -194,7 +194,7 @@ pub fn saves(game: &mut impl Scene, who: CharacterId, says: bool) {
     let world = game.world();
     let stored = world.room_of(who).and_then(|room| world.room(room));
     let is_stored = stored.is_some_and(|room| room.number() == STORE);
-    if world.player_in(who).is_none() || is_stored {
+    if !world.has_what_a_player_owns(who) || is_stored {
         return;
     }
     if says {

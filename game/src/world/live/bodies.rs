@@ -243,6 +243,14 @@ impl World {
         (plays && self.body_of(who) == body).then_some(who)
     }
 
+    /// Whether a player can be saved by this body: the one in which they act, and also their own one while
+    /// they have borrowed a monster. Whoever is in a shape has all things there, and a save by the own body
+    /// that waits would lose them.
+    pub fn has_what_a_player_owns(&self, body: CharacterId) -> bool {
+        let acts = self.body_of(body);
+        self.player_in(acts).is_some() && (acts == body || !self.is_shape(acts))
+    }
+
     /// Whether a god has borrowed this monster.
     pub fn is_borrowed(&self, body: CharacterId) -> bool {
         self.bodies.within.first(body).is_some() && !self.is_shape(body)
