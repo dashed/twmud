@@ -229,26 +229,37 @@ fn of_the_warded(damage: i32, is_player: bool) -> i32 {
     less.max(0)
 }
 
-/// Whoever has less than 15% of their movement does not hit as hard.
-#[must_use]
-pub fn is_exhausted(movement: i16, most: i32) -> bool {
-    i64::from(movement) < i64::from(most) * 15 / 100
+/// How whoever strikes feels. They can be both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Feels {
+    /// Whoever has less than 15% of their movement does not hit as hard.
+    pub exhausted: bool,
+    /// Whoever has less than 15% of their hit points, and 100 at most, fights harder.
+    pub desperate: bool,
 }
 
-#[must_use]
-pub fn of_the_exhausted(damage: i32) -> i32 {
-    times(damage, 2, 3)
-}
+impl Feels {
+    #[must_use]
+    pub fn of(movement: i16, most_movement: i32, hit_points: i32, most_hit_points: i32) -> Feels {
+        Feels {
+            exhausted: i64::from(movement) < i64::from(most_movement) * 15 / 100,
+            desperate: hit_points < 101
+                && i64::from(hit_points) < i64::from(most_hit_points) * 15 / 100,
+        }
+    }
 
-/// Whoever has less than 15% of their hit points, and 100 at most, fights harder.
-#[must_use]
-pub fn is_desperate(hit_points: i32, most: i32) -> bool {
-    hit_points < 101 && i64::from(hit_points) < i64::from(most) * 15 / 100
-}
-
-#[must_use]
-pub fn of_the_desperate(damage: i32) -> i32 {
-    times(damage, 3, 2)
+    fn strike(self, damage: i32) -> i32 {
+        let damage = if self.exhausted {
+            times(damage, 2, 3)
+        } else {
+            damage
+        };
+        if self.desperate {
+            times(damage, 3, 2)
+        } else {
+            damage
+        }
+    }
 }
 
 /// With what somebody strikes, as far as a [skin](Skin) asks.
@@ -297,6 +308,29 @@ impl Skin {
             With::Weapon { .. } => damage / 20,
             With::Nature { .. } | With::Hands => 0,
         }
+    }
+}
+
+/// Whom a blow, a spell or a skill gets to, as far as it counts for the damage.
+#[derive(Clone, Copy, Debug)]
+pub struct Target {
+    pub wards: Wards,
+    pub is_player: bool,
+    pub under_water: bool,
+    pub immunity: Immunity,
+}
+
+/// What is left of a damage when it gets to somebody: `DamageTrivia`. First count their wards, then how
+/// whoever strikes feels, then what they are immune to, and then their skin.
+///
+/// Below 0 it is nothing, but what they wear is still asked how much it takes of it.
+#[must_use]
+pub fn left_of(damage: i32, by: Feels, number: i32, with: With, to: &Target) -> i32 {
+    let damage = by.strike(to.wards.soften(damage, to.is_player));
+    let damage = arrives(damage, Harm::of(number), to.under_water, &to.immunity);
+    match Skin::of(to.immunity.immune) {
+        Some(skin) => skin.let_through(damage, with),
+        None => damage,
     }
 }
 

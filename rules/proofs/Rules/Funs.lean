@@ -1776,42 +1776,132 @@ def blows.Wards.soften_shield
        ok (core.cmp.impls.OrdI32.max i 1#i32)
   else ok damage1
 
-/-- [rules::blows::is_exhausted]:
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Feels}::clone]:
 
     Visibility: public -/
-def blows.is_exhausted
-  (movement : Std.I16) (most : Std.I32) : Result Bool := do
-  let i ← lift (core.convert.num.FromI64I16.from movement)
-  let i1 ← lift (core.convert.num.FromI64I32.from most)
-  let i2 ← i1 * 15#i64
-  let i3 ← i2 / 100#i64
-  ok (i < i3)
+def blows.Feels.Insts.CoreCloneClone.clone
+  (self : blows.Feels) : Result blows.Feels := do
+  ok self
 
-/-- [rules::blows::of_the_exhausted]:
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreCloneClone : core.clone.Clone blows.Feels := {
+  clone := blows.Feels.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreMarkerCopy : core.marker.Copy blows.Feels := {
+  cloneInst := blows.Feels.Insts.CoreCloneClone
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Feels}::fmt]:
 
     Visibility: public -/
-def blows.of_the_exhausted (damage : Std.I32) : Result Std.I32 := do
-  blows.times damage 2#i64 3#i64
+def blows.Feels.Insts.CoreFmtDebug.fmt
+  (self : blows.Feels) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.exhausted
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.desperate
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Feels exhausted desperate") dyn dyn1
 
-/-- [rules::blows::is_desperate]:
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreFmtDebug : core.fmt.Debug blows.Feels := {
+  fmt := blows.Feels.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::default::Default for rules::blows::Feels}::default]:
 
     Visibility: public -/
-def blows.is_desperate
-  (hit_points : Std.I32) (most : Std.I32) : Result Bool := do
-  if hit_points < 101#i32
-  then
-    let i ← lift (core.convert.num.FromI64I32.from hit_points)
-    let i1 ← lift (core.convert.num.FromI64I32.from most)
-    let i2 ← i1 * 15#i64
-    let i3 ← i2 / 100#i64
-    ok (i < i3)
+def blows.Feels.Insts.CoreDefaultDefault.default : Result blows.Feels := do
+  let b ← core.default.DefaultBool.default
+  ok { exhausted := b, desperate := b }
+
+/-- Trait implementation: [rules::blows::{impl core::default::Default for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreDefaultDefault : core.default.Default blows.Feels
+  := {
+  default := blows.Feels.Insts.CoreDefaultDefault.default
+}
+
+/-- [rules::blows::{impl core::cmp::PartialEq<rules::blows::Feels> for rules::blows::Feels}::eq]:
+
+    Visibility: public -/
+def blows.Feels.Insts.CoreCmpPartialEqFeels.eq
+  (self : blows.Feels) (other : blows.Feels) : Result Bool := do
+  if self.exhausted = other.exhausted
+  then ok (self.desperate = other.desperate)
   else ok false
 
-/-- [rules::blows::of_the_desperate]:
+/-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Feels> for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreCmpPartialEqFeels : core.cmp.PartialEq blows.Feels
+  blows.Feels := {
+  eq := blows.Feels.Insts.CoreCmpPartialEqFeels.eq
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq blows.Feels := {
+}
+
+/-- [rules::blows::{impl core::cmp::Eq for rules::blows::Feels}::assert_fields_are_eq]:
 
     Visibility: public -/
-def blows.of_the_desperate (damage : Std.I32) : Result Std.I32 := do
-  blows.times damage 3#i64 2#i64
+def blows.Feels.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : blows.Feels) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::blows::{impl core::cmp::Eq for rules::blows::Feels}]
+ -/
+@[reducible]
+def blows.Feels.Insts.CoreCmpEq : core.cmp.Eq blows.Feels := {
+  partialEqInst := blows.Feels.Insts.CoreCmpPartialEqFeels
+  assert_fields_are_eq := blows.Feels.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::blows::{rules::blows::Feels}::of]:
+
+    Visibility: public -/
+def blows.Feels.of
+  (movement : Std.I16) (most_movement : Std.I32) (hit_points : Std.I32)
+  (most_hit_points : Std.I32) :
+  Result blows.Feels
+  := do
+  let i ← lift (core.convert.num.FromI64I16.from movement)
+  let i1 ← lift (core.convert.num.FromI64I32.from most_movement)
+  let i2 ← i1 * 15#i64
+  let i3 ← i2 / 100#i64
+  if hit_points < 101#i32
+  then
+    let i4 ← lift (core.convert.num.FromI64I32.from hit_points)
+    let i5 ← lift (core.convert.num.FromI64I32.from most_hit_points)
+    let i6 ← i5 * 15#i64
+    let i7 ← i6 / 100#i64
+    ok { exhausted := (i < i3), desperate := (i4 < i7) }
+  else ok { exhausted := (i < i3), desperate := false }
+
+/-- [rules::blows::{rules::blows::Feels}::strike]:
+ -/
+def blows.Feels.strike
+  (self : blows.Feels) (damage : Std.I32) : Result Std.I32 := do
+  let damage1 ←
+    if self.exhausted
+    then blows.times damage 2#i64 3#i64
+    else ok damage
+  if self.desperate
+  then blows.times damage1 3#i64 2#i64
+  else ok damage1
 
 /-- [rules::blows::{impl core::clone::Clone for rules::blows::With}::clone]:
 
@@ -2085,6 +2175,106 @@ def blows.Skin.let_through
     if hit_bonus > i
     then ok damage
     else damage / 20#i32
+
+/-- [rules::blows::{impl core::clone::Clone for rules::blows::Target}::clone]:
+
+    Visibility: public -/
+def blows.Target.Insts.CoreCloneClone.clone
+  (self : blows.Target) : Result blows.Target := do
+  ok self
+
+/-- Trait implementation: [rules::blows::{impl core::clone::Clone for rules::blows::Target}]
+ -/
+@[reducible]
+def blows.Target.Insts.CoreCloneClone : core.clone.Clone blows.Target := {
+  clone := blows.Target.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::blows::{impl core::marker::Copy for rules::blows::Target}]
+ -/
+@[reducible]
+def blows.Target.Insts.CoreMarkerCopy : core.marker.Copy blows.Target := {
+  cloneInst := blows.Target.Insts.CoreCloneClone
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}::fmt]:
+
+    Visibility: public -/
+def flags.Immunities.Insts.CoreFmtDebug.fmt
+  (self : flags.Immunities) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Immunities") dyn
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}]
+ -/
+@[reducible]
+def flags.Immunities.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunities := {
+  fmt := flags.Immunities.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}::fmt]:
+
+    Visibility: public -/
+def flags.Immunity.Insts.CoreFmtDebug.fmt
+  (self : flags.Immunity) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.resistant
+  let dyn1 := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.immune
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared flags.Immunities.Insts.CoreFmtDebug)
+      self.susceptible
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Immunity resistant immune susceptible") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}]
+ -/
+@[reducible]
+def flags.Immunity.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunity := {
+  fmt := flags.Immunity.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::{impl core::fmt::Debug for rules::blows::Target}::fmt]:
+
+    Visibility: public -/
+def blows.Target.Insts.CoreFmtDebug.fmt
+  (self : blows.Target) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ blows.Wards.Insts.CoreFmtDebug self.wards
+  let dyn1 := Dyn.mk _ core.fmt.DebugBool self.is_player
+  let dyn2 := Dyn.mk _ core.fmt.DebugBool self.under_water
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared flags.Immunity.Insts.CoreFmtDebug)
+      self.immunity
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Target wards is_player under_water immunity") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::blows::{impl core::fmt::Debug for rules::blows::Target}]
+ -/
+@[reducible]
+def blows.Target.Insts.CoreFmtDebug : core.fmt.Debug blows.Target := {
+  fmt := blows.Target.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::blows::left_of]:
+
+    Visibility: public -/
+def blows.left_of
+  (damage : Std.I32) («by» : blows.Feels) (number : Std.I32)
+  («with» : blows.With) («to» : blows.Target) :
+  Result Std.I32
+  := do
+  let i ← blows.Wards.soften «to».wards damage «to».is_player
+  let damage1 ← blows.Feels.strike «by» i
+  let o ← blows.Harm.of number
+  let damage2 ← blows.arrives damage1 o «to».under_water «to».immunity
+  let o1 ← blows.Skin.of «to».immunity.immune
+  match o1 with
+  | none => ok damage2
+  | some skin => blows.Skin.let_through skin damage2 «with»
 
 /-- [rules::blows::{impl core::clone::Clone for rules::blows::Landing}::clone]:
 
@@ -2558,45 +2748,6 @@ def effects.change.Flags.Insts.CoreCloneClone : core.clone.Clone
 def effects.change.Flags.Insts.CoreMarkerCopy : core.marker.Copy
   effects.change.Flags := {
   cloneInst := effects.change.Flags.Insts.CoreCloneClone
-}
-
-/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}::fmt]:
-
-    Visibility: public -/
-def flags.Immunities.Insts.CoreFmtDebug.fmt
-  (self : flags.Immunities) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self
-  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Immunities") dyn
-
-/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunities}]
- -/
-@[reducible]
-def flags.Immunities.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunities := {
-  fmt := flags.Immunities.Insts.CoreFmtDebug.fmt
-}
-
-/-- [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}::fmt]:
-
-    Visibility: public -/
-def flags.Immunity.Insts.CoreFmtDebug.fmt
-  (self : flags.Immunity) (f : core.fmt.Formatter) :
-  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
-  := do
-  let dyn := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.resistant
-  let dyn1 := Dyn.mk _ flags.Immunities.Insts.CoreFmtDebug self.immune
-  let dyn2 :=
-    Dyn.mk _ (core.fmt.DebugShared flags.Immunities.Insts.CoreFmtDebug)
-      self.susceptible
-  core.fmt.Formatter.debug_struct_field3_finish f (toStr
-    "Immunity resistant immune susceptible") dyn dyn1 dyn2
-
-/-- Trait implementation: [rules::flags::{impl core::fmt::Debug for rules::flags::Immunity}]
- -/
-@[reducible]
-def flags.Immunity.Insts.CoreFmtDebug : core.fmt.Debug flags.Immunity := {
-  fmt := flags.Immunity.Insts.CoreFmtDebug.fmt
 }
 
 /-- [rules::flags::{impl core::fmt::Debug for rules::flags::MoreAffectFlags}::fmt]:

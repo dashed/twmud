@@ -525,11 +525,13 @@ blows	proof	kani	equal::attacks::one_wrong_pace_there_is_noticed	refuted	linux
 blows	proof	kani	equal::damage::a_shield_hurts_the_same	proved	linux
 blows	proof	kani	equal::damage::a_harm_arrives_the_same	proved	linux
 blows	proof	kani	equal::damage::a_skin_lets_the_same_through	proved	linux
+blows	proof	kani	equal::left::as_much_is_left_of_everything	proved	linux
+blows	proof	kani	equal::left::one_wrong_number_here_is_noticed	refuted	linux
+blows	proof	kani	equal::left::one_hit_point_more_there_is_noticed	refuted	linux
 blows	proof	kani	equal::damage::a_ward_too_weak_here_is_noticed	refuted	linux
 blows	proof	kani	equal::damage::a_ward_forgotten_there_is_noticed	refuted	linux
 blows	proof	kani	equal::damage::a_wrong_number_in_the_water_is_noticed	refuted	linux
 blows	proof	kani	equal::damage::a_skin_too_strong_there_is_noticed	refuted	linux
-blows	live	suite	blows::as_much_damage_is_left_as_in_the_server	ok	any
 blows	live	suite	blows::a_blow_hits_as_often_as_in_the_server	ok	any
 blows	live	suite	blows::blows_land_as_in_the_server	ok	any
 blows	live	suite	blows::tables::strength_and_backstabs_count_as_in_the_server	ok	any

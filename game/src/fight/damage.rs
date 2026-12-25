@@ -2,10 +2,7 @@
 
 use std::ops::RangeInclusive;
 
-use rules::blows::{
-    Harm, Landing, Skin, Wards, With, arrives, is_desperate, is_exhausted, of_the_desperate,
-    of_the_exhausted,
-};
+use rules::blows::{Feels, Landing, Target, Wards, With, left_of};
 use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
@@ -220,34 +217,35 @@ pub(super) fn arrives_at(
         sanctuary: flags.affected.has(AffectFlags::SANCTUARY),
         tolerance: flags.more.has(MoreAffectFlags::TOLERANCE),
     };
-    let mut left = wards.soften(points, is.is_player());
+    let room = world.room_of(who).and_then(|room| world.room(room));
+    let to = Target {
+        wards,
+        is_player: is.is_player(),
+        under_water: room.is_some_and(|room| room.sector == Sector::Underwater.into()),
+        immunity: flags.immunity,
+    };
 
     let most = scene.most(by);
     let striker = world.character(by);
     let movement = striker.map_or(0, |is| is.energy().movement());
     let hit_points = striker.map_or(0, |is| is.life().hit_points());
-    if is_exhausted(movement, most.movement.into()) {
-        left = of_the_exhausted(left);
-        if scene.random().number(1, 2) == 2 {
-            scene.tell(by, "You're exhausted!  You dont hit as hard.\n\r");
-        }
+    let feels = Feels::of(movement, most.movement.into(), hit_points, most.hit_points);
+    let left = left_of(
+        points,
+        feels,
+        with.number(),
+        strikes_with(world, by, with),
+        &to,
+    );
+    if feels.exhausted && scene.random().number(1, 2) == 2 {
+        scene.tell(by, "You're exhausted!  You dont hit as hard.\n\r");
     }
-    if is_desperate(hit_points, most.hit_points) {
-        left = of_the_desperate(left);
-        if scene.random().number(1, 2) == 2 {
-            scene.tell(by, "LOW HIT POINTS!!  You fight HARDER!\n\r");
-        }
+    if feels.desperate && scene.random().number(1, 2) == 2 {
+        scene.tell(by, "LOW HIT POINTS!!  You fight HARDER!\n\r");
     }
 
-    let world = scene.world();
-    let room = world.room_of(who).and_then(|room| world.room(room));
-    let under_water = room.is_some_and(|room| room.sector == Sector::Underwater.into());
-    left = arrives(left, Harm::of(with.number()), under_water, &flags.immunity);
-    if let Some(skin) = Skin::of(flags.immunity.immune) {
-        left = skin.let_through(left, strikes_with(world, by, with));
-    }
     scene.wears(who, with, left);
-    left = left.max(0);
+    let left = left.max(0);
 
     let world = scene.world();
     let hit_points = (world.character(who)).map_or(0, |is| is.life().hit_points());

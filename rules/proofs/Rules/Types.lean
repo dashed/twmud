@@ -165,6 +165,13 @@ structure blows.Wards where
   sanctuary : Bool
   tolerance : Bool
 
+/-- [rules::blows::Feels]
+
+    Visibility: public -/
+structure blows.Feels where
+  exhausted : Bool
+  desperate : Bool
+
 /-- [rules::blows::With]
 
     Visibility: public -/
@@ -180,6 +187,15 @@ inductive blows.With where
     Visibility: public -/
 @[reducible]
 def blows.Skin := Std.U8
+
+/-- [rules::blows::Target]
+
+    Visibility: public -/
+structure blows.Target where
+  wards : blows.Wards
+  is_player : Bool
+  under_water : Bool
+  immunity : flags.Immunity
 
 /-- [rules::blows::Landing]
 

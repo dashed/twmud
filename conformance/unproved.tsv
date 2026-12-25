@@ -3,10 +3,6 @@ aims::is_empty	only looks at one field
 aims::len	only looks at one field
 blows::blows_of_a_monster	proved by way of `game`: `equal::attacks::everybody_has_as_many_blows`
 blows::drawn	only compared with the C++ server: `blows::blows_land_as_in_the_server`
-blows::is_desperate	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
-blows::is_exhausted	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
-blows::of_the_desperate	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
-blows::of_the_exhausted	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
 effects::any_of	only compared with the C++ server, for lists by chance: `effects::histories::every_step_does_the_same`
 effects::due	a table, one row for each kind of time
 effects::get	only looks at one entry

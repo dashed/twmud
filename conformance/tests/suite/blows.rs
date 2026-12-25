@@ -11,17 +11,11 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::blow::plays_deaths;
-use conformance::combat::number::{
-    ACT_ISNPC, AFF_BLIND, AFF_SANCTUARY, AFF2_TOLERANCE, ITEM_WEAPON, TYPE_HIT, WIELD,
-};
+use conformance::combat::number::{ACT_ISNPC, AFF_BLIND};
 use conformance::combat::{Answer, Event, Server};
 use conformance::compile::{Build, driver};
 use ephyra::Source;
-use rules::blows::{
-    Harm, Landing, Sight, Skin, Striker, Struck, Wards, With, arrives, chance_to_hit, is_desperate,
-    is_exhausted, of_the_desperate, of_the_exhausted,
-};
-use rules::flags::{Immunities, Immunity};
+use rules::blows::{Landing, Sight, Striker, Struck, chance_to_hit};
 
 use crate::{cover, reaches};
 
@@ -32,238 +26,16 @@ fn server() -> Server {
     server
 }
 
-const ON_LAND: i64 = 1;
-const UNDER_WATER: i64 = 9;
 const SKILL_BLIND_FIGHTING: i64 = 328;
 /// `TYPE_UNDEFINED`: nothing is known of it, and nothing helps against it.
 const OF_NO_KIND: i64 = -1;
 
 /// Two people, 0 and 1, in a room.
-fn two_people(server: &mut Server, sector: i64) {
-    for request in [
-        "new",
-        &format!("room 0 {sector}"),
-        "character 0",
-        "character 0",
-    ] {
+fn two_people(server: &mut Server) {
+    // The room is a street.
+    for request in ["new", "room 0 1", "character 0", "character 0"] {
         server.set(request);
     }
-}
-
-fn immune(server: &mut Server, who: usize, to: &Immunity) {
-    server.set(format_args!("be {who} immune {}", to.immune.0));
-    server.set(format_args!("be {who} resists {}", to.resistant.0));
-    server.set(format_args!("be {who} suffers {}", to.susceptible.0));
-}
-
-/// Up to so much damage nothing overflows in the server. The most that a blow does is far below.
-const MOST: i32 = 100_000_000;
-
-/// Often one that is just at the end of what a rule tells apart, and often a small one.
-fn damage(g: &mut Source) -> i32 {
-    match g.int(0..4) {
-        0 => g.int(0..=3),
-        1 => g.int(0..=100),
-        2 => g.int(0..=2_000),
-        _ => g.int(0..=MOST),
-    }
-}
-
-fn immunities(g: &mut Source) -> Immunities {
-    let all = Immunities::BARD.0 * 2 - 1;
-    match g.int(0..3) {
-        0 => Immunities(0),
-        1 => Immunities(1 << g.int(0..=18)),
-        _ => Immunities(g.int(0..=all)),
-    }
-}
-
-/// How much somebody has left of what they can have.
-#[derive(Clone, Copy, Debug)]
-enum Left {
-    /// 15% of it, and so many more.
-    AtTheEnd(i64),
-    /// This much, if they can have that.
-    Number(i64),
-}
-
-impl Left {
-    fn of(self, most: i64) -> i64 {
-        match self {
-            Left::AtTheEnd(more) => most * 15 / 100 + more,
-            Left::Number(number) => number.min(most),
-        }
-    }
-}
-
-fn left(g: &mut Source) -> Left {
-    match g.int(0..3) {
-        0 => Left::AtTheEnd(g.int(-1..=1)),
-        1 => Left::Number(g.int(99..=102)),
-        _ => Left::Number(g.int(1..=2_000)),
-    }
-}
-
-#[derive(Clone, Debug)]
-struct Protected {
-    damage: i32,
-    number: i64,
-    immunity: Immunity,
-    wards: Wards,
-    is_player: bool,
-    under_water: bool,
-    /// Of whoever strikes.
-    movement: Left,
-    hit_points: Left,
-    /// How many hit points they can have, but for what their age adds.
-    most: i64,
-    with: With,
-}
-
-fn protected(g: &mut Source) -> Protected {
-    let with = match g.int(0..4) {
-        0 => With::Magic,
-        1 => With::Nature {
-            level: g.int(1..=20),
-        },
-        2 => With::Hands,
-        _ => With::Weapon {
-            hit_bonus: g.int(-1..=6),
-        },
-    };
-    let number = match with {
-        With::Magic => g.int(-1..TYPE_HIT),
-        With::Nature { .. } => g.int(TYPE_HIT..=TYPE_HIT + 13),
-        With::Hands => TYPE_HIT,
-        With::Weapon { .. } => g.int(TYPE_HIT + 1..=TYPE_HIT + 13),
-    };
-    Protected {
-        damage: damage(g),
-        number,
-        immunity: Immunity {
-            resistant: immunities(g),
-            immune: immunities(g),
-            susceptible: immunities(g),
-        },
-        wards: Wards {
-            sanctuary: g.bool(),
-            tolerance: g.bool(),
-        },
-        is_player: g.bool(),
-        under_water: g.int(0..4) == 0,
-        movement: left(g),
-        hit_points: left(g),
-        most: g.int(1..=2_000),
-        with,
-    }
-}
-
-/// The first of the two is somebody who strikes so.
-fn strikes_with(server: &mut Server, with: With) {
-    match with {
-        With::Nature { level } => {
-            server.set(format_args!("be 0 body {ACT_ISNPC}"));
-            server.set(format_args!("be 0 level_2 {level}"));
-        }
-        With::Weapon { hit_bonus } => {
-            server.set(format_args!("item {ITEM_WEAPON} 0 1 1 1 0 0 1"));
-            // APPLY_HITROLL and APPLY_HITNDAM, and one that does not count.
-            server.set(format_args!("apply 0 18 {}", hit_bonus - 1));
-            server.set("apply 0 40 1");
-            server.set("apply 0 19 5");
-            server.set(format_args!("wear 0 0 {WIELD}"));
-        }
-        With::Magic | With::Hands => {}
-    }
-}
-
-const WARDED: &str = "they have a ward, and are immune or resist";
-const EXHAUSTED: &str = "whoever strikes is exhausted";
-const DESPERATE: &str = "whoever strikes is desperate";
-const AS_USUAL: &str = "whoever strikes has just as much as makes them neither";
-const THROUGH: &str = "a weapon gets through a skin";
-const STOPPED: &str = "a weapon does not get through a skin";
-const NOTHING_LEFT: &str = "nothing is left of it";
-
-/// What is left of damage to somebody, one step after the other: what guards them, how whoever
-/// strikes feels, what they are immune to, and whether it gets through their skin.
-#[test]
-fn as_much_damage_is_left_as_in_the_server() {
-    let mut server = server();
-    let outcomes = [
-        WARDED,
-        EXHAUSTED,
-        DESPERATE,
-        AS_USUAL,
-        THROUGH,
-        STOPPED,
-        NOTHING_LEFT,
-    ];
-    reaches(&outcomes, 400, protected, |case| {
-        let sector = if case.under_water {
-            UNDER_WATER
-        } else {
-            ON_LAND
-        };
-        two_people(&mut server, sector);
-        immune(&mut server, 1, &case.immunity);
-        let affected = i64::from(case.wards.sanctuary) * AFF_SANCTUARY;
-        server.set(format_args!("be 1 affected {affected}"));
-        let affected = i64::from(case.wards.tolerance) * AFF2_TOLERANCE;
-        server.set(format_args!("be 1 affected2 {affected}"));
-        if !case.is_player {
-            server.set(format_args!("be 1 body {ACT_ISNPC}"));
-        }
-        // No blow here is the end of them.
-        server.set(format_args!("be 1 hit {}", i32::MAX));
-        strikes_with(&mut server, case.with);
-        server.set(format_args!("be 0 max_hit {}", case.most));
-        let most = server.does("see").seen.body(0).clone();
-        let hit_points = case.hit_points.of(most.most_hit_points);
-        let movement = case.movement.of(most.most_movement);
-        server.set(format_args!("be 0 hit {hit_points}"));
-        server.set(format_args!("be 0 move {movement}"));
-
-        let (movement, most_movement) = (movement as i16, most.most_movement as i32);
-        let (hit_points, most_hit_points) = (hit_points as i32, most.most_hit_points as i32);
-        let exhausted = is_exhausted(movement, most_movement);
-        let desperate = is_desperate(hit_points, most_hit_points);
-        let mut expected = case.wards.soften(case.damage, case.is_player);
-        if exhausted {
-            expected = of_the_exhausted(expected);
-        }
-        if desperate {
-            expected = of_the_desperate(expected);
-        }
-        let harm = Harm::of(case.number as i32);
-        expected = arrives(expected, harm, case.under_water, &case.immunity);
-        let skin = Skin::of(case.immunity.immune);
-        let felt = expected;
-        if let Some(skin) = skin {
-            expected = skin.let_through(expected, case.with);
-        }
-
-        let answer = server.does(format_args!("trivia 0 1 {} {}", case.damage, case.number));
-        assert_eq!(answer.answer, i64::from(expected));
-        // Whether it tells them is drawn.
-        let is_coin =
-            |event: &&Event| matches!(event, Event::Drew(how, [1, 2], _) if how == "number");
-        let coins = usize::from(exhausted) + usize::from(desperate);
-        assert_eq!(answer.events.iter().filter(is_coin).count(), coins);
-
-        let immunity = harm.map(Harm::immunity).unwrap_or_default();
-        let spared = case.immunity.immune.with(case.immunity.resistant);
-        let warded = case.wards.sanctuary || case.wards.tolerance;
-        let by_weapon = felt > 0 && skin.is_some() && matches!(case.with, With::Weapon { .. });
-        cover(warded && spared.has(immunity), WARDED);
-        cover(exhausted, EXHAUSTED);
-        cover(desperate, DESPERATE);
-        let at_the_end = |left| matches!(left, Left::AtTheEnd(0));
-        cover(at_the_end(case.movement) && !exhausted, AS_USUAL);
-        cover(by_weapon && expected == felt, THROUGH);
-        cover(by_weapon && expected < felt, STOPPED);
-        cover(case.damage > 0 && expected == 0, NOTHING_LEFT);
-    });
 }
 
 fn hits(answer: &Answer) -> bool {
@@ -312,7 +84,7 @@ fn a_blow_hits_as_often_as_in_the_server() {
         // The numbers that are drawn, the lowest of which is 0.
         let mut skill = Vec::new();
         let mut hits_with = |number: i64| {
-            two_people(&mut server, ON_LAND);
+            two_people(&mut server);
             for who in 0..2 {
                 server.set(format_args!("be {who} body {ACT_ISNPC}"));
             }
@@ -369,7 +141,7 @@ fn blows_land_as_in_the_server() {
     let mut server = server();
     for damage in [0, 1, 2, 7, 50] {
         for number in 1..=60 {
-            two_people(&mut server, ON_LAND);
+            two_people(&mut server);
             for who in 0..2 {
                 server.set(format_args!("be {who} body {ACT_ISNPC}"));
             }

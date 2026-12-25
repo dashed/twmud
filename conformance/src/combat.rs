@@ -21,8 +21,6 @@ pub mod number {
     pub const AFF_PARALYSIS: i64 = 1 << 14;
     pub const AFF_BLIND: i64 = 1 << 0;
     pub const AFF_DODGE: i64 = 1 << 18;
-    pub const AFF_SANCTUARY: i64 = 1 << 7;
-    pub const AFF2_TOLERANCE: i64 = 1 << 3;
     pub const PLR_AUTOLOOT: i64 = 1 << 21;
     pub const PLR_AUTOGOLD: i64 = 1 << 23;
     pub const ITEM_NODROP: i64 = 1 << 7;

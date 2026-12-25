@@ -5,7 +5,7 @@ use conformance::combat::number::{ACT_ISNPC, AFF_DODGE};
 use game::fight::{backstabs, damage_of_strength, dodges};
 use game::skills::Skill;
 
-use super::{ON_LAND, server, two_people};
+use super::{server, two_people};
 
 #[test]
 fn strength_and_backstabs_count_as_in_the_server() {
@@ -31,7 +31,7 @@ fn everybody_dodges_as_often_as_in_the_server() {
     let dodge = Skill::Dodge.number();
     let mut server = server();
     let mut dodges_with = |dexterity: u8, learned: Option<u8>, above: i32, percent: i64| {
-        two_people(&mut server, ON_LAND);
+        two_people(&mut server);
         for who in 0..2 {
             server.set(format_args!("be {who} body {ACT_ISNPC}"));
         }

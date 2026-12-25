@@ -137,7 +137,6 @@
  *                           would come out of it, and how many they can have
  *   pick C HOW              FindVictim, FindMetaVictim, FindAnAttacker
  *   see                     nothing
- *   trivia C OTHER N TYPE   DamageTrivia: what is left of so much damage
  *
  * From `blow` on they answer with a line of JSON: everything that happened, and all that is so. */
 
@@ -1604,9 +1603,6 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "poison")) n = given();
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
-    else if (!strcmp(kind, "trivia")) {
-        ch = somebody(); other = somebody(); n = given(); type = given();
-    }
     else if (!strcmp(kind, "stop") || !strcmp(kind, "die") || !strcmp(kind, "trap") || !strcmp(kind, "leave")
              || !strcmp(kind, "regenerate")
              || !strcmp(kind, "cure") || !strcmp(kind, "halt")
@@ -1675,11 +1671,6 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "pick")) {
         answers = true;
         n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));
-    }
-    else {
-        answers = true;
-        if (!strcmp(kind, "trivia")) n = DamageTrivia(ch, other, n, type);
-        else answers = false;
     }
     printf("],\"answer\":%ld,", answers ? n : 0);
     everything();
