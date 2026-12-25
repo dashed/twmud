@@ -26,7 +26,7 @@ TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 conformance/prove.sh
 # And for any number of entries, in Lean: see rules/proofs/README.md (gets 1.2 GB into DIR)
 eval "$(conformance/lean-tools.sh DIR)" && conformance/prove-lean.sh rules && conformance/prove-lean.sh savefile
-# What neither a type nor clippy can say of the server in Rust, in 2 seconds (needs semguard: see the script)
+# What neither a type nor clippy can say of the server in Rust, in seconds: ../.semguard/README.md
 conformance/guard.sh && conformance/guard-can-fail.sh
 # Whether the logs of a run show all that evidence.tsv asks for ("What must have run", below)
 cargo run -p conformance --bin evidence -- FOLDER...

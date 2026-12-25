@@ -48,3 +48,10 @@
 - Preserve existing data and account for historical corruption.
 - Apply production engineering standards to CI and tooling.
 - Keep the simplest design that enforces the required guarantees.
+
+## Checks of the shape
+
+`conformance/guard.sh` checks with semguard, in a few seconds, that each
+owner is the only one who does what is theirs. Run it before every push.
+When you make a new owner or choke point that a type cannot protect, give it
+a rule and a planted mistake: see `.semguard/README.md`.

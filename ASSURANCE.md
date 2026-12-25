@@ -72,7 +72,7 @@ guarantee, and only a comparison with the old game can show that.
 Some rules are about who calls whom, so no type, proof or test of one part can say them.
 [semguard](https://github.com/leostera/semguard) reads the names in the whole program and checks them in
 two seconds (`conformance/guard.sh`, one file for each rule in `.semguard/rules`); a planted mistake for
-each shows that it is noticed (`guard-can-fail.sh`).
+each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 
 | Rule | What it is for |
 |---|---|
