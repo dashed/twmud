@@ -161,6 +161,16 @@ impl World {
         Some(&mut self.player_mut(body)?.settings)
     }
 
+    /// The room where they are is their home from now on, whatever body they are in. Nothing happens for a
+    /// monster.
+    pub fn is_at_home_here(&mut self, body: CharacterId) {
+        let room = self.room_of(body).and_then(|room| self.room(room));
+        let town = room.and_then(|room| i32::try_from(room.number().0).ok());
+        if let (Some(town), Some(player)) = (town, self.player_mut(body)) {
+            player.home.town = town;
+        }
+    }
+
     /// The inn asks for so much each day from now on: `rent_cost`.
     pub fn is_asked_for(&mut self, body: CharacterId, rent: i32) {
         if let Some(player) = self.player_mut(body) {

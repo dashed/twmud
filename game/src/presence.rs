@@ -28,6 +28,7 @@ use crate::world::number::{ItemNumber, RoomNumber};
 
 pub mod rent;
 mod start;
+pub mod temple;
 
 /// Whoever can write down what a player has.
 pub trait Saves {

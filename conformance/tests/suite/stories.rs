@@ -75,6 +75,7 @@ type Lines = &'static [(&'static str, &'static str)];
 /// entry is a step of its own, and whatever it changes is so for those after it.
 const COMMANDS: &[(&str, Lines)] = &[
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
+    ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
     (
         "cast",
         &[
@@ -88,12 +89,15 @@ const COMMANDS: &[(&str, Lines)] = &[
         "flags",
         &[(ANN, "display"), (ANN, "flags"), (ANN, "display")],
     ),
+    ("idea", &[(BOB, "idea more doors")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("quaff", &[(ANN, "quaff potion")]),
     ("recite", &[(ANN, "recite scroll bob")]),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
+    ("temple", &[(ANN, "temple")]),
     ("title", &[(ANN, "title of the guards"), (BOB, "look ann")]),
+    ("typo", &[(GOD, "typo dore"), (ANN, "typo two words")]),
     ("use", &[(ANN, "use wand bob"), (ANN, "affects")]),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
 ];
@@ -138,9 +142,16 @@ fn empty_world(label: &str) -> World {
     world_with(label, &[])
 }
 
-/// Two who come for the first time, leave and come back in every way that there is.
+/// Two who come for the first time, leave and come back in every way that there is. A third one chooses the
+/// temple where they are.
 fn comings_and_goings(seed: u64) -> History {
+    const TEMPLE: i32 = 3001;
+    let cid = Save {
+        home: GUARDS,
+        ..in_room(TEMPLE, CID)
+    };
     History::new("comings", seed, empty_world)
+        .player(CID, cid, false)
         .newcomer(ANN)
         .newcomer(BOB)
         .makes(ANN)
@@ -168,6 +179,8 @@ fn comings_and_goings(seed: u64) -> History {
         .step("ann goes", &[(ANN, "quit"), (ANN, "0")], 5)
         // Once with a password that is not theirs.
         .connects(ANN, &[ANN, "simsim", PASSWORD, "", "1"])
+        .log_in(CID)
+        .step("cid has another home", &[(CID, "temple")], 3)
         .step("time passes", &[], 320)
         .stop()
 }

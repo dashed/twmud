@@ -34,6 +34,7 @@ mod crowds;
 mod far;
 mod guilds;
 mod looking;
+mod notes;
 mod oneself;
 mod reading;
 mod score;

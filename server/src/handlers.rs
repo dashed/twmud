@@ -4,6 +4,8 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::notes::{self, Note};
+use game::presence::temple;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -53,6 +55,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
@@ -105,6 +108,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
+        Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
         Handler::Info => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.info);
@@ -187,6 +191,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
+        Handler::Temple => |play, given| temple::temple(play, given.who),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),
         Handler::Time => |play, given| {
             let shown = play.game.calendar.shows();
@@ -197,6 +202,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
         },
+        Handler::Typo => |play, given| notes::note(play, given.who, given.argument, Note::Typo),
         Handler::Unlock => {
             |play, given| doors::command(play, given.who, given.argument, Work::Unlock)
         }
@@ -243,7 +249,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Brainstorm
         | Handler::Breath
         | Handler::Brew
-        | Handler::Bug
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::Chameleon
@@ -304,7 +309,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Home
         | Handler::Hunt
         | Handler::Hypnosis
-        | Handler::Idea
         | Handler::Ident
         | Handler::IllusionaryShroud
         | Handler::InscribeSpellbook
@@ -426,14 +430,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Taste
         | Handler::Taunt
         | Handler::Teleport
-        | Handler::Temple
         | Handler::Throw
         | Handler::Thrust
         | Handler::Tolerance
         | Handler::Track
         | Handler::Trans
         | Handler::Trip
-        | Handler::Typo
         | Handler::Unalias
         | Handler::Unban
         | Handler::Users

@@ -1534,6 +1534,7 @@ reading	live	suite	telling::reading::a_long_line_stays_a_line	ok	any
 reading	live	suite	telling::reading::small_files_of_texts_are_the_servers	ok	any
 reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	any
 reading	live	suite	telling::reading::the_shipped_texts_are_the_servers	ok	any
+oneself	live	suite	telling::notes::each_note_is_in_its_file	ok	any
 oneself	live	suite	telling::oneself::everybody_reads_the_same_about_themselves	ok	any
 oneself	live	suite	telling::oneself::every_race_is_called_the_same	ok	any
 oneself	live	suite	telling::score::everybody_reads_the_same_score	ok	any
