@@ -399,10 +399,15 @@ fn begins(g: &mut Source, case: &mut Case) -> &'static [Line] {
                 weight: 130,
                 ..is(Place::Inside(next), "anvil")
             };
+            // What is in the sack fills it to the last pound.
+            let pouch = Thing {
+                values: [131, 0, -1, 0],
+                ..holds(hands, "pouch", 0)
+            };
             let all = vec![
                 holds(hands, "sack", 0),
                 anvil,
-                holds(hands, "pouch", 0),
+                pouch,
                 holds(here, "box", CLOSED),
                 is(Place::Inside(next + 3), "gem"),
                 is(hands, "gem"),

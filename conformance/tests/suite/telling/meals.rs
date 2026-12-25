@@ -5,6 +5,7 @@
 //! That pouring makes and spills nothing is proved (`game::drinks`), and is no claim of this file.
 
 use conformance::bank::Visit;
+use conformance::commands::hex;
 use conformance::land::Own;
 use conformance::things::FOR_MEALS;
 use game::world::live::Alms;
@@ -33,7 +34,7 @@ struct Case {
 }
 
 /// What they type. `fill` and `beg` are only for a fountain, and so is `drink water`.
-const MEALS: [(&str, &str); 50] = [
+const MEALS: [(&str, &str); 53] = [
     ("beg", ""),
     ("beg", ""),
     ("beg", " water"),
@@ -44,6 +45,7 @@ const MEALS: [(&str, &str); 50] = [
     ("drink", " 2.cup"),
     ("drink", " the cup"),
     ("drink", " barrel"),
+    ("drink", " beer"),
     ("drink", " bread"),
     ("drink", " water"),
     ("drink", " Fountain"),
@@ -74,6 +76,8 @@ const MEALS: [(&str, &str); 50] = [
     ("pour", " barrel cup"),
     ("pour", " cup 2.cup"),
     ("pour", " cup out"),
+    ("pour", " beer out"),
+    ("pour", " beer out"),
     ("pour", " cup into the barrel"),
     ("pour", " cup cup"),
     ("pour", " cup"),
@@ -165,7 +169,30 @@ fn some_case(g: &mut Source) -> Case {
         effects: vec![some_spell(g)],
         ..thing("crown", "a crown")
     });
-    let lines = (0..12).map(|_| {
+    // Somebody has nothing but a cup from an old save, which holds nothing and has something in it.
+    let has_old_cup = g.bool_with(0.07);
+    if has_old_cup {
+        let items = &mut scene.land.items;
+        for item in items.iter_mut() {
+            if item.place == Place::Carried(ann) {
+                item.place = Place::Room(1);
+            }
+        }
+        for (words, holds, has) in [("water cup", 0, 30), ("barrel", 8, 1)] {
+            items.push(Thing {
+                place: Place::Carried(ann),
+                kind: DRINK_CONTAINER,
+                values: [holds, has, 0, 0],
+                empty: Some(0),
+                weight: 1,
+                ..thing(words, words)
+            });
+        }
+    }
+    let lines = (0..12).map(|line| {
+        if has_old_cup && line == 0 {
+            return (ann, "pour", " cup barrel");
+        }
         let who = match g.bool_with(0.06) {
             true => SHAPE,
             false => plays[usize::from(g.bool_with(0.35))],
@@ -187,10 +214,11 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 38] = [
+const SEEN: [&str; 40] = [
     "a bad taste",
     "a cup is emptied",
     "a cup is filled",
+    "a cup that holds nothing spills the rest",
     "a drink",
     "a drink is poisoned",
     "a god eats what is no food",
@@ -222,6 +250,7 @@ const SEEN: [&str; 38] = [
     "poured",
     "poured into itself",
     "somebody else begs",
+    "the only word of a cup stays",
     "too drunk to drink",
     "too drunk to sip",
     "too full to drink",
@@ -353,6 +382,21 @@ fn everybody_eats_and_drinks_as_in_the_server() {
             cover(says("You are too full to eat more!"), "too full to eat");
             let is_changed = is("fill") && events.is_empty() && ate != had;
             cover(is_changed, "it turns into slime");
+            let was = |name: &str, holds_nothing: bool| {
+                let mut both = had.0.iter().zip(&ate.0);
+                both.any(|both| {
+                    let (Some((was, had, _)), Some((now, has, _))) = both else {
+                        return false;
+                    };
+                    let is_it = was == now && *was == hex(name.as_bytes());
+                    is_it && had[1] > 0 && has[1] == 0 && (had[0] == 0) == holds_nothing
+                })
+            };
+            cover(was("beer", false), "the only word of a cup stays");
+            cover(
+                is("pour") && was("water cup", true),
+                "a cup that holds nothing spills the rest",
+            );
             (had, had_gold) = (ate, holds);
         }
     });
