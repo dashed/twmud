@@ -5,7 +5,7 @@ use rules::position::Position;
 use crate::class::Class;
 use crate::commands::{Group, Groups};
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags};
-use crate::world::live::{Character, CharacterId, ItemId, Kind, Light, RoomId, World};
+use crate::world::live::{Character, CharacterId, ItemId, Light, RoomId, World};
 
 #[cfg(kani)]
 mod proofs;
@@ -13,7 +13,7 @@ mod proofs;
 /// What counts, when somebody asks who sees whom, of what a player has and a god sets.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rank {
-    /// How much of a god they are, or 0: `trust`.
+    /// How much of a god they are, or 0. No monster has any, whoever is in it: `TRUST`.
     pub trust: i32,
     /// A god who may see everybody: the group of commands `GCMD_HIGH`.
     pub sees_everybody: bool,
@@ -108,14 +108,6 @@ pub fn is_immortal(who: &Character, rank: &Rank) -> bool {
     }
 }
 
-/// The trust that somebody has over others. No monster has any, whoever is in it: `TRUST`.
-pub fn trust(who: &Character, rank: &Rank) -> i32 {
-    match who.kind() {
-        Kind::Player => rank.trust,
-        Kind::Monster(_) => 0,
-    }
-}
-
 /// What a character is like, as far as seeing and being seen depends on it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Looks {
@@ -142,10 +134,7 @@ impl Looks {
         let is = |flag| flags.has(flag);
         let rank = view.world().rank(id);
         Some(Looks {
-            rank: Rank {
-                trust: trust(who, &rank),
-                ..rank
-            },
+            rank,
             immortal: is_immortal(who, &rank),
             blind: is(AffectFlags::BLIND),
             great_sight: is(AffectFlags::GREAT_SIGHT),

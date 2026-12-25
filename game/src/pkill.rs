@@ -5,7 +5,6 @@
 use crate::commands::{first_that_counts, without_space};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
-use crate::sight;
 use crate::telling::{Audience, Line, Stage, Telling};
 use crate::world::live::{CharacterId, Duels, Kind};
 
@@ -90,11 +89,8 @@ fn begins(typed: &[u8], word: &str) -> bool {
 pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let all = without_space(argument);
     let (first, behind) = first_that_counts(argument);
-    let Some(is) = game.world().character(who) else {
-        return;
-    };
     let trust = Trust {
-        shown: sight::trust(is, &game.world().rank(who)),
+        shown: game.world().rank(who).trust,
         own: match game.world().player_of(who) {
             Some(player) => player.rank.trust.into(),
             None => 0,

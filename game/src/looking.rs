@@ -9,7 +9,7 @@ use crate::class::Class;
 use crate::commands::{first_that_counts, without_space};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
 use crate::random::Chances;
-use crate::sight::{can_see_item, is_immortal, trust};
+use crate::sight::{can_see_item, is_immortal};
 use crate::slot::Slot;
 use crate::telling::{Act, Attention, Line, Pages, Telling, To};
 use crate::world::code::{Code, ItemKind};
@@ -213,7 +213,7 @@ fn look_behind(game: &mut impl Eyes, who: CharacterId, to: RoomNumber) {
     if is.kind() != Kind::Player {
         return;
     }
-    if room.flags.has(RoomFlags::GOD_RM) && trust(is, &game.world().rank(who)) < TRUST_LORD {
+    if room.flags.has(RoomFlags::GOD_RM) && game.world().rank(who).trust < TRUST_LORD {
         let text =
             b"$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text));

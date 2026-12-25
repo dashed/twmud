@@ -3,7 +3,6 @@
 
 use crate::commands::{halves, without_space};
 use crate::find::{self, People, Wanted, unseen};
-use crate::sight::trust;
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, GREEN, NORMAL, Other, RED, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
@@ -155,11 +154,10 @@ enum Unheard {
 
 fn may_tell(game: &impl Stage, who: CharacterId, other: CharacterId) -> Result<(), Unheard> {
     let world = game.world();
-    let (Some(is), Some(others)) = (world.character(who), world.character(other)) else {
+    let Some(others) = world.character(other) else {
         return Err(Unheard::Because("No-one by that name here..\n\r"));
     };
-    let trusted = |is, who| trust(is, &game.world().rank(who));
-    let (own, theirs) = (trusted(is, who), trusted(others, other));
+    let (own, theirs) = (world.rank(who).trust, world.rank(other).trust);
     let attention = game.attention(other);
     if who == other {
         let text = "You try to tell yourself something.\n\r";

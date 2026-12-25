@@ -6,7 +6,7 @@ use super::TRUST_LORD;
 use crate::commands::without_space;
 use crate::find::unseen::{number_of, real_names};
 use crate::find::{Wanted, first_letters, is_named, whole_number};
-use crate::sight::{can_see, can_see_item, trust};
+use crate::sight::{can_see, can_see_item};
 use crate::telling::{Pages, Telling, name};
 use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::ItemNumber;
@@ -49,20 +49,17 @@ impl Asks<'_> {
 /// A mortal finds out where one in the same zone is. A god learns that of everybody and everything, and
 /// who plays where.
 pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
-    let Some(is) = game.world().character(who) else {
-        return;
-    };
     let rank = game.world().rank(who);
     let is_god = rank.trust != 0;
     let word = without_space(argument);
     let text = if !word.is_empty() {
         match Asks::read(word) {
-            Asks::Kind(kind) if trust(is, &rank) >= TRUST_LORD => of_kind(game, who, kind),
+            Asks::Kind(kind) if rank.trust >= TRUST_LORD => of_kind(game, who, kind),
             Asks::Kind(_) => Vec::new(),
             Asks::Named { name, nth } => named(game, who, name, nth),
         }
     } else if is_god {
-        all_who_play(game, trust(is, &rank))
+        all_who_play(game, rank.trust)
     } else {
         return game.tell(who, "Only gods can perform this action!\n\r");
     };

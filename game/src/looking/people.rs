@@ -5,7 +5,7 @@ use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::effects::lasting::Hands;
 use crate::random::Random;
-use crate::sight::{can_see, can_see_item, is_player, trust};
+use crate::sight::{can_see, can_see_item, is_player};
 use crate::skills::Skill;
 use crate::skills::shifter::PLATED;
 use crate::slot::Slot;
@@ -128,10 +128,10 @@ fn sight<'a>(game: &'a impl Eyes, who: CharacterId, other: CharacterId) -> Optio
 /// `show_char_to_char` with mode 0.
 fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
     let (own, rank) = (game.world().rank(who), game.world().rank(other));
-    let (Some(looker), Some(sight)) = (game.world().character(who), sight(game, who, other)) else {
+    let Some(sight) = sight(game, who, other) else {
         return;
     };
-    let trusted = trust(looker, &own) >= rank.unseen_below;
+    let trusted = own.trust >= rank.unseen_below;
     if own.trust == 0 && sight.has(AffectFlags::HIDE) && !can_see(game, who, other) {
         if sight.own.affected.has(AffectFlags::SENSE_LIFE) && rank.trust == 0 {
             game.tell(who, "You sense hidden life.\n\r");
@@ -200,10 +200,10 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
 /// `show_mult_char_to_char` with mode 0, for monsters that look the same.
 fn several_at_a_glance(game: &mut impl Eyes, who: CharacterId, first: CharacterId, count: usize) {
     let (own, rank) = (game.world().rank(who), game.world().rank(first));
-    let (Some(looker), Some(sight)) = (game.world().character(who), sight(game, who, first)) else {
+    let Some(sight) = sight(game, who, first) else {
         return;
     };
-    let trusted = trust(looker, &own) >= rank.unseen_below;
+    let trusted = own.trust >= rank.unseen_below;
     let hidden = sight.has(AffectFlags::HIDE) && !can_see(game, who, first);
     if own.trust == 0 && trusted && hidden {
         if sight.own.affected.has(AffectFlags::SENSE_LIFE) {
@@ -337,7 +337,7 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
         return;
     };
     let own = game.world().rank(who);
-    if trust(looker, &own) < game.world().rank(other).unseen_below {
+    if own.trust < game.world().rank(other).unseen_below {
         return game.tell(who, "You do not see that here.\n\r");
     }
     let level = i32::from(looker.life().level());

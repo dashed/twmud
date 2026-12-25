@@ -5,7 +5,7 @@ use super::{Manner, begin, leave_group, stop};
 use crate::commands::{number, without_space};
 use crate::find::{self, People, Wanted};
 use crate::gold::{may_give, may_give_who_has};
-use crate::sight::{is_immortal, trust};
+use crate::sight::is_immortal;
 use crate::telling::{Act, Line, Phrase, Stage, Telling, To};
 use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, World};
@@ -213,9 +213,8 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 
 /// Any god but the highest.
 fn is_lesser_god(game: &impl Stage, who: CharacterId) -> bool {
-    let rank = game.world().rank(who);
-    let is = game.world().character(who);
-    rank.trust != 0 && is.is_some_and(|is| trust(is, &rank) < TRUST_IMP)
+    let trust = game.world().rank(who).trust;
+    trust != 0 && trust < TRUST_IMP
 }
 
 fn show_group(game: &mut impl Stage, who: CharacterId) {

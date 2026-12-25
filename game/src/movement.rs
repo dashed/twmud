@@ -13,7 +13,7 @@ use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::first_letters;
 use crate::pulse::ROUND;
-use crate::sight::{View, can_see, is_immortal, is_player, trust};
+use crate::sight::{View, can_see, is_immortal, is_player};
 use crate::skills::Skill;
 use crate::telling::{Act, Attention, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
@@ -194,7 +194,7 @@ impl Walker {
             player: is_player(is),
             immortal: is_immortal(is, &rank),
             god: rank.trust != 0,
-            lord: trust(is, &rank) >= TRUST_OF_A_LORD,
+            lord: rank.trust >= TRUST_OF_A_LORD,
             brujah: rank.brujah,
             stealthy: rank.stealthy,
             huge: flag(MonsterFlags::HUGE),

@@ -7,7 +7,7 @@ use super::using::{Scene, User};
 use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::{People, Things, Wanted, item, person};
-use crate::sight::{is_immortal, trust};
+use crate::sight::is_immortal;
 use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
 use crate::telling::{Act, Telling, To};
@@ -66,10 +66,10 @@ impl<S: Played> Around for S {
         let me = self.player();
         let world = self.world();
         let power = |who: CharacterId| {
-            let rank = self.world().rank(who);
+            let rank = world.rank(who);
             let one = world.character(who);
             one.filter(|one| is_immortal(one, &rank))
-                .map(|one| trust(one, &rank))
+                .map(|_| rank.trust)
         };
         let flags = world.character(at).map(|at| at.traits().flags);
         Aim {

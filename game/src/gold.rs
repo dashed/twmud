@@ -1,7 +1,6 @@
 //! What a mortal may carry. How gold goes from one to another is in
 //! [`live::money`](crate::world::live::money).
 
-use crate::sight::trust;
 use crate::telling::Telling;
 use crate::world::live::CharacterId;
 use crate::world::live::money::Purse;
@@ -24,6 +23,5 @@ pub fn may_give_who_has(game: &impl Telling, from: CharacterId, to: CharacterId,
 }
 
 fn is_free(game: &impl Telling, who: CharacterId) -> bool {
-    let is = game.world().character(who);
-    is.is_some_and(|is| trust(is, &game.world().rank(who)) > TRUST_SAINT)
+    game.world().rank(who).trust > TRUST_SAINT
 }

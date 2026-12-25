@@ -9,7 +9,7 @@ use rules::position::Position;
 use crate::calendar::{GameHours, Span, UnixTime};
 use crate::fight::Most;
 use crate::following;
-use crate::sight::{self, View};
+use crate::sight::View;
 use crate::skills::Skill;
 use crate::telling::{Stage, Telling};
 use crate::world::code::{Coded, ItemKind, Sector};
@@ -67,8 +67,7 @@ fn one(game: &mut impl Scene, who: CharacterId) {
         return;
     }
     wear_down(game.world_mut(), who);
-    let is = game.world().character(who);
-    if is.is_some_and(|is| sight::trust(is, &game.world().rank(who)) < DEMIGOD) {
+    if game.world().rank(who).trust < DEMIGOD {
         game.idles(who);
     }
     let world = game.world();

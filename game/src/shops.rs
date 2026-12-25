@@ -12,7 +12,6 @@ use crate::commands::{CommandNumber, without_space};
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
 use crate::random::Random;
-use crate::sight::trust;
 use crate::speech::{self, Speaking, Tone};
 use crate::telling::{Act, Telling, To};
 use crate::tells;
@@ -452,8 +451,7 @@ impl<S: Scene> Deal<'_, S> {
     }
 
     fn is_a_demigod(&self) -> bool {
-        let is = self.scene.world().character(self.who);
-        is.is_some_and(|is| trust(is, &self.scene.world().rank(self.who)) >= TRUST_DEMIGOD)
+        self.scene.world().rank(self.who).trust >= TRUST_DEMIGOD
     }
 
     /// `lamp : You can't carry that much weight.`
