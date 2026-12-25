@@ -44,6 +44,7 @@ use crate::following;
 use crate::land::{self, Land, or_none};
 use crate::movement::flag::{ACT_ISNPC, ACT_SHIFTER, CLASS_PALADIN, CLASS_THIEF};
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
+use crate::shops::Goods;
 use crate::speech::{self, Voices};
 use crate::world::NOW;
 use crate::zones::EmptyZones;
@@ -202,7 +203,7 @@ pub struct Charming {
 const WAYS: i64 = 1 << 1 | 1 << 5 | 1 << 15;
 
 /// The driver, with a scene laid out.
-pub struct Server(Program);
+pub struct Server(pub(crate) Program);
 
 impl Server {
     pub fn new(program: &Path) -> Server {
@@ -269,7 +270,7 @@ impl Server {
         self.events(&format!("come {way} {who} {room}"))
     }
 
-    fn events(&mut self, request: &str) -> Vec<Event> {
+    pub(crate) fn events(&mut self, request: &str) -> Vec<Event> {
         let events: Value = serde_json::from_str(&self.0.ask(request)).expect("events");
         let events = events.as_array().unwrap().iter();
         events.filter_map(event).collect()
@@ -526,7 +527,11 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(scene: &'a Scene) -> Ours<'a> {
-        let mut land = land::Ours::new(&scene.land);
+        Ours::with_goods(scene, &Goods::default())
+    }
+
+    pub fn with_goods(scene: &'a Scene, goods: &Goods) -> Ours<'a> {
+        let mut land = land::Ours::with_goods(&scene.land, goods);
         for (who, leader) in &scene.follows {
             let [id, leader] = [*who, *leader].map(|who| land.characters[who]);
             land.world.follow(id, leader).expect("no circle");

@@ -46,6 +46,8 @@
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
  *                                JSON
  *
+ * and those of shops.h.
+ *
  * "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
  * what everybody read and what else happened, in order, or the text. Last is for how many pulses
@@ -242,6 +244,7 @@ CharTrackerForOther TrackingSystemForOther;
 #undef specialaffects
 #include "guilds.h"
 #include "cmdtab.h"
+#include "shops.h"
 
 extern int questinfo;
 extern struct Guild guilds[];
@@ -746,7 +749,7 @@ static bool obey(char *kind)
         questinfo = number();
         puts("done");
     }
-    else return false;
+    else return shops_obey(kind, tell_events);
     return true;
 }
 

@@ -148,7 +148,7 @@ fn some_case(g: &mut Source) -> Case {
 }
 
 /// A calendar that has gone on for so many hours.
-fn clock(now: i64, hours: usize) -> Calendar {
+pub(super) fn clock(now: i64, hours: usize) -> Calendar {
     let mut chance = seeded(1);
     let mut calendar = Calendar::start(UnixTime(now), &mut chance).expect("a time after the first");
     for _ in 0..hours {

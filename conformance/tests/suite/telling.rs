@@ -31,6 +31,7 @@ mod looking;
 mod oneself;
 mod reading;
 mod score;
+mod shops;
 mod socials;
 mod whereabouts;
 

@@ -35,6 +35,7 @@ use crate::places::{Lowest, bind, give};
 use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::a_warrior_in;
+use crate::shops::Goods;
 use crate::waits::Waits;
 use crate::world::{NOW, room_number, with_zones_asleep};
 use crate::zones::EmptyZones;
@@ -687,7 +688,12 @@ fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
     let asleep: Vec<_> = land.asleep().collect();
     let number = |room| room_number(room).0 as usize;
     let rooms = number(0)..=number(land.rooms.len());
-    let mut world = World::new(with_zones_asleep(rooms, &monsters, &asleep));
+    let mut world = World::new(with_zones_asleep(
+        rooms,
+        &monsters,
+        &asleep,
+        &Goods::default(),
+    ));
     let rooms = (0..land.rooms.len()).map(|room| world.find_room(room_number(room)).unwrap());
     let rooms: Vec<_> = rooms.collect();
     for (room, id) in land.rooms.iter().zip(&rooms) {

@@ -111,6 +111,14 @@ pub fn tell_group(game: &mut impl Talking, who: CharacterId, argument: &[u8]) {
     }
 }
 
+/// Somebody tells this to one whom they have before them, whether they see them or not.
+pub(crate) fn tell_to(game: &mut impl Talking, who: CharacterId, other: CharacterId, words: &[u8]) {
+    match silence(game, who) {
+        Some(silence) => game.tell(who, silence.text()),
+        None => tell_one(game, who, other, words, Among::Two),
+    }
+}
+
 /// `tell_one`
 fn tell_one(
     game: &mut impl Talking,

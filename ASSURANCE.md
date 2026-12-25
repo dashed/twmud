@@ -306,7 +306,7 @@ player who goes on changing, and may promise this and no more:
   a monster, and near the end of the number. Of a player who dies both servers leave the same in
   hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
   refused changes nothing in the whole world.
-- **Missing:** shops, rent, loot, mail, the auction and all else that is not ported yet: each of the
+- **Missing:** rent, loot, mail, the auction and all else that is not ported yet: each of the
   84 lines becomes a payment then, or gets its reason. How much a mortal may carry or have in the
   bank is not a rule of its owner yet.
 - **Must fail:** a payment that takes and does not give; one that goes round the end of the number.

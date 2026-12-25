@@ -1,7 +1,7 @@
 //! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, and
 //! `write` on something that they carry.
 
-use crate::commands::{first_that_counts, halves};
+use crate::commands::{first_that_counts, halves, without_space};
 use crate::find::{self, People, Things, Wanted};
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, GREEN, Line, NORMAL, Phrase, RED, Telling, To};
@@ -55,6 +55,24 @@ pub fn say(game: &mut impl Speaking, who: CharacterId, argument: &[u8], tone: To
         game.tell(who, Line::Colored(&text));
     }
     game.overhear(who, argument);
+}
+
+/// Somebody does what these words say, behind their name: `do_emote`.
+pub fn emote(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
+    if let Some(silence) = silence(game, who) {
+        return game.tell(who, silence.text());
+    }
+    let words = without_space(argument);
+    if words.is_empty() {
+        return game.tell(who, "Yes.. But what?\n\r");
+    }
+    let does = Act::new(Phrase::from("$n ").words(words), who);
+    game.act(&does, To::Room);
+    if game.manners(who).reads_own_words {
+        game.act(&does, To::Actor);
+    } else {
+        game.tell(who, "Ok.\n\r");
+    }
 }
 
 /// How somebody says something to one in the room, so that the others do not hear what.

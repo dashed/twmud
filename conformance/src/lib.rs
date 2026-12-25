@@ -40,6 +40,7 @@ pub mod saved;
 pub mod server;
 pub mod session;
 pub mod shapes;
+pub mod shops;
 pub mod speech;
 pub mod spells;
 pub mod steps;

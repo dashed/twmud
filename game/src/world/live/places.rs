@@ -517,6 +517,13 @@ impl World {
         Some(MOST[usize::from(strength)].into())
     }
 
+    /// How many things the character is able to carry: `CAN_CARRY_N`. None if they are gone.
+    pub fn most_things(&self, character: CharacterId) -> Option<usize> {
+        let dexterity = self.abilities_of(character)?.dexterity();
+        let level = self.character(character)?.life().level();
+        Some(5 + usize::from(dexterity / 2) + usize::from(level / 2))
+    }
+
     /// How many things the character carries, each container as one. What they wear does not count.
     pub fn carried_count(&self, character: CharacterId) -> usize {
         self.items_in(Place::Carried(character)).count()

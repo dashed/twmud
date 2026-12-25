@@ -7,7 +7,7 @@ use crate::world::live::CharacterId;
 use crate::world::live::money::Purse;
 
 /// Whoever has this much in hand gets no more from others.
-const MOST_IN_HAND: i64 = 2_000_000;
+pub(crate) const MOST_IN_HAND: i64 = 2_000_000;
 /// `TRUST_SAINT`: a higher god gives and gets as much as they want.
 const TRUST_SAINT: i32 = 3;
 

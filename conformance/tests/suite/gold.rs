@@ -860,7 +860,7 @@ fn a_refusal_changes_nothing() {
 /// outside as the one who pays or is paid, or it says what somebody brings into the game. A new one
 /// is written down here by hand, and somebody has to look at it: nothing else keeps it from making
 /// gold. See A5 in ASSURANCE.md.
-const MAKES_GOLD: [(&str, &str, &str); 10] = [
+const MAKES_GOLD: [(&str, &str, &str); 11] = [
     (
         "player/enter.rs",
         "let mut money = Money::new(c.points.gold, c.points.bank);",
@@ -885,6 +885,11 @@ const MAKES_GOLD: [(&str, &str, &str); 10] = [
         "world/live/mod.rs",
         "self.enter_character(who, newcomer, Outside::Save)",
         "a player comes with that of their save",
+    ),
+    (
+        "shops.rs",
+        "let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));",
+        "a keeper who opens has the gold of their shop, and not that of their record",
     ),
     (
         "world/live/mod.rs",

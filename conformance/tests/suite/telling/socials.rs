@@ -8,7 +8,7 @@ use game::world::template::Deeds;
 
 use super::*;
 
-fn deeds() -> &'static Deeds {
+pub(super) fn deeds() -> &'static Deeds {
     static DEEDS: OnceLock<Deeds> = OnceLock::new();
     let load = || Deeds::load(&world::files(&repo().join("lib")));
     DEEDS.get_or_init(|| load().unwrap_or_else(|e| panic!("{e}")))
@@ -20,7 +20,7 @@ fn all_of(handler: Handler) -> Vec<Command> {
 }
 
 /// With the shipped texts.
-fn server() -> Server {
+pub(super) fn server() -> Server {
     let mut server = Server::new(program());
     server.read_deeds(&repo().join("lib"));
     server

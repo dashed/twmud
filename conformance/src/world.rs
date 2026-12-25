@@ -22,6 +22,8 @@ use game::world::template::{
 };
 use game::world::text::Text;
 
+use crate::shops::Goods;
+
 /// The time in tests that need one, and in `drive/world.c`.
 pub const NOW: UnixTime = UnixTime(1_750_000_000);
 
@@ -51,16 +53,19 @@ pub(crate) fn small(monsters: &str) -> Definitions {
 
 /// The same with these rooms as well.
 fn small_of(rooms: RangeInclusive<usize>, monsters: &str) -> Definitions {
-    let items = "#1\nthing~\na thing~\nA thing.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n";
-    with_rooms(rooms, monsters, items)
+    with_rooms(rooms, monsters, &Goods::default())
 }
 
 /// [`small`] with these kinds of items.
 pub(crate) fn small_with(monsters: &str, items: &str) -> Definitions {
-    with_rooms(1..=1, monsters, items)
+    let goods = Goods {
+        items: items.to_owned(),
+        ..Goods::default()
+    };
+    with_rooms(1..=1, monsters, &goods)
 }
 
-fn with_rooms(more: RangeInclusive<usize>, monsters: &str, items: &str) -> Definitions {
+fn with_rooms(more: RangeInclusive<usize>, monsters: &str, goods: &Goods) -> Definitions {
     let unused = body(9_999);
     let room = |n| format!("#{n}\nA room~\n~\n0 0 0\nS\n");
     let rooms = (1..=8).chain([1000]).chain(FIRST_ROOM..=MORGUE);
@@ -74,8 +79,8 @@ fn with_rooms(more: RangeInclusive<usize>, monsters: &str, items: &str) -> Defin
         ),
         ("tinyworld.wld", &format!("{rooms}$~\n")),
         ("tinyworld.mob", &format!("{monsters}{unused}$~\n")),
-        ("tinyworld.obj", &format!("{items}$~\n")),
-        ("tinyworld.shp", "$~\n"),
+        ("tinyworld.obj", &Goods::file(&goods.items)),
+        ("tinyworld.shp", &Goods::file(&goods.shops)),
         ("mobprogs/mobprog.ini", "1 none"),
         ("progs/mobprog.ini", ""),
         ("progs/objprog.ini", ""),
@@ -88,14 +93,15 @@ fn with_rooms(more: RangeInclusive<usize>, monsters: &str, items: &str) -> Defin
     loaded.definitions
 }
 
-/// [`small_of`], but these zones sleep as the server starts. The store in which bodies wait is in
+/// [`small_of`] with these goods, but these zones sleep as the server starts. The store in which bodies wait is in
 /// a zone of its own, which never sleeps, as that of the game does not.
 pub(crate) fn with_zones_asleep(
     rooms: RangeInclusive<usize>,
     monsters: &str,
     asleep: &[usize],
+    goods: &Goods,
 ) -> Definitions {
-    let mut small = small_of(rooms, monsters);
+    let mut small = with_rooms(rooms, monsters, goods);
     let zones = asleep.iter().map(|zone| zone + 1).max();
     let zones = small.zones.len().max(zones.unwrap_or(0));
     let more = small.zones.last().unwrap().clone();

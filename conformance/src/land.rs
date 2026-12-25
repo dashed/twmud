@@ -34,6 +34,7 @@ use crate::movement::flag::{
 use crate::places::{Place, give, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
+use crate::shops::Goods;
 use crate::world::{NOW, with_zones_asleep};
 
 const ITEM_INVISIBLE: i64 = 1 << 5;
@@ -691,6 +692,10 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(land: &'a Land) -> Ours<'a> {
+        Ours::with_goods(land, &Goods::default())
+    }
+
+    pub fn with_goods(land: &'a Land, goods: &Goods) -> Ours<'a> {
         // Each is of a kind of their own, for what nothing changes: the number, what it is like, and
         // the position, twice, before the sex. A player has theirs from a save, where it can be any
         // number.
@@ -711,7 +716,7 @@ impl<'a> Ours<'a> {
         let asleep: Vec<_> = asleep.collect();
         let number = |room| land.number_of(room) as usize;
         let rooms = number(0)..=number(land.rooms.len());
-        let world = World::new(with_zones_asleep(rooms, &kinds, &asleep));
+        let world = World::new(with_zones_asleep(rooms, &kinds, &asleep, goods));
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();
