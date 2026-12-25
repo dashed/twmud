@@ -6,21 +6,17 @@
 
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::unseen::real_names;
-use crate::sight::{can_see, is_immortal, trust};
-use crate::sounds::{is_deaf, silence};
+use crate::sight::{can_see, is_immortal};
+use crate::sounds::silence;
 use crate::telling::{Attention, Line, Stage, Telling};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
-use rules::position::Position;
 
 mod blocked;
+mod hearing;
 
 pub use blocked::Blocked;
-
-/// `TRUST_GRGOD`
-const TRUST_GRGOD: i32 = 7;
-/// Whoever wants to spread a rumor needs a higher level.
-const NO_RUMORS: u8 = 15;
+use hearing::Hearing;
 
 /// In the order in which `channels` lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -173,49 +169,21 @@ pub fn who_hears(game: &impl Listening, channel: Channel, voice: Voice) -> Vec<C
 
 /// Whether somebody who plays has this channel on, and it can reach them there.
 fn listens(game: &impl Listening, channel: Channel, voice: Voice, who: CharacterId) -> bool {
-    let reaches = match voice {
-        Voice::Of(speaker) => reaches(game, channel, speaker, who),
-        Voice::OfTheGame => true,
-    };
-    reaches && game.world().blocked(who).hears(channel)
-}
-
-/// Whether what one says on it can reach the other, whatever that one has blocked: the functions
-/// `flt_*`.
-fn reaches(
-    game: &impl Listening,
-    channel: Channel,
-    speaker: CharacterId,
-    who: CharacterId,
-) -> bool {
     let world = game.world();
-    let (Some(speaks), Some(hears)) = (world.character(speaker), world.character(who)) else {
+    let speaker = match voice {
+        Voice::Of(speaker) => Hearing::of(world, speaker),
+        Voice::OfTheGame => return world.blocked(who).hears(channel),
+    };
+    let (Some(speaker), Some(hearer)) = (speaker, Hearing::of(world, who)) else {
         return false;
     };
-    let zone = |who| Some(world.room(world.room_of(who)?)?.zone);
-    let has_ears = || world.room_of(who).is_some() && !is_deaf(world, who);
-    let is_awake = || {
-        let now = hears.life().position().number();
-        has_ears() && now >= Position::Resting as i8
-    };
-    match channel {
-        Channel::Think | Channel::Log => world.rank(who).trust != 0,
-        Channel::Imp => trust(hears, &world.rank(who)) > TRUST_GRGOD,
-        Channel::Guild => {
-            let guild = world.guild_of(speaker);
-            guild.is_some() && guild == world.guild_of(who)
-        }
-        Channel::Brujah => world.rank(speaker).brujah && world.rank(who).brujah,
-        Channel::Auction | Channel::Vote => has_ears(),
-        Channel::Holler => is_awake() && zone(speaker) == zone(who),
-        Channel::Rumor => speaks.life().level() > NO_RUMORS && is_awake(),
-        Channel::Quest => game.has_quests() && is_awake(),
-        Channel::Shout
-        | Channel::Swear
-        | Channel::Trivia
-        | Channel::RumorInCharacter
-        | Channel::Newbie => is_awake(),
-    }
+    hearer.hears(speaker, channel, game.has_quests())
+}
+
+/// Whether they would hear themselves, if they listened.
+fn can_hear(game: &impl Listening, channel: Channel, who: CharacterId) -> bool {
+    let own = Hearing::of(game.world(), who);
+    own.is_some_and(|own| own.is_reached_by(own, channel, game.has_quests()))
 }
 
 /// Somebody types the command of a channel, and this behind it: `do_comm`.
@@ -232,20 +200,18 @@ pub fn speak(game: &mut impl Listening, who: CharacterId, channel: Channel, argu
     let start = argument.iter().position(|byte| *byte != b' ');
     let words = &argument[start.unwrap_or(argument.len())..];
 
-    let mut blocked = game.world().blocked(who);
-    let name = channel.about().name;
-    if !blocked.hears(channel) {
-        blocked.listen(channel);
+    let before = game.world().blocked(who);
+    let blocked = before.typed(channel, !words.is_empty());
+    if blocked != before {
         game.world_mut().block(who, blocked);
-        let text = format!("You will now hear the {name} channel.\n\r");
-        game.tell(who, &text);
-    } else if words.is_empty() {
-        blocked.block(channel);
-        game.world_mut().block(who, blocked);
-        let text = format!("You will not hear the {name} channel anymore.\n\r");
+        let name = channel.about().name;
+        let text = match blocked.hears(channel) {
+            true => format!("You will now hear the {name} channel.\n\r"),
+            false => format!("You will not hear the {name} channel anymore.\n\r"),
+        };
         game.tell(who, &text);
     }
-    if !reaches(game, channel, who, who) {
+    if !can_hear(game, channel, who) {
         return game.tell(who, "You wouldn't be able to hear yourself.\n\r");
     }
     match words {
@@ -367,7 +333,7 @@ fn list(game: &mut impl Listening, who: CharacterId, channel: Channel) {
 pub fn channels(game: &mut impl Listening, who: CharacterId) {
     let blocked = game.world().blocked(who);
     for channel in Channel::ALL {
-        if reaches(game, channel, who, who) {
+        if can_hear(game, channel, who) {
             let is = if blocked.hears(channel) {
                 "heard"
             } else {

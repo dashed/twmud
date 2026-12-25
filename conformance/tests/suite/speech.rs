@@ -1,6 +1,5 @@
 //! What people say to those around them and on the channels, and who hears it.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -17,10 +16,11 @@ use conformance::telling::{Does, Event, Ours, PLR_COLOR, Say, Scene, Server};
 use ephyra::Source;
 use game::channels::Announced;
 use game::commands::Command;
+use game::world::live::Guild;
 use game::world::text::Text;
 
 use crate::shapes::takes_shape;
-use crate::{cover, reaches, spock_test};
+use crate::{cover, reaches};
 
 /// `AFF_SILENCE`, and `SILENCE` of a room.
 const AFF_SILENCE: i64 = 1 << 21;
@@ -77,7 +77,12 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
         }),
         words: words.into(),
         name: name.into(),
-        guild: if monster { 0 } else { g.int(0..=2) },
+        // Such a number can be in a save, or a god sets it.
+        guild: if monster {
+            0
+        } else {
+            *g.pick(&[0, 1, 1, 1, 2, 2, 2, 26, 99_999_999, -1])
+        },
         title: if monster { "" } else { "the $CGreen, 5$ a day" }.into(),
         body: match monster {
             true => ACT_ISNPC | some_of(g, &[(ACT_IMMORTAL, 0.1)]),
@@ -248,7 +253,7 @@ fn some_deed(g: &mut Source, people: &[Character]) -> Deed {
     Deed::Types(who, command, argument)
 }
 
-const OUTCOMES: [&str; 23] = [
+const OUTCOMES: [&str; 24] = [
     "somebody says something",
     "somebody whispers",
     "somebody asks",
@@ -272,6 +277,7 @@ const OUTCOMES: [&str; 23] = [
     "a program notices something",
     "somebody does as they say",
     "nothing to do",
+    "in a guild that there is not",
 ];
 
 fn types(who: usize, command: &str, argument: &str) -> Say {
@@ -329,6 +335,12 @@ fn everybody_hears_the_same_as_in_the_server() {
             let after = ours.voices();
             assert_eq!(after, server.voices(), "after {deed:?}");
             covers(&deed, &they, &before, &after);
+            if let Deed::Types(who, "gcomm", _) = deed {
+                let guild = scene.land.characters[who].guild;
+                let vain = Event::Read(who, "You wouldn't be able to hear yourself.\n\r".into());
+                let has_number = guild != 0 && Guild::from_number(guild).is_none();
+                cover(has_number && they.contains(&vain), OUTCOMES[23]);
+            }
         }
     });
 }
@@ -456,48 +468,6 @@ fn a_name_of_any_length_is_heard() {
     }
 }
 
-/// Such a number can be in a save, or a god sets it.
-#[test]
-fn whoever_is_in_no_guild_that_there_is_speaks_to_none() {
-    for guild in [1_000_000, -1, 26, i32::MAX, i32::MIN] {
-        let mut scene = hall(&[("ann", "Ann"), ("zeus", "Zeus")]);
-        for who in &mut scene.land.characters {
-            who.guild = guild;
-        }
-        let (mut server, mut ours) = both(&scene);
-        let events = answer(&mut server, &mut ours, &types(0, "gcomm", "hello"));
-        let vain = "You wouldn't be able to hear yourself.\n\r";
-        assert_eq!(events, [Event::Read(0, vain.into())], "guild {guild}");
-    }
-}
-
-/// Whoever blocks a channel hears all others as before, and `deafen` is for all that mortals have.
-#[test]
-fn each_channel_is_blocked_by_itself() {
-    let scene = hall(&[("ann", "Ann"), ("zeus", "Zeus")]);
-    let (mut server, mut ours) = both(&scene);
-    let blocks = |ours: &Ours| ours.voices().people[1].blocks;
-    let mut bits = Vec::new();
-    for command in CHANNELS {
-        assert_eq!(blocks(&ours), 0);
-        answer(&mut server, &mut ours, &types(1, command, ""));
-        bits.push(blocks(&ours));
-        answer(&mut server, &mut ours, &types(1, command, ""));
-    }
-    assert!(bits.iter().all(|bits| bits.count_ones() == 1), "{bits:x?}");
-    // `think` and `;` are the same one.
-    let all: BTreeSet<_> = bits.into_iter().collect();
-    assert_eq!(all.len(), CHANNELS.len() - 1);
-
-    answer(&mut server, &mut ours, &types(1, "deafen", ""));
-    for command in CHANNELS {
-        let said = answer(&mut server, &mut ours, &types(0, command, "hello"));
-        let hears = |event: &Event| matches!(event, Event::Read(1, _));
-        let for_gods = matches!(command, "think" | ";" | "imp" | "log");
-        assert!(!said.iter().any(hears) || for_gods, "{command}: {said:?}");
-    }
-}
-
 /// Whoever says something reads it as they typed it, and so do those who hear it.
 #[test]
 fn everybody_reads_the_words() {
@@ -534,25 +504,4 @@ fn everybody_reads_the_words() {
     let events = answer(&mut server, &mut ours, &types(1, "log", "it is done"));
     let heard = Event::Read(0, "[zeus it is done]\n\r".into());
     assert!(events.contains(&heard), "{events:?}");
-}
-
-/// Spock has people block channels and speak on them in both servers, and compares who hears it with
-/// the model after each step.
-#[test]
-fn both_do_what_the_model_says() {
-    let entry = concat!("channels-driver=", env!("CARGO_BIN_EXE_channels-driver"));
-    // Spock gives a driver too little address space for the sanitizer.
-    let telling = driver("telling", Build::Normal);
-    let results = spock_test("spec/channels.spock", |spock| {
-        spock.args(["--entry-bin", entry]).env("TELLING", &telling);
-    });
-    let expected = [
-        ("channels_cpp", "ok"),
-        ("channels_rust", "ok"),
-        ("channels_share", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.to_owned(), result.to_owned()))
-    );
 }

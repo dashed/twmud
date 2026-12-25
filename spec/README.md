@@ -25,7 +25,6 @@
 | `bodies.spock` | Who is in whose body: a player in another shape, or a god in a monster that they have borrowed. One body has one of them, nobody waits for a body that is gone, no shape is left without its player, and what is theirs is in one place, also over deaths, purges and lost links. Proved for any number of bodies |
 | `gold.spock` | Who has how much gold: nobody less than nothing or more than a number can hold, and all of it is what was made and not destroyed, whoever pays whom. What does not divide in a split stays with whoever splits. Proved for any number of purses and any amounts, but for the split, which is several payments in one |
 | `purses.spock` | What players do with it, in the steps of `gold.spock`: they give, go to the bank, drop coins and take them, split, and get it from programs or lose it to them |
-| `channels.spock` | Who listens to which channel. A command turns one channel of one person on or off, or `deafen` all that mortals have; whoever listens hears what is said there, and whoever speaks listens. One mistake is what the C++ server did until patch 0203, where some channels shared a bit. Proved for any number of people and channels |
 | `boards.spock` | What somebody writes on a board. It is a message when it ends, and not before, with all that they typed and nothing else, whichever way it ends; only one writes at a time, and the pen always comes back; a stop takes a text that has not ended and nothing that was saved. Five mistakes are what the C++ server did until the patches 0255 and 0256. Proved for any number of people, texts and lines |
 | `letters.spock` | Where the things are that go from one player to another, by hand or in a letter: in a save or in a letter, whichever of two files cannot be written, and whenever the server is killed. Twice is possible after a kill, and nowhere never is. The letters go with their player. Four mistakes are what the C++ server did until the patches 0257 and 0258. Proved for any number of people and things |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
@@ -181,8 +180,7 @@ the C++ server, for Rust, and for one in which others read what is for one. `cas
 the C++ server's `do_cast` and the one in Rust, each for a mortal and for a god, and one that never
 tells who casts that their book is gone. `grudges.spock` has five: the C++ server and Rust, each for hatred
 and for fear, and one that forgets everybody with one. `followers.spock` has three: for the C++ server,
-for Rust, and for one in which a leader who follows somebody still leads a group. `channels.spock` has
-three as well, and in the last one `newbie` and `quest` are blocked together. `hunt.spock` has three:
+for Rust, and for one in which a leader who follows somebody still leads a group.  `hunt.spock` has three:
 the C++ server, Rust, and one that takes two turns for one. `monsters.spock` has three too: the C++
 server, Rust, and one in which a hunter takes two steps. `abilities.spock` has three: the C++ server,
 Rust, and one that pays twice. These need the driver programs from

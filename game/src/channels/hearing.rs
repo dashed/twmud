@@ -1,0 +1,147 @@
+//! Who hears what is said on a channel: the functions `flt_*` of channels.c.
+
+use rules::position::Position;
+
+use super::{Blocked, Channel};
+use crate::sounds::is_deaf;
+use crate::world::live::{CharacterId, Guild, World};
+use crate::world::number::ZoneNumber;
+
+/// `TRUST_GRGOD`
+const TRUST_GRGOD: i32 = 7;
+/// Whoever wants to spread a rumor needs a higher level.
+const NO_RUMORS: u8 = 15;
+
+/// All that counts of somebody for it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Hearing {
+    blocked: Blocked,
+    /// A shape has none.
+    trust: i32,
+    level: u8,
+    guild: Option<Guild>,
+    is_brujah: bool,
+    zone: Option<ZoneNumber>,
+    /// They are somewhere, and it is not silent there, nor around them.
+    has_ears: bool,
+    /// At least they rest.
+    is_awake: bool,
+}
+
+impl Hearing {
+    pub(super) fn of(world: &World, who: CharacterId) -> Option<Hearing> {
+        let life = world.character(who)?.life();
+        let rank = world.rank(who);
+        let room = world.room_of(who).and_then(|room| world.room(room));
+        Some(Hearing {
+            blocked: world.blocked(who),
+            trust: rank.trust,
+            level: life.level(),
+            guild: world.guild_of(who),
+            is_brujah: rank.brujah,
+            zone: room.map(|room| room.zone),
+            has_ears: room.is_some() && !is_deaf(world, who),
+            is_awake: life.position().number() >= Position::Resting as i8,
+        })
+    }
+
+    pub(super) fn hears(self, speaker: Hearing, channel: Channel, has_quests: bool) -> bool {
+        self.blocked.hears(channel) && self.is_reached_by(speaker, channel, has_quests)
+    }
+
+    /// Whether it can reach them, whatever they have blocked.
+    pub(super) fn is_reached_by(
+        self,
+        speaker: Hearing,
+        channel: Channel,
+        has_quests: bool,
+    ) -> bool {
+        let hears = self.has_ears && self.is_awake;
+        match channel {
+            Channel::Think | Channel::Log => self.trust != 0,
+            Channel::Imp => self.trust > TRUST_GRGOD,
+            Channel::Guild => self.guild.is_some() && self.guild == speaker.guild,
+            Channel::Brujah => self.is_brujah && speaker.is_brujah,
+            Channel::Auction | Channel::Vote => self.has_ears,
+            Channel::Holler => hears && self.zone == speaker.zone,
+            Channel::Rumor => hears && speaker.level > NO_RUMORS,
+            Channel::Quest => hears && has_quests,
+            Channel::Shout
+            | Channel::Swear
+            | Channel::Trivia
+            | Channel::RumorInCharacter
+            | Channel::Newbie => hears,
+        }
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn anybody() -> Hearing {
+        let zone = kani::any::<bool>().then(|| ZoneNumber(kani::any()));
+        Hearing {
+            blocked: Blocked::from_bits(kani::any()),
+            trust: kani::any(),
+            level: kani::any(),
+            guild: Guild::from_number(kani::any()),
+            is_brujah: kani::any(),
+            zone,
+            // Whoever is nowhere hears nothing.
+            has_ears: zone.is_some() && kani::any(),
+            is_awake: kani::any(),
+        }
+    }
+
+    /// Somebody hears what is said on a channel exactly if they have not blocked it and `flt_*` of
+    /// channels.c lets it through. Each of those is written out here from there.
+    #[kani::proof]
+    fn it_is_heard_by_those_for_whom_it_is() {
+        let (ch, vict) = (anybody(), anybody());
+        let has_quests: bool = kani::any();
+        let n: usize = kani::any();
+        kani::assume(n < Channel::ALL.len());
+        let channel = Channel::ALL[n];
+        let is_heard = vict.hears(ch, channel, has_quests);
+
+        let sound = vict.has_ears;
+        let awake = vict.is_awake;
+        let lets_through = match channel {
+            // No mortal hears what gods say among themselves, nor what the log says.
+            Channel::Think => vict.trust != 0,
+            Channel::Log => vict.trust != 0,
+            Channel::Imp => vict.trust > 7,
+            // Nobody hears what is said among others.
+            Channel::Guild => match (ch.guild, vict.guild) {
+                (Some(one), Some(other)) => one == other,
+                _ => false,
+            },
+            Channel::Brujah => ch.is_brujah && vict.is_brujah,
+            // These also reach whoever sleeps.
+            Channel::Auction => sound,
+            Channel::Vote => sound,
+            Channel::Shout => sound && awake,
+            Channel::Trivia => sound && awake,
+            Channel::Newbie => sound && awake,
+            Channel::Swear => sound && awake,
+            Channel::RumorInCharacter => sound && awake,
+            Channel::Rumor => ch.level > 15 && sound && awake,
+            Channel::Holler => match (ch.zone, vict.zone) {
+                (Some(one), Some(other)) => sound && awake && one == other,
+                _ => false,
+            },
+            Channel::Quest => has_quests && sound && awake,
+        };
+        assert_eq!(is_heard, vict.blocked.hears(channel) && lets_through);
+
+        macro_rules! each_can_be_heard {
+            ($($name:ident)*) => { $(kani::cover!(is_heard && channel == Channel::$name);)* };
+        }
+        each_can_be_heard!(
+            Think Imp Shout Auction Rumor Log Guild Holler Quest Swear Trivia RumorInCharacter Brujah
+            Newbie Vote
+        );
+        kani::cover!(lets_through && !is_heard, "somebody has blocked it");
+    }
+}

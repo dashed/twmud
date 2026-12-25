@@ -37,12 +37,23 @@ impl Blocked {
         self.0 & bit(channel) == 0
     }
 
-    pub const fn block(&mut self, channel: Channel) {
+    const fn block(&mut self, channel: Channel) {
         self.0 |= bit(channel);
     }
 
-    pub const fn listen(&mut self, channel: Channel) {
+    const fn listen(&mut self, channel: Channel) {
         self.0 &= !bit(channel);
+    }
+
+    /// After somebody has typed the name of a channel. Whoever has blocked it listens to it again. Whoever
+    /// has not, and says nothing, blocks it.
+    pub(super) const fn typed(mut self, channel: Channel, says_something: bool) -> Blocked {
+        if !self.hears(channel) {
+            self.listen(channel);
+        } else if !says_something {
+            self.block(channel);
+        }
+        self
     }
 
     /// They block all channels for all, or listen to all of them if they had blocked one. True if
@@ -90,7 +101,8 @@ mod proofs {
         Channel::ALL[n]
     }
 
-    /// Whatever a save has: what is done to a channel changes no other one, nor what is no channel.
+    /// Whatever a save has: the name of a channel turns it around, whoever says something on it listens to
+    /// it, and no other channel changes, nor what is no channel.
     #[kani::proof]
     fn a_channel_is_blocked_by_itself() {
         let before = Blocked(kani::any());
@@ -99,14 +111,9 @@ mod proofs {
             channel != other && !before.hears(other),
             "another is blocked"
         );
-        let mut now = before;
-        if kani::any() {
-            now.block(channel);
-            assert!(!now.hears(channel));
-        } else {
-            now.listen(channel);
-            assert!(now.hears(channel));
-        }
+        let says_something = kani::any();
+        let now = before.typed(channel, says_something);
+        assert!(now.hears(channel) == (says_something || !before.hears(channel)));
         assert!(channel == other || now.hears(other) == before.hears(other));
         assert!((now.0 ^ before.0) & !bit(channel) == 0);
     }
@@ -121,10 +128,11 @@ mod proofs {
         kani::cover!(is_deaf, "all are blocked");
         kani::cover!(!is_deaf, "none is blocked");
         let channel = any_channel();
-        if FOR_ALL.contains(&channel) {
-            assert!(now.hears(channel) != is_deaf);
-        } else {
-            assert!(now.hears(channel) == before.hears(channel));
+        match channel {
+            Channel::Think | Channel::Imp | Channel::Log => {
+                assert!(now.hears(channel) == before.hears(channel));
+            }
+            _ => assert!(now.hears(channel) != is_deaf),
         }
         let channels = Channel::ALL
             .iter()
