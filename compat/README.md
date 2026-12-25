@@ -368,3 +368,23 @@ committed; with the patches applied some of them move by a few lines.
   what 34 gives, up to sanctuary and a heal. `MIN` seems to be meant. That
   would make the potion weaker, so it is for the owner to decide. The Rust
   server does the same.
+- **What leaves somebody against their will is still in their last save**
+  (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
+  that breaks (`scrap.c`), and also what they throw. If somebody else takes it
+  and is saved, and the server is killed or loses its power before the first
+  one is saved again, both have it. A save at each of these would make
+  everybody wait for the disk in the middle of a fight. Whoever wants to double
+  something would need the server to end at the right moment.
+- **What somebody takes from the floor is in no save until their next one**
+  (`do_get`, `act.obj1.c`). This doubles nothing: what lies somewhere is in no
+  save either. But the copy of the last corpse goes with the first thing that is
+  taken out of it. If the server is then killed or loses its power, before the
+  dead one is saved, all that was in the corpse is gone. When the server itself
+  crashes it saves everybody into `panic.d`, and `tw` brings that back.
+- **A mortal can put a cursed thing into a bag, and a god cannot** (`do_put`,
+  `act.obj1.c`): the test for a god has lost its "not". Mended, mortals would
+  lose a way to be rid of what sticks to them. The owner decides.
+- **A bag never gets full** (`do_put`). It looks whether its own weight, with
+  what is in the thing that comes into it, is less than what it holds. What is in
+  the bag already does not count, and neither does what the thing itself weighs.
+  Mended, everybody could carry less. The owner decides.

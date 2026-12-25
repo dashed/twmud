@@ -1,0 +1,137 @@
+Save whoever hands something on, whatever ends the command.
+
+"give all.sword NAME" went on until no sword was left, and returned there: the
+two were saved only if the number that was typed was reached. The same when a
+cursed sword stopped it. "put" returned in the same way when the next thing
+stuck to a god. "drop" with a number of coins, "donate" and "sell" saved nobody
+at all. Whoever had handed something on kept it in their last save. The other
+one had it with their next save, and when the server was killed then, or lost
+its power, both had it.
+
+All of them save now what has moved, and "give" and "put" have one way out of
+their loop. "junk" does not: nobody else can have what is gone. "get" does not
+either: what lies somewhere is in no save.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -474,6 +474,7 @@
+       break;
+     }
+   }
++  do_save(ch, "", 0);
+ }
+ 
+ 
+@@ -514,6 +515,7 @@
+     tmp_object = create_money(amount);
+     obj_to_room(tmp_object,ch->in_room);
+     GET_GOLD(ch)-=amount;
++    do_save(ch, "", 0);
+     return;
+   } else {
+     only_argument(argument, arg);
+@@ -645,7 +647,7 @@
+ 	    {
+ 		send_to_char
+ 		    ("You can't let go of it, it must be CURSED!\n\r", ch);
+-		return;
++		break;
+ 	    }
+ 	    generic_find(arg2, FIND_OBJ_INV | FIND_OBJ_ROOM,
+ 			 ch, &tmp_char, &sub_object);
+@@ -654,7 +656,7 @@
+ 		if (!IS_SET(sub_object->obj_flags.value[1], CONT_CLOSED)) {
+ 		  if (obj_object == sub_object) {
+ 		    send_to_char("You attempt to fold it into itself, but fail.\n\r", ch);
+-		    return;
++		    break;
+ 		  }
+ 		  if ((sub_object->obj_flags.weight +
+ 		       obj_object->obj_flags.cont_weight) <
+@@ -840,6 +842,7 @@
+     char arg[MAX_INPUT_LENGTH], newarg[MAX_INPUT_LENGTH];
+     int amount, num, p;
+     struct char_data *vict=NULL;
++    struct char_data *taker=NULL;	/* who has got something */
+     struct obj_data *obj;
+ 
+     argument=one_argument(argument,obj_name);
+@@ -948,46 +951,47 @@
+ 	    {
+ 		if (num >= -1)
+ 		    send_to_char("You do not seem to have anything like that.\n\r",ch);
+-		return;
++		break;
+ 	    }
+ 	    if ((IS_OBJ_STAT(obj, ITEM_NODROP)) && (!IS_IMMORTAL(ch))) {
+ 		send_to_char
+ 		    ("You can't let go of it, it must be CURSED!\n\r", ch);
+-		return;
++		break;
+ 	    }
+ 	    if (!(vict = get_char_room_vis(ch, vict_name)))	{
+ 		send_to_char("No one by that name around here.\n\r", ch);
+-		return;
++		break;
+ 	    }
+             if (IS_SET(vict->specials.mob_act, ACT_LIQUID)) {
+               send_to_char("You can't give anything to that.\n\r", ch);
+-              return;
++              break;
+             }
+ 
+ 	    if (vict == ch) {
+ 		send_to_char("Ok.\n\r", ch);
+-		return;
++		break;
+ 	    }
+ 
+ 	    if((obj->obj_flags.level > 40) &&
+ 	       (GetMaxLevel(vict) < obj->obj_flags.level - 10)) {
+ 	       cprintf(ch, "That person can't use an object of that much power.\n\r");
+-	       return;
++	       break;
+ 	    }
+ 
+ 	    if ((1+IS_CARRYING_N(vict)) > CAN_CARRY_N(vict))	{
+ 		MOBTrigger = FALSE;
+ 		act("$N seems to have $S hands full.", 0, ch, 0, vict, TO_CHAR);
+-		return;
++		break;
+ 	    }
+ 	    if ((GET_OBJ_WEIGHT(obj)+IS_CARRYING_W(vict)) >
+ 		CAN_CARRY_W(vict))   {
+ 		act("$E can't carry that much weight.",
+ 		    0, ch, 0, vict, TO_CHAR);
+-		return;
++		break;
+ 	    }
+ 	    obj_from_char(obj);
+ 	    obj_to_char(obj, vict);
++	    taker = vict;
+ 	    act("$n gives $p to $N.", 1, ch, obj, vict, TO_NOTVICT);
+ 	    act("$n gives you $p.", 0, ch, obj, vict, TO_VICT);
+ 	    act("You give $p to $N", 0, ch, obj, vict, TO_CHAR);
+@@ -999,7 +1003,8 @@
+ 
+ 	}
+ #if   NODUPLICATES
+-	save_what_was_given(ch, vict);
++	if (taker)
++	    save_what_was_given(ch, taker);
+ #endif
+ 
+     }
+diff --git a/src/shop.c b/src/shop.c
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -365,7 +365,7 @@
+   } else {
+     obj_to_char(temp1,keeper);
+   }
+-  return;
++  do_save(ch, "", 0);
+ }
+ 
+ void shopping_value( char *arg, struct char_data *ch, 
