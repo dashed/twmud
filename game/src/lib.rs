@@ -23,6 +23,7 @@ pub mod drinking;
 pub mod drinks;
 pub mod dump;
 pub mod effects;
+pub mod fame;
 pub mod feelings;
 pub mod fight;
 pub mod find;

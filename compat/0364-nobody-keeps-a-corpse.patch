@@ -30,7 +30,7 @@ diff --git a/src/db.h b/src/db.h
 diff --git a/src/db.player.c b/src/db.player.c
 --- a/src/db.player.c
 +++ b/src/db.player.c
-@@ -1170,9 +1170,10 @@
+@@ -1168,9 +1168,10 @@
      return obj;
  }
  
@@ -43,7 +43,7 @@ diff --git a/src/db.player.c b/src/db.player.c
      object_map*	map;
      long start, end;
  
-@@ -1185,16 +1186,12 @@
+@@ -1183,16 +1184,12 @@
  
      map = new_object_map(MAX_OBJ_SAVE);
      
@@ -62,7 +62,7 @@ diff --git a/src/db.player.c b/src/db.player.c
     
      end = ftell(fp);
      fseek(fp, start, 0);
-@@ -1247,12 +1244,13 @@
+@@ -1245,12 +1242,13 @@
      {
  	if(getobject(&obj, 0, map, 0, fp, file_version, roomn))
  	    return 1;

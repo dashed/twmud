@@ -163,6 +163,7 @@ const COMMANDS: &[(&str, Lines)] = &[
             (BOB, ENOUGH),
         ],
     ),
+    ("herolist", &[(ANN, "herolist"), (GOD, "herolist")]),
     ("hi", &[(ANN, "hi propbob")]),
     // Without anything on, which would suffer from it. This fight goes on to the end of the story.
     ("hit", &[(CID, "hit dummy")]),
@@ -229,6 +230,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
     ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
+    ("wizlist", &[(ANN, "wizlist")]),
 ];
 
 /// Who types what, and what they read of it if it was not refused: one of these texts.
@@ -606,6 +608,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "judge propann innocent"),
         ],
     ),
+    ("listwiz", &[(GOD, "listwiz")]),
     (
         "logall",
         &[
@@ -707,6 +710,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "questup dummy sixty"),
         ],
     ),
+    ("rewiz", &[(GOD, "rewiz"), (GOD, "herolist")]),
     (
         "rpstat",
         &[
@@ -2931,11 +2935,16 @@ fn gods(seed: u64) -> History {
         log_flags: 0,
         ..in_room(room, name)
     };
+    let hal = Save {
+        objects: vec![key()],
+        ..in_room(PARK, HAL)
+    };
     let story = History::new("gods", seed, city_of_gods);
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, god(EVE, 3, PARK), false)
         .player(FAY, god(FAY, 10, PARK), false)
+        .player(HAL, hal, false)
         .newcomer(GUS)
         .log_in(ANN)
         .log_in(BOB)
@@ -2955,6 +2964,8 @@ fn gods(seed: u64) -> History {
         whoever_listens,
     ];
     let story = parts.into_iter().fold(story, |story, part| part(story));
+    // `rewiz` has emptied the files that say what everybody brings.
+    let story = story.log_in(HAL);
     story.step("time passes", &[], 20).stop()
 }
 
@@ -3386,7 +3397,7 @@ fn is_for_programs(what: &Called) -> bool {
 /// mourner strikes at somebody who says that they have been killed.
 ///
 /// The zone has programs for the players who die in it. It spares two, and sees to one of them. The other
-/// wakes up in the temple. The third one is dead, and leaves a corpse: `Part::Lists` says so.
+/// wakes up in the temple. The third one is dead, leaves a corpse, and reads the menu.
 ///
 /// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
 fn programs_of_fights(seed: u64) -> History {
@@ -3511,8 +3522,13 @@ fn gods_in_what_goes_come_back_first() {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(programs_of_fights, &not_yet);
+    let menu = "Pick one: ";
+    told.are_read_in(
+        &[("fay dies", FAY, menu)],
+        &[("dee dies", DEE, menu), ("eve dies", EVE, menu)],
+    );
     told.are_read(&[
         "Ouch, ",
         "Take this, ",

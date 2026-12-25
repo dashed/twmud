@@ -29,7 +29,7 @@ use crate::world::live::{
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
 
-use super::item;
+use super::{away, item};
 
 /// Somebody who is in the world, though in no room yet, and what is not as it was in the save.
 #[derive(Clone, Debug, PartialEq)]
@@ -117,7 +117,7 @@ pub fn enter(
     let login = Login::new(arrival.spelled(name), password);
     let (newcomer, player) = character(save, &mut adjustments);
     if !world.knows_save(login.name().as_bytes()) {
-        world.save_has(login.name().as_bytes(), item::numbers(&save.items));
+        away::found(world, save);
     }
     let who = world.enter_player(login, newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);

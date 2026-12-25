@@ -39,7 +39,6 @@ parts! {
     GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",
     Holding "somebody holds another one, who struggles to get free",
     ListOfKillings "the file of who has killed whom",
-    Lists "the lists of heroes and gods",
     Messages "gods read what others have left for them",
     Pirates "the pirates land and leave",
     PoisonedBlows "a blow that poisons",

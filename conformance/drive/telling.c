@@ -51,6 +51,7 @@
  *
  *   grow                         plants grow as they do twice a day
  *
+ *   saves DIR                    reads the saves of all players in DIR/players.d, as at the start
  *   shelf DIR                    the files of boards and of letters are in DIR from now on
  *   is_board N NUMBER            item N is a board, of the kind with this number
  *   board CMD C TEXT             C types the command with this number and TEXT behind it, for the first
@@ -908,6 +909,11 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "do")) do_command();
     else if (!strcmp(kind, "board")) use_board();
     else if (!strcmp(kind, "posts")) posts();
+    else if (!strcmp(kind, "saves")) {
+        if (chdir(word())) exit(2);
+        boot_players(PLAYER_DIR, READ_PLAYER);
+        tell_events();
+    }
     else if (!strcmp(kind, "shelf")) {
         if (chdir(word())) exit(2);
         puts("done");

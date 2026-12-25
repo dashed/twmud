@@ -19,8 +19,9 @@ use game::telling::Telling;
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, carrying, drinking, fight, guilds, idle, looking, mail, movement,
-    notices, oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
+    aliases, asking, attacking, carrying, drinking, fame, fight, guilds, idle, looking, mail,
+    movement, notices, oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing,
+    who,
 };
 
 use crate::missing::Part;
@@ -153,6 +154,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::topics(play, given.who, &texts.help);
         },
         Handler::HeroicRescue => uses_a_skill,
+        Handler::Herolist => |play, given| {
+            let now = play.game.heart.now();
+            fame::heroes(play, given.who, now);
+        },
         Handler::Hi => |play, given| {
             let text = "You have to type hit - no less, to hit!\n\r";
             play.tell(given.who, text);
@@ -294,6 +299,13 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             shapes::come_back(play, given.who, now);
         },
+        Handler::Rewiz => |play, given| {
+            if let Err(why) = play.game.knows_everybody() {
+                let why = format!("Nobody can say who has a save: {why}");
+                play.game.log(why.as_bytes());
+            }
+            play.tell(given.who, "Re-Reading Wizlist and Listwiz.\n\r");
+        },
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
@@ -364,6 +376,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
         Handler::Wings => uses_a_skill,
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
+        Handler::Wizlist => |play, given| fame::gods_by_trust(play, given.who),
+        Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
         Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -416,7 +430,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Give
         | Handler::Gouge
         | Handler::GroupAttack
-        | Handler::Herolist
         | Handler::Highfive
         | Handler::HolyWarcry
         | Handler::Hunt
@@ -460,7 +473,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rest
         | Handler::Restore
         | Handler::Retreat
-        | Handler::Rewiz
         | Handler::Rload
         | Handler::Rsave
         | Handler::Run
@@ -498,8 +510,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Wake
         | Handler::Wimp
         | Handler::Wizcomm
-        | Handler::Wizlist
-        | Handler::Wizlistnew
         | Handler::Wizrep
         | Handler::Wizset
         | Handler::World

@@ -14,6 +14,7 @@ use game::channels::{self, Announced};
 use game::commands::{Command, CommandNumber, Handler};
 use game::drinking;
 use game::effects::lasting::Lasts;
+use game::fame;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
 use game::guilds::{self, File};
@@ -23,6 +24,7 @@ use game::movement::together;
 use game::notes::{self, Note};
 use game::oneself;
 use game::pkill;
+use game::player::away;
 use game::random::generators::{Generators, Library, MitchellMoore};
 use game::random::{Chances, Random};
 use game::reading::{self, Help};
@@ -38,7 +40,9 @@ use game::telling::{
 use game::who::{self, Crowd};
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{Character, CharacterId, Duels, Guild, ItemId, RoomId, Things, World};
+use game::world::live::{
+    Character, CharacterId, Duels, Guild, ItemId, Known, RoomId, Things, World,
+};
 use game::world::number::MonsterNumber;
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
@@ -56,6 +60,7 @@ use crate::movement::flag::ACT_ISNPC;
 use crate::notes::Notebook;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
 use crate::rent::Auction;
+use crate::save::Save;
 use crate::shops::Goods;
 use crate::speech::{self, Voices};
 use crate::world::NOW;
@@ -301,6 +306,11 @@ impl Server {
             Way::Summon => "summon",
         };
         self.events(&format!("come {way} {who} {room}"))
+    }
+
+    /// The server reads all saves in this folder, as it does when it starts.
+    pub fn knows_everybody_in(&mut self, lib: &Path) {
+        self.events(&format!("saves {}", lib.display()));
     }
 
     /// In this folder are the files of boards.
@@ -633,6 +643,16 @@ impl<'a> Ours<'a> {
         }
     }
 
+    /// These are the saves that there are.
+    pub fn knows_everybody(&mut self, saves: &[Save]) {
+        let mut known = Known::default();
+        for save in saves {
+            let read = game::save::read(&save.encode()).expect("a whole save");
+            known.add(read.accept_losses().0.save());
+        }
+        away::everybody_is_known(&mut self.land.world, known);
+    }
+
     /// What has happened since somebody asked last.
     pub fn happened(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
@@ -714,6 +734,9 @@ impl<'a> Ours<'a> {
                 reading::topics(self, who, &help);
             }
             Handler::Score => oneself::score(self, who, NOW),
+            Handler::Herolist => fame::heroes(self, who, NOW),
+            Handler::Wizlist => fame::gods_by_trust(self, who),
+            Handler::Wizlistnew => fame::gods_by_position(self, who),
             Handler::Pkill => pkill::pkill(self, who, argument),
             Handler::Gold => oneself::gold(self, who),
             Handler::Affect => oneself::affects(self, who),

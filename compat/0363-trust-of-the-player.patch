@@ -69,7 +69,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      send_to_char("Maybe you shouldn't do that.\r\n", ch);
    else if (!*buf2)
      send_to_char("Where do you wish to send this person?\r\n", ch);
-@@ -4027,7 +4035,7 @@
+@@ -4025,7 +4033,7 @@
  		if (d->descriptor == i)
  		{
  		    if (d->character &&
@@ -78,7 +78,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  			send_to_char("No, that's violent.\n\r", ch);
  		    else
  		    {
-@@ -4060,7 +4068,7 @@
+@@ -4058,7 +4066,7 @@
  	send_to_char("You can't seem to find anyone by that name!\n\r",ch);
  	return;
      }
@@ -87,7 +87,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	send_to_char("I don't think so!\n\r",ch);
  	return;
      }
-@@ -4524,7 +4532,7 @@
+@@ -4522,7 +4530,7 @@
            return;
          }
  	if (IS_PC(vict) &&
@@ -96,7 +96,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
              || (TRUST(ch) < TRUST_SAINT))) {
  	  send_to_char("I'm sorry, Dave.  I can't let you do that.\n\r", ch);
  	  return;
-@@ -5074,7 +5082,7 @@
+@@ -5070,7 +5078,7 @@
      if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy) ||
  	(!CAN_SEE(ch,vict)))
  	send_to_char("Couldn't find any such creature.\n\r", ch);
@@ -105,7 +105,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
      else if (IS_SET(vict->specials.flags, PLR_NOSHOUT))
      {
-@@ -5111,7 +5119,7 @@
+@@ -5107,7 +5115,7 @@
  	}
      else if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy))
  	send_to_char("Couldn't find any such creature.\n\r", ch);
@@ -114,7 +114,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
      else if (IS_SET(vict->specials.flags, PLR_NOHASSLE))
      {
-@@ -5155,7 +5163,7 @@
+@@ -5151,7 +5159,7 @@
        }
    else if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy))
      send_to_char("Couldn't find any such creature.\n\r", ch);
@@ -123,7 +123,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
    else if (IS_SET(vict->specials.flags, PLR_STEALTH))
    {
-@@ -5685,7 +5693,7 @@
+@@ -5681,7 +5689,7 @@
  	return;
      }
  

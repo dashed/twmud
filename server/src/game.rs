@@ -2,6 +2,7 @@
 //! here but in [`Sessions`]; both together are a [`Play`].
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::rc::Rc;
 
 use game::bans::Bans;
@@ -26,7 +27,7 @@ use game::session::{
     Seat, Sent, Sessions, Standing, Unreadable,
 };
 use game::world::flags::PlayerFlags;
-use game::world::live::{CharacterId, ItemId, RoomId, Timer, World};
+use game::world::live::{CharacterId, ItemId, Known, RoomId, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template::Notice;
 use game::world::text::Text;
@@ -138,6 +139,31 @@ impl Game {
             self.log(format!("The save of {}: {lost:?}", shown(name)).as_bytes());
         }
         Ok(Some(save))
+    }
+
+    /// Whoever has a save is known by what is in it: `boot_players` in db.player.c.
+    ///
+    /// # Errors
+    ///
+    /// Nobody can say who has one. Then everybody is known as before.
+    pub fn knows_everybody(&mut self) -> io::Result<()> {
+        let mut known = Known::default();
+        for name in self.files.players()? {
+            // The log says why one cannot be read.
+            let Ok(Some(save)) = self.save_of(&name) else {
+                continue;
+            };
+            let is = save.save().character.names.name.as_bytes();
+            match is.eq_ignore_ascii_case(name.as_bytes()) {
+                true => known.add(save.save()),
+                false => {
+                    let [has, is] = [shown(&name), String::from_utf8_lossy(is).into()];
+                    self.log(format!("The save of {has} is that of {is}.").as_bytes());
+                }
+            }
+        }
+        away::everybody_is_known(&mut self.world, known);
+        Ok(())
     }
 
     /// The file of a player has this now. If it does not for certain, this is what it has. A god's save

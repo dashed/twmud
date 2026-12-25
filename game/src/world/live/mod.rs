@@ -25,6 +25,7 @@ mod fights;
 pub mod guilds;
 mod item;
 mod kept;
+mod known;
 mod listeners;
 mod lodging;
 pub mod money;
@@ -66,6 +67,7 @@ pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Corpse, Edge, Item, ItemTraits, Remains, Weight};
 pub use kept::Rent;
+pub use known::{Known, Renown};
 pub use listeners::{CannotListen, Listeners};
 pub use lodging::Lodged;
 pub use money::Money;
@@ -106,6 +108,7 @@ pub struct World {
     asleep: Asleep,
     /// Which items count for the save of each player who has left, and for the letters of each.
     away: Away,
+    known: Known,
     fights: Fights,
     gold: Gold,
     decrees: Decrees,
@@ -220,6 +223,7 @@ impl World {
             places: Places::default(),
             bodies: Bodies::default(),
             away: Away::default(),
+            known: Known::default(),
             fights: Fights::default(),
             gold: Gold::default(),
             decrees: Decrees::default(),

@@ -731,8 +731,6 @@ static event_t *told_timer(event_t *event_, long, event_func how, char *)
     return event_;
 }
 
-static void told_hall(struct char_data *ch) { about("hall", ch); }
-
 /* There is a folder for the copy of a corpse. */
 static bool has_folder;
 
@@ -925,7 +923,6 @@ static void pass_hour(void)
 #define make_object told_make
 #define event_queue_pulse told_timer
 #define savecorpse told_corpse
-#define add_char_to_hero_list told_hall
 #define extract_dead_char told_dead
 #define file_log told_file
 #define ring_log told_ring

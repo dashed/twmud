@@ -14,7 +14,7 @@ use crate::last_corpse::{Apart, settle};
 use crate::mail::{self, Letters};
 use crate::save::{FileName, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
-use crate::world::live::{Stale, World};
+use crate::world::live::{Known, Stale, World};
 
 /// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
 pub trait Saves {
@@ -103,7 +103,7 @@ impl ToWrite {
             Err(why) => (self.after(&why, files), Err(why)),
         };
         if file == InFile::This {
-            found(world, &self.0);
+            found(world, self.save());
         }
         done.map_err(|why| NotInstalled {
             save: Box::new(self),
@@ -143,10 +143,16 @@ pub struct NotInstalled<E> {
 }
 
 /// Their file has this. It was just read, or written.
-pub(crate) fn found(world: &mut World, save: &Writable) {
-    let is = save.save();
+pub(crate) fn found(world: &mut World, is: &Save) {
     let name = is.character.names.name.as_bytes();
     world.save_has(name, item::numbers(&is.items));
+    world.save_says(is);
+}
+
+/// The server has read all saves, at its start or because a god wants it: `boot_players`. Nobody else is
+/// known then. This says nothing of the things in them, which count when [`found`] says so.
+pub fn everybody_is_known(world: &mut World, known: Known) {
+    world.saves_say(known);
 }
 
 /// Somebody is in the world, and what they have there counts, not their save.

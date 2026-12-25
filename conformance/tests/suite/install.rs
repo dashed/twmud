@@ -886,12 +886,15 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
         let save = game::save::read(&save.encode()).unwrap().exact().unwrap();
         let installed = to_write(save).install(&mut world, &mut disk.of_players(NOW));
         assert_eq!(installed.unwrap().of(), &name);
+        assert!(world.known().has(NAME.as_bytes()));
         // This is no file.
         fs::create_dir(in_the_way).unwrap();
         assert!(away::delete(&mut world, &name, &mut disk.of_players(NOW)).is_err());
         assert_eq!(place.name.exists(), stays, "{in_the_way:?}");
         let counts = world.item_count(kind).unwrap().in_files;
         assert_eq!(counts, u32::from(stays), "{in_the_way:?}");
+        let is_known = world.known().has(NAME.as_bytes());
+        assert_eq!(is_known, stays, "{in_the_way:?}");
         fs::remove_dir(in_the_way).unwrap();
         away::delete(&mut world, &name, &mut disk.of_players(NOW)).unwrap();
         assert_eq!(world.item_count(kind).unwrap().in_files, 0);

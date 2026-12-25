@@ -36,10 +36,6 @@ impl<P> Dying for Play<'_, P> {
     /// Nothing here is kept by the body: whose connection it is, the world says.
     fn is_back(&mut self, _: &Back) {}
 
-    fn enters_the_hall(&mut self, _: CharacterId) {
-        self.is_missing(Part::Lists);
-    }
-
     fn looks(&mut self, who: CharacterId) {
         looking::look(self, who, b"");
     }

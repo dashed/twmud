@@ -144,10 +144,7 @@ pub struct AtHome(Settled);
 /// Whoever died has lost what a death costs: [`World::lay_out`] is next.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever has died leaves a corpse"]
-pub struct Lost {
-    death: Settled,
-    has_paid: bool,
-}
+pub struct Lost(Settled);
 
 /// All that they had is in their corpse or lies on the floor, and they are about to leave the game:
 /// [`World::let_go`] is next.
@@ -233,12 +230,7 @@ impl AtHome {
 
 impl Lost {
     pub fn who(&self) -> CharacterId {
-        self.death.who
-    }
-
-    /// Whether it cost them anything: they are a player, and no beginner or god.
-    pub fn has_paid(&self) -> bool {
-        self.has_paid
+        self.0.who
     }
 }
 
@@ -637,7 +629,6 @@ impl World {
     /// and beginners nothing changes. Nobody holds anything against the dead.
     pub fn loses_by_dying(&mut self, AtHome(death): AtHome) -> Lost {
         self.is_forgiven(death.who);
-        let mut has_paid = false;
         if let Some(who) = self.characters.get_mut(death.who)
             && let Who::Player(_, player) = &mut who.who
             && who.life.levels.learner().pays_for_a_death()
@@ -652,18 +643,14 @@ impl World {
                 experience: before as u32,
             });
             self.takes_title(death.who);
-            has_paid = true;
         }
-        Lost { death, has_paid }
+        Lost(death)
     }
 
     /// A god has ended them, and they pay nothing for it. Whoever held something against them does so
     /// still.
     pub fn loses_nothing(&mut self, AtHome(death): AtHome) -> Lost {
-        Lost {
-            death,
-            has_paid: false,
-        }
+        Lost(death)
     }
 
     /// A player is called what they are, whatever title they had taken: `set_title`.
@@ -691,7 +678,7 @@ impl World {
     /// [begin to pass](World::perishes_in) later.
     pub fn lay_out(
         &mut self,
-        Lost { death, .. }: Lost,
+        Lost(death): Lost,
         mut corpse: Item,
         hours: i32,
         random: &mut impl Random,

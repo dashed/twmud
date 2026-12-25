@@ -1,0 +1,925 @@
+Keep the lists of heroes and gods as the saves have them
+
+At each start and at each `rewiz` the server wrote the lists of the gods into
+two buffers of 8192 bytes, however many gods there were: fifteen with every
+office, or some 175 of all ranks, wrote over what lies behind. Patch 0041 kept 20
+for each level and office, and said nothing of the others.
+
+`herolist` was a table of 20 in which everybody was moved about whenever they
+gained or lost something. With a full table it read an entry behind the last,
+the last hero fell out each time they were measured twice with the same
+points, and nobody came in again before they gained something. Whoever kept
+their place kept the race, the classes and the day of the last login that they
+had when they took it, and whoever was deleted stayed until the next start.
+`rewiz` read the copies of the saves of gods, of which there is one of
+everybody who ever was a god.
+
+There is one list now, of what the save of everybody has, and only that which
+reads, writes or deletes a save changes it. The three lists are made from it
+when somebody looks. Of two heroes with as many points the first by name comes
+first; gods come by name. Both came as their files did.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -3558,12 +3558,12 @@ void do_info(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_wizlist(struct char_data *ch, char *argument, int cmd)
+ {
+-    page_string(ch->desc, wizlist, 0);
++    page_gods_by_trust(ch);
+ }
+ 
+ void do_wizlistnew(struct char_data *ch, char *argument, int cmd)
+ {
+-   page_string(ch->desc,newwizlist, 0);
++   page_gods_by_position(ch);
+ }
+ 
+ 
+@@ -3574,67 +3574,7 @@ void do_twstory(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_herolist(struct char_data *ch, char *argument, int cmd)
+ {
+-  int i;
+-  char buf[2*MAX_STRING_LENGTH], buf2[2*MAX_STRING_LENGTH];
+-  static struct string_block herolist;
+-  static struct string_block immherolist;
+-  int days_off;
+-
+-  strcpy(buf, "");
+-  strcpy(buf2, "");
+-
+-  if(herolist_changed)
+-  {
+-    herolist_changed=0;
+-
+-    destroy_string_block(&immherolist);
+-    init_string_block(&immherolist);
+-
+-    sprintf(buf,"*** HEROES OF THIEVES WORLD ***\n\r");
+-    center(buf2,buf,41);
+-    append_to_string_block(&immherolist, buf2);
+-
+-    for(i=0; ( (heroes[i].name != NULL) && (i < MAX_HEROES) ); i++)
+-    {
+-      days_off = (time(0) - heroes[i].logon) / (60*60*24);
+-      sprintf(buf,"%2i [%3i]  [%3i days] %3i points  %s the %s %s\n\r",
+-	      i+1,(int)heroes[i].level,days_off,
+-	      (int)heroes[i].points,
+-	      ss_data(heroes[i].name),heroes[i].race,heroes[i].titles);
+-      append_to_string_block(&immherolist, buf);
+-    }
+-
+-    sprintf(buf,"***** ***** ***** *****\n\r");
+-    center(buf2,buf,41);
+-    append_to_string_block(&immherolist, buf2);
+-
+-
+-    destroy_string_block(&herolist);
+-    init_string_block(&herolist);
+-
+-    sprintf(buf,"*** HEROES OF THIEVES WORLD ***\n\r");
+-    center(buf2,buf,41);
+-    append_to_string_block(&herolist, buf);
+-
+-    for(i=0; ( (heroes[i].name!=NULL)&&(i<MAX_HEROES) ); i++)
+-    {
+-      sprintf(buf,"%2i [%3i] %3i points  %s the %s %s\n\r",
+-	      i+1,(int)heroes[i].level,
+-	      (int)heroes[i].points,
+-	      ss_data(heroes[i].name),
+-	      heroes[i].race,heroes[i].titles);
+-      append_to_string_block(&herolist, buf);
+-    }
+-
+-    sprintf(buf,"***** ***** ***** *****\n\r");
+-    center(buf2,buf,41);
+-    append_to_string_block(&herolist, buf2);
+-  }
+-
+-  if (IS_IMMORTAL(ch))
+-    page_string_block(&immherolist, ch);
+-  else
+-    page_string_block(&herolist, ch);
++    page_heroes(ch);
+ }
+ 
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1349,7 +1349,7 @@ void do_rsave(struct char_data *ch, char *argument, int cmd)
+ 
+ void do_rewiz(struct char_data *ch, char *argument, int cmd)
+ {
+-    boot_players(GOD_DIR, READ_PLAYER);
++    boot_players(PLAYER_DIR, READ_PLAYER);
+     send_to_char("Re-Reading Wizlist and Listwiz.\n\r", ch);
+ }
+ 
+@@ -3458,8 +3458,6 @@ void do_set(struct char_data *ch, char *argument, int cmd)
+     do_set(ch, "help", cmd);
+     return;
+   }
+-  if(!IS_NPC(mob))
+-    add_char_to_hero_list(mob);
+ }
+ 
+ 
+@@ -4882,8 +4880,6 @@ void do_advance(struct char_data *ch, char *argument, int cmd)
+     UpdateMaxLevel(victim);
+     UpdateMinLevel(victim);
+     send_to_char("Character is now advanced.\n\r", ch);
+-    if(!IS_NPC(victim))
+-    add_char_to_hero_list(victim);
+ 
+ }
+ 
+diff --git a/src/db.c b/src/db.c
+--- a/src/db.c
++++ b/src/db.c
+@@ -70,7 +70,6 @@ char story[MAX_STRING_LENGTH*5];      /* the story text                  */
+ char greeting[MAX_STRING_LENGTH*8];	/* the greeting text		*/
+ char twstory[MAX_STRING_LENGTH*8];     /* tw roleplay story             */
+ int greet_no = 1;			/* the greeting number		*/
+-char newwizlist[MAX_STRING_LENGTH*2];   /* the list of wizards.	*/
+ 
+ 
+ #ifdef NEWHELP
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -328,11 +328,9 @@ extern char imotd[MAX_STRING_LENGTH];
+ extern char help[MAX_STRING_LENGTH];
+ extern char info[MAX_STRING_LENGTH];
+ extern char story[MAX_STRING_LENGTH*5];
+-extern char wizlist[MAX_STRING_LENGTH * 2];
+ extern char greeting[MAX_STRING_LENGTH * 8];
+ extern char twstory[MAX_STRING_LENGTH*8];
+ extern int greet_no;
+-extern char newwizlist[MAX_STRING_LENGTH*2];
+ 
+ extern struct time_info_data time_info;
+ extern struct weather_data weather_info;
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -45,8 +45,6 @@ static long file_version;
+ 
+ int player_count = 0;
+ 
+-char wizlist[MAX_STRING_LENGTH*2];    /* the wizlist */
+-
+ /* forward declarations */
+ void clear_char(struct char_data *ch);
+ DIR* open_sub_dir(char* path, char sub);
+@@ -1503,6 +1501,8 @@ int write_player(struct char_data* ch, FILE* fp, FILE *eqfp)
+        putword(ch->drop_count, fp)
+        )
+ 	status = 10;
++    else
++	is_known(ch);
+ 
+  wrapup:
+     /* restore the affects */
+@@ -1869,75 +1869,13 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+   return status;
+ }
+ 
+-	 /* generate index table for the player file */
+-#define GODS_PER_LEVEL 20
+-static struct wiz_info
+-{
+-    char* title;
+-    int number;
+-    char* members[GODS_PER_LEVEL];
+-}
+-/*
+-wizards[] = 
+-{
+-    {	"Immortal" 	},
+-    {	"Creator" 	},
+-    {	"Saint" 	},
+-    {	"Demi-God" 	},
+-    {	"Lesser God" 	},
+-    {	"God" 		},
+-    {	"Greater God" 	},
+-    {	"Lord" 		},
+-    {	"Implementor" 	},
+-    {	"Supreme Taco" 	},
+-    {	0		}
+-};
+-*/
+-wizards[] = 
+-{
+-    {	"Grunt" 	},
+-    {	"File Clerk" 	},
+-    {	"Associate" 	},
+-    {	"Staffer" 	},
+-    {	"Co-Manager" 	},
+-    {	"Manager" 		},
+-    {	"Co-Administrator" 	},
+-    {	"Administrator" 	},
+-    {	"Implementor" 	},
+-    {	"Supreme Taco" 	},
+-    {	0		}
+-};
+-
+-static struct wizposinfo {
+-  char* title;
+-  int bit;
+-  int num;
+-  char* names[GODS_PER_LEVEL];
+-}   wizpos[] = {
+-  {"-- Project Manager --\n\r", PROJECT_MANAGER,0},
+-  {"-- Assistant Managers --\n\r", ASSISTANT_MANAGER,0},
+-  {"-- Head Builder --\n\r", HEAD_BUILDER,0},
+-  {"-- Head Questor --\n\r", HEAD_QUESTOR,0},
+-  {"-- Senior Coders --\n\r", SENIOR_CODER,0},
+-  {"-- Coders --\n\r", CODER,0},
+-  {"-- Senior Builders --\n\r", SENIOR_BUILDER,0},
+-  {"-- Builders --\n\r", BUILDER,0},
+-  {"-- Questors --\n\r", QUESTOR,0},
+-  {"-- Webmaster --\n\r", WEBMASTER,0},
+-  {"-- Ambassadors --\n\r", AMBASSADOR,0},
+-  {"-- Newbie Helpers --\n\r", NEWBIE_HELPER,0},
+-  { 0 }
+-};
+-
++/* reads the saves of all players, for the lists of heroes and gods */
+ void boot_players(const char* dir, int flags)
+ {
+     struct char_data* ch;
+     PlayerDir* pd;
+-    struct wiz_info* ptr;
+-    struct wizposinfo* w;
+     char buf[256];
+-    char* p;
+-    int i,max;
++    int i;
+     int count_by_version[PLAYER_VERSION + 1];
+     int monkLevel;    //added by WOL to support monks having increased barehand by level
+     int bhSize;       //new barehand size value
+@@ -1967,20 +1905,8 @@ void boot_players(const char* dir, int flags)
+ 	exit(1);
+     }
+ 
+-   int n;
+-   for(n=0;n<10;n++) {
+-      ptr = wizards + n;
+-      for(i=0;i<ptr->number;i++)
+-	free(ptr->members[i]);
+-      ptr->number = 0;
+-   }
+-   
+-   for (w=wizpos;w->title;w++) {
+-      for(n=1;n<=w->num;n++)
+-	free(w->names[n]);
+-      w->num = 0;
+-   }
+-
++    nobody_is_known();
++    player_count = 0;
+     while((ch = ReadPlayer(pd, flags)))
+     {
+ 	    player_count++;
+@@ -1989,29 +1915,7 @@ void boot_players(const char* dir, int flags)
+ 	    log_msg(buf);
+ 	    
+ 	
+-	if((TRUST(ch) > 0) || (ch->player.godinfo.position > 0) )
+-	{
+-	    /* a god position without trust lists no trust level, and
+-	       each list keeps no more names than it has room for */
+-	    if((TRUST(ch) > 0) && (TRUST(ch) <= MAX_TRUST) &&
+-	       (wizards[TRUST(ch) - 1].number < GODS_PER_LEVEL))
+-	    {
+-		ptr = wizards + (TRUST(ch) - 1);
+-		sprintf(buf, "%s\n\r", GET_REAL_NAME(ch));
+-		ptr->members[ptr->number++] = strdup(buf);
+-	    }
+-
+-	    for (w=wizpos;w->title;w++) {
+-	      if (IS_SET(ch->player.godinfo.position,w->bit) &&
+-		  (w->num + 1 < GODS_PER_LEVEL)) {
+-		sprintf(buf,"%s\n\r",GET_REAL_NAME(ch));
+-		w->num++;
+-		w->names[w->num] = strdup(buf);
+-	      }
+-	    }
+-	}
+-	else
+-	    add_char_to_hero_list(ch);
++	is_known(ch);
+ 
+ 	if(flags & READ_DO_COUNT)
+ 	    count_save(GET_IDENT(ch));
+@@ -2030,58 +1934,6 @@ void boot_players(const char* dir, int flags)
+ 		    i, count_by_version[i]);
+ 	    log_msg(buf);
+ 	}
+-
+-	sprintf(newwizlist,"\n\r"); 
+-
+-    for (w = wizpos,p=newwizlist+2;w->title;w++) {
+-	if (w->num>0) {
+-	center(p,w->title,78);
+-	p += strlen(p);
+-      for (i=1;i <= w->num;i++) {
+-	center(p,w->names[i],78);
+-	p += strlen(p);
+-      }
+-	strcat(p,"\n\r");
+-	p += strlen(p);
+-	}
+-    }
+-	
+-  sprintf(wizlist,"\n\r"); 
+-  for(p = wizlist, ptr = &wizards[MAX_TRUST - 1] ;
+-	ptr >= wizards ; ptr--)
+-    {
+-	if(ptr->number > 0)
+-	{
+-	    sprintf(p, "\n\r");
+-	    p += 2;
+-
+-	    sprintf(buf, "%s%s (%d) [%d]\n\r",
+-		    ptr->title, (ptr->number > 1) ? "s" : "",
+-		    1 + (ptr - wizards), ptr->number);
+-	    center(p, buf, 78);
+-	    p += strlen(p);
+-
+-	    for(i = 0 ; i < ptr->number ; ++i)
+-	    {
+-		center(p, ptr->members[i], 78);
+-		p += strlen(p);
+-	    }
+-	}
+-    }
+-    strcpy(p, "\n\r");
+-    p += 2;
+-    
+-    max = 0;
+-    for(i = 0; i <= 9; i++)
+-	max += wizards[i].number;
+-
+-    sprintf(buf, "Total Immortals: %d\n\r", max);
+-    center(p, buf, 78);
+-    p += strlen(p);
+-
+-    strcpy(p, "\n\r");
+-    p += 2;
+-
+ }
+ 
+ PlayerDir* OpenPlayers(const char* dirName)
+diff --git a/src/db.stubs.c b/src/db.stubs.c
+--- a/src/db.stubs.c
++++ b/src/db.stubs.c
+@@ -164,10 +164,6 @@ EXP total_exp(int level)
+     return exp;
+ }
+ 
+-void add_char_to_hero_list(struct char_data *ch)
+-{
+-}
+-
+ int NewSkillSave(struct char_data* ch, struct char_data* vict,
+ 		 int skillNo, int extraMods, long immunes)
+ {
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1353,7 +1353,6 @@ struct obj_data *die(struct char_data *ch)
+ 
+ 	/* reset title */
+ 	set_title(ch);
+-	add_char_to_hero_list(ch);
+ 	UpdateMaxLevel(ch);
+ 	UpdateMinLevel(ch);
+     }
+diff --git a/src/hero.c b/src/hero.c
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -1,5 +1,9 @@
+ #include "config.h"
+ 
++#include <algorithm>
++#include <map>
++#include <string>
++#include <vector>
+ #include <stdio.h>
+ #include <string.h>
+ #include <ctype.h>
+@@ -22,6 +26,7 @@
+ #include "util_str.h"
+ #include "utility.h"
+ #include "hero.h"
++#include "proto.h"
+ 
+ char *ClassNames(struct char_data *ch, char* buf)
+ {
+@@ -41,9 +46,18 @@ char *ClassNames(struct char_data *ch, char* buf)
+     return(buf);
+ }
+ 
+-struct hero_info heroes[MAX_HEROES];
++static int days_since(time_t logon)
++{
++  return (time(0) - logon) / (60*60*24);
++}
+ 
+-int herolist_changed=1;
++// Subtract points for not being logged on for a looong time
++// This is intended to phase out old heroes slowly to make room
++// for the new heroes of TW -- raist
++static int lost_by_absence(time_t logon)
++{
++  return days_since(logon) / 45;
++}
+ 
+ // Measure this char on the hero scale and compare to others
+ // First give points to this hero
+@@ -93,11 +107,7 @@ int assign_hero_status(struct char_data *ch) {
+   //  sprintf(buf, "Hero points after rewards = %d", ret_val);
+   //  log_msg(buf);
+ 
+-  // Subtract points for not being logged on for a looong time
+-  // This is intended to phase out old heroes slowly to make room
+-  // for the new heroes of TW -- raist
+-  int days_off = (time(0) - real_character(ch)->player.time.logon) / (60*60*24);
+-  ret_val -= days_off / 45;
++  ret_val -= lost_by_absence(real_character(ch)->player.time.logon);
+   //  sprintf(buf, "Hero points after days off = %d", ret_val);
+   //  log_msg(buf);
+ 
+@@ -106,165 +116,211 @@ int assign_hero_status(struct char_data *ch) {
+   return (int)ret_val;
+ }
+ 
+-void rename_hero(const char* old, sstring_t* name)
++/* What the lists of heroes and gods say of everybody who has a save, by the
++   name in small letters. */
++struct known
+ {
+-    int j;
++    std::string name, race, classes;
++    int level, trust, office;
++    int points;			/* but for those that are lost by absence */
++    time_t logon;
+ 
+-    for(j = 0; j < MAX_HEROES; j++)
+-    {
+-	if(heroes[j].name && !str_cmp(ss_data(heroes[j].name), old))
+-	{
+-	    ss_free(heroes[j].name);
+-	    heroes[j].name = ss_share(name);
+-	    herolist_changed = 1;
+-	}
+-    }
++    bool is_god() const { return trust > 0 || office > 0; }
++    int points_now() const { return points - lost_by_absence(logon); }
++};
++
++typedef std::map<std::string, known> all_known;
++static all_known everybody;
++
++static std::string in_small_letters(const char *name)
++{
++    std::string small;
++
++    for (; *name; name++)
++	small += LOWER(*name);
++    return small;
+ }
+ 
+-// Modified by raist 2005 (no rights reserved) to provide more advanced algorithm for defining a hero
+-void add_char_to_hero_list(struct char_data *ch)
++/* This is what their save has: they have just been read from it, or are being
++   written, without what things and spells give them.  Nobody else changes the
++   lists. */
++void is_known(struct char_data *ch)
+ {
+-    int max_level = GetMaxLevel(ch);
+-    long exp;
+-    int i = MAX_HEROES, j, match = MAX_HEROES;
+-    char title[MAX_STRING_LENGTH];
+-    int points = 0;
+-    char buf[255], race[64];
+-
+-    if (IS_IMMORTAL(ch) || max_level > 125)  /* Don't add immortals to list */
+-      return;
+-
+-    exp = GET_EXP(ch);
+-    
+-    points = assign_hero_status(ch);
+-    
+-    for(j = 0; (j < MAX_HEROES);j++)
+-      {
+-	// Check if char is already a hero
+-	if ( heroes[j].name && str_cmp(GET_REAL_NAME(ch), ss_data(heroes[j].name)) == 0)
+-	  match = j;
+-	
+-	// Compare level
+-	if ((heroes[j].points < points) && (i == MAX_HEROES) )
+-	  i = j;
+-	/* 	else */
+-	/* 	  // If level was the same check exp */
+-	/* 	  if ((heroes[j].level == max_level) && (i==MAX_HEROES) ) */
+-	/* 	    if ( (heroes[j].exp<=exp) && (i==MAX_HEROES) ) */
+-	/* 	      i = j; */
+-      }
+-    
+-    // Dude was already on list, just update char info and position
+-    if(match < MAX_HEROES)
+-    {
+-	herolist_changed=1;
++    struct known now;
++    char race[64], classes[MAX_STRING_LENGTH] = "";
++
++    sprinttype(ch->race, RaceName, race);	/* bounded: "UNDEFINED" */
++    now.name = GET_REAL_NAME(ch);
++    now.race = race;
++    now.classes = ClassNames(ch, classes);
++    now.level = GetMaxLevel(ch);
++    now.trust = TRUST(ch);
++    now.office = ch->player.godinfo.position;
++    now.logon = ch->player.time.logon;
++    now.points = assign_hero_status(ch) + lost_by_absence(now.logon);
++    everybody[in_small_letters(GET_REAL_NAME(ch))] = now;
++}
+ 
+-	/*
+-	 *  If match = insertion point
+-	 *   just change the exp.
+-	 */
+-	if (i == match)
+-	{
+-	    heroes[match].exp = exp;
+-	    heroes[match].level = max_level;
+-	    heroes[match].points = points;
+-	    return;
+-	}
++/* There is no save with this name any more. */
++void is_forgotten(const char *name)
++{
++    everybody.erase(in_small_letters(name));
++}
+ 
+-	/*
+-	 * else insertion is diff from match, so clear out the match
+-	 * position
+-	 */
+-	else
+-	{
+-	    ss_free(heroes[match].name);
+-	    FREE(heroes[match].titles);
+-	    FREE(heroes[match].race);
+-	    for(j=match+1;j<MAX_HEROES;j++)
+-	    {
+-		heroes[j-1].name = heroes[j].name;
+-		heroes[j-1].titles = heroes[j].titles;
+-		heroes[j-1].clss = heroes[j].clss;
+-		heroes[j-1].race = heroes[j].race;
+-		heroes[j-1].exp = heroes[j].exp;
+-		heroes[j-1].logon = heroes[j].logon;
+-		heroes[j-1].level = heroes[j].level;
+-		heroes[j-1].points = heroes[j].points;
+-	    }
+-	    heroes[MAX_HEROES-1].name = NULL;
+-	    heroes[MAX_HEROES-1].titles = NULL;
+-	    heroes[MAX_HEROES-1].race = NULL;
+-	    heroes[MAX_HEROES-1].exp = 0;
+-	    heroes[MAX_HEROES-1].clss = 0;
+-	    heroes[MAX_HEROES-1].logon = 0;
+-	    heroes[MAX_HEROES-1].level = 0;
+-	    heroes[MAX_HEROES-1].points = 0;
+-	}
+-    }
++/* All saves are about to be read. */
++void nobody_is_known()
++{
++    everybody.clear();
++}
+ 
+-    /*
+-     * if insertion < MAX_HEROES then insert the dude into the list
+-     */
+-    if (i<MAX_HEROES)
+-    {
+-	herolist_changed=1;
+-
+-	if(match<i)
+-	    i--;
+-	ss_free(heroes[MAX_HEROES-1].name);
+-	if(heroes[MAX_HEROES-1].titles)
+-	    FREE(heroes[MAX_HEROES-1].titles);
+-	if(heroes[MAX_HEROES-1].race)
+-	    FREE(heroes[MAX_HEROES-1].race);
+-	for(j=MAX_HEROES-1;j>i;j--)
+-	{
+-	    heroes[j].name = heroes[j-1].name;
+-	    heroes[j].titles = heroes[j-1].titles;
+-	    heroes[j].clss = heroes[j-1].clss;
+-	    heroes[j].exp = heroes[j-1].exp;
+-	    heroes[j].race = heroes[j-1].race;
+-	    heroes[j].logon = heroes[j-1].logon;
+-	    heroes[j].level = heroes[j-1].level;
+-	    heroes[j].points = heroes[j-1].points;
+-	}
++static bool has_more_points(const known *one, const known *other)
++{
++    return one->points_now() > other->points_now();
++}
+ 
+-	heroes[i].exp = exp;
+-	heroes[i].name = ss_share(real_character(ch)->player.name);
+-	heroes[i].clss = GET_CLASS(ch);
+-	sprinttype(ch->race, RaceName, race);	/* bounded: "UNDEFINED" */
+-	heroes[i].race = strdup(race);
+-	heroes[i].titles = strdup(ClassNames(ch,title));
+-	heroes[i].logon = ch->player.time.logon;
+-	heroes[i].level = max_level;
+-	heroes[i].points = points;
+-    }
++/* The best first, and of those who are equal the first by name. */
++static std::vector<const known *> all_heroes()
++{
++    std::vector<const known *> all;
++    all_known::const_iterator one;
++
++    for (one = everybody.begin(); one != everybody.end(); ++one)
++	if (!one->second.is_god() && one->second.level <= 125 &&
++	    one->second.points_now() > 0)
++	    all.push_back(&one->second);
++    std::stable_sort(all.begin(), all.end(), has_more_points);
++    if (all.size() > MAX_HEROES)
++	all.resize(MAX_HEROES);
++    return all;
+ }
+ 
+-int is_top_hero(struct char_data *ch)
++int is_any_hero()
+ {
+-  if (heroes[0].name &&
+-      (str_cmp(ss_data(heroes[0].name),GET_REAL_NAME(ch))==0))
+-    return TRUE;
+-  return FALSE;
++    return !all_heroes().empty();
+ }
+ 
+-int is_hero(struct char_data *ch)
++int is_top_hero(struct char_data *ch)
+ {
+-  int i;
++    std::vector<const known *> all = all_heroes();
+ 
+-  for(i=0; i<MAX_HEROES; i++)
+-    if (heroes[i].name &&
+-	(str_cmp(ss_data(heroes[i].name),GET_REAL_NAME(ch))==0))
+-      return (i+1);
+-  return FALSE;
++    return !all.empty() && !str_cmp(all[0]->name.c_str(), GET_REAL_NAME(ch));
+ }
+ 
++/* However long it gets: nothing here has a size. */
++static void add_centered(std::string& list, const std::string& line, int width)
++{
++    int left = (width - (int) line.size()) / 2;
+ 
++    if (left > 0)
++	list.append(left, ' ');
++    list += line;
++}
+ 
++void page_heroes(struct char_data *ch)
++{
++    const char *title = "*** HEROES OF THIEVES WORLD ***\n\r";
++    std::vector<const known *> all = all_heroes();
++    std::string list;
++    char buf[MAX_STRING_LENGTH];
++    size_t i;
++
++    /* in the middle for gods only, as it always was */
++    add_centered(list, title, IS_IMMORTAL(ch) ? 41 : 0);
++    for (i = 0; i < all.size(); i++)
++    {
++	const known& hero = *all[i];
+ 
++	sprintf(buf, "%2i [%3i] ", (int) i + 1, hero.level);
++	list += buf;
++	if (IS_IMMORTAL(ch))
++	{
++	    sprintf(buf, " [%3i days] ", days_since(hero.logon));
++	    list += buf;
++	}
++	sprintf(buf, "%3i points  ", hero.points_now());
++	list += buf + hero.name + " the " + hero.race + " " + hero.classes +
++	    "\n\r";
++    }
++    add_centered(list, "***** ***** ***** *****\n\r", 41);
++    page_string(ch->desc, list.c_str(), 0);
++}
+ 
++static const char *trusted_as[MAX_TRUST] =
++{
++    "Grunt", "File Clerk", "Associate", "Staffer", "Co-Manager", "Manager",
++    "Co-Administrator", "Administrator", "Implementor", "Supreme Taco",
++};
+ 
++/* The highest first. */
++void page_gods_by_trust(struct char_data *ch)
++{
++    std::string list;
++    char buf[256];
++    int trust, all = 0;
+ 
++    for (trust = MAX_TRUST; trust > 0; trust--)
++    {
++	std::string names;
++	int number = 0;
++	all_known::const_iterator one;
+ 
++	for (one = everybody.begin(); one != everybody.end(); ++one)
++	    if (one->second.trust == trust)
++	    {
++		add_centered(names, one->second.name + "\n\r", 78);
++		number++;
++	    }
++	if (!number)
++	    continue;
++	sprintf(buf, "%s%s (%d) [%d]\n\r", trusted_as[trust - 1],
++		(number > 1) ? "s" : "", trust, number);
++	list += "\n\r";
++	add_centered(list, buf, 78);
++	list += names;
++	all += number;
++    }
++    sprintf(buf, "Total Immortals: %d\n\r", all);
++    list += "\n\r";
++    add_centered(list, buf, 78);
++    list += "\n\r";
++    page_string(ch->desc, list.c_str(), 0);
++}
+ 
++static const struct { const char *title; int bit; } positions[] =
++{
++    { "-- Project Manager --\n\r", PROJECT_MANAGER },
++    { "-- Assistant Managers --\n\r", ASSISTANT_MANAGER },
++    { "-- Head Builder --\n\r", HEAD_BUILDER },
++    { "-- Head Questor --\n\r", HEAD_QUESTOR },
++    { "-- Senior Coders --\n\r", SENIOR_CODER },
++    { "-- Coders --\n\r", CODER },
++    { "-- Senior Builders --\n\r", SENIOR_BUILDER },
++    { "-- Builders --\n\r", BUILDER },
++    { "-- Questors --\n\r", QUESTOR },
++    { "-- Webmaster --\n\r", WEBMASTER },
++    { "-- Ambassadors --\n\r", AMBASSADOR },
++    { "-- Newbie Helpers --\n\r", NEWBIE_HELPER },
++    { 0, 0 },
++};
++
++void page_gods_by_position(struct char_data *ch)
++{
++    std::string list = "\n\r";
++    int i;
+ 
++    for (i = 0; positions[i].title; i++)
++    {
++	std::string names;
++	all_known::const_iterator one;
++
++	for (one = everybody.begin(); one != everybody.end(); ++one)
++	    if (one->second.is_god() &&
++		IS_SET(one->second.office, positions[i].bit))
++		add_centered(names, one->second.name + "\n\r", 78);
++	if (names.empty())
++	    continue;
++	add_centered(list, positions[i].title, 78);
++	list += names + "\n\r";
++    }
++    page_string(ch->desc, list.c_str(), 0);
++}
+diff --git a/src/hero.h b/src/hero.h
+--- a/src/hero.h
++++ b/src/hero.h
+@@ -11,28 +11,17 @@
+ 
+ #define MAX_HEROES 20
+ 
+-extern int herolist_changed;
+-
+-struct hero_info {
+-  long exp;
+-  ush_int clss;
+-  char *race;
+-  sstring_t* name;
+-  char *titles;
+-  time_t logon;
+-  ubyte level;
+-  int points;
+-};
+-
+-extern struct hero_info heroes[MAX_HEROES];
+-
+-/**  Used to create AND to update the hero list. **/
+-void add_char_to_hero_list(struct char_data *ch);
+-int assign_hero_status(struct char_data *ch);
+-void rename_hero(const char* old, sstring_t* name);
++/** What the lists know, and when: each save that is read or written. **/
++void is_known(struct char_data *ch);
++void is_forgotten(const char *name);
++void nobody_is_known();
+ 
+ /** Inspect hero lists **/
+-int is_hero(struct char_data *ch);
++int assign_hero_status(struct char_data *ch);
++int is_any_hero();
+ int is_top_hero(struct char_data *ch);
++void page_heroes(struct char_data *ch);
++void page_gods_by_trust(struct char_data *ch);
++void page_gods_by_position(struct char_data *ch);
+ 
+ #endif
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -712,6 +712,7 @@ void DelChar(const char* name, const byte trust)
+   char          *ln;
+     
+   uncount_save(name);
++  is_forgotten(name);
+   ln = lower(name);
+   sprintf(file, "players.d/%c/%s", *ln, ln);
+   sprintf(file2, "gods.d/%c/%s", *ln, ln);
+@@ -841,7 +842,7 @@ const char* RenameChar(struct char_data* ch, const char* name)
+ 
+     take_name(ch, name);
+     TrackingSystem.RenameChar(old, GET_IDENT(ch));
+-    rename_hero(old, ch->player.name);
++    is_forgotten(old);
+     EACH_OBJECT(iter, obj)
+     {
+ 	if(IS_PC_CORPSE(obj) && !str_cmp(ss_data(obj->char_name), old))
+@@ -927,9 +928,6 @@ struct char_data* LoadChar(struct char_data* ch, const char* name, int parts)
+     if((parts & READ_ALL) == READ_ALL)
+ 	ch->whole = TRUE;
+ 
+-    if(!IS_NPC(ch))
+-	add_char_to_hero_list(ch);
+-
+     return ch;
+ }
+ 
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -5680,7 +5680,7 @@ SPECIAL(mob_hero_ring)
+ 	if(IS_NPC(ch))
+ 	    return(FALSE);
+ 
+-	if (!heroes[0].name)
++	if (!is_any_hero())
+ 	    action=0;
+ 	else
+ 	  if (is_top_hero(ch))
+diff --git a/src/spec_obj.c b/src/spec_obj.c
+--- a/src/spec_obj.c
++++ b/src/spec_obj.c
+@@ -387,7 +387,6 @@ SPECIAL(obj_hero_ring)
+       GET_MANA(ch)=GET_MAX_MANA(ch);
+       heal_fully(ch);
+       GET_MOVE(ch)=GET_MAX_MOVE(ch);
+-      add_char_to_hero_list(ch);
+       break;
+     }
+     return(TRUE);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2410,7 +2410,6 @@ void gain_exp_heal(struct char_data *ch, int gain)
+        }
+   }
+   if(IS_PC(ch) && !IS_IMMORTAL(ch)) {
+-    add_char_to_hero_list(ch);
+     save_experience(ch);
+   }
+ }
+@@ -2592,7 +2591,6 @@ if (GROUP_RES == 2) { // only if they are active ingame - raist
+   }
+ 
+   if(IS_PC(ch) && !IS_IMMORTAL(ch)) {
+-    add_char_to_hero_list(ch);
+     save_experience(ch);
+   }
+ }
+@@ -2627,8 +2625,6 @@ void gain_exp_regardless(struct char_data *ch, int gain, int clss)
+   }
+   if (is_altered)
+     set_title(ch);
+-  if (!IS_NPC(ch))
+-      add_char_to_hero_list(ch);
+ }
+ 
+ 

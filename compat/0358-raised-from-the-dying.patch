@@ -11,7 +11,7 @@ changed them. It gets up now, as with any other help.
 
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -6311,7 +6311,7 @@
+@@ -6307,7 +6307,7 @@
  
      origLevel = GetMaxLevel(target);
      level = MIN(250, level);
@@ -20,7 +20,7 @@ changed them. It gets up now, as with any other help.
  
      for(i = 0; i<MAX_LEVEL_IND;i++)
      {
-@@ -6351,6 +6351,7 @@
+@@ -6347,6 +6347,7 @@
      target->mult_att = (int)(level / 10) + 1;
      GET_AC(target) = ((GetMaxLevel(target) * -1) + 20) * 10;
      random_mob_points(target);

@@ -12,7 +12,7 @@ can still purge itself, as programs do that want no corpse.
 diff --git a/src/fight.c b/src/fight.c
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -1874,7 +1874,7 @@
+@@ -1873,7 +1873,7 @@
    if (is_gone(ch, "fight") || is_gone(victim, "fight"))
      return(TRUE);
  
@@ -21,7 +21,7 @@ diff --git a/src/fight.c b/src/fight.c
    {
      sprintf(buf, "DamCheckDeny called for dead victim: %s",
  	    GET_NAME(victim));
-@@ -2572,9 +2572,12 @@
+@@ -2571,9 +2571,12 @@
      // for Scavengers to Autoloot
      if (ch && IS_SET(ch->specials.mob_act, ACT_SCAVENGER) && !IS_PC(ch))
        loot = true;
@@ -34,7 +34,7 @@ diff --git a/src/fight.c b/src/fight.c
      /* what if a program took one of them out of the game */
      if (victim->gone)
        return(TRUE);
-@@ -2848,7 +2851,7 @@
+@@ -2847,7 +2850,7 @@
      return(TRUE);
    }
  

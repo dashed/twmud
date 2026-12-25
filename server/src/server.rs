@@ -113,7 +113,7 @@ impl<H: Host> Server<H> {
                 true => Newcomers::Asked,
                 false => Newcomers::Welcome,
             },
-            nobody_yet: !files.has_players().map_err(|why| failed(&why))?,
+            nobody_yet: files.players().map_err(|why| failed(&why))?.is_empty(),
             passwords: options.passwords,
         };
         let addresses = files.addresses().map_err(|why| failed(&why))?;
@@ -172,6 +172,7 @@ impl<H: Host> Server<H> {
         if addresses.is_none() {
             game.log(b"There is no trackchar.list: who shares an address is not known.");
         }
+        game.knows_everybody().map_err(|why| failed(&why))?;
         let addresses = addresses.unwrap_or_default();
         let addresses = Addresses::read(&addresses, |name| game.saved_standing(name));
         let mut server = Server {

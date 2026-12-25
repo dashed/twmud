@@ -5,6 +5,7 @@ use crate::calendar::{Played, Span, UnixTime};
 use crate::class::{Class, Levels};
 use crate::commands::whole;
 use crate::effects::race;
+use crate::fame::{Merits, lost_by_absence};
 use crate::save::LongText;
 use crate::sight::View;
 use crate::skills::{Skill, Targets};
@@ -216,27 +217,21 @@ fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32>
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
     let money = world.money(who)?;
-    let rich = match u64::from(money.in_hand()) + u64::from(money.in_bank()) {
-        gold @ ..600_000_000 => gold / 200_000_000,
-        gold => 2 + gold / 500_000_000,
-    };
-    let rich = rich as i32;
     let given = they.player().map_or(0, |player| player.learned.hero);
     let behind = world.character(world.who_is(who))?;
     let since = match behind.player() {
         Some(player) => player.account.logon,
         None => behind.causes().own().born,
     };
-    let days_away = (now.0.wrapping_sub(since) / (24 * 60 * 60)) as i32;
-    let points = [
-        i32::from(they.life().level()) / 8,
-        they.traits().alignment / 100,
-        i32::from(numbers.charisma) / 3,
-        rich,
+    let merits = Merits {
+        level: they.life().level(),
+        alignment: they.traits().alignment,
+        charisma: numbers.charisma.into(),
+        gold: i64::from(money.in_hand()) + i64::from(money.in_bank()),
         given,
-        -(days_away / 45),
-    ];
-    Some(points.into_iter().fold(0, i32::wrapping_add))
+    };
+    let lost = lost_by_absence(now, since);
+    Some(merits.points().wrapping_sub(lost))
 }
 
 /// They choose what others read as their name, or read what it is. Their real name stays in it,

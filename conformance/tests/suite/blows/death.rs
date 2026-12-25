@@ -159,9 +159,8 @@ fn deaths(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
 }
 
 /// What comes of a death and is not so in every other one.
-const OUTCOMES: [(&str, Mark); 13] = [
+const OUTCOMES: [(&str, Mark); 12] = [
     ("a program of the zone is asked", Mark::Part("zone_death")),
-    ("somebody pays for their death", Mark::Part("hall")),
     ("somebody dies in an arena", Mark::Part("arena")),
     (
         "somebody wakes up in the temple",
@@ -199,6 +198,7 @@ const DEAR: &str = "a corpse costs something in the morgue";
 const TAKEN: &str = "a program takes somebody out of the game who has died in an arena";
 const RESTORED: &str = "somebody stays in a night of chaos, with all their strength";
 const AGAIN: &str = "somebody dies twice";
+const PAID: &str = "somebody pays for their death";
 const SHAPE: &str = "somebody dies in another shape";
 const GOES_ON: &str = "a shape goes on after a death";
 const TRAPPED: &str = "a room kills somebody";
@@ -230,6 +230,10 @@ fn note(setting: &Setting, who: usize, came: &Came) {
     let is_dear = |lies: &Lying| lies.values[2] == 2 && lies.values[3] > 1;
     cover(lie(came).any(is_dear), DEAR);
     let is_there = came.then.people[who].is_some();
+    let died = &setting.people[who];
+    let is_mortal = (2..=125).contains(&died.warrior.max(died.thief));
+    let has_paid = died.played.is_some() && is_mortal && !is_there;
+    cover(has_paid, PAID);
     let is_out = !is_there && !Mark::Part("left").is_in(&came.events);
     cover(is_out, TAKEN);
     let is_restored = setting.is_chaos_night && Mark::Text("SAVE FAILED").is_in(&came.events);
@@ -255,6 +259,7 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         TAKEN,
         RESTORED,
         AGAIN,
+        PAID,
         SHAPE,
         GOES_ON,
         TRAPPED,

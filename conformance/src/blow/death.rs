@@ -257,10 +257,6 @@ impl Dying for Ours<'_> {
     // Who reads is asked of the world here, each time.
     fn is_back(&mut self, _: &Back) {}
 
-    fn enters_the_hall(&mut self, who: CharacterId) {
-        self.part("hall", vec![self.number(who)]);
-    }
-
     // Whoever looks around here has just been taken somewhere.
     fn looks(&mut self, who: CharacterId) {
         let is = self.world.character(who).unwrap();

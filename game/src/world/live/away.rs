@@ -39,6 +39,7 @@ impl World {
 
     /// There is no save of `name` any more.
     pub(crate) fn save_is_gone(&mut self, name: &[u8]) {
+        self.known.forget(name);
         self.changes_save(name, |saves, name| {
             saves.remove(&name);
         });
@@ -85,9 +86,12 @@ impl World {
 
     /// The files of one name are those of another one now, which is not the same in capitals. Those that
     /// it had are gone: `rename_letters`. Whoever had the one name plays, and nobody who plays had the
-    /// other, so its save counted.
+    /// other, so its save counted. The lists hear of the new name with the next save.
     pub(super) fn files_went_along(&mut self, from: &FileName, to: &FileName) {
         let [from, to] = [from, to].map(|name| name.as_str().as_bytes());
+        for name in [from, to] {
+            self.known.forget(name);
+        }
         let Away { saves, letters } = &mut self.away;
         let gone = [saves, letters].map(|files| {
             let moved = files.remove(from);

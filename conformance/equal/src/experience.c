@@ -33,7 +33,6 @@ int GetMaxLevel(struct char_data *ch) { return cpp_highest; }
 void send_to_char_formatted(const char *messg, struct char_data *ch) {}
 struct char_data *charm_master(struct char_data *ch) { return ch; }
 bool mob_wait_state(struct char_data *ch, int cycle) { return true; }
-void add_char_to_hero_list(struct char_data *ch) {}
 int SaveChar(struct char_data *ch, int in_room, int get_offer, enum flush_save flush) { return 1; }
 
 /* Nobody has a title here. */

@@ -759,6 +759,7 @@ fn a_new_name_is_the_same_in_both_servers() {
         let entered = enter(&mut both.world, arrival, save, &mut Lowest);
         let (who, room) = (entered.who, entered.room);
         both.server.login(NAME).unwrap();
+        assert!(both.world.known().has(NAME.as_bytes()));
         // The last one is the same name: no file moves.
         for (new, expected) in [(TAKEN, "refused"), (FREE, "done"), ("PROPFREE", "done")] {
             let there = both.server.rename(new).unwrap();
@@ -780,6 +781,7 @@ fn a_new_name_is_the_same_in_both_servers() {
         }
         let (bodies, new) = (sessions.bodies(), Name::saved(FREE.as_bytes().to_vec()));
         assert_eq!(bodies, [(&new, None)]);
+        assert!(!both.world.known().has(NAME.as_bytes()));
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
         let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());

@@ -2259,13 +2259,6 @@
       "rule": "room-for-text",
       "bindings": {
         "How": "add_text",
-        "In": "boot_players"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "add_text",
         "In": "char_name"
       },
       "count": 2
@@ -2423,14 +2416,6 @@
         "How": "copy_text",
         "In": "SetName"
       }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
-        "In": "boot_players"
-      },
-      "count": 2
     },
     {
       "rule": "room-for-text",
@@ -2805,14 +2790,6 @@
         "In": "HandleLiteralCall"
       },
       "count": 4
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "write_text",
-        "In": "boot_players"
-      },
-      "count": 2
     },
     {
       "rule": "room-for-text",

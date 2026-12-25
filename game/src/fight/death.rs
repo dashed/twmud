@@ -54,8 +54,6 @@ pub trait Dying: Saving + Sweeps {
 
     /// Somebody is back in their own body: whoever else knows the shape has to hear of it.
     fn is_back(&mut self, back: &Back);
-    /// They have a place among the heroes, or another one: `add_char_to_hero_list`.
-    fn enters_the_hall(&mut self, who: CharacterId);
     /// They see what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
     fn most(&self, who: CharacterId) -> Most;
@@ -193,11 +191,7 @@ const MAN_IN_BLACK: &str = "\n\r\
 /// They lose what a death costs, and leave the game.
 fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let death = comes_home(scene, death);
-    let who = death.who();
     let lost = scene.world_mut().loses_by_dying(death);
-    if lost.has_paid() {
-        scene.enters_the_hall(who);
-    }
     leaves_all(scene, lost)
 }
 

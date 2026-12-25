@@ -36,7 +36,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  
      /* check if the guy's still there */
      for (target_mob = real_roomp(location)->people; target_mob; target_mob =
-@@ -3882,7 +3882,7 @@
+@@ -3880,7 +3880,7 @@
  
  		    else /* if (!vict... */
  			{
@@ -45,7 +45,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  				{
  				send_to_char("Oh no you don't!!\n\r", ch);
  				}
-@@ -3906,7 +3906,7 @@
+@@ -3904,7 +3904,7 @@
  					{
  					    if (!CAN_SEE(ch, vict))
  						continue;
@@ -54,7 +54,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  						continue;
  					    sprintf(buf, "$n has forced you to '%s'.", escape(to_force));
  					    act(buf, FALSE, ch, 0, vict, TO_VICT);
-@@ -3926,7 +3926,7 @@
+@@ -3924,7 +3924,7 @@
  				{
  				    if (i->character != ch && !i->connected) {
  					vict = i->character;

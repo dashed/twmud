@@ -3,6 +3,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, ErrorKind, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
@@ -130,15 +131,22 @@ impl Files {
         OfPlayers { files: self, now }
     }
 
-    /// Whether anybody has a save.
-    pub fn has_players(&self) -> io::Result<bool> {
+    /// Whoever has a save.
+    pub fn players(&self) -> io::Result<Vec<Name>> {
+        let mut players = Vec::new();
         for letter in fs::read_dir(self.lib.join(PLAYERS))? {
             let letter = letter?;
-            if letter.file_type()?.is_dir() && fs::read_dir(letter.path())?.next().is_some() {
-                return Ok(true);
+            if !letter.file_type()?.is_dir() {
+                continue;
+            }
+            for file in fs::read_dir(letter.path())? {
+                let file = file?.file_name();
+                // Beside them lie the ends of saves that were interrupted, and copies.
+                let name = FileName::of(file.as_bytes());
+                players.extend(name.map(|name| Name::saved(name.as_str().into())));
             }
         }
-        Ok(false)
+        Ok(players)
     }
 
     /// Who comes from the same address, if there is such a list.
