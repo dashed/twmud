@@ -207,66 +207,152 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
 ];
 
-/// Who types what, and what they read of it if it was not refused.
-type Uses = &'static [(&'static str, &'static str, &'static str)];
+/// Who types what, and what they read of it if it was not refused: one of these texts.
+type Uses = &'static [(&'static str, &'static str, &'static [&'static str])];
+
+// Whoever has it already ends it with the same word.
+const CHAMELEON: &[&str] = &[
+    "Your skin takes on chameleon properties",
+    "You try to meld into the background but fail.",
+    "your skin returns to normal.",
+];
+const LIMB: &[&str] = &[
+    "Two extra arms protrude from your body.",
+    "You try to grow two extra arms, but fail.",
+    "You reabsorb all your limbs.",
+];
+const SNEAK: &[&str] = &[
+    "You begin to sneak about.",
+    "You think you are being sneaky.",
+    "You stop sneaking about.",
+];
 
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
-/// psionicist, Bob a thief and Cid a shifter, and they never fail. Each entry is a step.
+/// psionicist, Bob a thief and Cid a shifter. Nobody is let into the game with more than 90 percent of a
+/// skill, so each use fails once in ten, and either text will do. Each entry is a step.
 const SKILLS: &[Uses] = &[
     &[
-        (ANN, "great sight", "Your eyes flare brightly"),
-        (BOB, "sneak", "You begin to sneak about."),
-        (CID, "chameleon", "Your skin takes on chameleon properties"),
+        (
+            ANN,
+            "great sight",
+            &["Your eyes flare brightly", "great sight but fail."],
+        ),
+        (BOB, "sneak", SNEAK),
+        (CID, "chameleon", CHAMELEON),
     ],
     &[
-        (ANN, "levitate propbob", "You concentrate intensely"),
-        (BOB, "hide", "You hide in the shadows."),
-        (CID, "chameleon", "your skin returns to normal."),
+        (
+            ANN,
+            "levitate propbob",
+            &["You concentrate intensely", "You try to levitate but fail."],
+        ),
+        (
+            BOB,
+            "hide",
+            &["You hide in the shadows.", "You think you are hidden"],
+        ),
+        (CID, "chameleon", CHAMELEON),
     ],
     &[
-        (ANN, "adrenalize", "You adrenalize yourself!"),
-        (BOB, "affects", ""),
-        (CID, "plate", "You form your skin into defensive armor"),
+        (
+            ANN,
+            "adrenalize",
+            &[
+                "You adrenalize yourself!",
+                "You try to adrenalize but fail.",
+            ],
+        ),
+        (BOB, "affects", &[]),
+        (
+            CID,
+            "plate",
+            &[
+                "You form your skin into defensive armor",
+                "You try to form your skin into armor plating but lose",
+            ],
+        ),
     ],
     &[
-        (ANN, "shield", "You erect a transparent anti-magic sphere"),
-        (BOB, "sneak", "You stop sneaking about."),
-        (CID, "form claws", "reforming as deadly claws!"),
+        (
+            ANN,
+            "shield",
+            &[
+                "You erect a transparent anti-magic sphere",
+                "You failed to errect a spell barrier!",
+            ],
+        ),
+        (BOB, "sneak", SNEAK),
+        (
+            CID,
+            "form claws",
+            &[
+                "reforming as deadly claws!",
+                "You try to form your arms and hands but lose",
+            ],
+        ),
     ],
     &[
         (
             ANN,
             "tolerance",
-            "You are encased in a psi particle shield!",
+            &[
+                "You are encased in a psi particle shield!",
+                "A psi particle shield of tolerance appears, but collapses.",
+            ],
         ),
-        (CID, "form", "Your arms and hands melt and shift, returning"),
+        (
+            CID,
+            "form",
+            &["Your arms and hands melt and shift, returning"],
+        ),
     ],
     &[
         (
             ANN,
             "illusion",
-            "You are enveloped in an illusionary shroud!",
+            &[
+                "You are enveloped in an illusionary shroud!",
+                "You failed and blur for a moment.",
+            ],
         ),
-        (CID, "wings", "Powerful wings sprout from your back."),
+        (
+            CID,
+            "wings",
+            &[
+                "Powerful wings sprout from your back.",
+                "You try to form wings, but can't",
+            ],
+        ),
     ],
     &[
-        (ANN, "vanish", "You fade from everyone's sight."),
-        (CID, "gills", "You form scaly gills on your neck."),
+        (
+            ANN,
+            "vanish",
+            &[
+                "You fade from everyone's sight.",
+                "You try to vanish but only fade for a moment.",
+            ],
+        ),
+        (
+            CID,
+            "gills",
+            &[
+                "You form scaly gills on your neck.",
+                "You try to form gills, but can't",
+            ],
+        ),
     ],
     &[
-        (ANN, "affects", ""),
-        (BOB, "look", ""),
-        (CID, "limb", "Two extra arms protrude from your body."),
+        (ANN, "affects", &[]),
+        (BOB, "look", &[]),
+        (CID, "limb", LIMB),
     ],
     // Whoever meditates sits.
     &[
-        (ANN, "meditate", "You sit down and start resting"),
-        (CID, "affects", ""),
+        (ANN, "meditate", &["You sit down and start resting"]),
+        (CID, "affects", &[]),
     ],
-    &[
-        (ANN, "score", ""),
-        (CID, "limb", "You reabsorb all your limbs."),
-    ],
+    &[(ANN, "score", &[]), (CID, "limb", LIMB)],
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
@@ -767,7 +853,8 @@ fn key() -> Object {
     }
 }
 
-/// A human who has this class alone, and never fails with these spells and skills.
+/// A human who has this class alone, and these spells and skills as well as anybody may. The game cuts them
+/// to 90 or 95 percent when they come in.
 fn knows(save: Save, class: Class, known: &[Skill]) -> Save {
     let mut skills = Vec::new();
     for skill in known {
@@ -1265,14 +1352,55 @@ fn finds_whom_it_names(history: &History, there: &Record) {
 /// What is known of the server in Rust after a story in which nothing differs.
 #[derive(Default)]
 struct Told {
+    /// In all tellings together.
     seen: Seen,
+    /// One with each of [`SEEDS`].
+    tellings: Vec<Telling>,
+}
+
+struct Telling {
+    seed: u64,
     log: String,
     /// What somebody read in a step, by its name.
     read: BTreeMap<(String, String), String>,
 }
 
+impl Telling {
+    fn is_read(&self, text: &str) -> bool {
+        self.read.values().any(|all| all.contains(text))
+    }
+}
+
+/// What a story is there for has to come in each telling. What came with one seed alone came by its dice, and
+/// goes with the next change in front of it.
+impl Told {
+    fn are_read(&self, texts: &[&str]) {
+        self.has_each(texts, "are never read", Telling::is_read);
+    }
+
+    fn are_logged(&self, texts: &[&str]) {
+        self.has_each(texts, "are never in the log", |one, text| {
+            one.log.contains(text)
+        });
+    }
+
+    fn has_each(&self, texts: &[&str], or: &str, has: impl Fn(&Telling, &str) -> bool) {
+        let mut never = Vec::new();
+        for one in &self.tellings {
+            let missing = texts.iter().filter(|text| !has(one, text));
+            let before = never.len();
+            never.extend(missing.map(|text| (one.seed, *text)));
+            if never.len() > before {
+                println!("With seed {} they read {:#?}", one.seed, one.read);
+                println!("Its log: {}", one.log);
+            }
+        }
+        assert!(never.is_empty(), "{never:?} {or}");
+    }
+}
+
 /// Tells it to both servers, and says what differs and nobody knows of.
-fn tell(history: &History) -> Told {
+fn tell(history: &History) -> (Seen, Telling) {
     names_nobody_by_half(history);
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
@@ -1328,15 +1456,12 @@ fn tell(history: &History) -> Told {
     let read = read.collect();
     there.world.delete();
     here.world.delete();
-    Told {
-        seen: here.seen,
-        log,
-        read,
-    }
+    let seed = history.seed;
+    (here.seen, Telling { seed, log, read })
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
-/// less: whoever ports a part takes it off the list. What was read and logged stands one after the other.
+/// less: whoever ports a part takes it off the list.
 fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     let story_of_one = story(1);
     let aliases: BTreeSet<_> = story_of_one
@@ -1354,13 +1479,10 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
     for seed in SEEDS {
-        let one = tell(&story(seed));
-        all.log += &one.log;
-        all.seen.called.extend(one.seen.called);
-        all.seen.missing.extend(one.seen.missing);
-        for (at, text) in one.read {
-            *all.read.entry(at).or_default() += &text;
-        }
+        let (seen, telling) = tell(&story(seed));
+        all.seen.called.extend(seen.called);
+        all.seen.missing.extend(seen.missing);
+        all.tellings.push(telling);
     }
     let missing: Vec<&str> = all.seen.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
@@ -2429,11 +2551,13 @@ fn commands_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let told = tell_all(skills, &not_yet);
     let mut wrong = Vec::new();
-    for uses in SKILLS {
-        for (who, line, text) in *uses {
-            let read = &told.read[&(uses[0].1.to_owned(), who.to_string())];
-            if !read.contains(text) {
-                wrong.push(format!("{who} types {line:?} and reads {read:?}"));
+    for one in &told.tellings {
+        for uses in SKILLS {
+            for (who, line, texts) in *uses {
+                let read = &one.read[&(uses[0].1.to_owned(), who.to_string())];
+                if !texts.is_empty() && !texts.iter().any(|text| read.contains(text)) {
+                    wrong.push(format!("{who} types {line:?} and reads {read:?}"));
+                }
             }
         }
     }
@@ -2461,8 +2585,7 @@ fn deaths_are_the_same() {
 #[test]
 fn fights_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    let Told { read, .. } = tell_all(fights, &not_yet);
-    for text in [
+    tell_all(fights, &not_yet).are_read(&[
         "Poison courses through your veins!",
         "You couldn't escape!",
         "You flee head over heels.",
@@ -2470,10 +2593,7 @@ fn fights_are_the_same() {
         // By itself, as they have typed `autoloot`.
         " from the corpse of ",
         "You have your hands full right now",
-    ] {
-        let is_read = read.values().any(|all| all.contains(text));
-        assert!(is_read, "nobody ever reads: {text}");
-    }
+    ]);
 }
 
 #[test]
@@ -2560,8 +2680,9 @@ fn programs_of_fights(seed: u64) -> History {
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
-        .step("one is killed", &[(ANN, "hit weakling")], 100)
+        // Before anybody fights the boxer, who would not strike the victim then.
         .step("a monster kills", &[(BOB, "say strike them")], 60)
+        .step("one is killed", &[(ANN, "hit weakling")], 100)
         .step(
             "a ghost and a bystander go",
             &[(CID, "hit bystander"), (BOB, "hit ghost")],
@@ -2581,9 +2702,8 @@ fn programs_of_fights(seed: u64) -> History {
 #[test]
 fn programs_of_fights_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    let Told { read, log, .. } = tell_all(programs_of_fights, &not_yet);
-    let is_read = |text: &str| read.values().any(|all| all.contains(text));
-    for text in [
+    let told = tell_all(programs_of_fights, &not_yet);
+    told.are_read(&[
         "Ouch, ",
         "Take this, ",
         "I see you, ",
@@ -2594,16 +2714,15 @@ fn programs_of_fights_do_the_same() {
         "That was ",
         "Nobody strikes a ghost.",
         "I am off.",
-    ] {
-        assert!(is_read(text), "nobody ever reads: {text}");
-    }
+    ]);
+    let goes_on = |one: &Telling| one.is_read("I should be gone.");
     assert!(
-        !is_read("I should be gone."),
+        !told.tellings.iter().any(goes_on),
         "somebody who was purged goes on"
     );
     let read = "Programs: older language: monsters 4, newer one: monsters 5, items 1, rooms 1, \
                 zones 3. Files that are not there: 0.";
-    assert_eq!(log.matches(read).count(), SEEDS.len(), "{log}");
+    told.are_logged(&[read]);
 }
 
 /// Whoever connects one of these commands adds it to the programs of this story, and whoever has the
@@ -2611,8 +2730,8 @@ fn programs_of_fights_do_the_same() {
 #[test]
 fn programs_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    let Told { seen, log, .. } = tell_all(programs, &not_yet);
-    let never = never_done(&seen, Called::all().filter(is_for_programs));
+    let told = tell_all(programs, &not_yet);
+    let never = never_done(&told.seen, Called::all().filter(is_for_programs));
     assert!(
         never.is_empty(),
         "The server in Rust does these commands of programs, and nothing compares them with C++: \
@@ -2621,7 +2740,7 @@ fn programs_do_the_same() {
     // A program that is not found is silent in the game.
     let read = "Programs: older language: monsters 2, newer one: monsters 2, items 1, rooms 1, \
                 zones 3. Files that are not there: 0.";
-    assert_eq!(log.matches(read).count(), SEEDS.len(), "{log}");
+    told.are_logged(&[read]);
 }
 
 /// And a command of gods to this one.
@@ -2665,7 +2784,8 @@ fn of_gods() -> Vec<Called> {
 #[test]
 fn procedures_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
-    let Told { mut seen, log, .. } = tell_all(trade, &not_yet);
+    let told = tell_all(trade, &not_yet);
+    let mut seen = told.seen.clone();
     let gateways = tell_all(ways_to_other_rooms, &not_yet);
     seen.called.extend(gateways.seen.called);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
@@ -2675,11 +2795,9 @@ fn procedures_do_the_same() {
         "The server in Rust does these procedures, and nothing compares them with C++: {never:?}. Give \
          each a step in a story in conformance/tests/suite/stories.rs."
     );
-    // The bank sends them now and then, and 160 times in all somebody is wanted there.
-    for line in [
+    // The bank sends them now and then, and 80 times in a telling somebody is wanted there.
+    told.are_logged(&[
         "Launching bounty hunter 12010",
         "Problem loading bounty hunter: 10760",
-    ] {
-        assert!(log.contains(line), "never in a log: {line}");
-    }
+    ]);
 }
