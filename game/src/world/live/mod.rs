@@ -63,6 +63,7 @@ pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Corpse, Edge, Item, ItemTraits, Remains, Weight};
+pub use kept::Rent;
 pub use listeners::{CannotListen, Listeners};
 pub use lodging::Lodged;
 pub use money::Money;

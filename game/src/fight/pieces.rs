@@ -1,12 +1,12 @@
 //! The parts of somebody that a blow may tear off as they die: `make_fun_body_pieces` in fight.c.
 
-use super::death::{Dying, HOURS_OF_A_MONSTER, NO_RENT, OF_A_MONSTER};
+use super::death::{Dying, HOURS_OF_A_MONSTER, OF_A_MONSTER};
 use crate::decay::How;
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::WearFlags;
-use crate::world::live::{CharacterId, Place};
+use crate::world::live::{CharacterId, Place, Rent};
 use crate::world::making::torn_off;
 
 /// What is written on something that comes of somebody.
@@ -251,7 +251,7 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
     item.kind = ItemKind::Trash.into();
     item.values[2] = OF_A_MONSTER;
     item.weight = 10.into();
-    item.rent = NO_RENT;
+    item.rent = Rent::NONE;
     if piece.can_be_taken {
         item.wear = WearFlags::TAKE;
     }

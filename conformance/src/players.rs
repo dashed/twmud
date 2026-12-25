@@ -240,7 +240,7 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
         l.number("weight inside", all.wrapping_sub(item.weight()));
         l.number("timer", item.hours());
         l.number("cost", item.cost);
-        l.number("rent", item.rent);
+        l.number("rent", item.rent.number());
         l.number("level", item.level);
         l.number("durability", item.durability);
         l.number("encumbrance", item.encumbrance);

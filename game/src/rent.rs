@@ -51,7 +51,7 @@ impl Rates {
         } else {
             self.normal
         };
-        i64::from(item.rent) * i64::from(percent) / 100
+        i64::from(item.rent.number()) * i64::from(percent) / 100
     }
 
     /// For a day, with all that they have.

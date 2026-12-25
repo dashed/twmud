@@ -6,6 +6,7 @@ use super::super::known::Known;
 use super::super::number::{ItemNumber, MonsterNumber};
 use super::super::template::{Effect, Extra, MOST_EFFECTS};
 use super::super::text::Text;
+use super::kept::Rent;
 use super::perishing::Hours;
 use crate::find::is_named;
 use std::ops::{Deref, DerefMut};
@@ -67,7 +68,7 @@ pub struct ItemTraits {
     pub values: [i32; 4],
     pub weight: Weight,
     pub cost: i32,
-    pub rent: i32,
+    pub rent: Rent,
     pub level: i64,
     pub durability: i64,
     pub encumbrance: i64,
@@ -252,7 +253,7 @@ impl Default for ItemTraits {
             values: [0; 4],
             weight: Weight::Always(0),
             cost: 0,
-            rent: 0,
+            rent: Rent::default(),
             level: 0,
             durability: 0,
             encumbrance: 0,

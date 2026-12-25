@@ -49,7 +49,7 @@ pub fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl R
     if !is_known || item.kind.known() != Some(ItemKind::DrinkContainer) {
         item.weight = saved.weight.into();
     }
-    item.rent = saved.rent;
+    item.rent = saved.rent.into();
     item.level = saved.level.into();
     item.durability = saved.durability.into();
     item.encumbrance = saved.encumbrance.into();
@@ -81,7 +81,7 @@ pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
         flags: item.flags.0 as u32,
         weight: item.weight(),
         timer: item.hours(),
-        rent: item.rent,
+        rent: item.rent.number(),
         level: item.level as i32,
         durability: item.durability as i32,
         encumbrance: item.encumbrance as i32,

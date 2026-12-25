@@ -137,7 +137,7 @@ impl Ours<'_> {
                 words: is.name.clone(),
                 name: is.short_description.clone(),
                 cost: is.cost,
-                rent: is.rent,
+                rent: is.rent.number(),
                 weight: is.weight(),
                 level: is.level,
                 flags: is.flags.0,

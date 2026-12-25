@@ -206,7 +206,7 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
             _ => Weight::Always(template.weight),
         },
         cost: template.cost,
-        rent: template.rent,
+        rent: template.rent.into(),
         level: template.level,
         durability: template.durability,
         encumbrance: template.encumbrance,

@@ -1021,7 +1021,7 @@ impl<'a> Ours<'a> {
         if thing.can_be_taken {
             item.wear = WearFlags::TAKE;
         }
-        item.rent = thing.rent;
+        item.rent = thing.rent.into();
         item.flags = ItemFlags(thing.flags.cast_unsigned());
         if thing.invisible {
             item.flags = item.flags.with(ItemFlags::INVISIBLE);

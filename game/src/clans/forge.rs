@@ -239,7 +239,7 @@ fn forge(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> Result<(),
         [weapon.values[1], weapon.values[2]] = if is_great { of_a_god } else { dice };
         weapon.encumbrance = 33;
         weapon.level = levels[0].max(levels[1]);
-        (weapon.cost, weapon.rent, weapon.weight) = (100_000, 999, 5.into());
+        (weapon.cost, weapon.rent, weapon.weight) = (100_000, 999.into(), 5.into());
         weapon.short_description = [&name[..], title.as_bytes()].concat().into();
         weapon.name = [word.as_bytes(), &name.to_ascii_lowercase()]
             .concat()

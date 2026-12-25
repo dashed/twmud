@@ -4,7 +4,7 @@
 use rules::position::Position;
 
 use crate::commands::CommandNumber;
-use crate::player::saving::{Kept, Saving, here, keep_lodged};
+use crate::player::saving::{IN_THE_GAME, Kept, Saving, here, keep_lodged};
 use crate::random::Random;
 use crate::rent::{self, MOST_THINGS, Offer, Rates};
 use crate::socials::Acting;
@@ -131,7 +131,7 @@ fn offers(
 
     let world = scene.world();
     let mut offer = rent::offer(world, who, rates);
-    let without_asking = Rates::NOTHING.asks(world, who).into();
+    let without_asking = Rates::of(IN_THE_GAME).asks(world, who).into();
     let has = [Purse::Hand(who), Purse::Bank(who)].map(|purse| world.gold_in(purse));
     let has: i64 = has.into_iter().flatten().sum();
     let is_god = world.player_of(who).is_some_and(Player::is_god);

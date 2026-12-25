@@ -169,7 +169,7 @@ impl Ours<'_> {
             wear: is.wear.0.into(),
             flags: is.flags.0.cast_signed(),
             weight: is.weight().into(),
-            rent: is.rent.into(),
+            rent: is.rent.number().into(),
             hours: is.hours().into(),
             names: [&is.name, &is.short_description, &is.description].map(text),
             remains: remains.map_or_else(Default::default, |of| {

@@ -634,7 +634,7 @@ impl<'a> Ours<'a> {
             item.values = thing.values;
             item.weight = thing.weight.into();
             item.flags = thing.flags;
-            item.rent = thing.rent;
+            item.rent = thing.rent.into();
             item.no_loot = thing.is_kept.into();
             for (place, effect) in item.effects.iter_mut().zip(&thing.effects) {
                 *place = *effect;
@@ -650,7 +650,7 @@ impl<'a> Ours<'a> {
             for rent in &person.estate.carried {
                 let mut item = nothing_much(items.len());
                 item.kind = ItemKind::Trash.into();
-                item.rent = *rent;
+                item.rent = (*rent).into();
                 items.push(world.add_item(item, Place::Carried(ids[who])).unwrap());
             }
         }

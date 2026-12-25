@@ -27,8 +27,8 @@ use crate::world::code::ItemKind;
 use crate::world::flags::{DoorFlags, ItemFlags, RoomFlags, WearFlags};
 use crate::world::live::life::{AtHome, LaidOut, Lost};
 use crate::world::live::{
-    Back, Character, CharacterId, Condition, Item, ItemId, Kind, Place, Remains, RoomId, Settled,
-    World,
+    Back, Character, CharacterId, Condition, Item, ItemId, Kind, Place, Remains, Rent, RoomId,
+    Settled, World,
 };
 use crate::world::making::{self, exact_item};
 use crate::world::number::{Direction, ItemNumber, RoomNumber};
@@ -87,9 +87,6 @@ const A_HEAD: i32 = 6;
 pub(super) const HOURS_OF_A_MONSTER: i32 = 5;
 const HOURS_OF_A_PLAYER: i32 = 144;
 const HOURS_OF_A_HEAD: i32 = 10;
-
-/// Nobody can rent with it.
-pub(super) const NO_RENT: i32 = -1;
 
 /// Nobody is hungry or thirsty after a death, whatever number they had before.
 const SATED: i32 = 24;
@@ -492,7 +489,7 @@ fn leaves_a_head(scene: &mut impl Dying, who: CharacterId, room: RoomId) {
     head.short_description = short.into();
     head.values[0] = 0;
     head.values[3] = A_HEAD;
-    head.rent = NO_RENT;
+    head.rent = Rent::NONE;
     if let Ok(head) = world.add_item(head, Place::Room(room)) {
         scene.rots(head, How::Rots, HOURS_OF_A_HEAD);
     }
@@ -567,6 +564,6 @@ fn corpse_of(
         corpse.values[2] = OF_A_PLAYER;
         corpse.values[3] = rent / 10 + 1;
     }
-    corpse.rent = NO_RENT;
+    corpse.rent = Rent::NONE;
     Some(corpse)
 }

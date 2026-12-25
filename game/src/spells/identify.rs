@@ -27,7 +27,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         "Weight: {}, Value: {}, Rent cost: {}",
         item.weight(),
         item.cost,
-        item.rent
+        item.rent.number()
     ));
     line(format_args!(
         "Level: {}, Durability: {}, Encumbrance: {}",
