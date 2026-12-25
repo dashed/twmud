@@ -52,6 +52,10 @@ When it says
   often as an input says is: with unknown numbers, 12 rounds in `strength` take 7 s, and 40 did not
   end in minutes. Prove a few rounds, put their number into the name of the proof, and say what
   is left to show. A loop around such a loop is better compared.
+  Best is a number that is no input. When how many changes a skill has was unknown, Kani went around as
+  often as `unwind` allows, and the machine had no memory left.
+- **Long sums**: dear if both sides add in another order. `skill` took three minutes with three changes,
+  so it has two, and the first stands for all before.
 - **Lists, memory, text, the whole world**: compare. A function that decides and does in one can be cut
   no finer than it is: give empty bodies to what it does, or leave it.
 

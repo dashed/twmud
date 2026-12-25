@@ -19,4 +19,6 @@ mod flee;
 #[cfg(kani)]
 mod position;
 #[cfg(kani)]
+mod skill;
+#[cfg(kani)]
 mod strength;

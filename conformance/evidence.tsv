@@ -672,6 +672,9 @@ effects	proof	kani	game::world::live::character::energy::proofs::what_comes_back
 effects	proof	kani	equal::armor::armor_counts_as_much	proved	linux
 effects	proof	kani	equal::armor::one_wrong_place_here_is_noticed	refuted	linux
 effects	proof	kani	equal::armor::one_wrong_share_there_is_noticed	refuted	linux
+effects	proof	kani	equal::skill::any_2_changes_add_up_the_same	proved	linux
+effects	proof	kani	equal::skill::one_wrong_skill_here_is_noticed	refuted	linux
+effects	proof	kani	equal::skill::one_wrong_end_there_is_noticed	refuted	linux
 effects	proof	kani	equal::strength::up_to_12_steps_are_the_same	proved	linux
 effects	proof	kani	equal::strength::the_heaviest_weapon_is_the_same	proved	linux
 effects	proof	kani	equal::strength::one_wrong_step_here_is_noticed	refuted	linux
