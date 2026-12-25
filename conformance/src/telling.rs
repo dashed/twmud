@@ -33,8 +33,9 @@ use game::telling::{
 use game::who::{self, Crowd};
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{Character, CharacterId, Duels, Guild, ItemId, RoomId, Things, World};
-use game::world::number::MonsterNumber;
+use game::world::live::{
+    Character, CharacterId, Duels, Guild, ItemId, Kind, RoomId, Things, World,
+};
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
 use game::world::text::Text;
@@ -653,7 +654,10 @@ impl<'a> Ours<'a> {
             Handler::Wizhelp => asking::gods_commands(self, who),
             Handler::Consider => {
                 let special = &self.scene.special;
-                let has_procedure = |kind: MonsterNumber| special.contains(&(kind.0 as usize - 1));
+                let has_procedure = |world: &World, who| {
+                    let kind = world.character(who).map(|is| is.kind());
+                    matches!(kind, Some(Kind::Monster(kind)) if special.contains(&(kind.0 as usize - 1)))
+                };
                 fight::consider(self, who, argument, has_procedure);
             }
             Handler::Where => looking::whereabouts(self, who, argument),

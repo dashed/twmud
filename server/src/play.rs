@@ -11,10 +11,10 @@ use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
-use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Strikes};
+use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Most, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
-use game::monsters::procedures::{self, Compiled};
+use game::monsters::{abilities, procedures};
 use game::movement::come_into;
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
@@ -30,8 +30,8 @@ use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live::{
-    CharacterId, Feeling, Gone, Here, Item, ItemId, Lasting, Place, RoomId, Settled, Things, Timer,
-    World,
+    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId, Settled, Things,
+    Timer, World,
 };
 use game::world::number::{Direction, ItemNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
@@ -656,18 +656,32 @@ impl Played for Play<'_, CharacterId> {
     }
 }
 
+impl<P> abilities::Scene for Play<'_, P> {
+    fn most(&self, who: CharacterId) -> Most {
+        recovery::most(self, who)
+    }
+
+    fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId) {
+        let mut play = Play {
+            sessions: &mut *self.sessions,
+            game: &mut *self.game,
+            by: who,
+        };
+        if abilities::goes_off(&mut play, what, on).is_err() {
+            self.is_missing(Part::SpecialProcedures);
+        }
+    }
+}
+
 impl<P> monsters::Scene for Play<'_, P> {
     fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone> {
-        let here = self.game.world.still_there(who)?;
-        match procedures::of(&self.game.world, who) {
-            None => return Ok(Procedure::Missing),
-            // In peace a keeper has nothing to do but for whoever types a command. In a fight they call the
-            // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
-            // until `procedures` can do it.
-            Some(Compiled::ShopKeeper) => {}
-            Some(_) => self.is_missing(Part::SpecialProcedures),
-        }
-        Ok(Procedure::GoesOn(here))
+        let Some(Kind::Monster(kind)) = self.game.world.character(who).map(|is| is.kind()) else {
+            return Ok(Procedure::Missing);
+        };
+        procedures::turn(self, who, kind).unwrap_or_else(|| {
+            self.is_missing(Part::SpecialProcedures);
+            self.game.world.still_there(who).map(Procedure::GoesOn)
+        })
     }
 
     fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone> {

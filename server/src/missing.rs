@@ -54,7 +54,7 @@ parts! {
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",
     Riding "whether a rider stays on their mount",
     RoomPrograms "programs of rooms that run by chance",
-    SpecialProcedures "special procedures, but for those of boards and banks",
+    SpecialProcedures "what some monsters do in their turns",
     Traps "traps",
     Vote "the vote goes on",
     WeatherPrograms "programs that wait for an hour of the day",

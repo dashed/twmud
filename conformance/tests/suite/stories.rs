@@ -195,8 +195,8 @@ const CHESTS: [i32; 3] = [553, 554, 555];
 
 /// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer, and
 /// from there down to the chests.
-/// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
-/// themselves is not in the server in Rust yet.
+/// A monster stands with the guards that does nothing. The hunter does nothing either, so that they
+/// stay.
 fn city(label: &str) -> World {
     let board = format!("O 0 {BOARD} 1 {BANK}");
     let [weapons, armor, rest] = CHESTS.map(|chest| format!("O 0 {chest} 1 {DONATIONS}"));
@@ -619,6 +619,48 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> (Seen, String) 
     (all, logs)
 }
 
+/// Monsters that have their turns, and nobody to fight: a cleric, a mage, a druid, one who reads minds, a thief
+/// and a dog.
+const WITH_PROCEDURES: [i32; 6] = [790, 1507, 780, 787, 9102, 9008];
+
+/// All of these are with the guards, and nobody can leave.
+fn company(label: &str) -> World {
+    let resets = WITH_PROCEDURES.map(|kind| format!("M 0 {kind} 1 {GUARDS}"));
+    let world = world_with(label, &resets.each_ref().map(String::as_str));
+    edit(&world, "tinyworld.wld", GUARDS, |room| {
+        with_ways(room, "012345", &[])
+    });
+    world
+}
+
+/// Two have gold that the thief likes, and one of them sleeps.
+fn turns_of_monsters(seed: u64) -> History {
+    let rich = |name| {
+        let mut save = in_room(GUARDS, name);
+        save.points.gold = 50_000;
+        save
+    };
+    History::new("monsters", seed, company)
+        .player(ANN, rich(ANN), false)
+        .player(BOB, rich(BOB), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("bob sleeps", &[(ANN, "look"), (BOB, "sleep")], 3)
+        .step("they have their turns", &[], 330)
+        .step(
+            "what is left",
+            &[
+                (ANN, "look"),
+                (ANN, "score"),
+                (ANN, "consider elrond"),
+                (BOB, "wake"),
+                (BOB, "score"),
+            ],
+            6,
+        )
+        .stop()
+}
+
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
 /// for killing players: now and then the bank sends somebody after them, but there is nobody for level 50.
 fn trade(seed: u64) -> History {
@@ -751,7 +793,6 @@ fn commands_do_the_same() {
         "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
-        "Part(SpecialProcedures)",
     ];
     assert!(
         COMMANDS.is_sorted_by_key(|(name, _)| name),
@@ -765,6 +806,14 @@ fn commands_do_the_same() {
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
          an entry in COMMANDS, in conformance/tests/suite/stories.rs. If it has one, it was refused there."
     );
+}
+
+/// What monsters do by themselves in peace. Each kind of procedure is compared by itself in
+/// `procedures::turns`, and here it is seen that the server in Rust asks for them when the other one does.
+#[test]
+fn monsters_do_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    tell_all(turns_of_monsters, &not_yet);
 }
 
 /// And whoever connects a procedure to this one.

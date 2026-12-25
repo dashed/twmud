@@ -4,6 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::monsters::procedures;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -16,7 +17,6 @@ use game::{
     settings, tells, who,
 };
 
-use crate::missing::Part;
 use crate::play::Play;
 
 /// What whoever types a command reads that nothing does yet.
@@ -68,9 +68,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Commands => |play, given| asking::commands(play, given.who),
         Handler::Consider => |play, given| {
-            // Which kinds of monsters have one is in spec_assign.c.
-            play.is_missing(Part::SpecialProcedures);
-            fight::consider(play, given.who, given.argument, |_| false);
+            fight::consider(play, given.who, given.argument, |world, who| {
+                procedures::of(world, who).is_some()
+            });
         },
         Handler::Credits => |play, given| {
             let texts = play.texts();

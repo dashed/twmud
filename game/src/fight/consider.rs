@@ -8,8 +8,7 @@ use crate::sight::is_immortal;
 use crate::telling::{Connections, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::MonsterFlags;
-use crate::world::live::{CharacterId, Kind, Slot, World};
-use crate::world::number::MonsterNumber;
+use crate::world::live::{CharacterId, Slot, World};
 
 /// Up to this difference, somebody reads that. The last one of a table is for all above.
 type Step = (i32, &'static str);
@@ -71,12 +70,12 @@ fn of(steps: &[Step], difference: i32) -> &'static str {
 }
 
 /// Somebody asks how they would do in a fight against a monster in their room. It draws ten blows of
-/// each to know. `has_procedure` says whether the game has a special procedure for its kind.
+/// each to know. `has_procedure` says whether the game has a special procedure for them.
 pub fn consider(
     game: &mut (impl Connections + Chances),
     who: CharacterId,
     argument: &[u8],
-    has_procedure: impl Fn(MonsterNumber) -> bool,
+    has_procedure: impl Fn(&World, CharacterId) -> bool,
 ) {
     let wanted = Wanted::read(without_space(argument));
     let Some(other) = find::person(game, who, wanted, People::Here) else {
@@ -97,8 +96,7 @@ pub fn consider(
     };
     let [level, more_level] = [mine, theirs].map(|is| i32::from(is.life().level()));
     let [left, more_left] = [mine, theirs].map(|is| is.life().hit_points());
-    let is_special = theirs.traits().flags.has(MonsterFlags::SPEC)
-        && matches!(theirs.kind(), Kind::Monster(kind) if has_procedure(kind));
+    let is_special = theirs.traits().flags.has(MonsterFlags::SPEC) && has_procedure(world, other);
 
     let (mut done, mut suffered) = (0i32, 0i32);
     for _ in 0..10 {

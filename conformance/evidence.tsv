@@ -253,6 +253,7 @@ notices	live	suite	port::gods_write_the_news	ok	any
 saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
 login	live	suite	stories::comings_and_goings_are_the_same	ok	any
 telling	live	suite	stories::commands_do_the_same	ok	any
+turns	live	suite	stories::monsters_do_the_same	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any

@@ -2,8 +2,8 @@
 //! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, a board
 //! has messages, and nobody gets all that is donated at once.
 //!
-//! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
-//! of rooms and of items that are not here take nothing, and nobody counts that.
+//! What monsters do in their turns is in `game::monsters::procedures`. Those that are not there yet count as
+//! `Part::SpecialProcedures`. Those of rooms and of items that are not here take nothing, and nobody counts that.
 
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
