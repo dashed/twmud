@@ -1,0 +1,385 @@
+Let the list of addresses keep what it knows.
+
+The server lists who comes from the same address, in groups, with when each was
+last on and from where. "find" shows that to a god. An entry was made anew when
+its group became part of another one, and got its name, its level and its number
+of things again, but no address, and as its time what the memory held before:
+
+- The file and "find" had no address and a wrong time for them.
+- That could be no time at all, such as 7142784112020037677. ctime() gives NULL
+  for it, and so "find" ended the server for everybody.
+
+"find !move" and "find !disconnect" of somebody who is alone in their group took
+them out, which ended the group, and tried to put its ignores back by hand:
+
+- They ignored the others then, but the others no longer ignored them, so "find
+  !ignore" with the names the other way round did not take it back.
+- With "!move", the group that they came to ignored everybody after that, or
+  nobody, as the one that they came from.
+
+Now there is one way into a group, with the whole entry, and one out of it. The
+last one out ends the group, and DropGroup gives its ignores to the group that
+they go to. Whoever is alone already stays so with "!disconnect".
+
+An old trackchar.list can have such entries, ignores that only one side has, and
+a group that ignores itself. They do no harm. An entry without an address is
+read from the save when the server starts, as before. One side is enough to keep
+two groups apart, and no group is asked whether it ignores itself. A login uses
+neither the time nor the address of the list.
+
+diff --git a/src/trackchar.c b/src/trackchar.c
+index 1829580..a4798be 100755
+--- a/src/trackchar.c
++++ b/src/trackchar.c
+@@ -18,11 +18,13 @@
+ 
+ // Stuff for the nodes
+ 
+-CharTrackerNode::CharTrackerNode() {
++CharTrackerNode::CharTrackerNode(const char *buf) {
+    memset(name, 0, sizeof(name));
+    memset(host, 0, sizeof(host));
+    num_objs = level = 0;
++   laston = 0;
+    next = NULL;
++   strcpy(name, buf);
+ }
+ 
+ CharTrackerNode::~CharTrackerNode() {
+@@ -115,18 +117,6 @@ void CharTrackerIgnore::RemIgnore(CharTrackerGroup *group) {
+    delete node;
+ }
+ 
+-void CharTrackerIgnore::CopyList(CharTrackerIgnore *l) {
+-   CharTrackerIgnoreNode *iter=NULL, *node;
+-   
+-   all = l->all;
+-   for(iter=l->list;iter;iter=iter->next) {
+-      node = new CharTrackerIgnoreNode;
+-      node->next = list;
+-      node->group = iter->group;
+-      list = node;
+-   }
+-}
+-
+ 
+ 
+ 
+@@ -150,11 +140,10 @@ CharTrackerGroup::~CharTrackerGroup() {
+    }
+ }
+ 
+-CharTrackerNode *CharTrackerGroup::AddChar(char *buf) {
++CharTrackerNode *CharTrackerGroup::AddChar(const CharTrackerNode &who) {
+    CharTrackerNode *node;
+    
+-   node = new CharTrackerNode;
+-   node->SetName(buf);
++   node = new CharTrackerNode(who);
+    
+    node->next = members;
+    members = node;
+@@ -174,13 +163,10 @@ CharTrackerNode *CharTrackerGroup::GetChar(char *buf) {
+ }
+ 
+ void CharTrackerGroup::AddGroup(CharTrackerGroup *gr) {
+-   CharTrackerNode *node, *nmem;
++   CharTrackerNode *node;
+    
+-   for(node=gr->members;node;node=node->next) {
+-      nmem = AddChar(node->name);
+-      nmem->SetLevel(node->level);
+-      nmem->SetObjs (node->num_objs);
+-   }
++   for(node=gr->members;node;node=node->next)
++     AddChar(*node);
+ }
+ 
+ void CharTrackerGroup::Save(FILE *fl) {
+@@ -244,11 +230,11 @@ CharTrackerGroup *CharTracker::GetGroupChar(char *buf) {
+    return NULL;
+ }
+ 
+-CharTrackerGroup *CharTracker::NewGroupChar(char *buf) {
++CharTrackerGroup *CharTracker::NewGroupChar(const CharTrackerNode &who) {
+    CharTrackerGroup *node;
+    
+    node = new CharTrackerGroup;
+-   node->AddChar(buf);
++   node->AddChar(who);
+    node->next = groups;
+    groups = node;
+    
+@@ -374,7 +360,6 @@ void CharTracker::DeleteCharConst(const char *buf) {
+ 
+ void CharTracker::DeleteChar(char *buf) {
+    CharTrackerGroup *node;
+-   CharTrackerNode *cprev, *cnode,*citer;
+    char nm[255];
+    
+    strcpy(nm, buf);
+@@ -386,34 +371,31 @@ void CharTracker::DeleteChar(char *buf) {
+       return;
+    }
+    
+-   cnode = node->GetChar(buf);
+-   cprev=NULL;
+-   for(citer=node->members;citer;citer=citer->next) {
+-      if(citer == cnode) break;
+-      cprev = citer;
+-   }
+-   
+-   //if cnode was members
+-   if(!cprev) {
+-      node->members = cnode->next;
+-   } else {
+-      cprev->next = cnode->next;
+-   }
+-   
+    dlog("Deleting character from CharTracker list: %s", nm);
+-   delete cnode;
+-   
+-   if(node->members) {
+-      Save();
+-      return;
+-   }
+-   
+-   dlog("Deleting character group from CharTracker list: %s", nm);
+-   DropGroup(node, NULL);
++   TakeOut(node, nm, NULL);
+    
+    Save();
+ }
+ 
++// The only way out of a group, which is no more if they were alone in it. If
++// they go to another one, that is into. They are what this gives back.
++CharTrackerNode CharTracker::TakeOut(CharTrackerGroup *group, char *buf,
++				     CharTrackerGroup *into) {
++   CharTrackerNode **at, *node, who;
++
++   node = group->GetChar(buf);
++   for(at=&group->members;*at != node;at=&(*at)->next);
++   *at = node->next;
++   who = *node;
++   delete node;
++
++   if(!group->members) {
++      dlog("Deleting character group from CharTracker list: %s", who.name);
++      DropGroup(group, into);
++   }
++   return who;
++}
++
+ // This group is no more, and its members are in the other one now, or gone.
+ // Whoever ignored it, or was ignored by it, does so with the other one: nobody
+ // keeps a pointer to a group that is gone.
+@@ -428,7 +410,7 @@ void CharTracker::DropGroup(CharTrackerGroup *group, CharTrackerGroup *into) {
+       ignored  = iter->ignore.IsInList(group);
+       ignoring = group->ignore.IsInList(iter);
+       if(ignored) iter->ignore.RemIgnore(group);
+-      if(!into) continue;
++      if(!into || iter == into) continue;
+       if(ignored && !iter->ignore.IsInList(into))
+ 	 iter->ignore.AddIgnore(into);
+       if(ignoring && !into->ignore.IsInList(iter))
+@@ -456,55 +438,6 @@ void CharTracker::RenameChar(const char *old, const char *name) {
+    Save();
+ }
+ 
+-void CharTracker::UpdateChar(char *buf, long lvl, long objs) {
+-   CharTrackerGroup *group=NULL;
+-   CharTrackerNode  *ch=NULL;
+-   
+-   group = GetGroupChar(buf);
+-   if(group) ch = group->GetChar(buf);
+-   
+-   if(!ch) {
+-      dlog("Couldn't find %s in the database!", buf);
+-      return;
+-   }
+-   
+-   ch->SetObjs(objs);
+-   ch->SetLevel(lvl);
+-   Save();
+-}
+-
+-void CharTracker::UpdateCharLast(char *buf, time_t last) {
+-   CharTrackerGroup *group=NULL;
+-   CharTrackerNode  *ch=NULL;
+-   
+-   group = GetGroupChar(buf);
+-   if(group) ch = group->GetChar(buf);
+-   
+-   if(!ch) {
+-      dlog("Couldn't find %s in the database!", buf);
+-      return;
+-   }
+-   
+-   ch->SetLaston(last);
+-   Save();
+-}
+-
+-void CharTracker::UpdateCharHost(char *buf, char *host) {
+-   CharTrackerGroup *group=NULL;
+-   CharTrackerNode  *ch=NULL;
+-   
+-   group = GetGroupChar(buf);
+-   if(group) ch = group->GetChar(buf);
+-   
+-   if(!ch) {
+-      dlog("Couldn't find %s in the database!", buf);
+-      return;
+-   }
+-   
+-   ch->SetHost(host);
+-   Save();
+-}
+-
+ 
+ 
+ 
+@@ -579,10 +512,8 @@ void CharTracker::DoCheck(char_data *who, char_data *other) {
+ 
+ 
+ void CharTracker::Show(char_data *ch, char *buf) {
+-   CharTrackerNode *node, inst, *next;
++   CharTrackerNode *node, *next;
+    CharTrackerGroup *group,*group2;
+-   CharTrackerIgnore inst2;
+-   CharTrackerIgnoreNode *iter, *iter2;
+    char arg1[MAX_INPUT_LENGTH], arg2[MAX_INPUT_LENGTH];
+    char arg3[MAX_INPUT_LENGTH], *ptr;
+    long max, i=0;
+@@ -620,35 +551,10 @@ void CharTracker::Show(char_data *ch, char *buf) {
+ 	 cprintf(ch, "Couldn't find %s's group\n", arg2);
+ 	 return;
+       }
+-      if(group->Count() == 1) {
+-	 inst2.CopyList(&group->ignore);
+-	 i=1;
+-      } else {
+-	 i=0;
+-      }
+-      node = group->GetChar(arg2);
+-      inst = *node;
+-      DeleteChar(inst.name);
+-      
+-      dlog("Creating a new group for %s", inst.name);
+-      group2 = NewGroupChar(inst.name);
+-      
+-      if(i) {
+-         dlog("Switching ignores from old group");
+-         group2->ignore.CopyList(&inst2);
+-         for(iter=group2->ignore.list;iter;iter=iter->next) {
+-	    for(iter2=iter->group->ignore.list;iter2;iter2=iter2->next) {
+-	       if(iter2->group == group) {
+-		  dlog("Switching %s's ignore group over", iter->group->members->name);
+-	          iter2->group = group2;
+-	          break;
+-	       }
+-	    }
+-	 }
+-      }
+-      UpdateChar(arg2,inst.level,inst.num_objs);
+-      UpdateCharLast(arg2,inst.laston);
+-      UpdateCharHost(arg2,inst.host);
++      if(group->Count() == 1) return; // they have one already
++
++      dlog("Creating a new group for %s", arg2);
++      NewGroupChar(TakeOut(group, arg2, NULL));
+       Save();
+    } else if(is_abbrev(arg1, "!move")) {
+       buf=one_argument(buf,arg2);
+@@ -665,37 +571,9 @@ void CharTracker::Show(char_data *ch, char *buf) {
+ 	 cprintf(ch, "They're in the same group!\n");
+ 	 return;
+       }
+-      i=0;
+-      if(group->Count() == 1) {
+-	 inst2.CopyList(&group->ignore);
+-	 i=1;
+-      } else {
+-	 i=0;
+-      }
+-      
+-      node = group->GetChar(arg2);
+-      inst = *node;
+-      DeleteChar(inst.name);
+-      
+-      dlog("Moving %s over to %s's group", inst.name, arg3);
+-      group2->AddChar(inst.name);
+       
+-      if(i) {
+-	 dlog("Switching ignores from old group");
+-	 group2->ignore.CopyList(&inst2);
+-	 for(iter=group2->ignore.list;iter;iter=iter->next) {
+-	    for(iter2=iter->group->ignore.list;iter2;iter2=iter2->next) {
+-	       if(iter2->group == group) {
+-		  dlog("Switching %s's ignore group over", iter->group->members->name);
+-		  iter2->group = group2;
+-		  break;
+-	       }
+-	    }
+-	 }
+-      }
+-      UpdateChar(arg2,inst.level,inst.num_objs);
+-      UpdateCharLast(arg2,inst.laston);
+-      UpdateCharHost(arg2,inst.host);
++      dlog("Moving %s over to %s's group", arg2, arg3);
++      group2->AddChar(TakeOut(group, arg2, group2));
+       Save();
+    } else if(is_abbrev(arg1, "!ignore")) {
+       buf=one_argument(buf,arg2);
+diff --git a/src/trackchar.h b/src/trackchar.h
+index d130b3a..0c3c2cd 100755
+--- a/src/trackchar.h
++++ b/src/trackchar.h
+@@ -15,7 +15,9 @@ class CharTrackerNode {
+    char host[512];
+    CharTrackerNode *next;
+    
+-   CharTrackerNode();
++   // Somebody of whom only the name is known, so that a name will do where
++   // one of these is wanted.
++   CharTrackerNode(const char * = "");
+    ~CharTrackerNode();
+    
+    void SetName(char *);
+@@ -44,7 +46,6 @@ class CharTrackerIgnore {
+    void AddIgnore(CharTrackerGroup *);
+    void IgnoreAll();
+    void RemIgnore(CharTrackerGroup *);
+-   void CopyList(CharTrackerIgnore *);
+ };
+ 
+ class CharTrackerGroup {
+@@ -56,7 +57,8 @@ class CharTrackerGroup {
+    CharTrackerGroup();
+    ~CharTrackerGroup();
+    
+-   CharTrackerNode *AddChar(char *);
++   // The only way into a group, with all that is known of them.
++   CharTrackerNode *AddChar(const CharTrackerNode &);
+    CharTrackerNode *GetChar(char *);
+    void            AddGroup(CharTrackerGroup *);
+    void            Save(FILE *);
+@@ -71,7 +73,8 @@ class CharTracker {
+    // gives NULL for whom it does not know.
+    CharTrackerGroup *Listed(char_data *);
+    CharTrackerGroup *GetGroupChar(char *);
+-   CharTrackerGroup *NewGroupChar(char *);
++   CharTrackerGroup *NewGroupChar(const CharTrackerNode &);
++   CharTrackerNode  TakeOut(CharTrackerGroup *, char *, CharTrackerGroup *);
+    void             DropGroup(CharTrackerGroup *, CharTrackerGroup *);
+    void             DeleteChar(char *);
+    void             DoCheck(char_data *, char_data *);
+@@ -81,9 +84,6 @@ class CharTracker {
+    ~CharTracker();
+    void             DeleteCharConst(const char *);
+    void             RenameChar(const char *, const char *);
+-   void             UpdateChar(char *, long, long);
+-   void             UpdateCharLast(char *, time_t); 
+-   void             UpdateCharHost(char *, char *);
+    void             Save();
+    void             Load();
+    
