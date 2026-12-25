@@ -33,10 +33,11 @@ pub trait Dying: Stage {
     // Programs.
 
     /// The program of the zone for a player who dies there: `zprog_death_trigger`. True if they are to
-    /// lose nothing, as in an arena. No program takes a player out of the game who is dying.
+    /// lose nothing, as in an arena: only for a 1, and no other number that a program gives back. No
+    /// program takes a player out of the game who is dying.
     fn spares(&mut self, who: CharacterId) -> bool;
     /// The one for a player who has died in an arena, and lives again: `zprog_arena_trigger`. True if
-    /// it has seen to them. They may have left the game after it.
+    /// it has seen to them, for any number but 0. They may have left the game after it.
     fn sees_to(&mut self, who: CharacterId) -> bool;
 
     // Players.
@@ -229,9 +230,13 @@ fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     let died_in = scene.world().room_of(who);
     // With all that they have on, before it is in the corpse.
     let restores = scene.world().is_chaos_night().then(|| scene.most(who));
+    let (how, hours) = match plays {
+        true => (How::RotsAsPlayer, HOURS_OF_A_PLAYER),
+        false => (How::Rots, HOURS_OF_A_MONSTER),
+    };
     let (world, random) = scene.world_and_random();
     let corpse = corpse_of(world, who, rent, random)?;
-    let laid = world.lay_out(lost, corpse, random)?;
+    let laid = world.lay_out(lost, corpse, hours, random)?;
     if let Some(most) = restores {
         let world = scene.world_mut();
         world.heal(who, most.hit_points, most.hit_points);
@@ -246,10 +251,6 @@ fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
         if let Some(room) = laid.taken_to() {
             a_demon_brings(scene, corpse, room);
         }
-        let (how, hours) = match plays {
-            true => (How::RotsAsPlayer, HOURS_OF_A_PLAYER),
-            false => (How::Rots, HOURS_OF_A_MONSTER),
-        };
         scene.rots(corpse, how, hours);
     }
     leaves(scene, laid);
