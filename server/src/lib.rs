@@ -13,6 +13,7 @@
 //! | [`play`] | the game as its parts see it: the one type that has all their traits |
 //! | [`acting`] | one line of one character |
 //! | [`handlers`] | which function does a command |
+//! | `specials` | keepers, the bank, and what else is compiled in for a kind of monster or a room |
 //! | [`missing`] | what is not ported yet, and how often somebody wanted it |
 
 // They panic when nobody can write there, such as to a full disk: see `Game::log`.
@@ -27,5 +28,6 @@ pub mod missing;
 pub mod options;
 pub mod play;
 pub mod server;
+mod specials;
 mod telnet;
 pub mod texts;

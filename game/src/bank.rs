@@ -12,6 +12,7 @@ use crate::telling::{Act, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
+use crate::world::number::MonsterNumber;
 
 const DEPOSIT: u16 = 219;
 const WITHDRAW: u16 = 220;
@@ -24,6 +25,21 @@ pub trait Scene: Stage {
     fn sends_a_hunter(&mut self, level: u8);
     /// Write down what the player has: `SaveChar`.
     fn saves(&mut self, who: CharacterId);
+}
+
+/// Who hunts a player of this level: the first up to their level. Nobody hunts a god.
+const HUNTERS: [(u8, MonsterNumber); 6] = [
+    (10, MonsterNumber(12_010)),
+    (20, MonsterNumber(12_011)),
+    (30, MonsterNumber(12_012)),
+    (40, MonsterNumber(12_013)),
+    (49, MonsterNumber(12_014)),
+    (50, MonsterNumber(10_760)),
+];
+
+pub fn hunter(level: u8) -> Option<MonsterNumber> {
+    let hunter = HUNTERS.iter().find(|(up_to, _)| level <= *up_to);
+    hunter.map(|(_, kind)| *kind)
 }
 
 /// The most that the bank holds for somebody of this level.

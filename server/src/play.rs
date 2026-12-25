@@ -31,6 +31,7 @@ use game::{
 use crate::acting::Acting;
 use crate::game::{Game, Timer};
 use crate::missing::Part;
+use crate::specials;
 use crate::texts::Texts;
 
 /// Where whoever is in the way of a sweep goes.
@@ -69,7 +70,7 @@ impl Play<'_> {
         arrives.is_some_and(|(one, _)| *one == who)
     }
 
-    fn has_flag(&self, who: CharacterId, flag: MonsterFlags) -> bool {
+    pub fn has_flag(&self, who: CharacterId, flag: MonsterFlags) -> bool {
         let is = self.game.world.character(who);
         is.is_some_and(|is| is.traits().flags.has(flag))
     }
@@ -114,11 +115,7 @@ impl Play<'_> {
     fn is_reset(&mut self, event: reset::Event) {
         match event {
             reset::Event::Begins(..) | reset::Event::Worn { .. } => {}
-            reset::Event::Made(who) => {
-                if self.has_flag(who, MonsterFlags::SPEC) {
-                    self.is_missing(Part::SpecialProcedures);
-                }
-            }
+            reset::Event::Made(who) => specials::begins(self, who),
             reset::Event::Arrived(_, entered) => {
                 self.arrived(entered);
             }
