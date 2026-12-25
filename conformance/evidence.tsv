@@ -1045,6 +1045,7 @@ abilities	live	suite	abilities::a_monster_does_what_it_does_in_the_server	ok	any
 abilities	live	suite	abilities::both_take_their_turns_as_the_model_does	ok	any
 abilities	live	suite	abilities::nobody_hears_what_a_monster_thinks	ok	any
 abilities	live	suite	abilities::a_player_reads_nothing_of_what_their_shape_thinks	ok	any
+abilities	live	suite	abilities::a_shape_teaches_no_player_to_disarm	ok	any
 abilities	model	spec/abilities.spock	any_table	proved	any
 abilities	model	spec/abilities.spock	paladin	ok	any
 abilities	model	spec/abilities.spock	paladin_in_a_fight	ok	any
@@ -1236,6 +1237,7 @@ bodies	live	suite	shapes::what_a_healer_gains_in_a_shape_is_saved	ok	any
 bodies	live	suite	shapes::what_a_shape_learns_its_player_knows	ok	any
 bodies	live	suite	shapes::what_one_holds_is_not_learned	ok	any
 bodies	live	suite	shapes::a_splintmail_teaches_nobody_to_hide	ok	any
+bodies	live	suite	shapes::no_shape_gives_what_was_not_learned	ok	any
 bodies	live	suite	shapes::whoever_dies_in_a_shape_dies_as_in_their_own_body	ok	any
 bodies	live	suite	shapes::whoever_is_ended_in_the_store_leaves_the_game	ok	any
 bodies	live	suite	shapes::whoever_is_ended_while_they_are_away_leaves_the_game	ok	any

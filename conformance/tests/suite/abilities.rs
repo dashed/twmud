@@ -619,6 +619,13 @@ fn a_player_reads_nothing_of_what_their_shape_thinks() {
     assert_eq!(lines.iter().find(is_read), None);
 }
 
+/// They would know this to 90 percent as soon as the enemy of their shape held a weapon.
+#[test]
+fn a_shape_teaches_no_player_to_disarm() {
+    let (_, able) = in_such_a_shape("generic_warrior", &[(Skill::Disarm, 30)]);
+    assert_eq!(able.knows, [(Skill::Disarm.number().into(), 30)]);
+}
+
 #[test]
 fn a_monster_does_what_it_does_in_the_server() {
     let mut server = Server::new(program());

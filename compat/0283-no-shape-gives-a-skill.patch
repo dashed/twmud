@@ -1,0 +1,194 @@
+Let no shape give a player what they have not learned
+
+The special procedures of monsters give them skills, since nobody teaches a
+monster: what its class can do as it is made, bash, kick, disarm and berserk in
+the fights of some guards and giants, disarm as soon as an enemy holds a weapon
+that they could strike away, and for the mind flayer its blast, for one moment.
+
+A player in the shape of such a monster would get them too, without a teacher
+and whatever they had learned. Since patch 0251 what is learned in a shape is
+written to the player's own body, and so all of it would be theirs for good.
+Whoever had learned the blast and is no psionicist would lose it to the shape of
+a mind flayer. None of the shapes that players can take today has such a
+procedure: this is for one that somebody adds.
+
+is_given() is the one way now in which a procedure gives a skill, and gives
+nothing to a player. In a shape they do what they have learned themselves, as
+well as they have learned it. What they lack the shape does not try, so that
+nobody reads in each round that they lack the training.
+
+diff --git a/src/enginit.c b/src/enginit.c
+index 03eddd8..9d447a0 100644
+--- a/src/enginit.c
++++ b/src/enginit.c
+@@ -29,8 +29,8 @@ void init_skills(struct char_data *ch, int clss)
+ 	{
+ 	    if(spell->name && GET_LEVEL(ch, clss) >= spell->min_level[clss])
+ 	    {
+-		learns(ch, spell->number,
+-		       IS_SET(spell->targets, TAR_SKILL) ? 95 : 90);
++		is_given(ch, spell->number,
++			 IS_SET(spell->targets, TAR_SKILL) ? 95 : 90);
+ 	    }
+ 	}
+     }
+diff --git a/src/englogic.c b/src/englogic.c
+index b354b91..bd81603 100644
+--- a/src/englogic.c
++++ b/src/englogic.c
+@@ -804,7 +804,7 @@ int logic_disarm (struct char_data *ch, struct char_data *vict)
+ 
+    val=MIN(75,100-val);
+ 
+-   learns(ch, SKILL_DISARM, 90); /* give them the skill since it's
++   is_given(ch, SKILL_DISARM, 90); /* give them the skill since it's
+                                            learned from the ninja */   
+    return (val/25);
+ }
+diff --git a/src/handler.c b/src/handler.c
+index 455de79..eeca52d 100644
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -45,6 +45,14 @@ void learns(struct char_data *ch, int skill, int percent)
+ 	learns(ch->orig, skill, percent);
+ }
+ 
++/* What the special procedure of a monster gives it, whatever it knew before.
++   A player in its shape knows what they have learned, and no more. */
++void is_given(struct char_data *ch, int skill, int percent)
++{
++    if(!IS_PC(ch))
++	learns(ch, skill, percent);
++}
++
+ /* How well they have learned it, whatever they wear.  How well they can do it
+    now is in skills[skill].learned. */
+ int has_learned(struct char_data* ch, int skill)
+diff --git a/src/handler.h b/src/handler.h
+index 3fe1b8c..2372aec 100644
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -57,6 +57,10 @@ bool nobody_gets(struct obj_data *obj, bool gone);
+    better at one goes through here. */
+ void learns(struct char_data *ch, int skill, int percent);
+ 
++/* The same for what the special procedure of a monster gives it. A player in
++   its shape gets nothing by that. */
++void is_given(struct char_data *ch, int skill, int percent);
++
+ void keep_strength(struct char_data* ch);
+ int GiveMinStrToWield(struct obj_data* obj, struct char_data*ch);
+ int apply_ac(struct char_data *ch, int eq_pos);
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index 3191722..a98d66a 100644
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -2165,8 +2165,8 @@ SPECIAL(cityguard)
+ 		    act("$n yells 'There's no need to fear!  A Cityguard is here!'",
+ 			FALSE, guard, 0, 0, TO_ROOM);
+ 
+-		gets_skill(guard, SKILL_RESCUE, GetMaxLevel(guard)*3+30);
+-		do_rescue(guard, GET_NAME(evil->specials.fighting), 0);
++		if (gets_skill(guard, SKILL_RESCUE, GetMaxLevel(guard)*3+30))
++		    do_rescue(guard, GET_NAME(evil->specials.fighting), 0);
+ 	    }
+ 	}
+ 	return (FALSE);
+@@ -4552,21 +4552,22 @@ SPECIAL(mindflayer)
+   if (!(flayer->player.clss & CLASS_PSI)) { /* should'nt be necessary, but */
+     flayer->player.clss += CLASS_PSI;       /* will do it just to be safe  */
+     flayer->player.level[PSI_LEVEL_IND]=GetMaxLevel(flayer);
+-    learns(flayer, SKILL_PSIONIC_BLAST, 101);
++    is_given(flayer, SKILL_PSIONIC_BLAST, 101);
+     flag=TRUE;
+   }
+ 
+   real_mana=flayer->points.mana;
+   flayer->points.mana=25;
+ 
+-  do_psi_attack (flayer, "", 389);
++  if (flayer->skills[SKILL_PSIONIC_BLAST].learned)
++    do_psi_attack (flayer, "", 389);
+ 
+   flayer->points.mana=real_mana;
+ 
+   if (flag) {
+     flayer->player.clss -= CLASS_PSI;
+     flayer->player.level[PSI_LEVEL_IND]=0;
+-    learns(flayer, SKILL_PSIONIC_BLAST, 0);
++    is_given(flayer, SKILL_PSIONIC_BLAST, 0);
+   }
+ 
+   return TRUE;
+diff --git a/src/utility.c b/src/utility.c
+index bc23bc7..b2111dd 100644
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1507,13 +1507,15 @@ void StandUp (struct char_data *ch)
+ 
+ 
+ /* A monster can do this from now on, so well in percent, if it could not
+-   before. */
+-void gets_skill(struct char_data *ch, int skill, int percent)
++   before.  Answers whether they can do it: a player in its shape gets nothing,
++   and is not to read in each round that they lack the training. */
++bool gets_skill(struct char_data *ch, int skill, int percent)
+ {
+   if (!ch->skills)
+     SpaceForSkills(ch);
+   if (!has_learned(ch, skill))
+-    learns(ch, skill, percent);
++    is_given(ch, skill, percent);
++  return ch->skills[skill].learned != 0;
+ }
+ 
+ 
+@@ -1523,25 +1525,25 @@ void FighterMove( struct char_data *ch)
+ 
+   num = number(1,4);
+   if (num == 2) {
+-      gets_skill(ch, SKILL_BASH, 10 + GetMaxLevel(ch)*4);
+-      do_bash(ch, GET_NAME(ch->specials.fighting), 0);
++      if (gets_skill(ch, SKILL_BASH, 10 + GetMaxLevel(ch)*4))
++        do_bash(ch, GET_NAME(ch->specials.fighting), 0);
+     } else if (num == 1) {
+       if ((!IS_SET(ch->specials.mob_act,ACT_WIMPY)) ||
+           (number(1,15)==5)) {
+-	gets_skill(ch, SKILL_BERSERK, 10 + GetMaxLevel(ch)*4);
+-	do_berserk(ch, "", 0);
++	if (gets_skill(ch, SKILL_BERSERK, 10 + GetMaxLevel(ch)*4))
++	  do_berserk(ch, "", 0);
+       }
+     } else if (num == 3) {
+       if (ch->equipment[WIELD]) {
+-         gets_skill(ch, SKILL_DISARM, 10 + GetMaxLevel(ch)*4);
+-         do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
++         if (gets_skill(ch, SKILL_DISARM, 10 + GetMaxLevel(ch)*4))
++           do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
+        } else {
+-         gets_skill(ch, SKILL_DISARM, 60 + GetMaxLevel(ch)*4);
+-         do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
++         if (gets_skill(ch, SKILL_DISARM, 60 + GetMaxLevel(ch)*4))
++           do_disarm(ch, GET_NAME(ch->specials.fighting), 0);
+        }
+    } else {
+-      gets_skill(ch, SKILL_KICK, 10 + GetMaxLevel(ch)*4);
+-      do_kick(ch, GET_NAME(ch->specials.fighting), 0);
++      if (gets_skill(ch, SKILL_KICK, 10 + GetMaxLevel(ch)*4))
++        do_kick(ch, GET_NAME(ch->specials.fighting), 0);
+    }
+ }
+ 
+diff --git a/src/utility.h b/src/utility.h
+index 131b132..7c28d5a 100644
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -85,7 +85,7 @@ int CheckForBlockedMove(struct char_data* ch, int cmd,
+ 			char* arg, room_num room, int dir, int clss);
+ struct char_data* char_holding(struct obj_data* obj);
+ void FighterMove(struct char_data* ch);
+-void gets_skill(struct char_data* ch, int skill, int percent);
++bool gets_skill(struct char_data* ch, int skill, int percent);
+ int CountFollowers(struct char_data* ch);
+ struct time_info_data mud_time_passed(time_t t2, time_t t1);
+ int can_wear_test(struct char_data *ch, struct obj_data *obj);

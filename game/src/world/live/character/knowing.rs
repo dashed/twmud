@@ -3,7 +3,8 @@
 //!
 //! A player has learned it, and has it in every shape. A monster comes from its file without any. What
 //! its special procedure gives it as it is made, and what it begins to know in a fight, is written with
-//! [`World::takes_up`], [`World::teach`] and [`World::gets_skill`].
+//! [`World::takes_up`], [`World::is_given`] and [`World::gets_skill`], and a player in its shape gets
+//! nothing by these.
 
 use super::{CharacterId, Who, World};
 use crate::class::Class;
@@ -38,7 +39,7 @@ impl World {
         Some(skill(number, known.get(number).learned, &changes))
     }
 
-    /// From now on they know this so well, whatever they knew before: `init_skills` in enginit.c.
+    /// A player or a monster has learned this so well, whatever they knew before: `learns` in handler.c.
     pub fn teach(&mut self, who: CharacterId, which: Skill, known: Known) {
         self.write_known(who, which, |_| known);
     }
@@ -69,12 +70,25 @@ impl World {
         monster.skills = with(&monster.skills, known);
     }
 
-    /// They know this so well if they did not know it before: `gets_skill` in utility.c.
+    /// The special procedure of a monster gives it this, whatever it knew before: `is_given` in
+    /// handler.c.
+    pub fn is_given(&mut self, who: CharacterId, which: Skill, known: Known) {
+        self.gives(who, which, |_| known);
+    }
+
+    /// The same, but only if it did not know it before: `gets_skill` in utility.c.
     pub fn gets_skill(&mut self, who: CharacterId, which: Skill, known: Known) {
-        self.write_known(who, which, |before| match before {
+        self.gives(who, which, |before| match before {
             Known(0) => known,
             before => before,
         });
+    }
+
+    /// A player in the shape of a monster gets nothing from its procedure.
+    fn gives(&mut self, who: CharacterId, which: Skill, new: impl FnOnce(Known) -> Known) {
+        if self.character(who).is_some_and(|who| !who.is_player()) {
+            self.write_known(who, which, new);
+        }
     }
 
     /// Whoever is in a shape knows what they have learned themselves.

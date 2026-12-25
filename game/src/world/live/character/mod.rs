@@ -169,7 +169,7 @@ pub struct Monster {
     pub number: MonsterNumber,
     /// The words that mean it.
     pub name: Text,
-    /// Its file says nothing of these two: see [`World::takes_up`] and [`World::teach`].
+    /// Its file says nothing of these two: see [`World::takes_up`] and [`World::is_given`].
     classes: ClassSet,
     skills: Skills,
     chosen: Chosen,

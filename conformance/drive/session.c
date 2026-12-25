@@ -41,6 +41,13 @@
  *   lessons NAME HOW MOST  they learn to break doors, by so many mistakes or uses, or as long as it
  *                          helps by practices or a master, who is a monster called teacher
  *   breaks NAME            how well they break doors now, with what they hold
+ *   learns NAME SKILL HOW  this player or monster has learned the skill of this number so well
+ *   learned NAME SKILL     how well they have, in the body in which they act
+ *   rounds NAME FOE N      so many rounds of a fight in which the special procedure of that body acts,
+ *                          and nothing else. Both are well and rested in each, the foe is armed, and no
+ *                          blow is the end of it.
+ *                          From then on others see it by its name: the procedures of some monsters
+ *                          look for whom they fight by the first word that others see
  *
  *   charmed NAME MONSTER   a monster with a name has charmed them, as the spell does it
  *
@@ -488,6 +495,33 @@ static struct char_data *body(const char *name)
         exit(1);
     }
     return who;
+}
+
+static void is_well(struct char_data *ch)
+{
+    GET_HIT(ch) = GET_MAX_HIT(ch);
+    GET_MANA(ch) = 100;
+    GET_MOVE(ch) = 100;
+    GET_POS(ch) = POSITION_FIGHTING;
+}
+
+static void rounds(struct char_data *ch, struct char_data *foe, int rounds)
+{
+    ss_free(foe->player.short_descr);
+    foe->player.short_descr = ss_share(foe->player.name);
+    for (; rounds > 0; rounds--) {
+        is_well(ch);
+        is_well(foe);
+        GET_HIT(foe) = 30000;
+        if (!foe->equipment[WIELD])
+            equip_char(foe, make_object(3022, VIRTUAL | NORAND), WIELD);
+        if (!ch->specials.fighting)
+            set_fighting(ch, foe);
+        mob_index[ch->nr].func(ch, 0, 0, "", SPEC_FIGHT);
+    }
+    stop_fighting(ch);
+    if (foe->specials.fighting)
+        stop_fighting(foe);
 }
 
 void PracSpell(struct char_data *ch, int max, int clss, char *arg);
@@ -1177,6 +1211,16 @@ static void answer(char *request)
                 pulse = 1;
             beat();
         }
+    } else if (IS("learns", 3)) {
+        ch = curr_character(body(word[1]));
+        if (!ch->skills)
+            SpaceForSkills(ch);
+        learns(ch, atoi(word[2]), atoi(word[3]));
+    } else if (IS("learned", 2)) {
+        fprintf(answers, "%d\n", has_learned(curr_character(body(word[1])), atoi(word[2])));
+        return;
+    } else if (IS("rounds", 3)) {
+        rounds(curr_character(body(word[1])), body(word[2]), atoi(word[3]));
     } else if (IS("set", 3)) {
         if (!set(word[1], word[2], atol(word[3])))
             fprintf(answers, "refused\n");
