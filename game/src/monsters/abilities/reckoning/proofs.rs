@@ -270,9 +270,9 @@ fn levels_and_feet_count_as_in_the_server() {
     assert_eq!(fear, server::fear(level, their_level, is_undead, saves));
     let worth = dispel(level, their_level, has_ward);
     assert_eq!(worth, server::dispel_magic(level, their_level, has_ward));
-    let (movement, most) = (kani::any(), kani::any());
+    let (movement, most): (i16, i16) = (kani::any(), kani::any());
     let web = when(is_quick(movement, most), saves);
-    assert_eq!(web, server::web(movement, most, saves));
+    assert_eq!(web, server::web(movement.into(), most.into(), saves));
     kani::cover!(level == their_level && worth == 4 && fear == 0 && saves != 0);
     kani::cover!(web == 0 && saves != 0 && movement == most / 4);
 }

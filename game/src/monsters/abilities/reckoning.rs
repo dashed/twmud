@@ -110,7 +110,7 @@ pub(super) fn can_rage(mana: i16, movement: i16) -> bool {
 }
 
 /// Whether they are quick enough to be worth a web: `logic_web`.
-pub(super) fn is_quick(movement: i32, most: i32) -> bool {
+pub(super) fn is_quick(movement: i16, most: i16) -> bool {
     movement > most / 4
 }
 
