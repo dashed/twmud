@@ -93,7 +93,7 @@ fn program(code: &str) -> OldProgram {
 #[test]
 fn what_is_wrong_in_the_shipped_ones_is_known() {
     let (programs, problems) = Programs::read(shipped());
-    assert_eq!(programs.old().count(), 630);
+    assert_eq!(programs.old().iter().count(), 630);
     let found: Vec<String> = problems.old.iter().map(ToString::to_string).collect();
     assert_eq!(found, WRONG);
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use ephyra::Source;
 use game::world::template;
+use game::world::text::Text;
 
 use super::{GUARD, OTHER_GUARD, ROOM};
 use conformance::programs::play::{Event, Fire, Hex, Known, Owner, Place, Request};
@@ -26,6 +27,14 @@ pub struct Hints {
     pub rooms: Vec<i64>,
     /// The names of the triggers that have a program.
     pub triggers: BTreeSet<String>,
+    pub old_triggers: BTreeSet<&'static str>,
+    /// What a monster waits to see.
+    pub sights: Vec<String>,
+}
+
+/// As it is in the file. To show a text writes escapes for its quotes and the ends of its lines.
+pub fn plain(text: &Text) -> String {
+    String::from_utf8_lossy(text.as_bytes()).into_owned()
 }
 
 impl Hints {
@@ -38,7 +47,7 @@ impl Hints {
             if number < 100 {
                 continue;
             }
-            if tables.monsters.contains(&number) {
+            if tables.monsters.iter().any(|(other, _)| *other == number) {
                 self.monsters.push(number);
             }
             if tables.items.iter().any(|(other, _)| *other == number) {
@@ -65,23 +74,22 @@ impl Hints {
 
     pub fn script(&mut self, tables: &Tables, script: &template::Script) {
         for function in &script.functions {
-            let head = function.parameters.to_string();
-            if function.is_trigger() || function.name.to_string() == "track_prog" {
-                self.triggers
-                    .insert(function.name.to_string().to_lowercase());
+            let head = plain(&function.parameters);
+            if function.is_trigger() || plain(&function.name) == "track_prog" {
+                self.triggers.insert(plain(&function.name).to_lowercase());
             }
             let words = head
                 .split(',')
                 .map(|word| word.trim().trim_matches('"').to_owned());
             let words = words.filter(|word| !word.contains('=') && !word.is_empty());
             let words: Vec<String> = words.collect();
-            match &*function.name.to_string().to_lowercase() {
+            match &*plain(&function.name).to_lowercase() {
                 "give_prog" => words.iter().for_each(|names| self.called(tables, names)),
                 "command_prog" | "speech_prog" => self.heads.extend(words.first().cloned()),
                 _ => {}
             }
             self.words.extend(words);
-            let code = function.code.to_string();
+            let code = plain(&function.code);
             for call in code.split("Var(").skip(1) {
                 let name = call.split('"').nth(1).unwrap_or_default();
                 self.variables.insert(name.to_owned());
@@ -89,7 +97,12 @@ impl Hints {
             for before in ["== \"", "return \""] {
                 let texts = code.split(before).skip(1);
                 let texts = texts.filter_map(|text| text.split('"').next());
-                self.states.extend(texts.map(String::from));
+                for text in texts {
+                    if text.contains('-') {
+                        self.called(tables, text);
+                    }
+                    self.states.push(text.to_owned());
+                }
             }
             let texts = code.split('"').skip(1).step_by(2);
             self.words
@@ -97,7 +110,42 @@ impl Hints {
             self.numbers(tables, &code);
         }
         for constant in &script.constants {
-            self.numbers(tables, &constant.expression.to_string());
+            self.numbers(tables, &plain(&constant.expression));
+        }
+    }
+
+    pub fn old(&mut self, tables: &Tables, program: &template::OldProgram) {
+        self.old_triggers.insert(program.trigger.name());
+        let argument = plain(&program.argument);
+        // A blank at the end is of what somebody has to say.
+        let argument = argument.trim_start();
+        let whole = argument.strip_prefix("p ").unwrap_or(argument);
+        match program.trigger.name() {
+            "act_prog" => self.sights.push(whole.to_owned()),
+            // An item is meant if all its names stand there as they are.
+            "give_prog" => {
+                let all = tables.items.iter();
+                let all = all.map(|(number, names)| (number, String::from_utf8_lossy(names)));
+                let mut all = all.filter(|(_, names)| !names.is_empty());
+                let found = all.find(|(_, names)| argument.contains(&**names));
+                self.items.extend(found.map(|(number, _)| *number));
+            }
+            _ => {}
+        }
+        self.words.push(whole.to_owned());
+        self.words
+            .extend(argument.split_whitespace().map(String::from));
+        let commands = plain(&program.commands);
+        self.numbers(tables, &commands);
+        // Whoever has to be there, if it is a monster.
+        let asks = ["name($n) / ", "isinroom("].into_iter();
+        for name in asks.flat_map(|ask| commands.split(ask).skip(1)) {
+            let mut words = name.split(|c: char| c.is_whitespace() || c == ')');
+            let name = words.next().unwrap_or_default();
+            let mut all = tables.monsters.iter();
+            let is_called = |names: &[u8]| String::from_utf8_lossy(names).contains(name);
+            let found = all.find(|(_, names)| is_called(names));
+            self.monsters.extend(found.map(|(number, _)| *number));
         }
     }
 }
@@ -164,7 +212,7 @@ pub fn scene(
     let mut player = person(g, &mut history, None);
     if g.bool_with(0.2) {
         let usual = *g.pick(&[GUARD, OTHER_GUARD, number]);
-        let usual = if more.monsters.contains(&usual) {
+        let usual = if more.monsters.iter().any(|(other, _)| *other == usual) {
             usual
         } else {
             GUARD
@@ -253,7 +301,7 @@ pub fn scene(
 /// Something that somebody is like.
 fn field(g: &mut Source, characters: &[Known], hints: &Hints) -> Request {
     let who = *g.pick(characters);
-    let (what, value) = match g.int(0..15) {
+    let (what, value) = match g.int(0..16) {
         0 => ("aff", *g.pick(&[0, 2, 0x4000, 0x20000, 0x40_0000, 1 << 18])),
         1 => ("pos", g.int(0..10)),
         2 => ("hit", g.int(-10..100)),
@@ -271,6 +319,7 @@ fn field(g: &mut Source, characters: &[Known], hints: &Hints) -> Request {
             let usual = *g.pick(&[3001, 0, 16100]);
             ("home", some(g, &hints.rooms, usual))
         }
+        14 => ("exp", g.int(0..2000)),
         _ => {
             let leader = *g.pick(characters);
             if leader == who {
@@ -295,12 +344,15 @@ fn event(g: &mut Source, owner: Owner, there: &There, hints: &Hints, room: i64) 
     }
 }
 
-/// What a player has to say or type for a program to begin, most often.
+/// What a player has to say or type for a program to begin, most often. Some want a number behind it.
 fn awaited(g: &mut Source, hints: &Hints) -> String {
     if hints.heads.is_empty() || g.bool_with(0.4) {
-        words(g, hints)
-    } else {
-        g.pick(&hints.heads).clone()
+        return words(g, hints);
+    }
+    let text = g.pick(&hints.heads).clone();
+    match g.bool_with(0.2) {
+        true => format!("{text} {}", g.int(0..40)),
+        false => text,
     }
 }
 
@@ -329,7 +381,37 @@ fn fire(g: &mut Source, owner: Owner, there: &There, hints: &Hints) -> Fire {
         *g.pick(&there.items)
     };
     let has_item = !there.items.is_empty();
+    let old: Vec<&str> = hints.old_triggers.iter().copied().collect();
     let new: Vec<&str> = hints.triggers.iter().map(String::as_str).collect();
+    let is_old = !old.is_empty() && (new.is_empty() || g.bool());
+    if owner == Owner::Mob && is_old {
+        return match *g.pick(&old) {
+            "act_prog" => match g.bool() {
+                true => Fire::Act {
+                    mob,
+                    actor: who,
+                    item: if has_item { any_item } else { 0 },
+                    target: format!("{}{}", g.pick(&["c", "i"]), g.int(1..4)),
+                    text: match g.bool_with(0.7) {
+                        true => format!("anna {}", some(g, &hints.sights, "smiles".into())),
+                        false => words(g, hints),
+                    },
+                },
+                false => Fire::Who("acts", mob),
+            },
+            "speech_prog" => Fire::Said("speech", who, words(g, hints)),
+            "rand_prog" => Fire::Who("random", mob),
+            "fight_prog" => Fire::Two("fight", mob, who),
+            "death_prog" => Fire::Two("death", mob, who),
+            "health_prog" => Fire::Two("health", mob, who),
+            "entry_prog" => Fire::Who("entry", mob),
+            "greet_prog" | "all_greet_prog" => Fire::Who("greet", who),
+            "give_prog" if has_item => Fire::Three("give", mob, who, any_item),
+            "bribe_prog" => Fire::Three("bribe", mob, who, *g.pick(&[1, 50, 100, 1000, 100_000])),
+            "spell_prog" => Fire::Three("spell", mob, who, g.int(1..200)),
+            _ => Fire::Two("weather", mob, *g.pick(&[1, 8, 12, 20, 24])),
+        };
+    }
     let trigger = if new.is_empty() {
         "speech_prog"
     } else {
@@ -358,7 +440,9 @@ fn fire(g: &mut Source, owner: Owner, there: &There, hints: &Hints) -> Fire {
             } else {
                 words(g, hints)
             };
-            Fire::Typed(name, who, awaited(g, hints), argument)
+            // Without a word there is no command, and nobody is asked.
+            let word = Some(awaited(g, hints)).filter(|word| !word.is_empty());
+            Fire::Typed(name, who, word.unwrap_or("look".into()), argument)
         }
         (Owner::Object, "rand_prog") => Fire::All("orandom"),
         (Owner::Room, _) => Fire::All("rrandom"),

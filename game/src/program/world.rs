@@ -7,9 +7,12 @@ use crate::world::number::ZoneNumber;
 
 use rules::life::Living;
 
+use super::old::{self, Act, SpellKind};
 use super::script::Function;
 use super::value::Value;
 use super::wrong::Wrong;
+
+pub type ActIn<W> = Act<<W as World>::Character, <W as World>::Item>;
 
 /// The value of a variable in a [`World`].
 pub type ValueIn<W> = Value<<W as World>::Character, <W as World>::Item, <W as World>::Room>;
@@ -88,6 +91,7 @@ pub trait World:
     /// The how manieth they are among those with the same first name, for `2.guard`.
     fn rank_of(&self, who: Here<Self::Character>) -> i64;
     fn can_see(&self, who: Here<Self::Character>, whom: Here<Self::Character>) -> bool;
+    fn can_see_item(&self, who: Here<Self::Character>, item: Here<Self::Item>) -> bool;
 
     // ---- Items ----
 
@@ -131,6 +135,8 @@ pub trait World:
     /// Only asked about a room that there is.
     fn find_in_room(&self, name: &[u8], room: i64) -> Option<Self::Character>;
     fn find_item(&self, name: &[u8]) -> Option<Self::Item>;
+    /// Something that `who` can see and reach.
+    fn find_item_for(&self, who: Here<Self::Character>, name: &[u8]) -> Option<Self::Item>;
     fn find_item_in(
         &self,
         pile: Pile<Here<Self::Character>, Self::Room>,
@@ -158,6 +164,8 @@ pub trait World:
     /// Where they come into the game.
     fn put_home(&mut self, who: Here<Self::Character>, room: i32);
     fn stand_up(&mut self, who: Here<Self::Character>);
+    /// So much of their gold becomes a heap of coins in their hands.
+    fn heap_of_gold(&mut self, who: Here<Self::Character>, amount: i32) -> Option<Self::Item>;
     fn put_flags_of_item(&mut self, item: Here<Self::Item>, which: ItemFlags, flags: i64);
     fn put_flags_of_room(&mut self, room: Self::Room, flags: i64);
     /// An exit that there is leads to another room from now on, which may not exist.
@@ -195,7 +203,15 @@ pub trait World:
     fn stop_opponents(&mut self, who: Here<Self::Character>);
     /// They cannot do anything for so many pulses.
     fn wait(&mut self, who: Here<Self::Character>, pulses: i64);
+    /// The scream that is heard next door.
+    fn cry_out(&mut self, who: Here<Self::Character>);
     fn time(&self) -> Time;
+    /// What a monster has seen and not acted on yet: see [`old::OldPrograms::saw`]. The world only
+    /// keeps it, in place of what it kept for them before.
+    fn keep_seen(&mut self, who: Here<Self::Character>, act: ActIn<Self>);
+    /// What it keeps, which it then keeps no longer.
+    fn take_seen(&mut self, who: Here<Self::Character>) -> Option<ActIn<Self>>;
+    fn spell_is(&self, spell: i32, what: SpellKind) -> bool;
     fn log(&mut self, from: &From<Self>, entry: Entry);
 }
 
@@ -367,6 +383,8 @@ pub enum Entry<'a> {
     /// The program wants this there.
     Said(&'a [u8]),
     Wrong(&'a Wrong),
+    /// In the older language.
+    Old(&'a old::Wrong),
 }
 
 /// The variables that programs have left with somebody or something. The latest is the first.

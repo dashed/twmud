@@ -1,16 +1,17 @@
-//! Programs that nobody wrote, and the shipped ones with people that nobody
-//! made.
+//! Programs that nobody wrote, and the shipped ones of both languages with people that nobody made.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use ephyra::{Config, Source};
 
-use super::scene::{Hints, scene};
+use super::scene::{Hints, plain, scene};
 use super::{GUARD, ROOM, anna};
 use crate::{cover, reaches};
 use conformance::programs::both::both;
 use conformance::programs::host::Reached;
 use conformance::programs::play::{Fire, Hex, Owner, Place, Request};
+use conformance::programs::tables;
+use game::world::template;
 
 const LOAF: i64 = 3010;
 
@@ -450,7 +451,7 @@ fn program(g: &mut Source, owner: Owner, trigger: &str, head: &str, gives: Names
     text
 }
 
-fn note(reached: &Reached) {
+pub(super) fn note(reached: &Reached) {
     let counts = [
         usize::from(reached.did_something()),
         reached.gone,
@@ -461,7 +462,7 @@ fn note(reached: &Reached) {
         cover(count > 0, *outcome);
     }
 }
-const OUTCOMES: [&str; 4] = [
+pub(super) const OUTCOMES: [&str; 4] = [
     "does something",
     "somebody leaves",
     "a program within a program",
@@ -469,7 +470,7 @@ const OUTCOMES: [&str; 4] = [
 ];
 
 /// Cases of a test here: more when `PROGRAM_CASES` says how many times as many.
-fn cases(usual: u64) -> u64 {
+pub(super) fn cases(usual: u64) -> u64 {
     let times = std::env::var("PROGRAM_CASES").map_or(1, |times| times.parse().unwrap());
     usual * times
 }
@@ -517,75 +518,200 @@ fn items_that_double_come_to_an_end() {
         anna(),
         Request::Item(LOAF, Place::Held(1)),
     ];
-    history.extend(vec![Request::Fire(Fire::All("orandom")); 12]);
+    history.extend(vec![Request::Fire(Fire::All("orandom")); 18]);
     let reached = both().same(1, &history);
-    assert!(reached.full && reached.calls > 60, "{reached:?}");
+    assert!(reached.full && reached.calls > 300, "{reached:?}");
 }
 
-/// Every monster, item, room and zone that has shipped programs, each with people and events that
-/// suit them: what each of the programs does is the same.
-#[test]
-fn shipped_programs_do_the_same() {
-    let owners = {
-        let both = both();
-        let mut owners: BTreeMap<(u8, i64), (Owner, Hints)> = BTreeMap::new();
-        let texts = &both.texts;
-        let scripts = (texts
-            .monsters
-            .iter()
-            .map(|(n, script)| (Owner::Mob, i64::from(n.0), script)))
-        .chain(
-            texts
-                .items
-                .iter()
-                .map(|(n, script)| (Owner::Object, i64::from(n.0), script)),
-        )
-        .chain(
-            texts
-                .rooms
-                .iter()
-                .map(|(n, script)| (Owner::Room, n.0, script)),
-        )
-        .chain(
-            texts
-                .zones
-                .iter()
-                .map(|(n, script)| (Owner::Zone, n.0 as i64, script)),
-        );
-        for (owner, number, script) in scripts {
-            let entry = owners
-                .entry((owner as u8, number))
-                .or_insert((owner, Hints::default()));
-            entry.1.script(&both.tables, script);
+/// The scripts of the shipped files, and whose they are.
+fn scripts(texts: &template::Programs) -> Vec<(Owner, i64, &template::Script)> {
+    let monsters = texts.monsters.iter();
+    let monsters = monsters.map(|(n, script)| (Owner::Mob, i64::from(n.0), script));
+    let items = texts.items.iter();
+    let items = items.map(|(n, script)| (Owner::Object, i64::from(n.0), script));
+    let rooms = texts.rooms.iter();
+    let rooms = rooms.map(|(n, script)| (Owner::Room, n.0, script));
+    let zones = texts.zones.iter();
+    let zones = zones.map(|(n, script)| (Owner::Zone, n.0 as i64, script));
+    monsters.chain(items).chain(rooms).chain(zones).collect()
+}
+
+/// Whether [`the_flag_game_is_the_same`] is for it.
+fn is_played_by_hand(alone: &Alone) -> bool {
+    match alone.owner {
+        (Owner::Zone, number) => number == zone_of(RED.0),
+        (Owner::Mob, number) => {
+            // What the hunters hear is an order of a god, or a call for help from a fight.
+            [RED.2, BLUE.2].contains(&number) && alone.name.starts_with("speech_prog")
         }
-        owners
-    };
-    let each = cases(2);
-    for ((_, number), (owner, hints)) in &owners {
-        let mut has_done_something = false;
-        let inputs = |g: &mut Source| {
-            let history = scene(g, *owner, *number, hints, &both().tables);
-            (g.int(0..u64::MAX), history)
-        };
-        // Some wait for something rare. More scenes find it: 20 times as many were the most.
-        let is_played_by_hand = [RED.0, BLUE.0, zone_of(RED.0)].contains(number);
-        let most = if is_played_by_hand { 1 } else { 300 };
-        for _ in 0..most {
-            let config = Config::default().tests(each);
-            let report = ephyra::check(&config, inputs, |(seed, history)| {
-                has_done_something |= both().same_or_nothing(seed, &history).did_something();
-            });
-            report.assert_passed();
-            if has_done_something {
-                break;
-            }
-        }
-        assert!(
-            has_done_something || is_played_by_hand,
-            "{owner:?} {number} never did anything"
-        );
+        (_, number) => [RED.0, BLUE.0].contains(&number),
     }
 }
+
+/// Plays scenes that suit these hints, each with `first` in front, until a program does something:
+/// so many at most. The same has to happen in all of them.
+fn does_something(
+    (owner, number): (Owner, i64),
+    first: &[Request],
+    hints: &Hints,
+    most: u64,
+) -> bool {
+    let mut has_done_something = false;
+    let inputs = |g: &mut Source| {
+        let scene = scene(g, owner, number, hints, &both().tables);
+        (g.int(0..u64::MAX), [first, &scene].concat())
+    };
+    for _ in 0..most {
+        let config = Config::default().tests(cases(2));
+        let report = ephyra::check(&config, inputs, |(seed, history)| {
+            let reached = both().same_or_nothing(seed, &history);
+            has_done_something |= reached.did_something();
+            // Nothing is compared from there on.
+            assert!(!reached.full);
+        });
+        report.assert_passed();
+        if has_done_something {
+            break;
+        }
+    }
+    has_done_something
+}
+
+/// A shipped program by itself: the name of its trigger and what it waits for, what makes its owner
+/// have no other one, and what suits it.
+struct Alone {
+    owner: (Owner, i64),
+    name: String,
+    first: Vec<Request>,
+    hints: Hints,
+}
+
+fn each_alone() -> Vec<Alone> {
+    let mut both = both();
+    let mut all = Vec::new();
+    for (owner, number, script) in scripts(&both.texts) {
+        let is_started = |function: &template::Function| {
+            function.is_trigger() || function.name.as_bytes().eq_ignore_ascii_case(b"track_prog")
+        };
+        let triggers = script.functions.iter().filter(|other| is_started(other));
+        for trigger in triggers {
+            // It can call the others that are no triggers.
+            let functions = script.functions.iter();
+            let functions = functions.filter(|other| *other == trigger || !is_started(other));
+            let script = template::Script {
+                functions: functions.cloned().collect(),
+                constants: script.constants.clone(),
+            };
+            let mut hints = Hints::default();
+            hints.script(&both.tables, &script);
+            let mut first = vec![Request::Program(owner, number, written(&script))];
+            if owner == Owner::Mob {
+                first.insert(0, Request::Bare(number));
+            }
+            all.push(Alone {
+                owner: (owner, number),
+                name: format!("{}({})", trigger.name, trigger.parameters),
+                first,
+                hints,
+            });
+        }
+    }
+    for (number, programs) in &both.texts.old {
+        let number = i64::from(number.0);
+        for program in programs {
+            let mut hints = Hints::default();
+            hints.old(&both.tables, program);
+            let [argument, commands] = [&program.argument, &program.commands].map(plain);
+            let name = format!("{} {}", program.trigger.name(), argument.trim());
+            let old = Request::Old(number, program.trigger.name(), argument, commands);
+            all.push(Alone {
+                owner: (Owner::Mob, number),
+                name,
+                first: vec![Request::Bare(number), old],
+                hints,
+            });
+        }
+    }
+    // What is written is what is read again.
+    for alone in &all {
+        if let Some(Request::Program(owner, number, text)) = alone.first.last() {
+            let lines = both.play(0, &alone.first);
+            let read = tables::scripts(&lines);
+            let [(_, _, script)] = &read[..] else {
+                panic!("{owner:?} {number}: {read:?}");
+            };
+            let functions = functions(script);
+            assert!(
+                text.ends_with(&functions),
+                "{owner:?} {number}: {functions}"
+            );
+            // The server keeps what comes of each, and the last one first.
+            let names = script
+                .constants
+                .iter()
+                .rev()
+                .map(|constant| plain(&constant.name));
+            let defined = text
+                .lines()
+                .filter_map(|line| line.strip_prefix("#define "));
+            let defined = defined.filter_map(|line| line.split(' ').next());
+            assert!(names.eq(defined), "{owner:?} {number}: {script:?}");
+        }
+    }
+    all
+}
+
+/// A file with these functions and constants.
+fn written(script: &template::Script) -> String {
+    let constants = script.constants.iter().map(|constant| {
+        let [name, value] = [&constant.name, &constant.expression].map(plain);
+        format!("#define {name} {value}\n")
+    });
+    constants.collect::<String>() + &functions(script)
+}
+
+fn functions(script: &template::Script) -> String {
+    // The last in the file is the first of the server's list.
+    let functions = script.functions.iter().rev().map(|function| {
+        let texts = [&function.name, &function.parameters, &function.code];
+        let [name, parameters, code] = texts.map(plain);
+        format!(">{name}({parameters}) {{{code}}}\n")
+    });
+    functions.collect()
+}
+
+/// Every program that monsters, items, rooms and zones are shipped with, by itself, with people and
+/// events that suit it, until it does something: the same comes of it. By itself, so that none is
+/// taken for compared because another one of the same monster did something.
+#[test]
+fn each_shipped_program_does_the_same() {
+    let mut never = Vec::new();
+    for alone in each_alone() {
+        let (owner, number) = alone.owner;
+        if is_played_by_hand(&alone) {
+            continue;
+        }
+        if !does_something(alone.owner, &alone.first, &alone.hints, 300) {
+            never.push(format!("{owner:?} {number}: {}", alone.name));
+        }
+    }
+    assert_eq!(never, NEVER);
+}
+
+/// What builders wrote that never does anything in the server either.
+const NEVER: [&str; 7] = [
+    // Only monster 1808 would answer, and it has no programs.
+    "Mob 1807: speech_prog(heal, ch=$n, mob=$t)",
+    // A chance of 1 is none: a number from 1 to 100 has to be smaller.
+    "Mob 699: rand_prog 1",
+    // An item would have to be called "100".
+    "Mob 3160: give_prog 100",
+    // These ask what `$n` is. It is the monster itself, and nobody for an entry_prog.
+    "Mob 4007: rand_prog 20",
+    "Mob 4131: entry_prog 80",
+    "Mob 30007: rand_prog 20",
+    "Mob 32201: rand_prog 50",
+];
 
 /// The room of each team in the game with the flags, its name, and its hunters.
 const RED: (i64, &str, i64) = (33300, "red", 32402);
@@ -660,5 +786,19 @@ fn the_flag_game_is_the_same() {
         history.extend(["tasks", "settask"].map(|word| Request::Fire(typed(3, word, ""))));
         let reached = both().same_or_nothing(1, &history);
         assert!(!reached.did_something(), "{reached:?}");
+        for said in ["set levels 12", "generate 3", "generate 1", "help"] {
+            let mut history = people(1);
+            history.extend([
+                Request::Mob(hunter, room),
+                Request::Mob(hunter, room),
+                Request::Set(1, "fighting", "4".into()),
+            ]);
+            if said != "help" {
+                history.push(Request::Set(1, "trust", "58".into()));
+            }
+            history.push(Request::Fire(Fire::Said("speech2", 1, said.into())));
+            let reached = both().same(1, &history);
+            assert!(!reached.lines.is_empty(), "{said}: {reached:?}");
+        }
     }
 }

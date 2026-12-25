@@ -69,6 +69,8 @@ impl Owner {
 pub enum Request {
     /// A file with functions, in the place of those that this one has.
     Program(Owner, i64, String),
+    /// This monster has none of its programs, in either language.
+    Bare(i64),
     /// One more program in the older language: the trigger, its argument and the commands.
     Old(i64, &'static str, String, String),
     /// A monster with this number in this room.
@@ -80,6 +82,8 @@ pub enum Request {
         level: i64,
     },
     Item(i64, Place),
+    /// What an item is called from now on.
+    Names(Known, &'static str),
     Set(Known, &'static str, String),
     /// A variable that a program has left with a character (`c5`), an item (`i5`) or a room, and
     /// its value as the driver has it.
@@ -213,6 +217,7 @@ impl Display for Request {
             Request::Program(owner, number, text) => {
                 write!(f, "program {} {number} {}", owner.name(), hex(text))
             }
+            Request::Bare(number) => write!(f, "bare {number}"),
             Request::Old(number, trigger, argument, code) => {
                 write!(f, "old {number} {trigger} {} {}", hex(argument), hex(code))
             }
@@ -229,6 +234,7 @@ impl Display for Request {
                 Place::Worn(who, place) => write!(f, "item {number} worn {who} {place}"),
                 Place::Inside(item) => write!(f, "item {number} inside {item}"),
             },
+            Request::Names(item, names) => write!(f, "names {item} {}", hex(names)),
             Request::Set(who, what, value) => write!(f, "set {who} {what} {value}"),
             Request::Variable(whose, name, value) => {
                 write!(

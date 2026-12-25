@@ -20,6 +20,7 @@
  *   begin SEED                      the random numbers that follow from it
  *   program KIND NUMBER TEXT        a file with functions for a mob, object, room or zone, in place
  *                                   of those that it has. The server's own reader takes it apart.
+ *   bare NUMBER                     this monster has none of its programs, in either language
  *   old NUMBER TRIGGER HEAD CODE    one more program of a monster in the older language, before
  *                                   those that it has
  *   mob NUMBER ROOM                 a monster. Characters and items have the numbers 1, 2, ... in
@@ -28,6 +29,7 @@
  *   item NUMBER room|held|worn|inside WHERE [PLACE]
  *   set WHO WHAT VALUE              a field, by its name in the description below. A player gets
  *                                   the `shape' of a monster that is there already.
+ *   names ITEM NAMES                what the item is called from now on
  *   var KIND WHICH NAME VALUE       a variable of a character, item or room: 0:NUMBER, 1:TEXT,
  *                                   2:CHARACTER, 3:ITEM, 4:ROOM
  *   watch ROOM                      describe this room, too. Those where somebody is or comes are.
@@ -55,6 +57,7 @@
 
 #include <stdarg.h>
 #include <sys/resource.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 
 #include "array.h"
@@ -108,7 +111,7 @@ static long number_word(void) { return atol(word()); }
 
 /* Items that load others like themselves double with each round, so there is always a round for
    which any table is too small. MOST_THERE is where triggers end, and host.rs has it too. */
-enum { MOST = 4000, MOST_THERE = 60, LONGEST = 60000 };
+enum { MOST = 4000, MOST_THERE = 300, LONGEST = 60000 };
 static struct known {
     char kind; /* c, i, r or w */
     void *thing;
@@ -413,6 +416,16 @@ static long draw(long below)
 {
     draws = draws * 6364136223846793005UL + 1442695040888963407UL;
     return (long)((draws >> 33) % below);
+}
+
+/* The second generator of the server begins with the time. A new item draws from it, too: one in 25
+ * has a property, and is called something else. */
+void init_mm();
+int gettimeofday(struct timeval *now, void *) __THROW
+{
+    now->tv_sec = draws >> 33;
+    now->tv_usec = 0;
+    return 0;
 }
 
 static int asked_number(int from, int to)
@@ -1112,11 +1125,20 @@ static void request(char *line)
 {
     const char *what = strtok_r(line, " \n", &rest_of_line);
 
-    if (!strcmp(what, "begin")) draws = strtoul(word(), 0, 10);
-    else if (!strcmp(what, "program")) {
+    if (!strcmp(what, "begin")) {
+        draws = strtoul(word(), 0, 10);
+        draw(1);
+        init_mm();
+    } else if (!strcmp(what, "program")) {
         char kind = *word();
         long number = number_word();
         new_file(kind, number, bytes(word()));
+    } else if (!strcmp(what, "bare")) {
+        struct index_data *index = &mob_index[real_mobile(number_word())];
+        index->mobprogs = 0;
+        index->progtypes = 0;
+        index->mobprogs2 = 0;
+        index->global_vars = 0;
     } else if (!strcmp(what, "old")) {
         long number = number_word();
         const char *trigger = word();
@@ -1149,6 +1171,9 @@ static void request(char *line)
             obj->equipped_by = ch;
             obj->eq_pos = place;
         }
+    } else if (!strcmp(what, "names")) {
+        struct obj_data *obj = item(number_word());
+        obj->name = ss_make(bytes(word()));
     } else if (!strcmp(what, "set")) {
         struct char_data *ch = character(number_word());
         const char *field = word();
@@ -1196,7 +1221,11 @@ static void tables(void)
                     printf("%d:%ld,", i, (long)room->dir_option[i]->to_room);
             putchar('\n');
         }
-    for (int i = 0; i <= top_of_mobt; i++) printf("mob\t%d\t%d\n", i, mob_index[i].virt);
+    for (int i = 0; i <= top_of_mobt; i++) {
+        printf("mob\t%d\t%d\t", i, mob_index[i].virt);
+        put(mob_index[i].name);
+        putchar('\n');
+    }
     for (int i = 0; i <= top_of_objt; i++) {
         printf("object\t%d\t%d\t", i, obj_index[i].virt);
         put(obj_index[i].name);

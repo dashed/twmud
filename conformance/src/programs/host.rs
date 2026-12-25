@@ -13,9 +13,9 @@ use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
 use game::find::{first_letters, is_named};
 use game::moment::{Here, Holds, Last};
 use game::program::{
-    Being, CharacterFlags, CharacterNumber, CharacterText, Description, Entry, From, Handled,
-    ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere, PLACES_TO_WEAR, Pile, Programs,
-    Time, Value, ValueIn, VariablesIn, World,
+    Act, ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description, Entry, From,
+    Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere, PLACES_TO_WEAR, Pile,
+    Programs, SpellKind, Time, Value, ValueIn, VariablesIn, World, old,
 };
 use game::random::{Chances, Random};
 use game::world::number::ZoneNumber;
@@ -57,6 +57,7 @@ pub struct Host<'a> {
     trace: RefCell<Trace<'a>>,
     /// The same as the programs here have changed it.
     now: BTreeMap<Id, Thing>,
+    seen: BTreeMap<Who, Act<Who, What>>,
     commands: usize,
     time: Time,
     pulse: i64,
@@ -71,6 +72,8 @@ pub struct Reached {
     /// What the programs did. That a random number was drawn is not enough: a trigger may do that
     /// and then start nothing.
     pub calls: usize,
+    /// The lines that they had somebody do.
+    pub lines: Vec<Vec<u8>>,
     /// What they wrote to the log themselves.
     pub said: Vec<Vec<u8>>,
     /// How often they changed somebody or something without a call.
@@ -88,7 +91,11 @@ impl Reached {
     /// Whether any program ran so far that somebody could see it. A complaint is not enough: one
     /// that never begins is complained of, too.
     pub fn did_something(&self) -> bool {
-        self.calls > 0 || !self.said.is_empty() || self.changes > 0
+        self.done() > 0
+    }
+
+    fn done(&self) -> usize {
+        self.calls + self.said.len() + self.changes
     }
 }
 
@@ -166,6 +173,7 @@ impl<'a> Host<'a> {
             history,
             trace: RefCell::new(trace),
             now: BTreeMap::new(),
+            seen: BTreeMap::new(),
             commands: 0,
             time: Time {
                 hour: 0,
@@ -476,7 +484,7 @@ impl<'a> Host<'a> {
     /// Items that load others like themselves double with each round. The driver counts, too, and
     /// neither starts anything more.
     fn is_full(&self) -> bool {
-        const MOST_THERE: usize = 60;
+        const MOST_THERE: usize = 300;
         let is_counted = |id: &&Id| matches!(id, Id::Character(_) | Id::Item(_));
         self.now.keys().filter(is_counted).count() > MOST_THERE
     }
@@ -487,6 +495,7 @@ impl<'a> Host<'a> {
 
     fn start(&mut self, fire: &Fire) -> Option<i64> {
         let programs = self.programs;
+        let old = programs.old();
         match fire {
             Fire::Who(name, who) => {
                 let who = self.there(*who)?;
@@ -494,6 +503,10 @@ impl<'a> Host<'a> {
                     "greet2" => programs.greet(self, who),
                     "random2" => programs.random(self, who),
                     "entry2" => programs.entry(self, who),
+                    "greet" => old.greet(self, who),
+                    "random" => old.random(self, who),
+                    "entry" => old.entry(self, who),
+                    "acts" => old.react(self, who),
                     "zdeath" => return Some(self.of_zone(OfZone::Death, who)),
                     "zarena" => return Some(self.of_zone(OfZone::Arena, who)),
                     "ztrack" => return Some(self.of_zone(OfZone::Track, who)),
@@ -507,16 +520,23 @@ impl<'a> Host<'a> {
                     "fight2" => programs.fight(self, Who(*first), other),
                     "kill2" => programs.kill(self, Who(*first), other?),
                     "ofight" => programs.fight_of_items(self, Who(*first), other?),
+                    "death" => old.death(self, Who(*first), other),
+                    "fight" => old.fight(self, Who(*first), other),
+                    "health" => old.health(self, Who(*first), other),
                     "wear" => programs.handled(self, Handled::Worn, What(*first), other?),
                     "remove" => programs.handled(self, Handled::Removed, What(*first), other?),
                     "get" => programs.handled(self, Handled::Taken, What(*first), other?),
                     "drop" => programs.handled(self, Handled::Dropped, What(*first), other?),
                     "weather2" => programs.weather(self, Who(*first), *second),
+                    "weather" => old.weather(self, Who(*first), *second as i32),
                     _ => panic!("{name}?"),
                 }
             }
             Fire::Three(name, first, second, third) => match *name {
                 "give2" => programs.give(self, Who(*first), Who(*second), What(*third)),
+                "give" => old.give(self, Who(*first), Who(*second), What(*third)),
+                "bribe" => old.bribe(self, Who(*first), Who(*second), *third as i32),
+                "spell" => old.spell(self, Who(*first), Who(*second), *third as i32),
                 _ => panic!("{name}?"),
             },
             Fire::Said(name, who, said) => {
@@ -524,6 +544,7 @@ impl<'a> Host<'a> {
                 match *name {
                     "speech2" => programs.speech(self, who, said.as_bytes()),
                     "rspeech" => programs.speech_in_room(self, who, said.as_bytes()),
+                    "speech" => old.speech(self, who, said.as_bytes()),
                     _ => panic!("{name}?"),
                 }
             }
@@ -545,7 +566,28 @@ impl<'a> Host<'a> {
                 let answer = commands::answer(&mut hearing, audience, &words);
                 return Some(answer.map_or(0, |(_, answer)| answer.into()));
             }
-            Fire::Act { .. } => panic!("the older language does not run yet"),
+            Fire::Act {
+                mob,
+                actor,
+                item,
+                target,
+                text,
+            } => {
+                let number: i64 = target[1..].parse().unwrap();
+                let target = match &target[..1] {
+                    "c" => self.there(number).map(old::Target::Character),
+                    _ => Some(What(number))
+                        .filter(|item| self.holds(*item))
+                        .map(old::Target::Item),
+                };
+                let act = Act {
+                    text: text.clone().into_bytes(),
+                    actor: self.there(*actor),
+                    item: Some(What(*item)).filter(|item| self.holds(*item)),
+                    target,
+                };
+                old.saw(self, Who(*mob), act);
+            }
             Fire::All(name) => match *name {
                 "orandom" => {
                     for item in self.thing(Id::World).list("items").to_vec() {
@@ -846,6 +888,11 @@ impl World for Host<'_> {
         self.ask(&format!("CAN_SEE {} {}", who.0, whom.0)) != 0
     }
 
+    fn can_see_item(&self, who: Here<Who>, item: Here<What>) -> bool {
+        let (who, item) = (who.id(), item.id());
+        self.ask(&format!("CAN_SEE_OBJ {} {}", who.0, item.0)) != 0
+    }
+
     fn number_of_item(&self, item: Here<What>, what: ItemNumber) -> i64 {
         self.what(item.id()).number(&field_of_item(what))
     }
@@ -971,6 +1018,10 @@ impl World for Host<'_> {
         self.ask_what(&format!("get_obj {}", Hex(name)))
     }
 
+    fn find_item_for(&self, who: Here<Who>, name: &[u8]) -> Option<What> {
+        self.ask_what(&format!("get_obj_vis {} {}", who.id().0, Hex(name)))
+    }
+
     fn find_item_in(&self, pile: Pile<Here<Who>, Where>, name: &[u8]) -> Option<What> {
         let pile = match pile {
             Pile::Carried(who) => self.carried_by(who),
@@ -1025,6 +1076,15 @@ impl World for Host<'_> {
     fn stand_up(&mut self, who: Here<Who>) {
         const STANDING: i64 = 8;
         self.set_number_of(who.id(), CharacterNumber::Position, STANDING);
+    }
+
+    fn heap_of_gold(&mut self, who: Here<Who>, amount: i32) -> Option<What> {
+        let item = self.call(&format!("create_money {amount}"));
+        let item = self.hand_over(item, who.id());
+        let left = self.number_of(who, CharacterNumber::Gold) as i32;
+        let left = left.wrapping_sub(amount);
+        self.set_number_of(who.id(), CharacterNumber::Gold, left.into());
+        item
     }
 
     fn put_flags_of_item(&mut self, item: Here<What>, which: ItemFlags, flags: i64) {
@@ -1083,6 +1143,7 @@ impl World for Host<'_> {
         };
         self.expect(&format!("? command {} 1 {}", who.0, Hex(line)));
         self.reached.calls += 1;
+        self.reached.lines.push(line.to_vec());
         self.commands += 1;
         let (now, history) = (self.commands, self.history);
         for request in history {
@@ -1163,8 +1224,29 @@ impl World for Host<'_> {
         self.call(&format!("wait {} {pulses}", who.id().0));
     }
 
+    fn cry_out(&mut self, who: Here<Who>) {
+        self.call(&format!("death_cry {}", who.id().0));
+    }
+
     fn time(&self) -> Time {
         self.time
+    }
+
+    fn keep_seen(&mut self, who: Here<Who>, act: ActIn<Self>) {
+        self.seen.insert(who.id(), act);
+    }
+
+    fn take_seen(&mut self, who: Here<Who>) -> Option<ActIn<Self>> {
+        self.seen.remove(&who.id())
+    }
+
+    fn spell_is(&self, spell: i32, what: SpellKind) -> bool {
+        let call = match what {
+            SpellKind::Offensive => "Is_Offensive_Spell",
+            SpellKind::OnAnArea => "Is_AreaFX_Spell",
+            SpellKind::Healing => "Is_Heal_Spell",
+        };
+        self.ask(&format!("{call} {spell}")) != 0
     }
 
     fn log(&mut self, from: &From<Self>, entry: Entry) {
@@ -1206,6 +1288,7 @@ impl World for Host<'_> {
                 (log.said(&text), text)
             }
             Entry::Wrong(wrong) => (log.complains(wrong), format!("{wrong:?}")),
+            Entry::Old(wrong) => (log.complains_of_old(wrong), format!("{wrong:?}")),
         };
         match count {
             Some(count) => trace.at += count,

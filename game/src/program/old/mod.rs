@@ -17,6 +17,12 @@ use crate::spells::casting;
 use crate::world::number::MonsterNumber;
 use crate::world::template::{self, Trigger};
 
+mod run;
+mod trigger;
+
+pub use run::Target;
+pub use trigger::{Act, OldPrograms, SpellKind};
+
 /// The programs of all monsters in the older language, in the order in which the server looks at
 /// them: the last in the file is the first.
 pub(super) type OldTrees = BTreeMap<MonsterNumber, Arc<[OldProgram]>>;
@@ -160,8 +166,8 @@ enum Trait {
     /// Follows somebody who is in the same room.
     WithLeader,
     /// `isaffected($n,64)`. The server reads the number from the `$n`, which has none, so nobody
-    /// ever is.
-    Affected,
+    /// ever is. Only a digit in the place of the `$` is one: `isaffected(4n)`.
+    Affected(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -712,7 +718,7 @@ const TRAITS: [(&str, Trait); 10] = [
     ("isimmort", Trait::Immortal),
     ("ischarmed", Trait::Charmed),
     ("isfollow", Trait::WithLeader),
-    ("isaffected", Trait::Affected),
+    ("isaffected", Trait::Affected(0)),
 ];
 const QUANTITIES: [(&str, Quantity); 9] = [
     ("health", Quantity::Health),
@@ -778,7 +784,17 @@ fn meaning(name: &[u8], argument: Vec<u8>, comparison: Comparison) -> (Check, Op
     let for_texts = operator(&FOR_TEXTS);
 
     if let Some(what) = in_table(&TRAITS, lower) {
-        return who.map_or(bad, |who| (Check::Is(who, what), None));
+        let check = |who| match (who, what) {
+            // Also when it is somebody's shape.
+            (Subject::Monster, Trait::Player) => (Check::No, None),
+            (who, Trait::Affected(_)) => {
+                let digit = argument.first().filter(|byte| byte.is_ascii_digit());
+                let digit = digit.map_or(0, |byte| byte - b'0');
+                (Check::Is(who, Trait::Affected(digit)), None)
+            }
+            _ => (Check::Is(who, what), None),
+        };
+        return who.map_or(bad, check);
     }
     if let Some(quantity) = in_table(&QUANTITIES, lower) {
         let check = |who| (Check::Number(who, quantity, comparison), for_numbers);

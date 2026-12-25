@@ -10,9 +10,10 @@ use super::play::{Owner, from_hex};
 
 pub struct Tables {
     pub rooms: BTreeMap<i64, Room>,
-    /// The number of each kind of monster, by its place in the server's table.
-    pub monsters: Vec<i64>,
-    /// The number of each kind of item and the words that mean it.
+    /// The number of each kind of monster and the words that mean it, by its place in the server's
+    /// table.
+    pub monsters: Vec<(i64, Vec<u8>)>,
+    /// The same of each kind of item.
     pub items: Vec<(i64, Vec<u8>)>,
     /// The last room of each zone, and its name.
     pub zones: Vec<(i64, Vec<u8>)>,
@@ -49,7 +50,11 @@ impl Tables {
                     };
                     tables.rooms.insert(number.parse().unwrap(), room);
                 }
-                ["mob", _, number] => tables.monsters.push(number.parse().unwrap()),
+                ["mob", _, number, names] => {
+                    tables
+                        .monsters
+                        .push((number.parse().unwrap(), from_hex(names)));
+                }
                 ["object", _, number, names] => {
                     tables
                         .items

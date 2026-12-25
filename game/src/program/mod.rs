@@ -3,7 +3,7 @@
 //! [`Programs::read`] makes trees of the texts that [`crate::world::template`] has loaded, and
 //! says what is wrong in them, with file and line. Whatever happens in the game calls the
 //! [`Programs`] by the function for it, such as [`Programs::greet`]. They ask the rest of the game
-//! by way of a [`World`]. Those of the older language do not run yet.
+//! by way of a [`World`].
 //!
 //! Most programs are in the newer language: functions with variables ([`Script`], `mobprog2.c`).
 //! Many monsters still have those of the older one, which are lists of commands ([`OldProgram`],
@@ -58,15 +58,15 @@ use running::Running;
 
 pub use builtin::{Block, Builtin};
 pub use head::Trigger;
-pub use old::OldProgram;
+pub use old::{Act, OldProgram, OldPrograms, SpellKind};
 pub use running::Level;
 pub use script::{Function, Literal, MOST_ARGUMENTS, Parameter, Script};
 pub use trigger::{Handled, OfZone};
 pub use value::{Assignment, Bits, Kind, LONGEST_TEXT, Mismatch, OPERATORS, Operator, Text, Value};
 pub use world::{
-    Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS, Description, Entry, From,
-    ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, OwnerIn, PLACES_TO_WEAR, Pile,
-    Time, ValueHere, ValueIn, Variables, VariablesIn, World,
+    ActIn, Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS, Description, Entry,
+    From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, OwnerIn, PLACES_TO_WEAR,
+    Pile, Time, ValueHere, ValueIn, Variables, VariablesIn, World,
 };
 pub use wrong::{Problem, Wrong};
 
@@ -147,10 +147,12 @@ impl Programs {
         self.running.commands()
     }
 
-    /// Those in the older language, the last in a file first.
-    pub fn old(&self) -> impl Iterator<Item = (MonsterNumber, &OldProgram)> {
-        let programs = self.old.iter();
-        programs.flat_map(|(monster, programs)| programs.iter().map(|program| (*monster, program)))
+    /// Those in the older language.
+    pub fn old(&self) -> OldPrograms<'_> {
+        OldPrograms {
+            all: &self.old,
+            running: &self.running,
+        }
     }
 
     /// Every script, with a word for what it belongs to and the number of that.

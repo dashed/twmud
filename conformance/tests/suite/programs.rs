@@ -26,6 +26,7 @@ use rules::position::Position;
 
 mod entries;
 mod generated;
+mod older;
 mod scene;
 
 /// A monster, a player and a room without programs of their own.
@@ -173,19 +174,11 @@ fn check(histories: &[(&str, Vec<Request>, &[&str])]) {
 /// Those in which the server finds no program that it can run.
 const NOTHING_RUNS: [&str; 2] = ["words that are not there", "an end in a comment"];
 
-/// With the server that has no sanitizers, which does what the other one did. The older language
-/// does not run in Rust yet.
+/// With the server that has no sanitizers, which does what the other one did.
 fn rust_does_the_same(name: &str, history: &[Request]) {
-    if !has_older(history) {
-        let reached = both::both().same_or_nothing(1, history);
-        let runs = !NOTHING_RUNS.contains(&name);
-        assert_eq!(reached.did_something(), runs, "{name}");
-    }
-}
-
-fn has_older(history: &[Request]) -> bool {
-    let is_older = |request: &Request| matches!(request, Request::Old(..));
-    history.iter().any(is_older)
+    let reached = both::both().same_or_nothing(1, history);
+    let runs = !NOTHING_RUNS.contains(&name);
+    assert_eq!(reached.did_something(), runs, "{name}");
 }
 
 /// Patch 0108.
@@ -634,9 +627,7 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
     let mut both = both::both();
     let mut original = sanitized();
     let mut play = |history: &[Request]| {
-        if !has_older(history) {
-            both.same(1, history);
-        }
+        both.same(1, history);
         let lines = original.play(1, history);
         assert_eq!(lines.last().unwrap(), "over", "{history:?}");
         said(&lines)
@@ -695,11 +686,14 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
     // The older language, in which only an if has anything inside it. A command is one level more.
     for count in [1, 98, 99, 100, 101, 102, 200] {
         let ifs = "if isnpc($i)\n".repeat(count);
-        let code = format!("{ifs}say in\n{}say after\n", "endif\n".repeat(count));
+        let code = format!(
+            "say begin\n{ifs}say in\n{}say after\n",
+            "endif\n".repeat(count)
+        );
         let expected = match count {
-            ..=99 => vec!["> say in", "> say after"],
-            100 => vec![TOO_MANY, "> say after"],
-            _ => vec![TOO_MANY],
+            ..=99 => vec!["> say begin", "> say in", "> say after"],
+            100 => vec!["> say begin", TOO_MANY, "> say after"],
+            _ => vec!["> say begin", TOO_MANY],
         };
         assert_eq!(play(&old_guard(&code)), expected);
     }
@@ -896,8 +890,8 @@ fn programs_stay_inside_their_buffers() {
         ),
         (
             "following nobody",
-            old_guard("if isfollowing($t,$i) == 1\nsay a\nendif\nsay b\n"),
-            &[],
+            old_guard("say begin\nif isfollowing($t,$i) == 1\nsay a\nendif\nsay b\n"),
+            &["> say begin"],
         ),
         (
             "a letter too few",
@@ -906,13 +900,13 @@ fn programs_stay_inside_their_buffers() {
         ),
         (
             "an if without its end",
-            old_guard("if ispc($i)\nif ispc($n)\nsay a\nendif\n"),
-            &["MPERR: Mob: 3009 missing an else or endif"],
+            old_guard("say begin\nif ispc($i)\nif ispc($n)\nsay a\nendif\n"),
+            &["> say begin", "MPERR: Mob: 3009 missing an else or endif"],
         ),
         (
             "two ifs without an end",
-            old_guard("if ispc($i)\nif ispc($n)\nsay a\n"),
-            &["MPERR: Mob: 3009 missing an else or endif"],
+            old_guard("say begin\nif ispc($i)\nif ispc($n)\nsay a\n"),
+            &["> say begin", "MPERR: Mob: 3009 missing an else or endif"],
         ),
         (
             "a name later in the alphabet",

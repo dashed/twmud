@@ -1,6 +1,6 @@
 //! What the C++ server writes into its log for each thing that is wrong with a program.
 
-use game::program::{Block, Builtin, Kind, Mismatch, Wrong};
+use game::program::{Block, Builtin, Kind, Mismatch, Wrong, old};
 
 /// What the server has written.
 pub struct Log<'a> {
@@ -289,6 +289,41 @@ impl Log<'_> {
                 self.one_bare(&["MathAssign called with *, and * had NULL data"])
             }
         }
+    }
+
+    /// In the older language.
+    pub fn complains_of_old(&self, wrong: &old::Wrong) -> Option<usize> {
+        let of_numbers = "MPERR: Improper MOBprog operator (in mprog_veval)*";
+        if matches!(wrong, old::Wrong::NoOperator(_)) && self.bare(0, of_numbers) {
+            return self.bare(1, "lhs= *, opr = *, rhs= *").then_some(2);
+        }
+        self.one_bare(match wrong {
+            old::Wrong::NoCheck => &["MPERR: Mob: * null ifchck"],
+            old::Wrong::NoParentheses => &["MPERR: Mob: * ifchck syntax error"],
+            old::Wrong::NoValue => &["MPERR: Mob: * ifchck operator without value"],
+            old::Wrong::Letter(_) => &[
+                "MPERR: Mob: * bad argument to '*'",
+                "Illegal letter in isfollowing",
+            ],
+            old::Wrong::NoOperator(_) => &["MPERR: Improper MOBprog operator (in mprog_*)*"],
+            old::Wrong::NoCommand => &["MPERR: Mob: * no commands after IF/OR"],
+            old::Wrong::NoEnd => &[
+                "MPERR: Mob: * missing endif after else",
+                "MPERR: Mob: * missing endif",
+                "MPERR: Mob:* missing endif in else section",
+            ],
+            old::Wrong::NoElse => &[
+                "MPERR: Mob: * missing else or endif",
+                "MPERR: Mob: * missing an else or endif",
+            ],
+            old::Wrong::SecondElse => &["MPERR: Mob: * found else in an else section"],
+            old::Wrong::Variable(_) => &["MPERR: Mob: * bad $var"],
+            old::Wrong::UnknownCheck(_) => &["MPERR: Mob: * unknown ifchck *"],
+            old::Wrong::TooManyLevels => {
+                &["Parts of programs are 100 deep inside each other: no more*"]
+            }
+            old::Wrong::Stray(_) | old::Wrong::NoSpell(_) => return None,
+        })
     }
 }
 

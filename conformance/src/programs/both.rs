@@ -121,6 +121,11 @@ impl Both {
             };
         }
         for request in history {
+            if let Request::Bare(number) = request {
+                let monster = MonsterNumber(*number as i32);
+                texts.monsters.entry(monster).or_default();
+                texts.old.insert(monster, Vec::new());
+            }
             if let Request::Old(number, trigger, argument, commands) = request {
                 let program = OldProgram {
                     trigger: Trigger::named(trigger.as_bytes()).unwrap(),
@@ -146,8 +151,12 @@ impl Both {
         let notes = ["entry_prog found", "entry_prog going"];
         let notes = notes.map(|note| format!("log {}", Hex(note.as_bytes())));
         lines.retain(|line| !notes.contains(line));
-        let is_shipped =
-            |request: &Request| !matches!(request, Request::Program(..) | Request::Old(..));
+        let is_shipped = |request: &Request| {
+            !matches!(
+                request,
+                Request::Program(..) | Request::Bare(_) | Request::Old(..)
+            )
+        };
         let changed;
         let programs = if history.iter().all(is_shipped) {
             &self.shipped

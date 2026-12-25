@@ -1596,9 +1596,14 @@ programs	live	suite	programs::entries::every_operator_gives_what_the_server_give
 programs	live	suite	programs::entries::every_assignment_does_what_the_server_does	ok	linux
 programs	live	suite	programs::entries::every_block_does_what_the_server_does	ok	linux
 programs	live	suite	programs::entries::every_trigger_starts_what_the_server_starts	ok	linux
+programs	live	suite	programs::older::every_check_answers_as_the_server_does	ok	linux
+programs	live	suite	programs::older::every_letter_means_what_it_means_in_the_server	ok	linux
+programs	live	suite	programs::older::an_item_without_a_name_is_what_a_monster_waits_for	ok	linux
+programs	live	suite	programs::older::a_trigger_starts_each_or_the_first	ok	linux
+programs	live	suite	programs::older::generated_programs_do_the_same	ok	linux
 programs	live	suite	programs::generated::generated_programs_do_the_same	ok	linux
 programs	live	suite	programs::generated::items_that_double_come_to_an_end	ok	linux
-programs	live	suite	programs::generated::shipped_programs_do_the_same	ok	linux
+programs	live	suite	programs::generated::each_shipped_program_does_the_same	ok	linux
 programs	live	suite	programs::generated::the_flag_game_is_the_same	ok	linux
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
