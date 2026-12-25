@@ -576,6 +576,7 @@ effects	refused	doc-tests of game	world::live::character::energy::Energy - compi
 effects	live	suite	effects::abilities::each_race_has_its_most	ok	any
 effects	live	suite	effects::abilities::they_count_as_there	ok	any
 effects	live	suite	effects::abilities::the_world_cuts_by_who_it_is	ok	any
+effects	live	suite	effects::armed::whoever_is_armed_stays_strong_enough	ok	any
 effects	live	suite	effects::energy::a_drain_takes_what_is_there	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any

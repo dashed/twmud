@@ -10,6 +10,7 @@
 //! each effect was there exactly once.
 
 mod abilities;
+mod armed;
 mod bodies;
 mod energy;
 mod histories;

@@ -1,0 +1,63 @@
+Keep the strength that a monster takes up a weapon with.
+
+A monster who puts on a weapon gets the strength that it needs, with all
+that they have on and are under. Since 0113 that is worked out from their
+own strength, and GiveMinStrToWield set the sum alone. If the weapon was
+heavy and gave strength itself, the next spell of strength that came to its
+end left them with too little to wield it: with 18 and 20 percent, where
+they had 20.
+
+Their own strength is now the one that makes the sum what the weapon needs.
+Of all whom a zone arms, only a dwarven guard (6500) with their two-handed
+axe (6509) has another one by that. They have 20 as before, and keep it.
+
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -782,6 +782,7 @@
+     while ((ch->abilities.str <= 25) &&
+ 	   (GET_OBJ_WEIGHT(obj) > str_app[STRENGTH_APPLY_INDEX(ch)].wield_w))
+ 	ch->abilities.str++;
++    keep_strength(ch);
+ 
+     return(str);
+ }
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -71,6 +71,24 @@
+     ch->abilities.str_add = seen.str_add;
+ }
+ 
++/* The points of strength that ch has now are what they have with all that
++   changes it, and stay so whatever comes and goes: their own strength is made
++   to fit. Two steps up from 18 are not 20 but 18 and 20 percent, so what the
++   steps back lead to can be too little, or too much. */
++void keep_strength(struct char_data* ch)
++{
++    const int points = ch->abilities.str;
++
++    change_strength(ch, 0);
++    while(ch->abilities.str != points)
++    {
++	const int way = (ch->abilities.str < points) ? 1 : -1;
++
++	step_strength(&ch->own_str, way);
++	step_strength(&ch->abilities, way);
++    }
++}
++
+ void affect_modify(struct char_data *ch, byte loc, long mod,
+ 		   long bitv, bool add)
+ {
+diff --git a/src/handler.h b/src/handler.h
+--- a/src/handler.h
++++ b/src/handler.h
+@@ -54,6 +54,7 @@
+    better at one goes through here. */
+ void learns(struct char_data *ch, int skill, int percent);
+ 
++void keep_strength(struct char_data* ch);
+ int GiveMinStrToWield(struct obj_data* obj, struct char_data*ch);
+ int apply_ac(struct char_data *ch, int eq_pos);
+ 
