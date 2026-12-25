@@ -166,7 +166,8 @@ fn drawn_by_a_mage(drawn: u8, HasSanctuary(is_safe): HasSanctuary) -> (&'static 
     }
 }
 
-/// The one of the highest level that it may cast, and the first one if it may cast none: `choose_best`.
+/// The one of the highest level that it may cast, and the first one if it may cast none: `choose_best`. Of
+/// two of one level it is the first one.
 fn best_of(Spells(first, others): &Spells, level: u8) -> Skill {
     others.iter().fold(*first, |best, spell| {
         let least = least_level(*spell);
@@ -278,7 +279,7 @@ mod proofs {
             kani::cover!(casts == first, "the first one");
             kani::cover!(casts != first, "a better one");
             assert!(casts == first || least_level(casts) <= level);
-            for spell in others {
+            for spell in others.iter().chain([&first]) {
                 assert!(least_level(*spell) > level || least_level(*spell) <= least_level(casts));
             }
         }
