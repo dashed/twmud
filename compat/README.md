@@ -132,6 +132,18 @@ committed; with the patches applied some of them move by a few lines.
   a place that this call has marked as empty. If they are ever switched on,
   `guildlog` (`guilds.c:35`) needs one entry more: the 500th deposit or
   withdrawal is written past its end, over the count of entries.
+  And the gold and the experience of a guild have to be read as they are
+  written: `guilds.dat` gets all their digits, but `read_guilds` takes them
+  with `atoi`, so 3,000,000,000 coins come back as a debt of 1,294,967,296.
+- **The storeroom keeps nothing over a restart** (`storeroom`,
+  `spec_rooms.c`). Room 363 is to write what lies in it to
+  `strms/363.storeroom`, but `lib/` has no such folder and nothing makes one.
+  Whoever deposits something is not told: only the log says that the file
+  could not be opened, and `save_storeroom` answers as if all were well. No
+  exit leads to that room, so only gods and whom they bring get there. If it
+  is ever opened, it needs the folder, an answer that says what failed, and a
+  save that leaves the old file alone until the new one is whole: a write that
+  fails now deletes it.
 - **A flag that code sets by hand goes with an item or effect that also gives
   it.** Patches 0062 and 0085 know what the race or the record of a monster,
   the effects and the worn items give. Nothing keeps that `sneak` or `hide`
@@ -241,8 +253,8 @@ committed; with the patches applied some of them move by a few lines.
   known from reading the code only:
   - the rooms and zones that a god writes with `rsave` (`utility.c`), which
     keeps the last file as `.bak`, and with `instazone` (`act.wizard.c`);
-  - what lies in the storeroom (`spec_rooms.c`), all of it anew with each thing
-    that is brought or taken.
+  - what lies in the storeroom, all of it anew with each thing that is brought
+    or taken, if it had the folder for it (see above).
   Harm to the others is no harm to players. The logs and the reports of bugs,
   ideas and typos only grow at their end. And nothing in the game reads
   `eqlist.d`, what each player owns (`save_char`, `recept.c`), or `guilds.dat`,
