@@ -4,13 +4,16 @@
  *   world [SEED...]
  *   world history FILE
  *   world heal TIMES LEVEL...
+ *   world begins SEED
  *
  * In the folder that the server would run in, it calls what boot_db (db.c) calls for the world,
  * in the same order, and prints all that the server then holds. Players, saved corpses, resets,
  * help and messages are left out. Then, for each SEED, it has the server make copies of every
  * monster and item, with random numbers that follow from the seed. With a history it prints none of
  * this, but has monsters and items come and go: see "Who comes and goes". With `heal`, a cleric of
- * each level casts each healing spell so many times, and it prints the least that one gave.
+ * each level casts each healing spell so many times, and it prints the least that one gave. With
+ * `begins`, a line for each kind of monster says what the first one has as it is made, with all that
+ * its procedure or its shop gives it (SPEC_INIT).
  *
  * A line has a tab between its parts: a kind (room, mob, obj, zone, shop, ...), which one, the
  * name of a field, and the value. Text is as it is in memory, with \xNN for each byte that is
@@ -31,6 +34,7 @@
 #include "varfunc.h"
 #include "proto.h"
 #include "spells.h"
+#include "spelltab.h"
 
 #ifndef __THROW
 #define __THROW
@@ -616,6 +620,36 @@ static void print_least(const char *name, SPELL((*spell)), int level, int times)
     printf("%s %d %d\n", name, level, least);
 }
 
+/* ---- What a monster begins with ---- */
+
+void assign_mobiles(void);
+
+static void print_beginner(int kind)
+{
+    struct char_data *mob;
+    int i;
+
+    printf("%d", mob_index[kind].virt);
+    /* One stands in the wrong place of the file, and the server does not find it by its number. */
+    if (real_mobile(mob_index[kind].virt) != kind) {
+        printf(" is not found\n");
+        return;
+    }
+    mob = make_mobile(kind, REAL);
+    printf(" is %d of", mob->player.clss);
+    for (i = 0; i <= MAX_LEVEL_IND; i++)
+        printf(" %d", GET_LEVEL(mob, i));
+    printf(" mana %d more %d movement %d more %d", mob->points.mana, mob->points.max_mana,
+           mob->points.move, mob->points.max_move);
+    printf(" gold %d has", (int)mob->points.gold);
+    for (struct obj_data *item = mob->carrying; item; item = item->next_content)
+        printf(" %d", obj_index[item->item_number].virt);
+    printf(" knows");
+    for (i = 0; mob->skills && i < MAX_SKILLS; i++)
+        if (mob->skills[i].learned) printf(" %d:%d", i, (int)mob->skills[i].learned);
+    printf(" drawn %ld\n", drawn);
+}
+
 /* ---- Who comes and goes ---- */
 
 /* In find.c. No header has these. */
@@ -915,6 +949,19 @@ int main(int argc, char **argv)
             print_least("critic", spell_cure_critic, atoi(argv[i]), atoi(argv[2]));
             print_least("heal", spell_heal, atoi(argv[i]), atoi(argv[2]));
         }
+        fflush(stdout);
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[1], "begins")) {
+        assign_spell_pointers();
+        assign_mobiles();
+        pulse = 0; /* as the server starts, a first sound comes at any time */
+        printf("begins\n");
+        for (i = 0; i <= top_of_mobt; i++) {
+            with_seed(strtoull(argv[2], 0, 10) + mob_index[i].virt);
+            print_beginner(i);
+        }
+        printf("done\n");
         fflush(stdout);
         return 0;
     }

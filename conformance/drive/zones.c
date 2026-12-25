@@ -116,7 +116,7 @@ static void noted_send_to_char(const char *text, struct char_data *ch);
 #undef send_to_char
 
 /* boot_db itself, up to the last zone. What has nothing to do with them is left out: texts, players,
- * help, fights, socials, special procedures. Which zone is reset, and which one is swept, it says
+ * help, fights, socials. Which zone is reset, and which one is swept, it says
  * itself, and "start" does the first. */
 void nothing(void) {}
 int no_text(const char *, char *, int) { return 1; }
@@ -470,7 +470,6 @@ void noted_first_reset(int zone, int init)
 
 static void load(void)
 {
-    no_specials = 1;
     boot_db();
     pulse = 0;
     /* It has drawn the weather. */

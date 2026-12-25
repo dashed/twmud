@@ -6,7 +6,6 @@
 use conformance::land::{Character, Land, Own, Thing};
 use conformance::monsters::abilities::{ALL, Able, Happens, Weather};
 use conformance::monsters::{self, Ours, Server, Turns};
-use conformance::movement::flag::ACT_ISNPC;
 use conformance::places::Place;
 use conformance::telling::Scene;
 use ephyra::Source;
@@ -71,45 +70,6 @@ fn healthy(name: &str) -> Character {
         most_hit_points: 1000,
         vitals: None,
         ..monster(name, 0)
-    }
-}
-
-/// Of each level that a monster can have, and of the races and the ways that count for how far it goes.
-#[test]
-fn a_monster_begins_with_what_the_server_gives_it() {
-    let mut server = Server::new(program());
-    let steed = MonsterFlags::STEED.0.cast_signed();
-    let kinds = [
-        (0, HUMAN),
-        (0, ELF),
-        (0, DWARF),
-        (steed, HUMAN),
-        (steed, DWARF),
-    ];
-    for (with, (name, _)) in ALL.into_iter().enumerate() {
-        let mut land = rooms(1);
-        for level in 1..=u8::MAX {
-            let (way, race) = kinds[usize::from(level) % kinds.len()];
-            land.characters.push(Character {
-                body: ACT_ISNPC | way,
-                level: level.into(),
-                race,
-                ..healthy("a wolf")
-            });
-        }
-        land.ask_monsters();
-        let count = land.characters.len();
-        let scene = Scene {
-            land,
-            ..Scene::default()
-        };
-        server.lay_out(&scene);
-        let mut ours = Ours::new(&scene);
-        for who in 0..count {
-            server.is_able(Happens::Begins { who, with });
-            ours.is_able(Happens::Begins { who, with });
-            assert_eq!(ours.able(who), server.able(who), "{name} {}", who + 1);
-        }
     }
 }
 
@@ -209,7 +169,6 @@ const FOR_OTHERS: [Skill; 3] = [Skill::VampyricTouch, Skill::Invisibility, Skill
 
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
-const DWARF: i16 = 2;
 const UNDEAD: i16 = 25;
 
 fn some_of<T: Copy>(g: &mut Source, all: &[T], share: f64) -> Vec<T> {

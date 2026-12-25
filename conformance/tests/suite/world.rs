@@ -66,15 +66,15 @@ fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original
 }
 
 /// What the driver did and said.
-struct Ran {
+pub struct Ran {
     status: ExitStatus,
-    out: String,
-    log: String,
+    pub out: String,
+    pub log: String,
 }
 
 /// Runs the driver in `lib`. It may write so many megabytes: when it never ends, it always writes
 /// the same.
-fn run(build: Build, lib: &Path, args: &[String], megabytes: u64) -> Ran {
+pub fn run(build: Build, lib: &Path, args: &[String], megabytes: u64) -> Ran {
     let dir = scratch("world");
     let [out, log] = ["out", "log"].map(|name| dir.join(name));
     // In blocks of 512 bytes.
@@ -118,7 +118,7 @@ fn write(lib: &Lib) -> PathBuf {
     dir
 }
 
-fn delete(lib: PathBuf) {
+pub fn delete(lib: PathBuf) {
     fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
@@ -134,7 +134,7 @@ fn shipped() -> PathBuf {
     repo().join("lib")
 }
 
-fn load(lib: &Path) -> Loaded {
+pub fn load(lib: &Path) -> Loaded {
     template::load(&world::files(lib)).unwrap_or_else(|e| panic!("{}: {e}", lib.display()))
 }
 

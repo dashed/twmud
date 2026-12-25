@@ -9,13 +9,17 @@ use std::{fs, io};
 
 use game::calendar::UnixTime;
 use game::class::ClassSet;
+use game::newcomers;
+use game::pulse::Heart;
 use game::random::Random;
+use game::skills::Skill;
+use game::sounds::Sounding;
 use game::world::code::Code;
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
-use game::world::live::{self, Condition, Item, Kind, Newcomer, STORE, World};
+use game::world::live::{self, Condition, Item, Kind, Newcomer, Place, STORE, World};
 use game::world::making::{self, Rolled};
-use game::world::number::{PerDirection, RoomNumber, ZoneNumber};
+use game::world::number::{MonsterNumber, PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
     self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
     Table, Target, Trigger, Zone,
@@ -315,6 +319,43 @@ fn value(constant: &Constant, before: &[Constant], functions: &[Function]) -> Op
 /// The field of a constant with an expression that is not one of the shipped files': working those
 /// out belongs to running programs.
 pub const NOT_WORKED_OUT: &str = "not_worked_out";
+
+/// What the first monster of each kind has as it is made, a line for each, as `world begins SEED` says it.
+pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
+    let kinds: Vec<MonsterNumber> = world.monsters.iter().map(|kind| kind.number).collect();
+    let mut world = World::new(world);
+    let beginner = |kind: MonsterNumber| {
+        let mut random = Seeded::new(seed.wrapping_add_signed(kind.0.into()));
+        let heart: &mut Heart<Sounding> = &mut Heart::start(NOW);
+        let Ok(who) = newcomers::monster(kind, &mut world, heart, &mut random) else {
+            return format!("{} is not found", kind.0);
+        };
+        let is = world.character(who).unwrap();
+        let numbers = world.numbers_of(who).unwrap();
+        let classes = world.classes_of(who).unwrap();
+        let levels = classes.levels.0.map(|level| format!(" {level}")).concat();
+        let items = world.items_in(Place::Carried(who));
+        let items = items.map(|item| format!(" {}", world.item(item).unwrap().number().0));
+        let knows = Skill::ALL.iter().filter_map(|what| {
+            let known = world.skill_of(who, *what).unwrap();
+            (known != 0).then(|| format!(" {}:{known}", what.number()))
+        });
+        format!(
+            "{} is {} of{levels} mana {} more {} movement {} more {} gold {} has{} knows{} drawn {}",
+            kind.0,
+            classes.set.0,
+            is.energy().mana(),
+            numbers.more_mana,
+            is.energy().movement(),
+            numbers.more_movement,
+            world.gold_in(Purse::Hand(who)).unwrap(),
+            items.collect::<String>(),
+            knows.collect::<String>(),
+            random.drawn,
+        )
+    };
+    kinds.into_iter().map(beginner).collect()
+}
 
 /// Everything that the files define, and then, for each seed, copies of every monster and item.
 pub fn describe(world: &Definitions, seeds: &[u64]) -> String {

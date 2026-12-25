@@ -22,6 +22,7 @@ use prey::Prey;
 
 pub mod abilities;
 pub mod prey;
+pub mod procedures;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.
 const PULSES: u16 = 10;

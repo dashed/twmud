@@ -638,13 +638,7 @@ fn commands_do_the_same() {
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Mail)",
-        "Part(Readings)",
-        "Part(SpecialProcedures)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     let (seen, log) = tell_all(trade, &not_yet);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));

@@ -11,15 +11,14 @@
 use crate::commands::{CommandNumber, without_space};
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
-use crate::random::Random;
 use crate::speech::{self, Speaking, Tone};
 use crate::telling::{Act, Telling, To};
 use crate::tells;
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
-use crate::world::live::money::{CannotPay, MOST, Outside, Purse};
+use crate::world::live::money::{CannotPay, MOST, Purse};
 use crate::world::live::{CharacterId, Item, ItemId, Kind, Place, World};
-use crate::world::making::{exact_item, varied_item};
+use crate::world::making::exact_item;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
 
@@ -76,27 +75,6 @@ pub fn kept_by(world: &World, keeper: CharacterId) -> Option<&Shop> {
         return None;
     };
     world.shops().iter().find(|shop| shop.keeper == kind)
-}
-
-/// A keeper has come into the world: they have one of each thing that their shop always has, and its
-/// gold. `init_shop_keeper`
-pub fn opens(world: &mut World, keeper: CharacterId, random: &mut impl Random) {
-    let Some(shop) = kept_by(world, keeper) else {
-        return;
-    };
-    let (sells, gold) = (shop.sells, shop.gold.max(0).unsigned_abs());
-    for number in sells {
-        if let Some(kind) = world.item_kinds().find(number) {
-            let one = varied_item(kind, random);
-            let comes = world.add_item(one, Place::Carried(keeper));
-            comes.expect("they are there, and carry what they like");
-        }
-    }
-    let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));
-    let has = world.gold_in(hand).unwrap_or_default() as u32;
-    let paid = world.pay(hand, new, has);
-    let paid = paid.and_then(|()| world.pay(new, hand, gold));
-    paid.expect("a purse has room for what a file can say");
 }
 
 /// Somebody has typed a command where a keeper is, and this behind it. Whether the keeper takes it:

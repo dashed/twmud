@@ -86,14 +86,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::shops::opens"
-      },
-      "count": 2
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::spells::identify::describe"
       }
     },

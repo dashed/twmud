@@ -30,7 +30,7 @@ mod reckoning;
 pub mod table;
 
 pub use judging::worth;
-pub use table::Abilities;
+pub use table::{Abilities, Start};
 
 /// What a monster asks of the rest of the game to do all this.
 pub trait Scene: Magic + Peace {
@@ -41,12 +41,12 @@ pub trait Scene: Magic + Peace {
 }
 
 /// What a monster of this kind begins with, as it is made: `init_atts` and `init_skills`.
-pub fn begins(world: &mut World, who: CharacterId, with: &Abilities) {
+pub fn begins(world: &mut World, who: CharacterId, with: Start) {
     let Some(is) = world.character(who) else {
         return;
     };
     let (level, flags, race) = (is.life().level(), is.traits().flags, is.traits().race);
-    world.grants_energy(who, with.mana, with.movement);
+    world.grants_energy(who, with.mana.at(level), with.movement.at(level));
     let numbers = world.numbers_of(who).unwrap_or_default();
     // It has no class yet, so it has less mana than there is room for a moment later.
     let mana = most_mana(

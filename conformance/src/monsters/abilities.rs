@@ -153,7 +153,7 @@ impl Ours<'_> {
             Happens::Weather(weather) => self.weather = weather,
             Happens::Begins { who, with } => {
                 let who = id(who);
-                abilities::begins(self.world_mut(), who, ALL[with].1);
+                abilities::begins(self.world_mut(), who, ALL[with].1.start);
             }
             Happens::Left {
                 who,

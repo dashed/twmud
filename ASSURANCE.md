@@ -593,8 +593,7 @@ player who goes on changing, and may promise this and no more:
   that a zone has one timer or grows, for all zones and any history, on the code. What is proved of
   `rules::timers` (B1) is about timers that somebody has asked for: each goes off once and none late.
   That `Zones` asks for one when a zone has none, and never for a second one, is in `game` and only shown.
-  The C++ side runs `boot_db` itself up to the last zone, but without players, help, socials and
-  special procedures.
+  The C++ side runs `boot_db` itself up to the last zone, but without players, help and socials.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   What is in a save counts while its owner is away. `player::enter` and `leave` see to that, and
   `player::away::write` for a save that is written meanwhile. Only these and `player::save` make a

@@ -11,21 +11,50 @@ use crate::skills::Skill;
 /// All that a monster can do besides blows, and what it begins with for that.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Abilities {
-    /// So much more than anybody has.
-    pub mana: i16,
-    pub movement: i16,
-    /// It is of these classes, at its own level.
-    pub classes: &'static [Class],
+    pub start: Start,
     /// For when there is somebody to fight.
     pub in_fight: &'static [&'static [Skill]],
     pub in_peace: &'static [&'static [Skill]],
 }
 
+/// What a monster begins with: `init_atts` and `init_skills`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Start {
+    /// So much more than anybody has.
+    pub mana: More,
+    pub movement: More,
+    /// It is of these classes, at its own level.
+    pub classes: &'static [Class],
+}
+
+impl Start {
+    pub const fn new(mana: i16, movement: i16, classes: &'static [Class]) -> Start {
+        Start {
+            mana: More::Points(mana),
+            movement: More::Points(movement),
+            classes,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum More {
+    Points(i16),
+    ForEachLevel(i16),
+}
+
+impl More {
+    pub fn at(self, level: u8) -> i16 {
+        match self {
+            More::Points(points) => points,
+            More::ForEachLevel(points) => points * i16::from(level),
+        }
+    }
+}
+
 /// A mage: `generic_mage`.
 pub const MAGE: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Mage],
+    start: Start::new(100, 100, &[Class::Mage]),
     in_fight: &[
         &[
             Skill::IceStorm,
@@ -63,9 +92,7 @@ pub const MAGE: Abilities = Abilities {
 
 /// A cleric: `old_generic_cleric`.
 pub const CLERIC: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Cleric],
+    start: Start::new(100, 100, &[Class::Cleric]),
     in_fight: &[
         &[Skill::PoisonGas],
         &[Skill::DispelMagic],
@@ -99,27 +126,21 @@ pub const CLERIC: Abilities = Abilities {
 
 /// A warrior: `generic_warrior`.
 pub const WARRIOR: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Warrior],
+    start: Start::new(100, 100, &[Class::Warrior]),
     in_fight: &[&[Skill::Bash, Skill::Disarm], &[Skill::Berserk]],
     in_peace: &[],
 };
 
 /// A thief: `generic_thief`.
 pub const THIEF: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Thief],
+    start: Start::new(100, 100, &[Class::Thief]),
     in_fight: &[&[Skill::Backstab, Skill::Disarm, Skill::Trip]],
     in_peace: &[&[Skill::Hide, Skill::Sneak]],
 };
 
 /// A paladin: `generic_paladin`.
 pub const PALADIN: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Paladin],
+    start: Start::new(100, 100, &[Class::Paladin]),
     in_fight: &[
         &[Skill::Bash, Skill::Kick, Skill::WarCry, Skill::Disarm],
         &[
@@ -144,9 +165,7 @@ pub const PALADIN: Abilities = Abilities {
 
 /// A druid: `generic_druid`.
 pub const DRUID: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Druid],
+    start: Start::new(100, 100, &[Class::Druid]),
     in_fight: &[
         &[
             Skill::CreepingDoom,
@@ -171,9 +190,7 @@ pub const DRUID: Abilities = Abilities {
 
 /// A psionicist: `generic_psi`.
 pub const PSIONICIST: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Psionicist],
+    start: Start::new(100, 100, &[Class::Psionicist]),
     in_fight: &[
         &[Skill::Blast, Skill::PhantasmalKiller, Skill::Fear],
         &[Skill::Sleep],
@@ -186,9 +203,7 @@ pub const PSIONICIST: Abilities = Abilities {
 
 /// A ranger: `generic_ranger`.
 pub const RANGER: Abilities = Abilities {
-    mana: 100,
-    movement: 100,
-    classes: &[Class::Ranger],
+    start: Start::new(100, 100, &[Class::Ranger]),
     in_fight: &[
         &[Skill::Stun],
         &[Skill::Thrust, Skill::Web, Skill::FaerieFire],

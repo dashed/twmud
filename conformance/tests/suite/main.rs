@@ -68,6 +68,7 @@ mod play;
 mod players;
 mod port;
 mod position;
+mod procedures;
 mod program_list;
 mod programs;
 mod pulse;

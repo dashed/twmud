@@ -1,10 +1,9 @@
-//! The procedures that are compiled in for a kind of monster or item, or for a room: what they begin with,
-//! and the commands that they take before the game looks what these do for everybody. A keeper sells, the
-//! bank keeps gold, and a board has messages.
+//! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
+//! commands before the game looks what these do for everybody. A keeper sells, the bank keeps gold, and a
+//! board has messages.
 //!
-//! Those of monsters that are not here yet count as [`Part::SpecialProcedures`] when they begin and in each
-//! of their turns. A keeper counts too: in the C++ server they are a warrior besides, who fights like one.
-//! Those of rooms and of items that are not here take nothing, and nobody counts that.
+//! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
+//! of rooms and of items that are not here take nothing, and nobody counts that.
 
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
@@ -17,7 +16,6 @@ use game::{bank, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
-use crate::missing::Part;
 use crate::play::Play;
 
 /// In the first city, and in that of the dwarves.
@@ -93,17 +91,6 @@ pub fn takes(
     takes
 }
 
-/// A monster has just been made: `SPEC_INIT`.
-pub fn begins(play: &mut Play<'_>, who: CharacterId) {
-    if !has_one(play, who) {
-        return;
-    }
-    if shops::kept_by(&play.game.world, who).is_some() {
-        shops::opens(&mut play.game.world, who, &mut play.game.random);
-    }
-    play.is_missing(Part::SpecialProcedures);
-}
-
 /// Without this flag a monster has no procedure, whatever its kind has.
 fn has_one(play: &Play<'_>, who: CharacterId) -> bool {
     play.has_flag(who, MonsterFlags::SPEC)
@@ -138,7 +125,6 @@ impl bank::Scene for Play<'_> {
             let text = format!("Problem loading bounty hunter: {kind}");
             return self.game.log(text.as_bytes());
         };
-        begins(self, hunter);
         // There is no reason why not: a zone sleeps for players only.
         let _ = come_into(self, hunter, hall);
         self.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);

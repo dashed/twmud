@@ -13,6 +13,7 @@ use game::effects::texts;
 use game::fight::{self, Blow, Flees, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
+use game::monsters::procedures::{self, Compiled};
 use game::movement::come_into;
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
@@ -37,7 +38,6 @@ use rules::install::Disk;
 use crate::acting::Acting;
 use crate::game::Game;
 use crate::missing::Part;
-use crate::specials;
 use crate::texts::Texts;
 
 /// Where whoever is in the way of a sweep goes.
@@ -120,8 +120,7 @@ impl Play<'_> {
 
     fn is_reset(&mut self, event: reset::Event) {
         match event {
-            reset::Event::Begins(..) | reset::Event::Worn { .. } => {}
-            reset::Event::Made(who) => specials::begins(self, who),
+            reset::Event::Begins(..) | reset::Event::Made(_) | reset::Event::Worn { .. } => {}
             reset::Event::Arrived(_, entered) => {
                 self.arrived(entered);
             }
@@ -550,8 +549,14 @@ impl Flees for Play<'_> {
 impl monsters::Scene for Play<'_> {
     fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone> {
         let here = self.game.world.still_there(who)?;
-        self.is_missing(Part::SpecialProcedures);
-        // Not `Missing`: it would never be asked again.
+        match procedures::of(&self.game.world, who) {
+            None => return Ok(Procedure::Missing),
+            // In peace a keeper has nothing to do but for whoever types a command. In a fight they call the
+            // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
+            // until `procedures` can do it.
+            Some(Compiled::ShopKeeper) => {}
+            Some(_) => self.is_missing(Part::SpecialProcedures),
+        }
         Ok(Procedure::GoesOn(here))
     }
 

@@ -1,12 +1,15 @@
 //! New monsters and items: `make_mobile` and `make_object`. Whoever wants one, for a zone, a
 //! program, a shop or a god, asks here, and it comes with all that it needs.
 //!
-//! A monster is nowhere yet, and an item comes to a place at once. What a special procedure does at
-//! the start (`SPEC_INIT`) is left to the caller.
+//! A monster is nowhere yet, and an item comes to a place at once.
 
+use crate::monsters::procedures;
 use crate::pulse::Heart;
 use crate::random::Random;
+use crate::shops;
 use crate::sounds::{self, Source};
+use crate::world::flags::MonsterFlags;
+use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
@@ -21,7 +24,35 @@ pub fn monster<T>(
     let source = Source::Monster(who);
     let first = sounds::first(source.pulses(world), heart, random);
     sounds::wait(source, first, world);
+    let is = world.character(who);
+    if is.is_some_and(|is| is.traits().flags.has(MonsterFlags::SPEC)) {
+        opens(who, world, heart, random);
+        procedures::start(world, who);
+    }
     Ok(who)
+}
+
+/// A keeper has one of each thing that their shop always has, and its gold: `init_shop_keeper`. Nobody
+/// else gets anything.
+pub fn opens<T>(
+    keeper: CharacterId,
+    world: &mut World,
+    heart: &Heart<T>,
+    random: &mut impl Random,
+) {
+    let Some(shop) = shops::kept_by(world, keeper) else {
+        return;
+    };
+    let (sells, gold) = (shop.sells, shop.gold.max(0).unsigned_abs());
+    for number in sells {
+        // Some shops have less than five such things.
+        let _ = item(number, Place::Carried(keeper), world, heart, random);
+    }
+    let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));
+    let has = world.gold_in(hand).unwrap_or_default() as u32;
+    let paid = world.pay(hand, new, has);
+    let paid = paid.and_then(|()| world.pay(new, hand, gold));
+    debug_assert_eq!(paid, Ok(()), "a purse has room for what a file can say");
 }
 
 /// Somebody has come back into the game from their save, with all that they own: it is heard.
