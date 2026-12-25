@@ -18,6 +18,7 @@ use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, 
 use conformance::session::login;
 use game::world::live::World;
 use game::world::live::player::Player;
+use game::world::number::RoomNumber;
 use rules::life::Living;
 
 /// A monster, a player and a room without programs of their own.
@@ -25,13 +26,18 @@ const GUARD: i64 = 3009;
 const OTHER_GUARD: i64 = 3010;
 const ROOM: i64 = 3001;
 
-/// The shipped programs as text.
-fn shipped() -> &'static template::Programs {
-    static SHIPPED: OnceLock<template::Programs> = OnceLock::new();
+/// The shipped world.
+fn definitions() -> &'static template::Definitions {
+    static SHIPPED: OnceLock<template::Definitions> = OnceLock::new();
     SHIPPED.get_or_init(|| {
         let files = conformance::world::files(&conformance::repo().join("lib"));
-        template::load(&files).unwrap().definitions.programs
+        template::load(&files).unwrap().definitions
     })
+}
+
+/// The shipped programs as text.
+fn shipped() -> &'static template::Programs {
+    &definitions().programs
 }
 
 /// A text with a few parts taken out, written twice, or one of `pieces` put into it, now and then as
@@ -713,6 +719,52 @@ fn programs_stay_inside_their_buffers() {
         ),
         ("coins", coins, &["> say coins", "> say thanks"]),
     ]);
+}
+
+/// Patch 0273. Whoever dies has the programs of the zone that the room is in. In the last room of a
+/// zone, those of the next one ran.
+#[test]
+fn the_last_room_of_a_zone_has_its_programs() {
+    let world = definitions();
+    let program = |zone| {
+        let text = format!(
+            ">death_prog(ch=$n) {{\n Log(\"death in {zone}\")\n}}\n\
+             >arena_prog(ch=$n) {{\n Log(\"arena in {zone}\")\n}}\n"
+        );
+        Request::Program(Owner::Zone, zone as i64, text)
+    };
+    let programs: Vec<_> = (0..world.zones.len()).map(program).collect();
+    let mut rooms = 0;
+    // The driver has room for 200, with the rooms that they are in.
+    for zones in world.zones.chunks(40) {
+        let mut history = programs.clone();
+        let mut expected = Vec::new();
+        // The last room, and the one behind it, which is in the next zone.
+        let numbers = zones.iter().flat_map(|zone| {
+            let last = zone.last_room.0;
+            [last, last + 1]
+        });
+        let there = numbers.filter_map(|number| {
+            let room = world.rooms.get(&RoomNumber(number))?;
+            Some((number, room.zone))
+        });
+        for (who, (number, zone)) in (1..).zip(there) {
+            history.push(Request::Player {
+                name: "anna",
+                room: number,
+                sex: 2,
+                level: 10,
+            });
+            for (fire, name) in [("zdeath", "death"), ("zarena", "arena")] {
+                history.push(Request::Fire(Fire::Who(fire, who)));
+                expected.push(format!("{name} in {}", zone.0));
+            }
+            rooms += 1;
+        }
+        let expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+        check(&[("last rooms", history, &expected)]);
+    }
+    assert!(rooms > 160, "{rooms}");
 }
 
 /// Patch 0237. A flag that says something of somebody else, or of what somebody is, stays as it is,

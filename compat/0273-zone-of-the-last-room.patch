@@ -1,0 +1,37 @@
+Ask the own zone of a room for its programs
+
+A zone has programs for whoever dies in it. The server looked for the
+first zone that ends behind the room, while each zone goes up to its last
+room and with it. So whoever died in the last room of a zone had the
+programs of the next one: in room 1749 of the Monk Monastary those of the
+Newbie Academy, and in 1883, the last room of the Academy, none.
+
+The zone is now the one that the room itself has, as for GetZone and
+ForEachMobInZone in the same programs.
+
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -6155,19 +6155,11 @@
+ //    Zone Triggers
+ ////////////////////////////////////////
+ 
++/* The zone that the room is in, as everybody else has it: also for its last room. */
+ zone_data *ZoneFromRoom(room_num rm) {
+-   int i;
+-   zone_data *curzone;
++   room_data *room = real_roomp(rm);
+    
+-   curzone=NULL;
+-   for(i=0;i<=top_of_zone_table;i++) {
+-      if(zone_table[i].top > rm) {
+-	 curzone = &zone_table[i];
+-	 break;
+-      }
+-   }
+-   
+-   return curzone;
++   return room ? &zone_table[room->zone] : NULL;
+ }
+ 
+ int zprog_death_trigger(char_data *ch) {
