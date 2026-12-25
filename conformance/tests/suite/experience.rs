@@ -8,14 +8,16 @@ use std::sync::OnceLock;
 use conformance::combat::Server;
 use conformance::compile::{Build, driver};
 use conformance::reward::{
-    After, Body, LEAST_WORTH, Member, Victim, handed_over_in_cpp, handed_over_in_rust, kill_in_cpp,
-    kill_in_rust, lives_in_cpp, lives_in_rust,
+    After, Body, LEAST_WORTH, Member, Mortal, Victim, dies_in_cpp, dies_in_rust,
+    handed_over_in_cpp, handed_over_in_rust, kill_in_cpp, kill_in_rust, lives_in_cpp,
+    lives_in_rust,
 };
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::telling::colored;
 use game::world::code::Sex;
 use rules::experience;
+use rules::morals::Side;
 
 use crate::{cover, reaches};
 
@@ -68,9 +70,6 @@ const TOO_MUCH: &str = "too much at once, and too much in all";
 const TWO: &str = "of two classes";
 const MANY: &str = "of three classes or more";
 const BEGINNER: &str = "a beginner";
-const ALL_LOST: &str = "a death costs everything";
-const ONE_LESS: &str = "a death costs what is above the next level";
-
 const NEXT_LEVEL: &str = "enough for the next level";
 const NEXT_LEVELS: &str = "enough for the next level of two classes";
 const WOMAN: &str = "a woman reads the name of her next level";
@@ -115,8 +114,6 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         TWO,
         MANY,
         BEGINNER,
-        ALL_LOST,
-        ONE_LESS,
         NEXT_LEVEL,
         NEXT_LEVELS,
         WOMAN,
@@ -127,7 +124,6 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         let theirs = lives_in_cpp(&mut server, levels, sex, before, by);
         assert_eq!(ours, theirs);
 
-        let dead = ours.dead;
         let is_next = ours.learned.read.contains("enough exp to be");
         cover(is_next, NEXT_LEVEL);
         cover(ours.learned.read.contains("  Or"), NEXT_LEVELS);
@@ -145,8 +141,64 @@ fn everybody_learns_and_forgets_as_in_the_server() {
         cover(of.classes() == 2, TWO);
         cover(of.classes() > 2, MANY);
         cover(of.highest() < 5, BEGINNER);
-        cover(dead == 0 && before > 0, ALL_LOST);
-        cover(0 < dead && dead < before, ONE_LESS);
+    });
+}
+
+const ALL_LOST: &str = "a death costs everything";
+const ONE_LESS: &str = "a death costs what is above the next level";
+const NOTHING_LOST: &str = "a death costs nothing";
+const LADY: &str = "a woman has a title of her own";
+const OTHER: &str = "somebody of a sex without a name has the title of a woman";
+const NO_RACE: &str = "of a race that there is not";
+
+/// People of any classes, some above the highest level of a mortal and some without a level.
+fn a_mortal(g: &mut Source) -> Mortal {
+    let mut levels = Levels::default();
+    let highest = *g.weighted(&[(1, 1), (3, 20), (12, 125), (2, u8::MAX)]);
+    for _ in 0..g.int(1..=4) {
+        levels.0[g.int(0..CLASSES)] = g.int(1..=highest);
+    }
+    let limit = experience::limit(levels.learner());
+    Mortal {
+        levels,
+        experience: g.int(0..=limit),
+        race: g.int(-1..=130),
+        // A god can set any.
+        sex: *g.pick(&[0, 1, 2, 3, -1]),
+    }
+}
+
+/// What a death costs a player, what a resurrection could give back, and what they are called from
+/// then on, whatever they were called.
+#[test]
+fn a_death_costs_as_much_as_in_the_server() {
+    let mut server = server();
+    let outcomes = [
+        ALL_LOST,
+        ONE_LESS,
+        NOTHING_LOST,
+        TWO,
+        MANY,
+        LADY,
+        OTHER,
+        NO_RACE,
+    ];
+    reaches(&outcomes, 400, a_mortal, |who| {
+        let ours = dies_in_rust(&who);
+        assert_eq!(ours, dies_in_cpp(&mut server, &who));
+        let pays = ours.death.is_some();
+        cover(pays && ours.experience == 0 && who.experience > 0, ALL_LOST);
+        let is_less = ours.experience < who.experience;
+        cover(0 < ours.experience && is_less, ONE_LESS);
+        cover(!pays && who.experience > 0, NOTHING_LOST);
+        let classes = who.levels.learner().classes();
+        cover(pays && classes == 2, TWO);
+        cover(pays && classes > 2, MANY);
+        let as_a_man = dies_in_rust(&Mortal { sex: 1, ..who });
+        let is_hers = ours.title != as_a_man.title;
+        cover(is_hers && who.sex == 2, LADY);
+        cover(is_hers && who.sex != 2, OTHER);
+        cover(ours.title.contains("UNDEFINED"), NO_RACE);
     });
 }
 
@@ -159,6 +211,8 @@ fn everybody_reads_how_much_they_learn() {
             levels: Levels::one(Class::Warrior, 20),
             body: Body::Player,
             is_god: false,
+            is_paladin: false,
+            alignment: 0,
             is_grouped,
             is_there: true,
             follows,
@@ -168,6 +222,7 @@ fn everybody_reads_how_much_they_learn() {
         let victim = Victim {
             body: Body::Monster,
             experience: 90,
+            alignment: 0,
         };
         let answer = kill_in_cpp(&mut server, &people, &[1_000; 2], killer, victim);
         After::of(&answer, killer).read
@@ -202,9 +257,21 @@ const GOD: &str = "a god has a part in it";
 const MURDER: &str = "a player dies";
 const PARTNER: &str = "a monster has a part in it, and only waits";
 const OWNER: &str = "whoever has charmed somebody waits for them";
+const BETTER: &str = "somebody is better for a kill";
+const WORSE: &str = "somebody is worse for a kill";
+const CHANGES: &str = "somebody is on another side after a kill";
+const PALADIN: &str = "a paladin is three times as much better";
 
 /// The most that a monster in the files can be worth: an Avatar with all the hit points it can get.
 const MOST_WORTH: i64 = 34_862_400;
+
+/// How good or evil somebody is: anything, but often at an end of it or where a side begins.
+fn anywhere(g: &mut Source) -> i32 {
+    match g.int(0..4) {
+        0 => *g.pick(&[-1000, -350, -349, 0, 349, 350, 1000]),
+        _ => g.int(-1000..=1000),
+    }
+}
 
 fn a_kill(g: &mut Source) -> (Vec<Member>, usize, Victim) {
     // A large group against something great, or anybody against anybody. Most are there and belong
@@ -231,6 +298,8 @@ fn a_kill(g: &mut Source) -> (Vec<Member>, usize, Victim) {
             levels,
             body,
             is_god: body == Body::Player && g.int(0..=19) == 0,
+            is_paladin: body != Body::Monster && g.int(0..=2) == 0,
+            alignment: anywhere(g),
             is_grouped: mostly(g),
             is_there: mostly(g),
             follows: mostly(g),
@@ -246,6 +315,7 @@ fn a_kill(g: &mut Source) -> (Vec<Member>, usize, Victim) {
             Body::Monster
         },
         experience: g.int(least..=most),
+        alignment: anywhere(g),
     };
     (people, killer, victim)
 }
@@ -269,6 +339,10 @@ fn a_group_shares_as_in_the_server() {
         MURDER,
         PARTNER,
         OWNER,
+        BETTER,
+        WORSE,
+        CHANGES,
+        PALADIN,
     ];
     reaches(&outcomes, 400, a_kill, |(people, killer, victim)| {
         let ours = kill_in_rust(&people, killer, victim);
@@ -285,6 +359,12 @@ fn a_group_shares_as_in_the_server() {
                 part.is_some() && one.body.plays() && !one.is_god
             );
             assert_eq!(After::of(&theirs, who), ours.after[who], "{who}");
+            let stands = ours.alignments[who];
+            assert_eq!(theirs.seen.body(who).alignment, i64::from(stands));
+            cover(stands > one.alignment, BETTER);
+            cover(stands < one.alignment, WORSE);
+            cover(Side::of(stands) != Side::of(one.alignment), CHANGES);
+            cover(stands > one.alignment + 4 && one.is_paladin, PALADIN);
         }
 
         let has_part = |is: fn(&Member) -> bool| {

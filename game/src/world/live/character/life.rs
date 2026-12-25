@@ -54,6 +54,17 @@
 //! }
 //! ```
 //!
+//! nor leave a corpse without what a death costs,
+//!
+//! ```compile_fail,E0308
+//! use game::random::Random;
+//! use game::world::live::life::AtHome;
+//! use game::world::live::{Item, World};
+//! fn for_nothing(world: &mut World, dead: AtHome, corpse: Item, random: &mut impl Random) {
+//!     let _ = world.lay_out(dead, corpse, random);
+//! }
+//! ```
+//!
 //! nor two corpses, or a corpse and another life:
 //!
 //! ```compile_fail,E0382
@@ -72,10 +83,12 @@ use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
 use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
-use super::super::{Back, Item, ItemId, Money, Place, RoomId, Things};
-use super::{Character, CharacterId, World};
-use crate::class::Levels;
+use super::super::{Back, Item, ItemId, Left, Money, Place, RoomId, Things};
+use super::{Character, CharacterId, Who, World};
+use crate::class::{Class, Levels};
+use crate::effects::race;
 use crate::random::Random;
+use crate::save::{LongText, record};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
@@ -115,6 +128,27 @@ pub struct Death {
 pub struct Settled {
     who: CharacterId,
     for_the_morgue: bool,
+}
+
+/// Whoever died is in their own body, where they died: [`World::comes_home`]. They lose something for it
+/// next ([`World::loses_by_dying`]), or live on, as in an arena.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "somebody has died, and nobody has seen to it yet"]
+pub struct AtHome(Settled);
+
+/// Whoever died has lost what a death costs: [`World::lay_out`] is next.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "whoever has died leaves a corpse"]
+pub struct Lost(Settled);
+
+/// All that they had is in their corpse, and they are about to leave the game: [`World::let_go`] is
+/// next.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "whoever died leaves the game"]
+pub struct LaidOut {
+    who: CharacterId,
+    corpse: Option<ItemId>,
+    taken_to: Option<RoomId>,
 }
 
 /// What somebody leaves who died.
@@ -165,6 +199,40 @@ impl Settled {
             for_the_morgue: true,
             ..self
         }
+    }
+}
+
+impl AtHome {
+    pub fn who(&self) -> CharacterId {
+        self.0.who
+    }
+
+    /// They get another life, and nothing is lost.
+    pub fn spared(self) -> Settled {
+        self.0
+    }
+}
+
+impl Lost {
+    pub fn who(&self) -> CharacterId {
+        self.0.who
+    }
+}
+
+impl LaidOut {
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
+
+    /// What they carried is in it, and what they wore, the last slot and the last thing first. Their
+    /// gold comes last. None if there is no room for it, as when they died in none.
+    pub fn corpse(&self) -> Option<ItemId> {
+        self.corpse
+    }
+
+    /// A demon has taken the corpse to this room, and everybody there reads so.
+    pub fn taken_to(&self) -> Option<RoomId> {
+        self.taken_to
     }
 }
 
@@ -372,59 +440,48 @@ impl World {
 
     /// The dead live on, with one hit point: in the arena.
     pub fn revive(&mut self, death: Settled) {
-        let Settled { who, .. } = death;
+        self.rises(death.who);
+    }
+
+    fn rises(&mut self, who: CharacterId) {
         let body = self.body(who);
         if let Some(who) = self.characters.get_mut(who) {
             who.life.settle(who.life.now.risen(body));
         }
     }
 
+    /// Whoever died is in their own body again, where they died. The shape is gone, and what has become
+    /// of it is in [`Back`]. A monster that a god had borrowed has died itself, and the god is back in
+    /// their own body. Nothing changes for anybody else.
+    pub fn comes_home(&mut self, death: Settled) -> (AtHome, Option<Back>) {
+        let died = death.who;
+        let is_alone = self.who_is(died) == died && self.body_of(died) == died;
+        if self.character(died).is_none() || is_alone {
+            return (AtHome(death), None);
+        }
+        if self.whose(died) != died {
+            // Whoever comes back out of a shape is not dead in their own body.
+            self.rises(died);
+        }
+        let (who, back) = self.come_back_to_go(died, true);
+        (AtHome(Settled { who, ..death }), back)
+    }
+
     /// The dead leave the game, with one hit point for the next time, and all that they had is in
-    /// their corpse. That of a player up to [`LAST_FOR_THE_MORGUE`] is taken away, as after
-    /// [`Settled::for_the_morgue`], and all others lie where they died. The gold of a player up to
-    /// [`LAST_WITH_A_BANK`] goes to their bank, and only what that has no room for is in the corpse.
-    ///
-    /// Whoever died in no room and is not taken away leaves no corpse, and what they had goes with
-    /// them. None if they died in another world than this.
+    /// their corpse: [`World::comes_home`], [`World::loses_by_dying`], [`World::lay_out`] and
+    /// [`World::let_go`], if nobody reads anything of it in between. None if they died in another
+    /// world than this.
     pub fn bury(
         &mut self,
         death: Settled,
         corpse: Item,
         random: &mut impl Random,
     ) -> Option<Buried> {
-        let (died, for_the_morgue) = (death.who, death.for_the_morgue);
-        self.character(died)?;
-        // Whoever comes back out of a shape is not dead in their own body.
-        self.revive(death);
-        let (who, back) = self.come_back_to_go(died, true);
-        let taken_to = self.is_taken_to(who, for_the_morgue);
-        let lies = taken_to.or(self.room_of(who)).map(Place::Room);
-        let corpse = lies.map(|floor| self.add_item(corpse, floor));
-        let corpse = corpse.map(|corpse| corpse.expect("the room is there"));
-        let things = match corpse {
-            Some(corpse) => Things::To(Place::Inside(corpse)),
-            None => Things::Go,
-        };
-        let of_the_dead = self.character(who)?;
-        if of_the_dead.is_player()
-            && of_the_dead.life.levels.learner().highest() <= LAST_WITH_A_BANK
-        {
-            self.bring_to_the_bank(who);
-        }
-        let in_hand = Purse::Hand(who);
-        let coins = self.gold_in(in_hand).unwrap_or_default() as u32;
-        if let (Things::To(corpse), Some(coins)) = (things, Coins::new(coins)) {
-            let pile = self.new_pile(in_hand, coins, corpse, random);
-            debug_assert!(pile.is_ok(), "it is all that they had");
-        }
-        if let Some(who) = self.characters.get_mut(who)
-            && who.is_player()
-        {
-            let levels = who.life.levels.learner();
-            who.life.experience = experience::after_death(who.life.experience, levels);
-        }
-        let gone = self.extract_character(who, things);
-        let (character, left) = gone.expect("they are there, and a new corpse is in nothing");
+        let (death, back) = self.comes_home(death);
+        let lost = self.loses_by_dying(death);
+        let laid = self.lay_out(lost, corpse, random)?;
+        let (corpse, taken_to) = (laid.corpse, laid.taken_to);
+        let (character, left) = self.let_go(laid)?;
         Some(Buried {
             character,
             back,
@@ -435,6 +492,82 @@ impl World {
             rider: left.rider,
             attackers: left.attackers,
         })
+    }
+
+    /// A player has less experience after a death, and a resurrection can give back what they had
+    /// before. They are called what they are again, whatever title they had taken. For monsters, gods
+    /// and beginners nothing changes.
+    pub fn loses_by_dying(&mut self, AtHome(death): AtHome) -> Lost {
+        let numbers = self.numbers_of(death.who);
+        let is_woman = numbers.is_some_and(|numbers| numbers.is_woman());
+        if let Some(who) = self.characters.get_mut(death.who)
+            && let Who::Player(_, player) = &mut who.who
+            && who.life.levels.learner().pays_for_a_death()
+        {
+            let (levels, before) = (who.life.levels, who.life.experience);
+            let learner = levels.learner();
+            who.life.experience = experience::after_death(before, learner);
+            let highest = |class: &&Class| levels.of(**class) == learner.highest();
+            player.learned.death = Class::ALL.iter().find(highest).map(|class| record::Death {
+                class: *class as i8,
+                level: learner.highest(),
+                experience: before as u32,
+            });
+            let race = race::name(who.traits.race);
+            let title = format!("the {race} {}", levels.titles(is_woman));
+            player.title = LongText::cut(title.as_bytes()).0;
+        }
+        Lost(death)
+    }
+
+    /// All that the dead had is in their corpse, and they have one hit point. The corpse of a player up
+    /// to [`LAST_FOR_THE_MORGUE`] is taken away, as after [`Settled::for_the_morgue`], and all others
+    /// lie where they died. The gold of a player up to [`LAST_WITH_A_BANK`] goes to their bank, and
+    /// only what that has no room for is in the corpse.
+    ///
+    /// Whoever died in no room and is not taken away leaves no corpse, and what they had goes with
+    /// them. None if they are gone.
+    pub fn lay_out(
+        &mut self,
+        Lost(death): Lost,
+        corpse: Item,
+        random: &mut impl Random,
+    ) -> Option<LaidOut> {
+        let (who, for_the_morgue) = (death.who, death.for_the_morgue);
+        self.character(who)?;
+        self.revive(death);
+        let taken_to = self.is_taken_to(who, for_the_morgue);
+        let lies = taken_to.or(self.room_of(who)).map(Place::Room);
+        let corpse = lies.map(|floor| self.add_item(corpse, floor));
+        let corpse = corpse.map(|corpse| corpse.expect("the room is there"));
+        let of_the_dead = self.character(who)?;
+        if of_the_dead.is_player()
+            && of_the_dead.life.levels.learner().highest() <= LAST_WITH_A_BANK
+        {
+            self.bring_to_the_bank(who);
+        }
+        let in_hand = Purse::Hand(who);
+        let coins = self.gold_in(in_hand).unwrap_or_default() as u32;
+        if let (Some(corpse), Some(coins)) = (corpse, Coins::new(coins)) {
+            let pile = self.new_pile(in_hand, coins, Place::Inside(corpse), random);
+            debug_assert!(pile.is_ok(), "it is all that they had");
+        }
+        if let Some(corpse) = corpse {
+            let given = self.hand_over(who, Place::Inside(corpse));
+            given.expect("the corpse is new, and in nothing that they have");
+        }
+        Some(LaidOut {
+            who,
+            corpse,
+            taken_to,
+        })
+    }
+
+    /// Whoever died is out of the game, with whatever they got since. None if they are gone already.
+    pub fn let_go(&mut self, laid: LaidOut) -> Option<(Character, Left)> {
+        // Should something have killed them once more by now, that death finds nobody.
+        self.rises(laid.who);
+        self.extract_character(laid.who, Things::Go).ok()
     }
 
     /// The room to which a demon takes the corpse of somebody. None if it lies where they died.

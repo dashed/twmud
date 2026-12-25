@@ -6135,6 +6135,15 @@ def effects.numbers.strength_steps
   (changes : Slice effects.change.Change) : Result Std.I64 := do
   effects.numbers.strength_steps_loop changes 0#i64 0#usize
 
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::is_woman]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.is_woman
+  (self : effects.numbers.Numbers) : Result Bool := do
+  if self.sex != 0#i8
+  then ok (self.sex != 1#i8)
+  else ok false
+
 /-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::add]: loop body 0:
  -/
 @[rust_loop_body]
@@ -6630,6 +6639,19 @@ def experience.Learner.average
     let i1 ← self.sum / i
     ok (UScalar.cast .U8 i1)
 
+/-- [rules::experience::HIGHEST_MORTAL]
+ -/
+@[global_simps, irreducible] def experience.HIGHEST_MORTAL : Std.U8 := 125#u8
+
+/-- [rules::experience::{rules::experience::Learner}::pays_for_a_death]:
+
+    Visibility: public -/
+def experience.Learner.pays_for_a_death
+  (self : experience.Learner) : Result Bool := do
+  if self.highest >= 2#u8
+  then ok (self.highest <= experience.HIGHEST_MORTAL)
+  else ok false
+
 /-- [rules::experience::MOST_AT_ONCE]
 
     Visibility: public -/
@@ -6639,10 +6661,6 @@ def experience.MOST_AT_ONCE : Std.I64 := 999999999#i64
 /-- [rules::experience::MOST_ALONE]
  -/
 @[global_simps, irreducible] def experience.MOST_ALONE : Std.I64 := 250000#i64
-
-/-- [rules::experience::HIGHEST_MORTAL]
- -/
-@[global_simps, irreducible] def experience.HIGHEST_MORTAL : Std.U8 := 125#u8
 
 /-- [rules::experience::{impl core::clone::Clone for rules::experience::Learned}::clone]:
 
@@ -6914,16 +6932,14 @@ def experience.lost
     Visibility: public -/
 def experience.after_death
   (before : Std.I64) (who : experience.Learner) : Result Std.I64 := do
-  if who.highest < 2#u8
-  then ok before
-  else
-    if who.highest > experience.HIGHEST_MORTAL
-    then ok before
-    else
-      let i ← experience.for_next who.highest
-      if before > i
-      then i - 1#i64
-      else ok 0#i64
+  let b ← experience.Learner.pays_for_a_death who
+  if b
+  then
+    let i ← experience.for_next who.highest
+    if before > i
+    then i - 1#i64
+    else ok 0#i64
+  else ok before
 
 /-- [rules::experience::whole]:
 
@@ -10046,6 +10062,141 @@ def life.Life.risen
   if b
   then life.Life.new 1#i32 body
   else ok self
+
+/-- [rules::morals::FAR]
+
+    Visibility: public -/
+@[global_simps, irreducible] def morals.FAR : Std.I32 := 350#i32
+
+/-- [rules::morals::MOST]
+
+    Visibility: public -/
+@[global_simps, irreducible] def morals.MOST : Std.I32 := 1000#i32
+
+/-- [rules::morals::{impl core::clone::Clone for rules::morals::Side}::clone]:
+
+    Visibility: public -/
+def morals.Side.Insts.CoreCloneClone.clone
+  (self : morals.Side) : Result morals.Side := do
+  ok self
+
+/-- Trait implementation: [rules::morals::{impl core::clone::Clone for rules::morals::Side}]
+ -/
+@[reducible]
+def morals.Side.Insts.CoreCloneClone : core.clone.Clone morals.Side := {
+  clone := morals.Side.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::morals::{impl core::marker::Copy for rules::morals::Side}]
+ -/
+@[reducible]
+def morals.Side.Insts.CoreMarkerCopy : core.marker.Copy morals.Side := {
+  cloneInst := morals.Side.Insts.CoreCloneClone
+}
+
+/-- [rules::morals::{impl core::fmt::Debug for rules::morals::Side}::fmt]:
+
+    Visibility: public -/
+def morals.Side.Insts.CoreFmtDebug.fmt
+  (self : morals.Side) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | morals.Side.Good => core.fmt.Formatter.write_str f (toStr "Good")
+  | morals.Side.Evil => core.fmt.Formatter.write_str f (toStr "Evil")
+  | morals.Side.Neither => core.fmt.Formatter.write_str f (toStr "Neither")
+
+/-- Trait implementation: [rules::morals::{impl core::fmt::Debug for rules::morals::Side}]
+ -/
+@[reducible]
+def morals.Side.Insts.CoreFmtDebug : core.fmt.Debug morals.Side := {
+  fmt := morals.Side.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::morals::{impl core::cmp::PartialEq<rules::morals::Side> for rules::morals::Side}::eq]:
+
+    Visibility: public -/
+def morals.Side.Insts.CoreCmpPartialEqSide.eq
+  (self : morals.Side) (other : morals.Side) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::morals::{impl core::cmp::PartialEq<rules::morals::Side> for rules::morals::Side}]
+ -/
+@[reducible]
+def morals.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq morals.Side
+  morals.Side := {
+  eq := morals.Side.Insts.CoreCmpPartialEqSide.eq
+}
+
+/-- Trait implementation: [rules::morals::{impl core::marker::StructuralPartialEq for rules::morals::Side}]
+ -/
+@[reducible]
+def morals.Side.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq morals.Side := {
+}
+
+/-- Trait implementation: [rules::morals::{impl core::cmp::Eq for rules::morals::Side}]
+ -/
+@[reducible]
+impl_def morals.Side.Insts.CoreCmpEq : core.cmp.Eq morals.Side := {
+  partialEqInst := morals.Side.Insts.CoreCmpPartialEqSide
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    morals.Side.Insts.CoreCmpEq
+}
+
+/-- [rules::morals::{rules::morals::Side}::of]:
+
+    Visibility: public -/
+def morals.Side.of (stands : Std.I32) : Result morals.Side := do
+  if stands >= morals.FAR
+  then ok morals.Side.Good
+  else
+    let i ← -. morals.FAR
+    if stands <= i
+    then ok morals.Side.Evil
+    else ok morals.Side.Neither
+
+/-- [rules::morals::after_a_kill]:
+
+    Visibility: public -/
+def morals.after_a_kill
+  (own : Std.I32) (dead : Std.I32) (is_paladin : Bool) : Result Std.I32 := do
+  let s ← morals.Side.of own
+  let s1 ← morals.Side.of dead
+  let parts ←
+    match s with
+    | morals.Side.Good =>
+      match s1 with
+      | morals.Side.Good => ok 250#i32
+      | morals.Side.Evil => ok 1000#i32
+      | morals.Side.Neither => ok 500#i32
+    | morals.Side.Evil =>
+      match s1 with
+      | morals.Side.Good => ok 1000#i32
+      | morals.Side.Evil => ok 250#i32
+      | morals.Side.Neither => ok 500#i32
+    | morals.Side.Neither => ok 500#i32
+  let part ← dead / parts
+  let step ←
+    if is_paladin
+    then if part < 0#i32
+         then part * 3#i32
+         else ok part
+    else ok part
+  let i ← lift (core.convert.num.FromI64I32.from own)
+  let i1 ← lift (core.convert.num.FromI64I32.from step)
+  let stands ← i - i1
+  let i2 ← lift (IScalar.cast .I64 morals.MOST)
+  if stands > i2
+  then ok morals.MOST
+  else
+    let i3 ← -. morals.MOST
+    let i4 ← lift (IScalar.cast .I64 i3)
+    if stands < i4
+    then ok i3
+    else ok (IScalar.cast .I32 stands)
 
 /-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:
 

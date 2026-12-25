@@ -32,6 +32,7 @@ pub mod gold;
 pub mod handles;
 pub mod install;
 pub mod life;
+pub mod morals;
 pub mod position;
 pub mod recovery;
 pub mod table;

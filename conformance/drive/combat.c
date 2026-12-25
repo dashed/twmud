@@ -72,6 +72,7 @@
  *   arm I SLOT              whoever carries it puts it on, with all that it does (raw_equip)
  *   apply I LOCATION MODIFIER
  *   put I J                 into another item
+ *   called C TITLE
  *   folder PATH             from now on the copy of a player's corpse is written, in this folder
  *   follow C LEADER, mount C MOUNT, hold C OTHER. Who fights and who charges comes only of what the
  *                           server does: start and shot, below
@@ -659,6 +660,11 @@ static int told_corpse(struct obj_data *obj, long at)
 static void told_dead(struct char_data *ch)
 {
     about_number("dead", ch, GET_EXP(ch));
+    event("raised_with"); /* what a resurrection gives back */
+    printf(",%d,%d,%d,%d,%ld", character(ch), ch->res_info.valid, ch->res_info.clss,
+           ch->res_info.level, ch->res_info.exp);
+    done();
+    told("called", character(ch), ss_data(ch->player.title));
     leave_the_world(ch);
 }
 
@@ -1242,6 +1248,12 @@ static bool sets(const char *kind)
     } else if (!strcmp(kind, "put")) {
         struct obj_data *obj = something();
         obj_to_obj(obj, something());
+    } else if (!strcmp(kind, "called")) {
+        struct char_data *ch = somebody();
+        char *title = strtok(0, "\n");
+        if (!title) exit(2);
+        ss_free(ch->player.title);
+        ch->player.title = ss_make(title);
     } else if (!strcmp(kind, "folder")) {
         char *path = strtok(0, " \n");
         if (!path || chdir(path)) exit(2);

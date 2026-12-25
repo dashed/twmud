@@ -74,7 +74,12 @@ fn some_case(g: &mut Source) -> Scene {
         flags: some_of(g, choices, 0.6),
         affected: some_of(g, &[AFF_BLIND, AFF_DETECT_INVISIBLE], 0.2),
         level: *g.pick(&[1, 2, 20, 50, 99, 126]),
-        sex: g.int(0..=2),
+        // A save can hold any.
+        sex: *g.pick(if is_player {
+            &[0, 1, 2, 3, -1]
+        } else {
+            &[0, 1, 2]
+        }),
         position: *g.pick(&[0, 1, 2, 3, 4, 5, 6, FIGHTING, FIGHTING, 8, MOUNTED, 10, 11]),
         hit_points: Some(g.int(1..=5_000)),
         own: is_player.then(|| some_own(g)),

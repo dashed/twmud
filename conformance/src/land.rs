@@ -688,10 +688,12 @@ pub struct Ours<'a> {
 impl<'a> Ours<'a> {
     pub fn new(land: &'a Land) -> Ours<'a> {
         // Each is of a kind of their own, for what nothing changes: the number, what it is like, and
-        // the position, twice, before the sex.
+        // the position, twice, before the sex. A player has theirs from a save, where it can be any
+        // number.
         let kind = |(n, is): (usize, &Character)| {
             let (flags, level) = (is.body & !ACT_ISNPC, is.level);
-            let (position, at_rest, sex) = (is.position, is.at_rest, is.sex);
+            let (position, at_rest) = (is.position, is.at_rest);
+            let sex = if is.is_monster() { is.sex } else { 0 };
             let (hit_points, alignment) = (is.hit_points().max(1), is.alignment);
             let race = is.vitals.map_or(0, |vitals| vitals.race);
             format!(
@@ -770,6 +772,12 @@ impl<'a> Ours<'a> {
             let (body, left) = world.extract_character(id, things).unwrap();
             let mut player = body.with(left.money);
             player.traits.flags = MonsterFlags(is.body.cast_unsigned());
+            let own = Numbers {
+                sex: is.sex as i8,
+                ..*player.causes.own()
+            };
+            let own_flags = OwnFlags::OfRecord(Flags::default());
+            player.causes = Causes::new(own, own_flags, Effects::default());
             if let Some(vitals) = &is.vitals {
                 vitals.give(&mut player, is.position as i8, is.levels());
             }

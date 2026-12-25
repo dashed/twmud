@@ -3,19 +3,21 @@
 use game::class::{Class, Levels};
 use game::learning;
 use game::random::{Chances, Random};
+use game::save::LongText;
 use game::sight::{Rank, View};
 use game::telling::{Attention, Connections, Noticed, Stage, colored};
 use game::world::code::{Coded, Sex};
 use game::world::flags::{AffectFlags, MonsterFlags};
-use game::world::live::{CharacterId, Charm, Item, RoomId, World};
+use game::world::live::{CharacterId, Charm, Item, Player, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
 
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Event, Server};
-use crate::life::{god, player};
+use crate::life::{of_sex, player, with_body, with_record};
 use crate::places::{Lowest, set_flags};
-use crate::shapes::somebody_in;
+use crate::session::login;
+use crate::shapes::one_with_record_in;
 use crate::waits::Waits;
 use crate::world::{NOW, small};
 
@@ -48,6 +50,9 @@ pub struct Member {
     pub levels: Levels,
     pub body: Body,
     pub is_god: bool,
+    /// Whoever plays.
+    pub is_paladin: bool,
+    pub alignment: i32,
     pub is_grouped: bool,
     pub is_there: bool,
     pub follows: bool,
@@ -69,6 +74,17 @@ impl Member {
         let bonds = bonds.into_iter().filter(|(is, _)| *is);
         bonds.fold(AffectFlags::default(), |all, (_, flag)| all.with(flag))
     }
+
+    fn classes(&self) -> u16 {
+        u16::from(self.is_paladin) << Class::Paladin as u16
+    }
+
+    fn record(&self) -> Player {
+        let mut player = Player::default();
+        player.rank.trust = i8::from(self.is_god);
+        player.learned.classes = self.classes();
+        player
+    }
 }
 
 /// What a monster with one hit point would be worth here. No monster is worth less.
@@ -79,6 +95,7 @@ pub const LEAST_WORTH: i64 = 20;
 pub struct Victim {
     pub body: Body,
     pub experience: i64,
+    pub alignment: i32,
 }
 
 /// A kill in the `World`.
@@ -89,6 +106,8 @@ pub struct Kill {
     pub parts: Vec<(usize, Option<Learned>)>,
     /// What came of it for each.
     pub after: Vec<After>,
+    /// How good or evil each is after it.
+    pub alignments: Vec<i32>,
 }
 
 /// What somebody has after they learned or forgot something, what they read of it, how often their file
@@ -223,23 +242,23 @@ impl learning::Scene for Lesson {
 pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
     let worth = victim.experience;
     // The more hit points, the more it is worth: `balance_exp`.
-    let mut monsters = monster(1, MonsterFlags::default(), 1, 2 * (worth - LEAST_WORTH));
+    let none = MonsterFlags::default();
+    let hit_points = 2 * (worth - LEAST_WORTH);
+    let mut monsters = monster(1, none, victim.alignment, 1, hit_points);
     for (who, one) in people.iter().enumerate() {
         let level = one.levels.learner().highest();
-        monsters += &monster(2 + who, one.body.flags(), level, 1);
+        monsters += &monster(2 + who, one.body.flags(), one.alignment, level, 1);
     }
     let mut world = World::new(small(&monsters));
     let rooms = [1, 2].map(|number| world.find_room(RoomNumber(number)).expect("a room"));
     let mut enter = |who: usize, one: &Member| {
+        let kind = MonsterNumber(i32::try_from(2 + who).unwrap());
         let id = match one.body {
-            Body::Player if one.is_god => god(&mut world, 0, one.levels),
-            Body::Player => player(&mut world, 0, one.levels),
+            Body::Player => with_record(&mut world, kind, 0, one.levels, one.record()),
             Body::Shape | Body::Monster => {
-                let number = i32::try_from(2 + who).unwrap();
-                let made = world.new_monster(MonsterNumber(number), NOW, &mut Lowest);
-                let made = made.unwrap();
+                let made = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                 if one.body == Body::Shape {
-                    somebody_in(&mut world, made, one.levels);
+                    one_with_record_in(&mut world, made, one.levels, one.record());
                 }
                 made
             }
@@ -289,10 +308,12 @@ pub fn kill_in_rust(people: &[Member], killer: usize, victim: Victim) -> Kill {
         learning::by_a_kill(&mut lesson, ids[*who], learned.as_ref());
     }
     let after = ids.iter().map(|who| lesson.after(*who)).collect();
+    let stands = |who: &CharacterId| lesson.world.character(*who).unwrap().traits().alignment;
     Kill {
         before,
         parts,
         after,
+        alignments: ids.iter().map(stands).collect(),
     }
 }
 
@@ -315,6 +336,8 @@ pub fn kill_in_cpp(
         }
         server.set(format_args!("be {who} experience {}", before[who]));
         server.set(format_args!("be {who} trust {}", u8::from(one.is_god)));
+        server.set(format_args!("be {who} class {}", one.classes()));
+        server.set(format_args!("be {who} alignment {}", one.alignment));
         server.set(format_args!("be {who} body {}", one.body.flags().0));
         if who > 0 && one.follows {
             server.set(format_args!("follow {who} 0"));
@@ -333,6 +356,7 @@ pub fn kill_in_cpp(
     ));
     server.set(format_args!("be {dead} body {}", victim.body.flags().0));
     server.set(format_args!("be {dead} experience {}", victim.experience));
+    server.set(format_args!("be {dead} alignment {}", victim.alignment));
     server.set(format_args!("be {dead} hit 1"));
     server.set(format_args!("choices{}", " 0".repeat(200)));
     server.does(format_args!("damage {killer} {dead} 100 {TYPE_HIT}"))
@@ -349,7 +373,7 @@ const PREY: usize = 4;
 /// Ben leads a group with Ann and the pet. Then Ben follows Cat, who takes Ben in. Who has a part in
 /// what one of them kills after it.
 pub fn handed_over_in_rust(killer: usize) -> Vec<usize> {
-    let kinds = (1..=2).map(|number| monster(number, MonsterFlags::default(), 1, 1));
+    let kinds = (1..=2).map(|number| monster(number, MonsterFlags::default(), 0, 1, 1));
     let mut world = World::new(small(&kinds.collect::<String>()));
     let room = world.find_room(RoomNumber(1)).expect("a room");
     let people: [CharacterId; HANDED_OVER] = std::array::from_fn(|who| match who {
@@ -415,36 +439,37 @@ pub fn handed_over_in_cpp(server: &mut Server, killer: usize) -> Vec<usize> {
 }
 
 /// A kind of monster, as its file has it. The letter N is for those with a number of hit points.
-fn monster(number: usize, flags: MonsterFlags, level: u8, hit_points: i64) -> String {
+fn monster(
+    number: usize,
+    flags: MonsterFlags,
+    alignment: i32,
+    level: u8,
+    hit_points: i64,
+) -> String {
     let flags = flags.0;
     format!(
-        "#{number}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 0 N\n{level} 20 10 {hit_points} 1d2+0\n\
+        "#{number}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} N\n{level} 20 10 {hit_points} 1d2+0\n\
          10 50\n8 8 0\n"
     )
 }
 
-/// What comes of a gain, of the same by healing, of losing it again, and of dying.
+/// What comes of a gain, of the same by healing, and of losing it again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lives {
     pub learned: After,
     pub healed: After,
     pub lost: After,
-    /// What is left.
-    pub dead: i64,
 }
 
 /// Somebody who plays has so much experience, and then each of these happens to one like them.
 pub fn lives_in_rust(levels: Levels, sex: Sex, before: i64, by: i32) -> (Learned, Lives) {
-    let one = monster(1, MonsterFlags::default(), 1, 1);
+    let one = monster(1, MonsterFlags::default(), 0, 1, 1);
     let one = one.replace(
         "\n8 8 0\n",
         &format!("\n8 8 {}\n", Coded::from(sex).number()),
     );
     let mut world = World::new(small(&one));
-    let [learns, heals, dies] = [(); 3].map(|()| player(&mut world, before, levels));
-    let death = world.kill(dies).expect("they lived").unrewarded();
-    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
-    let dead = buried.expect("they were there").character;
+    let [learns, heals] = [(); 2].map(|()| player(&mut world, before, levels));
     let learned = world.learn(learns, by).expect("they play");
     let mut lesson = Lesson::new(world);
     learning::by_a_kill(&mut lesson, learns, Some(&learned));
@@ -460,7 +485,6 @@ pub fn lives_in_rust(levels: Levels, sex: Sex, before: i64, by: i32) -> (Learned
             learning::lose(&mut lesson, learns, by);
             lesson.after(learns)
         },
-        dead: dead.life().experience(),
     };
     (learned, lives)
 }
@@ -485,7 +509,90 @@ pub fn lives_in_cpp(server: &mut Server, levels: Levels, sex: Sex, before: i64, 
     Lives {
         lost: After::of(&lost, 0),
         healed: After::of(&somebody(before, format!("heals 0 {by}")), 0),
-        dead: somebody(before, "die 0".to_owned()).parts("dead")[0][1],
         learned,
+    }
+}
+
+/// Somebody who dies.
+#[derive(Clone, Copy, Debug)]
+pub struct Mortal {
+    pub levels: Levels,
+    pub experience: i64,
+    pub race: i16,
+    pub sex: i8,
+}
+
+/// What is left of them after a death: their experience, the class, the level and the experience that
+/// a resurrection gives back, and their title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remains {
+    pub experience: i64,
+    pub death: Option<[i64; 3]>,
+    pub title: String,
+}
+
+const TITLE: &str = "the only one";
+
+pub fn dies_in_rust(who: &Mortal) -> Remains {
+    let race = who.race;
+    let flags = MonsterFlags::default().0;
+    let body = format!(
+        "#1\nbody~\na body~\nA body.\n~\n~\n{flags} 0 0 N\n1 20 10 1 1d2+0\n\
+         -1 10 50 {race}\n8 8 0\n"
+    );
+    let mut world = World::new(small(&body));
+    let record = Player {
+        title: LongText::new(TITLE).unwrap(),
+        ..Player::default()
+    };
+    let body = with_body(&mut world, MonsterNumber(1), who.experience, who.levels);
+    let one = world.enter_player(login("Somebody"), of_sex(body, who.sex), record);
+    let is = world.character(one).unwrap();
+    assert_eq!(is.traits().race, race);
+    assert_eq!(world.numbers_of(one).unwrap().sex, who.sex);
+    let death = world.kill(one).expect("they lived").unrewarded();
+    let buried = world.bury(death, Item::new(ItemNumber::NONE), &mut Lowest);
+    let dead = buried.expect("they were there").character;
+    let player = dead.player().expect("they play");
+    let title = String::from_utf8(player.title.as_bytes().to_vec());
+    Remains {
+        experience: dead.life().experience(),
+        death: player.learned.death.as_ref().map(|death| {
+            [
+                i64::from(death.class),
+                i64::from(death.level),
+                i64::from(death.experience),
+            ]
+        }),
+        title: title.unwrap(),
+    }
+}
+
+pub fn dies_in_cpp(server: &mut Server, who: &Mortal) -> Remains {
+    for request in ["new", "room 0 0", "character 0"] {
+        server.set(request);
+    }
+    for (class, level) in who.levels.0.into_iter().enumerate() {
+        server.set(format_args!("be 0 level_{class} {level}"));
+    }
+    server.set(format_args!("be 0 experience {}", who.experience));
+    server.set(format_args!("be 0 race {}", who.race));
+    server.set(format_args!("be 0 sex {}", who.sex));
+    server.set(format_args!("called 0 {TITLE}"));
+    let dead = server.does("die 0");
+    let [[0, experience]] = dead.parts("dead")[..] else {
+        panic!("{:?}", dead.events)
+    };
+    let [[0, valid, class, level, before]] = dead.parts("raised_with")[..] else {
+        panic!("{:?}", dead.events)
+    };
+    let title = dead.events.iter().find_map(|event| match event {
+        Event::Told(how, Some(0), title) if how == "called" => Some(title.clone()),
+        _ => None,
+    });
+    Remains {
+        experience: *experience,
+        death: (*valid != 0).then_some([*class, *level, *before]),
+        title: title.expect("they are called something"),
     }
 }

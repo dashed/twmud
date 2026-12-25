@@ -1,30 +1,45 @@
 //! Who gets experience for a kill, and how much: `DamageEpilog` and `group_gain` of the server.
 
 use rules::experience::{self, Learned};
+use rules::morals;
 
 use super::life::{Death, Settled};
 use super::{CharacterId, World};
-use crate::class::Levels;
+use crate::class::{Class, Levels};
 
 /// Somebody has a part in a kill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reward {
     pub who: CharacterId,
-    /// None for monsters and gods, who learn nothing. The kill changes their alignment all the same.
+    /// None for monsters and gods, who learn nothing.
     pub learned: Option<Learned>,
 }
 
 impl World {
     /// Whoever killed gets what the dead were worth, and shares it with their group in the order of
-    /// the list. Nobody gets anything for a player.
+    /// the list. Whoever has a part in it and plays, a god too, is better or worse for it, by whom they
+    /// killed. Nothing comes of the death of a player.
     pub fn reward(&mut self, death: Death, killer: CharacterId) -> (Settled, Vec<Reward>) {
         let shares = self.shares(death.who(), killer);
-        let rewards = shares.into_iter().map(|(who, by)| Reward {
-            who,
-            learned: self.learn(who, by),
+        let dead = self.character(death.who());
+        let dead = dead.map_or(0, |dead| dead.traits().alignment);
+        let rewards = shares.into_iter().map(|(who, by)| {
+            let learned = self.learn(who, by);
+            self.has_killed_one_who_stood(who, dead);
+            Reward { who, learned }
         });
         let rewards = rewards.collect();
         (death.unrewarded(), rewards)
+    }
+
+    fn has_killed_one_who_stood(&mut self, who: CharacterId, dead: i32) {
+        let classes = self.classes_of(who);
+        let is_paladin = classes.is_some_and(|classes| classes.set.has(Class::Paladin));
+        if let Some(who) = self.characters.get_mut(who)
+            && who.is_player()
+        {
+            who.traits.alignment = morals::after_a_kill(who.traits.alignment, dead, is_paladin);
+        }
     }
 
     fn shares(&self, dead: CharacterId, killer: CharacterId) -> Vec<(CharacterId, i32)> {

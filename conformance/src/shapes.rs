@@ -20,6 +20,16 @@ const RESTED: i16 = 30_000;
 /// Somebody new takes the shape of this monster, and is a warrior of this level. They have nothing
 /// that would change it. Who they are.
 pub fn somebody_in(world: &mut World, monster: CharacterId, levels: Levels) -> CharacterId {
+    one_with_record_in(world, monster, levels, Player::default())
+}
+
+/// The same of somebody with this record.
+pub fn one_with_record_in(
+    world: &mut World,
+    monster: CharacterId,
+    levels: Levels,
+    player: Player,
+) -> CharacterId {
     let nothing = Text::default;
     let somebody = Newcomer {
         about: About {
@@ -44,7 +54,7 @@ pub fn somebody_in(world: &mut World, monster: CharacterId, levels: Levels) -> C
         feelings: Feelings::default(),
         money: Money::default(),
     };
-    let own = world.enter_player(login("Somebody"), somebody, Player::default());
+    let own = world.enter_player(login("Somebody"), somebody, player);
     in_shape(world, own, monster);
     own
 }

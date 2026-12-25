@@ -61,6 +61,14 @@ impl Levels {
         all.fold(Learner::NONE, |who, level| who.with(*level))
     }
 
+    /// What somebody is called who has these: the title of each class, as in "Seer/Veteran"
+    /// (`ClassTitles`).
+    pub fn titles(&self, is_woman: bool) -> String {
+        let classes = Class::ALL.iter().filter(|class| self.of(**class) > 0);
+        let titles = classes.map(|class| class.title(self.of(*class), is_woman));
+        titles.collect::<Vec<_>>().join("/")
+    }
+
     /// Whether any class has at least the level that `least` has there.
     pub fn reach(&self, least: &Levels) -> bool {
         self.0.iter().zip(&least.0).any(|(have, need)| have >= need)

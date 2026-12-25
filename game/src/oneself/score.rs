@@ -87,7 +87,7 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
         let theirs: String = theirs.map(|(_, office)| format!(" {office}")).collect();
         pieces.colored(format!("$CwYou are a{theirs}.\n\r"));
     } else if count == 1 {
-        let titles = titles(&levels, numbers.sex > 1 || numbers.sex < 0);
+        let titles = levels.titles(numbers.is_woman());
         let level = life.level();
         let after = format!(" $Cwa level $CG{level} $Cc{titles}$CN. \n\r");
         pieces.colored(named("$CwYou are $CY", &after));
@@ -146,17 +146,6 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
 fn with_level(levels: &Levels) -> impl Iterator<Item = (&'static str, u8)> {
     let all = SHORT.into_iter().zip(levels.0);
     all.filter(|(_, level)| *level != 0)
-}
-
-/// One for each class: `ClassTitles`.
-fn titles(levels: &Levels, is_woman: bool) -> String {
-    let has = Class::ALL
-        .into_iter()
-        .filter(|class| levels.of(*class) != 0);
-    let titles: Vec<_> = has
-        .map(|class| class.title(levels.of(class), is_woman))
-        .collect();
-    titles.join("/")
 }
 
 /// Their position, in the line that has begun.

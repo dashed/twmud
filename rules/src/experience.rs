@@ -69,6 +69,12 @@ impl Learner {
             (self.sum / self.classes as u16) as u8
         }
     }
+
+    /// They lose experience when they die, and a resurrection can give it back.
+    #[must_use]
+    pub fn pays_for_a_death(self) -> bool {
+        self.highest >= 2 && self.highest <= HIGHEST_MORTAL
+    }
 }
 
 /// `MAXEXP`: nobody gains more at once. The game says 300k.
@@ -175,16 +181,11 @@ pub fn lost(before: i64, by: i32) -> i64 {
 /// What a player has after a death, outside of an arena: whoever could have gained a level lacks one
 /// point for it now, and everybody else has nothing.
 #[must_use]
-#[expect(
-    clippy::manual_range_contains,
-    reason = "Lean gets this in plain steps"
-)]
 pub fn after_death(before: i64, who: Learner) -> i64 {
-    let highest = who.highest;
-    if highest < 2 || highest > HIGHEST_MORTAL {
+    if !who.pays_for_a_death() {
         before
-    } else if before > for_next(highest) {
-        for_next(highest) - 1
+    } else if before > for_next(who.highest) {
+        for_next(who.highest) - 1
     } else {
         0
     }

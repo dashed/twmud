@@ -543,6 +543,15 @@ structure position.Condition where
   paralysed : Bool
   mounted : Bool
 
+/-- [rules::morals::Side]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive morals.Side where
+| Good : morals.Side
+| Evil : morals.Side
+| Neither : morals.Side
+
 /-- [rules::recovery::Found]
 
     Visibility: public -/

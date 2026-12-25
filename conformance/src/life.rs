@@ -5,12 +5,14 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use game::class::{Class, Levels};
+use game::effects::{Effects, numbers::Numbers};
 use game::skills::Skill;
 use game::world::code::Coded;
 use game::world::flags::AffectFlags;
 use game::world::live::player::Rank;
 use game::world::live::{
-    CharacterId, Item, ItemId, Life, Newcomer, Place, Player, RoomId, Settled, Slot, Things, World,
+    Causes, CharacterId, Item, ItemId, Life, Newcomer, OwnFlags, Place, Player, RoomId, Settled,
+    Slot, Things, World,
 };
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -651,7 +653,8 @@ impl Rust {
 
 /// Somebody who plays, with the body of a monster.
 pub fn player(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
-    with_record(world, experience, levels, Player::default())
+    let body = MonsterNumber(1);
+    with_record(world, body, experience, levels, Player::default())
 }
 
 /// One of the gods, who plays as well.
@@ -664,21 +667,45 @@ pub fn god(world: &mut World, experience: i64, levels: Levels) -> CharacterId {
         rank,
         ..Player::default()
     };
-    with_record(world, experience, levels, god)
+    with_record(world, MonsterNumber(1), experience, levels, god)
 }
 
-fn with_record(world: &mut World, experience: i64, levels: Levels, player: Player) -> CharacterId {
-    let body = world
-        .new_monster(MonsterNumber(1), NOW, &mut Lowest)
-        .unwrap();
+/// Somebody who plays, with this body and this record.
+pub fn with_record(
+    world: &mut World,
+    body: MonsterNumber,
+    experience: i64,
+    levels: Levels,
+    player: Player,
+) -> CharacterId {
+    let body = with_body(world, body, experience, levels);
+    world.enter_player(login("Somebody"), body, player)
+}
+
+/// Somebody with the body of such a monster, before they are in the game.
+pub fn with_body(
+    world: &mut World,
+    body: MonsterNumber,
+    experience: i64,
+    levels: Levels,
+) -> Newcomer {
+    let body = world.new_monster(body, NOW, &mut Lowest).unwrap();
     let (body, left) = world.extract_character(body, WITH_ALL).unwrap();
     let standing = Coded::from(Position::Standing);
-    world.enter_player(
-        login("Somebody"),
-        Newcomer {
-            life: Life::new(HEALTHY, standing, experience, levels),
-            ..body.with(left.money)
-        },
-        player,
-    )
+    Newcomer {
+        life: Life::new(HEALTHY, standing, experience, levels),
+        ..body.with(left.money)
+    }
+}
+
+/// Of this sex, whatever number it is, as a file can have it. Nothing changes them.
+pub fn of_sex(body: Newcomer, sex: i8) -> Newcomer {
+    let own = Numbers {
+        sex,
+        ..*body.causes.own()
+    };
+    Newcomer {
+        causes: Causes::new(own, OwnFlags::OfRace, Effects::default()),
+        ..body
+    }
 }

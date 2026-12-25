@@ -135,6 +135,13 @@ fn strength_steps(changes: &[Change]) -> i64 {
 }
 
 impl Numbers {
+    /// Whether they are called "she", and have the titles of a woman. Everybody is who is neither a man
+    /// nor without a sex: a save can hold any number.
+    #[must_use]
+    pub fn is_woman(&self) -> bool {
+        self.sex != 0 && self.sex != 1
+    }
+
     /// What is seen of these with all that changes them, in any order.
     #[must_use]
     pub fn changed(self, changes: &[Change]) -> Numbers {
