@@ -303,7 +303,7 @@ static int ends_with(const char *path, const char *end)
  * uses fcntl, and is not seen here. */
 static int my_fsync(int fd)
 {
-    char path[1024], players[1024], gods[1024], here[1024];
+    char path[1024], players[1024], gods[1024], mail[1024], here[1024];
 #ifdef __APPLE__
     if (fcntl(fd, F_GETPATH, path) < 0) path[0] = 0;
 #else
@@ -318,8 +318,9 @@ static int my_fsync(int fd)
         int letter = strrchr(watch, '/') - watch;
         snprintf(players, sizeof players, "/players.d/%.*s", letter, watch);
         snprintf(gods, sizeof gods, "/gods.d/%.*s", letter, watch);
-        of_it = ends_with(path, players) || ends_with(path, gods) || ends_with(path, "/panic.d") ||
-                ends_with(path, "/character-backups") ||
+        snprintf(mail, sizeof mail, "/mail/%.*s", letter, watch);
+        of_it = ends_with(path, players) || ends_with(path, gods) || ends_with(path, mail) ||
+                ends_with(path, "/panic.d") || ends_with(path, "/character-backups") ||
                 (watch[0] == '.' && getcwd(here, sizeof here) && !strcmp(path, here));
     }
     int n = of_it ? begin(NULL, watch) : begin(path, NULL);

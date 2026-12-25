@@ -2,6 +2,8 @@
 //! by the steps of `rules::install`, so the same model says it for both. Only the saves of experience are
 //! not flushed.
 
+use std::fs;
+
 use serde_json::{Value, json};
 use spock_trace::{CoverageSuite, Trace};
 
@@ -355,6 +357,34 @@ fn whoever_dies_stays_until_the_last_step_of_their_save() {
         let failed = |e: &Value| e["n"] == at && e["ok"] == false;
         assert!(events.iter().any(failed) && stays, "{event}");
     }
+}
+
+/// What somebody changes at the menu is changed if they are told so, and only then, whichever step of the save
+/// is refused.
+#[test]
+fn whoever_is_told_so_has_changed_it() {
+    let mut game = Game::recorded(Build::Normal, "corvin");
+    game.start_again(1);
+    let client = game.make("corvin");
+    let path = game.lib().join("players.d/c/corvin");
+    let before = fs::read(&path).unwrap();
+    for lines in [["4", "another", "another"], ["2", "Tall and quiet.", "@"]] {
+        let mut changed = Vec::new();
+        for operation in 1.. {
+            fs::write(&path, &before).unwrap();
+            let (refused, read) = game.refused(operation, |game| {
+                lines.map(|line| game.types(client, line).text())
+            });
+            let Some(refused) = refused else { break };
+            let is_changed = fs::read(&path).unwrap() != before;
+            let is_told = !read[2].contains("could not be changed");
+            assert_eq!(is_told, is_changed, "{refused}: {read:?}");
+            changed.push(is_changed);
+        }
+        // After the rename it is there.
+        assert_eq!(changed, [false, false, false, false, false, false, true]);
+    }
+    game.end();
 }
 
 /// Whoever saves for another reason has the flush: only the two functions that write experience leave it

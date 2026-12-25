@@ -1,0 +1,170 @@
+Do not take a save that is there for one that failed
+
+When the new file is in its place and only its folder could not be flushed, a
+loss of power can bring back the last one. Otherwise the new one is there. But
+whoever had asked for it was told that nothing was written:
+
+- `post` gave the item back to the sender, although the letter had it too. So
+  there were two of them.
+- A new password at the menu was refused, and was the password all the same. So
+  was a new description.
+- A cleric whose `resurrection` had raised somebody at the menu read that the gods
+  could not do it now, and had the gold back.
+
+All three go by the file now. Whoever plays still counts as not saved until all
+of it went well: they are in the game, and any later save mends it. So whoever
+dies or wants to leave stays, and whoever gives something away keeps their last
+save until the other one is sure.
+
+diff --git a/src/board.c b/src/board.c
+index 8dc4c07..a518d4a 100755
+--- a/src/board.c
++++ b/src/board.c
+@@ -345,7 +345,7 @@ static int write_board(FILE *fp, void *what)
+     return ferror(fp);
+ }
+ 
+-/* Returns 0 if all of the board is in its file, and -1 if that is not sure.
++/* Returns 0 if all of the board is in its file, and not 0 if that is not sure.
+    The reason is in the log.  The next one saves all of it again. */
+ int board_save_board(struct Board *b)
+ {
+diff --git a/src/mail.c b/src/mail.c
+index d4b099b..4b89498 100755
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -294,7 +294,8 @@ static int write_letters(FILE *fp, void *what)
+ }
+ 
+ /* The letters of somebody with one more: all of them are there, or, if this
+-   returns TRUE, those from before. */
++   returns TRUE, those from before.  When only the folder was not flushed they
++   are there, and whoever sent it must not have it as well. */
+ int write_mail(struct obj_data* obj, struct char_data* ch, char *vict_name)
+ {
+    struct new_letter letter;
+@@ -320,9 +321,9 @@ int write_mail(struct obj_data* obj, struct char_data* ch, char *vict_name)
+    failed = install_save(fname,write_letters,&letter,FLUSH_SAVE);
+    if (letter.old)
+       fclose(letter.old);
+-   if (!failed && letter.end < length)
++   if (failed >= 0 && letter.end < length)
+       log_half_a_letter(vict_name);
+-   return failed != 0;
++   return failed < 0;
+ }
+ 
+ 
+diff --git a/src/recept.c b/src/recept.c
+index a23f2de..9466168 100755
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -368,15 +368,17 @@ static void copy_to_gods(char* file, enum flush_save flush)
+     install_save(god_file, write_copy, file, flush);
+ }
+ 
++/* What becomes of a save.  The first three are what install_save says. */
++enum { NOT_SAVED = -1, SAVED, SAVED_NOT_FLUSHED, NOBODY_TO_SAVE };
++
+ /* Save ch as if it left the game now in in_room.  With played, the time
+-   since its last save counts as played, and this is its last save.
+-   Returns 0 when the new save is in place. */
++   since its last save counts as played, and this is its last save. */
+ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 		     int played, enum flush_save flush)
+ {
+     /* whose equipment and affects are off while they are being saved */
+     static struct char_data* saving = 0;
+-    int status = 0;
++    int status = SAVED;
+     struct char_data*	rch;
+     struct obj_data*	was_equip[MAX_WEAR];
+     int	i;
+@@ -391,7 +393,7 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	ch = ch->orig;
+ 
+     if(!IS_PC(ch))
+-	return 1;
++	return NOBODY_TO_SAVE;
+     
+     rch = real_character(ch);
+ 
+@@ -404,7 +406,7 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	snprintf(buf, sizeof(buf), "Not saving %.16s, who lacks what the save has.",
+ 		 GET_IDENT(rch) ? GET_IDENT(rch) : "someone");
+ 	log_msg(buf);
+-	return 1;
++	return NOBODY_TO_SAVE;
+     }
+ 
+     /* The server crashed in the middle of saving this one.  A save made now
+@@ -413,7 +415,7 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+     if(panic_saving && rch == saving)
+     {
+ 	log_msg("Not crash-saving the character whose save was interrupted.");
+-	return 1;
++	return NOBODY_TO_SAVE;
+     }
+     if(!panic_saving)
+ 	saving = rch;
+@@ -451,7 +453,7 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 	   name[strspn(name, "abcdefghijklmnopqrstuvwxyz")])
+ 	{
+ 	    log_msg("Not crash-saving a character with a damaged name.");
+-	    status = -1;
++	    status = NOT_SAVED;
+ 	    goto cleanup;
+ 	}
+ 	sprintf(file, "panic.d/%s", name);
+@@ -502,8 +504,7 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+ 
+     save.ch = rch;
+     save.eq_file = panic_saving ? 0 : eq_file;
+-    /* above 0 means something else here, see extract_dead_char */
+-    status = install_save(file, write_save, &save, flush) ? -1 : 0;
++    status = install_save(file, write_save, &save, flush);
+ 
+     //spell events after save
+     for(sp=ch->sp_list;sp;sp=sp->next) {
+@@ -538,29 +539,36 @@ static int save_char(struct char_data* ch, int in_room, int get_offer,
+     if(!panic_saving)
+ 	saving = 0;
+     
+-    if(!status && TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
++    if((status == SAVED) && TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
+ 	copy_to_gods(file, flush);
+ 
+     return status;
+ }
+ 
++/* For whoever plays, below 0 if their save is not sure: also when it is there
++   and a loss of power can undo it.  They are in the game, and stay until a
++   save is sure.  Above 0 there is nobody whose save would be right. */
+ int SaveChar(struct char_data* ch, int in_room, int get_offer,
+ 	     enum flush_save flush)
+ {
+-    return save_char(ch, in_room, get_offer, TRUE, flush);
++    int status = save_char(ch, in_room, get_offer, TRUE, flush);
++
++    return (status == SAVED_NOT_FLUSHED) ? NOT_SAVED : status;
+ }
+ 
+ /* Write back a character that LoadChar read whole, to change something in
+    a save while nobody plays it.  The time and the place of its last save
+-   stay: rent, healing, the effects and the time played count from there. */
++   stay: rent, healing, the effects and the time played count from there.
++   Returns 0 if the save has the change.  Nobody else has it, so that is so
++   too when only the folder could not be flushed. */
+ int SaveUnplayedChar(struct char_data* ch)
+ {
+-    int failed = save_char(ch, ch->in_room, FALSE, FALSE, FLUSH_SAVE);
++    int status = save_char(ch, ch->in_room, FALSE, FALSE, FLUSH_SAVE);
+ 
+     /* also if it failed: when only the folder could not be flushed, the new
+        file is there already */
+     count_save(GET_IDENT(ch));
+-    return failed;
++    return (status == SAVED_NOT_FLUSHED) ? SAVED : status;
+ }
+ 
+ /* The disk refused the save of a player who died.  The last save has what is

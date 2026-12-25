@@ -190,6 +190,22 @@ impl Game {
         fileops::read(&self.world.root.join("operations"))
     }
 
+    /// Does this while the disk refuses the operation with this number, from 1 on, of those that come of it.
+    /// Which one that was, unless there were fewer.
+    pub fn refused<T>(
+        &mut self,
+        operation: u64,
+        then: impl FnOnce(&mut Game) -> T,
+    ) -> (Option<Value>, T) {
+        let number = |event: &Value| event["n"].as_u64().unwrap();
+        let at = self.operations().last().map_or(0, number) + operation;
+        self.see(&format!("disk fails {at}"));
+        let done = then(self);
+        self.see("disk works -");
+        let all = self.operations();
+        (all.into_iter().find(|event| number(event) == at), done)
+    }
+
     fn launch(
         program: &Path,
         world: &World,

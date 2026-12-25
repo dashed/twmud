@@ -257,7 +257,11 @@ committed; with the patches applied some of them move by a few lines.
   change at a time, so one of the two has to come first. When whoever gets it
   cannot be saved, it is in the last save of whoever gave it, until that one
   changes. An item that is put on the floor because the receiver cannot carry
-  it is lost if the server ends, as all that lies there.
+  it is lost if the server ends, as all that lies there. There is one way to
+  nowhere: the disk refuses to flush the folder of a letter, and then the power
+  goes before anything else has flushed it. The letter was there and may be
+  gone, and its sender has been saved without the item. Before patch 0290 they
+  got it back at once, and there were two for certain.
 - **Any song can be played on any instrument** (`is_hold_instrument`,
   `magic.c`). Its list says "flute 1-10", "Harp 11-20" and so on up to 60, and
   what stood behind it meant to ask for a better instrument for a better song.

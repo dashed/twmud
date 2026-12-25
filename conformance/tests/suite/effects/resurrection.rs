@@ -4,6 +4,7 @@
 //! the player is: in the game, also with a dropped line, at the menu, half way through a login,
 //! or not connected. A god's `chpwd` changes nothing but the password.
 
+use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 
 use super::*;
@@ -492,7 +493,12 @@ fn gives_back_what_the_death_took(case: &Case) -> Vec<String> {
     let now = load(&world, UNLUCKY);
     let what = "refused twice, and back";
     same_but_effects(&mut problems, what, &now, &settled(&before, &now));
+    // Whoever may not read the folder cannot flush it. The save is there all the same.
+    let folder = path.parent().unwrap();
+    let may = fs::metadata(folder).unwrap().permissions();
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o300)).unwrap();
     let answer = morgue.resurrect(UNLUCKY);
+    fs::set_permissions(folder, may).unwrap();
     problems.same("refused twice, and then: the answer", answer, RISEN);
     let what = "refused twice, and then not";
     same_but_effects(&mut problems, what, &load(&world, UNLUCKY), &risen(&now));

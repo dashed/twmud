@@ -10,6 +10,7 @@ use conformance::playable::PASSWORD;
 use conformance::save::{Object, Save};
 use conformance::session::{Game, state};
 
+use crate::save_trace::SAVE;
 use crate::spock_walks;
 
 /// A small room without anything special, and one in which nobody makes a sound.
@@ -338,6 +339,15 @@ fn letters_conform_to_their_model() {
 /// The files of the two, and what is in them.
 type Files = Vec<(PathBuf, Option<Vec<u8>>)>;
 
+fn put_back(files: &Files) {
+    for (path, has) in files {
+        match has {
+            Some(has) => fs::write(path, has).unwrap(),
+            None => drop(fs::remove_file(path)),
+        }
+    }
+}
+
 impl Post {
     fn files(&self) -> Files {
         let paths = [self.save(SENDER), self.save(FRIEND), self.letters(FRIEND)];
@@ -363,12 +373,7 @@ impl Post {
     /// Does this with the files as they are `before`, and kills the server just before the operation
     /// with this number on one of them. Whether there are that many.
     fn killed_at(&mut self, line: &str, before: &Files, operation: u64) -> bool {
-        for (path, has) in before {
-            match has {
-                Some(has) => fs::write(path, has).unwrap(),
-                None => drop(fs::remove_file(path)),
-            }
-        }
+        put_back(before);
         // Whoever is not there gets a letter.
         let is_away = line.starts_with("letter");
         let line = line.replace("letter", "post");
@@ -434,5 +439,47 @@ fn a_kill_on_the_way_loses_nothing() {
         // Two files are written, each of them in some steps.
         assert!(operation > 6, "{line} is done after {operation}");
     }
+    post.game.end();
+}
+
+/// Whichever step is refused when a letter is written and its sender is saved, the thing is in the letter or
+/// with the sender, and not with both: a letter is there too when only its folder was not flushed. And the log
+/// says so when half a letter is gone.
+#[test]
+fn a_thing_is_in_the_letter_or_with_its_sender() {
+    let mut post = Post::of(Game::recorded(Build::Normal, BOTH), 1);
+    for who in [post.sender, post.friend] {
+        post.says(who, "save");
+    }
+    let half = "305419783\nSomebody\npropanna\n0\n0000000000\n\x01\x02";
+    fs::write(post.letters(FRIEND), half).unwrap();
+    let first = post.files();
+    let mut steps = Vec::new();
+    for operation in 1.. {
+        post.game.crash();
+        put_back(&first);
+        let sender = post.plays(SENDER);
+        let taken_away = |post: &Post| post.game.log().matches("half a letter").count();
+        let before = taken_away(&post);
+        let line = format!("post biscuit {FRIEND}");
+        let (refused, _) = post.game.refused(operation, |game| {
+            game.types(sender, &line);
+            game.see("run 20");
+        });
+        let Some(refused) = refused else { break };
+        post.says(sender, "save");
+        assert_eq!(post.in_files().0, 1, "{refused}");
+        let letters = fs::read(post.letters(FRIEND)).unwrap();
+        let is_gone = !letters.windows(8).any(|part| part == b"Somebody");
+        let told = taken_away(&post) - before;
+        assert_eq!(told, usize::from(is_gone), "{refused}");
+        steps.push(refused["op"].as_str().unwrap().to_owned());
+    }
+    // The letter, and then the sender, more than once.
+    assert!(steps.len() > SAVE.len(), "{steps:?}");
+    assert!(
+        steps.chunks(SAVE.len()).all(|save| save == SAVE),
+        "{steps:?}"
+    );
     post.game.end();
 }
