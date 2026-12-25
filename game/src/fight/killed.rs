@@ -123,7 +123,7 @@ fn loot(world: &World, killer: CharacterId) -> Option<Loot> {
 }
 
 /// Everybody hears of the death of a player, and of whoever dies in the arena. Whether a player is
-/// behind it, themselves or by a monster that follows them.
+/// behind it, themselves or by a monster that follows them. Nobody murders themselves.
 fn is_told(scene: &mut impl Killing, death: &Settled, killer: CharacterId, is_arena: bool) -> bool {
     let dead = death.who();
     let world = scene.world();
@@ -203,7 +203,7 @@ fn is_told(scene: &mut impl Killing, death: &Settled, killer: CharacterId, is_ar
     };
     let news = &texts[scene.random().number(0, texts.len() as i32 - 1) as usize];
     announces(scene, &news.of(&named, &killers), [dead, killer]);
-    player.is_some()
+    player.is_some() && killer != dead
 }
 
 /// In red, for whoever sees colors. It is a sound here, though the game itself says it.
@@ -342,7 +342,7 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, dead: CharacterId) {
             tries -= 1;
             continue;
         };
-        if world.carried_count(killer) >= world.most_items(killer) {
+        if !world.can_hold_more(killer) {
             return scene.tell(killer, "You seem to have your hands full.\n\r");
         }
         if !can_be_taken(world, item) {
@@ -384,11 +384,12 @@ fn lets_go(scene: &mut impl Killing, who: CharacterId, slot: Slot) -> bool {
             .item(item)
             .is_some_and(|item| item.flags.has(ItemFlags::NODROP))
     };
+    let most = world.most_things(who).unwrap_or_default();
     let refusal = if is_cursed(item) {
         Some("You can't let go of it, it must be CURSED!\n\r")
     } else if missile.is_some_and(is_cursed) {
         Some("The missile is CURSED!  You can't let go of either.\n\r")
-    } else if world.carried_count(who) + usize::from(missile.is_some()) >= world.most_items(who) {
+    } else if world.carried_count(who) + usize::from(missile.is_some()) >= most {
         Some("You can't carry that many items.\n\r")
     } else {
         None
@@ -397,9 +398,7 @@ fn lets_go(scene: &mut impl Killing, who: CharacterId, slot: Slot) -> bool {
         scene.tell(who, refusal);
         return false;
     }
-    if scene.world_mut().put(item, Place::Carried(who)).is_err() {
-        return false;
-    }
+    scene.world_mut().take_off(who, &[slot]);
     if missile.is_some() {
         lets_go(scene, who, Slot::Loaded);
     }

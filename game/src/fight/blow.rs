@@ -9,6 +9,7 @@ use super::means::{backstabs, damage_of_strength};
 use super::{Breaks, Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
 use crate::class::Class;
 use crate::effects::lasting::Hands;
+use crate::find::unseen::real_names;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
@@ -178,7 +179,7 @@ fn weapon(scene: &mut impl Stage, by: CharacterId, blow: Blow) -> Option<Weapon>
     let strike = match weapon {
         Some(is) => Strike::of_weapon(is.values[3]),
         None if blow == Blow::OffHand && is.is_some() => {
-            let mut text = name_of(world, by);
+            let mut text = real_names(world, by).to_vec();
             text.extend(b": using dual wield without a weapon...");
             scene.log(&text);
             return None;
