@@ -71,7 +71,7 @@ pub use feelings::{Dislikes, Feeling, Feelings};
 pub use habits::Habits;
 pub use hunt::{Hunt, Trace};
 pub(crate) use life::MORGUE;
-pub use life::{Buried, Death, Life, Settled};
+pub use life::{Buried, Death, Down, Life, Settled};
 pub use login::Login;
 pub use player::Player;
 pub use poofs::Poof;

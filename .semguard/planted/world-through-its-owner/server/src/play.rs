@@ -21,6 +21,12 @@ impl Play<'_> {
             game::fight::stop_all(self, left.ends);
         }
     }
+    // Whoever has a mount is said to be on their feet, and cannot get off it.
+    fn planted_stands_up(&mut self, who: CharacterId) {
+        self.game.world.take_position(who, Position::Standing); //~ world-through-its-owner
+        self.game.world.get_up(who);
+        self.game.world.goes_down(who, Down::Sitting);
+    }
     // The god is out of it, and nobody has told them.
     fn planted_lets_them_out(&mut self, who: CharacterId) {
         let _god = self.game.world.give_back(who); //~ world-through-its-owner

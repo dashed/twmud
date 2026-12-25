@@ -4,8 +4,6 @@
 //! always hurts, though only half as much if somebody saves themselves; and a [`Storm`] for
 //! everybody around.
 
-use rules::position::Position;
-
 use super::saving::Saving;
 use super::working::{
     Around, Fate, Magic, Needs, Source, Working, classes_of, has_gone, is_god, level_of, reads,
@@ -20,7 +18,7 @@ use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{AffectFlags, Immunities};
-use crate::world::live::{CharacterId, World};
+use crate::world::live::{CharacterId, Down, World};
 
 /// How a spell hurts.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -894,7 +892,7 @@ pub(super) fn throw_down(stage: &mut impl Magic, who: CharacterId) {
         who,
         true,
     );
-    stage.world_mut().take_position(who, Position::Sitting);
+    stage.world_mut().goes_down(who, Down::Sitting);
 }
 
 /// How much poison takes in an hour from somebody who is not immune.

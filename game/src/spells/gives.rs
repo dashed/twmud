@@ -27,7 +27,7 @@ use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
-use crate::world::live::{CannotFollow, CharacterId, Condition, Gone, Here, Unbound};
+use crate::world::live::{CannotFollow, CharacterId, Condition, Down, Gone, Here, Unbound};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -1962,12 +1962,10 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Sits(who) => {
             let world = stage.world_mut();
-            world.take_position(both.who(who), Position::Sitting);
+            world.goes_down(both.who(who), Down::Sitting);
         }
         Step::FallsAsleep => {
-            stage
-                .world_mut()
-                .take_position(both.target, Position::Sleeping);
+            stage.world_mut().goes_down(both.target, Down::Sleeping);
         }
         Step::Peace => stage.leaves_the_fight(both.target),
         Step::Hates => stage.hates(both.target, caster),
@@ -1983,7 +1981,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             }
         }
         Step::Rests => {
-            stage.world_mut().take_position(caster, Position::Resting);
+            stage.world_mut().goes_down(caster, Down::Resting);
         }
         Step::Tires(movement) => stage.world_mut().pay_movement(caster, movement),
         Step::TakesOff(slots) => stage.world_mut().take_off(caster, slots),

@@ -5,7 +5,6 @@
 
 use rules::blows::{OffHand, TwoHands};
 use rules::flags::MoreAffectFlags;
-use rules::position::Position;
 
 use super::attacks::{Attacks, Fighter, Limbs};
 use super::blow::{Blow, strike};
@@ -19,7 +18,7 @@ use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, Feeling, Turn, World};
+use crate::world::live::{CharacterId, Down, Feeling, Turn, World};
 
 /// Nobody turns to somebody whom so many attack already.
 const CROWD: usize = 6;
@@ -116,7 +115,7 @@ fn struggles(scene: &mut impl Scene, who: CharacterId, captor: CharacterId) {
         let text = "$n is thrown to the ground as $N struggles free!";
         scene.act(&act(text).hidden(), To::Room);
         let world = scene.world_mut();
-        world.take_position(captor, Position::Sitting);
+        world.goes_down(captor, Down::Sitting);
         world.releases(who);
         return;
     }

@@ -231,7 +231,7 @@ pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
         "$n gets to $s feet very slowly."
     };
     scene.act(&Act::new(text, who).hidden(), To::Room);
-    scene.world_mut().take_position(who, Position::Standing);
+    scene.world_mut().get_up(who);
 }
 
 /// A rider falls off: `FallOffMount`, and `Dismount` in act.other.c.

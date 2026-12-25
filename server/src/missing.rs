@@ -31,7 +31,7 @@ parts! {
     Auction "the auction goes on",
     AuctionEnds "whoever loses their link leaves the auction",
     Banished "players without a link go to the void when their zone is swept",
-    Casino "the bank of the casino earns",
+    Casino "the bank of the casino earns, and there are cards at its tables",
     Charges "monks take what is left of the power of a spell",
     Charging "whoever charges somebody rushes there",
     CharmHolds "a throw to break a charm",

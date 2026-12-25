@@ -18,6 +18,7 @@ const SNEAK: i16 = 45;
 const SANCTUARY: i16 = 36;
 const FIRESHIELD: i16 = 81;
 const SLEEP: i16 = 38;
+const MEDITATE: i16 = 131;
 
 /// The spells that dispel magic ends. Each has a text for that.
 const DISPELLED: [i16; 42] = [
@@ -197,6 +198,17 @@ pub fn wake_up(effects: &mut Effects, besides: Besides) {
     if effects.flags(besides).affected.has(AffectFlags::SLEEP) {
         effects.end_all_of(SLEEP);
     }
+}
+
+/// Whoever stands up does not meditate any more. True if they did.
+pub fn stop_meditating(effects: &mut Effects, besides: Besides) -> bool {
+    let meditates = Flags::affected(AffectFlags::MEDITATE);
+    let did = shows(effects, meditates, besides);
+    if did {
+        effects.end_all_of(MEDITATE);
+        effects.clear(meditates);
+    }
+    did
 }
 
 /// A fight is over: `stop_fighting` in fight.c. True if they were berserk.

@@ -42,10 +42,12 @@ use conformance::server::World;
 use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::{Command, Handler};
+use game::posture::{self, Own, Posture};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
 use game::world::flags::{AffectFlags, PlayerFlags};
+use rules::position::Position;
 use server::game::Called;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
@@ -83,7 +85,7 @@ const KNOWN: [(&str, &str); 4] = [
 /// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
 /// for them, or they are not there. Each other line that names one has to find them, or it compares two
 /// servers that say "nobody is here", or "in your dreams".
-const NOBODY_THERE: [(&str, &str); 24] = [
+const NOBODY_THERE: &[(&str, &str)] = &[
     // Whoever types it says something, or reads that this is not how to do it.
     ("commands", "hey propbob"),
     ("commands", "hi propbob"),
@@ -112,6 +114,8 @@ const NOBODY_THERE: [(&str, &str); 24] = [
     // Not even by two words of which one is a name.
     ("fights", "assist propcid now"),
     ("fights", "assist the propcid"),
+    // Whoever sleeps looks for nobody.
+    ("positions", "wake propbob"),
 ];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
@@ -1610,6 +1614,177 @@ fn skills(seed: u64) -> History {
         .log_in(EVE);
     use_all(story, SKILLS)
         .step("time passes", &[], 1_300)
+        .stop()
+}
+
+/// The command for each, and what somebody types to come there from any other position that they chose.
+const POSTURES: [(Posture, &str); 5] = [
+    (Posture::Stand, "stand"),
+    (Posture::Sit, "sit"),
+    (Posture::Rest, "rest"),
+    (Posture::Sleep, "sleep"),
+    (Posture::Wake, "wake"),
+];
+
+/// Each command about a position from each position that it can be typed in. One does it on their feet and
+/// in the saddle, one in a fight, and one is kept asleep by a spell. One looks on, and one is blind. A god
+/// does it in monsters that float: the position in their file, 10, means nothing.
+fn positions(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        const BEARDOG: i32 = 9518;
+        let comes = format!("M 0 {BEARDOG} 3 {GUARDS}");
+        let world = city_with(label, &[&comes[..]; 3]);
+        edit(&world, "tinyworld.mob", BEARDOG, |monster| {
+            toughen(monster).replace("dummy~", "beardog~")
+        });
+        world
+    }
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, GOD)
+    };
+    let someone = |name, class, known: &[Skill]| {
+        let mut save = knows(in_room(GUARDS, name), class, known);
+        (save.level, save.max_level) = ([60; 16], [60; 16]);
+        (save.points.hit, save.points.mana, save.points.moves) = (9_000, 9_000, 9_000);
+        save.points.max_hit = 9_000;
+        save
+    };
+    let under = |save, spell: Skill, flag: AffectFlags| Save {
+        affects: vec![Affect {
+            kind: spell.number() as i16,
+            duration: 100,
+            modifier: 0,
+            location: 0,
+            bitvector: flag.0 as i32,
+        }],
+        ..save
+    };
+    // A psionicist who is a ranger as well.
+    let mut ann = someone(ANN, Class::Ranger, &[Skill::Meditate, Skill::Mount]);
+    ann.class |= 1 << Class::Psionicist as i32;
+    ann.objects = vec![key()];
+    let cid = someone(CID, Class::Thief, &[]);
+    let dee = someone(DEE, Class::Warrior, &[]);
+    let fay = someone(FAY, Class::Thief, &[]);
+    let story = History::new("positions", seed, world)
+        .player(ANN, ann, false)
+        .player(BOB, someone(BOB, Class::Thief, &[]), false)
+        .player(CID, under(cid, Skill::Blindness, AffectFlags::BLIND), false)
+        .player(DEE, dee, false)
+        .player(FAY, under(fay, Skill::Sleep, AffectFlags::SLEEP), false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(DEE)
+        .log_in(FAY);
+    let from_each = |story: History, (_, first): (Posture, &str)| {
+        let lines =
+            POSTURES.map(|(_, then)| ["wake", "stand", first, then].map(|does| (ANN, does)));
+        story.step(first, lines.as_flattened(), 24)
+    };
+    let in_a_fight = POSTURES.map(|(_, does)| (DEE, does));
+    let in_the_saddle = POSTURES.map(|(_, does)| (ANN, does));
+    // It can fail, and nothing comes of it for whoever does it already.
+    let meditates = |story: History, name, first: Lines| {
+        story.step(name, &[first, &[(ANN, "meditate"); 3]].concat(), 80)
+    };
+    let story = POSTURES
+        .into_iter()
+        .fold(story, from_each)
+        .step(
+            "they wake each other",
+            &[
+                (BOB, "wake nobody"),
+                (BOB, "wake me"),
+                (BOB, "wake propann"),
+                (BOB, "wake dummy"),
+                (ANN, "wake"),
+                (ANN, "stand"),
+                (ANN, "sleep"),
+                (ANN, "wake propbob"),
+            ],
+            6,
+        )
+        .step("ann is woken", &[(BOB, "wake propann"), (ANN, "stand")], 4)
+        .step(
+            "a spell keeps fay asleep",
+            &[
+                (FAY, "wake"),
+                (FAY, "sleep"),
+                (FAY, "wake"),
+                (BOB, "wake propfay"),
+                (FAY, "stand"),
+            ],
+            6,
+        );
+    let story = meditates(story, "ann meditates", &[]);
+    let story = meditates(
+        story,
+        "ann ends it",
+        &[(BOB, "look"), (ANN, "sit"), (ANN, "stand")],
+    );
+    let story = story
+        .step("and at once", &[(ANN, "stand")], 2)
+        .step("dee fights", &[(DEE, "hit dummy")], 15)
+        .step("in a fight", &in_a_fight, 60)
+        .step("ann rides", &[(ANN, "cast 'mount'"), (BOB, "look")], 27)
+        .step("in the saddle", &in_the_saddle, 7);
+    let story = meditates(story, "ann meditates in the saddle", &[]);
+    // Back in the saddle, and on their feet without 0356.
+    let up = [(BOB, "look"), (ANN, "stand"), (ANN, "sit"), (BOB, "look")];
+    let story = meditates(story.step("up", &up, 4), "ann sleeps there", &[]);
+    story
+        .step(
+            "and wakes",
+            &[
+                (ANN, "sleep"),
+                (BOB, "look"),
+                (BOB, "wake propann"),
+                (ANN, "stand"),
+                (ANN, "rest"),
+            ],
+            8,
+        )
+        .log_in(GOD)
+        .step(
+            "one floats",
+            &[
+                (GOD, "switch beardog"),
+                (GOD, "wake"),
+                (GOD, "stand"),
+                (GOD, "sit"),
+                (GOD, "sit"),
+                (GOD, "stand"),
+                (GOD, "return"),
+            ],
+            9,
+        )
+        .step(
+            "another one floats",
+            &[
+                (GOD, "switch 2.beardog"),
+                (GOD, "rest"),
+                (GOD, "sit"),
+                (GOD, "stand"),
+                (GOD, "return"),
+            ],
+            7,
+        )
+        .step(
+            "and the last one",
+            &[
+                (GOD, "switch 3.beardog"),
+                (GOD, "sleep"),
+                (GOD, "wake"),
+                (GOD, "stand"),
+                (GOD, "return"),
+            ],
+            7,
+        )
         .stop()
 }
 
@@ -3391,6 +3566,30 @@ fn commands_do_the_same() {
         seen.called.extend(told.seen.called);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let told = tell_all(
+        positions,
+        &["Part(Gmcp)", "Part(Messages)", "Part(Readings)"],
+    );
+    seen.called.extend(told.seen.called.clone());
+    let floats = None;
+    let rows = (Position::ALL.iter().copied().map(Some).chain([floats]))
+        .flat_map(|from| Posture::ALL.map(|does| posture::change(from, does)));
+    let texts = rows.flatten().map(|row| {
+        let (Own::Act(text) | Own::Told(text)) = row.own;
+        text.trim_start_matches("$Cy").trim_end_matches("$CN")
+    });
+    told.are_read(&texts.collect::<Vec<_>>());
+    for one in &told.tellings {
+        for step in ["up", "and wakes"] {
+            let read = &one.read[&(step.to_owned(), ANN.to_owned())];
+            assert!(
+                read.contains("Not while riding"),
+                "seed {}, {step}: {read}. They read {:#?}",
+                one.seed,
+                one.read
+            );
+        }
+    }
     let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     let of_players =

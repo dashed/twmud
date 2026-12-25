@@ -346,6 +346,14 @@ impl Life {
     }
 }
 
+/// Where somebody is who is not on their feet, and whom no wound holds down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Down {
+    Sitting,
+    Resting,
+    Sleeping,
+}
+
 /// Whoever is gone is not hurt and does not die, and whoever is dead does not die again.
 impl World {
     /// They have less experience from now on, and somebody else has it. False, and nothing changes, if
@@ -459,8 +467,20 @@ impl World {
         true
     }
 
-    /// They sit, sleep, fight or stand. False if they cannot, for their wounds or because they are
-    /// gone.
+    /// Somebody is not on their feet any more, or was not. False if they cannot, for their wounds or
+    /// because they are gone.
+    pub fn goes_down(&mut self, who: CharacterId, to: Down) -> bool {
+        let to = match to {
+            Down::Sitting => Position::Sitting,
+            Down::Resting => Position::Resting,
+            Down::Sleeping => Position::Sleeping,
+        };
+        self.take_position(who, to)
+    }
+
+    /// The same for any position, for whoever sets up a scene for a test. In the game a fight, a mount and
+    /// [`World::get_up`] say when somebody fights, rides or stands, and nothing else can: whoever is said to
+    /// stand and has a mount cannot get off it. A rule of semguard keeps everybody else from this.
     pub fn take_position(&mut self, who: CharacterId, position: Position) -> bool {
         let Some(who) = self.characters.get_mut(who) else {
             return false;

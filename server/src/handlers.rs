@@ -9,6 +9,7 @@ use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::player::saving::save;
+use game::posture::{self, Posture};
 use game::presence::temple;
 use game::program::deeds::{self, Deed};
 use game::skills::feats::use_skill;
@@ -17,7 +18,7 @@ use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
 use game::telling::Telling;
 use game::world::live::{CharacterId, Poof, Settled};
-use game::world::number::Direction;
+use game::world::number::{Direction, RoomNumber};
 use game::{
     aliases, asking, attacking, carrying, drinking, fame, fight, guilds, idle, looking, mail,
     movement, notices, oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing,
@@ -44,6 +45,8 @@ const MPOTRACK: CommandNumber = CommandNumber(533);
 const WHOZONE: CommandNumber = CommandNumber(234);
 /// `allskills`, which has the same function as `allspells`.
 const ALL_SKILLS: CommandNumber = CommandNumber(550);
+/// The room with the tables for blackjack: casino.c.
+const BLACKJACK: RoomNumber = RoomNumber(2629);
 
 /// What somebody has typed: which command, and all behind it.
 pub struct Given<'a> {
@@ -294,6 +297,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             speech::report(play, given.who, given.argument, now);
         },
         Handler::Rescue => uses_a_skill,
+        Handler::Rest => |play, given| posture::takes(play, given.who, Posture::Rest),
         Handler::Restring => |play, given| {
             play.tell(given.who, "You may only restring in a clan shop\n\r");
             if play.game.world.rank(given.who).trust > 0 {
@@ -329,6 +333,14 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
+        Handler::Sit => |play, given| {
+            // Whoever sits down there is dealt cards.
+            if play.game.world.room_of(given.who) == play.game.world.find_room(BLACKJACK) {
+                play.is_missing(Part::Casino);
+            }
+            posture::takes(play, given.who, Posture::Sit);
+        },
+        Handler::Sleep => |play, given| posture::takes(play, given.who, Posture::Sleep),
         Handler::Sneak => uses_a_skill,
         Handler::Snoop => |play, given| snoop::snoop(play, given.who, given.argument),
         Handler::SpellShield => uses_a_skill,
@@ -336,6 +348,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
+        Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
@@ -366,6 +379,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Use => lets_out_magic,
         Handler::Users => |play, given| links::users(play, given.who, given.argument),
+        Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
             let weather = play.game.calendar.weather;
@@ -475,7 +489,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Reimburse
         | Handler::Remort
         | Handler::Reroll
-        | Handler::Rest
         | Handler::Restore
         | Handler::Retreat
         | Handler::Rload
@@ -492,10 +505,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Show
         | Handler::Shutdow
         | Handler::Shutdown
-        | Handler::Sit
-        | Handler::Sleep
         | Handler::Slownames
-        | Handler::Stand
         | Handler::Stat
         | Handler::Stats
         | Handler::Stay
@@ -512,7 +522,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Viewfile
         | Handler::Vote
         | Handler::Vprint
-        | Handler::Wake
         | Handler::Wimp
         | Handler::Wizcomm
         | Handler::Wizrep

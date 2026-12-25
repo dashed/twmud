@@ -1,0 +1,118 @@
+Let whoever gets up in the saddle ride on
+
+Whoever sat, rested or slept on their mount was on their feet after `stand`,
+and the server still knew the mount as theirs. `dismount` is for those who
+ride, so they could not get off, and `mount` found them riding already.
+Whoever ran from a fight on all fours, or stood up for one, was there as well.
+
+One function gets somebody up now, and whoever has a mount is in the saddle
+again. The end of a fight has always looked at that. It is used where a program
+runs for whom a monster has killed, too: that lifted the monster also if it
+was dying itself.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -17,6 +17,7 @@
+ #include "multiclass.h"
+ #include "casino.h"
+ #include "util_str.h"
++#include "fight.h"
+ #include "find.h"
+ #include "statistic.h"
+ #include "proto.h"
+@@ -1215,7 +1216,7 @@
+       do_blackjack_exit(ch);
+     act("$CyYou stand up.$CN", FALSE, ch,0,0,TO_CHAR);
+     act("$Cy$n clambers on $s feet.$CN",TRUE, ch, 0, 0, TO_ROOM);
+-    GET_POS(ch) = POSITION_STANDING;
++    gets_up(ch);
+   } break;
+   case POSITION_RESTING	: { 
+     if(IS_AFFECTED(ch,AFF_MEDITATE)) {
+@@ -1225,7 +1226,7 @@
+     }
+     act("$CyYou stop resting, and stand up.$CN", FALSE, ch,0,0,TO_CHAR);
+     act("$Cy$n stops resting, and clambers on $s feet.$CN", TRUE, ch, 0, 0, TO_ROOM);
+-    GET_POS(ch) = POSITION_STANDING;
++    gets_up(ch);
+   } break;
+   case POSITION_SLEEPING : { 
+     act("$CYYou have to wake up first!$CN", FALSE, ch, 0,0,TO_CHAR);
+diff --git a/src/act.offensive.c b/src/act.offensive.c
+--- a/src/act.offensive.c
++++ b/src/act.offensive.c
+@@ -345,7 +345,7 @@
+    if (GET_POS(ch)<POSITION_FIGHTING) {
+       act("$CG$n scrambles madly to $s feet!$CN",TRUE,ch,0,0,TO_ROOM);
+       act("$CGPanic-stricken, you scramble to your feet!$CN",TRUE,ch,0,0,TO_CHAR);
+-      GET_POS(ch) = POSITION_STANDING;
++      gets_up(ch);
+       WAIT_STATE(ch, PULSE_VIOLENCE*4);
+       return;
+    }
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -337,6 +337,12 @@
+     update_pos(victim);
+ }
+ 
++/* Whoever has a mount is back in the saddle. */
++void gets_up( struct char_data *ch )
++{
++  bring_to(ch, MOUNTED(ch) ? POSITION_MOUNTED : POSITION_STANDING);
++}
++
+ void stun( struct char_data *victim )
+ {
+   bring_to(victim, POSITION_STUNNED);
+@@ -522,12 +528,7 @@
+ 	ch->specials.binded_by=0;
+     }
+ 
+-    if(MOUNTED(ch))
+-	GET_POS(ch) = POSITION_MOUNTED;
+-    else
+-	GET_POS(ch) = POSITION_STANDING;
+-
+-    update_pos(ch);
++    gets_up(ch);
+ }
+ 
+ void RemNonRent(struct char_data *ch) {
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -30,6 +30,7 @@
+ void heal_fully(struct char_data* ch);
+ void lean(struct char_data* ch, int by);
+ void bring_to(struct char_data* victim, int position);
++void gets_up(struct char_data* ch);
+ void stun(struct char_data* victim);
+ void death_cry(struct char_data* ch);
+ void load_messages(void);
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -5396,7 +5396,7 @@
+       if(number(0, 100) > mprg->Arg[0].Value())
+ 	continue;
+       
+-      GET_POS(mob) = POSITION_STANDING;
++      gets_up(mob);
+       
+       VarList[0].SetName("$t");
+       VarList[0].SetData(mob);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1507,7 +1507,7 @@
+          act("$n slowly stands up.", 1, ch,0,0,TO_ROOM);
+        else
+          act("$n gets to $s feet very slowly.", 1, ch,0,0,TO_ROOM);
+-       GET_POS(ch)=POSITION_STANDING;
++       gets_up(ch);
+  }
+ }
+ 

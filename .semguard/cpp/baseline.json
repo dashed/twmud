@@ -2035,13 +2035,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "position",
-        "In": "do_flee"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
         "In": "do_meditation"
       }
     },
@@ -2074,14 +2067,6 @@
       "bindings": {
         "Field": "position",
         "In": "do_sleep"
-      },
-      "count": 2
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
-        "In": "do_stand"
       },
       "count": 2
     },
@@ -2137,13 +2122,6 @@
       "bindings": {
         "Field": "position",
         "In": "mprog_death_trigger2"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
-        "In": "mprog_kill_trigger2"
       }
     },
     {

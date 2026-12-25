@@ -393,7 +393,7 @@ pub(super) fn mount(stage: &mut impl Magic, working: &Working) {
     stage.world_mut().dismount(caster, Position::Standing);
     let sits: Result<(), CannotMount> = stage.world_mut().ride(caster, who);
     if sits.is_ok() {
-        stage.world_mut().take_position(caster, Position::Mounted);
+        stage.world_mut().get_up(caster);
     }
 }
 

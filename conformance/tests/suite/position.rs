@@ -13,6 +13,9 @@ use conformance::compile::{Build, driver, driver_with_rules_of};
 use conformance::position::Character;
 use conformance::repo;
 use conformance::spock::{agrees, differs};
+use game::commands;
+use game::posture::{Posture, change};
+use game::world::code::Code;
 use rules::position::{Condition, Position};
 use rules_bridge::{REFUSED, rules_position};
 
@@ -42,6 +45,35 @@ const fn condition(hit_points: i32, paralysed: bool, mounted: bool) -> Condition
 /// The hit points at which the rule changes its mind, with their neighbours, and the ends.
 fn hit_points() -> impl Iterator<Item = i32> {
     (-12..=2).chain([i32::MIN, i32::MAX])
+}
+
+/// Whoever the table of commands lets through has a row for what comes of it, and nobody else has one: all
+/// fifty pairs of a position and a command, and the five for whoever floats, as the table lets them.
+#[test]
+fn whoever_may_ask_has_an_answer() {
+    let commands = [
+        (Posture::Stand, "stand"),
+        (Posture::Sit, "sit"),
+        (Posture::Rest, "rest"),
+        (Posture::Sleep, "sleep"),
+        (Posture::Wake, "wake"),
+    ];
+    assert_eq!(commands.map(|(does, _)| does), Posture::ALL);
+    for (does, name) in commands {
+        let least = commands::Command::find(name.as_bytes())
+            .unwrap()
+            .needs()
+            .position;
+        for from in Position::ALL {
+            let row = change(Some(*from), does);
+            assert_eq!(row.is_some(), *from >= least, "{name} {from:?}");
+            // A fight and a ride do not end by it.
+            if [Position::Fighting, Position::Mounted].contains(from) {
+                assert_eq!(row.unwrap().leads, None, "{name} {from:?}");
+            }
+        }
+        assert!(change(None, does).is_some(), "{name}");
+    }
 }
 
 /// Characters in each position and condition that the rule tells apart, at the first and the

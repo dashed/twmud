@@ -56,6 +56,7 @@ pub mod peace;
 pub mod pkill;
 pub mod plants;
 pub mod player;
+pub mod posture;
 pub mod presence;
 pub mod program;
 pub mod prompt;

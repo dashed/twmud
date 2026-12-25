@@ -35,7 +35,6 @@ use game::world::live::{
 use game::world::number::{self, Direction, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::text::Text;
 use game::{effects::change::Flags, fight, hunt, movement::come_into, recovery};
-use rules::position::Position;
 
 use crate::acting::Acting;
 use crate::game::Game;
@@ -480,7 +479,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn stand_up(&mut self, who: Here<CharacterId>) {
-        self.game.world.take_position(who.id(), Position::Standing);
+        self.game.world.get_up(who.id());
     }
 
     /// Whoever does something of theirs asks [`game::moment::Acting::position`].

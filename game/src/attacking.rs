@@ -292,7 +292,7 @@ fn can_run(
         let mine = "$CGPanic-stricken, you scramble to your feet!$CN";
         sees(scene, mine, To::Actor);
         let world = scene.world_mut();
-        world.take_position(who, Position::Standing);
+        world.get_up(who);
         world.holds_back(who, 4 * ROUND);
         return false;
     }

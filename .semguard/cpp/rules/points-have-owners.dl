@@ -7,7 +7,7 @@
 % | mana, movement | `pay_mana`, `mana_back`, `drain_mana`, and the same with `move` |
 % | a shifter takes a shape, which has the points of the own body | `shift_numbers` |
 % | gold goes up | `add_gold` |
-% | position | `bring_to`, `stun`, `StandUp`; `update_pos` after a change of hit points |
+% | position | `gets_up`, `bring_to`, `stun`; `update_pos` after a change of hit points |
 %
 % A number that is written by hand wraps round, goes below 0 (0213) or above the most (0219), and a position
 % that is written by hand lifts whoever is dying, whom the next hour then saves (0161, 0175).
@@ -16,7 +16,7 @@ own("hit", "shift_numbers"). own("mana", "shift_numbers"). own("move", "shift_nu
 own("mana", "pay_mana"). own("mana", "mana_back"). own("mana", "drain_mana"). own("mana", "give_regens").
 own("move", "pay_move"). own("move", "move_back"). own("move", "drain_move"). own("move", "give_regens").
 own("position", "cpp_update_pos"). own("position", "update_pos"). own("position", "bring_to").
-own("position", "set_fighting"). own("position", "stop_fighting"). own("position", "StandUp").
+own("position", "set_fighting").
 own("gold", "add_gold"). own("gold", "bank_gold").
 owned(Field) :- own(Field, _).
 begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").

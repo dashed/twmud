@@ -473,6 +473,10 @@ impl EffectsMut<'_> {
         self.with(cuts::wake_up);
     }
 
+    pub fn stop_meditating(&mut self) -> bool {
+        self.with(cuts::stop_meditating)
+    }
+
     pub fn calm_down(&mut self) -> bool {
         self.with(cuts::calm_down)
     }
