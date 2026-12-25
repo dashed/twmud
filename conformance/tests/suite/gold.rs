@@ -60,6 +60,40 @@ fn a_gift_of_nothing_ends_no_server() {
     game.end();
 }
 
+/// The bank refused what somebody could not carry, and then the game did too, for another reason. Whoever
+/// repairs things asked "To who?" for a gift of coins to somebody else, and then they got it.
+#[test]
+fn whoever_is_refused_reads_it_once() {
+    let mut game = Game::start(Build::Normal);
+    game.start_again(1);
+    let [god, one, other] = ["zorbane", "mirabel", "corvin"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} 2638"));
+        client
+    });
+    game.see("set zorbane trust 9");
+    game.see("set mirabel gold 2000000");
+    game.see("set mirabel bank 100");
+    let read = game.types(one, "withdraw 100").text();
+    assert!(read.contains("can not possibly carry any more"), "{read:?}");
+    assert!(!read.contains("cannot do that here"), "{read:?}");
+
+    // They repair things, as they are in the files.
+    game.types(god, "load mob 3071");
+    game.see("set corvin gold 0");
+    let read = game.types(one, "give 5 coins corvin").text();
+    assert!(
+        read.contains("Ok.") && !read.contains("To who?"),
+        "{read:?}"
+    );
+    let read = game.types(other, "gold").text();
+    assert!(read.contains("You carry 5 gold"), "{read:?}");
+    let read = game.types(one, "give").text();
+    assert!(!read.contains("Give what?"), "{read:?}");
+    game.end();
+}
+
 /// Whoever wanted to drop coins read that they cannot do that yet.
 #[test]
 fn coins_can_be_dropped() {

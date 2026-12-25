@@ -1,0 +1,56 @@
+Let whoever was refused read it once
+
+A room or a monster with a procedure of its own hears a command first, and says
+whether it took it. Two said what was wrong and then that they had not taken it,
+so the player read a second answer that did not fit.
+
+At the bank, whoever wanted more than they can carry read "You can not possibly
+carry any more coins!  Make a deposit." and then "Sorry, but you cannot do that
+here!". The bank has taken the command now.
+
+Beside somebody who repairs things, "give 5 coins ben" was answered with "To
+who?", because the repairer looked for somebody called "coins", and then Ben got
+the coins. "give" alone was refused twice. Now the repairer says nothing unless
+something is given to them: "give" itself says what is wrong.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -365,22 +365,13 @@
+ 
+ 	if (cmd == 72)  /* give */
+ 	{
+-	    /* determine the correct obj */
++	    /* Whatever is not for them is for do_give, which says what is
++	       wrong. */
+ 	    arg=one_argument(arg,obj_name);
+-	    if (!*obj_name) {
+-		send_to_char("Give what?\n\r",ch);
+-		return(FALSE);
+-	    }
+ 	    arg=one_argument(arg, vict_name);
+-	    if(!*vict_name)	{
+-		send_to_char("To who?\n\r",ch);
+-		return(FALSE);
+-	    }
+-	    if (!(vict = get_char_room_vis(ch, vict_name))) {
+-		send_to_char("To who?\n\r",ch);
++	    if (!*obj_name || !*vict_name)
+ 		return(FALSE);
+-	    }
+-	    /* the target is the repairman, or an NPC */
++	    vict = get_char_room_vis(ch, vict_name);
+ 	    if (vict != guy)
+ 		return(FALSE);
+ 
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -974,6 +974,7 @@
+ 		return(TRUE);
+ 	    } else {
+ 		send_to_char("You can not possibly carry any more coins!  Make a deposit.\n\r", ch);
++		return(TRUE);
+ 	    }
+ 	}
+     } else if (cmd == 221) {

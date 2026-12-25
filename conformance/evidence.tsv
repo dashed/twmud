@@ -1281,6 +1281,7 @@ ends	live	suite	ends::the_number_behind_the_last_guild_is_none	ok	any
 ends	live	suite	ends::nobody_deletes_a_guild_far_away	ok	any
 ends	live	suite	ends::nobody_asks_what_a_guild_far_away_has	ok	any
 gold	live	suite	gold::what_does_not_divide_stays_with_whoever_splits	ok	any
+gold	live	suite	gold::whoever_is_refused_reads_it_once	ok	any
 gold	live	suite	gold::coins_can_be_dropped	ok	any
 gold	live	suite	gold::what_does_not_fit_is_no_debt	ok	any
 gold	live	suite	gold::both_leave_the_same_of_the_dead	ok	any
