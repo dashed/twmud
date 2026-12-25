@@ -1,0 +1,8 @@
+% Magic is let out in one way: by who casts, sings, drinks, reads or uses something.
+%
+% `spells::working::work` does what a spell does, and asks nothing: not who may cast it, what it costs them,
+% whether there is a charge left in the wand, or whether it is peaceful around. So nobody calls it but `spells`
+% itself, where all of that is asked first: `use_magic` for whatever a player types, with what is in a potion,
+% a scroll, a wand or a staff, and `spells::caster` for a monster. A new way in goes through one of these.
+lets_out(From, File, Line) :- ref(From, "game::spells::working::work", Kind, File, Line), Kind != "use".
+lets_out(From, File, Line), runs(From, _), !within(From, "game::spells")

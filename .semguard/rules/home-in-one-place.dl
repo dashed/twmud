@@ -1,0 +1,8 @@
+% `World::home_of` alone says where somebody is at home, also in another shape, and who has no home.
+%
+% The number in a save is 0 for somebody without one, and room 0 is there: whoever took the number for a room
+% would send them into the void. Only the save itself has to have it as it is (A1). One place in the fights has
+% it as the C++ server does: whoever stays because their save failed comes to room 0 there as well.
+raw("game::player::leave"). raw("game::world::live"). raw("game::fight::death::stays").
+may_read(From) :- raw(M), within(From, M).
+ref(From, "game::world::live::character::player::Home::as_saved", _, File, Line), runs(From, _), !may_read(From)

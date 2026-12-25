@@ -246,7 +246,7 @@ impl World {
     /// Where they are at home, also in another shape: `GET_HOME`. None for a player who has no home of
     /// their own, and for a monster: whoever asks says where these go.
     pub fn home_of(&self, body: CharacterId) -> Option<RoomNumber> {
-        let town = self.player_of(body)?.home.town;
+        let town = self.player_of(body)?.home.as_saved();
         (town != 0).then(|| RoomNumber(town.into()))
     }
 

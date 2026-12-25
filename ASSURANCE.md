@@ -89,6 +89,8 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
+| `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
+| `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 

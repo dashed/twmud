@@ -240,10 +240,7 @@ fn player(save: &Save) -> Player {
             hero: c.points.hero,
             death: c.death.clone(),
         },
-        home: Home {
-            town: c.home,
-            rent: c.rent,
-        },
+        home: Home::new(c.home, c.rent),
         hands: Hands {
             dice: c.points.hand_dice,
             sides: c.points.hand_sides,

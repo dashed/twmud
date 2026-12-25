@@ -73,7 +73,7 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("birth", seen.born);
     l.number("played", p.account.played);
     l.number("logon", p.account.logon);
-    l.number("home", p.home.town);
+    l.number("home", p.home.as_saved());
     l.number("room", room);
     l.number("weight", seen.weight);
     l.number("height", seen.height);

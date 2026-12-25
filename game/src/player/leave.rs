@@ -194,7 +194,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             played: account.played,
             logon: account.logon as i32,
         },
-        home: player.home.town,
+        home: player.home.as_saved(),
         room,
         body: Body {
             weight: own.weight as u8,

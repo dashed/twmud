@@ -69,10 +69,22 @@ pub struct Learned {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Home {
-    /// The number of the town that they come from.
-    pub town: i32,
+    /// The number of the room, or 0 for somebody who has no home of their own.
+    pub(super) town: i32,
     /// What the inn asked for the last time.
     pub rent: i32,
+}
+
+impl Home {
+    pub fn new(town: i32, rent: i32) -> Home {
+        Home { town, rent }
+    }
+
+    /// The number as their save has it. Whoever wants to go there asks [`World::home_of`], which says
+    /// who has none.
+    pub fn as_saved(&self) -> i32 {
+        self.town
+    }
 }
 
 /// What is added to the dice of the bare hands and to their sides, for good. It counts whenever

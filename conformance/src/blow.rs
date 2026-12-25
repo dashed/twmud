@@ -30,6 +30,7 @@ use game::world::code::{ItemKind, Sector};
 use game::world::flags::{
     AffectFlags, DoorFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
+use game::world::live::player::Home;
 use game::world::live::{
     Causes, Charm, Conditions, Duels, Feeling, Life, Money, OwnFlags, Player, Unbound,
 };
@@ -516,7 +517,7 @@ fn player(played: &Played, levels: Levels) -> Player {
     let mut player = Player::default();
     let classes = Class::ALL.iter().filter(|class| levels.of(**class) > 0);
     player.learned.classes = classes.fold(0, |all, class| all | 1 << *class as u32);
-    player.home.town = played.home;
+    player.home = Home::new(played.home, 0);
     player.rank.trust = played.is_god.into();
     player.settings.flags = played.flags;
     player.settings.wimpy = played.wimpy;

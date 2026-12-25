@@ -318,7 +318,7 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     }
     scene.world_mut().starts_again(laid);
     let world = scene.world_mut();
-    let home = world.player_of(who).map(|player| player.home.town);
+    let home = world.player_of(who).map(|player| player.home.as_saved());
     let home = home.and_then(|home| world.find_room(RoomNumber(home.into())));
     let entered = home
         .or(world.find_room(TEMPLE))
