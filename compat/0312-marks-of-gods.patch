@@ -1,0 +1,28 @@
+Call gods and classes by their names in `who`.
+
+An ambassador stood in the list as HLPR, a newbie helper as AMBA: the table of
+the marks had the two in the other order than the table of what gods do. And the
+help on the letters of a god called three classes by the names of others: `who
+-5` shows paladins, 6 druids and 8 rangers.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -2833,7 +2833,7 @@
+ void who_list_print(struct char_data *ch) {
+   struct who_list_node *ptr;
+   struct string_block sb;
+-  static char *godlevel[15] = {"ADMN","ADMN","AMBA","HLPR","WMSR","QSTR",
++  static char *godlevel[15] = {"ADMN","ADMN","HLPR","AMBA","WMSR","QSTR",
+ 			       "BLDR","DRGN","CODR","SCDR","HQSR","HBDR",
+ 			       "AMGR","PMGR","*IMP" };
+ 
+@@ -3040,7 +3040,7 @@
+ 		send_to_char("[-]d=linkdead g=God o=Mort a=dead&active\n\r",
+ 			     ch);
+ 	        send_to_char("[-]m=multis only n=singles only\n\r",ch);
+-		send_to_char("[1]Ma [2]Cl [3]Wa [4]Th [5]Dr [6]Ra [7]Ps [8]Pa [9]Sh\n\r", ch);
++		send_to_char("[1]Ma [2]Cl [3]Wa [4]Th [5]Pa [6]Dr [7]Ps [8]Ra [9]Sh\n\r", ch);
+ 		send_to_char("--------\n\r", ch);
+ 		return;
+ 	    }
