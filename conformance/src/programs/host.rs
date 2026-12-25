@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
 use game::find::{first_letters, is_named};
@@ -65,7 +66,15 @@ pub struct Host<'a> {
     /// The zone whose program runs, for the log.
     zone: Option<ZoneNumber>,
     reached: Reached,
+    /// What was asked and done here, and who left.
+    notes: Notes,
+    remembers: bool,
+    /// Those whose death is told now, if this is a game where they are dead: see [`Fallen`].
+    dying: Option<Vec<Who>>,
 }
+
+/// Lines as the server's trace has them.
+pub type Notes = Rc<RefCell<Vec<String>>>;
 
 /// The most that a history came to.
 #[derive(Clone, Debug, Default)]
@@ -185,6 +194,42 @@ impl<'a> Host<'a> {
             pulse: 1,
             zone: None,
             reached: Reached::default(),
+            notes: Notes::default(),
+            remembers: false,
+            dying: None,
+        }
+    }
+
+    /// Writes down what is asked and done here, also when that is not what the server did.
+    pub fn noting(mut self, notes: Notes) -> Host<'a> {
+        self.notes = notes;
+        self
+    }
+
+    /// A deliberate mistake: whoever has left still counts as there.
+    pub fn remembering_the_gone(mut self, remembers: bool) -> Host<'a> {
+        self.remembers = remembers;
+        self
+    }
+
+    /// Whoever is dying is dead, as in the game, and does nothing but in their own last words.
+    pub fn where_the_dying_are_dead(mut self) -> Host<'a> {
+        self.dying = Some(Vec::new());
+        self
+    }
+
+    fn dies(&mut self, who: Who) -> Fallen {
+        if let Some(dying) = &mut self.dying {
+            dying.push(who);
+        }
+        Fallen(who)
+    }
+
+    /// Nothing comes between this and the corpse in the game. In a scene a program that waited may
+    /// go on, and there everybody stands again.
+    fn has_died(&mut self, fallen: &Fallen) {
+        if let Some(dying) = &mut self.dying {
+            dying.retain(|who| *who != fallen.0);
         }
     }
 
@@ -319,6 +364,7 @@ impl<'a> Host<'a> {
             trace,
             now,
             reached,
+            notes,
             ..
         } = self;
         let trace = trace.get_mut();
@@ -332,6 +378,7 @@ impl<'a> Host<'a> {
                 now.remove(&id);
                 trace.said.remove(&id);
                 reached.gone += 1;
+                notes.borrow_mut().push(format!("! {line}"));
                 continue;
             }
             let id = Id::read(words[0], words[1]);
@@ -362,6 +409,7 @@ impl<'a> Host<'a> {
 
     fn expect(&self, line: &str) {
         self.compare();
+        self.notes.borrow_mut().push(line.to_owned());
         let mut trace = self.trace.borrow_mut();
         if trace.peek() != line {
             trace.fail(line);
@@ -517,13 +565,18 @@ impl<'a> Host<'a> {
             Fire::Two(name, first, second) => {
                 let other = self.there(*second);
                 match *name {
-                    "death2" => programs.death(self, moment, &Fallen(Who(*first)), other),
+                    "death2" => {
+                        let fallen = self.dies(Who(*first));
+                        programs.death(self, moment, &fallen, other);
+                        self.has_died(&fallen);
+                    }
                     "fight2" => programs.fight(self, moment, Who(*first), other),
                     "kill2" => programs.kill(self, moment, Who(*first), other?),
                     "ofight" => programs.fight_of_items(self, moment, Who(*first), other?),
                     "death" => {
-                        let fallen = Fallen(Who(*first));
+                        let fallen = self.dies(Who(*first));
                         old.death(self, moment, &fallen, other);
+                        self.has_died(&fallen);
                         // Theirs in the server, and up to the fight here: `game::fight`.
                         if self.holds(fallen.0) {
                             self.call(&format!("death_cry {first}"));
@@ -812,7 +865,7 @@ impl Hearers for Hearing<'_, '_> {
 
 impl Holds<Who> for Host<'_> {
     fn holds(&self, who: Who) -> bool {
-        self.now.contains_key(&Id::Character(who.0))
+        self.remembers || self.now.contains_key(&Id::Character(who.0))
     }
 }
 
@@ -823,8 +876,8 @@ impl Holds<What> for Host<'_> {
 }
 
 /// Somebody whose death the server tells the programs of. Nobody strikes them for it in these
-/// scenes, so they have hit points like everybody else, and what others make them do they do. Who
-/// can do nothing without their death in hand is shown on a world of the game.
+/// scenes, so they have hit points like everybody else, and what others make them do they do, as in
+/// the C++ server. In the game they are dead: [`Host::where_the_dying_are_dead`].
 pub struct Fallen(Who);
 
 impl Deaths<Who> for Host<'_> {
@@ -834,8 +887,9 @@ impl Deaths<Who> for Host<'_> {
         death.0
     }
 
-    fn is_dead(&self, _: Who) -> bool {
-        false
+    fn is_dead(&self, who: Who) -> bool {
+        let dying = self.dying.as_ref();
+        dying.is_some_and(|dying| dying.contains(&who))
     }
 }
 

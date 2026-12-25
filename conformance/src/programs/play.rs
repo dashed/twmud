@@ -117,6 +117,8 @@ pub enum Event {
     Follow(Known, Known),
     /// A monster leaves, and another one of its kind comes.
     Again(Known),
+    /// The same, but of this kind.
+    Instead(Known, i64),
     Fire(Fire),
 }
 
@@ -256,6 +258,7 @@ impl Display for Request {
                     Event::Move(who, room) => write!(f, "move {who} {room}"),
                     Event::Follow(who, leader) => write!(f, "follow {who} {leader}"),
                     Event::Again(who) => write!(f, "again {who}"),
+                    Event::Instead(who, kind) => write!(f, "instead {who} {kind}"),
                     Event::Fire(fire) => write!(f, "{fire}"),
                 }
             }

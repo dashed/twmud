@@ -14,6 +14,7 @@
 | `command_table.spock` | Which command a word selects: the first that begins with it, proved for any table and any words |
 | `commands.spock` | Who gets a line that a player typed before its command does: programs, then special procedures, each in their order. Whoever takes it keeps it from everybody after them. Proved for any number of them |
 | `timers.spock` | What waits for its pulse or its time: each timer goes off once, not before it is due, not after it was taken back and not for somebody who is gone, the newest first of those that are due together, and in the end if the game goes on. Proved for any number of timers, pulses and seconds |
+| `programs.spock` | Programs of monsters that start each other while those whom they know leave the game: nobody who has left says or does anything, nobody who comes in their place is taken for them, the memory of somebody whom a caller still looks at is not given back, whoever is dying does nothing but in their own last words and nobody else takes them away, and in the end all programs end. PROVED |
 | `gone.spock` | Who leaves the game while programs run, and when their memory is given back: once, not before the pulse is over, and never not at all. Whoever has left is in nothing any more, whatever old pointer somebody has, and the log says once for each that somebody used one. Proved for any number of characters and items, and programs of any depth |
 | `zones.spock` | When a zone gets its monsters and items back: each comes again in the end, once for each time that it is too old, not while somebody plays there who should be left alone, with no more monsters than the limit, and what is unique only once. A zone that was swept is filled before a mortal is in it. Proved for any number of zones, players and hours |
 | `waking.spock` | Who comes into a zone that was swept, when a reset takes several steps and others come meanwhile: a mortal is never in one that sleeps, finds everything there, and gets in at last if whoever began the reset takes it to its end. Proved for any number of players and steps, but for the last |
@@ -167,6 +168,9 @@ the Rust server, and for one that begins a reset for each who comes.
 one ends or still sends a line. Three are of two characters and their new names: for both servers,
 and for one that gives somebody a name that is taken. With two characters a body is taken over in
 one of eight walks or, for the C++ server, in none, so nothing about that rests on them.
+`programs_driven.slow` has four in the same way: for the programs in Rust, for the same where whoever
+has left still counts as there, and one for the C++ server, where whoever is dying does what others
+have them do, or is taken away by them. The fourth asks Rust for that as well, which has to refuse.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with

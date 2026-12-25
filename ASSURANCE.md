@@ -497,9 +497,12 @@ player who goes on changing, and may promise this and no more:
   comes as an `Acting`: they live, or they are dying and the proof of that is with them. Nobody can
   write the first of the two for somebody dead.
 - **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
-  and asks each entrance by itself. On a running one 32 scenes take somebody out in the middle of a
-  fight, a spell or a command. Both servers do the same in generated programs where people leave
-  with one or more of the first commands.
+  and asks each entrance by itself. `spec/programs.spock`, proved for any number of characters and
+  programs, says that nobody who has left does anything, that nobody who comes in their place is
+  taken for them, and that whoever is dying does nothing but in their own last words. It drives both
+  servers, and only the C++ one lets others have somebody do things who is dying. On a running C++ one
+  32 scenes take somebody out in the middle of a fight, a spell or a command. Both servers do the same
+  in generated programs where people leave with one or more of the first commands.
 - **Missing:** the world of the game behind that trait: a list of its own that says who is there would
   be a way around it. And whatever else does one thing after the other, such as fights and skills,
   asks by hand today.

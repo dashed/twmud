@@ -36,7 +36,8 @@
  *   time HOUR DAY MONTH YEAR, pulse N
  *   when N EVENT...                 what happens while the Nth command is carried out:
  *                                     gone WHO, lost ITEM, move WHO ROOM, again WHO (gone, and
- *                                     another one of the same kind comes), and fire
+ *                                     another one of the same kind comes), instead WHO KIND
+ *                                     (but of this kind), and fire
  *   fire TRIGGER ...                what fire() below has
  *
  * A history is answered with these lines, and "over" at the end, or "died" and the signal:
@@ -755,8 +756,8 @@ static void happen(char *line)
         } else if (!strcmp(what, "follow")) {
             struct char_data *leader = character(number_word());
             now_follows(ch, leader == ch ? 0 : leader);
-        } else if (!strcmp(what, "again")) {
-            int nr = ch->nr;
+        } else if (!strcmp(what, "again") || !strcmp(what, "instead")) {
+            int nr = strcmp(what, "again") ? real_mobile(number_word()) : ch->nr;
             long room = ch->in_room;
             vanish(ch);
             ch = make_mobile(nr, REAL);

@@ -786,7 +786,7 @@ fn the_flag_game_is_the_same() {
         history.extend(["tasks", "settask"].map(|word| Request::Fire(typed(3, word, ""))));
         let reached = both().same_or_nothing(1, &history);
         assert!(!reached.did_something(), "{reached:?}");
-        for said in ["set levels 12", "generate 3", "generate 1", "help"] {
+        for said in ["set levels 12", "generate 5", "generate 1", "help"] {
             let mut history = people(1);
             history.extend([
                 Request::Mob(hunter, room),

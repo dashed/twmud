@@ -26,6 +26,7 @@ use rules::position::Position;
 
 mod entries;
 mod generated;
+mod model;
 mod older;
 mod scene;
 

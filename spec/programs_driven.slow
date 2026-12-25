@@ -1,0 +1,119 @@
+// Programs of the two servers, driven through the steps of programs.spock:
+//   spock test spec/programs_driven.slow --entry-bin programs-driver=PROGRAM
+//
+// conformance/tests/suite/programs/model.rs runs these. The driver makes real programs of the
+// steps, in both languages, and runs them where only three more fit inside each other. It answers
+// with what the server shows of them. It has no number for the steps: `steps` is what it leaves
+// out, and no run here comes near the bound. A step out of turn must be refused.
+//
+// This is the model `programs` with a bound that nobody comes to, which is far too many states to
+// check them all. The name of the file keeps it out of `spock check spec`.
+
+type Person;
+
+type Run;
+
+// The rules, which Rust keeps.
+use programs as game {
+    type Person = Person;
+    type Run = Run;
+    const DEEPEST = 3;
+    const MOST = 1000;
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+    const ASKED = true;
+    const SPARED = true;
+}
+
+// What the C++ server does: whoever is dying stands there like everybody else.
+use programs as there {
+    type Person = Person;
+    type Run = Run;
+    const DEEPEST = 3;
+    const MOST = 1000;
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+    const ASKED = false;
+    const SPARED = false;
+}
+
+// What it would do if it only spared them.
+use programs as unasked {
+    type Person = Person;
+    type Run = Run;
+    const DEEPEST = 3;
+    const MOST = 1000;
+    const FORGETS = true;
+    const KEPT = true;
+    const BOUNDED = true;
+    const ASKED = false;
+    const SPARED = true;
+}
+
+model driven {
+    type Person = {guard, thief, rat};
+    type Run = {one, two, three};
+    init = game::Game::init;
+    next = game::Game::next;
+    invariants = [
+        game::Game::only_those_here_act,
+        game::Game::only_last_words_of_the_dying,
+    ];
+    deadlock = false;
+}
+
+model driven_there {
+    type Person = {guard, thief, rat};
+    type Run = {one, two, three};
+    init = there::Game::init;
+    next = there::Game::next;
+    invariants = [there::Game::only_those_here_act];
+    deadlock = false;
+}
+
+model driven_unasked {
+    type Person = {guard, thief, rat};
+    type Run = {one, two, three};
+    init = unasked::Game::init;
+    next = unasked::Game::next;
+    invariants = [unasked::Game::only_those_here_act];
+    deadlock = false;
+}
+
+test programs_rust {
+    model = driven;
+    mode = drive;
+    runtime = exec;
+    entry = "programs-driver";
+    args = ["--rust"];
+    seeds = 100;
+    steps = 24;
+    // With `coverage`, which is the usual one, everybody has left before much has begun.
+    strategy = random;
+    disabled_every = 4;
+    coverage = partial; // for `steps`; the test looks at the rest
+}
+
+// Whoever has left still counts as there.
+test programs_remember {
+    ..programs_rust;
+    args = ["--remembers"];
+    expect = diverges;
+}
+
+// Rust has to refuse what others make somebody do who is dying. Among all that is refused it is so
+// rare that hardly any walk above asks for it. Here it is one of the steps to take. It is that step
+// which is refused: all others are in `driven`, and there Rust takes them.
+test programs_rust_unasked {
+    ..programs_rust;
+    model = driven_unasked;
+    expect = refused_enabled;
+}
+
+test programs_cpp {
+    ..programs_rust;
+    model = driven_there;
+    args = ["--cpp"];
+}
