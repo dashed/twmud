@@ -20,7 +20,7 @@
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -591,9 +591,7 @@ fn build_errors(log: &Path) -> String {
 pub(crate) fn run(variant: Variant, rules: Rules) -> Result<std::process::ExitCode> {
     let repo = crate::repo::root()?;
     let toolchain = Toolchain::detect(variant)?;
-    let say = |s: &str| {
-        let _ = writeln!(io::stderr(), "tw: {s}");
-    };
+    let say = |s: &str| status!("{s}");
     say(&format!("toolchain: {}", toolchain.description));
     let built = build(&repo, variant, rules, &toolchain, &say)?;
     if !built.rebuilt {

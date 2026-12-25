@@ -13,13 +13,11 @@
 //! - [`compile`]: building (or reusing) the patched server binary;
 //! - [`rules`]: whether that server decides by its own rules or by those ported to Rust.
 
-/// A status line on stderr. Write errors are ignored rather than panicking as
-/// `eprintln!` would, so a closed terminal cannot stop `tw` while it stops the server.
+/// A status line on stderr: see [`write_line`].
 macro_rules! status {
-    ($($arg:tt)*) => {{
-        use std::io::Write as _;
-        let _ = writeln!(std::io::stderr(), "tw: {}", format_args!($($arg)*));
-    }};
+    ($($arg:tt)*) => {
+        crate::write_line(std::io::stderr(), format_args!("tw: {}", format_args!($($arg)*)))
+    };
 }
 
 pub mod compile;
@@ -32,6 +30,14 @@ pub mod runtime;
 pub mod saves;
 pub mod telnet;
 pub mod timeline;
+
+/// Writes a line for whoever reads along. It goes out in one piece: stderr has no buffer, so
+/// `writeln!` would write each part by itself, and what another thread or program writes to the same
+/// place could end up in the middle of a word. Write errors are ignored rather than panicking as
+/// `eprintln!` would, so a closed terminal cannot stop `tw` while it stops the server.
+fn write_line(mut to: impl std::io::Write, line: std::fmt::Arguments) {
+    let _ = to.write_all(format!("{line}\n").as_bytes());
+}
 
 mod backups;
 mod characters;
@@ -404,5 +410,35 @@ fn runtime_dir(dir: Option<PathBuf>) -> error::Result<PathBuf> {
     match dir {
         Some(dir) => Ok(dir),
         None => Ok(repo::root()?.join("run")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{self, Write};
+
+    /// What each write brings, as another program that writes to the same place would find it.
+    struct Pieces<'a>(&'a mut Vec<String>);
+
+    impl Write for Pieces<'_> {
+        fn write(&mut self, piece: &[u8]) -> io::Result<usize> {
+            self.0.push(String::from_utf8_lossy(piece).into_owned());
+            Ok(piece.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_status_line_is_never_torn() {
+        let mut pieces = Vec::new();
+        let (name, from) = ("t/tester", ".bak");
+        super::write_line(
+            Pieces(&mut pieces),
+            format_args!("tw: restored {name} from {name}{from}"),
+        );
+        assert_eq!(pieces, ["tw: restored t/tester from t/tester.bak\n"]);
     }
 }

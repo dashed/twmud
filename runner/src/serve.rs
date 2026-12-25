@@ -1016,7 +1016,7 @@ fn print_tail(path: &Path, from: u64, lines: usize) {
     let text = String::from_utf8_lossy(&buf);
     let all: Vec<&str> = text.lines().collect();
     for line in &all[all.len().saturating_sub(lines)..] {
-        let _ = writeln!(io::stderr(), "  | {line}");
+        crate::write_line(io::stderr(), format_args!("  | {line}"));
     }
 }
 
