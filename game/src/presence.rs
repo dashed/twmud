@@ -117,7 +117,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
         recovery::rests(game, who, slept, (left, now));
     }
     // Whether it can be written now changes nothing: they play, and the next save has it, too.
-    let _ = keep(game, who);
+    let _ = keep(game, who, IN_THE_GAME);
     game.tell(who, WELCOME);
 
     if let Some(room) = room {
@@ -168,12 +168,12 @@ fn is_god(game: &impl Scene, who: CharacterId) -> bool {
     is.is_some_and(|is| sight::is_immortal(is, &game.world().rank(who)))
 }
 
-/// They are saved as they are, to be found in no inn. Whether that is in their file now.
-fn keep(game: &mut impl Scene, who: CharacterId) -> Option<ToSee> {
+/// They are saved as they are, to be found in this room the next time. Whether that is in their file now.
+fn keep(game: &mut impl Scene, who: CharacterId, room: i32) -> Option<ToSee> {
     let now = game.now();
     let world = game.world_mut();
     world.is_asked_for(who, 0);
-    let Saved { save, .. } = player::save(world, who, IN_THE_GAME, now.0).ok()?;
+    let Saved { save, .. } = player::save(world, who, room, now.0).ok()?;
     let see = ToSee {
         name: Name::saved(save.save().character.names.name.as_bytes().to_vec()),
         standing: player::standing(save.save()),
@@ -198,8 +198,18 @@ pub fn saves(game: &mut impl Scene, who: CharacterId, says: bool) {
     if says {
         game.tell(who, "Saving.\n\r");
     }
-    if keep(game, who).is_none() && says {
+    if keep(game, who, IN_THE_GAME).is_none() && says {
         game.tell(who, "!!!SAVE FAILED!!!\n\r");
+    }
+}
+
+/// Where they are, somebody writes down what they have, such as a bank: `SaveChar` with their room.
+/// Whoever cannot leave the game as they should comes back there.
+pub fn saves_here(game: &mut impl Scene, who: CharacterId) {
+    let world = game.world();
+    let room = world.room_of(who).and_then(|room| world.room(room));
+    if let Some(room) = room.and_then(|room| i32::try_from(room.number().0).ok()) {
+        let _ = keep(game, who, room);
     }
 }
 
@@ -230,7 +240,7 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
     game.act(&act, To::Actor);
     let act = Act::new("$n has left the game.", who).hidden();
     game.act(&act, To::Room);
-    let Some(ToSee { name, standing }) = keep(game, who) else {
+    let Some(ToSee { name, standing }) = keep(game, who, IN_THE_GAME) else {
         return game.tell(who, "!!! SAVE FAILED !!!\n\r");
     };
     game.is_now(&name, standing);
