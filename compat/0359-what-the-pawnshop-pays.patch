@@ -1,0 +1,19 @@
+Name the price that the pawnshop pays for a golden potion.
+
+What players can make as many of as they like brings 1 to 50 coins at the
+pawnshop, whatever it is worth.  `sell` knows a golden potion (3056) as one
+of these things, and `value` did not: it named 275 to 825 coins.
+
+`value` names 1 to 50 coins now.  What the pawnshop pays is as it was.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -599,6 +599,7 @@
+ 	/* stop people from selling scrolls they create for too much */
+ 	/* if(temp1->obj_flags.type_flag==ITEM_SCROLL) { */
+ 	if((obj_index[temp1->item_number].virt==3052) ||
++	   (obj_index[temp1->item_number].virt==3056) ||
+ 	   (obj_index[temp1->item_number].virt==3050) ||
+ 	   ((obj_index[temp1->item_number].virt>=6641) &&
+ 	    (obj_index[temp1->item_number].virt<=6648))) {
