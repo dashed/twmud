@@ -127,6 +127,18 @@ fn some_character(g: &mut Source, n: usize, rooms: usize) -> Character {
     }
 }
 
+/// The first one carries this.
+fn thing(words: &str, kind: i64, action: &str) -> Thing {
+    Thing {
+        words: words.into(),
+        name: words.into(),
+        kind,
+        action: action.into(),
+        place: Place::Carried(0),
+        ..Thing::default()
+    }
+}
+
 fn some_scene(g: &mut Source) -> Scene {
     let rooms = g.int(1..=3);
     let mut characters: Vec<_> = (0..g.int(3..=PEOPLE.len()))
@@ -157,14 +169,6 @@ fn some_scene(g: &mut Source) -> Scene {
         flags: some_of(g, &[(SILENCE, 0.08)]),
         is_swept: g.bool_with(0.4),
         ..Room::default()
-    };
-    let thing = |words: &str, kind, action: &str| Thing {
-        words: words.into(),
-        name: words.into(),
-        kind,
-        action: action.into(),
-        place: Place::Carried(0),
-        ..Thing::default()
     };
     let watching = all.filter(|who| *who >= RAT && g.bool_with(0.5)).collect();
     Scene {
@@ -430,6 +434,27 @@ fn answer(server: &mut Server, ours: &mut Ours, say: &Say) -> Vec<Event> {
     assert_eq!(we, they, "{say:?}");
     assert_eq!(ours.voices(), server.voices(), "after {say:?}");
     they
+}
+
+/// Nobody hears a channel while they write. A god can have them begin a note meanwhile. Then the first
+/// text ends (patch 0292), and they hear the channels: `IS_WRITING` does not know of paper.
+#[test]
+fn whoever_begins_a_note_hears_the_channels() {
+    let mut scene = hall(&[("ann", "Ann"), ("zeus", "Zeus")]);
+    scene.writing = vec![0];
+    scene.land.items = vec![thing("paper", NOTE, ""), thing("pen", PEN, "")];
+    let (mut server, mut ours) = both(&scene);
+    let steps = [
+        types(1, "shout", "hello"),
+        types(0, "write", "paper with pen"),
+        types(1, "shout", "hello"),
+    ];
+    let [before, _, after] = steps.map(|step| answer(&mut server, &mut ours, &step));
+    let ann_hears = |events: &[Event]| {
+        let mut heard = events.iter();
+        heard.any(|event| matches!(event, Event::Read(0, _)))
+    };
+    assert_eq!((ann_hears(&before), ann_hears(&after)), (false, true));
 }
 
 fn both(scene: &Scene) -> (Server, Ours<'_>) {
