@@ -30,7 +30,8 @@ CI runs the first two on every push, with the version and checksum that `.github
 1. Name the guarantee and its one owner. Ask first whether a type or private field can do it.
 2. Ask the facts with `semguard query` until the answer is what breaks the rule, and only that. A call of a
    method (`method` in `ref`) is found by its name alone, so another type's `open` answers too: tie it to the
-   type, as the rules here do, or name the function by its path.
+   type, as the rules here do, or name the function by its path. For the methods of `World` there is
+   `asks_world` in the library.
 3. Plant what it must notice, and next to it what it must leave alone.
 4. Mend what it finds. For what cannot be mended now, use `--baseline`; for what is right as it is, a reason
    in the code: `// semguard: -RULE -- WHY`.
