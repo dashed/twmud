@@ -13,7 +13,7 @@ use crate::skills::Skill;
 use crate::telling::{Stage, Telling};
 use crate::world::code::{Coded, ItemKind, Sector};
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CharacterId, Condition, Kind, Place, Slot, Wear, World};
+use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, Slot, Wear, World};
 use crate::world::number::ZoneNumber;
 
 use amounts::Body;
@@ -60,8 +60,8 @@ fn one(game: &mut impl Scene, who: CharacterId) {
         let movement = body.movement_gain(game.random());
         let world = game.world_mut();
         world.recover(who, gain.points, body.most_hit_points());
-        world.mana_comes_back(who, mana, body.most_mana());
-        world.movement_comes_back(who, movement, body.most_movement());
+        let most = Energy::new(body.most_mana(), body.most_movement());
+        world.recover_energy(who, mana, movement, most);
     }
     if !body.is_played() {
         return;

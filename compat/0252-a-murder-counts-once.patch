@@ -25,7 +25,7 @@ diff --git a/src/fight.c b/src/fight.c
  
  #ifdef MORGUE_ON
    if(!IS_PC(ch))
-@@ -1302,6 +1304,7 @@
+@@ -1301,6 +1303,7 @@
  	(rch->player.pkillinfo.status && IS_PC(rch) && PKILLABLE==2) ||
  	(dresult == 1))
      {

@@ -701,7 +701,7 @@ diff --git a/src/englogic.c b/src/englogic.c
 diff --git a/src/fight.c b/src/fight.c
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -2879,7 +2879,7 @@
+@@ -2878,7 +2878,7 @@
    int calc_thaco;
  
    if (!IS_NPC(ch))
@@ -710,7 +710,7 @@ diff --git a/src/fight.c b/src/fight.c
    else
     calc_thaco = 30; /* mob thaco is in their hitroll */
  
-@@ -3096,7 +3096,7 @@
+@@ -3095,7 +3095,7 @@
  
  
    if (type == SKILL_BACKSTAB) {
@@ -722,7 +722,7 @@ diff --git a/src/fight.c b/src/fight.c
 diff --git a/src/magic.c b/src/magic.c
 --- a/src/magic.c
 +++ b/src/magic.c
-@@ -2323,8 +2323,9 @@
+@@ -2317,8 +2317,9 @@
      int mstate;
  
      /* added by min to support better polies */
@@ -734,7 +734,7 @@ diff --git a/src/magic.c b/src/magic.c
      
      assert(ch);
      
-@@ -2363,7 +2364,7 @@
+@@ -2357,7 +2358,7 @@
      SwitchStuff(ch, mob);
     
  
@@ -807,7 +807,7 @@ diff --git a/src/spec_rooms.c b/src/spec_rooms.c
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
-@@ -2348,8 +2348,8 @@
+@@ -2347,8 +2347,8 @@
  	level = GetMinLevel(ch);
  
  	/* Possible over flow here ? */
@@ -818,7 +818,7 @@ diff --git a/src/utility.c b/src/utility.c
  	{
  	  wasted = need + 1; /* Lost due to overflow */
  	  need = ULONG_MAX;
-@@ -2374,6 +2374,7 @@
+@@ -2373,6 +2373,7 @@
  
  	for(i = 0 ; i <= MAX_LEVEL_IND ; ++i) {
  	  int level = GET_LEVEL(ch, i);
@@ -826,7 +826,7 @@ diff --git a/src/utility.c b/src/utility.c
  
  	  if(level &&
  	     (exp < exp_table[level]) &&
-@@ -2382,13 +2383,13 @@
+@@ -2381,13 +2382,13 @@
  	      if (!count)
  		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
  			ch->player.sex == SEX_FEMALE ?
@@ -844,7 +844,7 @@ diff --git a/src/utility.c b/src/utility.c
  	      send_to_char_formatted(buf, ch);
  	      count++;
  
-@@ -2517,8 +2518,8 @@
+@@ -2516,8 +2517,8 @@
  	level = GetMinLevel(ch);
  
  	/* Possible over flow here ? */
@@ -855,7 +855,7 @@ diff --git a/src/utility.c b/src/utility.c
  	{
  	  wasted = need + 1; /* Lost due to overflow */
  	  need = ULONG_MAX;
-@@ -2556,6 +2557,7 @@
+@@ -2555,6 +2556,7 @@
  
  	for(i = 0 ; i <= MAX_LEVEL_IND ; ++i) {
  	  int level = GET_LEVEL(ch, i);
@@ -863,7 +863,7 @@ diff --git a/src/utility.c b/src/utility.c
  
  	  if(level &&
  	     (exp < exp_table[level]) &&
-@@ -2564,13 +2566,13 @@
+@@ -2563,13 +2565,13 @@
  	      if (!count)
  		sprintf(buf, "$CgYou have received enough exp to be a(an)$CG %s$CN\n\r",
  			ch->player.sex == SEX_FEMALE ?
@@ -881,7 +881,7 @@ diff --git a/src/utility.c b/src/utility.c
  	      send_to_char_formatted(buf, ch);
  	      count++;
  
-@@ -2713,6 +2715,16 @@
+@@ -2712,6 +2714,16 @@
      log_msg(buf);
  }
  

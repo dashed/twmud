@@ -580,6 +580,8 @@ effects	live	suite	effects::armed::a_weapon_makes_a_monster_as_strong_as_there	o
 effects	live	suite	effects::armed::some_strength_leads_to_each	ok	any
 effects	live	suite	effects::armed::whoever_is_armed_stays_strong_enough	ok	any
 effects	live	suite	effects::energy::a_drain_takes_what_is_there	ok	any
+effects	live	suite	effects::energy::everything_comes_back_in_one_place	ok	any
+effects	live	suite	effects::energy::nobody_loses_what_they_have_by_getting_more	ok	any
 effects	live	suite	effects::energy::a_gouge_costs_its_movement	ok	any
 effects	live	suite	effects::energy::a_rest_stops_at_the_most	ok	any
 effects	live	suite	effects::energy::everything_is_paid_in_one_place	ok	any
@@ -609,6 +611,7 @@ effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	any
 effects	proof	kani	game::world::live::character::energy::proofs::a_drain_takes_what_is_there	proved	any
+effects	proof	kani	game::world::live::character::energy::proofs::what_comes_back_takes_nothing	proved	any
 effects	proof	lean	rules::effects::the_flag_has_a_cause	proved	any
 effects	proof	lean	rules::effects::a_hand_gives	proved	any
 effects	proof	lean	rules::effects::what_is_taken_is_held_down	proved	any

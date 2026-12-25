@@ -2,8 +2,9 @@
 //!
 //! To pay is only to pay: whether somebody has enough is for the skill to ask, and most do. A few do
 //! not, such as a gouge, and leave less than 0, as in the C++ server, but never more than there was.
-//! What drains somebody takes nothing below 0, and what comes back stops at the most that they can have. That is
-//! below 0 for whomever items take more than all.
+//! What drains somebody takes nothing below 0, and what comes back stops at the most that they can
+//! have. That is below 0 for whomever items take more than all. Whoever has more than that, as after
+//! taking off something that gives some, keeps it until the next hour.
 
 use super::{CharacterId, World};
 
@@ -35,10 +36,15 @@ fn taken(left: i16, strength: i32) -> u16 {
     strength.clamp(0, i32::from(left).max(0)) as u16
 }
 
-/// With what comes back, up to the most. Who has more than that is cut down to it.
-fn come_back(left: i16, gain: u32, most: i16) -> i16 {
+/// With what comes back in an hour, up to the most. Who has more than that is cut down to it.
+fn after_an_hour(left: i16, gain: u32, most: i16) -> i16 {
     let after = i64::from(left) + i64::from(gain);
     i16::try_from(after).map_or(most, |after| after.min(most))
+}
+
+/// With what a spell, a drain or a god gives back, up to the most. It takes nothing from anybody.
+fn come_back(left: i16, gain: u32, most: i16) -> i16 {
+    after_an_hour(left, gain, most).max(left)
 }
 
 impl Energy {
@@ -71,6 +77,14 @@ impl World {
         most: i16,
     ) -> u16 {
         self.drain(by, who, strength, most, |left| &mut left.mana)
+    }
+
+    /// An hour gives so much back, and cuts whoever has more than they can have down to that.
+    pub fn recover_energy(&mut self, who: CharacterId, mana: u32, movement: u32, most: Energy) {
+        self.change(who, |left| {
+            left.mana = after_an_hour(left.mana, mana, most.mana);
+            left.movement = after_an_hour(left.movement, movement, most.movement);
+        });
     }
 
     /// `most` is what `mana_limit` in limits.c works out.

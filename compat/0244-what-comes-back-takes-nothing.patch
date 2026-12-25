@@ -1,0 +1,206 @@
+Let nothing that gives back mana or movement take any
+
+Whoever has more mana or movement than they can have, because something that
+they wore is off or a spell on them is over, keeps it until the next hour. But
+a spell that refreshes them or restores their mana, a web, and what a drain or
+a shield gave back took it away at once, as healing did with hit points before
+0238. So did a god who restored them.
+
+mana_back and move_back never leave anybody with less than before. Nothing else
+gives mana or movement to somebody who is in the game, but for the hours, which
+still cut everybody down to what they can have, and a program, which sets them.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4592,8 +4592,7 @@
+       obj_to_char(obj,ch);	/* bread   */
+ 
+   heal_fully(ch);
+-  GET_MANA(ch) = GET_MAX_MANA(ch);
+-  GET_MOVE(ch) = GET_MAX_MOVE(ch);
++  rest_fully(ch);
+ 
+   char_from_room(ch);
+   char_to_room(ch, ch->player.hometown);
+@@ -4890,9 +4889,8 @@
+ 	send_to_char("No-one by that name in the world.\n\r",ch);
+     else
+     {
+-	GET_MANA(victim) = GET_MAX_MANA(victim);
+ 	heal_fully(victim);
+-	GET_MOVE(victim) = GET_MAX_MOVE(victim);
++	rest_fully(victim);
+ 
+ 	if (IS_PC(victim))
+ 	{
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -1181,8 +1181,7 @@
+     if(CHAOS==1)
+     {
+ 	heal_fully(ch);
+-	GET_MANA(ch) = GET_MAX_MANA(ch);
+-	GET_MOVE(ch) = GET_MAX_MOVE(ch);
++	rest_fully(ch);
+     }
+     else
+ 	GET_HIT(ch) = 1;
+diff --git a/src/limits.c b/src/limits.c
+--- a/src/limits.c
++++ b/src/limits.c
+@@ -166,6 +166,32 @@
+     GET_MOVE(ch) = left_after(GET_MOVE(ch), cost);
+ }
+ 
++/* With so many points more, up to the most. Nobody loses any by it: whoever has more than the most, as
++   after taking off something that gives some, keeps it until the next hour. */
++static int with_more(int has, int points, int most)
++{
++    return MAX(has, MIN(has + points, most));
++}
++
++/* Nothing else gives mana or movement to somebody who is in the game, but for the hours, which also
++   cut everybody down to the most. */
++void mana_back(struct char_data *ch, int points)
++{
++    GET_MANA(ch) = with_more(GET_MANA(ch), points, GET_MAX_MANA(ch));
++}
++
++void move_back(struct char_data *ch, int points)
++{
++    GET_MOVE(ch) = with_more(GET_MOVE(ch), points, GET_MAX_MOVE(ch));
++}
++
++/* All that they can have of both. */
++void rest_fully(struct char_data *ch)
++{
++    mana_back(ch, GET_MAX_MANA(ch) - GET_MANA(ch));
++    move_back(ch, GET_MAX_MOVE(ch) - GET_MOVE(ch));
++}
++
+ /* What a drain of this strength takes from somebody who has so much. A few skills leave less than
+    nothing, and nobody can take that. */
+ static int taken_from(int has, int strength)
+@@ -181,7 +207,7 @@
+ 
+     pay_mana(victim, taken);
+     if (taken > 0)
+-	GET_MANA(ch) = come_back(GET_MANA(ch), taken/2, 1, GET_MAX_MANA(ch));
++	mana_back(ch, taken/2);
+     return taken;
+ }
+ 
+@@ -191,7 +217,7 @@
+ 
+     pay_move(victim, taken);
+     if (taken > 0)
+-	GET_MOVE(ch) = come_back(GET_MOVE(ch), taken/2, 1, GET_MAX_MOVE(ch));
++	move_back(ch, taken/2);
+     return taken;
+ }
+ 
+diff --git a/src/limits.h b/src/limits.h
+--- a/src/limits.h
++++ b/src/limits.h
+@@ -8,6 +8,9 @@
+ int come_back(int has, int gain, int hours, int most);
+ int drain_mana(struct char_data *ch, struct char_data *victim, int strength);
+ int drain_move(struct char_data *ch, struct char_data *victim, int strength);
++void mana_back(struct char_data *ch, int points);
++void move_back(struct char_data *ch, int points);
++void rest_fully(struct char_data *ch);
+ void pay_mana(struct char_data *ch, int cost);
+ void pay_move(struct char_data *ch, int cost);
+ int graf(int age, int p0, int p1, int p2, int p3, int p4, int p5, int p6);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -1104,10 +1104,7 @@
+   assert(ch && victim);
+ 
+   dam = 50;
+-  if (GET_MANA(victim)+dam > GET_MAX_MANA(victim))
+-    GET_MANA(victim) = GET_MAX_MANA(victim);
+-  else
+-    GET_MANA(victim) += dam;
++  mana_back(victim, dam);
+ 
+   sprintf(buf,"%s restores some of your arcane powers.\n\r",GET_NAME(ch));
+   send_to_char(buf,victim);
+@@ -2249,10 +2246,7 @@
+ 
+   dam = 50 * MAX(1, level/10);
+ 
+-  if ((dam+GET_MOVE(victim)) > move_limit(victim))
+-    GET_MOVE(victim) = move_limit(victim);
+-  else
+-    GET_MOVE(victim) += dam;
++  move_back(victim, dam);
+ 
+   send_to_char("You feel refreshed.\n\r", victim);
+   act("$n feels refreshed.",TRUE, victim, 0, 0, TO_ROOM);
+@@ -2956,7 +2950,7 @@
+ 	     level, 1, TRUE, FALSE, FALSE, NULL);
+ 
+   if (GET_MOVE(victim)+dam > GET_MAX_MOVE(victim))
+-    GET_MOVE(victim) = GET_MAX_MOVE(victim);
++    move_back(victim, dam);
+   else
+     pay_move(victim, dam);
+ 
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2700,7 +2700,7 @@
+     {
+       send_to_char ("You sucessfully convert your stamina to Mental power.\n\r",ch);
+       GET_HIT(ch) -= hit_points;
+-      GET_MANA(ch) += mana_points;
++      mana_back(ch, mana_points);
+     }
+   WAIT_STATE(ch,PULSE_VIOLENCE*2);
+ }
+diff --git a/src/spec_astral.c b/src/spec_astral.c
+--- a/src/spec_astral.c
++++ b/src/spec_astral.c
+@@ -396,7 +396,7 @@
+     if (cmd) return(FALSE);
+ 
+     if (GET_MANA(self) < GET_MAX_MANA(self)) {
+-        GET_MANA(self) = MIN(GET_MANA(self)+50, GET_MAX_MANA(self));
++        mana_back(self, 50);
+         send_to_char("You regain mana!!\n\r", self);
+ 	act("$n rejuvenates!", TRUE, self, 0, 0, TO_ROOM);
+ 	return(TRUE);
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -5445,10 +5445,8 @@
+     if (!cmd)
+     {
+ 	heal(cocoon, hit_gain(cocoon), GET_MAX_HIT(cocoon));
+-	GET_MANA(cocoon) = MIN(GET_MANA(cocoon) + mana_gain(cocoon),
+-			      GET_MAX_MANA(cocoon));
+-	GET_MOVE(cocoon) = MIN(GET_MOVE(cocoon) + move_gain(cocoon),
+-			       GET_MAX_MOVE(cocoon));
++	mana_back(cocoon, mana_gain(cocoon));
++	move_back(cocoon, move_gain(cocoon));
+ 	send_to_char("You regenerate...\n\r", cocoon);
+ 	return (TRUE);
+     }
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1633,9 +1633,8 @@
+ void RestoreChar(struct char_data *ch)
+ {
+ 
+-  GET_MANA(ch) = GET_MAX_MANA(ch);
+   heal_fully(ch);
+-  GET_MOVE(ch) = GET_MAX_MOVE(ch);
++  rest_fully(ch);
+   if (!IS_GOD(ch)) {
+     if (GET_COND(ch,THIRST) != -1)
+       GET_COND(ch,THIRST) = 24;

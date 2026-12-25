@@ -54,6 +54,9 @@
  *   gouge LEFT           what is left of LEFT movement after do_gouge
  *   drain LEFT HAD       what is left to them of LEFT mana after do_drain_mana, what the other one
  *                        has who had HAD, and the most that this one can have
+ *   back MANA MOVEMENT POINTS
+ *                        mana_back and move_back. For each of the two: what they have then, and the
+ *                        most that they can have. Then both after rest_fully
  *   rest MANA MOVEMENT   give_regens. For each of the two: what is left, what they gain in an hour
  *                        and the most that they can have
  *   another HIT MOST THERE YEARS MANA MOVEMENT ALIGNMENT DRUNK FULL THIRST GOLD LOSES FIGHTS FOUGHT
@@ -539,6 +542,16 @@ static void energy(const char *what)
         GET_MANA(other) = word();
         do_drain_mana(other, name, 0);
         printf("%d %d %d\n", GET_MANA(hero), GET_MANA(other), mana_limit(other));
+    } else if (!strcmp(what, "back")) {
+        GET_MANA(hero) = word();
+        GET_MOVE(hero) = word();
+        int points = word();
+        mana_back(hero, points);
+        move_back(hero, points);
+        printf("%d %d\n", GET_MANA(hero), mana_limit(hero));
+        printf("%d %d\n", GET_MOVE(hero), move_limit(hero));
+        rest_fully(hero);
+        printf("%d %d\n", GET_MANA(hero), GET_MOVE(hero));
     } else {
         GET_MANA(hero) = word();
         GET_MOVE(hero) = word();
@@ -665,7 +678,7 @@ int main(int argc, char **argv)
         else if (!strcmp(what, "races") || !strcmp(what, "messages") || !strcmp(what, "throws"))
             table = true, tables(what);
         else if (!strcmp(what, "charge") || !strcmp(what, "gouge") || !strcmp(what, "drain") ||
-                 !strcmp(what, "rest"))
+                 !strcmp(what, "back") || !strcmp(what, "rest"))
             table = true, energy(what);
         else if (!strcmp(what, "abilities")) table = true, abilities();
         else if (!strcmp(what, "another")) table = true, another_body();

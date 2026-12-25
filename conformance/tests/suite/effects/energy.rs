@@ -85,6 +85,39 @@ fn everything_is_paid_in_one_place() {
     assert!(calls > 60, "only {calls} places take something");
 }
 
+/// In the whole server, nothing gives mana or movement to somebody who is in the game but `mana_back` and
+/// `move_back`, which take nothing, and the hours.
+#[test]
+fn everything_comes_back_in_one_place() {
+    let (mut found, mut hours, mut calls) = (Vec::new(), 0, 0);
+    for (file, line) in compile::lines(Build::Normal) {
+        for part in line.split(';') {
+            let written = ["GET_MANA(", "GET_MOVE("].iter().find_map(|name| {
+                let (_, behind) = part.trim_start().split_once(name)?;
+                behind.split_once(" = ").or(behind.split_once("+="))
+            });
+            let up_to = ["GET_MAX_MANA", "GET_MAX_MOVE", "mana_limit", "move_limit"];
+            let gives =
+                written.is_some_and(|(_, value)| up_to.iter().any(|most| value.contains(most)));
+            let is_an_hour = part.contains("come_back(");
+            // A program sets them, also to less.
+            if (gives || part.contains("+=") && written.is_some())
+                && !is_an_hour
+                && !part.contains("with_more(")
+                && !part.contains("GiveNumber(")
+            {
+                found.push(format!("{file}: {line}"));
+            }
+            hours += usize::from(is_an_hour && written.is_some());
+        }
+        calls += usize::from(line.contains("mana_back(") || line.contains("move_back("));
+    }
+    assert!(found.is_empty(), "{found:#?}");
+    // Each pulse of an hour, and all those that somebody was away.
+    assert_eq!(hours, 4);
+    assert!(calls > 10, "only {calls} places give something back");
+}
+
 /// Nobody loses more than they have, and nobody gets or loses anything by draining somebody who has
 /// less than nothing. Otherwise half of it goes to the other one.
 #[test]
@@ -101,7 +134,7 @@ fn a_drain_takes_what_is_there() {
     let below = [i16::MIN, -20_000, -100, -2, -1];
     for left in below.into_iter().chain(0..=2 * strength as i16) {
         // Whoever has less than nothing cannot use the skill.
-        for had in [0, 40, most - 3, most] {
+        for had in [0, 40, most - 3, most, most + 1, most + 500] {
             let [left_after, has, _] = drain(left, had);
             assert!(has >= had.into(), "{had}, then {has}, by draining {left}");
             let mut world = world();
@@ -136,8 +169,9 @@ fn a_rest_stops_at_the_most() {
             &format!("rest {} {}", left[0], left[1]),
         );
         let ours = after(left, |world, who| {
-            world.mana_comes_back(who, lines[0][1] as u32, lines[0][2] as i16);
-            world.movement_comes_back(who, lines[1][1] as u32, lines[1][2] as i16);
+            let [mana, movement] = [0, 1].map(|of| lines[of][1] as u32);
+            let most = [0, 1].map(|of| lines[of][2] as i16);
+            world.recover_energy(who, mana, movement, Energy::new(most[0], most[1]));
         });
         assert_eq!(ours, [lines[0][0], lines[1][0]], "{left:?}");
         for (line, left) in lines.iter().zip(left.map(i32::from)) {
@@ -149,5 +183,36 @@ fn a_rest_stops_at_the_most() {
     assert!(
         whole > 0 && stopped > 0 && cut > 0,
         "{whole} {stopped} {cut}"
+    );
+}
+
+/// What comes back in another way stops at the most as well. It takes nothing from whoever has more, and
+/// neither does somebody who gives back all.
+#[test]
+fn nobody_loses_what_they_have_by_getting_more() {
+    let mut server = Server::new(program());
+    let (mut whole, mut stopped, mut kept) = (0, 0, 0);
+    for points in [1, 50, 600] {
+        for left in (-30..=700).step_by(7).map(|left: i16| [left, 670 - left]) {
+            let request = format!("back {} {} {points}", left[0], left[1]);
+            let lines = numbers(&mut server, "player 0", &request);
+            let [most, fully] = [[lines[0][1], lines[1][1]], [lines[2][0], lines[2][1]]];
+            let [mana, movement] = most.map(|most| i16::try_from(most).unwrap());
+            let ours = after(left, |world, who| {
+                world.mana_comes_back(who, points, mana);
+                world.movement_comes_back(who, points, movement);
+            });
+            assert_eq!(ours, [lines[0][0], lines[1][0]], "{left:?}");
+            for (of, had) in left.map(i32::from).into_iter().enumerate() {
+                assert_eq!(fully[of], had.max(most[of]), "{left:?}");
+                whole += usize::from(ours[of] == had + points as i32);
+                stopped += usize::from(had < most[of] && ours[of] == most[of]);
+                kept += usize::from(had > most[of]);
+            }
+        }
+    }
+    assert!(
+        whole > 0 && stopped > 0 && kept > 0,
+        "{whole} {stopped} {kept}"
     );
 }

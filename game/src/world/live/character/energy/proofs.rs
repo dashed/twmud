@@ -1,6 +1,6 @@
 //! What Kani proves for every number: `conformance/prove.sh`.
 
-use super::{come_back, paid, taken};
+use super::{after_an_hour, come_back, paid, taken};
 
 /// Whatever somebody has and whatever something costs: nobody has more after they paid, and
 /// they have paid all of it or are at the least that there is.
@@ -38,7 +38,7 @@ fn a_drain_takes_what_is_there() {
 fn an_hour_leaves_nobody_above_the_most() {
     let left: i16 = kani::any();
     let (gain, most) = (kani::any(), kani::any());
-    let after = come_back(left, gain, most);
+    let after = after_an_hour(left, gain, most);
     kani::cover!(
         left > most && most < 0,
         "somebody is cut down to less than 0"
@@ -47,4 +47,17 @@ fn an_hour_leaves_nobody_above_the_most() {
     assert!(after >= left || left > most);
     let all = i64::from(left) + i64::from(gain);
     assert!(after == most || i64::from(after) == all);
+}
+
+/// Whatever comes back in another way takes nothing from anybody, and nobody gets above the most by it.
+#[kani::proof]
+fn what_comes_back_takes_nothing() {
+    let (left, gain, most): (i16, u32, i16) = (kani::any(), kani::any(), kani::any());
+    let after = come_back(left, gain, most);
+    assert!(after >= left);
+    assert!(after == left || after <= most);
+    assert!(left > most || after == after_an_hour(left, gain, most));
+    kani::cover!(left > most, "they have more than they can have");
+    kani::cover!(after > left && after < most, "they get all of it");
+    kani::cover!(after == most && left < most, "they get up to the most");
 }
