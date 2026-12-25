@@ -99,6 +99,16 @@ pub enum Asked<'a> {
 }
 
 impl<'a> Asked<'a> {
+    /// What was typed for the name, without `all.` or a count. None if they mean everything.
+    pub fn name(self) -> Option<&'a [u8]> {
+        match self {
+            Asked::Everything => None,
+            Asked::Every(wanted) | Asked::Some(_, wanted) | Asked::One(wanted) => {
+                Some(wanted.typed())
+            }
+        }
+    }
+
     pub fn read(word: &'a [u8]) -> Asked<'a> {
         if word.eq_ignore_ascii_case(b"all") {
             return Asked::Everything;

@@ -1171,6 +1171,8 @@ places	refused	doc-tests of game	world::live::World::add_item - compile fail #1	
 places	refused	doc-tests of game	world::live::World::add_item - compile fail #2	ok	any
 places	refused	doc-tests of game	world::live::World::add_item - compile fail #3	ok	any
 places	refused	doc-tests of rules	within::Within - compile fail #1	ok	any
+places	proof	kani	game::world::live::places::proofs::nobody_lifts_more_than_they_can	proved	any
+places	proof	kani	game::world::live::places::proofs::a_sum_that_goes_round_is_noticed	refuted	any
 places	proof	lean	rules::within::every_step_is_done	proved	any
 places	proof	lean	rules::within::both_ends_agree	proved	any
 places	proof	lean	rules::within::nothing_is_in_itself	proved	any

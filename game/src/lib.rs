@@ -6,6 +6,7 @@
 pub mod asking;
 pub mod bank;
 pub mod calendar;
+pub mod carrying;
 pub mod channels;
 pub mod class;
 pub mod client;

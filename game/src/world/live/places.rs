@@ -25,6 +25,17 @@ use super::{CharacterId, ItemId, Money, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
+/// How much somebody can carry, for a strength from 0 to 25, and then for one of 18 and so many percent.
+const LIFTS: [i16; 31] = [
+    0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 165, 185, 210, 240, 275,
+    315, 360, 410, 465, 525, 210, 220, 230, 240, 250,
+];
+
+/// Whether whoever carries so much, and can carry so much at `most`, is able to carry this much more.
+fn fits(carried: i32, more: i32, most: i32) -> bool {
+    carried.saturating_add(more) <= most
+}
+
 /// Where an item is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Place {
@@ -520,13 +531,8 @@ impl World {
 
     /// How much the character is able to carry: `CAN_CARRY_W`. None if they are gone.
     pub fn most_weight(&self, character: CharacterId) -> Option<i32> {
-        /// For a strength from 0 to 25, and then for one of 18 and so many percent.
-        const MOST: [i16; 31] = [
-            0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 165, 185, 210,
-            240, 275, 315, 360, 410, 465, 525, 210, 220, 230, 240, 250,
-        ];
         let strength = self.abilities_of(character)?.strength_step();
-        Some(MOST[usize::from(strength)].into())
+        Some(LIFTS[usize::from(strength)].into())
     }
 
     /// How many things the character is able to carry: `CAN_CARRY_N`. None if they are gone.
@@ -534,6 +540,18 @@ impl World {
         let dexterity = self.abilities_of(character)?.dexterity();
         let level = self.character(character)?.life().level();
         Some(5 + usize::from(dexterity / 2) + usize::from(level / 2))
+    }
+
+    /// Whether the character is able to carry one more thing, by their number.
+    pub fn can_hold_more(&self, character: CharacterId) -> bool {
+        let most = self.most_things(character).unwrap_or_default();
+        self.carried_count(character) < most
+    }
+
+    /// Whether the character is strong enough for this thing too, besides what they carry.
+    pub fn can_lift(&self, character: CharacterId, item: ItemId) -> bool {
+        let most = self.most_weight(character).unwrap_or_default();
+        fits(self.carried_weight(character), self.weight(item), most)
     }
 
     /// How many things the character carries, each container as one. What they wear does not count.
@@ -651,5 +669,35 @@ impl World {
         let nowhere = self.items().filter(|(id, _)| self.place(*id).is_none());
         let nowhere = nowhere.map(|(id, _)| format!("the item {id:?} is nowhere"));
         wrong.chain(nowhere).collect()
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// Whatever they carry, whatever the thing weighs, and however strong they are: they can have it
+    /// with them if the sum, which has room for both, is no more than they are able to carry.
+    #[kani::proof]
+    fn nobody_lifts_more_than_they_can() {
+        let (carried, more, step): (i32, i32, usize) = kani::any();
+        kani::assume(step < LIFTS.len());
+        let most = LIFTS[step].into();
+        let sum = i64::from(carried) + i64::from(more);
+        assert!(fits(carried, more, most) == (sum <= i64::from(most)));
+        kani::cover!(sum == i64::from(most) && more > 0, "just so much");
+        kani::cover!(sum == i64::from(most) + 1, "one too much");
+        kani::cover!(sum > i64::from(i32::MAX), "more than a number holds");
+    }
+
+    /// With a sum that goes round its end, whoever has the heaviest things can take any other.
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_sum_that_goes_round_is_noticed() {
+        let (carried, more): (i32, i32) = kani::any();
+        kani::assume(carried > 0 && more > 0);
+        let most = i32::from(LIFTS[25]);
+        let sum = i64::from(carried) + i64::from(more);
+        assert!((carried.wrapping_add(more) <= most) == (sum <= i64::from(most)));
     }
 }

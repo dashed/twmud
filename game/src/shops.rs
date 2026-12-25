@@ -291,9 +291,7 @@ impl<S: Scene> Deal<'_, S> {
             }
             return None;
         }
-        let world = self.scene.world();
-        let weight = world.carried_weight(who).saturating_add(world.weight(ware));
-        if weight > world.most_weight(who).unwrap_or_default() {
+        if !self.scene.world().can_lift(who, ware) {
             self.cannot_carry(ware, "that much weight");
             return None;
         }
