@@ -175,10 +175,7 @@ fn every_draw_is_the_same_in_rust() {
     reaches(&KINDS, 1_500, inputs, |(seed, time, draws)| {
         let time = UnixTime(time);
         cpp.seed(seed, time);
-        let mut rust = Generators {
-            library: Library::seeded(seed),
-            second: MitchellMoore::at(time),
-        };
+        let mut rust = Generators::new(Library::seeded(seed), MitchellMoore::at(time));
         let mut seen = std::collections::BTreeSet::new();
         for (n, draw) in draws
             .into_iter()

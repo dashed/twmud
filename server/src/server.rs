@@ -3,7 +3,7 @@
 //!
 //! [`Heart`]: game::pulse::Heart
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Display;
 use std::rc::Rc;
 
@@ -28,7 +28,7 @@ use game::{monsters, recovery};
 
 use crate::acting::Acting;
 use crate::files::{Banned, Files};
-use crate::game::Game;
+use crate::game::{Called, Game};
 use crate::host::{Host, Line, Read};
 use crate::missing::{Asked, Part};
 use crate::options::Options;
@@ -63,19 +63,27 @@ struct Connection<L> {
     lines: VecDeque<Vec<u8>>,
     /// They have typed or read something, and get a prompt: `prompt_mode`.
     is_prompted: bool,
+    /// It came in this pulse. The C++ server asks the system before it lets anybody in who has sent
+    /// something and who can be written to, so nothing passes until the next pulse.
+    is_new: bool,
 }
 
 impl<H: Host> Server<H> {
-    /// Reads the world, and does what comes before the first pulse.
+    /// Reads the world, and does what comes before the first pulse. All that is drawn comes from
+    /// `random`.
     ///
     /// # Errors
     ///
     /// The folder has no world that can be read.
-    pub fn start(host: H, options: &Options, now: UnixTime) -> Result<Server<H>, String> {
+    pub fn start(
+        host: H,
+        options: &Options,
+        now: UnixTime,
+        mut random: Generators,
+    ) -> Result<Server<H>, String> {
         let lib = options.lib.display();
         let failed = |why: &dyn Display| format!("Cannot start in {lib}: {why}");
         let files = Files::of(&options.lib);
-        let mut random = Generators::at(now);
         let calendar = Calendar::start(now, &mut random);
         let calendar = calendar.map_err(|_| failed(&"the clock is before the calendar begins"))?;
         let read = files.of_the_world().map_err(|why| failed(&why))?;
@@ -110,6 +118,7 @@ impl<H: Host> Server<H> {
             idle: BTreeMap::new(),
             has_quests: false,
             missing: Asked::default(),
+            called: BTreeSet::new(),
             files,
         };
         for note in &loaded.notes {
@@ -131,11 +140,19 @@ impl<H: Host> Server<H> {
         Ok(server)
     }
 
-    /// Until the host ends it. Everybody is saved then.
-    pub fn run(&mut self) {
-        while let Some(now) = self.host.pulse() {
-            self.pulse(now);
-        }
+    /// What has been drawn so far can be told by where these are.
+    pub fn random(&self) -> &Generators {
+        &self.game.random
+    }
+
+    /// What the lines of the players have led to, and what was wanted that is not ported yet: how much of
+    /// the game they have seen.
+    pub fn seen(&self) -> (&BTreeSet<Called>, &Asked) {
+        (&self.game.called, &self.game.missing)
+    }
+
+    /// The server is to end. Everybody is saved, and all connections are closed.
+    pub fn ends(&mut self) {
         self.game
             .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
         self.game.log(b"Closing all sockets.");
@@ -157,7 +174,8 @@ impl<H: Host> Server<H> {
         }
     }
 
-    fn pulse(&mut self, now: UnixTime) {
+    /// All that is done four times in a second, once. It begins now.
+    pub fn pulse(&mut self, now: UnixTime) {
         self.game.heart.begin(now);
         loop {
             let Game { heart, world, .. } = &mut self.game;
@@ -281,6 +299,7 @@ impl<H: Host> Server<H> {
             typing: Typing::default(),
             lines: VecDeque::new(),
             is_prompted: false,
+            is_new: true,
         };
         self.connections.insert(sent.to, connection);
         self.game.sends(sent);
@@ -300,7 +319,7 @@ impl<H: Host> Server<H> {
             return Ok(());
         };
         // Who types more than the server takes in has to wait, and so does what they type.
-        if !connection.has_room(client) {
+        if connection.is_new || !connection.has_room(client) {
             return Ok(());
         }
         let bytes = match connection.line.read(connection.typing.room()) {
@@ -374,7 +393,8 @@ impl<H: Host> Server<H> {
     /// Everybody who has something to read gets as much of it as their client takes.
     fn sends(&mut self) {
         for id in self.newest_first() {
-            let Some(connection) = self.connections.get(&id) else {
+            let connection = self.connections.get(&id).filter(|one| !one.is_new);
+            let Some(connection) = connection else {
                 continue;
             };
             let is_prompted = connection.is_prompted;
@@ -405,6 +425,9 @@ impl<H: Host> Server<H> {
     }
 
     fn prompts(&mut self) {
+        for connection in self.connections.values_mut() {
+            connection.is_new = false;
+        }
         for id in self.newest_first() {
             let is_behind = self.game.clients.get(&id).is_none_or(Client::is_behind);
             let connection = self.connections.get_mut(&id);

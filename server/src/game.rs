@@ -8,6 +8,7 @@ use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::client::Client;
+use game::commands::{Command, Handler};
 use game::decay::Decaying;
 use game::effects::EffectId;
 use game::lightning::Lightning;
@@ -31,8 +32,10 @@ use game::zones::{Waiting, Zones};
 use game::{find, newcomers, presence};
 
 use crate::files::{self, Bans, Files, NotSure};
+use crate::handlers;
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;
+use crate::specials::Procedure;
 use crate::texts::Texts;
 
 /// What waits for its time.
@@ -104,7 +107,27 @@ pub struct Game {
     /// `questinfo`
     pub has_quests: bool,
     pub missing: Asked,
+    /// What has been done at least once.
+    pub called: BTreeSet<Called>,
     pub files: Files,
+}
+
+/// What a line of a player can lead to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Called {
+    Command(Handler),
+    Procedure(Procedure),
+}
+
+impl Called {
+    /// All that the server has.
+    pub fn all() -> impl Iterator<Item = Called> {
+        let commands = Command::all().map(Command::handler);
+        // semguard: -commands-through-interpret -- this asks which there are, and does none
+        let served = commands.filter(|handler| handlers::doing(*handler).is_some());
+        let procedures = Procedure::ALL.iter().copied().map(Called::Procedure);
+        served.map(Called::Command).chain(procedures)
+    }
 }
 
 impl Game {

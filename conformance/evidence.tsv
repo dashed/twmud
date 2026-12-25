@@ -244,13 +244,13 @@ login	trace	suite	bodies::bodies_conform	ok	any
 login	trace	suite	bodies::a_late_end_changes_nothing	ok	any
 login	trace	suite	bodies::wrong_bodies_are_rejected	ok	any
 login	live	suite	login::a_name_in_the_making_is_taken	ok	any
-login	live	suite	port::a_newcomer_plays_and_is_saved	ok	any
-login	live	suite	port::a_body_waits_for_its_player	ok	any
-login	live	suite	port::people_ask_and_show	ok	any
 login	live	suite	port::the_game_goes_on_without_a_log	ok	any
 login	live	suite	port::whoever_cannot_be_let_in_waits	ok	any
 boards	live	suite	port::a_message_stays_on_the_board	ok	any
 notices	live	suite	port::gods_write_the_news	ok	any
+saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
+login	live	suite	stories::comings_and_goings_are_the_same	ok	any
+telling	live	suite	stories::commands_do_the_same	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
@@ -1351,9 +1351,8 @@ shops	live	suite	shops::a_god_pays_what_they_have	ok	any
 shops	live	suite	shops::what_is_used_has_its_own_price	ok	any
 shops	live	suite	shops::a_count_goes_with_the_whole_name	ok	any
 shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
-shops	live	suite	port::a_keeper_sells_and_the_bank_keeps	ok	any
+shops	live	suite	stories::procedures_do_the_same	ok	any
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
-bank	live	suite	port::the_bank_sends_a_hunter	ok	any
 ends	live	suite	ends::a_clone_that_fails_ends_what_lies_on_the_floor	ok	any
 ends	live	suite	ends::a_room_is_read_back_with_the_longest_text_that_can_be_written	ok	any
 ends	live	suite	ends::a_full_board_shows_every_headline	ok	any

@@ -2,7 +2,8 @@
 
 use std::process::ExitCode;
 
-use server::host::machine::{self, Machine};
+use game::random::generators::Generators;
+use server::host::machine::{self, Clock, Port};
 use server::missing;
 use server::options::{Options, USAGE};
 use server::server::Server;
@@ -32,7 +33,13 @@ fn main() -> ExitCode {
 }
 
 fn run(options: &Options) -> Result<(), String> {
-    let host = Machine::new(options, machine::PULSE)?;
-    Server::start(host, options, machine::now())?.run();
+    machine::hears_signals()?;
+    let (port, now) = (Port::listen(options)?, machine::now());
+    let mut server = Server::start(port, options, now, Generators::at(now))?;
+    let mut clock = Clock::new(machine::PULSE);
+    while !machine::is_to_end() {
+        server.pulse(clock.next_pulse());
+    }
+    server.ends();
     Ok(())
 }

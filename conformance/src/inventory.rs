@@ -322,10 +322,7 @@ fn insert(command: &mut Command, build: Build, variable: &str, file: &Path) {
         .get_or_insert_default()
         .entry(build)
         .or_insert_with(|| {
-            let headers = format!("-I{}", compile::sources(build).display());
-            // The headers are of 1995 to 2010.
-            let options = ["-std=gnu++98", "-w", &headers];
-            let library = crate::compile_interposer("inventory", "cc", "g++", &options);
+            let library = crate::interposer_with_sources("inventory", build);
             let symbols = Symbols::of(&compile::server(build)).for_library();
             (library, symbols)
         });

@@ -1,6 +1,7 @@
 //! A server that does one pulse at a time, with a clock and random numbers of our own, so that
 //! two runs with the same input are the same: the other end of `interpose/lockstep.c`, which
-//! says what goes over the channel between them.
+//! says what goes over the channel between them, and of [`held`](crate::held), which is in the server
+//! in Rust.
 //!
 //! The order is always this. The server is stopped, just before it looks at its connections.
 //! Clients connect and type. [`Held::pulse`] tells the server how much each has sent, and lets
@@ -18,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use game::random::generators::Given;
 use rules_bridge::KEPT;
 
 use crate::compile::{self, Build};
@@ -89,10 +91,14 @@ impl fmt::Display for Fault {
     }
 }
 
-/// A number that the server drew, and where: addresses in its program, the innermost first.
+/// A number that the server drew.
 #[derive(Clone, Debug)]
 pub struct Draw {
-    pub value: u64,
+    pub given: Given,
+    /// The bounds, both of them included, if the server named any: `number` and `dice` do, and
+    /// `random() % 3` does not.
+    pub between: Option<(i32, i32)>,
+    /// Where: addresses in its program, the innermost first.
     pub callers: [u64; 2],
 }
 
@@ -118,15 +124,26 @@ pub struct Calls {
 /// What happened in a pulse.
 pub struct Report {
     pub draws: Vec<Draw>,
-    /// The state of the generator in `xrand.c`, which cannot be watched as it draws.
+    /// The state of the generator in `xrand.c`.
     pub second: Result<String, String>,
     pub calls: Calls,
     /// For each connection, or why we cannot know.
     pub heard: Vec<Result<Heard, String>>,
     /// How many bytes the server has read in all, from each connection that it has accepted.
     pub read: Vec<u64>,
+    /// What the server in Rust says of itself as it ends.
+    pub seen: Seen,
     /// How the server ended, if it did.
     pub ended: Option<String>,
+}
+
+/// How much of the game somebody has seen who has played on the server in Rust.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// The commands and procedures that have been done.
+    pub called: BTreeSet<String>,
+    /// What was wanted and is not ported yet.
+    pub missing: BTreeSet<String>,
 }
 
 struct Connection {
@@ -138,6 +155,8 @@ struct Connection {
     gmcp: usize,
     /// Why nothing more can be known of it.
     lost: Option<String>,
+    /// The player has hung up, and reads nothing any more.
+    is_gone: bool,
 }
 
 pub struct Held<'w> {
@@ -157,6 +176,9 @@ enum Count {
 
 /// The counts that the server's program has, each with its address and how many numbers it is.
 fn counts_in(build: Build) -> Vec<(Count, u64, usize)> {
+    if build == Build::Port {
+        return Vec::new();
+    }
     let all = [
         (Count::Cpp, "cpp_position_calls", 1),
         (Count::Rust, "RULES_POSITION_ANSWERS", KEPT + 1),
@@ -180,17 +202,20 @@ impl<'w> Held<'w> {
         let counts = counts_in(build);
         listener.set_nonblocking(true).unwrap();
         let mut server = world.launch(build, |command| {
-            world.watch(command, build);
-            crate::insert(
-                command,
-                LIBRARY.get_or_init(|| crate::interposer("lockstep")),
-            );
+            if build != Build::Port {
+                world.watch(command, build);
+                crate::insert(
+                    command,
+                    LIBRARY.get_or_init(|| crate::interposer("lockstep")),
+                );
+            }
             command
                 .env("LOCKSTEP_SOCKET", &socket)
                 .env("LOCKSTEP_TIME", outside.time.to_string())
                 .env("LOCKSTEP_SEED", outside.seed.to_string())
                 .env("TZ", "UTC");
-            // Where xrand.c keeps the state of its generator.
+            names_bounds(command, build);
+            // Where xrand.c keeps the state of its generator. The server in Rust says it by itself.
             if let Some(address) = address(build, "rgiState") {
                 command.env("LOCKSTEP_SECOND", format!("{address:x}"));
             }
@@ -241,6 +266,7 @@ impl<'w> Held<'w> {
             text: 0,
             gmcp: 0,
             lost: None,
+            is_gone: false,
         });
     }
 
@@ -257,6 +283,13 @@ impl<'w> Held<'w> {
     /// Connections count from 0 here, in the order in which they were made.
     pub fn send(&mut self, connection: usize, line: &str) {
         self.connections[connection].client.send(line);
+    }
+
+    /// The player hangs up, which the server notices in its next pulse.
+    pub fn hang_up(&mut self, connection: usize) {
+        let connection = &mut self.connections[connection];
+        connection.client.hang_up();
+        connection.is_gone = true;
     }
 
     /// Let the server do one pulse.
@@ -279,10 +312,12 @@ impl<'w> Held<'w> {
 
     fn report(&mut self) -> Report {
         let mut draws = Vec::new();
+        let mut between = None;
         let mut second = Err("the server has no such generator".to_owned());
         let mut calls = Calls::default();
         let mut written: Vec<(u64, bool)> = Vec::new();
         let mut read = Vec::new();
+        let mut seen = Seen::default();
         let mut stopped = false;
         let mut exited = false;
         let mut line = String::new();
@@ -299,11 +334,20 @@ impl<'w> Held<'w> {
             }
             let mut words = line.split_whitespace();
             match words.next() {
-                Some("draw") => {
+                Some("between") => {
+                    let mut numbers = words.map(|w| w.parse().unwrap());
+                    between = numbers.next().zip(numbers.next());
+                }
+                Some(how @ ("draw" | "drew")) => {
                     let mut numbers = words.map(|w| u64::from_str_radix(w, 16).unwrap());
                     let mut next = || numbers.next().unwrap_or(0);
+                    let value = next();
                     draws.push(Draw {
-                        value: next(),
+                        given: match how {
+                            "draw" => Given::Bits(value as u32),
+                            _ => Given::Number(value as i32),
+                        },
+                        between: between.take(),
                         callers: [next(), next()],
                     });
                 }
@@ -323,6 +367,8 @@ impl<'w> Held<'w> {
                         }
                     }
                 }
+                Some("called") => seen.called.extend(words.next().map(str::to_owned)),
+                Some("missing") => seen.missing.extend(words.next().map(str::to_owned)),
                 Some("stop") => stopped = true,
                 Some("end") => exited = true,
                 _ => panic!("not a report: {line:?}"),
@@ -352,6 +398,7 @@ impl<'w> Held<'w> {
             calls,
             heard,
             read,
+            seen,
             ended,
         }
     }
@@ -362,6 +409,14 @@ impl Connection {
     fn hear(&mut self, bytes: u64, open: bool) -> Result<Heard, String> {
         if let Some(why) = &self.lost {
             return Err(why.clone());
+        }
+        if self.is_gone {
+            return Ok(Heard {
+                text: Vec::new(),
+                gmcp: Vec::new(),
+                hidden: false,
+                closed: true,
+            });
         }
         let client = &mut self.client;
         let start = Instant::now();
@@ -386,6 +441,28 @@ impl Connection {
         self.gmcp = client.gmcp.len();
         Ok(heard)
     }
+}
+
+/// Have the C++ server say between which bounds it wants each number: `interpose/asked.cc`.
+fn names_bounds(command: &mut Command, build: Build) {
+    static LIBRARIES: Mutex<BTreeMap<Build, PathBuf>> = Mutex::new(BTreeMap::new());
+    const WHERE: [&str; 5] = [
+        "_Z6numberii",
+        "_Z4diceii",
+        "_Z12number_rangeii",
+        "_Z14number_percentv",
+        "rgiState",
+    ];
+    if build == Build::Port || !cfg!(target_arch = "x86_64") {
+        return;
+    }
+    let mut libraries = LIBRARIES.lock().unwrap_or_else(|e| e.into_inner());
+    let library = libraries
+        .entry(build)
+        .or_insert_with(|| crate::interposer_with_sources("asked", build));
+    crate::insert(command, library);
+    let at = WHERE.map(|name| address(build, name).unwrap_or_else(|| panic!("no {name}")));
+    command.env("ASKED", at.map(|at| format!("{at:x} ")).concat());
 }
 
 fn run(command: &mut Command) -> String {
@@ -419,11 +496,27 @@ pub struct Place {
     pub line: String,
 }
 
+impl Place {
+    /// The server in Rust does not say who draws, and has 0 for each caller.
+    fn unknown() -> Place {
+        Place {
+            function: "?".to_owned(),
+            line: "?".to_owned(),
+        }
+    }
+
+    /// The line does not count, because any change above it moves it.
+    pub fn may_be(&self, other: &Place) -> bool {
+        let is_unknown = |place: &Place| place.function == "?";
+        self.function == other.function || is_unknown(self) || is_unknown(other)
+    }
+}
+
 /// Names for the callers of these numbers, from what the compiler wrote about the program.
 pub fn places(build: Build, draws: &[&Draw]) -> HashMap<u64, Arc<Place>> {
     let addresses: BTreeSet<u64> = draws.iter().flat_map(|d| &d.callers).copied().collect();
-    let addresses: Vec<u64> = addresses.into_iter().collect();
-    let mut places = HashMap::new();
+    let addresses: Vec<u64> = addresses.into_iter().filter(|at| *at != 0).collect();
+    let mut places = HashMap::from([(0, Arc::new(Place::unknown()))]);
     // As many as fit in the arguments of one program.
     for some in addresses.chunks(5_000) {
         let text = run(Command::new("addr2line")
@@ -449,11 +542,8 @@ impl Draw {
     pub fn place(&self, places: &HashMap<u64, Arc<Place>>) -> Arc<Place> {
         let mut callers = self.callers.iter().map(|a| &places[a]);
         let outside = callers.find(|p| !p.line.starts_with("util_num.c:"));
-        outside.cloned().unwrap_or_else(|| {
-            Arc::new(Place {
-                function: "?".to_owned(),
-                line: "?".to_owned(),
-            })
-        })
+        outside
+            .cloned()
+            .unwrap_or_else(|| Arc::new(Place::unknown()))
     }
 }

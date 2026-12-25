@@ -11,12 +11,12 @@ use conformance::compare::{
     Value as Observed, compare, findings, judge, record, unexplained,
 };
 use conformance::compile::Build;
-use conformance::lockstep::{Calls, Fault, Held, Kind, Outside};
+use conformance::lockstep::{Calls, Fault, Held, Kind, Outside, Seen};
 use conformance::playable::character;
 use conformance::save::{Affect, Save};
 use conformance::server::World;
 use ephyra::Source;
-use game::random::generators::Library;
+use game::random::generators::{Given, Library};
 use rules_bridge::KEPT;
 use serde_json::{Value, json};
 use spock_trace::{Coverage, CoverageSuite, Spec, Trace};
@@ -240,15 +240,14 @@ fn draws_from_the_library(record: &Record, seed: u32) {
     let (mut library, mut next) = (Library::seeded(seed), seed.wrapping_add(1));
     let mut count = 0;
     for (at, drawn) in draws.flatten() {
+        let Given::Bits(bits) = drawn.given else {
+            continue;
+        };
         count += 1;
-        if u64::from(library.draw()) != drawn.value {
+        if library.draw() != bits {
             library = Library::seeded(next);
             next = next.wrapping_add(1);
-            assert_eq!(
-                u64::from(library.draw()),
-                drawn.value,
-                "{at}: number {count}, {drawn}"
-            );
+            assert_eq!(library.draw(), bits, "{at}: number {count}, {drawn}");
         }
     }
     assert!(count > 1_000, "only {count} numbers");
@@ -517,7 +516,11 @@ fn each_kind_of_difference_is_found_where_it_is() {
 
     // One bit of the gold in the bank, which no command here shows: all that is on a screen,
     // before and after the restart, stays the same.
-    let (_, fields) = history.players[0].save.encode_with_fields();
+    let (_, fields) = history.players[0]
+        .save
+        .as_ref()
+        .unwrap()
+        .encode_with_fields();
     let offset = fields.iter().find(|f| f.name == "bank").unwrap().start;
     let saved = with("the server stops", Kind::SavedBit { who: ann(), offset });
     assert_eq!(place(&saved[0]), ("the server stops", ANN, SAVE, false));
@@ -725,6 +728,7 @@ fn a_missing_read_is_found(whole: Record, history: &History) {
     let forgetful = Record {
         observed: without(&whole),
         calls: Vec::new(),
+        seen: Seen::default(),
         bound: Vec::new(),
         world: World::new("forgetful"),
     };

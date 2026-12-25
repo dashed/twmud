@@ -754,11 +754,7 @@ fn last_step(build: Build, trust: u8) -> usize {
         Build::OldSaveOrder => (2, 6, 1),
         _ => (0, SAVE.len(), COPY),
     };
-    if trust > 0 {
-        read + save + copy
-    } else {
-        save
-    }
+    if trust > 0 { read + save + copy } else { save }
 }
 
 /// The operations of a [`SAVE`] without the flush in `write_player`.

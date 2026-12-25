@@ -20,6 +20,7 @@ pub mod fights;
 pub mod fileops;
 pub mod find;
 pub mod following;
+pub mod held;
 pub mod inventory;
 pub mod land;
 pub mod life;
@@ -132,6 +133,14 @@ pub const PRELOAD: &str = "LD_PRELOAD";
 /// Build `interpose/NAME.c`, a library that [`PRELOAD`] loads into a server.
 pub fn interposer(name: &str) -> PathBuf {
     compile_interposer(name, "c", "cc", &[])
+}
+
+/// Build `interpose/NAME.cc` with the patched sources of a server.
+pub fn interposer_with_sources(name: &str, build: compile::Build) -> PathBuf {
+    let sources = format!("-I{}", compile::sources(build).display());
+    // They are of 1995 to 2010.
+    let options = ["-std=gnu++98", "-w", &sources];
+    compile_interposer(name, "cc", "g++", &options)
 }
 
 /// Build the library `interpose/NAME.SUFFIX` with `compiler` and more `options`.

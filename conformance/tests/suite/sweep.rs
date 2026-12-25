@@ -147,12 +147,18 @@ pub fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> Str
     fs::write(&path, new.chars().map(|c| c as u8).collect::<Vec<u8>>()).unwrap();
 }
 
-/// Take the exits, `D0` to `D5`, out of a room.
+/// Take all exits, `D0` to `D5`, out of a room.
 fn close(room: &str) -> String {
+    without_ways(room, "012345")
+}
+
+/// Take some of them out of it.
+fn without_ways(room: &str, ways: &str) -> String {
     let mut out = String::new();
     let mut lines = room.lines();
     while let Some(line) = lines.next() {
-        if line.len() == 2 && line.starts_with('D') && line.as_bytes()[1].is_ascii_digit() {
+        let way = line.strip_prefix('D').filter(|way| way.len() == 1);
+        if way.is_some_and(|way| ways.contains(way)) {
             // A description and keywords, each up to a line ending in ~, then the target.
             for _ in 0..2 {
                 while !lines.next().unwrap().ends_with('~') {}
@@ -164,6 +170,16 @@ fn close(room: &str) -> String {
         }
     }
     out
+}
+
+/// A room with these ways, each with where it leads, instead of those in the directions of `closed`.
+/// They are open and have no door.
+pub fn with_ways(room: &str, closed: &str, ways: &[(char, i32)]) -> String {
+    let room = without_ways(room, closed);
+    let new = |(way, to): &(char, i32)| format!("D{way}\n~\n~\n0 -1 {to}\n");
+    let new: String = ways.iter().map(new).collect();
+    let rest = room.strip_suffix("S\n").expect("a room ends with S");
+    format!("{rest}{new}S\n")
 }
 
 /// A monster that lasts: many hit points, and blows that hardly hurt.
