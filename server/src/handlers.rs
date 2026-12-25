@@ -5,6 +5,7 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::program::deeds::{self, Deed};
+use game::skills::feats::use_skill;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -49,6 +50,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
         },
+        Handler::Adrenalize => uses_a_skill,
         Handler::Affect => |play, given| oneself::affects(play, given.who),
         Handler::Afk => |play, given| afk(play, given.who),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
@@ -57,6 +59,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::attributes(play, given.who, now);
         },
         Handler::Cast => lets_out_magic,
+        Handler::Chameleon => uses_a_skill,
         Handler::Channels => |play, given| channels::channels(play, given.who),
         Handler::Close => {
             |play, given| doors::command(play, given.who, given.argument, Work::Close)
@@ -97,10 +100,13 @@ pub fn doing(handler: Handler) -> Option<Does> {
             };
             following::follow(play, given.who, given.argument, manner);
         },
+        Handler::Form => uses_a_skill,
         Handler::Fsave => |play, given| notices::saves(play, given.who),
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
+        Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
+        Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
         Handler::Help => |play, given| {
             let texts = play.texts();
@@ -110,19 +116,25 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
+        Handler::Hide => uses_a_skill,
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
+        Handler::IllusionaryShroud => uses_a_skill,
         Handler::Info => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.info);
         },
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
+        Handler::Invisibility => uses_a_skill,
         Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
+        Handler::Levitate => uses_a_skill,
+        Handler::Limb => uses_a_skill,
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
         Handler::Mask => |play, given| settings::mask(play, given.who),
+        Handler::Meditation => uses_a_skill,
         Handler::Move => |play, given| {
             let way = i64::from(given.number.0) - 1;
             if let Some(way) = Direction::from_number(way) {
@@ -150,6 +162,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
+        Handler::Plate => uses_a_skill,
         Handler::Points => |play, given| {
             let now = play.game.heart.now();
             oneself::points(play, given.who, now);
@@ -201,6 +214,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::score(play, given.who, now);
         },
         Handler::Sing => lets_out_magic,
+        Handler::Sneak => uses_a_skill,
+        Handler::SpellShield => uses_a_skill,
         Handler::Spells => {
             |play, given| asking::spells(play, given.who, given.number == ALL_SKILLS)
         }
@@ -213,6 +228,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             asking::time(play, given.who, shown);
         },
         Handler::Title => |play, given| oneself::title(play, given.who, given.argument),
+        Handler::Tolerance => uses_a_skill,
         Handler::Twstory => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
@@ -235,6 +251,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             who::who(play, given.who, given.argument, in_zone);
         },
         Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
+        Handler::Wings => uses_a_skill,
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -242,7 +259,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::zones(play, given.who, given.argument, &texts.writings.guides);
         },
         Handler::Absolve
-        | Handler::Adrenalize
         | Handler::Advance
         | Handler::Alias
         | Handler::Allow
@@ -268,7 +284,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Bug
         | Handler::Calculate
         | Handler::Canibalize
-        | Handler::Chameleon
         | Handler::ChargeElements
         | Handler::Cls
         | Handler::Cocoon
@@ -300,24 +315,20 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Flail
         | Handler::Force
         | Handler::Forge
-        | Handler::Form
         | Handler::Freeze
         | Handler::Fury
         | Handler::Gain
         | Handler::Gateway
         | Handler::Generate
-        | Handler::Gills
         | Handler::Give
         | Handler::Goto
         | Handler::Gouge
-        | Handler::GreatSight
         | Handler::GroupAttack
         | Handler::Guard
         | Handler::Guild
         | Handler::HeroicRescue
         | Handler::Herolist
         | Handler::Hi
-        | Handler::Hide
         | Handler::Highfive
         | Handler::HolyWarcry
         | Handler::Home
@@ -325,11 +336,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Hypnosis
         | Handler::Idea
         | Handler::Ident
-        | Handler::IllusionaryShroud
         | Handler::InscribeSpellbook
         | Handler::Instazone
         | Handler::Invis
-        | Handler::Invisibility
         | Handler::Judge
         | Handler::Kick
         | Handler::Kil
@@ -337,15 +346,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Leave
-        | Handler::Levitate
-        | Handler::Limb
         | Handler::Load
         | Handler::Logall
         | Handler::MailCheck
         | Handler::MailReceive
         | Handler::MailSend
         | Handler::Make
-        | Handler::Meditation
         | Handler::Melt
         | Handler::Mkick
         | Handler::Mount
@@ -368,7 +374,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::PhantasmalKiller
         | Handler::Pick
         | Handler::Pinch
-        | Handler::Plate
         | Handler::Player
         | Handler::Poofin
         | Handler::Poofout
@@ -414,9 +419,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Sit
         | Handler::Sleep
         | Handler::Slownames
-        | Handler::Sneak
         | Handler::Snoop
-        | Handler::SpellShield
         | Handler::Stand
         | Handler::Stat
         | Handler::Stats
@@ -437,7 +440,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Temple
         | Handler::Throw
         | Handler::Thrust
-        | Handler::Tolerance
         | Handler::Track
         | Handler::Trans
         | Handler::Trip
@@ -450,7 +452,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Vprint
         | Handler::Wake
         | Handler::Wimp
-        | Handler::Wings
         | Handler::Wizcomm
         | Handler::Wizlist
         | Handler::Wizlistnew
@@ -463,6 +464,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Zreset => return None,
     };
     Some(does)
+}
+
+fn uses_a_skill(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
+    let is_known = use_skill(play, given.call).is_ok();
+    debug_assert!(is_known, "a command that uses no skill");
 }
 
 fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {

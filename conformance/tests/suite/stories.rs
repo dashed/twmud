@@ -19,6 +19,7 @@
 //!
 //! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
 //! word: the command has to be done, and not refused because of their level or because they lie there.
+//! A skill gets a line in [`SKILLS`].
 //! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
 //! What only programs can type is in [`programs`].
 //!
@@ -28,7 +29,7 @@
 
 #![cfg(target_os = "linux")]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
@@ -129,6 +130,68 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
     ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
+];
+
+/// Who types what, and what they read of it if it was not refused.
+type Uses = &'static [(&'static str, &'static str, &'static str)];
+
+/// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
+/// psionicist, Bob a thief and Cid a shifter, and they never fail. Each entry is a step.
+const SKILLS: &[Uses] = &[
+    &[
+        (ANN, "great sight", "Your eyes flare brightly"),
+        (BOB, "sneak", "You begin to sneak about."),
+        (CID, "chameleon", "Your skin takes on chameleon properties"),
+    ],
+    &[
+        (ANN, "levitate propbob", "You concentrate intensely"),
+        (BOB, "hide", "You hide in the shadows."),
+        (CID, "chameleon", "your skin returns to normal."),
+    ],
+    &[
+        (ANN, "adrenalize", "You adrenalize yourself!"),
+        (BOB, "affects", ""),
+        (CID, "plate", "You form your skin into defensive armor"),
+    ],
+    &[
+        (ANN, "shield", "You erect a transparent anti-magic sphere"),
+        (BOB, "sneak", "You stop sneaking about."),
+        (CID, "form claws", "reforming as deadly claws!"),
+    ],
+    &[
+        (
+            ANN,
+            "tolerance",
+            "You are encased in a psi particle shield!",
+        ),
+        (CID, "form", "Your arms and hands melt and shift, returning"),
+    ],
+    &[
+        (
+            ANN,
+            "illusion",
+            "You are enveloped in an illusionary shroud!",
+        ),
+        (CID, "wings", "Powerful wings sprout from your back."),
+    ],
+    &[
+        (ANN, "vanish", "You fade from everyone's sight."),
+        (CID, "gills", "You form scaly gills on your neck."),
+    ],
+    &[
+        (ANN, "affects", ""),
+        (BOB, "look", ""),
+        (CID, "limb", "Two extra arms protrude from your body."),
+    ],
+    // Whoever meditates sits.
+    &[
+        (ANN, "meditate", "You sit down and start resting"),
+        (CID, "affects", ""),
+    ],
+    &[
+        (ANN, "score", ""),
+        (CID, "limb", "You reabsorb all your limbs."),
+    ],
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -269,11 +332,14 @@ fn key() -> Object {
     }
 }
 
-/// A human who has this class alone, and never fails with this spell.
-fn knows(save: Save, class: Class, spell: Skill) -> Save {
-    let place = usize::from(spell.number());
-    let mut skills = vec![(0, 0); place + 1];
-    skills[place].0 = 101;
+/// A human who has this class alone, and never fails with these spells and skills.
+fn knows(save: Save, class: Class, known: &[Skill]) -> Save {
+    let mut skills = Vec::new();
+    for skill in known {
+        let place = usize::from(skill.number());
+        skills.resize(skills.len().max(place + 1), (0, 0));
+        skills[place].0 = 101;
+    }
     Save {
         race: 1,
         class: 1 << class as i32,
@@ -339,10 +405,10 @@ fn torch() -> Object {
 /// have, one in a room that is gone from the world, and the god in room 0, which means none.
 fn commands(seed: u64) -> History {
     let someone = |name| in_room(GUARDS, name);
-    let mut ann = knows(someone(ANN), Class::Cleric, Skill::Armor);
+    let mut ann = knows(someone(ANN), Class::Cleric, &[Skill::Armor]);
     ann.objects = magic_things();
     ann.objects.extend([key(), bag(), torch(), item(6, -1)]);
-    let mut bob = knows(someone(BOB), Class::Bard, Skill::Blur);
+    let mut bob = knows(someone(BOB), Class::Bard, &[Skill::Blur]);
     bob.objects = vec![saxophone()];
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
     let mut cid = someone(CID);
@@ -589,6 +655,54 @@ fn commands(seed: u64) -> History {
         .stop()
 }
 
+/// Three who use all skills that the server in Rust can do, and stay for four hours of the game.
+fn skills(seed: u64) -> History {
+    let someone = |name, class, known: &[Skill]| {
+        let mut save = knows(in_room(GUARDS, name), class, known);
+        (save.level, save.max_level) = ([60; 16], [60; 16]);
+        (save.points.hit, save.points.mana, save.points.moves) = (9_000, 9_000, 9_000);
+        save
+    };
+    let ann = [
+        Skill::Adrenalize,
+        Skill::GreatSight,
+        Skill::IllusionaryShroud,
+        Skill::Levitate,
+        Skill::Meditate,
+        Skill::SpellShield,
+        Skill::Tolerance,
+        Skill::Vanish,
+    ];
+    let bob = [Skill::Hide, Skill::Sneak];
+    let cid = [
+        Skill::ChameleonSkin,
+        Skill::Form,
+        Skill::Gills,
+        Skill::Limb,
+        Skill::Plate,
+        Skill::Wings,
+    ];
+    // The log of what whoever is read has is only written if somebody has something.
+    let mut psionicist = someone(ANN, Class::Psionicist, &ann);
+    psionicist.objects = vec![key()];
+    let story = History::new("skills", seed + PLANTS_HAVE_GROWN, city)
+        .player(ANN, psionicist, false)
+        .player(BOB, someone(BOB, Class::Thief, &bob), false)
+        .player(CID, someone(CID, Class::Shifter, &cid), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID);
+    let each = SKILLS.iter();
+    // Nobody waits longer than two rounds.
+    let step = |story: History, uses: &Uses| {
+        let lines: Vec<_> = uses.iter().map(|(who, line, _)| (*who, *line)).collect();
+        story.step(lines[0].1, &lines, 27)
+    };
+    each.fold(story, step)
+        .step("time passes", &[], 1_300)
+        .stop()
+}
+
 /// The bounds of every other number are known, or nothing would compare them.
 fn names_its_bounds(there: &Record) {
     let drawn = there.observed.iter().filter_map(|(_, seen)| match seen {
@@ -602,13 +716,13 @@ fn names_its_bounds(there: &Record) {
     assert!(new.is_empty(), "nobody knows between what {new:?} draws");
 }
 
-/// What came of a story in the server in Rust, and in the other one as well.
+/// What is known of the server in Rust after a story in which nothing differs.
 #[derive(Default)]
 struct Told {
     seen: Seen,
     log: String,
-    /// By anybody.
-    read: String,
+    /// What somebody read in a step, by its name.
+    read: BTreeMap<(String, String), String>,
 }
 
 /// Tells it to both servers, and says what differs and nobody knows of.
@@ -652,19 +766,27 @@ fn tell(history: &History) -> Told {
     if cfg!(target_arch = "x86_64") {
         names_its_bounds(&there);
     }
-    let texts = here.observed.iter().filter_map(|(_, value)| match value {
-        Ok(Value::Text(text)) => Some(String::from_utf8_lossy(text)),
-        _ => None,
+    let log = here.world.log();
+    let steps = history.steps.iter().enumerate();
+    let read = steps.flat_map(|(place, step)| {
+        let here = &here;
+        history.players.iter().map(move |player| {
+            let at = (step.name.clone(), player.name.clone());
+            (at, here.text_of(&player.name, place))
+        })
     });
-    let (log, read) = (here.world.log(), texts.collect());
+    let read = read.collect();
     there.world.delete();
     here.world.delete();
-    let seen = here.seen;
-    Told { seen, log, read }
+    Told {
+        seen: here.seen,
+        log,
+        read,
+    }
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
-/// less: whoever ports a part takes it off the list. What came of all comes back.
+/// less: whoever ports a part takes it off the list. What was read and logged stands one after the other.
 fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     let unknown: Vec<_> = story(1)
         .commands()
@@ -676,11 +798,13 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
     for seed in SEEDS {
-        let Told { seen, log, read } = tell(&story(seed));
-        all.log += &log;
-        all.read += &read;
-        all.seen.called.extend(seen.called);
-        all.seen.missing.extend(seen.missing);
+        let one = tell(&story(seed));
+        all.log += &one.log;
+        all.seen.called.extend(one.seen.called);
+        all.seen.missing.extend(one.seen.missing);
+        for (at, text) in one.read {
+            *all.read.entry(at).or_default() += &text;
+        }
     }
     let missing: Vec<&str> = all.seen.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
@@ -1152,7 +1276,7 @@ fn programs(seed: u64) -> History {
     }
     let mut ann = in_room(ROAD, ANN);
     ann.objects = vec![item(3010, -1)];
-    let bob = knows(in_room(ROAD, BOB), Class::Cleric, Skill::Armor);
+    let bob = knows(in_room(ROAD, BOB), Class::Cleric, &[Skill::Armor]);
     History::new("programs", seed, world)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
@@ -1256,14 +1380,34 @@ fn commands_do_the_same() {
         COMMANDS.is_sorted_by_key(|(name, _)| name),
         "COMMANDS in conformance/tests/suite/stories.rs is in the order of the alphabet"
     );
-    let Told { seen, .. } = tell_all(commands, &not_yet);
+    let mut seen = tell_all(commands, &not_yet).seen;
+    let not_yet = [
+        "Part(Casino)",
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Readings)",
+    ];
+    let told = tell_all(skills, &not_yet);
+    let mut wrong = Vec::new();
+    for uses in SKILLS {
+        for (who, line, text) in *uses {
+            let read = &told.read[&(uses[0].1.to_owned(), who.to_string())];
+            if !read.contains(text) {
+                wrong.push(format!("{who} types {line:?} and reads {read:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    seen.called.extend(told.seen.called);
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     let of_players = |what: &Called| is_command(what) && !is_for_programs(what);
     let never = never_done(&seen, Called::all().filter(of_players));
     assert!(
         never.is_empty(),
         "The server in Rust does these commands, and nothing compares them with C++: {never:?}. Give each \
-         an entry in COMMANDS, in conformance/tests/suite/stories.rs. If it has one, it was refused there."
+         an entry in COMMANDS, in conformance/tests/suite/stories.rs, or in SKILLS if it is a skill. If it \
+         has one, it was refused there."
     );
 }
 
@@ -1282,7 +1426,8 @@ fn fights_are_the_same() {
         "You flee head over heels.",
         "is dead!",
     ] {
-        assert!(read.contains(text), "nobody ever reads: {text}");
+        let is_read = read.values().any(|all| all.contains(text));
+        assert!(is_read, "nobody ever reads: {text}");
     }
 }
 
