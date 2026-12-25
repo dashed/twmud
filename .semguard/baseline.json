@@ -267,18 +267,6 @@
         "How": "std::unreachable",
         "S": "game::world::template::writing::guides"
       }
-    },
-    {
-      "rule": "what-goes-together",
-      "bindings": {
-        "From": "game::presence::leaves"
-      }
-    },
-    {
-      "rule": "what-goes-together",
-      "bindings": {
-        "From": "server::play::Play::is_swept"
-      }
     }
   ]
 }

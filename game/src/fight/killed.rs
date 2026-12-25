@@ -71,7 +71,7 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     };
     let loot = match by_a_player {
         true => None,
-        false => loot(scene.world(), killer),
+        false => loot(scene.world(), killer, who),
     };
 
     scene.runs(Moment::Kills, &death, killer);
@@ -109,9 +109,13 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     }
 }
 
-/// What somebody takes from a monster that they have killed without asking for it, if anything.
-fn loot(world: &World, killer: CharacterId) -> Option<Loot> {
+/// What somebody takes from whom they have killed without asking for it, if anything. A player whom
+/// they themselves have killed is not looted by them, unless they are in the body of a monster.
+fn loot(world: &World, killer: CharacterId, dead: CharacterId) -> Option<Loot> {
     let is = world.character(killer)?;
+    if killer == dead && is.kind() == Kind::Player {
+        return None;
+    }
     let is_scavenger = !is.is_player() && is.traits().flags.has(MonsterFlags::SCAVENGER);
     if world.has_chosen(killer, PlayerFlags::AUTOLOOT) {
         Some(Loot::Everything)

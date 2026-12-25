@@ -9,7 +9,7 @@ impl Play<'_> {
     fn planted_does_both(&mut self, who: CharacterId) {
         following::part(self, who);
         if let Ok((_, left)) = self.game.world.extract_character(who, Things::Go) {
-            left.attackers.into_iter().for_each(|one| game::fight::stop(self, one));
+            game::fight::stop_all(self, left.attackers);
         }
     }
 }
