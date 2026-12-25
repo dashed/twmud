@@ -393,12 +393,50 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "judge",
+        &[
+            (GOD, "judge"),
+            (GOD, "judge nobody"),
+            (GOD, "judge dummy killer"),
+            (GOD, "judge propdee"),
+            (GOD, "judge propann"),
+            (GOD, "judge propann killer"),
+            (GOD, "judge propann thief"),
+            (GOD, "judge propann loser"),
+            (GOD, "judge propann guilty"),
+            (GOD, "judge propann"),
+            (GOD, "judge propann nothief"),
+            (GOD, "judge propann innocent"),
+        ],
+    ),
+    (
         "logall",
         &[
             (GOD, "logall"),
             (GOD, "logall nobody"),
             (GOD, "logall propann"),
             (GOD, "logall propann"),
+        ],
+    ),
+    (
+        "nohassle",
+        &[
+            (GOD, "nohassle nobody"),
+            (GOD, "nohassle propdee"),
+            (GOD, "nohassle propann"),
+            (GOD, "nohassle"),
+            (DEE, "nohassle propgod"),
+            (GOD, "nohassle"),
+            (GOD, "nohassle"),
+        ],
+    ),
+    (
+        "noshout",
+        &[
+            (GOD, "noshout"),
+            (GOD, "noshout propdee"),
+            (GOD, "noshout propann"),
+            (GOD, "noshout propann"),
         ],
     ),
     (

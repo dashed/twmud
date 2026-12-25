@@ -4,7 +4,7 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{admission, places, seen, snoop, through};
+use game::gods::{admission, judging, places, seen, snoop, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
 use game::presence::temple;
@@ -160,6 +160,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             _ => seen::show(&mut play.game.world, given.who),
         },
         Handler::Invisibility => uses_a_skill,
+        Handler::Judge => |play, given| judging::judge(play, given.who, given.argument),
         Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
         Handler::Kil => |play, given| {
             let text = "You have to type kill - no less, to kill!\n\r";
@@ -197,6 +198,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.news);
         },
+        Handler::Nohassle => |play, given| judging::nohassle(play, given.who, given.argument),
+        Handler::Noshout => |play, given| judging::noshout(play, given.who, given.argument),
         Handler::NotHere => |play, given| {
             let text = "Sorry, but you cannot do that here!\n\r";
             play.tell(given.who, text);
@@ -386,7 +389,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ident
         | Handler::InscribeSpellbook
         | Handler::Instazone
-        | Handler::Judge
         | Handler::Kick
         | Handler::Laston
         | Handler::LayOnHands
@@ -403,9 +405,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Mptrackgo
         | Handler::Mysongs
         | Handler::Myspells
-        | Handler::Nohassle
         | Handler::Nominate
-        | Handler::Noshout
         | Handler::OngoingMana
         | Handler::Opstat
         | Handler::Page

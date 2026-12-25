@@ -92,6 +92,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `gods::whom` | Whom a god may touch. Each command of gods has one line in a table for it, and what it does to somebody asks for the `Right` that comes of that | proved for any two gods: nobody touches whoever is above them; and with `stories` |
 | `gods::places` | `goto`, `home`, `at`, `transfer`, `teleport` and `scatter` | with `stories`, on the real servers |
 | `gods::admission`, `bans` | `auth`, `wizlock`, `ban`, `unban`, `deny`, `freeze`, `logall` and `allow` | with `stories`, on the real servers |
+| `gods::judging` | `judge`, `noshout` and `nohassle` | with `stories`, on the real servers |
 | `gods::seen` | `poofin`, `poofout`, `stealth`, `invisible` and `vis` | with `stories`, on the real servers |
 | `gods::snoop`, `world::live::listeners` | `snoop`: who reads what somebody else reads and types | [`spec/snoop.spock`](../spec/snoop.spock) for any number, `suite::listeners` for each step of four, and `stories` on the real servers |
 | `gods::through` | `force` and `switch` | with `stories`, on the real servers |

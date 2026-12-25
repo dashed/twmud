@@ -107,6 +107,12 @@ deeds! {
     LogAll to Everybody by Body;
     /// `allow NAME`
     Allow to Everybody by Body;
+    /// `judge NAME`
+    Judge to NotHigher by Body;
+    /// `noshout NAME`
+    NoShout to Lower by Body;
+    /// `nohassle`, and for others `nohassle NAME`
+    NoHassle to NotHigher by Body;
     /// `switch NAME`. The body of a player is refused besides, whoever they are.
     Switch to NotHigher by Body;
     /// `snoop NAME`

@@ -15,6 +15,7 @@
 //! ```
 
 pub mod admission;
+pub mod judging;
 pub mod places;
 pub mod seen;
 pub mod snoop;
