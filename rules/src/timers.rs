@@ -77,7 +77,16 @@ fn time(seconds: u64) -> i64 {
 /// assert_eq!(timers.cancel(rain), Some("rain"));
 /// assert_eq!(timers.cancel(rain), None);
 /// ```
-#[derive(Clone, Debug)]
+///
+/// Nobody can copy them, or a timer would go off in both:
+///
+/// ```compile_fail,E0308
+/// # use rules::timers::Timers;
+/// fn both(timers: &Timers<u8>) -> Timers<u8> {
+///     timers.clone()
+/// }
+/// ```
+#[derive(Debug)]
 pub struct Timers<T> {
     pulses: Table<T>,
     times: Table<T>,

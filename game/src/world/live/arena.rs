@@ -90,7 +90,7 @@ impl<T> fmt::Debug for Id<T> {
 /// The owner of many `T`.
 ///
 /// Each is in a box of its own, so that little moves when one of many goes.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Arena<T> {
     things: Handles<Box<T>>,
 }

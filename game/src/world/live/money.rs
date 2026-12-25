@@ -129,7 +129,7 @@ impl From<Purse> for Account {
 }
 
 /// See the head of this module.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub(super) struct Gold(gold::Gold);
 
 impl Gold {

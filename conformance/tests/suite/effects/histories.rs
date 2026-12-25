@@ -5,10 +5,10 @@
 use std::collections::BTreeSet;
 
 use conformance::effects::rust::{CHARMS, Cast, DECIDE, Rust, Step, Throws, Worn};
-use conformance::effects::{Server, State, counted};
+use conformance::effects::{Listed, Server, State, counted};
 use ephyra::Source;
 use game::effects::change::{Change, Flags, On};
-use game::effects::lasting::{Effect, Joining, Lasts};
+use game::effects::lasting::Joining;
 use game::effects::race;
 use game::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use game::world::template::Immunity;
@@ -432,13 +432,19 @@ fn both(server: &mut Server, rust: &mut Rust, step: &Step) -> bool {
 
 /// The character of the C++ server, and the same one in Rust, whom nothing has changed yet.
 fn begin() -> (Server, Rust) {
+    let (server, new) = begin_often();
+    (server, new())
+}
+
+/// The same, with a new one in Rust each time.
+fn begin_often() -> (Server, impl Fn() -> Rust) {
     let mut server = Server::new(program());
     let own = server.ask("player 0").as_numbers();
     for request in Step::Player(0).to_string().lines() {
         server.ask(request);
     }
     let throws = Throws::read(&server.lines("throws"));
-    (server, Rust::new(own, throws))
+    (server, move || Rust::new(own, throws.clone()))
 }
 
 /// The server draws once less for whoever is susceptible to charm, which is not at all, and more
@@ -446,7 +452,7 @@ fn begin() -> (Server, Rust) {
 /// can let them go.
 #[test]
 fn nobody_susceptible_shakes_off_a_charm() {
-    let (mut server, new) = begin();
+    let (mut server, new) = begin_often();
     let to_charm = i64::from(Immunities::CHARM.0);
     let but = |on| Change {
         on,
@@ -463,7 +469,7 @@ fn nobody_susceptible_shakes_off_a_charm() {
     ];
     for (changes, stays) in cases {
         for drawn in [0, 99] {
-            let mut rust = new.clone();
+            let mut rust = new();
             both(&mut server, &mut rust, &Step::Player(0));
             both(&mut server, &mut rust, &Step::Luck(drawn));
             for change in &changes {
@@ -590,7 +596,7 @@ fn light_meets_darkness_where_somebody_comes_in() {
         Item,
     }
     const ALL: [Giver; 4] = [Giver::Nobody, Giver::Hand, Giver::Spell, Giver::Item];
-    let (mut server, beginning) = begin();
+    let (mut server, new) = begin_often();
     let gives = |giver, slot, AffectFlags(flag)| {
         let change = Change {
             flags: flag.cast_signed(),
@@ -623,7 +629,7 @@ fn light_meets_darkness_where_somebody_comes_in() {
     for comes in [Step::Shape, Step::Login] {
         for light in ALL {
             for dark in ALL {
-                let mut rust = beginning.clone();
+                let mut rust = new();
                 both(&mut server, &mut rust, &Step::Player(0));
                 let first = gives(light, 1, AffectFlags::CONTINUAL_LIGHT);
                 let second = gives(dark, 2, AffectFlags::CONTINUAL_DARK);
@@ -718,8 +724,8 @@ fn an_arm_lets_go() -> [Step; 7] {
 
 #[test]
 fn every_step_does_the_same() {
-    let (mut server, beginning) = begin();
-    let mut rust = beginning.clone();
+    let (mut server, new) = begin_often();
+    let mut rust = new();
     for step in &an_arm_lets_go() {
         both(&mut server, &mut rust, step);
     }
@@ -746,14 +752,14 @@ fn every_step_does_the_same() {
         400,
         histories,
         |(start, steps): (Step, Vec<Step>)| {
-            let mut rust = beginning.clone();
+            let mut rust = new();
             both(&mut server, &mut rust, &start);
             let mut seen = BTreeSet::new();
             for step in steps {
                 let Some(step) = fitting(step, &rust) else {
                     continue;
                 };
-                let before = rust.clone();
+                let before = Look::at(&rust);
                 let lost = both(&mut server, &mut rust, &step);
                 if lost {
                     seen.insert("a flag by hand is lost there");
@@ -768,80 +774,104 @@ fn every_step_does_the_same() {
     );
 }
 
+/// What there is to see of the Rust one between two steps.
+struct Look {
+    flags: Flags,
+    given: Flags,
+    changes: Vec<Change>,
+    effects: Vec<Listed>,
+    /// Those of [`IN_ARMS`] where something is worn.
+    in_arms: Vec<usize>,
+    /// Of the other one.
+    mana: i64,
+}
+
+impl Look {
+    fn at(rust: &Rust) -> Look {
+        let (_, mana, effects) = rust.listing();
+        let in_arms = IN_ARMS.into_iter().filter(|place| rust.is_worn(*place));
+        Look {
+            flags: rust.flags(),
+            given: rust.given(),
+            changes: rust.changes(),
+            effects,
+            in_arms: in_arms.collect(),
+            mana,
+        }
+    }
+}
+
 /// Which of the cases that matter this step was.
-fn notes(seen: &mut BTreeSet<&'static str>, before: &Rust, step: &Step, after: &Rust) {
+fn notes(seen: &mut BTreeSet<&'static str>, before: &Look, step: &Step, after: &Rust) {
+    let now = Look::at(after);
     let mut cover = |met: bool, outcome| {
         assert!(OUTCOMES.contains(&outcome), "{outcome}");
         if met {
             seen.insert(outcome);
         }
     };
-    let count = |of: &Rust| of.effects().list().len();
-    let (had, has) = (before.flags(), after.flags());
-    let fewer = after.changes().len() < before.changes().len();
-    let went = before.given().without(after.given());
+    let count = |of: &Look| of.effects.len();
+    let (had, has) = (before.flags, now.flags);
+    let fewer = now.changes.len() < before.changes.len();
+    let went = before.given.without(now.given);
     let some = |flags: Flags| flags != Flags::default();
     let read = after.listing().0;
     let time = matches!(step, Step::Pulses(_));
 
-    let gone = before.changes().into_iter();
-    let gone = gone.filter(|change| !after.changes().contains(change));
-    let gave = gone.map(Change::flags).fold(Flags::default(), Flags::with);
+    let gone = before.changes.iter();
+    let gone = gone.filter(|change| !now.changes.contains(change));
+    let gave = gone
+        .map(|change| change.flags())
+        .fold(Flags::default(), Flags::with);
     let still = gave.without(gave.without(has));
     cover(
-        fewer && some(still.without(still.without(after.given()))) && gave != went,
+        fewer && some(still.without(still.without(now.given))) && gave != went,
         "a flag has two givers and one goes",
     );
-    let missing = after.given().without(has);
+    let missing = now.given.without(has);
     cover(some(missing), "a flag is held down");
     if matches!(step, Step::Save | Step::Shape) {
         cover(some(has.without(had)), "a save brings a flag back");
         cover(some(missing), "the race's flag stays away after a save");
     }
-    cover(time && count(after) < count(before), "one is over");
-    let paid = before.mana_of_the_other() > after.mana_of_the_other();
+    cover(time && count(&now) < count(before), "one is over");
+    let paid = before.mana > now.mana;
     cover(time && paid, "one was paid for");
-    let count_of = |of: &Rust, which: fn(&Effect) -> bool| {
-        let all = of.effects().list().iter();
-        all.filter(|(_, effect)| which(effect)).count()
-    };
-    let costs = |of: &Rust| {
-        count_of(
-            of,
-            |one| matches!(one.lasts, Lasts::Mana { cost, .. } if cost > 0),
-        )
-    };
-    cover(time && costs(after) < costs(before), "nobody pays");
-    let falls = |place: &usize| before.is_worn(*place) && !after.is_worn(*place);
+    let costs = |of: &Look| of.effects.iter().filter(|effect| effect.mana > 0).count();
+    cover(time && costs(&now) < costs(before), "nobody pays");
+    let falls = |worn: &usize| !now.in_arms.contains(worn);
     cover(
-        time && IN_ARMS.iter().any(falls),
+        time && before.in_arms.iter().any(falls),
         "extra arms let go of something",
     );
-    let charms = |of: &Rust| count_of(of, Effect::charms);
-    cover(time && charms(after) < charms(before), "a charm is over");
-    let sleep = |of: &Rust| of.effects().any_of(SLEEP);
+    let charms = |of: &Look| {
+        let charms = |one: &&Listed| AffectFlags(one.flags as u64).has(AffectFlags::CHARM);
+        of.effects.iter().filter(charms).count()
+    };
+    cover(time && charms(&now) < charms(before), "a charm is over");
+    let sleep = |of: &Look| of.effects.iter().any(|one| one.of == SLEEP);
     cover(
-        matches!(step, Step::Attack) && sleep(before) && !sleep(after),
+        matches!(step, Step::Attack) && sleep(before) && !sleep(&now),
         "woken by a fight",
     );
     if let Step::Dispel(level) = step {
         cover(*level < 10 && read.is_empty() && some(had), "resisted");
         cover(!read.is_empty(), "dispelled");
     }
-    let joined = matches!(step, Step::Join(..)) && count(after) == count(before);
-    cover(joined && count(after) > 0, "joined");
+    let joined = matches!(step, Step::Join(..)) && count(&now) == count(before);
+    cover(joined && count(&now) > 0, "joined");
     if let Step::Stun(_) = step {
-        let slapped = count(after) == count(before);
+        let slapped = count(&now) == count(before);
         cover(!slapped, "stunned");
         let paralysis = AffectFlags::PARALYSIS.0 as i64;
         let hit = before
-            .changes()
+            .changes
             .iter()
             .any(|change| change.flags & paralysis != 0);
         cover(slapped && hit, "slapped");
     }
     cover(
-        matches!(step, Step::Login) && count(after) > 0,
+        matches!(step, Step::Login) && count(&now) > 0,
         "kept by a login",
     );
     let (strength, counts) = (after.numbers().0.strength.points, after.abilities());

@@ -24,8 +24,15 @@ impl Birth {
     }
 }
 
-/// The owner of many `T`.
-#[derive(Clone, Debug)]
+/// The owner of many `T`. Nobody can copy it, or both would give the same number to other things:
+///
+/// ```compile_fail,E0308
+/// # use rules::handles::Handles;
+/// fn both(handles: &Handles<u8>) -> Handles<u8> {
+///     handles.clone()
+/// }
+/// ```
+#[derive(Debug)]
 pub struct Handles<T> {
     things: Table<T>,
     /// What the next thing gets. All that were given are below it.

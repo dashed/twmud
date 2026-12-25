@@ -75,7 +75,9 @@ pub type ItemId = Id<Item>;
 ///
 /// Who and what is where is in one table for both directions, and not in [`Character`] or
 /// [`Item`]: neither can then say something else than the room or the bag does.
-#[derive(Clone, Debug)]
+///
+/// Nobody can copy it: who is there, what they own and all gold are there once.
+#[derive(Debug)]
 pub struct World {
     zones: Vec<Zone>,
     shops: Vec<Shop>,

@@ -77,7 +77,16 @@ pub enum CannotClose {
 /// let mut gold = Gold::new();
 /// gold.accounts = Default::default();
 /// ```
-#[derive(Clone, Debug, Default)]
+///
+/// And it is there once. Whoever kept a copy and put it back would have again what they paid since:
+///
+/// ```compile_fail,E0308
+/// # use rules::gold::Gold;
+/// fn before(gold: &Gold) -> Gold {
+///     gold.clone()
+/// }
+/// ```
+#[derive(Debug, Default)]
 pub struct Gold {
     /// An account of the world outside is here from the first time on that it is used.
     accounts: Table<i64>,

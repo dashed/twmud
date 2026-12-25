@@ -179,7 +179,7 @@ const PULSE: [Step; 20] = [
 
 /// What keeps the game going. It alone counts the pulses, and it alone has the timers: `T` is what
 /// a timer is for, such as an effect on a character.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Heart<T> {
     tick: Tick,
     /// When this pulse began.

@@ -223,27 +223,6 @@ pub struct Rust {
     decided: BTreeSet<&'static str>,
 }
 
-/// To begin with one whom nothing has changed yet, or to look at one later: no timer is in a copy.
-impl Clone for Rust {
-    fn clone(&self) -> Rust {
-        let mut copy = Rust {
-            world: self.world.clone(),
-            who: self.who,
-            heart: Heart::start(NOW),
-            other: self.other,
-            is_monster: self.is_monster,
-            luck: self.luck,
-            fights: self.fights,
-            throws: self.throws.clone(),
-            text: self.text.clone(),
-            log: self.log.clone(),
-            decided: self.decided.clone(),
-        };
-        copy.until_timers();
-        copy
-    }
-}
-
 /// What luck alone did not decide, once or more: see [`Rust::decided`].
 pub const DECIDE: [&str; 4] = [
     "a bonus decides",
@@ -282,6 +261,46 @@ impl Throws {
             saving: [20, 20],
             freeing: vec![vec![100; 100]; 2 * CHARMS.len()],
         }
+    }
+}
+
+/// What decides a throw of theirs, as it is now.
+struct Luck {
+    own: Numbers,
+    immunity: Immunity,
+    luck: u8,
+    throws: Throws,
+}
+
+impl Luck {
+    /// Whether a saving throw against this kind of thing succeeds, with these changes:
+    /// `ImpSaveSpell`.
+    fn saves(&self, which: usize, bonus: i32, changes: &[Change]) -> bool {
+        let seen = self.own.changed(changes).saving_throws[[0, 4][which]];
+        let drawn = 1 + i32::from(self.luck) % 20;
+        (i32::from(seen) - bonus + self.throws.saving[which]).max(1) < drawn
+    }
+
+    /// How often `NewSkillSave` draws for them against a charm: once, twice more for somebody immune,
+    /// once more for whoever resists, and once less for the susceptible.
+    fn draws(&self) -> i32 {
+        let Immunity {
+            resistant,
+            immune,
+            susceptible,
+        } = self.immunity;
+        let [resists, is_immune, is_open] =
+            [resistant, immune, susceptible].map(|to| to.has(Immunities::CHARM));
+        1 + if is_immune { 2 } else { i32::from(resists) } - i32::from(is_open)
+    }
+
+    /// Whether a draw frees them of a charm.
+    fn draw_frees(&self, of: i16, bonus: i32) -> bool {
+        let place = CHARMS.iter().position(|charm| *charm == of);
+        let place = place.expect("nothing else charms in these tests");
+        let is_immune = self.immunity.immune.has(Immunities::CHARM);
+        let row = &self.throws.freeing[2 * place + usize::from(is_immune)];
+        self.luck < row[usize::try_from(bonus).expect("only more")]
     }
 }
 
@@ -535,46 +554,24 @@ impl Rust {
         }
     }
 
-    /// Whether a saving throw against this kind of thing succeeds, with these changes:
-    /// `ImpSaveSpell`.
-    fn saves(&self, which: usize, bonus: i32, changes: &[Change]) -> bool {
-        let own = self.character().causes().own();
-        let seen = own.changed(changes).saving_throws[[0, 4][which]];
-        let drawn = 1 + i32::from(self.luck) % 20;
-        (i32::from(seen) - bonus + self.throws.saving[which]).max(1) < drawn
-    }
-
-    /// How often `NewSkillSave` draws for them against a charm: once, twice more for somebody immune,
-    /// once more for whoever resists, and once less for the susceptible.
-    fn draws(&self) -> i32 {
-        let Immunity {
-            resistant,
-            immune,
-            susceptible,
-        } = self.flags().immunity;
-        let [resists, is_immune, is_open] =
-            [resistant, immune, susceptible].map(|to| to.has(Immunities::CHARM));
-        1 + if is_immune { 2 } else { i32::from(resists) } - i32::from(is_open)
-    }
-
-    /// Whether a draw frees them of a charm.
-    fn draw_frees(&self, of: i16, bonus: i32) -> bool {
-        let place = CHARMS.iter().position(|charm| *charm == of);
-        let place = place.expect("nothing else charms in these tests");
-        let is_immune = self.flags().immunity.immune.has(Immunities::CHARM);
-        let row = &self.throws.freeing[2 * place + usize::from(is_immune)];
-        self.luck < row[usize::try_from(bonus).expect("only more")]
+    fn luck(&self) -> Luck {
+        Luck {
+            own: *self.character().causes().own(),
+            immunity: self.flags().immunity,
+            luck: self.luck,
+            throws: self.throws.clone(),
+        }
     }
 
     fn goes_off(&mut self, timer: Lasting) {
-        let this = self.clone();
+        let (luck, changes) = (self.luck(), self.changes());
         let mut decided = None;
         let ended = self.world.effect_is_due(timer, |_, effect| {
             let saves = |bonus| match effect.lasts {
-                Lasts::Rounds => this.saves(0, bonus, &this.changes()),
-                Lasts::Hours | Lasts::Mana { .. } => this.draw_frees(effect.of, bonus),
+                Lasts::Rounds => luck.saves(0, bonus, &changes),
+                Lasts::Hours | Lasts::Mana { .. } => luck.draw_frees(effect.of, bonus),
             };
-            let is_asked = effect.lasts == Lasts::Rounds || this.draws() > 0;
+            let is_asked = effect.lasts == Lasts::Rounds || luck.draws() > 0;
             decided = match (is_asked, saves(effect.bonus), saves(0)) {
                 (true, with, without) if with != without => Some(DECIDE[0]),
                 (false, true, _) => Some(DECIDE[3]),
@@ -774,17 +771,18 @@ impl Rust {
             Step::Dispel(level) => {
                 // Their level is 10, and `dispellSpellMod` is -2. What has ended on the way counts no
                 // more for the next throw.
-                let before = self.clone();
+                let (luck, before) = (self.luck(), self.changes());
+                let effects = self.effects().clone();
                 let worn = self.world.worn_changes(self.who);
-                let saves = |with: &[Change]| *level < 10 && before.saves(1, -2, with);
+                let saves = |with: &[Change]| *level < 10 && luck.saves(1, -2, with);
                 let mut provokes = false;
-                let mut dispelling = Dispelling::new(before.effects());
+                let mut dispelling = Dispelling::new(&effects);
                 while let Some(one) = self.effects_mut().next_dispelled(&mut dispelling) {
                     provokes |= one.provokes();
                     let saved = saves(&self.effects().changes(&worn));
                     self.decided
                         .extend((saved != saves(&worn)).then_some(DECIDE[1]));
-                    let with_all = saves(&before.changes());
+                    let with_all = saves(&before);
                     self.decided
                         .extend((saved != with_all).then_some(DECIDE[2]));
                     let Some(fades) = one.fades().filter(|_| !saved) else {
@@ -836,7 +834,7 @@ impl Rust {
         &self.log
     }
 
-    pub fn mana_of_the_other(&self) -> i16 {
+    fn mana_of_the_other(&self) -> i16 {
         let other = self.world.character(self.other).expect("they stay");
         other.energy().mana()
     }

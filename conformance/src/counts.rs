@@ -13,7 +13,7 @@ use game::save::{FileName, Writable};
 use game::world::live::{CharacterId, ItemId, Place, World};
 use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
-use game::world::template;
+use game::world::template::{self, Definitions};
 use serde_json::{Value, json};
 
 use crate::places::Lowest;
@@ -162,7 +162,7 @@ impl Side for Cpp {
 struct Rust {
     file: PathBuf,
     /// As it is after a start.
-    fresh: World,
+    fresh: Definitions,
     world: World,
     who: Option<CharacterId>,
     /// With a mistake that spock must notice: nobody says that a save is deleted.
@@ -303,7 +303,7 @@ impl Side for Rust {
     }
 
     fn restart(&mut self) {
-        self.world = self.fresh.clone();
+        self.world = World::new(self.fresh.clone());
         self.who = None;
     }
 }
@@ -342,11 +342,14 @@ impl Counts {
             let mut lib = lib.unwrap_or_else(|e| panic!("{e}")).definitions;
             // Each look at the numbers goes through all that there is.
             lib.rooms.retain(|number, _| *number == ROOM);
-            let fresh = World::new(lib);
+            // Nothing here comes by a zone, and a new world looks through them for the limit of each kind.
+            for zone in &mut lib.zones {
+                zone.commands.clear();
+            }
             Box::new(Rust {
                 file: folder.save_path(NAME),
-                world: fresh.clone(),
-                fresh,
+                world: World::new(lib.clone()),
+                fresh: lib,
                 who: None,
                 forgets: who == Who::Forgets,
             })

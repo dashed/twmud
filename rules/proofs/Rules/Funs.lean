@@ -8195,55 +8195,6 @@ impl_def gold.CannotClose.Insts.CoreCmpEq : core.cmp.Eq gold.CannotClose := {
     gold.CannotClose.Insts.CoreCmpEq
 }
 
-/-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
-
-    Visibility: public -/
-def table.Entry.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Entry T)
-  :
-  Result (table.Entry T)
-  := do
-  let i ← lift (core.clone.impls.CloneU128.clone self.key)
-  let t ← corecloneCloneInst.clone self.value
-  ok { key := i, value := t }
-
-/-- Trait implementation: [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}]
- -/
-@[reducible]
-def table.Entry.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
-  core.clone.Clone T) : core.clone.Clone (table.Entry T) := {
-  clone := table.Entry.Insts.CoreCloneClone.clone corecloneCloneInst
-}
-
-/-- [rules::table::{impl core::clone::Clone for rules::table::Table<T>}::clone]:
-
-    Visibility: public -/
-def table.Table.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Table T)
-  :
-  Result (table.Table T)
-  := do
-  let v ←
-    alloc.vec.CloneVec.clone (table.Entry.Insts.CoreCloneClone
-      corecloneCloneInst) self.entries
-  ok { entries := v }
-
-/-- [rules::gold::{impl core::clone::Clone for rules::gold::Gold}::clone]:
-
-    Visibility: public -/
-def gold.Gold.Insts.CoreCloneClone.clone
-  (self : gold.Gold) : Result gold.Gold := do
-  let t ←
-    table.Table.Insts.CoreCloneClone.clone core.clone.CloneI64 self.accounts
-  ok { accounts := t }
-
-/-- Trait implementation: [rules::gold::{impl core::clone::Clone for rules::gold::Gold}]
- -/
-@[reducible]
-def gold.Gold.Insts.CoreCloneClone : core.clone.Clone gold.Gold := {
-  clone := gold.Gold.Insts.CoreCloneClone.clone
-}
-
 /-- [rules::table::{impl core::fmt::Debug for rules::table::Entry<T>}::fmt]:
 
     Visibility: public -/
@@ -8691,27 +8642,6 @@ def handles.Birth.Insts.CoreHashHash.hash
 def handles.Birth.Insts.CoreHashHash : core.hash.Hash handles.Birth := {
   hash := fun {H : Type} (corehashHasherInst : core.hash.Hasher H) =>
     handles.Birth.Insts.CoreHashHash.hash corehashHasherInst
-}
-
-/-- [rules::handles::{impl core::clone::Clone for rules::handles::Handles<T>}::clone]:
-
-    Visibility: public -/
-def handles.Handles.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T)
-  (self : handles.Handles T) :
-  Result (handles.Handles T)
-  := do
-  let t ←
-    table.Table.Insts.CoreCloneClone.clone corecloneCloneInst self.things
-  let i ← lift (core.clone.impls.CloneU64.clone self.next)
-  ok { things := t, next := i }
-
-/-- Trait implementation: [rules::handles::{impl core::clone::Clone for rules::handles::Handles<T>}]
- -/
-@[reducible]
-def handles.Handles.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
-  core.clone.Clone T) : core.clone.Clone (handles.Handles T) := {
-  clone := handles.Handles.Insts.CoreCloneClone.clone corecloneCloneInst
 }
 
 /-- [rules::handles::{impl core::fmt::Debug for rules::handles::Handles<T>}::fmt]:
@@ -11262,11 +11192,44 @@ def recovery.plan (files : recovery.Files) : Result recovery.Plan := do
         mended_aside := false
       }
 
+/-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
+
+    Visibility: public -/
+def table.Entry.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Entry T)
+  :
+  Result (table.Entry T)
+  := do
+  let i ← lift (core.clone.impls.CloneU128.clone self.key)
+  let t ← corecloneCloneInst.clone self.value
+  ok { key := i, value := t }
+
+/-- Trait implementation: [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}]
+ -/
+@[reducible]
+def table.Entry.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
+  core.clone.Clone T) : core.clone.Clone (table.Entry T) := {
+  clone := table.Entry.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
 /-- [rules::table::{rules::table::Entry<T>}::value]:
 
     Visibility: public -/
 def table.Entry.impl.value {T : Type _} (self : table.Entry T) : Result T := do
   ok self.value
+
+/-- [rules::table::{impl core::clone::Clone for rules::table::Table<T>}::clone]:
+
+    Visibility: public -/
+def table.Table.Insts.CoreCloneClone.clone
+  {T : Type _} (corecloneCloneInst : core.clone.Clone T) (self : table.Table T)
+  :
+  Result (table.Table T)
+  := do
+  let v ←
+    alloc.vec.CloneVec.clone (table.Entry.Insts.CoreCloneClone
+      corecloneCloneInst) self.entries
+  ok { entries := v }
 
 /-- Trait implementation: [rules::table::{impl core::clone::Clone for rules::table::Table<T>}]
  -/
@@ -11505,29 +11468,6 @@ def timers.time (seconds : Std.U64) : Result Std.I64 := do
   let i1 ← lift (IScalar.cast .I128 core.num.I64.MIN)
   let i2 ← i + i1
   ok (IScalar.cast .I64 i2)
-
-/-- [rules::timers::{impl core::clone::Clone for rules::timers::Timers<T>}::clone]:
-
-    Visibility: public -/
-def timers.Timers.Insts.CoreCloneClone.clone
-  {T : Type _} (corecloneCloneInst : core.clone.Clone T)
-  (self : timers.Timers T) :
-  Result (timers.Timers T)
-  := do
-  let t ←
-    table.Table.Insts.CoreCloneClone.clone corecloneCloneInst self.pulses
-  let t1 ←
-    table.Table.Insts.CoreCloneClone.clone corecloneCloneInst self.times
-  let i ← lift (core.clone.impls.CloneU64.clone self.asked)
-  ok { pulses := t, times := t1, asked := i }
-
-/-- Trait implementation: [rules::timers::{impl core::clone::Clone for rules::timers::Timers<T>}]
- -/
-@[reducible]
-def timers.Timers.Insts.CoreCloneClone {T : Type _} (corecloneCloneInst :
-  core.clone.Clone T) : core.clone.Clone (timers.Timers T) := {
-  clone := timers.Timers.Insts.CoreCloneClone.clone corecloneCloneInst
-}
 
 /-- [rules::timers::{impl core::fmt::Debug for rules::timers::Timers<T>}::fmt]:
 

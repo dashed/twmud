@@ -34,7 +34,7 @@ impl Timer {
 }
 
 /// All timers of a game. [`super::Heart`] has them.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Timers<T>(timers::Timers<T>);
 
 impl<T> Timers<T> {

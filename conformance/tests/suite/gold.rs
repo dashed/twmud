@@ -649,9 +649,11 @@ fn gold_comes_and_goes_for_a_reason() {
     assert_eq!(world.item(pile).unwrap().values[0], 0);
     assert_eq!(world.item_as_saved(pile).unwrap().values[0], 3);
     // Whoever takes a pile out of the world has its coins, and they are in the world no more.
-    let mut taken = world.clone();
-    assert_eq!(taken.remove_item(pile).unwrap().values[0], 3);
-    assert_eq!(outside(&taken), [-14, 0, 0]);
+    let taken = world.remove_item(pile).unwrap();
+    assert_eq!(taken.values[0], 3);
+    assert_eq!(outside(&world), [-14, 0, 0]);
+    world.add_item(taken, Place::Carried(player)).unwrap();
+    assert_eq!(outside(&world), [-14, 0, -3]);
     let all = Things::Go;
     let (_, left) = world.extract_character(player, all).unwrap();
     assert_eq!(left.money, Money::new(5, 9));
