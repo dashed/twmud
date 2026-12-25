@@ -1,0 +1,34 @@
+Steal the part that a thief is after
+
+"steal coins" takes 1 to 50 percent of what somebody has in hand, and a thief
+among the monsters 1 to 10. Both multiplied first, in an int. Above 42,949,672
+coins, or 214,748,364 for a monster, that went round its end: the thief got too
+little, or read that there was no gold. No mortal can have so many, but a god
+can give them.
+
+Now both work it out in a longlong.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1383,7 +1383,7 @@
+     else
+       {
+ 	/* Steal some gold coins */
+-	gold = (int) ((GET_GOLD(victim)*number(1,50))/100);
++	gold = (int) (((longlong) GET_GOLD(victim)*number(1,50))/100);
+ 	gold = MIN(gold, gold_room(ch));
+ 	if (gold > 0) {
+ 	  add_gold(ch, gold);
+diff --git a/src/spec_utils.c b/src/spec_utils.c
+--- a/src/spec_utils.c
++++ b/src/spec_utils.c
+@@ -220,7 +220,7 @@
+     act("$n tries to steal gold from $N.",TRUE, ch, 0, victim, TO_NOTVICT);
+   } else {
+     /* Steal some gold coins */
+-    gold = (int) ((GET_GOLD(victim)*number(1,10))/100);
++    gold = (int) (((longlong) GET_GOLD(victim)*number(1,10))/100);
+     gold = MIN(gold, gold_room(ch));
+     if (gold > 0) {
+       add_gold(ch, gold);

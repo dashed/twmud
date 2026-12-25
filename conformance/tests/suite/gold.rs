@@ -421,6 +421,82 @@ fn a_murder_counts_for_one_death() {
     game.end();
 }
 
+/// A thief takes 1 to 50 percent, and one among the monsters 1 to 10. That many times the coins had no
+/// room in the number.
+#[test]
+fn a_thief_gets_a_part_of_any_purse() {
+    const RICH: i64 = 2_000_000_000;
+    /// What one coin in a hundred is of it.
+    const PART: i64 = RICH / 100;
+    /// A pilferer.
+    const THIEF: i64 = 9500;
+    /// The Immortal Room, where no monster comes by itself.
+    const ROOM: i64 = 373;
+    let mut game = Game::start(Build::Sanitize);
+    game.start_again(1);
+    let [god, player] = ["zorbane", "mirabel"].map(|name| {
+        let client = game.make(name);
+        game.types(client, "1");
+        game.see(&format!("place {name} {ROOM}"));
+        client
+    });
+    game.see("set zorbane trust 9");
+    // Nobody steals from another player below level 5.
+    game.see("set zorbane level 126");
+    game.types(god, "purge");
+    let mut parts = [Vec::new(), Vec::new()];
+    let has = |game: &mut Game| {
+        let read = game.types(player, "gold").text();
+        let has = read.split_once("You carry ");
+        let (_, has) = has.unwrap_or_else(|| panic!("{read:?}"));
+        has.split(' ').next().unwrap().parse::<i64>().unwrap()
+    };
+    let mut steals = |game: &mut Game, which: usize| {
+        let lost = RICH - has(game);
+        if lost != 0 {
+            assert_eq!(lost % PART, 0, "{lost}");
+            parts[which].push(lost / PART);
+            game.see(&format!("set mirabel gold {RICH}"));
+        }
+        parts[which].len()
+    };
+    game.see(&format!("set mirabel gold {RICH}"));
+    for _ in 0..12 {
+        game.see("set zorbane gold 0");
+        game.types(god, "restore zorbane");
+        let read = game.types(god, "steal coins mirabel").text();
+        assert!(read.contains("Bingo! You got "), "{read:?}");
+        steals(&mut game, 0);
+    }
+    game.see(&format!("place zorbane {}", MORGUES[0]));
+    let mut turns = 0;
+    while steals(&mut game, 1) < 6 {
+        turns += 1;
+        assert!(turns < 400, "nobody steals");
+        // Each has one turn. With gold of their own they have no room for the part.
+        game.see(&format!("comes thief {THIEF} {ROOM}"));
+        game.types(god, "@set gold thief 0");
+        game.see("run 30");
+        game.see("ends thief extract");
+    }
+    let [by_hand, by_monster] = parts;
+    assert_eq!(by_hand.len(), 12);
+    assert!(
+        by_hand.iter().all(|part| (1..=50).contains(part)),
+        "{by_hand:?}"
+    );
+    assert!(by_hand.iter().any(|part| *part > 2), "{by_hand:?}");
+    assert!(
+        by_monster.iter().all(|part| (1..=10).contains(part)),
+        "{by_monster:?}"
+    );
+    assert!(by_monster.iter().any(|part| *part > 1), "{by_monster:?}");
+    let mut reports = game.sanitizer_reports();
+    reports.retain(|report| !KNOWN_UNDEFINED.iter().any(|file| report.starts_with(file)));
+    assert_eq!(reports, Vec::<String>::new());
+    game.end();
+}
+
 /// Of ten coins among three, one was gone. Whoever could not carry any more was named to all who came
 /// after them, in the place of what these got. And without a number, what was in the memory was split.
 #[test]
