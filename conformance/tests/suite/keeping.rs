@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use conformance::compile::Build;
 use conformance::playable::{PASSWORD, item, named, plain_character};
@@ -539,7 +539,15 @@ fn falls(way: Fall) {
     god.send(format!("goto {theirs}"));
     if way == Fall::WithTheirRider {
         shown(&mut god, "");
-        while !shown(&mut god, "look").contains("The Trap") {}
+        let start = Instant::now();
+        loop {
+            let seen = shown(&mut god, "look");
+            if seen.contains("The Trap") {
+                break;
+            }
+            let waited = start.elapsed();
+            assert!(waited < 3 * PATIENCE, "never in the trap: {seen}");
+        }
     }
     let got = shown(&mut god, "get all");
     let things = got.matches("You get thing ").count();
