@@ -89,6 +89,11 @@ A comparison stays only for what no proof says. Whoever brings a proof takes the
 same commit, and names the proof there. If the proof has a bound or an assumption that the comparison
 does not have, that part stays, and says why.
 
+Two lists say what is still open, and both only get shorter. [unproved.tsv](unproved.tsv) has each public
+function of `rules` that no proof names, with the reason: a new one needs a proof
+(`assurance::whatever_is_in_rules_has_a_proof`). And a spec that does not drive both servers says why in its
+head (`evidence::a_spec_drives_both_servers_or_says_why_not`).
+
 ## What is checked
 
 | Test | Claim | Where the expectation comes from |

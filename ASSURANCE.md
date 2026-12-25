@@ -100,7 +100,12 @@ Ten more rules hold for the C++ server that players are on, with all patches of 
 around the owners which these made, as with `install_save` for a save. See
 [.semguard/cpp](.semguard/cpp/README.md) (`conformance/guard-cpp.sh`).
 
-This is no proof: it sees names as they are written. An index out of range, a number that overflows and a
+Two tests do the same for what semguard cannot read, Lean and the specs:
+`assurance::whatever_is_in_rules_has_a_proof` wants a proof that names each public function of `rules`, or a
+reason in `conformance/unproved.tsv`, and `evidence::a_spec_drives_both_servers_or_says_why_not` wants the
+old and the new server behind each spec.
+
+This is no proof: semguard sees names as they are written. An index out of range, a number that overflows and a
 loop that does not end stop a server as well, and these rules do not see them.
 
 ## How L5 is reached

@@ -1,0 +1,30 @@
+function	why
+aims::is_empty	only looks at one field
+aims::len	only looks at one field
+blows::arrives	only compared with the C++ server: `blows::everything_does_the_harm_that_it_does_in_the_server`
+blows::blows_of_a_monster	only compared with the C++ server: `blows::everybody_has_as_many_blows_as_in_the_server`
+blows::drawn	only compared with the C++ server: `blows::blows_land_as_in_the_server`
+blows::immunity	a table, one row for each kind of harm
+blows::is_desperate	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
+blows::is_exhausted	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
+blows::of_the_desperate	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
+blows::of_the_exhausted	only compared with the C++ server, for numbers by chance: `blows::as_much_damage_is_left_as_in_the_server`
+blows::under_water	only compared with the C++ server: `blows::everything_does_the_harm_that_it_does_in_the_server`
+effects::any_of	only compared with the C++ server, for lists by chance: `effects::histories::every_step_does_the_same`
+effects::due	a table, one row for each kind of time
+effects::get	only looks at one entry
+effects::is_a_form	only looks at one field
+effects::is_like	only looks at one field
+effects::is_woman	only looks at one field
+effects::joined	only compared with the C++ server, for numbers by chance: `effects::histories::every_step_does_the_same`
+effects::leave_group	only calls `clear`, which has a proof
+effects::pulses	a table, one row for each kind of time
+effects::put_on	only driven, by `spec/flags.spock`
+experience::alone	only compared with the C++ server, for numbers by chance: `experience::a_group_shares_as_in_the_server`
+experience::learned	only compared with the C++ server, for numbers by chance: `experience::everybody_learns_and_forgets_as_in_the_server`
+experience::learned_by_healing	only compared with the C++ server: `experience::everybody_learns_and_forgets_as_in_the_server`
+experience::pays_for_a_death	only compared with the C++ server, for numbers by chance: `experience::a_death_costs_as_much_as_in_the_server`
+handles::is_empty	only looks at one field
+table::is_empty	only looks at one field
+timers::is_empty	only looks at one field
+within::is_empty	only looks at one field

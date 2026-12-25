@@ -1587,10 +1587,11 @@ patches	live	suite	patch::generator_and_shrinker_hold	ok	any
 patches	live	fixes	every_patch_is_in_the_list_of_fixes	ok	any
 evidence	live	suite	assurance::a_claim_too_many_is_noticed	ok	any
 evidence	live	suite	assurance::each_level_has_its_evidence	ok	any
+evidence	live	suite	assurance::whatever_is_in_rules_has_a_proof	ok	any
 evidence	live	suite	evidence::a_log_that_breaks_off_shows_nothing_new	ok	any
 evidence	live	suite	evidence::a_new_test_needs_no_entry	ok	any
-evidence	live	suite	evidence::logs_are_read	ok	any
 evidence	live	suite	evidence::a_spec_drives_both_servers_or_says_why_not	ok	any
+evidence	live	suite	evidence::logs_are_read	ok	any
 evidence	live	suite	evidence::logs_of_another_commit_are_refused	ok	any
 evidence	live	suite	evidence::malformed_logs_are_refused	ok	any
 evidence	live	suite	evidence::what_a_server_says_is_not_in_the_log	ok	any

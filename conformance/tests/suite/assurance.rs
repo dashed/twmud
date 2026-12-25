@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::path::PathBuf;
 
 use conformance::evidence::{Kind, Need, needs};
 use conformance::repo;
@@ -244,5 +245,131 @@ fn a_claim_too_many_is_noticed() {
     assert!(
         found.iter().any(|p| p.ends_with("is not there as refuted")),
         "{found:?}"
+    );
+}
+
+/// The files below `folder` that end with `end`, by their path in it, and what is in them.
+fn files(folder: &str, end: &str) -> Vec<(PathBuf, String)> {
+    let top = repo().join(folder);
+    let (mut files, mut folders) = (Vec::new(), vec![top.clone()]);
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.to_str().unwrap().ends_with(end) {
+                let text = fs::read_to_string(&path).unwrap();
+                files.push((path.strip_prefix(&top).unwrap().to_owned(), text));
+            }
+        }
+    }
+    files
+}
+
+/// The names in Rust or Lean code, without those that only a comment has.
+fn names(code: &str) -> BTreeSet<&str> {
+    let code = code.lines().map(|line| {
+        let line = line.split("//").next().unwrap();
+        line.split("-- ").next().unwrap()
+    });
+    let is_part = |c: char| c.is_alphanumeric() || c == '_';
+    code.flat_map(|line| line.split(move |c| !is_part(c)))
+        .collect()
+}
+
+/// The public functions in this file of `rules`, and the proofs with Kani at its end.
+fn split(text: &str) -> (Vec<&str>, &str) {
+    let (code, proofs) = text.split_once("\nmod proofs {").unwrap_or((text, ""));
+    let functions = code.lines().filter_map(|line| {
+        let line = line.trim_start().strip_prefix("pub ")?;
+        let line = line.strip_prefix("const ").unwrap_or(line);
+        line.strip_prefix("fn ")?.split(['(', '<']).next()
+    });
+    (functions.collect(), proofs)
+}
+
+/// The public functions of `rules` that no proof names, as `effects::was_away`. A proof counts if it is
+/// about their module, or names that too. `rust` are the files of `rules/src`, and `lean` those of
+/// `rules/proofs/Claims`.
+fn unproved(rust: &[(PathBuf, String)], lean: &[(PathBuf, String)]) -> BTreeSet<String> {
+    let module = |file: &PathBuf| {
+        let file = file.with_extension("");
+        file.iter().next().unwrap().to_str().unwrap().to_owned()
+    };
+    let is_proofs = |file: &PathBuf| file.ends_with("proofs.rs");
+    let kani = rust.iter().map(|(file, text)| {
+        let text = if is_proofs(file) { text } else { split(text).1 };
+        (module(file), names(text))
+    });
+    let lean = lean.iter().flat_map(|(_, text)| {
+        let about = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("namespace rules."));
+        about.map(|module| (module.to_owned(), names(text)))
+    });
+    let proofs: Vec<(String, BTreeSet<&str>)> = kani.chain(lean).collect();
+    let mut bare = BTreeSet::new();
+    for (file, text) in rust.iter().filter(|(file, _)| !is_proofs(file)) {
+        let module = module(file);
+        let near = proofs
+            .iter()
+            .filter(|(about, names)| *about == module || names.contains(&module[..]));
+        let near: Vec<_> = near.map(|(_, names)| names).collect();
+        let functions = split(text).0.into_iter();
+        let functions = functions.filter(|name| !near.iter().any(|names| names.contains(name)));
+        bare.extend(functions.map(|name| format!("{module}::{name}")));
+    }
+    bare
+}
+
+/// What stands in `rules` is there to be proved. The few that no proof names are in `unproved.tsv`, each
+/// with the reason, and a new one needs a proof. Whoever proves one of them takes it off the list.
+#[test]
+fn whatever_is_in_rules_has_a_proof() {
+    let list = fs::read_to_string(repo().join("conformance/unproved.tsv")).unwrap();
+    let mut lines = list.lines();
+    assert_eq!(lines.next(), Some("function\twhy"));
+    let listed: BTreeSet<String> = lines
+        .map(|line| match line.split_once('\t') {
+            Some((name, why)) if !why.is_empty() => name.to_owned(),
+            _ => panic!("{line:?} has no reason"),
+        })
+        .collect();
+    let (rust, lean) = (
+        files("rules/src", ".rs"),
+        files("rules/proofs/Claims", ".lean"),
+    );
+    let bare = unproved(&rust, &lean);
+    let new: Vec<_> = bare.difference(&listed).collect();
+    assert!(new.is_empty(), "no proof names these: {new:?}");
+    let done: Vec<_> = listed.difference(&bare).collect();
+    assert!(
+        done.is_empty(),
+        "take these off conformance/unproved.tsv: {done:?}"
+    );
+
+    // The same check, of what it has to notice.
+    let file = |name: &str, text: &str| (PathBuf::from(name), text.to_owned());
+    let rust = [
+        file(
+            "a.rs",
+            "impl A {\n    pub fn one(self) {}\n    pub const fn two() {}\n    fn own() {}\n}\n\
+             pub fn three<T>() {}\n#[cfg(kani)]\nmod proofs {\n    // two\n    fn p() { one(); }\n}\n",
+        ),
+        file(
+            "b/mod.rs",
+            "pub fn four() {}\npub fn five() {}\npub fn one() {}\n",
+        ),
+        file("b/more.rs", "pub fn six() {}\n"),
+        file("b/proofs.rs", "fn p() { more::six(); a::three(); }\n"),
+    ];
+    let lean = [file(
+        "B.lean",
+        "namespace rules.b\n-- five\ntheorem of_four : b.four = 4\n",
+    )];
+    let bare = unproved(&rust, &lean);
+    assert_eq!(
+        bare.into_iter().collect::<Vec<_>>(),
+        ["a::two", "b::five", "b::one"]
     );
 }
