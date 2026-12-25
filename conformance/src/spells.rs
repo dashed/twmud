@@ -66,7 +66,7 @@ pub enum Place {
 }
 
 impl Place {
-    fn room(self) -> RoomNumber {
+    pub fn room(self) -> RoomNumber {
         RoomNumber(match self {
             Place::Here => 1,
             Place::Near => 2,

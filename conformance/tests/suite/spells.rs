@@ -735,6 +735,26 @@ fn nothing_is_made_for_who_may_not() {
     }
 }
 
+/// The server asked where they go when they were nowhere, and that is room 0.
+#[test]
+fn whoever_walks_to_themselves_stays_where_they_are() {
+    let mut server = rig();
+    let cast = Cast {
+        spell: Skill::NatureWalk,
+        level: 28,
+        source: working::Source::Spell,
+        on: Some(On::Person(0)),
+        seed: 7,
+    };
+    let (seen, _) = in_a_field(vec![somebody(); 2]).server(&mut server, &cast);
+    assert_eq!(seen.people[0].room, Some(Place::Here.room().0));
+    let arrives = |event: &Event| match event {
+        Event::Reads { who: 1, text } => text.ends_with("suddenly appears!\n\r"),
+        _ => false,
+    };
+    assert!(seen.events.iter().any(arrives), "{:?}", seen.events);
+}
+
 /// `identify` says the same of every kind of thing that the game has.
 #[test]
 fn everything_is_identified_as_in_the_server() {

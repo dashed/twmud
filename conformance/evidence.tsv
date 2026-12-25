@@ -585,6 +585,7 @@ spells	live	suite	spells::families::healing	ok	any
 spells	live	suite	spells::families::endings	ok	any
 spells	live	suite	spells::everything_is_identified_as_in_the_server	ok	any
 spells	live	suite	spells::nothing_is_made_for_who_may_not	ok	any
+spells	live	suite	spells::whoever_walks_to_themselves_stays_where_they_are	ok	any
 spells	live	suite	spells::every_instrument_can_be_played	ok	any
 spells	live	suite	spells::no_spell_misses_what_it_is_for	ok	any
 spells	live	suite	spells::a_gust_lifts_nobody	ok	any

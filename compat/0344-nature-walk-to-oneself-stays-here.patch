@@ -1,0 +1,24 @@
+Let whoever walks to themselves by magic stay where they are
+
+Nature walk takes a druid out of the room, and asks only then where the one is
+to whom they go. If that is the druid, they are nowhere by then, and whoever
+would be nowhere is put into room 0, the Void. The one way out of it leads up
+to the Guildhalls, wherever they came from.
+
+It asks before they leave now.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3585,8 +3585,10 @@
+ 
+   act("Nature comes to the assistance of $n and whisks them away!",
+       TRUE,ch,0,0,TO_ROOM);
++  /* Whoever walks to themselves is nowhere as soon as they have left. */
++  room_num room = victim->in_room;
+   char_from_room(ch);
+-  char_to_room(ch, victim->in_room);
++  char_to_room(ch, room);
+ 
+   act("You feel a rush of wind as $n suddenly appears!",TRUE,ch,0,0,TO_ROOM);
+   do_look(ch, "",15);
