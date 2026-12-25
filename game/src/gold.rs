@@ -4,11 +4,10 @@
 use crate::telling::Telling;
 use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
+use crate::world::trust;
 
 /// Whoever has this much in hand gets no more from others.
 pub(crate) const MOST_IN_HAND: i64 = 2_000_000;
-/// `TRUST_SAINT`: a higher god gives and gets as much as they want.
-const TRUST_SAINT: i32 = 3;
 
 /// Whether so many coins go into a hand that has this much. Whoever may have more gets as much as a number
 /// has room for.
@@ -28,8 +27,9 @@ pub fn may_give_who_has(game: &impl Telling, from: CharacterId, to: CharacterId,
     has < MOST_IN_HAND || is_free(game, from) || is_free(game, to)
 }
 
+/// Whoever is higher than a saint gives and gets as much as they want.
 fn is_free(game: &impl Telling, who: CharacterId) -> bool {
-    game.world().rank(who).trust > TRUST_SAINT
+    game.world().rank(who).trust > trust::SAINT
 }
 
 /// For everything that a hand can have, and every pile.
