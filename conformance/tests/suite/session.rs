@@ -2106,6 +2106,8 @@ fn an_old_list_does_no_harm() {
     );
     there.god_is_back();
     there.says("find all");
+    // No group has so many.
+    there.says("find 99999999999999999999");
     for name in ["korbath", "azure", "zorbane", "quillon", "wendel"] {
         there.enters(name, HOSTS[1]);
         let body = Name::saved(name.as_bytes().to_vec());

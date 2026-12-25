@@ -16,6 +16,7 @@
 use super::outside::{Name, Outside};
 use crate::calendar::UnixTime;
 use crate::commands::first_that_counts;
+use crate::world::template::number;
 
 /// What the list says of a player. It is as old as their last save in the game.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -364,7 +365,7 @@ impl Addresses {
         match &what[..] {
             b"all" => self.show(|_| true, there, outside),
             [digit, ..] if digit.is_ascii_digit() => {
-                let fewest = number(&what).unwrap_or(0);
+                let fewest = number(&what).map_or(0, |(fewest, _)| fewest);
                 self.show(|group| at_least(group, fewest), there, outside)
             }
             _ if is("!disconnect") => self.disconnect(first),
@@ -559,17 +560,11 @@ fn words(line: &[u8]) -> impl Iterator<Item = &[u8]> {
     words.filter(|word| !word.is_empty())
 }
 
-/// The number that a word begins with, as `%ld` of `sscanf` reads it.
-fn number(word: &[u8]) -> Option<i64> {
-    let digits = word.iter().take_while(|byte| byte.is_ascii_digit()).count();
-    std::str::from_utf8(&word[..digits]).ok()?.parse().ok()
-}
-
 /// `Zorbane 12 3 1000000000 10.0.0.1`, of which only the name must be there.
 fn member(line: &[u8]) -> Option<Member> {
     let mut words = words(line);
     let name = Name::saved(words.next()?.to_vec());
-    let mut next = || number(words.next()?);
+    let mut next = || number(words.next()?).map(|(number, _)| number);
     let (level, things, last_on) = (next(), next(), next());
     let standing = Standing {
         level: level.unwrap_or(0),
