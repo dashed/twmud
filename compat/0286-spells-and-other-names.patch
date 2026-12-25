@@ -1,0 +1,35 @@
+Answer spells while awake, and let != mean another name
+
+Two faults of the older language of the monsters. No shipped program uses
+either.
+
+A spell_prog, which answers a spell, ran only for a monster that rests,
+sleeps or is worse off: the comparison with its position was the wrong way
+round. It now asks for one that is awake, as greet_prog and all_greet_prog
+do, so one that rests still answers.
+
+For the name of a monster or an item, != was the same as ==. It is the
+opposite now, as it is for the name of a player. What == means is as before:
+the text behind it begins with all the names of the monster.
+
+diff --git a/src/mobprog.c b/src/mobprog.c
+--- a/src/mobprog.c
++++ b/src/mobprog.c
+@@ -165,7 +165,7 @@
+   if ( !str_cmp( opr, "==" ) )
+     return ( is_abbrev( lhs, rhs ) );
+   if ( !str_cmp( opr, "!=" ) )
+-    return ( is_abbrev( lhs, rhs ) );
++    return ( !is_abbrev( lhs, rhs ) );
+   if ( !str_cmp( opr, "/" ) )
+     return ( !str_infix( rhs, lhs ) );
+   if ( !str_cmp( opr, "!/" ) )
+@@ -2254,7 +2254,7 @@
+     if (!mob || !ch) return;
+     if (mob == ch) return;
+     if (mob->in_room <= NOWHERE) return;
+-    if (GET_POS(mob) >= POSITION_SITTING) return;
++    if (!AWAKE(mob)) return;	/* as for whoever comes in */
+ 	
+     if ( IS_NPC( mob ) && ( mob_index[mob->nr].progtypes & SPELL_PROG ) )
+         for ( mprg = mob_index[mob->nr].mobprogs;

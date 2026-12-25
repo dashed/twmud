@@ -1506,6 +1506,7 @@ programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
 programs	live	suite	programs::a_program_leaves_what_belongs_to_others	ok	linux
 programs	live	suite	programs::the_last_room_of_a_zone_has_its_programs	ok	linux
+programs	live	suite	programs::a_spell_is_answered_and_other_names_differ	ok	linux
 programs	live	suite	programs::parts_of_programs_are_only_so_deep_in_each_other	ok	linux
 programs	live	suite	programs::programs_stay_inside_their_buffers	ok	linux
 programs	live	suite	programs::old_reader::what_is_wrong_in_the_shipped_ones_is_known	ok	linux

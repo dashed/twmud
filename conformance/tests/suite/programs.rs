@@ -21,6 +21,7 @@ use game::world::live::World;
 use game::world::live::player::Player;
 use game::world::number::RoomNumber;
 use rules::life::Living;
+use rules::position::Position;
 
 /// A monster, a player and a room without programs of their own.
 const GUARD: i64 = 3009;
@@ -545,6 +546,50 @@ fn parts_of_programs_are_only_so_deep_in_each_other() {
             _ => vec![TOO_MANY],
         };
         assert_eq!(play(&old_guard(&code)), expected);
+    }
+}
+
+/// Patch 0286. Without it a monster answers a spell only while it rests, sleeps or is worse off, and
+/// `!=` says of the name of a monster or an item what `==` says.
+#[test]
+fn a_spell_is_answered_and_other_names_differ() {
+    use Position::*;
+    const LOAF: i64 = 3010;
+    let mut original = sanitized();
+    let mut play = |trigger, code: &str, position: Position, fire| {
+        let history = [
+            Request::Old(GUARD, trigger, "all".into(), code.into()),
+            Request::Mob(GUARD, ROOM),
+            anna(),
+            Request::Item(LOAF, Place::Held(2)),
+            Request::Set(1, "pos", (position as i64).to_string()),
+            Request::Fire(fire),
+        ];
+        said(&original.play(1, &history))
+    };
+    for position in [Stunned, Sleeping, Resting, Sitting, Fighting, Standing] {
+        let spell = Fire::Three("spell", 1, 2, 1);
+        let answer: &[&str] = match position {
+            Stunned | Sleeping => &[],
+            _ => &["> say ouch"],
+        };
+        assert_eq!(play("spell_prog", "say ouch\n", position, spell), answer);
+    }
+    for (who, name) in [
+        ("$i", "morgue keeper"),
+        ("$o", "bread loaf"),
+        ("$n", "anna"),
+    ] {
+        let mut code = String::new();
+        for other in [name, "bert"] {
+            for operator in ["==", "!="] {
+                code +=
+                    &format!("if name({who}) {operator} {other}\nsay {operator} {other}\nendif\n");
+            }
+        }
+        let gift = Fire::Three("give", 1, 2, 1);
+        let right = [format!("> say == {name}"), "> say != bert".into()];
+        assert_eq!(play("give_prog", &code, Standing, gift), right, "{who}");
     }
 }
 
