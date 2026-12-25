@@ -51,6 +51,7 @@ pub mod life;
 mod login;
 pub mod player;
 mod reward;
+mod start;
 
 pub use causes::{Causes, EffectsMut, OwnFlags, Unbound};
 pub use company::{CannotTakeIn, Charm, Group};
@@ -63,6 +64,7 @@ pub use life::{Buried, Death, Life, Settled};
 pub use login::Login;
 pub use player::Player;
 pub use reward::Reward;
+pub use start::Beginner;
 
 /// Somebody in the game.
 ///

@@ -12,6 +12,9 @@ use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth}
 use crate::save::{Aliases, LongText, Private, ShortText, Skills};
 use crate::world::flags::PlayerFlags;
 
+/// `HOUSED` in structs.h: they have rented for longer, and pay nothing for the time.
+pub(crate) const HOUSED: i16 = 4;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Player {
     pub title: LongText,
@@ -89,6 +92,23 @@ impl Hands {
             ..own
         }
     }
+
+    /// They reach a level that they never had. A monk hits more often with one, and harder with
+    /// another, and whoever learns anything else forgets all of that.
+    pub(super) fn train(&mut self, class: Class, level: u8) {
+        *self = match (class, level % 10) {
+            (Class::Monk, 5) => Hands {
+                dice: self.dice.wrapping_add(1),
+                ..*self
+            },
+            (Class::Monk, 0) => Hands {
+                sides: self.sides.wrapping_add(1),
+                ..*self
+            },
+            (Class::Monk, _) => *self,
+            _ => Hands::default(),
+        };
+    }
 }
 
 /// What players choose for themselves.
@@ -124,6 +144,47 @@ pub struct Rank {
 }
 
 impl World {
+    /// What the player has chosen whose body this is, to change it.
+    pub fn settings_mut(&mut self, body: CharacterId) -> Option<&mut Settings> {
+        Some(&mut self.player_mut(body)?.settings)
+    }
+
+    /// The inn asks for so much each day from now on: `rent_cost`.
+    pub fn is_asked_for(&mut self, body: CharacterId, rent: i32) {
+        if let Some(player) = self.player_mut(body) {
+            player.home.rent = rent;
+        }
+    }
+
+    /// They play from here now.
+    pub fn plays_from(&mut self, body: CharacterId, host: &[u8]) {
+        if let Some(player) = self.player_mut(body) {
+            player.account.host = Private(ShortText::cut(host).0);
+        }
+    }
+
+    /// Only a trust from here on sees them: `invis_level`.
+    pub fn is_unseen_below(&mut self, body: CharacterId, trust: i8) {
+        if let Some(player) = self.player_mut(body) {
+            player.rank.invisible = trust;
+        }
+    }
+
+    /// They have left the inn, which kept what is theirs: the flag `HOUSED`.
+    pub fn has_checked_out(&mut self, body: CharacterId) {
+        if let Some(player) = self.player_mut(body) {
+            player.account.deletion &= !HOUSED;
+        }
+    }
+
+    fn player_mut(&mut self, body: CharacterId) -> Option<&mut Player> {
+        let own = self.whose(body);
+        match &mut self.characters.get_mut(own)?.who {
+            Who::Player(_, player) => Some(player),
+            Who::Monster(_) | Who::Shape(_) => None,
+        }
+    }
+
     /// The server does two things with somebody whom it saves. The time that they have played is
     /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
     /// and that was taken away, is back. False if they are gone, or no player.

@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::class::Class;
 use game::decay::How;
 use game::player::{ToWrite, away};
 use game::save::{Holder, ItemIndex, Writable, record};
@@ -99,6 +100,12 @@ impl Server {
     /// A god gives the character this name, unless somebody has it.
     pub fn rename(&mut self, new: &str) -> Answer {
         self.ask(&format!("rename {new}"))
+    }
+
+    /// The character gets one level more in this class, by chance from this seed. The first line has
+    /// the number that would be drawn next.
+    pub fn rise(&mut self, class: Class, seed: u32) -> Answer {
+        self.ask(&format!("rise {} {seed}", class as i32))
     }
 
     /// These flags of `affected_by` are taken away from the character, whatever gives them.

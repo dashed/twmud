@@ -70,6 +70,11 @@ impl Causes {
         &self.own
     }
 
+    /// For the files around this one, which say what changes somebody for good.
+    pub(super) fn own_mut(&mut self) -> &mut Numbers {
+        &mut self.own
+    }
+
     /// The flags of somebody of this race without any effect or item.
     pub(super) fn own_flags(&self, race: i16) -> Flags {
         match self.own_flags {

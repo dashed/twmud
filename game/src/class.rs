@@ -2,6 +2,7 @@
 
 use rules::experience::Learner;
 
+pub mod rise;
 mod titles;
 
 /// The value is the place of its level in the files and in the server's tables: `*_LEVEL_IND`.

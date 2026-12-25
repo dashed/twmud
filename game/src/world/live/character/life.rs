@@ -286,6 +286,17 @@ impl Life {
         self.levels.learner().highest()
     }
 
+    /// One level more in this class, which it is now.
+    pub(super) fn rises(&mut self, class: Class) -> u8 {
+        let level = &mut self.levels.0[class as usize];
+        *level = level.wrapping_add(1);
+        *level
+    }
+
+    pub(super) fn has_learned_nothing(&mut self) {
+        self.experience = 0;
+    }
+
     /// Whether it is the position of who is down.
     fn is_down(position: Coded<Position>) -> bool {
         position.number() <= Coded::from(Position::Stunned).number()
@@ -498,8 +509,6 @@ impl World {
     /// before. They are called what they are again, whatever title they had taken. For monsters, gods
     /// and beginners nothing changes.
     pub fn loses_by_dying(&mut self, AtHome(death): AtHome) -> Lost {
-        let numbers = self.numbers_of(death.who);
-        let is_woman = numbers.is_some_and(|numbers| numbers.is_woman());
         if let Some(who) = self.characters.get_mut(death.who)
             && let Who::Player(_, player) = &mut who.who
             && who.life.levels.learner().pays_for_a_death()
@@ -513,11 +522,22 @@ impl World {
                 level: learner.highest(),
                 experience: before as u32,
             });
-            let race = race::name(who.traits.race);
-            let title = format!("the {race} {}", levels.titles(is_woman));
-            player.title = LongText::cut(title.as_bytes()).0;
+            self.takes_title(death.who);
         }
         Lost(death)
+    }
+
+    /// A player is called what they are, whatever title they had taken: `set_title`.
+    pub(super) fn takes_title(&mut self, who: CharacterId) {
+        let numbers = self.numbers_of(who);
+        let is_woman = numbers.is_some_and(|numbers| numbers.is_woman());
+        if let Some(who) = self.characters.get_mut(who)
+            && let Who::Player(_, player) = &mut who.who
+        {
+            let race = race::name(who.traits.race);
+            let title = format!("the {race} {}", who.life.levels.titles(is_woman));
+            player.title = LongText::cut(title.as_bytes()).0;
+        }
     }
 
     /// All that the dead had is in their corpse, and they have one hit point. The corpse of a player up

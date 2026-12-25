@@ -16,6 +16,9 @@
  *                        "refused" and they are still there
  *   rename NAME          RenameChar, as a god does it. Answers "done" or "refused", and what the
  *                        server holds
+ *   rise CLASS SEED      advance_level in the class with this number, with the C library's numbers from
+ *                        this seed. Answers "rose" with the number that it would give next, and what
+ *                        the server holds
  *   count NUMBER         how many items of this number the server believes to exist
  *   found NUMBER         there is a guild with this number from now on. Until then there is none
  *   excluded NUMBER      excluded_item: whether an inn does not count such an item. 1 if so
@@ -598,6 +601,11 @@ int main(void)
             }
         } else if (ch && sscanf(line, "rename %63s", name) == 1) {
             puts(RenameChar(ch, name) ? "refused" : "done");
+            print(ch);
+        } else if (ch && sscanf(line, "rise %d %ld", &i, &number) == 2) {
+            srandom(number);
+            advance_level(ch, i);
+            printf("rose %ld\n", random());
             print(ch);
         } else if (sscanf(line, "count %ld", &number) == 1) {
             i = real_object(number);

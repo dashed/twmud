@@ -34,6 +34,7 @@ use crate::{cover, reaches, spock_test};
 
 mod bodies;
 mod hours;
+mod levels;
 /// A pile of coins: `ITEM_MONEY` in structs.h.
 const MONEY: u8 = 20;
 
