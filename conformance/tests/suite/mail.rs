@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use conformance::compile::Build;
 use conformance::save::{Object, Save};
@@ -20,6 +20,8 @@ const FRIEND: &str = "propfriend";
 const DAMAGED: &str = "propdamaged";
 const PRICE: i32 = 500;
 const TUNE: &str = "The box plays a sad tune.";
+/// What each pulse of the servers takes here at least, in microseconds.
+const PULSE: u32 = 20_000;
 
 fn item(vnum: i16, name: &str) -> Object {
     Object {
@@ -95,7 +97,7 @@ fn world(label: &str, build: Build) -> World {
 
 fn start(world: &World, build: Build) -> Server<'_> {
     let mut server = world.launch(build, |command| {
-        World::hurry(command, 20_000); // it reads one line of each player per pulse
+        World::hurry(command, PULSE); // it reads one line of each player per pulse
         if build == Build::Sanitize {
             world.watch(command, build);
         }
@@ -121,10 +123,14 @@ fn owns(world: &World, client: &mut Client, name: &str) -> (Vec<Object>, i32) {
     (objects, save.points.gold)
 }
 
-/// Every hour of the game takes one from what perishes, and some can have passed since they had it.
-fn forget_the_hours(now: &mut [Object], had: &[Object]) {
+/// Every hour of the game takes one from what perishes. Since `then`, when they had it, no more hours
+/// can have begun than this allows: no pulse is shorter than [`PULSE`], and an hour has 300.
+fn forget_the_hours(now: &mut [Object], had: &[Object], then: Instant) {
+    let hour = Duration::from_micros(u64::from(PULSE * 300));
+    let begun = then.elapsed().as_micros() / hour.as_micros() + 1;
     for (now, had) in now.iter_mut().zip(had) {
-        if now.timer < had.timer && now.timer > 0 {
+        let passed = i128::from(had.timer) - i128::from(now.timer);
+        if now.timer > 0 && (1..=begun as i128).contains(&passed) {
             now.timer = had.timer;
         }
     }
@@ -142,6 +148,7 @@ fn brings(build: Build) {
     let world = world("mail", build);
     let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
+    let then = Instant::now();
     let (sent, gold) = owns(&world, &mut sender, SENDER);
     assert_eq!(sent.len(), 4);
     let mut problems = Vec::new();
@@ -209,7 +216,7 @@ fn brings(build: Build) {
         problems.push("the box plays no more".into());
     }
     let (mut got, _) = owns(&world, &mut friend, FRIEND);
-    forget_the_hours(&mut got, &sent);
+    forget_the_hours(&mut got, &sent, then);
     if got != sent {
         problems.push(format!("sent {sent:#?}\nbut brought {got:#?}"));
     }
@@ -235,6 +242,7 @@ fn cannot_be_stored(build: Build) {
     let world = world("no-mail", build);
     let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
+    let then = Instant::now();
     let before = owns(&world, &mut sender, SENDER);
     let mut problems = Vec::new();
     let mut refused = |why: &str| {
@@ -243,7 +251,7 @@ fn cannot_be_stored(build: Build) {
             problems.push(format!("{why}: {said}"));
         }
         let mut after = owns(&world, &mut sender, SENDER);
-        forget_the_hours(&mut after.0, &before.0);
+        forget_the_hours(&mut after.0, &before.0, then);
         if after != before {
             problems.push(format!("{why}: {before:?}\nbecame {after:?}"));
         }
