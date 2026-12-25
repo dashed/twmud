@@ -33,8 +33,6 @@ static void listeners_print(void)
         struct txt_q *queue = &connection[c]->output;
 
         for (struct txt_block *block = queue->head; block; block = block->next) {
-            /* check_peaceful sends lightning's victims a text without a letter. */
-            if (!*block->text) continue;
             printf("read %d ", listener[c]);
             put_text(block->text);
             putchar('\n');

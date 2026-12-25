@@ -85,7 +85,7 @@ lies elsewhere, or they do not see it, they read so as before.
  void do_donate(struct char_data *ch, char *argument, int cmd)
 --- a/src/fight.c
 +++ b/src/fight.c
-@@ -839,7 +839,9 @@
+@@ -844,7 +844,9 @@
  
  }
  
@@ -96,7 +96,7 @@ lies elsewhere, or they do not see it, they read so as before.
  {
    struct obj_data *corpse, *o;
    struct obj_data *money;
-@@ -1013,6 +1015,7 @@
+@@ -1018,6 +1020,7 @@
  					     buf);
   }
  #endif
@@ -104,7 +104,7 @@ lies elsewhere, or they do not see it, they read so as before.
  }
  
  
-@@ -1167,8 +1170,10 @@
+@@ -1172,8 +1175,10 @@
    }
  }
  
@@ -116,7 +116,7 @@ lies elsewhere, or they do not see it, they read so as before.
      struct obj_cost cost; /* This is thrown away, used in OfferChar() call
  			     which sets the ch->rent_cost value used to
  			     set cost of corpse in make_corpse() */
-@@ -1220,7 +1225,7 @@
+@@ -1225,7 +1230,7 @@
  #endif
  
      /* maarek */
@@ -125,7 +125,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
      /* PAC -- this is redundant really <StuffToRoom>,
       * since its already handled in make_corpse
-@@ -1230,6 +1235,7 @@
+@@ -1235,6 +1240,7 @@
      // Remove all spell events before saving char and dying -- raist
      spevent_remove_all_char(ch); 
      extract_dead_char(ch);
@@ -133,7 +133,7 @@ lies elsewhere, or they do not see it, they read so as before.
  }
  
  void arena_die(struct char_data *ch)
-@@ -1279,7 +1285,8 @@
+@@ -1284,7 +1290,8 @@
  }
  
  
@@ -143,7 +143,7 @@ lies elsewhere, or they do not see it, they read so as before.
  {
      struct char_data *rch=real_character(ch);
      int i, clss, lev;
-@@ -1287,7 +1294,7 @@
+@@ -1292,7 +1299,7 @@
      int dresult;
  
      if (is_gone(ch, "die"))
@@ -152,7 +152,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
      RemNonRent(ch);
  
-@@ -1298,14 +1305,14 @@
+@@ -1303,14 +1310,14 @@
  
      dresult = zprog_death_trigger(ch);
      if (ch->gone)
@@ -169,7 +169,7 @@ lies elsewhere, or they do not see it, they read so as before.
      }
  
  
-@@ -1344,7 +1351,7 @@
+@@ -1349,7 +1356,7 @@
  
      DeleteHatreds(ch);
      DeleteFears(ch);
@@ -178,7 +178,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
  }
  
-@@ -2343,16 +2350,13 @@
+@@ -2348,16 +2355,13 @@
  {
    struct descriptor_data *i;
    int agg, arena, loot, a;
@@ -196,7 +196,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
    victbackup=victim; //quilan safety measure
  
-@@ -2554,23 +2558,8 @@
+@@ -2559,23 +2563,8 @@
      victim=victbackup;
  
  
@@ -222,7 +222,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
      // for Scavengers to Autoloot
      if (ch && IS_SET(ch->specials.mob_act, ACT_SCAVENGER) && !IS_PC(ch))
-@@ -2642,7 +2631,7 @@
+@@ -2647,7 +2636,7 @@
  
      make_fun_body_pieces(victim, ch);
  
@@ -231,7 +231,7 @@ lies elsewhere, or they do not see it, they read so as before.
  
      //    v2->player.pkillinfo.status = 0;
  
-@@ -2651,14 +2640,9 @@
+@@ -2656,14 +2645,9 @@
        send_to_char_formatted(buf, ch);
      }
  
@@ -251,16 +251,16 @@ lies elsewhere, or they do not see it, they read so as before.
       *  if the victim is dead, return TRUE.
 --- a/src/fight.h
 +++ b/src/fight.h
-@@ -16,7 +16,7 @@
-  	      *missile, int dir, int range);
+@@ -17,7 +17,7 @@
  int check_peaceful(struct char_data* ch, const char* msg);
+ int is_peaceful_around(struct char_data* ch);
  void hit(struct char_data* ch, struct char_data* victim, int type);
 -void raw_kill(struct char_data* ch);
 +struct obj_data* raw_kill(struct char_data* ch);
  int damage(struct char_data* ch, struct char_data* vict,
  	   int dam, int attacktype);
  void stop_fighting(struct char_data* ch);
-@@ -37,8 +37,8 @@
+@@ -38,8 +38,8 @@
  struct char_data* FindVictim(struct char_data* ch);
  struct char_data* FindMetaVictim(struct char_data* ch);
  void RemAllAffects(struct char_data* ch);

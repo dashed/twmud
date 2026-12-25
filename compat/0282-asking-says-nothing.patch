@@ -1,0 +1,328 @@
+Let nobody read what the server only asks
+
+Before a monster casts anything it judges each spell that it knows. In a room
+where no magic works, the function that it asked about that also told everybody
+there "The magic fades away.", once for each spell, though nobody had cast one.
+Whoever stood in such a room with a mage or a cleric read that a dozen times in
+every turn. In the same way a player in the shape of such a monster would read in
+each round of a fight that they cannot have more followers, though they had
+called nobody. That is only for a shape that somebody adds: none of those that
+players can take today has such a procedure.
+
+Whether a room is peaceful was asked with an empty text in 14 places. It has no
+letters, but a player who gets it also gets a new prompt: in each thunderstorm
+in a peaceful place, for example, or when somebody shot at them from afar.
+
+Each of these questions has a function now that only asks, and nobody reads
+anything of it. The one that tells uses it, so that there is still one rule. Who
+casts a spell, begins a fight or calls somebody there reads the same as before.
+
+diff --git a/src/engine.c b/src/engine.c
+index 77178dd..55140eb 100755
+--- a/src/engine.c
++++ b/src/engine.c
+@@ -107,12 +107,12 @@ int enough_mana_move (struct char_data *ch, struct spell_info *ability)
+ int can_do_ability_in_room (struct char_data *ch, struct spell_info *ability)
+ {
+    if (is_spell(ability)) {
+-      if ((IS_SET(ability->targets,TAR_VIOLENT) && check_peaceful(ch,"")) ||
+-           check_soundproof(ch) || check_nomagic(ch))
++      if ((IS_SET(ability->targets,TAR_VIOLENT) && is_peaceful_around(ch)) ||
++           check_soundproof(ch) || is_without_magic(ch))
+ 	 return (FALSE);
+       return (TRUE);     /*** right now all skills are permitted in sound ***/
+    } else {              /*** proof rooms. sould be be changed eventually ***/ 
+-      if (IS_SET(ability->targets,TAR_VIOLENT) && check_peaceful(ch,""))
++      if (IS_SET(ability->targets,TAR_VIOLENT) && is_peaceful_around(ch))
+ 	 return (FALSE); 
+       return (TRUE);
+    }
+diff --git a/src/englogic.c b/src/englogic.c
+index f419a31..b354b91 100755
+--- a/src/englogic.c
++++ b/src/englogic.c
+@@ -415,7 +415,7 @@ int logic_monsum (struct char_data *ch, struct char_data *vict)
+ {
+    vict=FindVictim(ch);
+ 
+-   if (!CountFollowers(ch) || !vict)
++   if (!has_place_for_more(ch) || !vict)
+       return (0);
+    return (logic_damage(vict,IMM_BLUNT));
+ }
+@@ -649,7 +649,7 @@ int logic_ansum (struct char_data *ch, struct char_data *vict)
+ 
+    vict=FindVictim(ch);
+ 
+-   if (!CountFollowers(ch) || !vict)
++   if (!has_place_for_more(ch) || !vict)
+       return (0);
+ 
+    return (logic_damage(vict,IMM_BLUNT));   
+@@ -718,7 +718,7 @@ int logic_phantasmal (struct char_data *ch, struct char_data *vict)
+ {
+    vict=FindVictim(ch);
+ 
+-   if (!CountFollowers(ch) || !vict)
++   if (!has_place_for_more(ch) || !vict)
+       return (0);
+ 
+    return (logic_damage(vict,IMM_BLUNT));
+diff --git a/src/fight.c b/src/fight.c
+index abd0d49..c5797b2 100755
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -343,17 +343,22 @@ void stun( struct char_data *victim )
+ }
+ 
+ 
+-int check_peaceful(struct char_data *ch, const char *msg)
++/* Whether nobody may fight where they are. This only asks. */
++int is_peaceful_around(struct char_data *ch)
+ {
+     struct room_data *rp;
+ 
+     if (!PeacefulFlag) return 0;
+     rp = real_roomp(ch->in_room);
+-    if (rp && rp->room_flags&PEACEFUL) {
+-	send_to_char(msg, ch);
+-	return 1;
+-    }
+-    return 0;
++    return rp && (rp->room_flags & PEACEFUL);
++}
++
++/* The same for whoever begins something there, who reads this then. */
++int check_peaceful(struct char_data *ch, const char *msg)
++{
++    if (!is_peaceful_around(ch)) return 0;
++    send_to_char(msg, ch);
++    return 1;
+ }
+ 
+ /* start one char fighting another (yes, it is horrible, I know... )  */
+diff --git a/src/fight.h b/src/fight.h
+index b4eb880..92091ec 100755
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -15,6 +15,7 @@ int WeaponCheck(struct char_data* ch, struct char_data* v, int type, int dam);
+ void range_hit(struct char_data *ch, struct char_data *targ, struct obj_data
+  	      *missile, int dir, int range);
+ int check_peaceful(struct char_data* ch, const char* msg);
++int is_peaceful_around(struct char_data* ch);
+ void hit(struct char_data* ch, struct char_data* victim, int type);
+ void raw_kill(struct char_data* ch);
+ int damage(struct char_data* ch, struct char_data* vict,
+diff --git a/src/mobact.c b/src/mobact.c
+index e441f85..85d3b76 100755
+--- a/src/mobact.c
++++ b/src/mobact.c
+@@ -502,7 +502,7 @@ int AssistFriend( struct char_data *ch)
+   damsel = 0;
+   targ = 0;
+   
+-  if (check_peaceful(ch, ""))
++  if (is_peaceful_around(ch))
+     return FALSE;
+ 
+   if (ch->in_room <= NOWHERE) {
+diff --git a/src/skills.c b/src/skills.c
+index ac52735..35f0ebd 100755
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -197,7 +197,7 @@ int can_do(struct char_data *ch, int skill)
+     return (FALSE);
+   }
+ 
+-  if (IS_SET(ability->targets,TAR_VIOLENT) && check_peaceful(ch,"")) {
++  if (IS_SET(ability->targets,TAR_VIOLENT) && is_peaceful_around(ch)) {
+     send_to_char_formatted("$CwIt is too peaceful here for such an action.$CN\n\r", ch);
+     return (FALSE);
+   }
+@@ -1037,7 +1037,7 @@ void do_throw(struct char_data *ch, char *argument, int cmd)
+     return;
+   }
+ 
+-  if(check_peaceful(targ,"")) {
++  if(is_peaceful_around(targ)) {
+     send_to_char("You can't throw into a peaceful room.\n\r", ch);
+     return;
+   }
+@@ -3465,7 +3465,7 @@ void do_fire(struct char_data *ch, char *argument, int cmd)
+     return;
+   }
+ 
+-  if(check_peaceful(targ,"")) {
++  if(is_peaceful_around(targ)) {
+     send_to_char("You can't fire into a peaceful room.\n\r", ch);
+     return;
+   }
+@@ -6862,7 +6862,7 @@ int general_aura_event(struct spevent_type *as, long now) {
+   if((real_roomp(as->caster->in_room)->zone != real_roomp(as->in_room)->zone) && !IS_IMMORTAL(as->caster))
+     return 0;
+ 
+-  if(!check_peaceful(as->caster, "")) {
++  if(!is_peaceful_around(as->caster)) {
+     long room = as->caster->in_room;
+     People there(real_roomp(room));
+     while(as->caster->in_room == room && (vict = there.Next())) {
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+index 1fe3cd6..3191722 100755
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -2112,7 +2112,7 @@ SPECIAL(cityguard)
+ 	max_evil = 1000;
+ 	evil = 0;
+ 
+-	if (check_peaceful(guard, ""))
++	if (is_peaceful_around(guard))
+ 	    return FALSE;
+ 
+ 	for (tch = real_roomp(guard->in_room)->people; tch;
+@@ -3795,7 +3795,7 @@ SPECIAL(troguard)
+       good = tch;
+     }
+ 
+-  if (check_peaceful(guard, ""))
++  if (is_peaceful_around(guard))
+     return FALSE;
+ 
+   if (good) {
+@@ -3905,7 +3905,7 @@ SPECIAL(ghostsoldier)
+ 	}
+ 
+     /* What is a ghost Soldier doing in a peaceful room? */
+-    if (check_peaceful(solider, ""))
++    if (is_peaceful_around(solider))
+ 	return FALSE;
+ 
+     if (good) {
+@@ -4830,7 +4830,7 @@ SPECIAL(attack_evil)
+     }
+ 
+     /*** if we found an evil pc or npc then attack it ***/
+-    if (evilch && (!check_peaceful(guy,""))) {
++    if (evilch && (!is_peaceful_around(guy))) {
+         if (GET_POS(guy)<POSITION_FIGHTING) {
+             StandUp(guy);
+             return (TRUE);
+@@ -4860,7 +4860,7 @@ SPECIAL(possession_mob)
+     if (type == SPEC_INIT)
+ 	return (FALSE);
+ 
+-    if (cmd || !AWAKE(zombie) || check_peaceful(zombie, ""))
++    if (cmd || !AWAKE(zombie) || is_peaceful_around(zombie))
+         return (FALSE);
+ 
+     if (zombie->specials.fighting) {
+@@ -6433,7 +6433,7 @@ int guard_idle_action(struct char_data *guard)
+     struct char_data *evil = NULL;
+     int max_evil = 1000;
+ 
+-    if (check_peaceful(guard, ""))
++    if (is_peaceful_around(guard))
+ 	return FALSE;
+ 
+     for (tch = real_roomp(guard->in_room)->people; tch;
+diff --git a/src/utility.c b/src/utility.c
+index c875e97..ea5cb3f 100755
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -194,7 +194,8 @@ int IsLevelOk(struct char_data* ch, struct obj_data* obj)
+     return 1;
+ }
+ 
+-int CountFollowers(struct char_data *ch)
++/* Whether somebody can still have one more follower. This only asks. */
++int has_place_for_more(struct char_data *ch)
+ {
+     int count=0;
+     int checknum=0;
+@@ -209,11 +210,17 @@ int CountFollowers(struct char_data *ch)
+     else
+ 	checknum=49;
+ 
+-    if(count>checknum) {
+-	send_to_char("You can not possibly have any more followers than you do now!\n\r", ch);
+-	return(FALSE);
+-    } else return(TRUE);
++    return(count<=checknum);
++}
++
++/* The same for whoever calls or takes in another one, and reads why they cannot. */
++int CountFollowers(struct char_data *ch)
++{
++    if(has_place_for_more(ch))
++	return(TRUE);
+ 
++    send_to_char("You can not possibly have any more followers than you do now!\n\r", ch);
++    return(FALSE);
+ }
+ 
+ struct descriptor_data * getdescriptor(struct char_data *ch)
+@@ -1862,7 +1869,8 @@ int apply_soundproof(struct char_data *ch)
+   return silence != NULL;
+ }
+ 
+-int check_nomagic(struct char_data* ch)
++/* Whether no spell works where they are. This only asks. */
++int is_without_magic(struct char_data* ch)
+ {
+     struct room_data* rp;
+ 
+@@ -1872,13 +1880,17 @@ int check_nomagic(struct char_data* ch)
+     if(!(rp = real_roomp(ch->in_room)))
+ 	return 0;
+ 
+-    if(IS_SET(rp->room_flags, NO_MAGIC))
+-    {
+-	send_to_room("The magic fades away.\n\r", ch->in_room);
+-	return 1;
+-    }
++    return IS_SET(rp->room_flags, NO_MAGIC) ? 1 : 0;
++}
+ 
+-    return 0;
++/* The same for whoever casts a spell, which everybody there sees fail. */
++int check_nomagic(struct char_data* ch)
++{
++    if(!is_without_magic(ch))
++	return 0;
++
++    send_to_room("The magic fades away.\n\r", ch->in_room);
++    return 1;
+ }
+ 
+ /*
+diff --git a/src/utility.h b/src/utility.h
+index 7e50dc1..d320415 100755
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -28,12 +28,14 @@ int is_silent(struct char_data* ch);
+ int apply_soundproof(struct char_data* ch);
+ int check_soundproof(struct char_data* ch);
+ int check_nomagic(struct char_data* ch);
++int is_without_magic(struct char_data* ch);
+ struct time_info_data age(struct char_data* ch);
+ int MobCountInRoom(struct char_data* list);
+ int RideCheck(struct char_data* ch, int mod);
+ int MountEgoCheck(struct char_data* ch, struct char_data* horse);
+ void FallOffMount(struct char_data* ch, struct char_data* vict);
+ int CountFollowers(struct char_data* ch);
++int has_place_for_more(struct char_data* ch);
+ int get_average_level(struct char_data* ch);
+ int IsLevelOk(struct char_data* ch, struct obj_data* obj);
+ #ifndef MIN
+diff --git a/src/weather.c b/src/weather.c
+index ce0c119..a7009a0 100755
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -76,7 +76,7 @@ void beware_lightning(void)
+       EACH_CHARACTER(iter, victim) {
+          if (OUTSIDE(victim) && !IS_NPC(victim) &&
+  	     (real_roomp(victim->in_room)->sector_type != SECT_INSIDE) &&
+-	     !check_peaceful(victim, "") && (victim != last_char_hit)) {
++	     !is_peaceful_around(victim) && (victim != last_char_hit)) {
+ 	    hit_someone = FALSE;
+ 
+ 	    if(number(0,5*connected) == 0) {
