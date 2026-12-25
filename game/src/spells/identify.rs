@@ -19,7 +19,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
     let [first, second, third, last] = item.values;
     line(format_args!(
         "', Item type: {} {}",
-        way_to_hurt(last),
+        item.edge().name(),
         item.kind.name()
     ));
     line(format_args!("Item is: {}", item.flags.names()));
@@ -92,16 +92,6 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         }
     }
     text
-}
-
-/// By the last of its values, whatever kind of thing it is: `GET_WPN_DMG_TYPE`.
-fn way_to_hurt(value: i32) -> &'static str {
-    match value {
-        12 => "RANGED",
-        10.. => "SLASH",
-        5.. => "PIERCE",
-        _ => "BLUNT",
-    }
 }
 
 /// The number, or what it stands for.

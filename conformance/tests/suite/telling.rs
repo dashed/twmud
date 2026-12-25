@@ -30,6 +30,7 @@ mod asking;
 mod bank;
 mod bounded;
 mod carrying;
+mod clans;
 mod consider;
 mod crowds;
 mod far;

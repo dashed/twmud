@@ -1465,6 +1465,8 @@ guilds	live	suite	clans::a_forged_weapon_has_no_sixth_effect	ok	any
 guilds	live	suite	clans::the_clan_behind_the_last_has_no_store	ok	any
 guilds	live	suite	telling::guilds::both_files_are_kept_as_the_server_keeps_them	ok	any
 guilds	live	suite	telling::guilds::the_guilds_stay_in_their_tables	ok	any
+guilds	live	suite	telling::clans::the_forger_makes_the_same_weapons	ok	any
+guilds	live	suite	telling::clans::the_keeps_take_and_change_what_the_servers_do	ok	any
 ends	live	suite	telling::bounded::a_text_ends_where_its_array_ends	ok	any
 way-out	live	suite	way_out::all_at_once_is_as_much_as_page_by_page	ok	any
 way-out	live	suite	way_out::a_text_of_any_length_gets_its_colors	ok	any

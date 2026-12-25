@@ -566,7 +566,11 @@ pub(crate) fn padded(line: &mut Vec<u8>, word: &[u8], width: usize) {
 }
 
 /// Of the three words the one for nobody's, a male or a female.
-fn pronoun(view: &impl View, who: CharacterId, words: [&'static str; 3]) -> &'static [u8] {
+pub(crate) fn pronoun(
+    view: &impl View,
+    who: CharacterId,
+    words: [&'static str; 3],
+) -> &'static [u8] {
     let sex = view.world().numbers_of(who).map(|numbers| numbers.sex);
     let word = match sex.unwrap_or_default() {
         0 => words[0],

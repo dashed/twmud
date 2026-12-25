@@ -111,6 +111,12 @@ pub(crate) fn only_a_number(word: &[u8]) -> Option<i32> {
     }
 }
 
+/// Whether this is the beginning of the word, however it is written: `is_abbrev`.
+pub(crate) fn begins(typed: &[u8], word: &str) -> bool {
+    let start = word.as_bytes().get(..typed.len());
+    !typed.is_empty() && start.is_some_and(|start| start.eq_ignore_ascii_case(typed))
+}
+
 /// The number that an argument begins with, as `sscanf` reads it with `%d`: `12abc` has 12. None if
 /// there is none. One with too many digits becomes the largest that there is, in 64 bits, and the
 /// server keeps the lower half of that: 4294967297 is 1.

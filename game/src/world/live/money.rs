@@ -48,6 +48,8 @@ pub enum Outside {
     New,
     /// It was in an item that came into the world, from a file or out of a save, or that ended.
     Item,
+    /// Somebody has paid for something that nobody gets it for.
+    Spent,
 }
 
 /// What somebody has who is not in the game: in a save, say, or before they come.

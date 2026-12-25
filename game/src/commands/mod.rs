@@ -28,7 +28,7 @@ pub use dispatch::{
     interpret,
 };
 pub use line::{Words, first_that_counts, says_nothing};
-pub(crate) use line::{halves, number, only_a_number, whole_number, without_blanks};
+pub(crate) use line::{begins, halves, number, only_a_number, whole_number, without_blanks};
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub(crate) use typing::is_line_end;

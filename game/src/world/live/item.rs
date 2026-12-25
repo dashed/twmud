@@ -162,6 +162,36 @@ impl ItemTraits {
         let known = number.and_then(|number| Coded::from_number(number).known());
         known.unwrap_or(Liquid::Water)
     }
+
+    /// How a weapon hurts. Everything has a number for it, whether it is one or not.
+    pub fn edge(&self) -> Edge {
+        match self.values[3] {
+            12 => Edge::Ranged,
+            10.. => Edge::Slash,
+            5.. => Edge::Pierce,
+            _ => Edge::Blunt,
+        }
+    }
+}
+
+/// `GET_WPN_DMG_TYPE`
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Blunt,
+    Pierce,
+    Slash,
+    Ranged,
+}
+
+impl Edge {
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Blunt => "BLUNT",
+            Edge::Pierce => "PIERCE",
+            Edge::Slash => "SLASH",
+            Edge::Ranged => "RANGED",
+        }
+    }
 }
 
 impl Deref for Item {

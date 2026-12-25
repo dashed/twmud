@@ -349,6 +349,13 @@ impl Life {
 
 /// Whoever is gone is not hurt and does not die, and whoever is dead does not die again.
 impl World {
+    /// Nothing is left of their experience. No level goes with it.
+    pub(crate) fn has_no_experience(&mut self, who: CharacterId) {
+        if let Some(is) = self.characters.get_mut(who) {
+            is.life.experience = 0;
+        }
+    }
+
     /// Hit points are lost: the death that comes of it, if it does.
     pub fn hurt(&mut self, who: CharacterId, by: i32) -> Option<Death> {
         self.live(who, |life, body| life.wounded(by, body))

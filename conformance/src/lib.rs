@@ -25,6 +25,7 @@ pub mod guilds;
 pub mod held;
 pub mod hour;
 pub mod inventory;
+pub mod keeps;
 pub mod land;
 pub mod life;
 pub mod lockstep;

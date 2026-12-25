@@ -6,7 +6,7 @@
 
 use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, Immunities, ItemFlags};
-use super::super::live::Item;
+use super::super::live::ItemTraits;
 use super::super::template::Effect;
 use super::super::text::Text;
 use crate::random::Random;
@@ -80,7 +80,7 @@ impl Choice for Property {
 }
 
 /// Whether the item is one that can have a property, and if so, whether it is a weapon.
-fn is_weapon(item: &Item) -> Option<bool> {
+fn is_weapon(item: &ItemTraits) -> Option<bool> {
     use ItemKind::*;
     match item.kind.known()? {
         Weapon | FireWeapon => Some(true),
@@ -118,7 +118,7 @@ fn pick<'a, T: Choice>(
 }
 
 /// Gives the item a property, if it is of a kind that can have one.
-pub fn add_property(item: &mut Item, random: &mut impl Random) {
+pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
     let Some(weapon) = is_weapon(item) else {
         return;
     };
@@ -179,7 +179,8 @@ const RESISTANCE: i16 = 26;
 const SUSCEPTIBILITY: i16 = 27;
 const IMMUNITY: i16 = 28;
 const SPELL: i16 = 29;
-const WEAPON_SPELL: i16 = 30;
+/// What a weapon does when it hits.
+pub(crate) const WEAPON_SPELL: i16 = 30;
 const BACKSTAB: i16 = 32;
 const SNEAK: i16 = 34;
 const HIDE: i16 = 35;

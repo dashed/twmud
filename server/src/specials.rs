@@ -10,9 +10,9 @@ use game::commands::CommandNumber;
 use game::movement::come_into;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
-use game::world::live::CharacterId;
-use game::world::number::RoomNumber;
-use game::{bank, carrying, newcomers, presence, shops, socials};
+use game::world::live::{CharacterId, ItemId, Place};
+use game::world::number::{ItemNumber, RoomNumber};
+use game::{bank, carrying, clans, newcomers, presence, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -20,6 +20,16 @@ use crate::play::Play;
 
 /// In the first city, and in that of the dwarves.
 const BANKS: [RoomNumber; 2] = [RoomNumber(2638), RoomNumber(13521)];
+/// The altars of the clans, and the shops that give a thing other words.
+const ALTARS: [RoomNumber; 2] = [RoomNumber(10620), RoomNumber(10657)];
+const RENAMERS: [RoomNumber; 5] = [
+    RoomNumber(3195),
+    RoomNumber(10421),
+    RoomNumber(10517),
+    RoomNumber(10621),
+    RoomNumber(10656),
+];
+const FORGER: RoomNumber = RoomNumber(9);
 /// Where whoever hunts players begins.
 const GUARD_HALL: RoomNumber = RoomNumber(3007);
 
@@ -37,14 +47,20 @@ macro_rules! procedures {
 }
 
 procedures! {
+    /// The room has the altar of a clan.
+    Altar,
     /// The room is a bank.
     Bank,
     /// The item is a board.
     Board,
     /// The room has the chests for what somebody donates.
     Chests,
+    /// Here somebody makes one weapon of two.
+    Forger,
     /// The monster has a shop.
     Keeper,
+    /// Here somebody gives a thing other words.
+    Renamer,
 }
 
 impl Procedure {
@@ -52,10 +68,20 @@ impl Procedure {
     fn of<P>(play: &Play<'_, P>, owner: Owner) -> Option<Procedure> {
         let world = &play.game.world;
         match owner {
-            Owner::Room(room) => match world.room(room)?.number() {
-                carrying::DONATIONS => Some(Procedure::Chests),
-                number => BANKS.contains(&number).then_some(Procedure::Bank),
-            },
+            Owner::Room(room) => {
+                let number = world.room(room)?.number();
+                let all = [
+                    (Procedure::Altar, &ALTARS[..]),
+                    (Procedure::Bank, &BANKS),
+                    (Procedure::Chests, &[carrying::DONATIONS]),
+                    (Procedure::Forger, &[FORGER]),
+                    (Procedure::Renamer, &RENAMERS),
+                ];
+                let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
+                all.into_iter()
+                    .find(is_here)
+                    .map(|(procedure, _)| procedure)
+            }
             Owner::Character(who) => {
                 let keeps = has_one(play, who) && shops::kept_by(world, who).is_some();
                 keeps.then_some(Procedure::Keeper)
@@ -80,7 +106,10 @@ pub fn takes<P>(
         return false;
     };
     let takes = match (procedure, owner) {
+        (Procedure::Altar, _) => clans::altar(play, who, command, argument),
         (Procedure::Bank, _) => bank::command(play, who, command, argument),
+        (Procedure::Forger, _) => clans::forge::command(play, who, command, argument),
+        (Procedure::Renamer, _) => clans::renames(play, who, command, argument),
         (Procedure::Keeper, Owner::Character(keeper)) => {
             shops::command(play, keeper, who, command, argument)
         }
@@ -133,5 +162,13 @@ impl<P> bank::Scene for Play<'_, P> {
 
     fn saves(&mut self, who: CharacterId) {
         presence::saves_here(self, who);
+    }
+}
+
+impl<P> clans::forge::Scene for Play<'_, P> {
+    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId> {
+        let game = &mut *self.game;
+        let to = Place::Carried(who);
+        newcomers::item(kind, to, &mut game.world, &game.heart, &mut game.random).ok()
     }
 }

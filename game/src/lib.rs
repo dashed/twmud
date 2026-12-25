@@ -11,6 +11,7 @@ pub mod boards;
 pub mod calendar;
 pub mod carrying;
 pub mod channels;
+pub mod clans;
 pub mod class;
 pub mod client;
 pub mod color;

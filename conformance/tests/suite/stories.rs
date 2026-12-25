@@ -306,6 +306,22 @@ const GROCER: i32 = 3010;
 const CAFE: i32 = 3106;
 const DONATIONS: i32 = 2625;
 
+/// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
+/// and what they type there. Nobody else comes there.
+const KEEPS: [(&str, i32, Lines); 3] = [
+    (
+        "propeve",
+        10_620,
+        &[("propeve", "list"), ("propeve", "bow evil")],
+    ),
+    (
+        "propfay",
+        10_621,
+        &[("propfay", "list"), ("propfay", "restring")],
+    ),
+    ("propgil", 9, &[("propgil", "list"), ("propgil", "forge")]),
+];
+
 /// The board where players write to each other. One hangs in the bank of this city.
 const BOARD: i32 = 3096;
 
@@ -846,6 +862,7 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
 /// for killing players: now and then the bank sends somebody after them, but there is nobody for level 50.
+/// Three more are in the keeps of the clans.
 fn trade(seed: u64) -> History {
     const PKILLER: i32 = 1 << 3;
     let mut ann = in_room(BANK, ANN);
@@ -859,7 +876,14 @@ fn trade(seed: u64) -> History {
     };
     let [bob, cid] = [(BOB, 5), (CID, 50)].map(|(name, level)| wanted(name, level));
     let often = [(BOB, "balance"), (CID, "balance")].repeat(40);
-    History::new("trade", seed, city)
+    let story = KEEPS.iter().fold(
+        History::new("trade", seed, city),
+        |story, (name, room, _)| story.player(name, in_room(*room, name), false).log_in(name),
+    );
+    let story = KEEPS
+        .iter()
+        .fold(story, |story, (name, _, lines)| told(story, name, lines));
+    story
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)

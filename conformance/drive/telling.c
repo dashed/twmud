@@ -55,7 +55,7 @@
  *                                board on the floor. "takes" is among the events if it takes it
  *   posts C TEXT                 C has written all of this on a board, and ends it
  *
- * and those of shops.h, bank.h, things.h and guildhall.h.
+ * and those of shops.h, bank.h, things.h, guildhall.h and keeps.h.
  *
  * "shelf", "is_board", "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
@@ -271,7 +271,9 @@ static int told_save(struct char_data *ch, int, int)
 #undef attack_hit_type
 #define attack_hit_type attack_hit_type_for_rooms
 #define SaveChar told_save
+#define log_msg logged
 #include "spec_rooms.c"
+#undef log_msg
 #undef SaveChar
 #undef attack_hit_type
 #undef ban_list_element
@@ -367,6 +369,7 @@ CharTrackerForSaves TrackingSystemForSaves;
 #undef special_affect_type
 #undef specialaffects
 #include "guildhall.h"
+#include "keeps.h"
 
 extern int questinfo;
 
@@ -930,7 +933,7 @@ static bool obey(char *kind)
     }
     else
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
-               things_obey(kind) || guilds_obey(kind, tell_events);
+               keeps_obey(kind, tell_events) || things_obey(kind) || guilds_obey(kind, tell_events);
     return true;
 }
 

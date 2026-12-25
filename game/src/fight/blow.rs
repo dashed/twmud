@@ -18,6 +18,7 @@ use crate::telling::{Act, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, World};
+use crate::world::making::WEAPON_SPELL;
 
 /// Which blow it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,9 +34,6 @@ pub enum Blow {
 
 /// Around somebody there is room for so many who strike them, or whom they strike.
 const ROOM: usize = 25;
-
-/// `APPLY_WEAPON_SPELL`
-const HAS_SPELL: i16 = 30;
 
 /// With what somebody strikes this time.
 struct Weapon {
@@ -427,7 +425,7 @@ fn spells_of(world: &World, weapon: ItemId) -> (Vec<u8>, Vec<i64>) {
     let Some(is) = world.item(weapon) else {
         return Default::default();
     };
-    let spells = is.effects.iter().filter(|effect| effect.on == HAS_SPELL);
+    let spells = is.effects.iter().filter(|effect| effect.on == WEAPON_SPELL);
     let name = is.short_description.as_bytes().to_vec();
     (name, spells.map(|effect| effect.by).collect())
 }

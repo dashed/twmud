@@ -2,7 +2,7 @@
 //! all, and which items nobody may loot. [`World::may_attack`](crate::world::live::World::may_attack)
 //! has the rules.
 
-use crate::commands::{first_that_counts, without_space};
+use crate::commands::{begins, first_that_counts, without_space};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
 use crate::telling::{Audience, Line, Stage, Telling};
@@ -76,12 +76,6 @@ const SETTINGS: [Setting; 3] = [
         told: "$CWPkill has been turned off.$CN",
     },
 ];
-
-/// Whether this is the beginning of the word, however it is written: `is_abbrev`.
-fn begins(typed: &[u8], word: &str) -> bool {
-    let start = word.as_bytes().get(..typed.len());
-    !typed.is_empty() && start.is_some_and(|start| start.eq_ignore_ascii_case(typed))
-}
 
 /// Somebody types `pkill` and this behind it: `do_pkill`. More than one of its words can begin with
 /// what they typed. Whoever has another shape is still the player that they are, but as a god they are

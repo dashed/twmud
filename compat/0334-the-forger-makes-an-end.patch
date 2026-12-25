@@ -1,0 +1,23 @@
+The forger comes to an end with two weapons that do no damage.
+
+He counts the sides of the dice up until the new weapon does more than either
+of the two. How many dice it has is drawn before, from the root of what the
+better one did: with two that do nothing that can be no die at all. Then no
+number of sides is enough, and the server went round for ever, for everybody.
+
+No weapon of the world that he takes is like that (The Minstrels Dagger is, but
+nobody may tamper with those that are for one class), so nobody has met it. A
+god can make one.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -1680,6 +1680,8 @@
+ 
+ 
+ 	fdice = number((int) sqrt(mindam), fdice);
++	/* With none, no number of sides would do more than the two did. */
++	fdice = (fdice<1) ? 1 : fdice;
+ 	fdam = number((int) sqrt(mindam), fdam);
+ 
+ 

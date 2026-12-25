@@ -19,6 +19,7 @@ use crate::random::Random;
 
 mod property;
 
+pub(crate) use property::WEAPON_SPELL;
 pub use property::add_property;
 
 /// What every monster has.
