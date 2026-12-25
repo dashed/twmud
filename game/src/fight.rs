@@ -12,6 +12,7 @@
 //! What a killing brings to the killer is in `killed`, and what becomes of the dead in `death`.
 
 use crate::effects::cuts::Disguise;
+use crate::find::unseen::real_names;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
@@ -134,7 +135,7 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
     }
     if scene.world().opponent(who).is_some() {
         let mut text = b"Fighting ".to_vec();
-        text.extend(damage::name_of(scene.world(), who));
+        text.extend(real_names(scene.world(), who));
         text.extend(b" set to fighting another.");
         return scene.log(&text);
     }
