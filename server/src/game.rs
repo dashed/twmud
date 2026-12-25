@@ -90,8 +90,7 @@ impl Game {
         Ok(Some(save))
     }
 
-    /// The file of a player has this now. A god's save has a copy, whatever body they act in: the C++
-    /// server asks that body, and copies nothing for a god in another shape.
+    /// The file of a player has this now. A god's save has a copy, whatever body they act in.
     pub fn keep(&mut self, save: player::ToWrite) -> Result<(), NotSure> {
         let is_god = save.save().character.trust > 0;
         self.is_missing(Part::Lists);

@@ -377,6 +377,19 @@ fn what_a_healer_gains_in_a_shape_is_saved() {
     play.end();
 }
 
+/// The save of a god has a copy, also when it is written while they have another shape.
+#[test]
+fn a_god_in_a_shape_has_a_copy_of_their_save() {
+    let mut play = Play::new(1);
+    let copy = play.save().to_string_lossy().replace("players.d", "gods.d");
+    play.see(&format!("shape {OTHER} {ORC}"));
+    // They are a god only since their last save.
+    assert!(!fs::exists(&copy).unwrap());
+    play.does(OTHER, "save");
+    assert_eq!(fs::read(copy).unwrap(), fs::read(play.save()).unwrap());
+    play.end();
+}
+
 /// Whatever somebody holds that makes them better or worse at something, they learn as much as with
 /// empty hands: from mistakes, from what goes well, and from teachers, in their own body and in a
 /// shape. The save has what they have learned, and nothing of what they hold. Before patch 0251 one who

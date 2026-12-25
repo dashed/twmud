@@ -1,0 +1,32 @@
+Copy each save of a god, and nothing that is only read
+
+Each save of a god is copied to gods.d, so that a god is not lost with it. A god
+in another shape got no copy: the server asked the shape for its trust, and that
+of a monster is 0. And whenever the save of a god was read, as at the password or
+when a corpse was looked at, the copy was written, too, so that a save that had
+gone wrong went over the good copy before anybody had seen it.
+
+The copy is made when a save is written, whatever shape they have, and only then.
+
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -539,7 +539,8 @@
+     if(!panic_saving)
+ 	saving = 0;
+     
+-    if((status == SAVED) && TRUST(ch) > 0 && !panic_saving) //we have a god, lets save them
++    /* a god has a copy, whatever shape they have now */
++    if((status == SAVED) && TRUST(rch) > 0 && !panic_saving)
+ 	copy_to_gods(file, flush);
+ 
+     return status;
+@@ -910,8 +911,6 @@
+ 	take_name(ch, ln);
+     }
+ 
+-    if (TRUST(ch) > 0)
+-      copy_to_gods(file, FLUSH_SAVE);
+     /* for the TWO Handed Stuff */
+ 
+     if (ch->equipment[HOLD] && IS_OBJ_STAT(ch->equipment[HOLD],ITEM_TWO_HANDED))

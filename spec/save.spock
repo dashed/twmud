@@ -54,10 +54,10 @@
 //   live   SaveChar's two renames, login never writes it, DelChar removes it, recovery replaces it
 //   tmp    SaveChar opens and fills it, a rename consumes it, SaveChar and recovery delete it
 //   bak    SaveChar's first rename makes it, SaveChar unlinks it twice, recovery consumes it
-//   god    `cp` in SaveChar (recept.c:168) and in LoadChar (recept.c:311), DelChar removes it. Since
-//          compat/0240 the copy comes into its place by a rename, so that it is one step also there.
-//          LoadChar reads only the player section when the name is typed, so it copies a save
-//          that was cut off too, and only then refuses the login (compat/0015)
+//   god    `cp` in SaveChar (recept.c:168) and, before compat/0310, in LoadChar (recept.c:311), DelChar
+//          removes it. Since compat/0240 the copy comes into its place by a rename, so that it is one
+//          step also there. LoadChar reads only the player section when the name is typed, so it copied
+//          a save that was cut off too, and only then refused the login (compat/0015)
 //   crash  only the fixed panic_save, by renaming panic.d/NAME.tmp, recovery consumes it
 //   mended only recovery, which fills it and renames it over NAME
 //   kept   only recovery, which adds and never removes
@@ -74,6 +74,8 @@
 const ATOMIC_REPLACE: Bool;
 // true: refresh the god backup after the new save is live. false: the original, before it.
 const GOD_COPY_LAST: Bool;
+// true: a login copies the save of a god as well, whatever is in it. Before compat/0310.
+const COPY_AT_LOGIN: Bool;
 // true: recovery puts NAME.tmp or NAME.bak back when NAME is missing or unreadable.
 const RESTORE: Bool;
 // true: also when NAME is unreadable, and not just when it is missing.
@@ -377,10 +379,11 @@ impl State {
     }
 
     // A character whose save was cut off before this `tw` started, as krin and maxx were. A god's
-    // gods.d copy may be cut off too, or have been made before the damage and be readable.
+    // gods.d copy may be cut off too, or have been made before the damage and be readable, or there is
+    // none.
     action init_cut() -> State {
         require CUT;
-        let god = one_of(if GOD { {Cut(0), Save(0)} } else { {Absent} });
+        let god = one_of(if GOD { {Cut(0), Save(0), Absent} } else { {Absent} });
         State {
             live: Cut(0),
             tmp: Absent,
@@ -1039,8 +1042,8 @@ impl State {
         }
     }
 
-    // Nothing to mend. A readable gods.d copy beside a NAME that was cut off is kept first: a
-    // login of the god would replace it with the cut-off save.
+    // Nothing to mend. A readable gods.d copy beside a NAME that was cut off is kept first: with a
+    // server from before compat/0310 a login of the god would replace it with the cut-off save.
     fn gods_copy_to_keep(self) -> Bool {
         MEND
         && MENDING != GodsCopyNotKept
@@ -1148,11 +1151,11 @@ impl State {
         }
     }
 
-    // LoadChar opens NAME and nothing else (recept.c:276), and copies a god's file (line 311).
+    // LoadChar opens NAME and nothing else (recept.c:276), and copied a god's file (line 311).
     action login(self) -> State {
         require self.pc == Ready;
         require !is_cut(self.live);
-        let god = if GOD && self.live != Absent { self.live } else { self.god };
+        let god = if COPY_AT_LOGIN && GOD && self.live != Absent { self.live } else { self.god };
         Self {
             ..self,
             god,
@@ -1166,14 +1169,14 @@ impl State {
         }
     }
 
-    // At the name, LoadChar reads only the player section of a save that was cut off, copies a
-    // god's file, and then the login is refused (compat/0015). Nothing else changes.
+    // At the name, LoadChar reads only the player section of a save that was cut off, and then the
+    // login is refused (compat/0015). Nothing changes but the copy, before compat/0310.
     action login_refused(self) -> State {
         require self.pc == Ready;
         require GOD && is_cut(self.live);
         Self {
             ..self,
-            god: self.live,
+            god: if COPY_AT_LOGIN { self.live } else { self.god },
         }
     }
 
@@ -1344,6 +1347,7 @@ impl State {
 model fixed {
     const ATOMIC_REPLACE = true;
     const GOD_COPY_LAST = true;
+    const COPY_AT_LOGIN = false;
     const RESTORE = true;
     const SWEEP_BAK = true;
     const CRASH_APART = true;
@@ -1443,6 +1447,7 @@ model original_loses_character {
     const MEND = false;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
+    const COPY_AT_LOGIN = true;
     const RESTORE = false;
     const SWEEP_BAK = false;
     const CRASH_APART = false;
@@ -1458,6 +1463,7 @@ model original_god_backup_is_stale {
     const MEND = false;
     const ATOMIC_REPLACE = false;
     const GOD_COPY_LAST = false;
+    const COPY_AT_LOGIN = true;
     const RESTORE = false;
     const SWEEP_BAK = false;
     const CRASH_APART = false;
@@ -1678,25 +1684,32 @@ model bug_tmp_revives_deleted {
 
 // ---- Saves that were cut off -----------------------------------------------------------------
 
-// With every start through `tw`, a readable gods.d copy beside a save that was cut off is never
-// lost, although each login that the server refuses copies the cut-off save over it.
+// However the server is started, a readable gods.d copy beside a save that was cut off is never lost.
 model fixed_gods_copy_is_kept {
     ..fixed;
-    const STARTS = Recovered;
     invariants = [State::gods_copy_survives];
     step_properties = [];
 }
 
-// It is, if src/autorun starts the server after `tw` was killed before it copied the file.
+// Nor is it with every start through `tw`, if the server is from before compat/0310, where each login
+// that it refuses copies the cut-off save over it...
+model tw_alone_keeps_the_gods_copy {
+    ..fixed_gods_copy_is_kept;
+    const COPY_AT_LOGIN = true;
+    const STARTS = Recovered;
+}
+
+// ... but it is if src/autorun starts that server after `tw` was killed before it copied the file.
 model limit_gods_copy_lost_without_tw {
     ..fixed;
+    const COPY_AT_LOGIN = true;
     invariants = [State::gods_copy_survives];
     step_properties = [];
     expect = invariant(State::gods_copy_survives);
 }
 
 model bug_gods_copy_not_kept {
-    ..fixed_gods_copy_is_kept;
+    ..tw_alone_keeps_the_gods_copy;
     const MENDING = GodsCopyNotKept;
     expect = invariant(State::gods_copy_survives);
     step_properties = [];
@@ -1711,7 +1724,7 @@ model bug_mend_before_restoring {
     step_properties = [];
 }
 
-// A god's next login copies the mended save over a readable gods.d copy.
+// The next save of the god is copied over a readable gods.d copy, and it was a mended one.
 model bug_mend_beside_gods_copy {
     ..fixed;
     const MENDING = BesideGodsCopy;
