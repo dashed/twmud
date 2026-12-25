@@ -1169,6 +1169,7 @@ abilities	live	suite	abilities::both_take_their_turns_as_the_model_does	ok	any
 abilities	live	suite	abilities::nobody_hears_what_a_monster_thinks	ok	any
 abilities	live	suite	abilities::a_player_reads_nothing_of_what_their_shape_thinks	ok	any
 abilities	live	suite	abilities::a_shape_teaches_no_player_to_disarm	ok	any
+abilities	live	suite	abilities::doing::what_a_monster_chooses_does_what_it_does_in_the_server	ok	any
 abilities	live	suite	procedures::each_kind_has_the_procedure_of_the_server	ok	any
 items	live	suite	procedures::fountains_and_chests_are_in_the_rooms_of_the_server	ok	any
 abilities	live	suite	procedures::each_kind_begins_as_in_the_server	ok	any

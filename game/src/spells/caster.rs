@@ -6,7 +6,9 @@ use rules::position::Position;
 
 use super::casting::{Art, Caster, Page, Scene, Silence};
 use super::target::Target;
-use super::working::{Goal, NotHere, Source, Working, is_god, reads, reads_the_line, work};
+use super::working::{
+    Fate, Goal, Magic, NotHere, Source, Working, is_god, reads, reads_the_line, work,
+};
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
 use crate::telling::{Line, Telling};
@@ -142,6 +144,35 @@ impl<S: Played> Scene for S {
             self.tell(me, Line::Colored(text.as_bytes()));
         }
     }
+}
+
+/// What a monster does of its own, as strong as it is.
+pub(crate) fn of_a_monster(
+    world: &World,
+    monster: CharacterId,
+    spell: Skill,
+    on: CharacterId,
+) -> Working<'static> {
+    let is = world.character(monster);
+    Working {
+        spell,
+        level: is.map_or(0, |is| is.life().level()),
+        source: Source::Spell,
+        caster: monster,
+        on: Some(Goal::Somebody(on)),
+    }
+}
+
+/// A monster casts because its procedure says so. Nobody asks whether it knows the spell, speaks, stands or is
+/// in a place without magic, and it costs nothing here: the server leaves all of that to the procedures.
+pub(crate) fn monster_casts(
+    stage: &mut impl Magic,
+    monster: CharacterId,
+    spell: Skill,
+    on: CharacterId,
+) -> Result<Fate, NotHere> {
+    let working = of_a_monster(stage.world(), monster, spell, on);
+    work(stage, working)
 }
 
 /// A spell comes out of whoever plays, or out of something that they use.

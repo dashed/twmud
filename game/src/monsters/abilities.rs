@@ -25,18 +25,20 @@ use super::prey::Prey;
 use choice::Merit;
 
 mod choice;
+mod doing;
 mod judging;
 mod reckoning;
 pub mod table;
 
+pub use doing::goes_off;
 pub use judging::worth;
 pub use table::{Abilities, Start};
 
 /// What a monster asks of the rest of the game to do all this.
 pub trait Scene: Magic + Peace {
     fn most(&self, who: CharacterId) -> Most;
-    /// It does this now, and what it is for may be itself. It costs what its own function takes, and a
-    /// spell nothing yet.
+    /// It does this now, and what it is for may be itself: [`goes_off`] with it as the one who acts. That
+    /// takes what a skill costs, and for a spell nothing yet.
     fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId);
 }
 

@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::carrying::Handling;
-use game::class::{Class, Classes};
+use game::class::{Class, Classes, Levels};
 use game::commands::{Actor, Handler};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
@@ -21,6 +21,7 @@ use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::effects::texts;
 use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
+use game::monsters::abilities::goes_off;
 use game::movement::Arrives;
 use game::player::ToWrite;
 use game::player::saving::Saving;
@@ -36,7 +37,7 @@ use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::use_magic;
-use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
+use game::spells::working::{Fate, Goal, Magic, NotHere, Source, Working, work};
 use game::telling::{Attention, Connections, Making, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
@@ -737,6 +738,26 @@ impl Person {
         self.classes.levels.0[class as usize] = level;
     }
 
+    /// The same as a monster of no kind: it has no class, but its level as that of a warrior.
+    pub fn into_monster(self) -> Person {
+        Person {
+            body: Body::Monster,
+            classes: Classes {
+                levels: Levels::one(Class::Warrior, self.level()),
+                ..Classes::default()
+            },
+            ..self
+        }
+    }
+
+    /// The procedure of a monster gives it this class, at its own level.
+    pub fn takes_up(&mut self, class: Class) {
+        assert!(self.is_monster(), "a player has a level in each class");
+        let level = self.level();
+        self.classes.set.0 |= 1 << class as u16;
+        self.classes.levels.0[class as usize] = level;
+    }
+
     fn numbers(&self) -> Numbers {
         let [strength, intelligence, wisdom, dexterity, charisma] = self.abilities;
         Numbers {
@@ -1039,6 +1060,28 @@ impl Scene {
             ours.seen()
         };
         lines.iter().map(read).collect()
+    }
+
+    /// The first one, who is a monster, does this for another one in the C++ server, as the engine of the
+    /// procedures has it once it has chosen that.
+    pub fn server_goes(
+        &self,
+        server: &mut Program,
+        what: Skill,
+        whom: usize,
+        seed: u64,
+    ) -> (Seen, Vec<String>) {
+        self.enter(server);
+        server.tell(&format!("seed {seed}"));
+        Seen::read(&server.lines(&format!("goes {} {whom}", what.number())))
+    }
+
+    /// The same with `game::monsters`.
+    pub fn ours_goes(&self, what: Skill, whom: usize, seed: u64) -> Result<Seen, NotHere> {
+        let mut ours = Ours::new(self, seed);
+        let whom = ours.ids[whom];
+        goes_off(&mut ours, what, whom)?;
+        Ok(ours.seen())
     }
 
     /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same
@@ -1370,7 +1413,8 @@ impl<'a> Ours<'a> {
                     let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
                     *world.about_mut(id).unwrap() = about;
                     in_shape(&mut world, own, id);
-                    assert!(world.name_monster(id, name.as_str().into()));
+                    let all = format!("beast {name} {behind}");
+                    assert!(world.name_monster(id, all.as_str().into()));
                     let _ = world.take_position(id, person.position);
                     id
                 }
@@ -1387,6 +1431,13 @@ impl<'a> Ours<'a> {
             };
             assert!(world.choose(id, PlayerFlags::COLOR, person.sees_colors));
             if person.is_monster() {
+                for class in Class::ALL {
+                    if person.classes.set.has(class) {
+                        let level = person.classes.levels.of(class);
+                        assert_eq!(level, person.level(), "a monster has one level");
+                        world.takes_up(id, class, |_| None);
+                    }
+                }
                 for (spell, percent) in &person.knows {
                     world.teach(id, *spell, Known(*percent));
                 }

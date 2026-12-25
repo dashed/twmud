@@ -1,0 +1,244 @@
+//! What comes of each thing that a monster can choose, with the functions `pre_...` of the server beside
+//! `game::monsters::abilities::goes_off`.
+
+use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use conformance::monsters::abilities::ALL;
+use conformance::spells::{Body, Event, KINDS, Person, Place, Scene, Seen};
+use ephyra::Source;
+use game::class::Class;
+use game::skills::feats::feat;
+use game::skills::{Skill, Targets};
+use game::spells::working::NotHere;
+use game::world::flags::{AffectFlags, MoreAffectFlags};
+
+use crate::spells::{gives_each_flag_once, rarely, rig};
+use crate::{cover, reaches};
+
+/// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
+/// for nothing then.
+const MISSING: [Skill; 10] = [
+    Skill::AnimalSummoning,
+    Skill::Backstab,
+    Skill::Bash,
+    Skill::Disarm,
+    Skill::Kick,
+    Skill::LayHands,
+    Skill::PhantasmalKiller,
+    Skill::Stun,
+    Skill::Trip,
+    Skill::WarCry,
+];
+
+/// All that any monster can choose.
+fn chosen() -> Vec<Skill> {
+    let tables = ALL.iter().map(|(_, with)| with);
+    let sets = tables.flat_map(|with| with.in_fight.iter().chain(with.in_peace));
+    let mut all: Vec<Skill> = sets.flat_map(|set| set.iter().copied()).collect();
+    all.sort_by_key(|what| what.number());
+    all.dedup();
+    all
+}
+
+/// A monster that can do this, whoever else is around, and for whom it is.
+fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
+    let (mut scene, seed) = match feat(what) {
+        Some(feat) => {
+            let (scene, _, seed) = crate::feats::scene(g, what, feat, "");
+            (scene, seed)
+        }
+        None => {
+            let (scene, cast) = crate::spells::scene(g, &[what]);
+            (scene, cast.seed)
+        }
+    };
+    let own = scene.people[0].clone();
+    let is_of = own.classes.set;
+    // A monster of no kind would need the class and the level for a skill.
+    let mut own = match what.terms().targets.has(Targets::SKILL) || rarely(g, 3) {
+        true => own.of_kind(g.pick(&KINDS).0),
+        false => Person {
+            is_god: false,
+            ..own.into_monster()
+        },
+    };
+    for class in Class::ALL {
+        if is_of.has(class) {
+            own.takes_up(class);
+        }
+    }
+    scene.people[0] = own;
+    // Its procedure has taught it all that it can choose.
+    scene.people[0].knows = vec![(what, *g.weighted(&[(3, 95), (3, 90), (2, 40), (1, 1)]))];
+    let others = scene.people.len();
+    let whom = match others > 1 && !rarely(g, 6) {
+        true => g.int(1..others),
+        false => 0,
+    };
+    // Some players are in a shape.
+    let is_a_kind = matches!(scene.people[whom].body, Body::OfKind(_) | Body::ShapeOf(_));
+    if whom != 0 && !is_a_kind && g.bool() {
+        let kind = g.pick(&KINDS).0;
+        scene.people[whom] = scene.people[whom].clone().in_shape_of(kind);
+    }
+    // Nobody finds a monster by the name of whoever is in it, and hardly ever is somebody.
+    if is_blow(what) && whom != 0 && !rarely(g, 5) {
+        let other = &mut scene.people[whom];
+        other.is_away |= other.is_monster();
+    }
+    gives_each_flag_once(&mut scene.people);
+    (scene, whom, seed)
+}
+
+/// Each thing that a monster can choose does the same to everybody as in the server, and they read the
+/// same of it: what it says or shows, what comes of the spell or the skill, what it draws, and what it costs
+/// apart from what the engine takes for a spell.
+#[test]
+fn what_a_monster_chooses_does_what_it_does_in_the_server() {
+    const CASES: u64 = 300;
+    let all = chosen();
+    for missing in MISSING {
+        assert!(all.contains(&missing), "{missing:?}");
+        let occasions = move |g: &mut Source| occasion(g, missing);
+        reaches(&[], 5, occasions, |(scene, whom, seed)| {
+            let goes = scene.ours_goes(missing, whom, seed);
+            assert_eq!(goes, Err(NotHere(missing)), "it is here now");
+        });
+    }
+    let mut outcomes: BTreeMap<&str, u64> = BTreeMap::new();
+    let mut differ = Vec::new();
+    for what in all.into_iter().filter(|what| !MISSING.contains(what)) {
+        // What is wrong with one does not hide the next one.
+        let same = catch_unwind(AssertUnwindSafe(|| {
+            both_do_the_same(what, CASES, &mut outcomes);
+        }));
+        if same.is_err() {
+            differ.push(what);
+        }
+    }
+    println!("{outcomes:#?}");
+    assert!(differ.is_empty(), "these are not the server's: {differ:?}");
+    let expected = [
+        "somebody sees it do something",
+        "nobody sees it do anything",
+        "a shield for good",
+        "it vanishes",
+        "it does not vanish",
+        "a shield against spells",
+        "no shield against spells",
+        "it names whom it attacks",
+        "it finds a player in a shape by their name",
+        "it goes on with whom it fights",
+        "it dies of it",
+        "whom it is for dies",
+        "whom it is for is somewhere else",
+    ];
+    let rare: Vec<_> = expected
+        .into_iter()
+        .filter(|outcome| outcomes.get(outcome).is_none_or(|times| *times < 10))
+        .collect();
+    assert!(rare.is_empty(), "hardly ever: {rare:?}");
+}
+
+fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static str, u64>) {
+    let mut server = rig();
+    // Three things that a druid can do say nothing.
+    let is_silent = [Skill::Sunray, Skill::CreepingDoom, Skill::Geyser].contains(&what);
+    let seen = "somebody sees it do something";
+    let expected = if is_silent { &[][..] } else { &[seen] };
+    let occasions = move |g: &mut Source| occasion(g, what);
+    reaches(expected, cases, occasions, |(scene, whom, seed)| {
+        let (theirs, _) = scene.server_goes(&mut server, what, whom, seed);
+        for outcome in what_came(&scene, what, whom, &theirs) {
+            if expected.contains(&outcome) {
+                cover(true, outcome);
+            }
+            *outcomes.entry(outcome).or_default() += 1;
+        }
+        assert_eq!(
+            scene.ours_goes(what, whom, seed),
+            Ok(theirs),
+            "{what:?}, {whom}"
+        );
+    });
+}
+
+/// A monster names whom it does this to, if it does not fight yet.
+fn is_blow(what: Skill) -> bool {
+    matches!(what, Skill::Thrust | Skill::Blast)
+}
+
+fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'static str> {
+    let (before, after) = (&scene.people[0], &seen.people[0]);
+    let (other, other_after) = (&scene.people[whom], &seen.people[whom]);
+    let is_seen = matches!(seen.events.first(), Some(Event::Reads { who, .. }) if *who != 0);
+    let has_now = |flag: AffectFlags| after.affected.has(flag) && !before.affected.has(flag);
+    let has_more = |flag: MoreAffectFlags| after.more.has(flag) && !before.more.has(flag);
+    let of = i64::from(what.number());
+    let is_under = |effects: &[[i64; 11]]| effects.iter().any(|effect| effect[0] == of);
+    let was_under = before.under.iter().any(|(under, ..)| *under == what);
+    let shields = [
+        MoreAffectFlags::ACIDSHIELD,
+        MoreAffectFlags::COLDSHIELD,
+        MoreAffectFlags::ELECSHIELD,
+        MoreAffectFlags::ENERGYSHIELD,
+        MoreAffectFlags::MOVESHIELD,
+        MoreAffectFlags::POISONSHIELD,
+        MoreAffectFlags::VAMPSHIELD,
+    ];
+    let is_shielded = shields.into_iter().any(has_more)
+        || has_now(AffectFlags::FIRESHIELD)
+        || has_now(AffectFlags::SANCTUARY);
+    let strikes_whom = |who: usize| {
+        (seen.events.iter()).any(|event| match event {
+            Event::Hurt {
+                by: 0, who: hurt, ..
+            } => usize::try_from(*hurt) == Ok(who),
+            _ => false,
+        })
+    };
+    let is_blow = is_blow(what);
+    let begins = is_blow && before.fights.is_none() && strikes_whom(whom) && whom != 0;
+    let can_vanish = what == Skill::Vanish && !before.affected.has(AffectFlags::INVISIBLE);
+    let is_gone = |who: usize| scene.people[who].hit_points > 0 && seen.people[who].room.is_none();
+    [
+        ("somebody sees it do something", is_seen),
+        ("nobody sees it do anything", !is_seen),
+        (
+            "a shield for good",
+            is_shielded && !is_under(&after.effects),
+        ),
+        ("it vanishes", can_vanish && has_now(AffectFlags::INVISIBLE)),
+        (
+            "it does not vanish",
+            can_vanish && !has_now(AffectFlags::INVISIBLE),
+        ),
+        (
+            "a shield against spells",
+            what == Skill::SpellShield && !was_under && is_under(&after.effects),
+        ),
+        (
+            "no shield against spells",
+            what == Skill::SpellShield && !was_under && !is_under(&after.effects),
+        ),
+        ("it names whom it attacks", begins),
+        (
+            "it finds a player in a shape by their name",
+            begins && other.is_shape(),
+        ),
+        (
+            "it goes on with whom it fights",
+            is_blow && (before.fights).is_some_and(|fights| fights != whom && strikes_whom(fights)),
+        ),
+        ("it dies of it", is_gone(0)),
+        ("whom it is for dies", whom != 0 && is_gone(whom)),
+        (
+            "whom it is for is somewhere else",
+            other.place != Place::Here && other_after.room.is_some(),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
+    .collect()
+}

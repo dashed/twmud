@@ -8,8 +8,8 @@
  * Whoever is hurt loses hit points here, and update_pos says how they lie. The dead are nowhere from
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
- * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a request on each line, and all but
- * the last four are answered with "done":
+ * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a
+ * request on each line, and all before "spell" are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK SNOWS
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -82,6 +82,8 @@
  *   suffers WHO TYPE DAMAGE
  *                        they were hurt so much by this, and what they have may break. The answer is
  *                        the same
+ *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
+ *                        once do_abilities() has chosen that. The answer is the same
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -742,14 +744,19 @@ static void waits(struct person *one)
 static void new_person(void)
 {
     /* The same in each scene: the server keeps another copy for every use above 16,000. */
-    static sstring_t *names[MOST];
+    static sstring_t *names[MOST], *names_behind[MOST], *names_of_shapes[MOST];
     struct person *one = &person[persons];
     if (!names[persons]) {
-        char name[16];
+        char name[32];
         sprintf(name, "person%d", persons);
         names[persons] = ss_make(name);
+        sprintf(name, "behind%d", persons);
+        names_behind[persons] = ss_make(name);
+        sprintf(name, "beast person%d behind%d", persons, persons);
+        names_of_shapes[persons] = ss_make(name);
     }
-    sstring_t *name = names[persons++];
+    int which = persons++;
+    sstring_t *name = names[which];
     struct char_data *ch;
     int room = word();
 
@@ -769,10 +776,13 @@ static void new_person(void)
     if (ch->orig) {
         waits(one);
         ch->player.trust = 0;   /* a god has none in another shape */
+        /* As spell_polymorph has it: whoever looks for the player finds the shape, too. */
+        ch->player.name = names_of_shapes[which];
     }
     else if (IS_NPC(ch) && ch->desc) {
         /* Somebody has to be in it: a god, whose own body is nowhere. */
         ch->orig = &one->behind;
+        ch->orig->player.name = ch->orig->player.short_descr = names_behind[which];
         ch->orig->player.trust = 9;
         ch->orig->player.level[0] = 1;
     }
@@ -1012,6 +1022,18 @@ static void passes(void)
     state();
 }
 
+/* What a monster does that has chosen a spell or a skill: the functions of engprecall.c. */
+static void goes(void)
+{
+    int number = word();
+    struct char_data *whom = person[word()].ch;
+
+    drawn = 0;
+    spell_list[number].pre_call_pointer(person[0].ch, whom);
+    told();
+    state();
+}
+
 static void learns(void)
 {
     static const int skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
@@ -1080,6 +1102,7 @@ int main(int, char **file)
         else if (is_next("passes")) passes();
         else if (is_next("suffers")) suffers();
         else if (is_next("learns")) learns();
+        else if (is_next("goes")) goes();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
         else {

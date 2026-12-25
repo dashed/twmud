@@ -177,7 +177,12 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
 }
 
 /// Whoever uses the skill, who else is there, and what they type.
-fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, String, u64) {
+pub(super) fn scene(
+    g: &mut Source,
+    skill: Skill,
+    feat: &Feat,
+    command: &str,
+) -> (Scene, String, u64) {
     let mut people = vec![user(g, skill)];
     for _ in 0..*g.weighted(&[(1, 0), (3, 1), (2, 3)]) {
         let mut other = person(g, &people);
@@ -190,7 +195,7 @@ fn scene(g: &mut Source, skill: Skill, feat: &Feat, command: &str) -> (Scene, St
         }
         // Hardly any player may attack another one.
         if skill.terms().targets.has(Targets::VIOLENT) && !rarely(g, 5) {
-            other.body = Body::Monster;
+            other = other.into_monster();
         }
         // No monster has power over a god.
         other.is_god &= other.body != Body::Monster;
@@ -315,8 +320,7 @@ fn a_fight_teaches_a_monster_its_moves() {
     const LEARNS: [Skill; 4] = [Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick];
     let outcomes = ["armed", "more than there can be"];
     let fight = |g: &mut Source| {
-        let mut fighter = person(g, &[]);
-        fighter.body = Body::Monster;
+        let mut fighter = person(g, &[]).into_monster();
         fighter.is_god = false;
         fighter.affected = AffectFlags::default();
         fighter.under.clear();

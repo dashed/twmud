@@ -20,6 +20,8 @@ use crate::hunting::{monster, rooms};
 use crate::shapes::takes_shape;
 use crate::{cover, reaches, spock_test};
 
+mod doing;
+
 const SHIELD: usize = 11;
 const WIELDED: usize = 16;
 const FINGER: usize = 1;

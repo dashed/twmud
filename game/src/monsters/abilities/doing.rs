@@ -1,0 +1,320 @@
+//! How a monster does something that its table has: the functions `pre_...` in engprecall.c.
+//!
+//! It casts a spell with other words than a player, and the spell works as any other does. The shields that
+//! last while a player has the mana for them it has for good. A skill it uses like a player who has typed
+//! the command.
+
+use crate::effects::change::Flags;
+use crate::pulse::ROUND;
+use crate::random::Random;
+use crate::skills::feats::{self, SHIELDED};
+use crate::skills::{Played, Skill};
+use crate::spells::gives::{Both, By, GIFT, Gift, Step, Who, on, seen, sets};
+use crate::spells::working::{Fate, NotHere, doing};
+use crate::spells::{monster_casts, of_a_monster};
+use crate::telling::{Act, Telling, To};
+use crate::world::flags::{AffectFlags, MoreAffectFlags};
+use crate::world::live::{CharacterId, Unbound};
+
+enum Way {
+    /// The others see this if they see it at all, and then the spell works.
+    Casts(Option<&'static str>, On),
+    /// The others see this, and it has these flags until something takes them away.
+    Has(&'static str, Flags),
+    /// By chance, and at a price that is not the one of the list.
+    Attempts(&'static Attempt),
+    /// The command of a player, with this behind it.
+    Uses(Named),
+}
+
+enum On {
+    /// What it is of use for.
+    Target,
+    /// The monster itself in any case.
+    Itself,
+}
+
+enum Named {
+    Nobody,
+    /// Whom it is of use for. If it fights already, it names nobody and goes on with that one.
+    Target,
+}
+
+/// As likely to go well as it knows it, and two rounds long either way.
+struct Attempt {
+    /// So much mana it takes if it goes well, and so much if not.
+    well: i32,
+    badly: i32,
+    /// These happen if it goes well.
+    steps: &'static [Step],
+}
+
+const VANISHES: Attempt = Attempt {
+    well: 10,
+    badly: 5,
+    steps: &[
+        seen(Who::Actor, "$n suddenly disappears!"),
+        sets(Who::Actor, AffectFlags::INVISIBLE),
+    ],
+};
+
+const SHIELDS_ITSELF: Attempt = Attempt {
+    well: 30,
+    badly: 15,
+    steps: &[
+        seen(
+            Who::Actor,
+            "$n is surounded by a magical globe which is tranparent.",
+        ),
+        Step::Gift(Gift {
+            on: on::RESISTANT,
+            by: By::Level(|_| SHIELDED.0 as i32),
+            mana: 10,
+            is_another: true,
+            ..GIFT
+        }),
+    ],
+};
+
+const fn casts(says: &'static str) -> Way {
+    Way::Casts(Some(says), On::Target)
+}
+
+const fn casts_at_itself(says: &'static str) -> Way {
+    Way::Casts(Some(says), On::Itself)
+}
+
+const SAYS_NOTHING: Way = Way::Casts(None, On::Target);
+
+const fn has(says: &'static str, affected: AffectFlags) -> Way {
+    Way::Has(
+        says,
+        Flags {
+            affected,
+            ..Flags::NONE
+        },
+    )
+}
+
+const fn has_more(says: &'static str, more: MoreAffectFlags) -> Way {
+    Way::Has(
+        says,
+        Flags {
+            more,
+            ..Flags::NONE
+        },
+    )
+}
+
+/// None for what is in no table, and for what nothing here can do yet.
+const fn way(what: Skill) -> Option<Way> {
+    Some(match what {
+        Skill::Vanish => Way::Attempts(&VANISHES),
+        Skill::SpellShield => Way::Attempts(&SHIELDS_ITSELF),
+        Skill::Sneak
+        | Skill::Hide
+        | Skill::Berserk
+        | Skill::IllusionaryShroud
+        | Skill::Tolerance => Way::Uses(Named::Nobody),
+        Skill::Blast | Skill::Thrust => Way::Uses(Named::Target),
+        Skill::AcidBlast => {
+            casts("The air reeks with noxious fumes as $n utters the words 'acid blast'.")
+        }
+        Skill::AcidRain => casts("The skies darken as $n utters the words 'acid rain'."),
+        Skill::AcidShield => has_more(
+            "$n throws up an erroding barrier, and is now protected by a 'acidshield'.",
+            MoreAffectFlags::ACIDSHIELD,
+        ),
+        Skill::Blindness => {
+            casts("$n conjures a blast of intense light with an utterance of 'blindness'.")
+        }
+        Skill::BurningHands => {
+            casts("The hands of $n blast searing flames with the words 'burning hands'.")
+        }
+        Skill::CallLightning => {
+            casts("Electricity flies as $n beckons to the skies with 'call lightning'.")
+        }
+        Skill::Camouflage => {
+            casts("$n fades into the foliage and treads silently with the word 'camouflage'.")
+        }
+        Skill::ChainElectrocution => {
+            casts("Sparks fly as $n utters the words 'chain electrocution'.")
+        }
+        Skill::ChillTouch => {
+            casts("The fingers of $n turn ice blue with an invocation of 'chill touch'.")
+        }
+        Skill::ColdShield => has_more(
+            "$n throws up a wall of ice, and is now protected by a 'coldshield'.",
+            MoreAffectFlags::COLDSHIELD,
+        ),
+        Skill::CreepingDoom => SAYS_NOTHING,
+        Skill::CureCritic => casts_at_itself("$n rejuvenates with the words 'cure critic'."),
+        Skill::CureLight => casts_at_itself("$n rejuvenates with the words 'cure light'."),
+        Skill::CureSerious => casts_at_itself("$n rejuvenates with the words 'cure serious'."),
+        Skill::Curse => casts("$n spits and froths while screaming the word 'curse'."),
+        Skill::Disintegrate => {
+            casts("$n wreaks havoc at the molecular level with the word 'disintegrate'.")
+        }
+        Skill::DispelMagic => {
+            casts("$n dissolves some magic with an invocation of 'dispel magic'.")
+        }
+        Skill::Earthquake => {
+            casts("The ground trembles as $n calls upon natural forces with 'earthquake'.")
+        }
+        Skill::ElectricFire => {
+            casts("$n creates a mass of crackling flame with an utterance of 'electric fire'.")
+        }
+        Skill::ElectricShield => has_more(
+            "$n throws up a wall of sparks, and is now protected by a 'elecshield'.",
+            MoreAffectFlags::ELECSHIELD,
+        ),
+        Skill::Electrocute => {
+            casts("$n builds up a great charge of electricity with the word 'electrocute'.")
+        }
+        Skill::EnergyDrain => {
+            casts("The eyes of $n become dark and sinister with the words 'energy drain'.")
+        }
+        Skill::EnergyShield => has_more(
+            "$n starts generating power, and is now protected by a 'energyshield'.",
+            MoreAffectFlags::ENERGYSHIELD,
+        ),
+        Skill::FaerieFire => {
+            casts("$n calls upon magical faeries for aid with the words 'faerie fire'.")
+        }
+        Skill::Fear => casts_at_itself("$n exploits hidden terrors with the word 'fear'."),
+        Skill::FireShield => has(
+            "$n throws up a wall of flame, and is now protected by a 'fireshield'.",
+            AffectFlags::FIRESHIELD,
+        ),
+        Skill::FireWind => casts("$n creates a blast of flaming wind with the words 'fire wind'."),
+        Skill::Fireball => casts("With power of mind and hand, $n lets fly a massive 'fireball'."),
+        Skill::Flamestrike => {
+            casts("$n brings forth a blast of fire with an utterance of 'flamestrike'.")
+        }
+        Skill::FrostCloud => {
+            casts("$n creates a cloud of searing cold with the words 'frost cloud'.")
+        }
+        Skill::Geyser => SAYS_NOTHING,
+        Skill::HarmfulTouch => {
+            casts("$n reaches out with a black hand after uttering 'harmful touch'.")
+        }
+        Skill::Heal => casts_at_itself("$n casts 'heal'."),
+        Skill::IceStorm => {
+            casts("The air freezes with flying ice as $n utters the words 'ice storm'.")
+        }
+        Skill::Implode => casts("$n conjure crushing forces with the words 'implode'."),
+        Skill::Invisibility => has(
+            "$n vigorously gestures, becoming 'invisible'.",
+            AffectFlags::INVISIBLE,
+        ),
+        Skill::LavaStorm => casts("Lava erupts from below."),
+        Skill::ManaShield => has_more(
+            "$n starts magnetism, and is now protected by a 'manashield'.",
+            MoreAffectFlags::MANASHIELD,
+        ),
+        Skill::MoveShield => has_more(
+            "$n starts radiating, and is now protected by a 'moveshield'.",
+            MoreAffectFlags::MOVESHIELD,
+        ),
+        Skill::Paralyze => {
+            casts("The air seems to thicken and solidify as $n utters the word 'paralyze'.")
+        }
+        Skill::Poison => casts("$n calls upon all that is noxious with an utterance of 'poison'."),
+        Skill::PoisonGas => {
+            casts("$n exhales a thick noxious fog with an utterance of 'poison gas'.")
+        }
+        Skill::PoisonShield => has_more(
+            "$n throws up a wall of snakes, and is now protected by a 'poisonshield'.",
+            MoreAffectFlags::POISONSHIELD,
+        ),
+        Skill::RemoveCurse => casts_at_itself("$n recovers with the words 'remove curse'."),
+        Skill::RemovePoison => {
+            casts_at_itself("$n drives off the impurities within with the words 'remove poison'.")
+        }
+        Skill::Rupture => casts("$n conjure explosive force with the word 'rupture'."),
+        Skill::Sanctuary => has(
+            "Drawing upon inner strength, $n is now protected by 'sanctuary'.",
+            AffectFlags::SANCTUARY,
+        ),
+        Skill::ShockingGrasp => {
+            casts("Electricity crackles from the hands of $n with the words 'shocking grasp'.")
+        }
+        Skill::Sleep => {
+            casts("With a soothing and relaxed voice, $n softly utters the word 'sleep'.")
+        }
+        Skill::Sunray => SAYS_NOTHING,
+        Skill::Thorn => casts("$n calls to the plants for aid with the word 'thorn'."),
+        Skill::VampireShield => has_more(
+            "$n grows some deadly fangs, and is now protected by a 'vampshield'.",
+            MoreAffectFlags::VAMPSHIELD,
+        ),
+        Skill::VampyricTouch => casts(
+            "$n grins evilly and reaches out with clawed hands after uttering 'vampyric touch'.",
+        ),
+        Skill::Vine => casts("The ground rumbles as $n utters the word 'vine'."),
+        Skill::Weakness => {
+            casts("$n drains the strength of others with an utterance of 'weakness'.")
+        }
+        Skill::Web => casts("Fine sticky strands fly outward as $n utters the word 'web'."),
+        Skill::WindStorm => {
+            casts("The winds reach hurricane proportions as $n utters the words 'wind storm'.")
+        }
+        Skill::Wither => casts("$n attacks the living flesh with the word 'decay'."),
+        _ => return None,
+    })
+}
+
+/// Whoever acts here does it now, and this is whom it is of use for. Nothing has happened if nothing
+/// here can do it yet.
+pub fn goes_off(stage: &mut impl Played, what: Skill, target: CharacterId) -> Result<(), NotHere> {
+    let who = stage.player();
+    match way(what).ok_or(NotHere(what))? {
+        Way::Casts(says, on) => {
+            doing(what).ok_or(NotHere(what))?;
+            if let Some(says) = says {
+                stage.act(&Act::new(says, who).hidden(), To::Room);
+            }
+            let on = match on {
+                On::Target => target,
+                On::Itself => who,
+            };
+            // Whoever dies of it is gone, and there is nothing else to do to them here.
+            let _: Fate = monster_casts(stage, who, what, on)?;
+        }
+        Way::Has(says, flags) => {
+            stage.act(&Act::new(says, who).hidden(), To::Room);
+            // None of them takes a bond with somebody.
+            let (flags, _) = Unbound::split(flags);
+            if let Some(mut effects) = stage.world_mut().effects_mut(who) {
+                effects.set(flags);
+            }
+        }
+        Way::Attempts(attempt) => tries(stage, what, attempt),
+        Way::Uses(named) => {
+            let world = stage.world();
+            let name = match named {
+                Named::Target if world.opponent(who).is_none() => {
+                    world.name_of(world.who_is(target)).unwrap_or_default()
+                }
+                Named::Target | Named::Nobody => b"",
+            };
+            let name = name.to_vec();
+            feats::uses(stage, what, &name).map_err(|_| NotHere(what))?;
+        }
+    }
+    Ok(())
+}
+
+fn tries(stage: &mut impl Played, what: Skill, attempt: &Attempt) {
+    let who = stage.player();
+    let known = stage.world().skill_of(who, what).unwrap_or(0);
+    let goes_well = stage.random().number(1, 101) <= known.into();
+    if goes_well {
+        stage.world_mut().pay_mana(who, attempt.well);
+        let both = Both::of_skill(of_a_monster(stage.world(), who, what, who), who, 0);
+        both.go_on(stage, attempt.steps);
+    } else {
+        stage.world_mut().pay_mana(who, attempt.badly);
+    }
+    stage.world_mut().holds_back(who, 2 * ROUND);
+}

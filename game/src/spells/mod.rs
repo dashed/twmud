@@ -2,6 +2,7 @@
 
 use crate::commands::Call;
 use crate::skills::Played;
+pub(crate) use caster::{monster_casts, of_a_monster};
 use casting::{Art, cast};
 pub(crate) use ends::dispel_all;
 

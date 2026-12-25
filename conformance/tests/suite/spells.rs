@@ -461,6 +461,7 @@ fn pairs(g: &mut Source, people: &mut [Person]) {
     }
 }
 
+/// Somebody casts one of these spells, or something that they use does.
 pub(super) fn scene(g: &mut Source, spells: &[Skill]) -> (Scene, Cast) {
     let spell = *g.pick(spells);
     let mut people = Vec::new();
@@ -962,6 +963,20 @@ pub(super) fn in_a_field(people: Vec<Person>) -> Scene {
         people,
         things: Vec::new(),
         kinds: Kinds::Some,
+    }
+}
+
+/// Nobody has a flag by hand that an effect gives them as well. The server forgets that a skill gave it
+/// when such an effect ends, and `game` does not (compat/README.md).
+pub(super) fn gives_each_flag_once(people: &mut [Person]) {
+    for person in people {
+        for (_, _, Change { on, flags, .. }) in &person.under {
+            let flags = flags.cast_unsigned();
+            match on {
+                49 => person.more = person.more.without(MoreAffectFlags(flags)),
+                _ => person.affected = person.affected.without(AffectFlags(flags)),
+            }
+        }
     }
 }
 
