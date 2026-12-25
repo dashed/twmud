@@ -20,7 +20,8 @@
  *   owner N HOLDER WHERE HEAD RETURNS THEN SPECIAL THEN
  *                        a room, monster or item: WHERE is the room, or the place where it is
  *                        worn. It has a program with the arguments HEAD, which says so to the
- *                        room, does the statement THEN (bytes) and returns RETURNS; and a
+ *                        room, does the statement THEN (bytes), which can be about the monster
+ *                        itself ("me"), and returns RETURNS; and a
  *                        special procedure that does THEN (WHAT=VALUE, with set()) and
  *                        returns SPECIAL.
  *   do LINE              command_interpreter. Answers with what happened, a line for each:
@@ -291,11 +292,11 @@ static void owner(void)
         snprintf(path, sizeof path, "../lib/progs/%sprogs/%s.prg", kind, name);
         FILE *file = fopen(path, "w");
         fprintf(file,
-                ">command_prog(%s, ch=$n, arg=$a, cmd=$s, m=$m) {\n"
+                ">command_prog(%s, ch=$n, arg=$a, cmd=$s, m=$m%s) {\n"
                 "  SendToRoomExcept(\"program %d \" + m + \"|\" + cmd + \"|\" + arg,"
                 " GetInRoom(ch), ch)\n"
                 "  %s\n  return %s\n}\n",
-                bytes(head), n, strcmp(then, "-") ? bytes(then) : "",
+                bytes(head), *kind == 'm' ? ", me=$t" : "", n, strcmp(then, "-") ? bytes(then) : "",
                 strcmp(returns, "-") ? bytes(returns) : "");
         fclose(file);
         if (*kind == 'r') ReadSingleRoomprog(name, FIRST_ROOM + where, 0, 0, 0);

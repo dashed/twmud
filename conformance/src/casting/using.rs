@@ -49,7 +49,7 @@ impl Scene {
                 (highest.unwrap_or_default(), is.is_god && !is.is_monster)
             }
         };
-        let actor = somebody(is.is_monster, is.position, level, trust.into());
+        let actor = somebody(is.position, level, trust.into());
         let me = ours.hero;
         let betray = |_: &mut Ours| unreachable!("they do not hide");
         types(&mut ours, actor, me, line, betray, only_asks);

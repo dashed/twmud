@@ -251,6 +251,7 @@ fn owner(g: &mut Source, slot: usize) -> Owner {
     let program = g.bool_with(0.7).then(|| Program {
         head: heads(g),
         then: g.bool_with(0.3).then(|| done_by_a_program(g)),
+        goes: (holder == Monsters && g.bool_with(0.3)).then(|| g.int(0..=1)),
         returns: *g.pick(&[
             None,
             None,
@@ -270,6 +271,21 @@ fn owner(g: &mut Source, slot: usize) -> Owner {
         place,
         program,
         special,
+    }
+}
+
+/// A monster that hears every line, and may go away then.
+fn goes_away(g: &mut Source) -> Owner {
+    Owner {
+        holder: Holder::Monsters,
+        place: 0,
+        program: Some(Program {
+            head: vec![Head::Text("all".into()), Head::Number(0)],
+            then: None,
+            goes: g.bool_with(0.5).then(|| g.int(0..=1)),
+            returns: *g.pick(&[None, None, None, Some(0)]),
+        }),
+        special: None,
     }
 }
 
@@ -353,6 +369,12 @@ fn simpler(case: &Case) -> Vec<Case> {
         });
         with(&|c| {
             c.world.owners[n]
+                .program
+                .iter_mut()
+                .for_each(|p| p.goes = None)
+        });
+        with(&|c| {
+            c.world.owners[n]
                 .special
                 .iter_mut()
                 .for_each(|s| s.then = None)
@@ -378,8 +400,14 @@ fn simpler(case: &Case) -> Vec<Case> {
 fn cases() -> BoxGen<Case> {
     (|g: &mut Source| {
         let mut owners: Vec<Owner> = Vec::new();
-        for slot in 0..g.int(0..=5) {
-            let owner = owner(g, slot);
+        // Now and then several who hear everything are together, and some of them go away.
+        let is_crowd = g.bool_with(0.15);
+        for slot in 0..g.int(if is_crowd { 2..=5 } else { 0..=5 }) {
+            let owner = if is_crowd {
+                goes_away(g)
+            } else {
+                owner(g, slot)
+            };
             let world = World {
                 owners: [&owners[..], std::slice::from_ref(&owner)].concat(),
                 ..World::default()
@@ -413,7 +441,7 @@ fn cases() -> BoxGen<Case> {
     .boxed()
 }
 
-const OUTCOMES: [&str; 22] = [
+const OUTCOMES: [&str; 23] = [
     "ran",
     "walked",
     "not theirs",
@@ -436,6 +464,7 @@ const OUTCOMES: [&str; 22] = [
     "logged",
     "ran after they were moved",
     "ran though they no longer could",
+    "a monster heard it after another one had gone by itself",
 ];
 
 fn note(case: &Case, outcome: Outcome, result: &conformance::commands::Result) {
@@ -458,6 +487,15 @@ fn note(case: &Case, outcome: Outcome, result: &conformance::commands::Result) {
             .iter()
             .flatten()
             .any(|c| matches!(c, Change::Room(1)))
+    });
+    let heard = |n: usize| texts.contains(&format!("program {n} "));
+    let goes = |o: &Owner| o.program.as_ref().is_some_and(|p| p.goes.is_some());
+    let owners = &case.world.owners;
+    let after_one_that_went = (0..owners.len()).any(|n| {
+        let others = &owners[n + 1..];
+        let others = others.iter().zip(n + 1..);
+        let mut next = others.filter(|(o, _)| o.holder == Holder::Monsters);
+        goes(&owners[n]) && heard(n) && next.any(|(_, next)| heard(next))
     });
     let seen = [
         ran,
@@ -482,6 +520,7 @@ fn note(case: &Case, outcome: Outcome, result: &conformance::commands::Result) {
         !result.log.is_empty(),
         ran && moved && result.end[1] == 1,
         ran && result.end[3] & PARALYSED != 0,
+        after_one_that_went,
     ];
     for (outcome, seen) in OUTCOMES.iter().zip(seen) {
         cover(seen, *outcome);
@@ -617,6 +656,7 @@ fn any_two_have_their_turns_in_the_same_order() {
                 program: Some(Program {
                     head: vec![Head::Text("all".into()), Head::Number(0)],
                     then: None,
+                    goes: None,
                     returns: [None, Some(0), Some(1)][program],
                 }),
                 special: Some(Special {

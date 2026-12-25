@@ -77,9 +77,36 @@ struct Body<'a, 'b> {
     who: CharacterId,
 }
 
-impl commands::Scene for Body<'_, '_> {
-    type Owner = usize;
+impl commands::Hearers for Body<'_, '_> {
+    type Owner = ();
+    type List = ();
 
+    fn speaker(&self) -> Option<commands::Speaker> {
+        let world = self.ours.world();
+        Some(commands::Speaker {
+            player: world.character(self.who)?.is_player(),
+            somewhere: world.room_of(self.who).is_some(),
+        })
+    }
+
+    fn lists(&self, _: Holder) -> Vec<()> {
+        Vec::new()
+    }
+
+    fn members(&self, (): ()) -> Vec<()> {
+        Vec::new()
+    }
+
+    fn list_of(&self, (): ()) -> Option<()> {
+        None
+    }
+
+    fn program(&mut self, (): (), _: &Words) -> Option<i64> {
+        None
+    }
+}
+
+impl commands::Scene for Body<'_, '_> {
     fn actor(&self) -> Option<Actor> {
         let world = self.ours.world();
         let is = world.character(self.who)?;
@@ -93,8 +120,6 @@ impl commands::Scene for Body<'_, '_> {
         Some(Actor {
             frozen: false,
             connected: self.ours.attention(self.who) != Attention::Away,
-            player: is.is_player(),
-            somewhere: world.room_of(self.who).is_some(),
             away: self.ours.manners(self.who).is_away,
             hidden: flags.has(AffectFlags::HIDE),
             paralysed: flags.has(AffectFlags::PARALYSIS),
@@ -117,15 +142,7 @@ impl commands::Scene for Body<'_, '_> {
 
     fn begin(&mut self) {}
 
-    fn next(&self, _: Holder, _: Option<usize>) -> Option<usize> {
-        None
-    }
-
-    fn program(&mut self, _: usize, _: &Words) -> Option<i64> {
-        None
-    }
-
-    fn special(&mut self, _: usize, _: CommandNumber, _: &[u8]) -> bool {
+    fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false
     }
 

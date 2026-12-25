@@ -1,14 +1,16 @@
 //! A line that somebody types, in the C++ server (`drive/commands.c`) and in `game::commands`:
 //! the same character with the same others around them, and what came of it on each side.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
 
 use game::commands::{
-    Actor, Alias, Argument, Call, Command, CommandNumber, Groups, Handler, Holder, Log, Outcome,
-    Real, Scene, Watched, Words, interpret, starts_at,
+    Actor, Alias, Argument, Call, Command, CommandNumber, Groups, Handler, Hearers, Holder, Log,
+    Outcome, Real, Scene, Speaker, Watched, Words, interpret, starts_at,
 };
+use game::world::live::Slot;
 use rules::position::Position;
 
 // structs.h
@@ -89,6 +91,8 @@ pub struct Program {
     pub head: Vec<Head>,
     /// [`Change::Room`], [`Change::Flags`] or [`Change::Affected`].
     pub then: Option<Change>,
+    /// The room, 0 or 1, that a monster goes to itself.
+    pub goes: Option<usize>,
     pub returns: Option<i64>,
 }
 
@@ -289,7 +293,10 @@ impl Server {
                 None => "- - -".to_owned(),
                 Some(program) => {
                     let head: Vec<String> = program.head.iter().map(Head::source).collect();
-                    let then = program.then.map_or(String::new(), Change::statement);
+                    let mut then = program.then.map_or(String::new(), Change::statement);
+                    if let Some(room) = program.goes {
+                        then += &format!("\n  SendCharToRoom(me, {})", 3001 + room);
+                    }
                     let returns = program.returns.map_or(String::new(), |n| n.to_string());
                     let words = [head.join(", "), returns, then];
                     words.map(|word| hex(word.as_bytes())).join(" ")
@@ -439,6 +446,8 @@ struct Port<'a> {
     world: &'a World,
     aliases: Vec<Alias>,
     is: Is,
+    /// By holder, and room or place where it is worn: their numbers, in order.
+    lists: BTreeMap<(Holder, usize), Vec<usize>>,
     result: Result,
 }
 
@@ -470,10 +479,16 @@ impl<'a> Port<'a> {
             word: word.clone(),
             line: line.clone(),
         });
+        let mut lists: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for (n, owner) in world.owners.iter().enumerate() {
+            let list = lists.entry((owner.holder, owner.place)).or_default();
+            list.push(n);
+        }
         Port {
             world,
             aliases: aliases.collect(),
             is,
+            lists,
             result: Result::default(),
         }
     }
@@ -499,17 +514,66 @@ fn position(number: i64) -> Option<Position> {
     all.find(|p| *p as i64 == number)
 }
 
-impl Scene for Port<'_> {
+impl Hearers for Port<'_> {
     type Owner = usize;
+    type List = (Holder, usize);
 
+    fn speaker(&self) -> Option<Speaker> {
+        Some(Speaker {
+            player: self.is.body != 1,
+            somewhere: self.is.room >= 0,
+        })
+    }
+
+    fn lists(&self, holder: Holder) -> Vec<(Holder, usize)> {
+        let places = match holder {
+            Holder::Worn => 0..Slot::ALL.len(),
+            Holder::Carried => 0..1,
+            _ => {
+                let room = usize::try_from(self.is.room).expect("they are in a room");
+                room..room + 1
+            }
+        };
+        places.map(|place| (holder, place)).collect()
+    }
+
+    fn members(&self, list: (Holder, usize)) -> Vec<usize> {
+        self.lists.get(&list).cloned().unwrap_or_default()
+    }
+
+    fn list_of(&self, owner: usize) -> Option<(Holder, usize)> {
+        let mut lists = self.lists.iter();
+        lists.find_map(|(list, members)| members.contains(&owner).then_some(*list))
+    }
+
+    fn program(&mut self, owner: usize, words: &Words) -> Option<i64> {
+        let program = self.world.owners[owner].program.as_ref()?;
+        let head: Vec<Argument> = program.head.iter().map(Head::argument).collect();
+        let at = starts_at(&head, &words.word)?;
+        let started = program.head[at].source();
+        let (word, argument) = (readable(&words.word), readable(words.argument));
+        self.tell_the_room(&format!("program {owner} {started}|{word}|{argument}\n\r"));
+        if let Some(change) = program.then {
+            self.is.change(change);
+        }
+        if let Some(room) = program.goes {
+            for list in self.lists.values_mut() {
+                list.retain(|n| *n != owner);
+            }
+            let list = self.lists.entry((Holder::Monsters, room)).or_default();
+            list.insert(0, owner);
+        }
+        program.returns
+    }
+}
+
+impl Scene for Port<'_> {
     fn actor(&self) -> Option<Actor> {
         let is = &self.is;
         let trust = if is.body == 0 { is.own.trust } else { 0 };
         Some(Actor {
             frozen: is.frozen,
             connected: is.connected,
-            player: is.body != 1,
-            somewhere: is.room >= 0,
             away: is.flags & AWAY != 0,
             hidden: is.affected & HIDING != 0 && !is.chameleon,
             paralysed: is.affected & PARALYSED != 0,
@@ -533,37 +597,6 @@ impl Scene for Port<'_> {
             self.is.position = Position::Standing as i64;
         }
         self.is.editing = false;
-    }
-
-    fn next(&self, holder: Holder, after: Option<usize>) -> Option<usize> {
-        let owners = &self.world.owners;
-        let of_holder = (0..owners.len()).filter(|n| owners[*n].holder == holder);
-        match (holder, after) {
-            (Holder::Carried, _) => of_holder.into_iter().find(|n| after.is_none_or(|a| *n > a)),
-            (Holder::Worn, _) => of_holder
-                .filter(|n| after.is_none_or(|a| owners[*n].place > owners[a].place))
-                .min_by_key(|n| owners[*n].place),
-            // The first of the room that the character is in, and then of that list.
-            (_, None) => of_holder
-                .into_iter()
-                .find(|n| owners[*n].place as i64 == self.is.room),
-            (_, Some(after)) => of_holder
-                .into_iter()
-                .find(|n| *n > after && owners[*n].place == owners[after].place),
-        }
-    }
-
-    fn program(&mut self, owner: usize, words: &Words) -> Option<i64> {
-        let program = self.world.owners[owner].program.as_ref()?;
-        let head: Vec<Argument> = program.head.iter().map(Head::argument).collect();
-        let at = starts_at(&head, &words.word)?;
-        let started = program.head[at].source();
-        let (word, argument) = (readable(&words.word), readable(words.argument));
-        self.tell_the_room(&format!("program {owner} {started}|{word}|{argument}\n\r"));
-        if let Some(change) = program.then {
-            self.is.change(change);
-        }
-        program.returns
     }
 
     fn special(&mut self, owner: usize, number: CommandNumber, argument: &[u8]) -> bool {

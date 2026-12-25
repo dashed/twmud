@@ -1,8 +1,8 @@
 //! Somebody types a line, as `game::commands` has it, in a room where nobody and nothing else takes
 //! the line first.
 
-use game::commands::{Actor, Alias, Call, CommandNumber, Holder, Log, Scene, Watched, Words};
-use game::commands::{Groups, Real, interpret};
+use game::commands::{Actor, Alias, Call, CommandNumber, Hearers, Holder, Log, Scene, Speaker};
+use game::commands::{Groups, Real, Watched, Words, interpret};
 use game::telling::Telling;
 use game::world::live::CharacterId;
 use rules::position::Position;
@@ -28,12 +28,10 @@ pub fn types<S: Telling>(
 }
 
 /// Whoever stands in a room and does nothing else. The highest of their levels is `level`.
-pub fn somebody(is_monster: bool, position: Position, level: u8, trust: i8) -> Actor {
+pub fn somebody(position: Position, level: u8, trust: i8) -> Actor {
     Actor {
         frozen: false,
         connected: true,
-        player: !is_monster,
-        somewhere: true,
         away: false,
         hidden: false,
         paralysed: false,
@@ -55,9 +53,36 @@ struct Typed<'a, S> {
     run: &'a mut dyn FnMut(&mut S, Call),
 }
 
-impl<S: Telling> Scene for Typed<'_, S> {
+impl<S> Hearers for Typed<'_, S> {
     type Owner = ();
+    type List = ();
 
+    /// Whether they are a player makes no difference: there is no alias and no program.
+    fn speaker(&self) -> Option<Speaker> {
+        Some(Speaker {
+            player: true,
+            somewhere: true,
+        })
+    }
+
+    fn lists(&self, _: Holder) -> Vec<()> {
+        Vec::new()
+    }
+
+    fn members(&self, (): ()) -> Vec<()> {
+        Vec::new()
+    }
+
+    fn list_of(&self, (): ()) -> Option<()> {
+        None
+    }
+
+    fn program(&mut self, (): (), _: &Words) -> Option<i64> {
+        None
+    }
+}
+
+impl<S: Telling> Scene for Typed<'_, S> {
     fn actor(&self) -> Option<Actor> {
         Some(self.actor)
     }
@@ -67,14 +92,6 @@ impl<S: Telling> Scene for Typed<'_, S> {
     }
 
     fn begin(&mut self) {}
-
-    fn next(&self, _: Holder, _: Option<()>) -> Option<()> {
-        None
-    }
-
-    fn program(&mut self, (): (), _: &Words) -> Option<i64> {
-        None
-    }
 
     fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false

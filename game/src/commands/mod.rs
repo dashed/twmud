@@ -21,7 +21,10 @@ mod table;
 mod typing;
 
 pub use actor::{Actor, Real, Refusal, Watched};
-pub use dispatch::{Call, Holder, Log, Outcome, Scene, Taker, ask_specials, interpret};
+pub use dispatch::{
+    Audience, Call, Hearers, Holder, Log, Outcome, Scene, Speaker, Taker, answer, ask_specials,
+    interpret,
+};
 pub use line::{Alias, Words, first_that_counts, says_nothing};
 pub(crate) use line::{halves, is_space, number, without_space};
 pub use programs::{Argument, starts_at};

@@ -13,11 +13,6 @@ pub struct Actor {
     pub frozen: bool,
     /// Somebody is connected to this character. Without that, aliases are not looked at.
     pub connected: bool,
-    /// A player, also one in another shape: `IS_PC`. The others are monsters, which have no
-    /// aliases, and whose commands no program hears.
-    pub player: bool,
-    /// They are in a room.
-    pub somewhere: bool,
     /// Away from the keyboard: `PLR_AFK`.
     pub away: bool,
     /// They hide, and not as a chameleon, whom nothing betrays.
@@ -138,8 +133,6 @@ mod proofs {
         Actor {
             frozen: kani::any(),
             connected: kani::any(),
-            player: kani::any(),
-            somewhere: kani::any(),
             away: kani::any(),
             hidden: kani::any(),
             paralysed: kani::any(),

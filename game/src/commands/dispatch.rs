@@ -31,13 +31,28 @@ pub enum Holder {
     Worn,
 }
 
-/// Whose programs hear a line, in this order. Within a group, the first number that a program
-/// returns decides: 0 lets the line go on to the next group, and anything else takes it.
-const PROGRAMS: [&[Holder]; 3] = [
-    &[Holder::Room],
-    &[Holder::Monsters],
-    &[Holder::Floor, Holder::Carried, Holder::Worn],
-];
+/// Those whose programs hear a line together, one after the other. The first number that a program
+/// of one of them returns decides for all: with 0 the line goes on to the next group, and anything
+/// else takes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Audience {
+    Room,
+    Monsters,
+    Items,
+}
+
+impl Audience {
+    /// In the order in which they hear it.
+    pub const ALL: [Audience; 3] = [Audience::Room, Audience::Monsters, Audience::Items];
+
+    fn holders(self) -> &'static [Holder] {
+        match self {
+            Audience::Room => &[Holder::Room],
+            Audience::Monsters => &[Holder::Monsters],
+            Audience::Items => &[Holder::Floor, Holder::Carried, Holder::Worn],
+        }
+    }
+}
 
 /// Whose special procedures do, in another order. The first that says so takes the line.
 const SPECIALS: [Holder; 5] = [
@@ -48,14 +63,48 @@ const SPECIALS: [Holder; 5] = [
     Holder::Floor,
 ];
 
-/// The world around one character, as far as a line of theirs concerns it.
+/// Whoever gives the line, as far as those around them ask.
+#[derive(Clone, Copy, Debug)]
+pub struct Speaker {
+    /// A player, also one in another shape: `IS_PC`. The others are monsters, which have no
+    /// aliases, and whose commands no program hears.
+    pub player: bool,
+    /// They are in a room.
+    pub somewhere: bool,
+}
+
+/// Who and what is around one character and may have programs that hear a line of theirs.
 ///
 /// Nothing is asked for before it is needed: whoever hears the line can move the character, hurt
 /// them or take things away, and the next question is then about what is so now.
-pub trait Scene {
+pub trait Hearers {
     /// Somebody or something that may have programs or a special procedure.
-    type Owner: Copy;
+    type Owner: Copy + PartialEq;
 
+    /// One of the lists that they are in: the people of a room, what lies on its floor or is in
+    /// somebody's hands. A room is alone in its own, and so is what somebody wears at one place.
+    type List: Copy + PartialEq;
+
+    /// The character, or nothing if they are no longer in the world.
+    fn speaker(&self) -> Option<Speaker>;
+
+    /// The holder's lists where the character is now: one for each place where they can wear
+    /// something, also where nothing is, and one of everything else.
+    fn lists(&self, holder: Holder) -> Vec<Self::List>;
+
+    /// Who is in it now, from the first to the last.
+    fn members(&self, list: Self::List) -> Vec<Self::Owner>;
+
+    /// Where that one is now, or nothing if it has left the world.
+    fn list_of(&self, owner: Self::Owner) -> Option<Self::List>;
+
+    /// Run those programs of `owner` that these words start ([`super::starts_at`]) up to the
+    /// first that returns a number, and return that.
+    fn program(&mut self, owner: Self::Owner, words: &Words) -> Option<i64>;
+}
+
+/// The world around one character, as far as a line of theirs concerns it.
+pub trait Scene: Hearers {
     /// The character, or nothing if they are no longer in the world.
     fn actor(&self) -> Option<Actor>;
 
@@ -66,15 +115,6 @@ pub trait Scene {
     /// longer on it and stands, a board that they were writing on is saved and free again, and a
     /// file that a god was editing is closed.
     fn begin(&mut self);
-
-    /// The first of the holder's where the character is now, or the next one after somebody, in
-    /// the room or the hands where that one is: a round goes on where it began, also when a
-    /// program has moved the character meanwhile.
-    fn next(&self, holder: Holder, after: Option<Self::Owner>) -> Option<Self::Owner>;
-
-    /// Run those programs of `owner` that these words start ([`super::starts_at`]) up to the
-    /// first that returns a number, and return that.
-    fn program(&mut self, owner: Self::Owner, words: &Words) -> Option<i64>;
 
     /// Call the special procedure of `owner`, if there is one. Whether it takes the line.
     fn special(&mut self, owner: Self::Owner, number: CommandNumber, argument: &[u8]) -> bool;
@@ -181,7 +221,7 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
     let Some(actor) = scene.actor() else {
         return Outcome::Gone;
     };
-    let aliases = aliases && actor.connected && actor.player;
+    let aliases = aliases && actor.connected && scene.speaker().is_some_and(|who| who.player);
     let kept = loggable(line, if aliases { scene.aliases() } else { &[] });
     scene.log(Log::Recent, &kept);
 
@@ -250,34 +290,46 @@ fn interpreted<S: Scene>(scene: &mut S, line: Line<'_>, aliases: bool) -> Outcom
 }
 
 /// Have programs hear a line. The holder whose program took it.
-fn ask_programs<S: Scene>(scene: &mut S, words: &Words) -> Option<Holder> {
-    for group in PROGRAMS {
-        let actor = scene.actor()?;
-        if !actor.player || !actor.somewhere {
-            continue;
-        }
-        let answer = group
-            .iter()
-            .find_map(|holder| Some((*holder, answer(scene, *holder, words)?)));
-        match answer {
-            Some((holder, taken)) if taken != 0 => return Some(holder),
-            _ => {}
-        }
-    }
-    None
+fn ask_programs<S: Hearers>(scene: &mut S, words: &Words) -> Option<Holder> {
+    Audience::ALL
+        .into_iter()
+        .find_map(|audience| match answer(scene, audience, words) {
+            Some((holder, taken)) if taken != 0 => Some(holder),
+            _ => None,
+        })
 }
 
 /// The first number that a program of these returns, as an `int`, which is what it becomes in
-/// the C++ server. There, a -1 of an item is as good as nothing.
-fn answer<S: Scene>(scene: &mut S, holder: Holder, words: &Words) -> Option<i32> {
-    let item = matches!(holder, Holder::Floor | Holder::Carried | Holder::Worn);
-    let mut next = scene.next(holder, None);
-    while let Some(owner) = next {
-        let answer = scene.program(owner, words).map(|number| number as i32);
-        if answer.is_some_and(|number| !(item && number == -1)) {
-            return answer;
+/// the C++ server, and whose it is. There, a -1 of an item is as good as nothing.
+///
+/// Everybody has a turn who is in the list when it begins and still there when it comes. If the
+/// character leaves the world with a program, the line has been taken.
+pub fn answer<S: Hearers>(
+    scene: &mut S,
+    audience: Audience,
+    words: &Words,
+) -> Option<(Holder, i32)> {
+    let speaker = scene.speaker()?;
+    if !speaker.player || !speaker.somewhere {
+        return None;
+    }
+    for holder in audience.holders() {
+        for list in scene.lists(*holder) {
+            for owner in scene.members(list) {
+                if scene.list_of(owner) != Some(list) {
+                    continue;
+                }
+                let answer = scene.program(owner, words).map(|number| number as i32);
+                if scene.speaker().is_none() {
+                    return Some((*holder, 1));
+                }
+                match answer {
+                    None => {}
+                    Some(-1) if audience == Audience::Items => {}
+                    Some(answer) => return Some((*holder, answer)),
+                }
+            }
         }
-        next = scene.next(holder, Some(owner));
     }
     None
 }
@@ -290,18 +342,31 @@ pub fn ask_specials<S: Scene>(
     number: CommandNumber,
     argument: &[u8],
 ) -> Option<Holder> {
-    if !scene.actor()?.somewhere {
+    if !scene.speaker()?.somewhere {
         scene.place();
         return None;
     }
     for holder in SPECIALS {
-        let mut next = scene.next(holder, None);
-        while let Some(owner) = next {
-            if scene.special(owner, number, argument) {
-                return Some(holder);
+        for list in scene.lists(holder) {
+            let mut next = scene.members(list).first().copied();
+            while let Some(owner) = next {
+                if scene.special(owner, number, argument) {
+                    return Some(holder);
+                }
+                next = match holder {
+                    Holder::Room | Holder::Worn => None,
+                    _ => after(scene, owner),
+                };
             }
-            next = scene.next(holder, Some(owner));
         }
     }
     None
+}
+
+/// The next one after somebody where that one is now: if a special procedure has moved its owner,
+/// the C++ server goes on with those in the other room.
+fn after<S: Hearers>(scene: &S, owner: S::Owner) -> Option<S::Owner> {
+    let members = scene.members(scene.list_of(owner)?);
+    let mut behind = members.into_iter().skip_while(|one| *one != owner);
+    behind.nth(1)
 }

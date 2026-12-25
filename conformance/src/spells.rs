@@ -624,7 +624,6 @@ impl Scene {
             hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(world, me),
             paralysed: flags.has(AffectFlags::PARALYSIS),
             ..somebody(
-                self.people[0].is_monster(),
                 is.life().position().known().unwrap(),
                 is.life().level(),
                 self.people[0].is_god.into(),

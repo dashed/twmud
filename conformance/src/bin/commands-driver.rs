@@ -101,6 +101,7 @@ impl Line {
                     // Every line.
                     head: vec![Head::Text("all".into()), Head::Number(0)],
                     then: program.map(|a| affected(a.may)),
+                    goes: None,
                     returns: program.map_or(Some(1), |a| a.returns),
                 }),
                 special: Some(Special {
