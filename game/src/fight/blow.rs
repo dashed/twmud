@@ -320,7 +320,8 @@ pub struct Power {
     /// Without any, a weapon snaps when it hits: [`Power::snaps`].
     sides: i32,
     is_weapon: bool,
-    /// Whoever is berserk hits harder, by a hundredth for each level.
+    /// Whoever is berserk hits harder, by a hundredth for each level. A monster that was never taught
+    /// anything does not.
     rage: Option<u8>,
 }
 
@@ -334,7 +335,7 @@ impl Power {
             Some(weapon) => (weapon.values[1], weapon.values[2]),
             None => (numbers.dice.into(), numbers.sides.into()),
         };
-        let rages = is.player().is_some() && is_affected(world, who, AffectFlags::BERSERK);
+        let rages = world.can_know(who) && is_affected(world, who, AffectFlags::BERSERK);
         Some(Power {
             bonus: bonus_of(world, who)?,
             dice,

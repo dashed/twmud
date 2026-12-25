@@ -16,6 +16,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::{Numbers, Strength};
+use game::fight::Power;
 use game::random::{Chances, Random};
 use game::save::record::Skill as Learned;
 use game::sight::{Rank, View};
@@ -24,7 +25,7 @@ use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
-use game::world::code::{Coded, Sector};
+use game::world::code::{Coded, ItemKind, Sector};
 use game::world::flags::{AffectFlags, Immunities, ItemFlags, MoreAffectFlags, RoomFlags};
 use game::world::live::{
     Causes, CharacterId, Condition, Conditions, Duels, Energy, Item, ItemId, Life, Money, OwnFlags,
@@ -79,6 +80,21 @@ pub enum Body {
     ShapeOf(MonsterNumber),
 }
 
+/// How hard somebody strikes: the dice of their bare hands, and what is added with any weapon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hands {
+    pub dice: i8,
+    pub sides: i8,
+    pub bonus: i16,
+}
+
+/// Those of the bare hands of a player.
+pub const BARE: Hands = Hands {
+    dice: 1,
+    sides: 2,
+    bonus: 0,
+};
+
 /// Somebody who is around. The first of them lets out the spell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Person {
@@ -105,6 +121,7 @@ pub struct Person {
     pub sees_colors: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
+    pub hands: Hands,
     /// Flags of their own.
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
@@ -404,6 +421,11 @@ impl Person {
             conditions,
             affected: flags.affected.with(self.affected),
             more: flags.more.with(self.more),
+            hands: Hands {
+                dice: numbers.dice,
+                sides: numbers.sides,
+                bonus: numbers.damage_bonus,
+            },
             ..self
         }
     }
@@ -457,6 +479,9 @@ impl Person {
             charisma,
             constitution: self.constitution,
             saving_throws: self.saving_throws,
+            dice: self.hands.dice,
+            sides: self.hands.sides,
+            damage_bonus: self.hands.bonus,
             ..Numbers::default()
         }
     }
@@ -533,6 +558,9 @@ impl Scene {
                 ("life", person.hit_points.into()),
                 ("colors", person.sees_colors.into()),
                 ("flees", person.flees.into()),
+                ("dice", person.hands.dice.into()),
+                ("sides", person.hands.sides.into()),
+                ("bonus", person.hands.bonus.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
@@ -583,6 +611,12 @@ impl Scene {
                 write!(line, " {on} {by}").unwrap();
             }
             all.push(line);
+            // Whoever stands in for a monster is a player in the world, and gets no strength there.
+            if let At::Worn(who, Slot::Wielded) = thing.at
+                && matches!(self.people[who].body, Body::OfKind(_))
+            {
+                all.push(format!("arms {who}"));
+            }
         }
         all.push(format!("unknown {}", u8::from(self.kinds == Kinds::None)));
         server.tell_all(&all);
@@ -634,6 +668,20 @@ impl Scene {
             use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}"));
         });
         ours.seen()
+    }
+
+    /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same
+    /// for `lands 0`.
+    pub fn ours_lands(&self, seed: u64) -> i32 {
+        let mut ours = Ours::new(self, seed);
+        let me = ours.ids[0];
+        let held = ours.world.worn(me, Slot::Wielded);
+        let kind = held
+            .and_then(|held| ours.world.item(held))
+            .map(|it| it.kind);
+        let weapon = held.filter(|_| kind == Some(ItemKind::Weapon.into()));
+        let power = Power::of(&ours.world, me, weapon).unwrap();
+        power.draw(&mut ours.random)
     }
 
     /// The same with `game::spells`.

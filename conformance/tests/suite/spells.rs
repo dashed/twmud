@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
 use conformance::spells::{
-    At, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing, against_poison,
-    start,
+    At, BARE, Body, Cast, Event, KINDS, Kinds, On, Person, Place, Scene, Seen, Thing,
+    against_poison, start,
 };
 use ephyra::Source;
 use game::class::{Class, Classes};
@@ -111,6 +111,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         },
         sees_colors: rarely(g, 2),
         flees: rarely(g, 5),
+        hands: BARE,
         affected,
         more: MoreAffectFlags::default(),
         mana: g.int(0..200),
@@ -1076,6 +1077,7 @@ fn somebody() -> Person {
         hit_points: 100_000,
         sees_colors: false,
         flees: false,
+        hands: BARE,
         affected: AffectFlags::default(),
         more: MoreAffectFlags::default(),
         mana: 100,

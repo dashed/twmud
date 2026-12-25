@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use conformance::places::Lowest;
+use conformance::spells::Hands;
 use conformance::spells::{At, Body, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
 use conformance::world::NOW;
 use ephyra::Source;
@@ -111,6 +112,23 @@ fn is_changed_by(skill: Skill) -> Option<i8> {
         Skill::Hide => Some(35),
         _ => None,
     }
+}
+
+/// How hard somebody strikes, and what they hold.
+fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
+    // A monster has the hands of its kind.
+    if matches!(person.body, Body::Player | Body::StandIn) {
+        person.hands = Hands {
+            dice: g.int(0..4),
+            sides: g.int(0..7),
+            bonus: *g.weighted(&[(3, 0), (1, 5), (1, -9)]),
+        };
+    }
+    // A sword, or a bag, which is no weapon.
+    let number = *g.weighted(&[(3, Some(3022)), (1, Some(3032)), (3, None)]);
+    let mut held = Thing::new(At::Worn(who, Slot::Wielded), ItemNumber(number?));
+    held.values = [0, g.int(1..4), g.int(1..9), g.int(0..14)];
+    Some(held)
 }
 
 /// Whoever uses the skill, who else is there, and what they type.
@@ -242,6 +260,56 @@ fn a_fight_teaches_a_monster_its_moves() {
         let ours = LEARNS.map(|which| world.skill_of(id, which).unwrap().to_string());
         assert_eq!(ours.join(" "), theirs, "level {level}, armed: {is_armed}");
         cover(is_armed, "armed");
+    });
+}
+
+/// Whoever is berserk hits harder if they have a list of what they can do: a player, also in the shape
+/// of a monster, and a monster that went berserk in a fight, since it learned that there. Another
+/// monster does not, whatever makes it berserk.
+#[test]
+fn whoever_has_learned_something_rages() {
+    const WHO: [&str; 4] = [
+        "a player",
+        "a player in a shape",
+        "a monster that went berserk in a fight",
+        "a monster that knows nothing",
+    ];
+    let blow = |g: &mut Source| {
+        let mut one = person(g, &[]);
+        one.body = Body::Player;
+        one.under.clear();
+        one.affected = AffectFlags::default().with(AffectFlags::BERSERK);
+        one.knows = vec![(Skill::Berserk, g.int(1..=100))];
+        let (kind, _) = *g.pick(&KINDS);
+        let which = g.int(0..WHO.len());
+        let mut one = match which {
+            0 => one,
+            1 => one.in_shape_of(kind),
+            _ => one.of_kind(kind),
+        };
+        if which == 3 {
+            one.knows.clear();
+        }
+        let held = armed(g, 0, &mut one);
+        let scene = Scene {
+            sector: Sector::Field,
+            is_indoors: false,
+            sky: 0,
+            sun: 1,
+            is_dark: false,
+            people: vec![one],
+            things: held.into_iter().collect(),
+            kinds: Kinds::Some,
+        };
+        (scene, WHO[which], g.int(0..u64::MAX))
+    };
+    let mut server = rig();
+    reaches(&WHO, 1000, blow, |(scene, which, seed)| {
+        scene.enter(&mut server);
+        server.tell(&format!("seed {seed}"));
+        let theirs: i32 = server.ask("lands 0").parse().unwrap();
+        assert_eq!(scene.ours_lands(seed), theirs, "{which}");
+        cover(true, which);
     });
 }
 

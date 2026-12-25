@@ -13,7 +13,7 @@ use crate::skills::{Known, Skill};
 impl World {
     /// Whether they can know any spells or skills: a player, in whatever shape, and a monster that was
     /// taught one.
-    fn can_know(&self, who: CharacterId) -> bool {
+    pub fn can_know(&self, who: CharacterId) -> bool {
         match self.character(self.whose(who)).map(|own| &own.who) {
             Some(Who::Monster(monster)) => monster.skills != Skills::default(),
             is => is.is_some(),

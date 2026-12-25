@@ -28,7 +28,7 @@ mod shields;
 mod whom;
 mod words;
 
-pub use blow::{Blow, dodges, strike};
+pub use blow::{Blow, Power, dodges, strike};
 pub use damage::{damage, shot};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use round::{Besides, round};

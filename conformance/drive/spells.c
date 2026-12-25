@@ -25,6 +25,7 @@
  *                        NUMBER, or of no kind for -1, but for what comes behind it. Of PLACE: from
  *                        0 on WHERE wears it there, at -1 they carry it, at -2 it lies in the room
  *                        WHERE, and at -3 it is in the thing WHERE
+ *   arms WHO             a monster gets as strong as it has to be for the weapon that it wields
  *   unknown N            whether the server knows no kind of thing any more
  *   seed N               the random numbers start again from here
  *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
@@ -50,6 +51,7 @@
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
+ *   lands WHO            how much a blow of theirs does that lands
  *   learns WHO WHOM      a monster fights somebody with FighterMove until it knows all that this
  *                        teaches. The last line of the answer is "learned", and how well it can go
  *                        berserk, bash, disarm and kick */
@@ -419,6 +421,9 @@ static void be(struct person *one)
     }
     else if (is_next("life")) GET_HIT(ch) = word();
     else if (is_next("flees")) one->flees = word();
+    else if (is_next("dice")) ch->specials.damnodice = word();
+    else if (is_next("sides")) ch->specials.damsizedice = word();
+    else if (is_next("bonus")) ch->points.damroll = word();
     else if (is_next("away")) { if (word()) ch->desc = 0; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
     else if (is_next("affected")) AFF_FLAGS(ch) = word();
@@ -487,6 +492,14 @@ static void under(void)
 }
 
 enum { CARRIED = -1, ON_THE_FLOOR = -2, INSIDE = -3, NOWHERE_AT_ALL = -4 };
+
+/* A monster gets as strong as it has to be for a weapon, as raw_equip has it. */
+static void arms(void)
+{
+    struct char_data *ch = person[word()].ch;
+    if (GET_ITEM_TYPE(ch->equipment[WIELD]) == ITEM_WEAPON)
+        GiveMinStrToWield(ch->equipment[WIELD], ch);
+}
 
 static void new_thing(void)
 {
@@ -613,6 +626,15 @@ static void learns(void)
     putchar('\n');
 }
 
+/* How much a blow of somebody does that lands. */
+static void lands(void)
+{
+    struct char_data *ch = person[word()].ch;
+    struct obj_data *wielded;
+    GetWeaponType(ch, &wielded);
+    printf("%d", GetWeaponDam(ch, ch, wielded));
+}
+
 int main(int, char **file)
 {
     size_t size = 0;
@@ -635,11 +657,13 @@ int main(int, char **file)
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
         else if (is_next("learns")) learns();
+        else if (is_next("lands")) lands();
         else {
             if (is_next("scene")) scene();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();
             else if (is_next("thing")) new_thing();
+            else if (is_next("arms")) arms();
             else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
                 fights(ch, person[word()].ch);
