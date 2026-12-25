@@ -890,10 +890,10 @@ fn a_refusal_changes_nothing() {
     });
 }
 
-/// Every line in `game/src` that can make gold, or destroy it, and why it may. It names the world
-/// outside as the one who pays or is paid, or it says what somebody brings into the game. A new one
-/// is written down here by hand, and somebody has to look at it: nothing else keeps it from making
-/// gold. See A5 in ASSURANCE.md.
+/// Every line in `game/src` and `server/src` that can make gold, or destroy it, and why it may. It
+/// names the world outside as the one who pays or is paid, or it says what somebody brings into the
+/// game. A new one is written down here by hand, and somebody has to look at it: nothing else keeps it
+/// from making gold. See A5 in ASSURANCE.md.
 const MAKES_GOLD: [(&str, &str, &str); 11] = [
     (
         "player/enter.rs",
@@ -976,10 +976,13 @@ fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
 
 #[test]
 fn whoever_makes_gold_is_on_the_list() {
-    let src = repo().join("game/src");
+    let sources = ["game/src", "server/src"].map(|folder| repo().join(folder));
+    let files = sources
+        .iter()
+        .flat_map(|src| rust_files(src).into_iter().map(move |path| (src, path)));
     let mut found = Vec::new();
-    for path in rust_files(&src) {
-        let name = path.strip_prefix(&src).unwrap().to_str().unwrap();
+    for (src, path) in files {
+        let name = path.strip_prefix(src).unwrap().to_str().unwrap();
         // The one way that all of them take.
         if name == "world/live/money.rs" {
             continue;
