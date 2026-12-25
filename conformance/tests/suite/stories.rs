@@ -211,6 +211,7 @@ const ROAD: i32 = 3111;
 const PARK: i32 = 3112;
 const BANK: i32 = 2638;
 const GROCER: i32 = 3010;
+const CAFE: i32 = 3106;
 const DONATIONS: i32 = 2625;
 
 /// The board where players write to each other. One hangs in the bank of this city.
@@ -230,11 +231,16 @@ const CHESTS: [i32; 3] = [553, 554, 555];
 /// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
 /// themselves is not in the server in Rust yet.
 fn city(label: &str) -> World {
+    city_with(label, &[])
+}
+
+/// The same with more monsters in it.
+fn city_with(label: &str, more: &[&str]) -> World {
     let board = format!("O 0 {BOARD} 1 {BANK}");
     let [weapons, armor, rest] = CHESTS.map(|chest| format!("O 0 {chest} 1 {DONATIONS}"));
     let monsters = ["M 0 545 1 3110", "M 0 3002 1 3010"];
     let things = [&*board, &weapons, &armor, &rest];
-    let world = world_with(label, &[&monsters[..], &things].concat());
+    let world = world_with(label, &[&monsters[..], more, &things].concat());
     fs::remove_file(world.lib().join(format!("{BOARD}.messages"))).unwrap();
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     edit(&world, "tinyworld.mob", HUNTER, toughen);
@@ -809,40 +815,53 @@ fn deaths(seed: u64) -> History {
         .stop()
 }
 
-/// The same, but the monster has few hit points, and strikes hard enough to be felt. Of the six ways out of
-/// the room of the guards three are open.
-fn city_of_the_weak(label: &str) -> World {
-    let world = city(label);
-    edit(&world, "tinyworld.mob", DUMMY, |monster| {
+/// The city, where the guards have a way out in all directions. In the cafe, which has none, are another one
+/// of the monster that lasts, and a weak one.
+fn city_of_fights(label: &str) -> World {
+    let world = city_with(label, &["M 0 545 2 3106", "M 0 12010 1 3106"]);
+    edit(&world, "tinyworld.mob", HUNTER, |monster| {
+        let monster = monster.replace("dummy~", "weakling~");
         let strong = "50 20 -30 30000 1d1+0";
         assert!(monster.contains(strong), "{monster}");
-        monster.replace(strong, "5 20 10 60 2d4+0")
+        monster.replace(strong, "2 20 20 20 1d4+0")
     });
-    let ways = [('0', ROAD), ('1', ROAD), ('2', ROAD)];
+    let ways = ['0', '1', '2', '3', '4', '5'].map(|way| (way, ROAD));
     edit(&world, "tinyworld.wld", GUARDS, |room| {
         with_ways(room, "012345", &ways)
+    });
+    edit(&world, "tinyworld.wld", CAFE, |room| {
+        with_ways(room, "012345", &[])
     });
     world
 }
 
-/// One strikes a monster until it is dead, and sees what is left of it. Another one runs away from it, and a
-/// third one, who is weak, does so without a word.
+/// One runs away, one would like to and cannot, and one strikes a monster until it is dead. That each of the
+/// three comes about does not hang on what is drawn:
+///
+/// - Bob has a way out wherever he turns. Then two tries of nine fail, and he has twelve.
+/// - Cid is in a room without a way out.
+/// - Ann hits with every blow (`chance_to_hit` is above 100), each hurts by 6 at least, and the weak
+///   monster is dead after 31. She has more than ten rounds.
 fn fights(seed: u64) -> History {
-    let healthy = |name| {
-        let mut save = in_room(GUARDS, name);
-        (save.points.hit, save.points.max_hit) = (300, 300);
+    let healthy = |room, name| {
+        let mut save = in_room(room, name);
+        (save.points.hit, save.points.max_hit) = (3_000, 3_000);
         save
     };
+    let mut ann = healthy(CAFE, ANN);
+    (ann.level, ann.max_level) = ([50; 16], [50; 16]);
+    // Strength is 18/100, and dexterity 18.
+    (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
     // Something to read, as in all other stories: `READINGS`.
-    let mut ann = healthy(ANN);
     ann.objects = vec![key()];
-    let mut cid = healthy(CID);
-    cid.points.hit = 60;
-    cid.wimpy = 59;
+    // Whoever is wounded at all tries to run without a word, too.
+    let mut cid = healthy(CAFE, CID);
+    cid.wimpy = 3_000;
     cid.flags |= PlayerFlags::WIMPY.0 as i32;
-    History::new("fights", seed, city_of_the_weak)
+    let tries = [(BOB, "flee"); 12];
+    History::new("fights", seed, city_of_fights)
         .player(ANN, ann, false)
-        .player(BOB, healthy(BOB), false)
+        .player(BOB, healthy(GUARDS, BOB), false)
         .player(CID, cid, false)
         .log_in(ANN)
         .log_in(BOB)
@@ -859,17 +878,11 @@ fn fights(seed: u64) -> History {
         )
         .step(
             "bob runs away",
-            &[
-                (BOB, "hit dummy"),
-                (BOB, "flee"),
-                (BOB, "flee"),
-                (BOB, "flee"),
-                (BOB, "score"),
-            ],
+            &[&[(BOB, "hit dummy")][..], &tries, &[(BOB, "score")]].concat(),
             60,
         )
-        .step("cid is afraid", &[(CID, "hit dummy")], 60)
-        .step("ann strikes", &[(ANN, "hit dummy")], 200)
+        .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
+        .step("ann strikes", &[(ANN, "hit weakling")], 200)
         .step("what is left", &[(ANN, "look"), (ANN, "score")], 4)
         // Not for long, as plants do not grow yet: `Part::Plants`.
         .step("time passes", &[], 150)
@@ -1261,13 +1274,7 @@ fn deaths_are_the_same() {
 
 #[test]
 fn fights_are_the_same() {
-    let not_yet = [
-        "Part(Gmcp)",
-        "Part(ListOfKillings)",
-        "Part(Lists)",
-        "Part(Mail)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     let Told { read, .. } = tell_all(fights, &not_yet);
     for text in [
         "You couldn't escape!",
