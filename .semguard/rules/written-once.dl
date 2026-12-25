@@ -1,4 +1,4 @@
-% No function is written twice: what two modules need is in one of them, or in `rules`.
+% Nothing is written twice, no function and no constant: what two modules need is in one of them, or in `rules`.
 %
 % A rule that is there twice is mended once, and then they differ. `find N` read a number in another way than
 % all else did, and showed everybody for one that does not fit.
@@ -15,4 +15,11 @@ again(F, G) :- free(F, M, N), free(G, O, N), M != O, !changes(F), !differ(F, G),
   rust:params(F, P), rust:params(G, P), rust:returns(F, R), rust:returns(G, R).
 again(F, G) :- free(F, M, _), free(G, O, _), M != O, rust:body_hash(F, H), rust:body_hash(G, H).
 again(F, G) :- free(F, _, _), rust:body_hash(F, H), rust:body_hash(G, H), F != G, within(G, "rules"), !only_tests(G).
+% The same of a number or a text that has a name: two constants of modules with one name and one value.
+% `TRUST_GRGOD` was in three files, and what makes somebody undead in two. 0 and 1 are left out, as they stand for
+% many things. Not seen: another name for the same number, and what is worked out from others.
+named(C, N, K, V) :- symbol(C, "const", N), N != "_", parent(C, M), symbol(M, module, _), runs(C, _),
+  rust:literal(C, K, V, _, _), V != "0", V != "1", !has_more(C).
+has_more(C) :- rust:literal(C, _, V, _, _), rust:literal(C, _, W, _, _), V != W.
+again(C, D) :- named(C, N, K, V), named(D, N, K, V), C != D.
 again(F, _), defined_at(F, File, Line)

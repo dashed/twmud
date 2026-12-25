@@ -259,6 +259,276 @@
         "How": "std::unreachable",
         "S": "game::world::template::writing::guides"
       }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::color::GREEN"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::color::NORMAL"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::color::RED"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::effects::cuts::FLAGS"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::effects::race::UNDEAD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::effects::worn::ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::fight::damage::apply::FLAGS"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::fight::damage::apply::HIT_AND_DAMAGE"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::fight::death::TEMPLE"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::looking::items::MOST_KINDS"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::looking::people::HIGHEST_LEVEL"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::looking::people::MOST_KINDS"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::looking::rooms::GREEN"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::looking::rooms::RED"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::monsters::abilities::judging::UNDEAD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::movement::TRUST_OF_A_LORD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::pkill::TRUST_GRGOD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::player::enter::NO_ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::player::first::NO_ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::presence::STORE"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::presence::TRUST_OF_A_LORD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::presence::start::START"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::program::script::LONGEST_NAME"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::prompt::CYAN"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::prompt::NORMAL"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::prompt::RED"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::recovery::amounts::DWARF"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::skills::chance::DWARF"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::socials::HIGHEST_LEVEL"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::spells::blows::MOVEMENT"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::spells::gives::on::ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::spells::gives::on::DICE_AND_SIDES"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::spells::gives::on::HIT_AND_DAMAGE"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::who::CYAN"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::who::NORMAL"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::who::RED"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::who::TRUST_GRGOD"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::live::bodies::STORE"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::live::character::start::NO_ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::live::character::start::START"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::making::property::ARMOR"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::making::property::DICE_AND_SIDES"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::making::property::MOVEMENT"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "game::world::template::program::LONGEST_NAME"
+      }
+    },
+    {
+      "rule": "written-once",
+      "bindings": {
+        "F": "server::acting::TEMPLE"
+      }
     }
   ]
 }

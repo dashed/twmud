@@ -1,6 +1,12 @@
 
 mod planted {
     mod one {
+        const DAYS_IN_A_WEEK: usize = 7; //~ written-once
+        // Allowed: another number, a list, and what stands for nothing in particular.
+        const LONGEST: usize = 7;
+        const WORKDAYS: [u8; 2] = [2, 3];
+        const FIRST: u8 = 1;
+
         pub fn is_sunday(day: u8) -> bool { //~ written-once
             day % 7 == 0
         }
@@ -24,6 +30,11 @@ mod planted {
     }
 
     mod two {
+        const DAYS_IN_A_WEEK: i32 = 7; //~ written-once
+        const LONGEST: usize = 31;
+        const WORKDAYS: [u8; 2] = [2, 3];
+        const FIRST: u8 = 1;
+
         // Written in another way, but of the same name, and it takes and gives the same.
         pub fn is_sunday(day: u8) -> bool { //~ written-once
             matches!(day, 0 | 7 | 14 | 21 | 28)
