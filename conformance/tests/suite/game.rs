@@ -459,6 +459,47 @@ fn a_monster_loads_what_there_is_room_for() {
     world.delete();
 }
 
+/// A lock opens by the spell for it, also if nothing is behind the door. The server looked for the
+/// other side of it there, and ended.
+#[test]
+fn a_lock_with_nothing_behind_it_opens() {
+    const CABIN: i32 = 33002; // with an oaken door to the west, to 22001
+    let world = quiet_world("knock");
+    person(&world, MORTAL, |save| {
+        let mage = Class::Mage as usize;
+        skilled(save, 1 << mage, mage..mage + 1, 50);
+        save.in_room = CABIN;
+    });
+    let mut server = world.launch(Build::Sanitize, |command| {
+        World::hurry(command, QUICK);
+        world.watch(command, Build::Sanitize);
+    });
+    assert!(server.wait_until_ready(), "{}", world.log());
+    let mut mortal = enter(&server, MORTAL);
+    let ends = ["The lock quickly yields", "You lost"];
+    let yields = (0..20).any(|_| {
+        mortal.send("cast 'knock' oak");
+        let said = mortal.wait_for(&ends, Duration::from_secs(20));
+        matches!(said, Some((0, _)))
+    });
+    assert!(yields, "no lock yields: {:#?}", new_reports(&world));
+    let ended = server.wait(Duration::from_secs(1));
+    let said = ended.is_none().then(|| {
+        let opens = shown(&mut mortal, "open oak");
+        opens + &shown(&mut mortal, "west")
+    });
+    drop((mortal, server));
+    let reports = new_reports(&world);
+    assert!(reports.is_empty(), "{reports:#?}");
+    let said = said.unwrap_or_else(|| panic!("{ended:?}"));
+    assert!(lacks("Ok.", &said).is_none(), "{said}");
+    assert!(
+        lacks("Alas, you cannot go that way", &said).is_none(),
+        "{said}"
+    );
+    world.delete();
+}
+
 /// A scroll, a wand or a staff.
 pub fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
     Object {
