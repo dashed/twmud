@@ -8,6 +8,7 @@ use conformance::compile::{Build, driver};
 use conformance::playable::PASSWORD;
 use conformance::save;
 use conformance::server::{Client, QUICK, World, tail};
+use conformance::spock::{agrees, differs};
 
 use crate::game::{GOD, enter, new_reports, person, shown, stat};
 use crate::spock_test;
@@ -20,21 +21,19 @@ use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
 fn whoever_has_left_is_freed_once() {
     // Built once, before spock starts the driver.
     driver("gone", Build::Sanitize);
-    let results = spock_test("spec/gone.spock", |spock| {
-        let program = env!("CARGO_BIN_EXE_gone-driver");
-        spock.args(["--entry-bin", &format!("gone-driver={program}")]);
-        // The sanitizers want more addresses than there is memory, which spock would refuse them.
-        spock.env("SPOCK_MAX_MEM_GB", "0");
-    });
-    let expected = [
-        ("gone_cpp", "ok"),
-        ("gone_unguarded", "diverges"),
-        ("gone_open", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, actual)| (name.into(), actual.into()))
-    );
+    // The sanitizers want more addresses than there is memory, which spock would refuse them.
+    spock_test("spec/gone.spock")
+        .driver("gone-driver", env!("CARGO_BIN_EXE_gone-driver"))
+        .env("SPOCK_MAX_MEM_GB", "0")
+        .gives(&[
+            agrees("gone_cpp"),
+            differs(
+                "gone_unguarded",
+                "Game::leave_again",
+                &["kept", "said", "told"],
+            ),
+            differs("gone_open", "Game::put_back", &["inside", "said", "told"]),
+        ]);
 }
 
 // ---- A running server ---------------------------------------------------------------------------------

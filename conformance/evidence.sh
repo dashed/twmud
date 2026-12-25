@@ -13,7 +13,7 @@ echo "Logs: $logs" >&2
 
 git describe --always --dirty --abbrev=40 '--exclude=*' > "$logs/commit"
 { spock --version; everystate --version; } | awk '{ print "tool\t" $1 "\t" $2 }' > "$logs/tools.tsv"
-spock check spec --no-cache --json > "$logs/models.jsonl"
+conformance/log-models.sh "$logs/models.jsonl"
 spec/check-charts.sh > "$logs/charts.tsv"
 node --test --test-reporter=tap runner/tests/page.test.mjs > "$logs/page.test.mjs.tap"
 cargo run -q -p conformance --locked --bin servers

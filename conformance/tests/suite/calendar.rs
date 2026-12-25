@@ -27,6 +27,7 @@ use conformance::calendar::rust::{Mistake, Rust};
 use conformance::calendar::{Answer, Clock, Cpp, EPOCH, HOUR, Note, State, at_hour};
 use conformance::compile::{Build, driver};
 use conformance::server::{Client, Server, World};
+use conformance::spock::{agrees, differs};
 use game::calendar::hour::Disaster;
 use game::calendar::{Date as RustDate, Played, Span, UnixTime};
 use game::random::Random;
@@ -957,24 +958,15 @@ fn hours_given(answer: &Answer) -> Vec<i64> {
 #[test]
 fn both_clocks_follow_the_model() {
     let pulse = driver("pulse", Build::Normal);
-    let results = spock_test("spec/calendar.spock", |spock| {
-        let driver = env!("CARGO_BIN_EXE_calendar-driver");
-        spock.args(["--entry-bin", &format!("calendar-driver={driver}")]);
-        spock.env("CALENDAR", program());
-        spock.env("PULSE", &pulse);
-    });
-    let results: Vec<_> = results
-        .iter()
-        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
-        .collect();
-    assert_eq!(
-        results,
-        [
-            ("calendar_cpp", "ok"),
-            ("calendar_rust", "ok"),
-            ("calendar_midnight_is_0", "diverges"),
-        ]
-    );
+    spock_test("spec/calendar.spock")
+        .driver("calendar-driver", env!("CARGO_BIN_EXE_calendar-driver"))
+        .env("CALENDAR", program())
+        .env("PULSE", pulse)
+        .gives(&[
+            agrees("calendar_cpp"),
+            agrees("calendar_rust"),
+            differs("calendar_midnight_is_0", "State::run", &["called"]),
+        ]);
 }
 
 /// The hours that a clock had, in the steps of spec/midnight/Midnight.tla.

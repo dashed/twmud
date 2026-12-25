@@ -191,7 +191,7 @@ jobs:
             awk '{ print "tool\t" $1 "\t" $2 }' | tee "$RUNNER_TEMP/evidence/tools.tsv"
       # A model that comes out wrong is checked again, for a report that people can read.
       - run: |
-          spock check spec --no-cache --json > "$RUNNER_TEMP/evidence/models.jsonl" ||
+          conformance/log-models.sh "$RUNNER_TEMP/evidence/models.jsonl" ||
             { spock check spec --quiet; exit 1; }
       - run: spec/check-charts.sh | tee "$RUNNER_TEMP/evidence/charts.tsv"
       - *keep_logs

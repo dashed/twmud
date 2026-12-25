@@ -8,6 +8,7 @@ use conformance::compile::{self, Build};
 use conformance::land::{Character, Land, Room, Vitals};
 use conformance::monsters::{Happens, Ours, Server};
 use conformance::movement::flag::ACT_ISNPC;
+use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use conformance::world::NOW;
 use ephyra::Source;
@@ -399,19 +400,18 @@ fn hatred_and_fear_are_as_in_the_server() {
 /// Both do what spec/grudges.spock says, in runs that spock makes up.
 #[test]
 fn both_remember_as_the_model_does() {
-    let driver = concat!("grudges-driver=", env!("CARGO_BIN_EXE_grudges-driver"));
-    let results = spock_test("spec/grudges.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("MONSTERS", program());
-    });
-    let expected = [
-        ("hatred_cpp", "ok"),
-        ("fear_cpp", "ok"),
-        ("hatred_rust", "ok"),
-        ("fear_rust", "ok"),
-        ("hatred_forgets_everybody", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
-    assert_eq!(results, expected);
+    spock_test("spec/grudges.spock")
+        .driver("grudges-driver", env!("CARGO_BIN_EXE_grudges-driver"))
+        .env("MONSTERS", program())
+        .gives(&[
+            agrees("hatred_cpp"),
+            agrees("fear_cpp"),
+            agrees("hatred_rust"),
+            agrees("fear_rust"),
+            differs(
+                "hatred_forgets_everybody",
+                "Grudges::forgiven",
+                &["memory", "would"],
+            ),
+        ]);
 }

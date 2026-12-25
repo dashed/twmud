@@ -14,6 +14,7 @@ use conformance::compile::{Build, driver};
 use conformance::pulse::rust::{Mistake, Rust};
 use conformance::pulse::{Asked, Cpp, Fired, Heart};
 use conformance::session;
+use conformance::spock::{agrees, differs};
 use ephyra::{GenExt, gens};
 use game::calendar::UnixTime;
 use game::client::{Client, Standing};
@@ -1081,24 +1082,15 @@ fn each_mistake_shows_at_the_first_wrong_event() {
 /// each loop must be where the model is after every step. A loop with a mistake is noticed.
 #[test]
 fn both_timers_follow_the_model() {
-    let results = spock_test("spec/timers_driven.slow", |spock| {
-        let driver = env!("CARGO_BIN_EXE_timers-driver");
-        spock.args(["--entry-bin", &format!("timers-driver={driver}")]);
-        spock.env("PULSE", program());
-    });
-    let results: Vec<_> = results
-        .iter()
-        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
-        .collect();
-    assert_eq!(
-        results,
-        [
-            ("timers_cpp", "ok"),
-            ("timers_rust", "ok"),
-            ("timers_ties_swapped", "diverges"),
-            ("timers_cancelled_fires", "diverges"),
-        ]
-    );
+    spock_test("spec/timers_driven.slow")
+        .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))
+        .env("PULSE", program())
+        .gives(&[
+            agrees("timers_cpp"),
+            agrees("timers_rust"),
+            differs("timers_ties_swapped", "rust::State::go", &["told", "waits"]),
+            differs("timers_cancelled_fires", "rust::State::cancel", &["waits"]),
+        ]);
 }
 
 /// What the loop does in each of these pulses, in the steps of spec/pulse/Pulse.tla. Both players

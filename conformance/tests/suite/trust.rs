@@ -1,0 +1,122 @@
+//! Whatever does not fit together in what spock, or a driver, leaves behind is refused, however good the
+//! report looks (src/spock.rs). Each time something stands in for one of the two and gets one thing wrong.
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use crate::spock_test;
+use conformance::scratch;
+use conformance::spock::{Expected, Test, agrees, differs};
+
+const DRIVER: &str = env!("CARGO_BIN_EXE_position-driver");
+
+/// A program that does this.
+fn stand_in(folder: &Path, name: &str, does: &str) -> PathBuf {
+    let program = folder.join(name);
+    fs::write(&program, format!("#!/usr/bin/env bash\n{does}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
+/// A test of a rule in Rust that takes a second.
+fn position(driver: impl AsRef<Path>, test: &str) -> Test {
+    let of_it = spock_test("spec/position.spock").driver("position-driver", driver);
+    of_it.only(test, 3, 1)
+}
+
+fn refused(test: &Test, expected: &[Expected], why: &str) {
+    let wrong = test.run(expected).err();
+    let wrong = wrong.unwrap_or_else(|| panic!("not refused: {why}"));
+    assert!(wrong.contains(why), "{why}: {wrong}");
+}
+
+#[test]
+fn a_good_report_is_not_enough() {
+    let folder = scratch("trust");
+    let by = |does: &str| {
+        let list = r#"case " $* " in *" --list "*) exec spock "$@";; esac"#;
+        let spock = stand_in(&folder, "spock", &format!("{list}\n{does}"));
+        position(DRIVER, "position_rust").by(&spock)
+    };
+    let expected = [agrees("position_rust")];
+    by(r#"spock "$@""#).run(&expected).unwrap();
+    for (does, why) in [
+        (r#"spock "$@"; exit 1"#, "it ended with 1, and 0 of its 1"),
+        (r#"spock "$@"; exit 150"#, "it ended with 150, and 0"),
+        (r#"spock "$@"; kill -9 $$"#, "a signal has ended it"),
+        ("echo '[]'", "it reports nothing"),
+        ("true", "it reports nothing"),
+        (r#"spock "$@" | head -n 9"#, "no list of reports"),
+        (
+            r#"spock "$@" | sed 's/"passed": true/"passed": false/'"#,
+            "it ended with 0, and 1 of its 1",
+        ),
+        (
+            r#"spock "$@" | sed 's/"actual": "ok"/"actual": "error"/'"#,
+            "it should be ok",
+        ),
+        (
+            r#"spock "$@" | sed 's/position_rust/position_cpp/'"#,
+            "it should be ok",
+        ),
+        (
+            r#"spock "$@" | sed 's/"seeds_run": 3/"seeds_run": 2/'"#,
+            "it ran 2 seeds, not 3",
+        ),
+        // It says three, and has done two.
+        (
+            r#"all="$*"; spock ${all/--seeds 3/--seeds 2} | sed 's/"seeds_run": 2/"seeds_run": 3/'"#,
+            "was led on 2 walks, not 3",
+        ),
+        (
+            r#"spock "$@" | sed 's/"missing_actions": \[\]/"missing_actions": ["State::put"]/'"#,
+            r#"no walk takes Some({"State::put"})"#,
+        ),
+    ] {
+        refused(&by(does), &expected, why);
+    }
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// spock does not look at how a driver ends. It may be a sanitizer that has something to say then.
+#[test]
+fn a_driver_that_ends_badly_is_noticed() {
+    let folder = scratch("trust");
+    for (ends, why) in [
+        ("exit 3", r#"the driver "--rust" ended with 3"#),
+        ("kill -9 $$", r#"a signal has ended the driver "--rust""#),
+    ] {
+        let does = format!("{DRIVER} \"$@\"\n{ends}");
+        let driver = stand_in(&folder, "driver", &does);
+        let test = position(driver, "position_rust");
+        refused(&test, &[agrees("position_rust")], why);
+    }
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// A mistake has to be noticed for what it is.
+#[test]
+fn a_walk_goes_wrong_where_it_should() {
+    let test = |name: &str| position(DRIVER, name);
+    let (right, wrong) = ("position_rust", "position_off_by_one");
+    let as_it_is = differs(wrong, "State::change", &["position"]);
+    test(wrong).run(std::slice::from_ref(&as_it_is)).unwrap();
+    for (step, fields) in [
+        ("State::put", &["position"][..]),
+        ("State::change", &["hit_points"]),
+        ("State::change", &["hit_points", "position"]),
+        ("State::change", &[]),
+    ] {
+        let expected = differs(wrong, step, fields);
+        refused(&test(wrong), &[expected], "it goes wrong elsewhere");
+    }
+    refused(&test(wrong), &[agrees(wrong)], "the spec expects diverges");
+    let expected = differs(right, "State::change", &["position"]);
+    refused(&test(right), &[expected], "the spec expects ok");
+    // Each step that never comes up is named, and only such steps; and each test.
+    let expected = agrees(right).without(&["State::put"]);
+    refused(&test(right), &[expected], "no walk takes Some({})");
+    refused(&test(right), &[], "it has the tests");
+    refused(&test(right), &[agrees(right), as_it_is], "it has the tests");
+}

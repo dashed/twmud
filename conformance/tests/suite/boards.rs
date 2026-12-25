@@ -6,8 +6,9 @@ use std::path::Path;
 
 use conformance::compile::{self, Build};
 use conformance::session::{Game, hex};
+use conformance::spock::agrees;
 
-use crate::spock_walks;
+use crate::spock_test;
 use crate::sweep::KNOWN_UNDEFINED;
 
 mod forced;
@@ -443,14 +444,10 @@ fn a_long_message_can_be_read() {
 /// file can be written, and whenever the server is killed.
 #[test]
 fn a_board_conforms_to_its_model() {
-    let driver = concat!("boards-driver=", env!("CARGO_BIN_EXE_boards-driver"));
-    let (results, walks) = spock_walks("spec/boards.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("SESSION", compile::driver("session", Build::Normal));
-    });
-    let ok = |test: &str| (test.to_owned(), "ok".to_owned());
-    assert_eq!(results, ["board_cpp", "board_rust"].map(ok));
+    let walks = spock_test("spec/boards.spock")
+        .driver("boards-driver", env!("CARGO_BIN_EXE_boards-driver"))
+        .env("SESSION", compile::driver("session", Build::Normal))
+        .gives(&[agrees("board_cpp"), agrees("board_rust")]);
     let steps = [
         "takes_shape",
         "is_back",

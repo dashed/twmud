@@ -259,6 +259,7 @@ head (`evidence::a_spec_drives_both_servers_or_says_why_not`).
 | `programs` | A constant in the newer language, `#define PRICE 500`, has here the value that the server works out, for the shipped ones and for generated ones with every operator; and a value that `game::program` refuses is one of which the server complains. What is too deep inside itself for the server is said here when it is read | the server's own objects (`drive/programs.c`) |
 | `assurance` | [ASSURANCE.md](../ASSURANCE.md) claims no level that `evidence.tsv` has nothing for, and no goal is called done before it is reached. |
 | `evidence` | The program `evidence` names whatever `evidence.tsv` or `inventory.tsv` asks for and the logs do not show: a test that is gone, ignored or failed, a model that breaks another rule, a log that is malformed, breaks off or is about another commit. Each rule that a broken model of a spec breaks is one that another model of that spec keeps. The tests that need a Mac are still in the source | every line of the list, taken away or changed in turn; logs cut at every byte |
+| `trust` | A good report of `spock test` is refused when spock did not end as the report says or was killed, when a test, a walk or a step is missing, when it says that it did more walks than the driver was led on, when the driver ended badly, and when a planted mistake is noticed at another step or in another field than it should be | programs that stand in for spock and for a driver, each with one of these wrong |
 | `scratch` | A test that fails leaves its directory in the temporary directory to look at. The next run of the tests deletes those whose process has ended and in which nothing changed for four hours, and nothing else. | a process that has ended, this one, and other names |
 | `play` (ignored) | Whatever two players type, one of them sometimes a god, the server does not crash, hang or upset the sanitizers, and saves both in full when it stops | the sanitizers, a new connection that is greeted, and `tw check-saves` |
 
@@ -543,8 +544,7 @@ runs, which are ignored by default.
 
 The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
 each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from
-`spock check --json`, `*.tap`
-from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
+`log-models.sh`, which also says how spock ended, `*.tap` from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh`, `prove.sh` and `prove-lean.sh`. Anything else in it is an error, and so are logs of two commits.
 
 ## How long a test may take

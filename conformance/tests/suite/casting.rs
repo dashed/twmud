@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use conformance::casting::{DRAGON, Hero, Holds, Other, Scene, Seen};
 use conformance::compile::{Build, driver};
 use conformance::drive::Program;
+use conformance::spock::{agrees, differs};
 use ephyra::Source;
 use game::class::{Class, ClassSet, Classes};
 use game::commands::Command;
@@ -470,21 +471,19 @@ fn whoever_uses_a_skill_is_asked_the_same() {
 /// keep their concentration and lose their book, and compares what they pay with the model.
 #[test]
 fn both_pay_what_the_spec_says() {
-    let results = spock_test("spec/casting.spock", |spock| {
-        let driver = concat!("casting-driver=", env!("CARGO_BIN_EXE_casting-driver"));
-        spock
-            .args(["--entry-bin", driver])
-            .env("CASTING", program());
-    });
-    let expected = [
-        ("mortal_cpp", "ok"),
-        ("mortal_rust", "ok"),
-        ("god_cpp", "ok"),
-        ("god_rust", "ok"),
-        ("book_is_never_gone", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.to_owned(), result.to_owned()))
-    );
+    let never_by_a_god = ["Caster::concentrate", "Caster::rest"];
+    spock_test("spec/casting.spock")
+        .driver("casting-driver", env!("CARGO_BIN_EXE_casting-driver"))
+        .env("CASTING", program())
+        .gives(&[
+            agrees("mortal_cpp"),
+            agrees("mortal_rust"),
+            agrees("god_cpp").without(&never_by_a_god),
+            agrees("god_rust").without(&never_by_a_god),
+            differs(
+                "book_is_never_gone",
+                "Caster::finish",
+                &["mana", "page", "paid_mana", "paid_pages"],
+            ),
+        ]);
 }

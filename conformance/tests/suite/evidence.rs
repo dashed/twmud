@@ -311,6 +311,7 @@ test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[{"action":null}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
+{"ended": 1}
 "#;
 const NODE: &str = "TAP version 13
 # Subtest: the map - drawn
@@ -528,11 +529,32 @@ fn malformed_logs_are_refused() {
             EXAMPLES.replace("(line 18)", ""),
             "no line in",
         ),
-        ("models.jsonl", "[]\n".into(), "no report of a model"),
+        ("models.jsonl", "[]\n".into(), "how spock ended"),
         (
             "models.jsonl",
-            SPOCK.replace("\"passed\":true", ""),
+            "{\"ended\": 0}\n".into(),
+            "it reports nothing",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace(",\"passed\":true", ""),
             "no report of a model",
+        ),
+        // One model failed, and spock says so in its report and by how it ends, or it is not believed.
+        (
+            "models.jsonl",
+            SPOCK.replace("\"ended\": 1", "\"ended\": 0"),
+            "it ended with 0, and 1 of its 3 reports",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace("\"passed\":false", "\"passed\":true"),
+            "it ended with 1, and 0 of its 3 reports",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace("\"ended\": 1", "\"ended\": 137"),
+            "it ended with 137",
         ),
         (
             "models.jsonl",

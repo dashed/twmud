@@ -1,8 +1,9 @@
-//! How often each step comes up in the walks of `spock test`.
+//! What the drivers of `spock test` were really asked, and how often each step comes up.
 //!
 //! spock says only whether a step was done at all, in any walk. If it is done in one of a hundred, a
 //! change of the spec that makes other walks can lose it, and a mistake that shows only after it is
-//! missed from then on. So [`relay`] stands between spock and each driver, and counts.
+//! missed from then on. Nor does it say how a driver ended, or where a walk went wrong that was meant to.
+//! So [`relay`] stands between spock and each driver, and writes everything down.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -17,22 +18,28 @@ use serde_json::{Value, json};
 
 /// In `folder`, a program that stands for this driver: a link to `relay`, a program that only calls
 /// [`relay`]. Beside it is written which driver it is.
-pub fn stands_for(driver: &Path, relay: &Path, folder: &Path, name: &str) -> PathBuf {
-    let link = folder.join(name);
+pub fn stands_for(driver: &Path, relay: &Path, folder: &Path) -> PathBuf {
+    let link = folder.join(driver.file_name().unwrap());
     symlink(relay, &link).unwrap();
-    fs::write(link.with_extension("driver"), driver.to_str().unwrap()).unwrap();
+    fs::write(beside(&link), driver.to_str().unwrap()).unwrap();
     link
 }
 
-/// Hands each line of spock to the driver and each answer back, and writes down for every walk which
-/// steps were done in it.
+fn beside(link: &Path) -> PathBuf {
+    link.with_extension("driver")
+}
+
+/// Hands each line of spock to the driver and each answer back. It writes a file of JSON lines: with
+/// which arguments the driver began, for each walk which steps were done and the walk itself, as
+/// `spock trace` reads it, and how the driver ended.
 pub fn relay() -> ! {
     let mut words = std::env::args_os();
     let link = PathBuf::from(words.next().unwrap());
     let args: Vec<OsString> = words.collect();
-    let driver = fs::read_to_string(link.with_extension("driver")).expect("which driver is it?");
-    let walks = link.with_file_name(format!("{}.walks", std::process::id()));
-    let mut walks = fs::File::create(walks).unwrap();
+    let driver = fs::read_to_string(beside(&link)).expect("which driver is it?");
+    let file = link.with_file_name(format!("{}.walks", std::process::id()));
+    let mut file = fs::File::create(file).unwrap();
+    let mut write = |line: Value| writeln!(file, "{line}").unwrap();
     let mut child = Command::new(driver)
         .args(&args)
         .stdin(Stdio::piped())
@@ -41,11 +48,11 @@ pub fn relay() -> ! {
         .expect("start the driver");
     let (mut asks, answers) = (child.stdin.take().unwrap(), child.stdout.take().unwrap());
     let mut answers = BufReader::new(answers);
-    let args = args.join(" ".as_ref()).into_string().unwrap();
-    let mut done: Option<BTreeSet<String>> = None;
-    let mut ends = |walk: Option<BTreeSet<String>>| {
-        if let Some(steps) = walk {
-            writeln!(walks, "{}", json!({"args": args, "steps": steps})).unwrap();
+    write(json!({"args": args.join(" ".as_ref()).into_string().unwrap()}));
+    let mut walk: Option<(BTreeSet<String>, Walk)> = None;
+    let mut ends = |walk: Option<(BTreeSet<String>, Walk)>| {
+        if let Some((steps, Walk { trace, refused })) = walk {
+            write(json!({"steps": steps, "trace": trace, "refused": refused}));
         }
     };
     for line in std::io::stdin().lock().lines() {
@@ -53,10 +60,8 @@ pub fn relay() -> ! {
         // One that is gone has no answer either, which is seen below.
         let _ = writeln!(asks, "{line}");
         let request: Value = serde_json::from_str(&line).expect("a JSON line");
-        match request["op"].as_str() {
-            Some("reset") => ends(done.replace(BTreeSet::new())),
-            Some("quit") => break,
-            _ => {}
+        if request["op"] == "quit" {
+            break;
         }
         let mut answer = String::new();
         if answers.read_line(&mut answer).unwrap() == 0 {
@@ -64,14 +69,30 @@ pub fn relay() -> ! {
         }
         print!("{answer}");
         std::io::stdout().flush().unwrap();
-        let took = serde_json::from_str(&answer).is_ok_and(|it: Value| it["outcome"] == "took");
-        if let (Some(action), Some(done), true) = (request["action"].as_str(), &mut done, took) {
-            done.insert(action.rsplit("::").next().unwrap().to_owned());
+        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
+        let state = &answer["state"];
+        if request["op"] == "reset" {
+            let begins = Walk {
+                trace: vec![json!({"state": state})],
+                refused: None,
+            };
+            ends(walk.replace((BTreeSet::new(), begins)));
+        } else if let (Some(action), Some((steps, walk))) = (request["action"].as_str(), &mut walk)
+        {
+            let took = answer["outcome"].as_str().unwrap_or("took") == "took";
+            walk.refused = (!took).then(|| action.to_owned());
+            if took {
+                steps.insert(action.rsplit("::").next().unwrap().to_owned());
+                let line = json!({"action": action, "args": request["args"], "state": state});
+                walk.trace.push(line);
+            }
         }
     }
-    ends(done);
+    ends(walk);
     drop(asks);
-    exit(child.wait().unwrap().code().unwrap_or(101));
+    let ended = child.wait().unwrap().code();
+    write(json!({"ended": ended}));
+    exit(ended.unwrap_or(101));
 }
 
 /// A step in fewer than one of so many walks is thin.
@@ -82,26 +103,55 @@ const THIN: usize = 20;
 #[derive(Debug, Default)]
 pub struct Walks(BTreeMap<String, (usize, BTreeMap<String, usize>)>);
 
+/// The files of the relays in `folder`, line by line: they are too long to have in memory at once.
+fn files(folder: &Path) -> impl Iterator<Item = impl Iterator<Item = Value>> {
+    let files = fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path());
+    let files = files.filter(|file| file.extension().is_some_and(|kind| kind == "walks"));
+    files.map(|file| {
+        let lines = BufReader::new(fs::File::open(file).unwrap()).lines();
+        lines.map(|line| serde_json::from_str(&line.unwrap()).unwrap())
+    })
+}
+
 impl Walks {
-    /// What the relays in `folder` have written.
-    pub fn read(folder: &Path) -> Walks {
-        let mut all = Walks::default();
-        for file in fs::read_dir(folder).unwrap() {
-            let file = file.unwrap().path();
-            if file.extension().is_none_or(|kind| kind != "walks") {
-                continue;
-            }
-            for line in fs::read_to_string(file).unwrap().lines() {
-                let walk: Value = serde_json::from_str(line).unwrap();
-                let args = walk["args"].as_str().unwrap().to_owned();
-                let (walks, steps) = all.0.entry(args).or_default();
+    /// Adds what the relays in `folder` have written. For a driver that did not end well, or never,
+    /// it is an error.
+    pub fn add(&mut self, folder: &Path) -> Result<(), String> {
+        let mut wrong = Vec::new();
+        for mut file in files(folder) {
+            let first = file.next().unwrap_or_default();
+            let args = first["args"].as_str().ok_or("a driver that never began")?;
+            let (walks, steps) = self.0.entry(args.to_owned()).or_default();
+            let mut ended = None;
+            for line in file {
+                let Some(done) = line["steps"].as_array() else {
+                    ended = Some(line["ended"].as_i64());
+                    continue;
+                };
                 *walks += 1;
-                for step in walk["steps"].as_array().unwrap() {
+                for step in done {
                     *steps.entry(step.as_str().unwrap().to_owned()).or_default() += 1;
                 }
             }
+            match ended {
+                Some(Some(0)) => {}
+                Some(Some(code)) => wrong.push(format!("the driver {args:?} ended with {code}")),
+                Some(None) => wrong.push(format!("a signal has ended the driver {args:?}")),
+                None => wrong.push(format!("the driver {args:?} was not let end")),
+            }
         }
-        all
+        if wrong.is_empty() {
+            Ok(())
+        } else {
+            Err(wrong.join("\n"))
+        }
+    }
+
+    /// How many walks a driver with these arguments has done.
+    pub fn count(&self, args: &str) -> usize {
+        self.0.get(args).map_or(0, |(walks, _)| *walks)
     }
 
     /// The driver with these arguments has done each of these steps in so many of a hundred walks or
@@ -133,4 +183,24 @@ impl Display for Walks {
         }
         Ok(())
     }
+}
+
+/// What a driver did in one walk.
+pub struct Walk {
+    /// The steps that it took, as `spock trace` reads them, line by line.
+    pub trace: Vec<Value>,
+    /// The last step that it was asked for, if it refused that one.
+    pub refused: Option<String>,
+}
+
+/// The walk with this number, from 1, of the only driver in `folder` with these arguments.
+pub fn walk(folder: &Path, args: &str, number: usize) -> Option<Walk> {
+    let mut of_it = files(folder).filter_map(|mut file| {
+        let begins = file.next()?;
+        (begins["args"] == args).then_some(file)
+    });
+    let mut walk = of_it.next()?.nth(number.checked_sub(1)?)?;
+    let refused = walk["refused"].as_str().map(str::to_owned);
+    let trace = std::mem::take(walk["trace"].as_array_mut()?);
+    Some(Walk { trace, refused })
 }

@@ -105,10 +105,12 @@ test programs_remember {
 
 // Rust has to refuse what others make somebody do who is dying. Among all that is refused it is so
 // rare that hardly any walk above asks for it. Here it is one of the steps to take. It is that step
-// which is refused: all others are in `driven`, and there Rust takes them.
+// which is refused: all others are in `driven`, and there Rust takes them. The driver looks at its
+// first argument only. The second tells these walks from those of `programs_rust`.
 test programs_rust_unasked {
     ..programs_rust;
     model = driven_unasked;
+    args = ["--rust", "unasked"];
     expect = refused_enabled;
 }
 

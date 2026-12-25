@@ -12,6 +12,7 @@ use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
 use conformance::server;
 use conformance::session::{alone, arrival};
+use conformance::spock::{agrees, differs};
 use conformance::world::files;
 use ephyra::Source;
 use game::effects::change::Flags;
@@ -925,20 +926,15 @@ fn the_first_save_tells_what_the_second_login_hides() {
 /// Rust, and in the one and then the other at each login.
 #[test]
 fn both_do_what_the_model_of_logins_says() {
-    let entry = concat!("logins-driver=", env!("CARGO_BIN_EXE_logins-driver"));
-    let results = spock_test("spec/logins.spock", |spock| {
-        spock
-            .args(["--entry-bin", entry])
-            .env("SAVE", driver("save", Build::Normal));
-    });
-    let expected = [
-        ("logins_cpp", "ok"),
-        ("logins_rust", "ok"),
-        ("logins_both", "ok"),
-        ("logins_turned", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
-    assert_eq!(results, expected);
+    spock_test("spec/logins.spock")
+        .driver("logins-driver", env!("CARGO_BIN_EXE_logins-driver"))
+        .env("SAVE", driver("save", Build::Normal))
+        .gives(&[
+            agrees("logins_cpp"),
+            agrees("logins_rust"),
+            agrees("logins_both"),
+            differs("logins_turned", "Character::leave", &["saved"]),
+        ]);
 }
 
 /// Every way in which the server lost count before patch 0143, one at a time. A step that has a `!`
@@ -1019,19 +1015,14 @@ fn nothing_that_comes_or_goes_is_miscounted() {
 /// compares how many the server believes in with how many there are.
 #[test]
 fn both_do_what_the_model_of_counts_says() {
-    let entry = concat!("counts-driver=", env!("CARGO_BIN_EXE_counts-driver"));
-    let results = spock_test("spec/counts.spock", |spock| {
-        spock
-            .args(["--entry-bin", entry])
-            .env("SAVE", driver("save", Build::Normal));
-    });
-    let expected = [
-        ("counts_cpp", "ok"),
-        ("counts_rust", "ok"),
-        ("counts_forgets", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
-    assert_eq!(results, expected);
+    spock_test("spec/counts.spock")
+        .driver("counts-driver", env!("CARGO_BIN_EXE_counts-driver"))
+        .env("SAVE", driver("save", Build::Normal))
+        .gives(&[
+            agrees("counts_cpp"),
+            agrees("counts_rust"),
+            differs("counts_forgets", "State::delete", &["number"]),
+        ]);
 }
 
 /// The first line that is not the same.

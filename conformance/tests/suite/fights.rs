@@ -10,6 +10,7 @@ use conformance::fights::{Cpp, Outcome, Rust, Side, Step, Who};
 use conformance::life::{god, player};
 use conformance::places::Lowest;
 use conformance::places::definitions;
+use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
@@ -28,18 +29,16 @@ fn program() -> &'static PathBuf {
 /// their turn, with the model after each step.
 #[test]
 fn both_do_what_the_spec_says() {
-    let driver = concat!("fights-driver=", env!("CARGO_BIN_EXE_fights-driver"));
-    let results = spock_test("spec/fights.spock", |spock| {
-        spock.args(["--entry-bin", driver]).env("COMBAT", program());
-    });
-    let expected = [
-        ("fights_cpp", "ok"),
-        ("fights_rust", "ok"),
-        ("fights_refused", "ok"),
-        ("charges_rust", "ok"),
-        ("fights_from_afar", "diverges"),
-    ];
-    assert_eq!(results, expected.map(|(n, r)| (n.to_owned(), r.to_owned())));
+    spock_test("spec/fights.spock")
+        .driver("fights-driver", env!("CARGO_BIN_EXE_fights-driver"))
+        .env("COMBAT", program())
+        .gives(&[
+            agrees("fights_cpp").without(&["Fights::die"]),
+            agrees("fights_rust"),
+            agrees("fights_refused"),
+            agrees("charges_rust"),
+            differs("fights_from_afar", "Fights::turn", &["aims", "aiming"]),
+        ]);
 }
 
 const LEAVES: &str = "somebody leaves whom others wait to strike";

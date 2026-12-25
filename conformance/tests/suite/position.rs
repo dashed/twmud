@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use conformance::compile::{Build, driver, driver_with_rules_of};
 use conformance::position::Character;
 use conformance::repo;
+use conformance::spock::{agrees, differs};
 use rules::position::{Condition, Position};
 use rules_bridge::{REFUSED, rules_position};
 
@@ -180,19 +181,12 @@ fn a_wrong_rule_is_noticed_by_the_server_that_asks_both() {
 /// healed, paralysed, mounted or put in a position, and compares every step.
 #[test]
 fn both_do_what_the_spec_says() {
-    let driver = concat!("position-driver=", env!("CARGO_BIN_EXE_position-driver"));
-    let results = spock_test("spec/position.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("UPDATE_POS", with(Build::Normal));
-    });
-    let expected = [
-        ("position_cpp", "ok"),
-        ("position_rust", "ok"),
-        ("position_off_by_one", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.into(), result.into()))
-    );
+    spock_test("spec/position.spock")
+        .driver("position-driver", env!("CARGO_BIN_EXE_position-driver"))
+        .env("UPDATE_POS", with(Build::Normal))
+        .gives(&[
+            agrees("position_cpp"),
+            agrees("position_rust"),
+            differs("position_off_by_one", "State::change", &["position"]),
+        ]);
 }

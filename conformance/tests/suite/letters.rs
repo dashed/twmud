@@ -9,9 +9,10 @@ use conformance::compile::{self, Build};
 use conformance::playable::PASSWORD;
 use conformance::save::{Object, Save};
 use conformance::session::{Game, state};
+use conformance::spock::agrees;
 
 use crate::save_trace::SAVE;
-use crate::spock_walks;
+use crate::spock_test;
 
 /// A small room without anything special, and one in which nobody makes a sound.
 const ROOM: i64 = 373;
@@ -325,13 +326,10 @@ fn nobody_reads_of_a_silence_that_another_asks_about() {
 /// is killed: spec/letters.spock.
 #[test]
 fn letters_conform_to_their_model() {
-    let driver = concat!("letters-driver=", env!("CARGO_BIN_EXE_letters-driver"));
-    let (results, walks) = spock_walks("spec/letters.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("SESSION", compile::driver("session", Build::Normal));
-    });
-    assert_eq!(results, [("mail_cpp".to_owned(), "ok".to_owned())]);
+    let walks = spock_test("spec/letters.spock")
+        .driver("letters-driver", env!("CARGO_BIN_EXE_letters-driver"))
+        .env("SESSION", compile::driver("session", Build::Normal))
+        .gives(&[agrees("mail_cpp")]);
     let steps = ["posts", "hands", "receives", "stops", "is_deleted"];
     walks.assert_often("", 20, &steps);
 }

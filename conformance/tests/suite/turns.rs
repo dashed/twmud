@@ -7,6 +7,7 @@ use conformance::land::{Character, Land, Thing};
 use conformance::monsters::{self, Consequence, Deed, Happens, Turns};
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::Place;
+use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use ephyra::Source;
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags, RoomFlags};
@@ -581,19 +582,14 @@ const TURNS: [&str; 17] = [
 
 #[test]
 fn both_have_turns_as_the_model_does() {
-    let driver = concat!("monsters-driver=", env!("CARGO_BIN_EXE_monsters-driver"));
-    let results = spock_test("spec/monsters.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("MONSTERS", program());
-    });
-    let expected = [
-        ("monsters_cpp", "ok"),
-        ("monsters_rust", "ok"),
-        ("monsters_step_twice", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
-    assert_eq!(results, expected);
+    spock_test("spec/monsters.spock")
+        .driver("monsters-driver", env!("CARGO_BIN_EXE_monsters-driver"))
+        .env("MONSTERS", program())
+        .gives(&[
+            agrees("monsters_cpp"),
+            agrees("monsters_rust"),
+            differs("monsters_step_twice", "Walk::pulse", &["again"]),
+        ]);
 }
 
 #[test]

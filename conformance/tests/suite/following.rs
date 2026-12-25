@@ -11,6 +11,7 @@ use conformance::movement::flag::{
     ACT_IMMORTAL, ACT_ISNPC, AFF_CHARM, AFF_DETECT_INVISIBLE, AFF_HIDE, AFF_INVISIBLE, PLR_STEALTH,
 };
 use conformance::server::{self, Client, QUICK, World, tail};
+use conformance::spock::{agrees, differs};
 use conformance::telling::{Company, Does, Event, Magic, Ours, PLR_COLOR, Say, Scene, Server};
 use ephyra::Source;
 use game::commands::Command;
@@ -711,21 +712,14 @@ fn commands_about_company_are_the_servers() {
 /// who follows, obeys and is in a group with the model after each step.
 #[test]
 fn both_do_what_the_model_says() {
-    let driver = concat!("followers-driver=", env!("CARGO_BIN_EXE_followers-driver"));
-    let results = spock_test("spec/followers.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("TELLING", program());
-    });
-    let expected = [
-        ("followers_cpp", "ok"),
-        ("followers_rust", "ok"),
-        ("followers_lead_on", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.to_owned(), result.to_owned()))
-    );
+    spock_test("spec/followers.spock")
+        .driver("followers-driver", env!("CARGO_BIN_EXE_followers-driver"))
+        .env("TELLING", program())
+        .gives(&[
+            agrees("followers_cpp"),
+            agrees("followers_rust"),
+            differs("followers_lead_on", "Followers::change", &["grouped"]),
+        ]);
 }
 
 /// Whoever is told something remembers by whom, and nothing of those before that.

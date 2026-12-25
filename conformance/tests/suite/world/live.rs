@@ -1,5 +1,6 @@
 //! What is in the game: who comes and goes, and what an old handle then finds.
 
+use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use std::collections::BTreeMap;
 
@@ -512,15 +513,12 @@ fn the_world_fits_together_whatever_comes_and_goes() {
 /// compares what the arena then has.
 #[test]
 fn the_arena_does_what_the_spec_says() {
-    let driver = concat!("handles-driver=", env!("CARGO_BIN_EXE_handles-driver"));
-    let results = spock_test("spec/handles.spock", |spock| {
-        spock.args(["--entry-bin", driver]);
-    });
-    let expected = [("arena_rust", "ok"), ("arena_without_numbers", "diverges")];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.into(), result.into()))
-    );
+    spock_test("spec/handles.spock")
+        .driver("handles-driver", env!("CARGO_BIN_EXE_handles-driver"))
+        .gives(&[
+            agrees("arena_rust"),
+            differs("arena_without_numbers", "State::remove", &[]),
+        ]);
 }
 
 /// Every kind of the shipped world can be made, and what is made is of its kind.

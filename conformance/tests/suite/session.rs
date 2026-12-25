@@ -10,10 +10,11 @@ use std::fs;
 use conformance::compile::{self, Build};
 use conformance::session::both::{Both, COLOR, COMPACT, CONTINUOUS, DENIED, Step};
 use conformance::session::{Client, Game, PASSWORD, hex, state, unhex};
+use conformance::spock::{agrees, differs};
 use ephyra::gens;
 use game::session::{At, CLASSES, Choice, Door, Name, Newcomers, RACES, Size};
 
-use crate::{cover, reaches, spock_walks};
+use crate::{cover, reaches, spock_test};
 
 /// What the server sends before every answer to a line that is not a command.
 const ECHO_ON: &[u8] = b"\xff\xfc\x01\r\n\0";
@@ -2164,25 +2165,23 @@ fn a_list_lacks_somebody_and_has_somebody_who_is_gone() {
 /// name that somebody has.
 #[test]
 fn both_control_bodies_as_the_spec_says() {
-    let driver = concat!("session-driver=", env!("CARGO_BIN_EXE_session-driver"));
-    let (results, walks) = spock_walks("spec/session.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("SESSION", compile::driver("session", Build::Normal));
-    });
-    let expected = [
-        ("one_cpp", "ok"),
-        ("one_rust", "ok"),
-        ("one_ends_by_name", "diverges"),
-        ("one_does_lines_by_name", "diverges"),
-        ("two_cpp", "ok"),
-        ("two_rust", "ok"),
-        ("two_write_over", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.into(), result.into()))
-    );
+    let walks = spock_test("spec/session.spock")
+        .driver("session-driver", env!("CARGO_BIN_EXE_session-driver"))
+        .env("SESSION", compile::driver("session", Build::Normal))
+        .gives(&[
+            agrees("one_cpp"),
+            agrees("one_rust"),
+            differs("one_ends_by_name", "Game::late_end", &["link", "stage"]),
+            differs("one_does_lines_by_name", "Game::take_the_body", &["title"]),
+            // So few walks seldom have both of them under one name. The others above do.
+            agrees("two_cpp").without(&["Game::take_the_body", "Game::take_the_name"]),
+            agrees("two_rust"),
+            differs(
+                "two_write_over",
+                "Game::ask_for_a_name_of_somebody",
+                &["free", "world"],
+            ),
+        ]);
     for server in ["--cpp", "--rust"] {
         let one = format!("{server} zorbane");
         walks.assert_often(&one, 20, &["take_the_body", "take_the_name", "delete"]);

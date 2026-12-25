@@ -1,0 +1,7 @@
+% Only `conformance::spock` starts spock.
+%
+% It believes a report only if the exit status, the tests, the walks and the drivers fit it. Who reads the
+% report alone takes a run that broke off, or a mistake noticed for another reason, for a good one. Ask it with
+% `spock_test`, or `conformance::spock::check` for models.
+ref(From, "std::process::Command::new", call, File, Line), rust:literal(From, "str", "spock", File, Line),
+!within(From, "conformance::spock")

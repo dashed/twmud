@@ -6,6 +6,7 @@ use std::process::Command;
 
 use conformance::calendar::EPOCH;
 use conformance::drive::Program;
+use conformance::spock::{agrees, differs};
 use conformance::waking::Waking;
 use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
@@ -550,23 +551,19 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
 #[test]
 fn both_servers_follow_the_model_of_zones() {
     let lib = small::write(&small::driven());
-    let results = spock_test("spec/zones_driven.slow", |spock| {
-        let driver = env!("CARGO_BIN_EXE_zones-driver");
-        spock.args(["--entry-bin", &format!("zones-driver={driver}")]);
-        spock.env("ZONES", program()).env("ZONES_LIB", &lib);
-    });
-    let results: Vec<_> = results
-        .iter()
-        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
-        .collect();
-    assert_eq!(
-        results,
-        [
-            ("zones_cpp", "ok"),
-            ("zones_rust", "ok"),
-            ("zones_that_look_for_nobody", "diverges"),
-        ]
-    );
+    spock_test("spec/zones_driven.slow")
+        .driver("zones-driver", env!("CARGO_BIN_EXE_zones-driver"))
+        .env("ZONES", program())
+        .env("ZONES_LIB", &lib)
+        .gives(&[
+            agrees("zones_cpp"),
+            agrees("zones_rust"),
+            differs(
+                "zones_that_look_for_nobody",
+                "here::Zones::goes_off",
+                &["grows", "monsters", "timers"],
+            ),
+        ]);
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
@@ -575,16 +572,12 @@ fn both_servers_follow_the_model_of_zones() {
 /// god waits for nothing.
 #[test]
 fn the_rust_server_wakes_a_zone_as_the_model_does() {
-    let results = spock_test("spec/waking.spock", |spock| {
-        let driver = env!("CARGO_BIN_EXE_waking-driver");
-        spock.args(["--entry-bin", &format!("waking-driver={driver}")]);
-    });
-    let results: Vec<_> = results
-        .iter()
-        .map(|(name, outcome)| (name.as_str(), outcome.as_str()))
-        .collect();
-    let expected = [("waking_rust", "ok"), ("waking_begins_again", "diverges")];
-    assert_eq!(results, expected);
+    spock_test("spec/waking.spock")
+        .driver("waking-driver", env!("CARGO_BIN_EXE_waking-driver"))
+        .gives(&[
+            agrees("waking_rust"),
+            differs("waking_begins_again", "Zone::goes_on", &["sleeps", "left"]),
+        ]);
 }
 
 /// If somebody does not go, everything comes back for them at once. It may be that they cannot: the void

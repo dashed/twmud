@@ -8,8 +8,7 @@ use std::path::Path;
 use std::process::Command;
 
 use conformance::server::World;
-use conformance::walks::{Walks, stands_for};
-use conformance::{repo, scratch};
+use conformance::{repo, spock};
 use ephyra::{Config, Gen, GenExt};
 use serde_json::Value;
 
@@ -97,71 +96,16 @@ mod sweep;
 mod telling;
 mod telnet;
 mod timeline;
+mod trust;
 mod turns;
 mod walk;
 mod way_out;
 mod world;
 mod zones;
 
-/// What came of each `test` block of `spec`, by name. `change` adds what its drivers need.
-pub fn spock_test(spec: &str, change: impl FnOnce(&mut Command)) -> Vec<(String, String)> {
-    spock_walks(spec, change).0
-}
-
-/// The same, and how often each step came up.
-pub fn spock_walks(
-    spec: &str,
-    change: impl FnOnce(&mut Command),
-) -> (Vec<(String, String)>, Walks) {
-    let mut wanted = Command::new("spock");
-    wanted.args(["test", spec, "--json"]);
-    change(&mut wanted);
-    let folder = scratch("walks");
-    let relay = Path::new(env!("CARGO_BIN_EXE_walks"));
-    let mut spock = Command::new(wanted.get_program());
-    spock.current_dir(repo());
-    for arg in wanted.get_args() {
-        // The only arguments of this kind: `--entry-bin NAME=PROGRAM`.
-        match arg.to_str().and_then(|arg| arg.split_once('=')) {
-            Some((name, driver)) => {
-                let link = stands_for(Path::new(driver), relay, &folder, name);
-                spock.arg(format!("{name}={}", link.display()));
-            }
-            None => {
-                spock.arg(arg);
-            }
-        }
-    }
-    for (name, value) in wanted.get_envs() {
-        match value {
-            Some(value) => spock.env(name, value),
-            None => spock.env_remove(name),
-        };
-    }
-    let output = spock
-        .output()
-        .expect("run spock, version 0.18: these tests need it on the PATH");
-    let text = String::from_utf8_lossy(&output.stdout);
-    let report: Vec<Value> = serde_json::from_str(&text)
-        .unwrap_or_else(|e| panic!("{e}\n{text}\n{}", String::from_utf8_lossy(&output.stderr)));
-    let field = |test: &Value, name: &str| test[name].as_str().unwrap().to_owned();
-    let results = report
-        .iter()
-        .map(|test| (field(test, "name"), field(test, "actual")));
-    // With `coverage = strict` spock itself fails if there are any.
-    for test in report.iter().filter(|test| test["actual"] == "ok") {
-        for action in test["missing_actions"].as_array().into_iter().flatten() {
-            println!("{}: no walk took {action}", field(test, "name"));
-        }
-    }
-    let walks = Walks::read(&folder);
-    std::fs::remove_dir_all(&folder).unwrap();
-    // Shown when the test fails, with what the drivers had to say.
-    println!(
-        "{text}\n{}\n{walks}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    (results.collect(), walks)
+/// `spock test` of this spec. Say of each of its blocks what has to come of it: see [`conformance::spock`].
+pub fn spock_test(spec: &str) -> spock::Test {
+    spock::Test::of(spec, Path::new(env!("CARGO_BIN_EXE_walks")))
 }
 
 /// The first line of a recording that the TLA+ model `spec/MODEL.tla` does not allow, with its

@@ -14,6 +14,7 @@ use conformance::places::{
     LIGHT, Ours, Place, Refused, RoomSeen, SLOT_HEAD, SLOT_LIGHT, SLOT_WIELD, Seen, Server, Step,
     WEAPON, WORN, makes_sense,
 };
+use conformance::spock::{agrees, differs};
 use ephyra::Source;
 use game::world::code::ItemKind;
 use game::world::live::{CannotFollow, CannotMount, CannotPut, Kind, Slot};
@@ -253,37 +254,28 @@ fn a_group_meets_one_of_its_own_on_the_astral_plane() {
 /// Rust, and compares where everything is with the model after each step.
 #[test]
 fn both_do_what_the_specs_say() {
-    let driver = concat!("places-driver=", env!("CARGO_BIN_EXE_places-driver"));
-    let run = |spec, expected: &[(&str, &str)]| {
-        let results = spock_test(spec, |spock| {
-            spock.args(["--entry-bin", driver]).env("PLACES", program());
-        });
-        let expected = expected.iter();
-        let expected: Vec<_> = expected
-            .map(|(name, result)| (name.to_string(), result.to_string()))
-            .collect();
-        assert_eq!(results, expected);
+    let test = |spec| {
+        spock_test(spec)
+            .driver("places-driver", env!("CARGO_BIN_EXE_places-driver"))
+            .env("PLACES", program())
     };
-    run(
-        "spec/places.spock",
-        &[
-            ("places_cpp", "ok"),
-            ("places_rust", "ok"),
-            ("places_weigh_on", "diverges"),
-            ("people_cpp", "ok"),
-            ("people_rust", "ok"),
-        ],
-    );
-    run(
-        "spec/company.spock",
-        &[
-            ("following_cpp", "ok"),
-            ("following_rust", "ok"),
-            ("riding_cpp", "ok"),
-            ("riding_rust", "ok"),
-            ("following_at_the_end", "diverges"),
-        ],
-    );
+    // No item is ever nowhere, and nobody is ever in somebody else.
+    let nowhere = ["Things::make", "Things::take"];
+    let in_somebody = ["Things::make_inside", "Things::put_inside"];
+    test("spec/places.spock").gives(&[
+        agrees("places_cpp").without(&nowhere),
+        agrees("places_rust").without(&nowhere),
+        differs("places_weigh_on", "Things::end", &["counted"]),
+        agrees("people_cpp").without(&in_somebody),
+        agrees("people_rust").without(&in_somebody),
+    ]);
+    test("spec/company.spock").gives(&[
+        agrees("following_cpp"),
+        agrees("following_rust"),
+        agrees("riding_cpp"),
+        agrees("riding_rust"),
+        differs("following_at_the_end", "Company::join", &["before"]),
+    ]);
 }
 
 /// What somebody does, and to which of those that are there then: see [`meant`].

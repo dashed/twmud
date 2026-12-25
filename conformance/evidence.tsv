@@ -1621,6 +1621,9 @@ evidence	live	suite	evidence::every_test_is_asked_for	ok	any
 evidence	live	suite	evidence::every_model_is_asked_for	ok	any
 evidence	live	suite	scratch::a_build_stays_when_another_process_has_made_it_too	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
+evidence	live	suite	trust::a_good_report_is_not_enough	ok	any
+evidence	live	suite	trust::a_driver_that_ends_badly_is_noticed	ok	any
+evidence	live	suite	trust::a_walk_goes_wrong_where_it_should	ok	any
 evidence	live	suite	chance::chance_alone_fails_no_test	ok	any
 evidence	live	suite	chance::a_rare_outcome_is_waited_for	ok	any
 evidence	live	suite	chance::an_outcome_that_never_comes_up_is_missed	ok	any

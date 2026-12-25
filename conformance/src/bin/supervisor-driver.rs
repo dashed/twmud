@@ -7,9 +7,8 @@
 //! have done. After a step it waits for something to happen, and if nothing does, it reports
 //! things as they are.
 //!
-//! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock`, or
-//! `BUG_NO_LOCK` in the environment, drives a `tw` that cannot take its lock, which spock must
-//! notice.
+//! `TW_BIN` is the `tw` to drive and `STAND_IN` the stand-in server. `--bug-no-lock`
+//! drives a `tw` that cannot take its lock, which spock must notice.
 //!
 //! With `RECORDINGS`, it leaves there, for each `reset`, what every `tw` logged of its own
 //! steps (`TW_EVENTS`), with the two steps that only this driver sees. `stop_in_pause`,
@@ -365,8 +364,7 @@ impl Drop for World {
 }
 
 fn main() {
-    let lock = !std::env::args().any(|a| a == "--bug-no-lock")
-        && std::env::var_os("BUG_NO_LOCK").is_none();
+    let lock = !std::env::args().any(|a| a == "--bug-no-lock");
     let mut world = World::new();
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).expect("a JSON line");

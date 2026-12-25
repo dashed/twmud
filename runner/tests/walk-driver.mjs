@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 // The page's map and walker, one step at a time, for `spock test spec/walk.spock`: spock says
 // what happens next, and compares what they come to with the model. It speaks JSON lines on
 // stdin and stdout.

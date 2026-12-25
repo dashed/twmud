@@ -7,6 +7,7 @@ use conformance::land::{Character, Land, Own, Thing};
 use conformance::monsters::abilities::{ALL, Able, Happens, Weather};
 use conformance::monsters::{self, Ours, Server, Turns};
 use conformance::places::Place;
+use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use ephyra::Source;
 use game::monsters::abilities::Abilities;
@@ -34,19 +35,14 @@ fn numbers(sets: &[&[Skill]]) -> Vec<Vec<i64>> {
 
 #[test]
 fn both_take_their_turns_as_the_model_does() {
-    let driver = concat!("abilities-driver=", env!("CARGO_BIN_EXE_abilities-driver"));
-    let results = spock_test("spec/abilities.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("MONSTERS", program());
-    });
-    let expected = [
-        ("abilities_cpp", "ok"),
-        ("abilities_rust", "ok"),
-        ("abilities_pay_twice", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
-    assert_eq!(results, expected);
+    spock_test("spec/abilities.spock")
+        .driver("abilities-driver", env!("CARGO_BIN_EXE_abilities-driver"))
+        .env("MONSTERS", program())
+        .gives(&[
+            agrees("abilities_cpp"),
+            agrees("abilities_rust"),
+            differs("abilities_pay_twice", "Monster::turn", &["mana"]),
+        ]);
 }
 
 #[test]

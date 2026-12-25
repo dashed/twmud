@@ -15,6 +15,7 @@ use conformance::commands::{
 };
 use conformance::compile::{Build, driver};
 use conformance::inventory;
+use conformance::spock::{agrees, differs};
 use ephyra::prelude::*;
 use ephyra::{BoxGen, Source};
 use game::commands::{
@@ -694,21 +695,14 @@ fn any_two_have_their_turns_in_the_same_order() {
 /// turn it is. The one whose takers do not keep the line has to be noticed.
 #[test]
 fn both_do_what_the_spec_says() {
-    let driver = concat!("commands-driver=", env!("CARGO_BIN_EXE_commands-driver"));
-    let results = spock_test("spec/commands.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("COMMANDS", program());
-    });
-    let expected = [
-        ("line_cpp", "ok"),
-        ("line_rust", "ok"),
-        ("line_falls_through", "diverges"),
-    ];
-    assert_eq!(
-        results,
-        expected.map(|(name, result)| (name.into(), result.into()))
-    );
+    spock_test("spec/commands.spock")
+        .driver("commands-driver", env!("CARGO_BIN_EXE_commands-driver"))
+        .env("COMMANDS", program())
+        .gives(&[
+            agrees("line_cpp"),
+            agrees("line_rust"),
+            differs("line_falls_through", "Line::ask", &["stage"]),
+        ]);
 }
 
 // ---- What somebody types ----

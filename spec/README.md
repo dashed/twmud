@@ -209,12 +209,20 @@ Rust, and one that pays twice. These need the driver programs from
 walker (`runner/tests/walk-driver.mjs`), and for the same with a defect. `spock test spec/walk.spock`
 runs them.
 
+**What has to come of a test.** A test in `conformance/` that runs a spec says of each `test` block what
+has to come of it: `agrees("arena")`, or for a planted mistake
+`differs("arena_without_numbers", "State::reach", &[])`, with the step at which the walk goes wrong and the
+fields that are wrong then. `conformance/src/spock.rs` runs spock, and believes its report only if the exit
+status fits, every block is there, each seed was walked, every step came up, the drivers ended well, and the
+mistake shows where it should. When a change of the spec makes other walks, the failed test says where the
+mistake shows now: look whether that is still the mistake that was planted.
+
 **How often a step is done.** spock is content if a step was done once in all walks. A mistake that
 shows only after a rare step can then be missed as soon as a change of the spec makes other walks.
-`conformance/src/walks.rs` stands between spock and each driver, and counts the walks in which each
-step was done. A failed test shows the counts, and `cargo test … -- --nocapture` always does; a step
-in fewer than one of twenty is marked there as thin. That each step is done at all is up to spock:
-`coverage = strict` makes the test fail otherwise. `Walks::assert_often` makes a test fail if a step
+`conformance/src/walks.rs` stands between spock and each driver, writes down each walk, and counts those in
+which each step was done. A failed test shows the counts, and `cargo test … -- --nocapture` always does; a
+step in fewer than one of twenty is marked there as thin. That each step is done at all is up to spock with
+`coverage = strict`, and with `partial` up to the test, which has to name the others: `without`. `Walks::assert_often` makes a test fail if a step
 is done too rarely; spock takes the same walks every time, so this is no matter of luck. The test of
 `session.spock` asks for the steps that take somebody's place or their name. Count over all seeds of
 a test: in a run of many, spock does other walks than with one `--seed` at a time.

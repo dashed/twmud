@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
-use crate::side_by_side;
+use crate::{side_by_side, spock_test};
+use conformance::spock::{self, agrees, differs};
 use conformance::{repo, scratch};
 use serde_json::{Value, json};
 use spock_trace::{CoverageSuite, Matched, Spec, Trace};
@@ -60,71 +61,34 @@ fn build_tw() -> PathBuf {
 }
 
 /// What the driver needs in its environment.
-fn environment(command: &mut Command, recordings: &Path) {
+fn environment(recordings: &Path) -> [(&'static str, PathBuf); 4] {
     static PROGRAMS: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
-    let (tw, clock) = PROGRAMS.get_or_init(|| (tw(), conformance::interposer("clock")));
-    command
-        .current_dir(repo())
-        .env("TW_BIN", tw)
-        .env("CLOCK", clock)
-        .env("STAND_IN", env!("CARGO_BIN_EXE_stand-in-server"))
-        .env("RECORDINGS", recordings);
+    let programs = || (tw(), conformance::interposer("clock"));
+    let (tw, clock) = PROGRAMS.get_or_init(programs).clone();
+    [
+        ("TW_BIN", tw),
+        ("CLOCK", clock),
+        ("STAND_IN", env!("CARGO_BIN_EXE_stand-in-server").into()),
+        ("RECORDINGS", recordings.to_owned()),
+    ]
 }
 
 const DRIVER: &str = env!("CARGO_BIN_EXE_supervisor-driver");
 
-/// Drive `tw` with `seeds` seeds from `first` on, and return spock's report. Without `lock`,
-/// it is a `tw` whose lock does nothing.
-fn drive(lock: bool, first: usize, seeds: usize, recordings: &Path) -> Value {
-    let mut spock = Command::new("spock");
-    if !lock {
-        spock.env("BUG_NO_LOCK", "1");
-    }
-    environment(&mut spock, recordings);
-    let test = "supervisor_drive";
-    let output = spock
-        .args(["test", "spec/supervisor.spock", "--test", test, "--json"])
-        .args([
-            "--seed-start",
-            &first.to_string(),
-            "--seeds",
-            &seeds.to_string(),
-        ])
-        .args(["--entry-bin", &format!("supervisor-driver={DRIVER}")])
-        .output()
-        .expect("run spock, version 0.18: these tests need it on the PATH");
-    let text = String::from_utf8_lossy(&output.stdout);
-    // Shown when the test fails: why a driver ended early stands only here.
-    println!("{}", String::from_utf8_lossy(&output.stderr));
-    let report: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-    assert_eq!(report[0]["name"], test, "{text}");
-    report[0].clone()
+/// The tests of the spec, with a real `tw` that leaves its recordings there.
+fn drive(recordings: &Path) -> spock::Test {
+    let test = spock_test("spec/supervisor.spock").driver("supervisor-driver", DRIVER);
+    let environment = environment(recordings).into_iter();
+    environment.fold(test, |test, (name, value)| test.env(name, value))
 }
 
 #[test]
 fn tw_serve_does_what_the_spec_says() {
-    let each = SEEDS / AT_ONCE;
     let folder = scratch("recordings");
     let recordings = folder.as_path();
-    let jobs: Vec<Box<dyn FnOnce() -> Value + Send + '_>> = (0..AT_ONCE)
-        .map(|i| Box::new(move || drive(true, i * each, each, recordings)) as Box<_>)
-        .collect();
-    let mut never: Option<BTreeSet<String>> = None;
-    for report in side_by_side(jobs) {
-        assert_eq!(report["actual"], "ok", "{report:#}");
-        assert_eq!(report["seeds_run"], each);
-        assert_eq!(
-            report["actions_total"], 10,
-            "the spec has new steps: {report:#}"
-        );
-        let missing: BTreeSet<String> =
-            serde_json::from_value(report["missing_actions"].clone()).unwrap();
-        never = Some(match never {
-            Some(before) => &before & &missing,
-            None => missing,
-        });
-    }
-    assert_eq!(never, Some(BTreeSet::new()), "steps that no seed took");
+    drive(recordings)
+        .only("supervisor_drive", SEEDS, AT_ONCE)
+        .gives(&[agrees("supervisor_drive")]);
 
     // Two more, of what spock cannot ask for. A pause is a second long, of which a faster
     // clock could leave too little.
@@ -204,9 +168,9 @@ fn a_server_is_on_record_before_it_runs() {
 
 /// Have the driver take these steps, each with a `tw`.
 fn act(actions: &[(&str, &str)], clock_speed: &str, recordings: &Path) {
-    let mut driver = Command::new(DRIVER);
-    environment(&mut driver, recordings);
-    let mut driver = driver
+    let mut driver = Command::new(DRIVER)
+        .current_dir(repo())
+        .envs(environment(recordings))
         .env("CLOCK_SPEED", clock_speed)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -300,14 +264,13 @@ fn trace(events: &[Value]) -> Trace {
 #[test]
 fn a_tw_without_a_lock_is_noticed() {
     let recordings = scratch("recordings");
-    let report = drive(false, 0, 10, &recordings);
-    assert_eq!(report["actual"], "diverges", "{report:#}");
-    let detail = report["detail"].as_str().unwrap();
-    assert!(
-        detail.contains("State::run_tw(")
-            && detail.contains("the line says Watching, the spec gives Done(InUse)"),
-        "it differs for another reason:\n{detail}"
-    );
+    drive(&recordings)
+        .only("supervisor_drive_no_lock", 10, 1)
+        .gives(&[differs(
+            "supervisor_drive_no_lock",
+            "State::run_tw",
+            &["runs[A].phase", "runs[A].server"],
+        )]);
     // The recording says so too: two of them have the lock.
     let mut recorded = read(&recordings);
     recorded.retain(|events| {

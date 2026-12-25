@@ -4,6 +4,7 @@
 use conformance::land::{Character, Exit, Land, Room, Vitals};
 use conformance::monsters::{self, Happens};
 use conformance::movement::flag::{ACT_ISNPC, ACT_STAY_ZONE};
+use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use conformance::trails::{Goal, Ours, Server};
 use ephyra::Source;
@@ -584,17 +585,12 @@ fn a_hunt_goes_on_as_in_the_server() {
 
 #[test]
 fn both_hunt_as_the_model_does() {
-    let driver = concat!("hunt-driver=", env!("CARGO_BIN_EXE_hunt-driver"));
-    let results = spock_test("spec/hunt.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("MONSTERS", program());
-    });
-    let expected = [
-        ("hunt_cpp", "ok"),
-        ("hunt_rust", "ok"),
-        ("hunt_two_turns", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
-    assert_eq!(results, expected);
+    spock_test("spec/hunt.spock")
+        .driver("hunt-driver", env!("CARGO_BIN_EXE_hunt-driver"))
+        .env("MONSTERS", program())
+        .gives(&[
+            agrees("hunt_cpp"),
+            agrees("hunt_rust"),
+            differs("hunt_two_turns", "Hunts::turn", &["hunter", "hunt"]),
+        ]);
 }

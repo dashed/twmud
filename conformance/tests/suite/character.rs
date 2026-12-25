@@ -4,17 +4,16 @@
 //! server. First the shortest way into each fault that the model knows, of the server before
 //! patch 0076 and of that patch without one of its parts. Then steps that spock chooses.
 
-use std::collections::BTreeSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
-use crate::side_by_side;
+use crate::{side_by_side, spock_test};
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named};
-use conformance::repo;
 use conformance::save::{Object, Save};
 use conformance::server::{World, tail};
+use conformance::spock::{self, agrees};
 use ephyra::Source;
 use serde_json::{Value, json};
 use spock_trace::{Spec, Trace};
@@ -26,21 +25,6 @@ const DRIVER: &str = env!("CARGO_BIN_EXE_character-driver");
 const AT_ONCE: usize = 4;
 const SEEDS: usize = 12;
 
-/// Run spock on the model, and return the JSON on its standard output.
-fn spock(args: &[&str]) -> String {
-    let output = Command::new("spock")
-        .current_dir(repo())
-        .args(args)
-        .output()
-        .expect("run spock, version 0.18: these tests need it on the PATH");
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    let said = String::from_utf8_lossy(&output.stderr);
-    assert!(!text.is_empty(), "spock {args:?} says nothing:\n{said}");
-    // Shown when the test fails: why a driver ended early stands only here.
-    println!("{said}");
-    text
-}
-
 /// A model with a fault, and the shortest way there.
 struct Fault {
     model: String,
@@ -49,9 +33,7 @@ struct Fault {
 
 fn faults() -> Vec<Fault> {
     let mut faults = Vec::new();
-    for line in spock(&["check", FILE, "--no-cache", "--json"]).lines() {
-        let report: Value = serde_json::from_str(line).unwrap();
-        assert_eq!(report["passed"], true, "{report:#}");
+    for report in spock::check(FILE).unwrap_or_else(|why| panic!("{FILE}: {why}")) {
         if report["expected"] == "ok" {
             continue;
         }
@@ -134,46 +116,10 @@ fn wrong(fault: &Fault) -> Option<String> {
 #[test]
 fn the_server_does_what_the_spec_says() {
     compile::server(Build::Normal); // once, and not by each driver
-    let each = SEEDS / AT_ONCE;
-    let jobs: Vec<Box<dyn FnOnce() -> Value + Send>> = (0..AT_ONCE)
-        .map(|i| Box::new(move || drive(i * each, each)) as Box<_>)
-        .collect();
-    let mut never: Option<BTreeSet<String>> = None;
-    for report in side_by_side(jobs) {
-        assert_eq!(
-            report["actual"],
-            "ok",
-            "{}",
-            report["detail"].as_str().unwrap_or_default()
-        );
-        assert_eq!(report["seeds_run"], each);
-        let missing: BTreeSet<String> =
-            serde_json::from_value(report["missing_actions"].clone()).unwrap();
-        never = Some(match never {
-            Some(before) => &before & &missing,
-            None => missing,
-        });
-    }
-    assert_eq!(never, Some(BTreeSet::new()), "steps that no seed took");
-}
-
-/// Play `seeds` seeds from `first` on, and return spock's report.
-fn drive(first: usize, seeds: usize) -> Value {
-    let text = spock(&[
-        "test",
-        FILE,
-        "--test",
-        "character_cpp",
-        "--json",
-        "--seed-start",
-        &first.to_string(),
-        "--seeds",
-        &seeds.to_string(),
-        "--entry-bin",
-        &format!("character-driver={DRIVER}"),
-    ]);
-    let report: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-    report[0].clone()
+    spock_test(FILE)
+        .driver("character-driver", DRIVER)
+        .only("character_cpp", SEEDS, AT_ONCE)
+        .gives(&[agrees("character_cpp")]);
 }
 
 /// What the model leaves out: a description from the menu, and the item and the price when an

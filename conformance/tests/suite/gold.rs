@@ -9,6 +9,7 @@ use conformance::places::{GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, S
 use conformance::repo;
 use conformance::save::Save;
 use conformance::session::{Body, Game, hex, login};
+use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::class::{Class, Levels};
@@ -609,19 +610,14 @@ fn what_does_not_divide_stays_with_whoever_splits() {
 /// Rust, and compares every purse with the model after each step.
 #[test]
 fn both_do_what_the_spec_says() {
-    let driver = concat!("gold-driver=", env!("CARGO_BIN_EXE_gold-driver"));
-    let results = spock_test("spec/purses.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("PLACES", places::program());
-    });
-    let expected = [
-        ("gold_cpp", "ok"),
-        ("gold_rust", "ok"),
-        ("gold_loses_the_rest", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
-    assert_eq!(results, expected);
+    spock_test("spec/purses.spock")
+        .driver("gold-driver", env!("CARGO_BIN_EXE_gold-driver"))
+        .env("PLACES", places::program())
+        .gives(&[
+            agrees("gold_cpp"),
+            agrees("gold_rust"),
+            differs("gold_loses_the_rest", "Game::split", &["gold.has"]),
+        ]);
 }
 
 /// The world outside keeps for what reason gold came and went.

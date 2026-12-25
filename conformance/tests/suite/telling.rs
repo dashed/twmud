@@ -13,6 +13,7 @@ use conformance::movement::flag::{
     CLASS_THIEF, DARK, INDOORS, PLR_MASK,
 };
 use conformance::places::Place;
+use conformance::spock::{agrees, differs};
 use conformance::telling::{Act, Event, How, Other, Ours, PLR_COLOR, Part, Say, Scene, Server};
 use ephyra::Source;
 use game::sight;
@@ -632,17 +633,12 @@ mod magic;
 /// Both do what spec/telling.spock says, in runs that spock makes up.
 #[test]
 fn both_tell_as_the_model_does() {
-    let driver = concat!("telling-driver=", env!("CARGO_BIN_EXE_telling-driver"));
-    let results = spock_test("spec/telling.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("TELLING", program());
-    });
-    let expected = [
-        ("telling_cpp", "ok"),
-        ("telling_rust", "ok"),
-        ("telling_overheard", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_string(), result.to_string()));
-    assert_eq!(results, expected);
+    spock_test("spec/telling.spock")
+        .driver("telling-driver", env!("CARGO_BIN_EXE_telling-driver"))
+        .env("TELLING", program())
+        .gives(&[
+            agrees("telling_cpp"),
+            agrees("telling_rust"),
+            differs("telling_overheard", "Telling::privately", &["got", "names"]),
+        ]);
 }

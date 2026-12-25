@@ -11,6 +11,7 @@ use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::save::Save;
 use conformance::session::{Body, Game, hex, login, state};
+use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;
@@ -789,17 +790,12 @@ fn no_body_waits_in_a_zone_that_sleeps() {
 /// monster, come back, die, are purged, lose the link and come again.
 #[test]
 fn both_are_in_the_bodies_that_the_spec_says() {
-    let driver = concat!("bodies-driver=", env!("CARGO_BIN_EXE_bodies-driver"));
-    let results = spock_test("spec/bodies.spock", |spock| {
-        spock
-            .args(["--entry-bin", driver])
-            .env("SESSION", compile::driver("session", Build::Sanitize));
-    });
-    let expected = [
-        ("bodies_cpp", "ok"),
-        ("bodies_rust", "ok"),
-        ("bodies_forgets_the_way_back", "diverges"),
-    ];
-    let expected = expected.map(|(name, result)| (name.to_owned(), result.to_owned()));
-    assert_eq!(results, expected);
+    spock_test("spec/bodies.spock")
+        .driver("bodies-driver", env!("CARGO_BIN_EXE_bodies-driver"))
+        .env("SESSION", compile::driver("session", Build::Sanitize))
+        .gives(&[
+            agrees("bodies_cpp"),
+            agrees("bodies_rust"),
+            differs("bodies_forgets_the_way_back", "Bodies::ends", &["there"]),
+        ]);
 }

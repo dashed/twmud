@@ -14,6 +14,7 @@ use conformance::life::{
     Whose,
 };
 use conformance::movement::flag::{EX_CLOSED, EX_ISDOOR};
+use conformance::spock::{agrees, differs};
 use ephyra::Source;
 use game::skills::Skill;
 use game::world::code::Code;
@@ -29,19 +30,21 @@ fn program() -> &'static PathBuf {
 /// is there and who has what with the model after each step.
 #[test]
 fn both_do_what_the_spec_says() {
-    let driver = concat!("life-driver=", env!("CARGO_BIN_EXE_life-driver"));
-    let results = spock_test("spec/life.spock", |spock| {
-        spock.args(["--entry-bin", driver]).env("COMBAT", program());
-    });
-    let expected = [
-        ("corpses_cpp", "ok"),
-        ("corpses_rust", "ok"),
-        ("arena_cpp", "ok"),
-        ("arena_rust", "ok"),
-        ("lives_rust", "ok"),
-        ("lives_too_long", "diverges"),
-    ];
-    assert_eq!(results, expected.map(|(n, r)| (n.to_owned(), r.to_owned())));
+    spock_test("spec/life.spock")
+        .driver("life-driver", env!("CARGO_BIN_EXE_life-driver"))
+        .env("COMBAT", program())
+        .gives(&[
+            agrees("corpses_cpp"),
+            agrees("corpses_rust"),
+            agrees("arena_cpp"),
+            agrees("arena_rust"),
+            agrees("lives_rust"),
+            differs(
+                "lives_too_long",
+                "Lives::hurt",
+                &["there", "corpses", "with", "inside", "paid"],
+            ),
+        ]);
 }
 
 /// What somebody does or suffers, and to which of those who live: see [`meant`].

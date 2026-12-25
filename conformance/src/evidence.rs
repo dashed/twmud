@@ -2,7 +2,7 @@
 //!
 //! A test that is deleted, renamed, ignored or left out of the build does not fail, and nor does a
 //! model that is gone. So the list is compared with the logs of what ran: the output of
-//! `cargo test`, `spock check --json`, `node --test`, spec/check-charts.sh, prove.sh,
+//! `cargo test`, log-models.sh, `node --test`, spec/check-charts.sh, prove.sh,
 //! prove-lean.sh and doc-tests.sh. README.md explains the columns.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +13,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use crate::inventory::{Row, SWEEP};
+use crate::spock;
 
 pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
 /// The outcome of a test that passed and of a model whose rules hold.
@@ -207,7 +208,7 @@ pub fn from_inventory(needs: &[Need], inventory: &[Row]) -> Vec<Need> {
 pub fn log(file: &str, text: &str) -> Result<Ran, String> {
     let ran = match file.rsplit_once('.') {
         Some((_, "txt")) => cargo(text),
-        Some((_, "jsonl")) => spock(text),
+        Some((_, "jsonl")) => models(text),
         Some((name, "tap")) => tap(name, text),
         Some((_, "tsv")) => lines(text),
         _ => Err("no log has a name like that".into()),
@@ -346,11 +347,14 @@ fn plain(line: &str) -> String {
     })
 }
 
-/// `spock check --json`: a model in each line. Spock compares each with the `expect` in the spec;
-/// the list then compares that with what it was when somebody last looked.
-fn spock(text: &str) -> Result<Ran, String> {
-    let model = |line: &str| -> Option<(Id, Outcome)> {
-        let report: Value = serde_json::from_str(line).ok()?;
+/// `spock check --json` from log-models.sh: a model in each line, and how spock ended. Spock compares each
+/// with the `expect` in the spec; the list then compares that with what it was when somebody last looked.
+fn models(text: &str) -> Result<Ran, String> {
+    let (reports, last) = text.trim_end().rsplit_once('\n').unwrap_or(("", text));
+    let last: Option<Value> = serde_json::from_str(last).ok();
+    let ended = last.and_then(|last| i32::try_from(last["ended"].as_i64()?).ok());
+    let ended = ended.ok_or("it does not say at the end how spock ended")?;
+    let model = |report: &Value| -> Option<(Id, Outcome)> {
         let outcome = &report["outcome"];
         let kind = outcome["kind"].as_str()?;
         let found = match outcome["name"].as_str() {
@@ -368,8 +372,11 @@ fn spock(text: &str) -> Result<Ran, String> {
             outcome,
         ))
     };
-    let model = |line| model(line).ok_or(format!("no report of a model: {}", short(line)));
-    text.lines().map(model).collect()
+    let model = |report: &Value| {
+        model(report).ok_or_else(|| format!("no report of a model: {}", short(&report.to_string())))
+    };
+    let reports = spock::reports(reports, Some(ended))?;
+    reports.iter().map(model).collect()
 }
 
 fn short(line: &str) -> String {
