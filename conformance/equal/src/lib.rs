@@ -20,6 +20,8 @@ mod duels;
 mod experience;
 #[cfg(all(kani, feature = "game"))]
 mod flee;
+#[cfg(all(kani, feature = "game"))]
+mod hits;
 #[cfg(kani)]
 mod left;
 #[cfg(kani)]

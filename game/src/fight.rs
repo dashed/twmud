@@ -36,7 +36,7 @@ mod whom;
 mod words;
 
 pub use crate::carrying::Loot;
-pub use blow::{Blow, Power, dodges, strike, sure};
+pub use blow::{Blow, Power, dodges, hits, sight_of, strike, sure};
 pub use consider::consider;
 pub(crate) use damage::name_of;
 pub use damage::{damage, shot, strikes_back};

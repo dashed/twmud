@@ -233,15 +233,9 @@ fn comes(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> Comes {
     }
 
     let world = scene.world();
-    let sight = if !is_affected(world, by, AffectFlags::BLIND) {
-        Sight::Sees
-    } else {
-        match knows(world, by, Skill::BlindFighting) {
-            0 => Sight::Blind,
-            learned if scene.random().number(1, 101) > learned.into() => Sight::Blind,
-            _ => Sight::Feels,
-        }
-    };
+    let is_blind = is_affected(world, by, AffectFlags::BLIND);
+    let learned = knows(world, by, Skill::BlindFighting);
+    let sight = sight_of(scene.random(), is_blind, learned);
     let world = scene.world();
     let dexterity = |one| world.abilities_of(one).map_or(1, |has| has.dexterity());
     let striker = Striker {
@@ -256,10 +250,27 @@ fn comes(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> Comes {
         dexterity: dexterity(who),
         attackers: world.attackers(who).count() as u32,
     };
-    match scene.random().number(1, 100) < chance_to_hit(striker, struck) {
+    match hits(scene.random(), striker, struck) {
         true => Comes::Hit,
         false => Comes::Miss,
     }
+}
+
+/// How whoever strikes finds the other one. Only a blind one who has learned to fight so draws for it.
+pub fn sight_of(random: &mut impl Random, is_blind: bool, learned: u8) -> Sight {
+    match learned {
+        _ if !is_blind => Sight::Sees,
+        0 => Sight::Blind,
+        learned if random.number(1, 101) > learned.into() => Sight::Blind,
+        _ => Sight::Feels,
+    }
+}
+
+/// Whether a blow hits somebody who can defend themselves and does not avoid it: the end of
+/// `HitOrMiss`. That this and [`sight_of`] draw and decide as the server does is proved
+/// (`equal::hits`).
+pub fn hits(random: &mut impl Random, striker: Striker, struck: Struck) -> bool {
+    random.number(1, 100) < chance_to_hit(striker, struck)
 }
 
 /// Whether two numbers are the same: one up to `most`, and one up to 5.

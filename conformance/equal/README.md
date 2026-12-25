@@ -41,6 +41,8 @@ When it says
 - `the cut is not the function that the server has`: the tool has cut wrongly. The two files that it
   names show where.
 - `unwinding assertion`: a loop can take more rounds than `#[kani::unwind(N)]` says.
+- `CBMC failed with status 6`, and no failed check: Rust hands over a `struct` by value. Its type has
+  another name in C, and Kani takes them for two. Hand over its address.
 
 ## What it can take, and what not
 
