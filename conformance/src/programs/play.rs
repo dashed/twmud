@@ -4,10 +4,9 @@
 use std::fmt::{self, Display};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-use crate::compile::{self, Build};
 use crate::server::WOULD;
 use crate::{repo, scratch_for_process};
 
@@ -279,9 +278,10 @@ pub struct Original {
 }
 
 impl Original {
-    pub fn start(build: Build) -> Original {
+    /// `program` is `drive/programs.c`, linked.
+    pub fn start(program: &Path) -> Original {
         let log = scratch_for_process("programs").join("log");
-        let mut server = Command::new(compile::driver("programs", build))
+        let mut server = Command::new(program)
             .current_dir(repo().join("lib"))
             .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0")
             .stdin(Stdio::piped())

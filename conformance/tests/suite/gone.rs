@@ -20,11 +20,11 @@ use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
 /// programs are through, and whoever has left is in nothing.
 #[test]
 fn whoever_has_left_is_freed_once() {
-    // Built once, before spock starts the driver.
-    driver("gone", Build::Sanitize);
     // The sanitizers want more addresses than there is memory, which spock would refuse them.
     spock_test("spec/gone.spock")
         .driver("gone-driver", env!("CARGO_BIN_EXE_gone-driver"))
+        // With the sanitizers, so that memory that is given back twice ends the program.
+        .env("GONE", driver("gone", Build::Sanitize))
         .env("SPOCK_MAX_MEM_GB", "0")
         .gives(&[
             agrees("gone_cpp"),

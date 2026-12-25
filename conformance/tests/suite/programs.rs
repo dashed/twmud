@@ -13,7 +13,7 @@ use ephyra::Source;
 use game::gods::Field;
 use game::world::template;
 
-use conformance::compile::Build;
+use conformance::compile::{Build, driver};
 use conformance::effects::rust::{somebody, world};
 use conformance::programs::both;
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
@@ -71,7 +71,8 @@ fn damaged(g: &mut Source, text: &[u8], pieces: &[&str], times: RangeInclusive<u
 /// The server with the sanitizers. It takes long to load, so all share one.
 fn sanitized() -> MutexGuard<'static, Original> {
     static SERVER: OnceLock<Mutex<Original>> = OnceLock::new();
-    let server = SERVER.get_or_init(|| Mutex::new(Original::start(Build::Sanitize)));
+    let server =
+        SERVER.get_or_init(|| Mutex::new(Original::start(&driver("programs", Build::Sanitize))));
     // Each history has a process of its own, so a failed test leaves it as it was.
     server
         .lock()

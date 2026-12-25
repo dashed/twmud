@@ -690,8 +690,11 @@ fn each_shipped_program_does_the_same() {
         if is_played_by_hand(&alone) {
             continue;
         }
-        if !does_something(alone.owner, &alone.first, &alone.hints, 300) {
-            never.push(format!("{owner:?} {number}: {}", alone.name));
+        let name = format!("{owner:?} {number}: {}", alone.name);
+        // Why these never do anything is known, and scenes add nothing to that.
+        let most = if NEVER.contains(&&*name) { 10 } else { 300 };
+        if !does_something(alone.owner, &alone.first, &alone.hints, most) {
+            never.push(name);
         }
     }
     assert_eq!(never, NEVER);

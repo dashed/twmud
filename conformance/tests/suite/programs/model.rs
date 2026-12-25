@@ -7,10 +7,9 @@ use crate::spock_test;
 
 /// The spec, led by the driver of both servers.
 fn programs() -> Test {
-    // Built once, before spock starts the driver.
-    driver("programs", Build::Normal);
     spock_test("spec/programs_driven.slow")
         .driver("programs-driver", env!("CARGO_BIN_EXE_programs-driver"))
+        .env("PROGRAMS", driver("programs", Build::Normal))
 }
 
 /// Spock starts programs and has people leave and die, and both servers show what comes of it. Two

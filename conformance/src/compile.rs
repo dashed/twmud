@@ -3,11 +3,12 @@
 //!
 //! Builds are kept in `target/conformance/`, one for each set of sources and flags.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::SystemTime;
 
 use tw::compile::{Toolchain, Variant, build_dir};
@@ -161,9 +162,18 @@ fn rust_library(build: Build) -> String {
 }
 
 /// `drive/NAME.c`, a program that calls the server's own functions: linked with the objects
-/// of the server, and with the server's `main.c`, which it includes, for the rest.
+/// of the server, and with the server's `main.c`, which it includes, for the rest. That takes seconds, so
+/// whoever asks again in this process gets the same one. A driver that spock starts is another process each
+/// time: its test hands it the program.
 pub fn driver(name: &str, build: Build) -> PathBuf {
-    link_driver(name, build, &rust_library(build))
+    type Linked = BTreeMap<(String, Build), Arc<OnceLock<PathBuf>>>;
+    static LINKED: Mutex<Linked> = Mutex::new(BTreeMap::new());
+    let mut linked = LINKED.lock().unwrap();
+    let program = linked.entry((name.to_owned(), build)).or_default().clone();
+    // Others are linked meanwhile.
+    drop(linked);
+    let link = || link_driver(name, build, &rust_library(build));
+    program.get_or_init(link).clone()
 }
 
 /// [`driver`] with the rules of `checkout` in the place of those here: a copy of `rules/` in

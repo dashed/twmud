@@ -331,6 +331,26 @@ fn a_trigger_starts_each_or_the_first() {
     assert_eq!(run(&both_kinds, "greet_prog", None), "say seen");
 }
 
+/// A program runs if a number from 1 to 100 is less than its chance: with 1 it never does, and with 101
+/// always.
+#[test]
+fn a_chance_of_one_is_none() {
+    const TIMES: usize = 1000;
+    let chances = ["1", "2", "100", "101"];
+    let programs = chances.map(|chance| {
+        let says = format!("say {chance}\n");
+        Request::Old(DUMMY, "rand_prog", chance.into(), says)
+    });
+    let mut history = programs.to_vec();
+    history.push(Request::Mob(DUMMY, ROOM));
+    history.extend(vec![Request::Fire(Fire::Who("random", 1)); TIMES]);
+    let reached = both().same(1, &history);
+    let [one, two, hundred, always] =
+        chances.map(|chance| count(&reached, &format!("say {chance}")));
+    assert_eq!((one, always), (0, TIMES));
+    assert!(two > 0 && hundred < TIMES, "{two}, {hundred}");
+}
+
 /// Which spells a `spell_prog` takes for harmful, for healing, and for one that is all around: each
 /// number, also some behind the last.
 #[test]

@@ -1,9 +1,10 @@
 //! Plays a history on the C++ server and in Rust, and compares.
 
 use std::ops::{Deref, DerefMut};
+use std::path::Path;
 use std::sync::{Condvar, Mutex};
 
-use crate::compile::Build;
+use crate::compile::{Build, driver};
 use crate::world;
 use game::program::{Problems, Programs};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
@@ -52,7 +53,7 @@ pub fn both() -> Shared {
             pool.started += 1;
             drop(pool);
             let mut shared = Shared(None);
-            shared.0 = Some(Both::start());
+            shared.0 = Some(Both::start(&driver("programs", Build::Normal)));
             return shared;
         }
         pool = GIVEN_BACK.wait(pool).unwrap();
@@ -89,8 +90,9 @@ impl Drop for Shared {
 }
 
 impl Both {
-    pub fn start() -> Both {
-        let original = Original::start(Build::Normal);
+    /// `program` is `drive/programs.c`, linked.
+    pub fn start(program: &Path) -> Both {
+        let original = Original::start(program);
         let texts = world::shipped().programs.clone();
         let (shipped, problems) = Programs::read(&texts);
         Both {

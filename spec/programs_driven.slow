@@ -1,5 +1,5 @@
 // Programs of the two servers, driven through the steps of programs.spock:
-//   spock test spec/programs_driven.slow --entry-bin programs-driver=PROGRAM
+//   PROGRAMS=PROGRAM spock test spec/programs_driven.slow --entry-bin programs-driver=PROGRAM
 //
 // conformance/tests/suite/programs/model.rs runs these. The driver makes real programs of the
 // steps, in both languages, and runs them where only three more fit inside each other. It answers

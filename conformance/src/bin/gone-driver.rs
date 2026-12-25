@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::process::Command;
 
-use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
 use conformance::repo;
 use serde_json::{Value, json};
@@ -39,8 +38,8 @@ struct Game {
 
 impl Game {
     fn new(mistake: Option<Mistake>) -> Game {
-        // With the sanitizers, so that memory that is given back twice ends the program.
-        let mut server = Command::new(driver("gone", Build::Sanitize));
+        let program = std::env::var_os("GONE").expect("GONE is not set");
+        let mut server = Command::new(program);
         server
             .current_dir(repo().join("lib"))
             .env("ASAN_OPTIONS", "detect_leaks=0:alloc_dealloc_mismatch=0");

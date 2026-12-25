@@ -337,7 +337,7 @@ model gone_of_any_number {
 }
 
 // The server's own functions, in conformance/drive/gone.c. A step out of turn must be refused.
-//   spock test spec/gone.spock --entry-bin gone-driver=PROGRAM
+//   GONE=PROGRAM spock test spec/gone.spock --entry-bin gone-driver=PROGRAM
 test gone_cpp {
     model = gone;
     mode = drive;

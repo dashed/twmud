@@ -598,7 +598,8 @@ fn main() {
         Some("--remembers") => Server::Rust { remembers: true },
         _ => panic!("--cpp, --rust or --remembers"),
     };
-    let mut both = Both::start();
+    let program = std::env::var_os("PROGRAMS").expect("PROGRAMS is not set");
+    let mut both = Both::start(program.as_ref());
     let kinds = plain_monsters(&both);
     let mut game = Game::default();
     let mut seen = Seen::default();
