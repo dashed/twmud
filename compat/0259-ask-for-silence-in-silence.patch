@@ -1,0 +1,79 @@
+Do not tell somebody that they are silent when others ask.
+
+"post" asks whether the receiver could thank the elf, and if they are in a
+silent room the item waits for them. The function that says so also told them
+"You are in a silence zone, you can't make a sound!", out of nowhere, when all
+they did was to stand there. is_silent() asks, and apply_soundproof(), for
+whoever wants to make a sound, asks and tells.
+
+diff --git a/src/mail.c b/src/mail.c
+--- a/src/mail.c
++++ b/src/mail.c
+@@ -624,7 +624,7 @@
+ 	if ((GET_OBJ_WEIGHT(item)+IS_CARRYING_W(vict)) > CAN_CARRY_W(vict))
+ 	    muststore = TRUE; /* delivery is too heavy */
+ 
+-	if (apply_soundproof(vict))
++	if (is_silent(vict))
+ 	    muststore = TRUE; /* victim is in a silence zone */
+ 
+ 	if (!IsLevelOk(vict,item))
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -1834,25 +1834,33 @@
+ /*
+ **  Apply soundproof is for ch making noise
+ */
+-int apply_soundproof(struct char_data *ch)
++/* What keeps ch from making a sound, or NULL.  Nobody is told. */
++static const char *silence_of(struct char_data *ch)
+ {
+   struct room_data *rp;
+ 
+-  if (IS_AFFECTED(ch, AFF_SILENCE)) {
+-    send_to_char("You are silenced, you can't make a sound!\n\r", ch);
+-    return(TRUE);
+-  }
++  if (IS_AFFECTED(ch, AFF_SILENCE))
++    return "You are silenced, you can't make a sound!\n\r";
+ 
+   rp = real_roomp(ch->in_room);
++  if (rp && IS_SET(rp->room_flags, SILENCE) && !IS_IMMORTAL(ch))
++    return "You are in a silence zone, you can't make a sound!\n\r";
++  return NULL;
++}
+ 
+-  if (!rp) return(FALSE);
++int is_silent(struct char_data *ch)
++{
++  return silence_of(ch) != NULL;
++}
+ 
+-  if (IS_SET(rp->room_flags, SILENCE) && !IS_IMMORTAL(ch)) {
+-     send_to_char("You are in a silence zone, you can't make a sound!\n\r",ch);
+-     return(TRUE);   /* for shouts, emotes, etc */
+-  }
+-  return(FALSE);
++/* The same for whoever wants to make one, and is told why not. */
++int apply_soundproof(struct char_data *ch)
++{
++  const char *silence = silence_of(ch);
+ 
++  if (silence)
++    send_to_char(silence, ch);
++  return silence != NULL;
+ }
+ 
+ int check_nomagic(struct char_data* ch)
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -24,6 +24,7 @@
+ int bank_gold(struct char_data* ch, int amount);
+ /* The bank of the casino has so much more, as far as there is room for it. */
+ void casino_gets(int amount);
++int is_silent(struct char_data* ch);
+ int apply_soundproof(struct char_data* ch);
+ int check_soundproof(struct char_data* ch);
+ int check_nomagic(struct char_data* ch);

@@ -150,6 +150,11 @@ path = "src/bin/boards-driver.rs"
 test = false
 
 [[bin]]
+name = "letters-driver"
+path = "src/bin/letters-driver.rs"
+test = false
+
+[[bin]]
 name = "prepare"
 path = "src/bin/prepare.rs"
 test = false

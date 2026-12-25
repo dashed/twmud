@@ -58,6 +58,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
 | B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | - | `boards` | L3 | - | L4 | 6 |
+| B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | - | `letters` | L3 | - | L4 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
 
@@ -255,6 +256,9 @@ player who goes on changing, and may promise this and no more:
   end it: `World::remove_item` alone does.
 - **In the C++ server:** one item is in no place for as long as an auction of it lasts
   (`auction->item` in `act.obj1.c`). When the auction is ported (#22), it needs a `Place` of its own.
+  And whoever kills the server just when an item is given, sent or received has it in two saves, or in
+  a letter and in a save: two files cannot change at once, and patch 0257 has the one first that loses
+  nothing. `spec/letters.spock` is proved for any people and things, and drives the server.
 - **Closed:** writing one end alone: `rules::within` owns both, and nobody else can write either.
   Replacing an item by another. `World::add_item` brings an item to a place, `World::put` takes it
   from place to place, `World::remove_item` ends it, and `World::extract_character` has to be told
@@ -467,7 +471,13 @@ player who goes on changing, and may promise this and no more:
   which nobody else can make; no function of ours deletes the file yet, and the one that will has to
   ask for it. Ways around it: `savefile::write`, which clippy refuses; whoever hands bytes of their
   own to `rules::install`, as `tw` does with what it mends before the server starts; and that of A3,
-  `*item_mut(id) = other`. Shown:
+  `*item_mut(id) = other`.
+  **A known fault in Rust:** a `ToWrite` counts when it is made. When it cannot be installed and whoever
+  has it gives up, the world counts what is in no file, and the last file, which is still there, does
+  not count. The C++ server counts what it reads back. It is not reached yet, since no Rust server
+  writes a save. The world has to keep what each player's file has, also while they play, and only an
+  `Installed` may change that; after a failure of the last step the file has to be read back. That
+  comes with the mail, which needs the same order. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).
@@ -541,6 +551,17 @@ player who goes on changing, and may promise this and no more:
   Not in the model: how many messages there can be, and the order of them, which `boards::` tests.
   In Rust a board is to be written on exactly as long as there is a text for it, so that no pen can be
   forgotten.
+- **B18** So far for the C++ server: `do_mail_receive` and `save_what_was_given` save whoever has it now
+  first (0257), and `delete_mail` goes with the player (0258). Shown: `spec/letters.spock`, proved for
+  any number of people and things, and the server driven by it, with either of two files failing and a
+  kill between them; and the server killed before each operation on the files of the two, also with
+  coins, of which the model says nothing. Ways around it: when whoever gets a thing by `give` cannot be
+  saved, it is only in the last save of whoever gave it, until that one changes; whoever moves a thing
+  from player to player and saves them in another order. `give`, `post`, `receive` and `steal` are all
+  that were found to save at once. Whoever drops something, shares coins with `split` or leaves a corpse
+  is saved when their time comes, and so is whoever has it then. What is for sale in an auction is in no
+  save until somebody has it, which is read in the source and not tried. What is left is in
+  [compat/README.md](compat/README.md).
 
 ## Order
 

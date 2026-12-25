@@ -1,0 +1,467 @@
+// Where the things in letters are. A thing is on somebody, in their save, or in a letter to somebody,
+// and whoever kills the server, and whatever cannot be written, it is never nowhere. It can be twice
+// after a kill: two files cannot change at the same time, and that is better than nowhere.
+//
+// A step is a whole command: nothing else happens while the server does one. Each writes two files,
+// one after the other, and the first may fail, or the second, or the server is killed between them.
+// `post` writes the letter and then the save of the sender without the thing. `receive` writes the save
+// with all that is in the letters, and then deletes them. Whoever gives somebody a thing, or posts it
+// to somebody who is there to take it, is saved after them.
+//
+// What is not here: money, what is dropped because it is too heavy, and what a player picks up and has
+// not saved yet. How a file is replaced is in spec/install.spock.
+//
+// Writers of each field:
+//   known, gone      making and deleting a player
+//   made             a thing that is new
+//   plays, has       everybody, and a stop
+//   saved, letters   every step but `comes` and a stop
+//   stopped          every step
+
+type Person;
+
+type Thing;
+
+type Fault =
+    | NoFault
+    // `receive` deletes the letters, and then saves.
+    | DeletesFirst
+    // It deletes them whether or not the save went well.
+    | SaveIsNotLookedAt
+    // A letter stays when its receiver is deleted.
+    | LettersStay
+    // `post` saves the sender, and then writes the letter.
+    | SenderFirst
+    // Whoever gives something is saved before whoever gets it.
+    | GiverFirst
+    // Whoever cannot delete the letters has the things all the same.
+    | KeepsBoth
+
+const FAULT: Fault;
+
+type End =
+    | Goes
+    | FirstFails
+    | SecondFails
+    | DiesBetween
+
+struct Mail {
+    // The names that belong to a player.
+    known: Set<Person>,
+    plays: Set<Person>,
+    // The things that there are, or were.
+    made: Set<Thing>,
+    has: Set<(Person, Thing)>,
+    saved: Set<(Person, Thing)>,
+    letters: Set<(Person, Thing)>,
+    // What went with a player who was deleted.
+    gone: Set<Thing>,
+    // The last step killed the server.
+    stopped: Bool,
+}
+
+fn of(things: Set<(Person, Thing)>, p: Person) -> Set<(Person, Thing)> {
+    {(q, t) for q: Person, t: Thing if q == p && (q, t) in things}
+}
+
+impl Mail {
+    action init() -> Mail {
+        Mail {
+            known: {p for p: Person},
+            plays: {},
+            made: {},
+            has: {},
+            saved: {},
+            letters: {},
+            gone: {},
+            stopped: false,
+        }
+    }
+
+    // A new thing, and they are saved with it.
+    action gets(self, p: Person, t: Thing) -> Mail {
+        require p in self.plays && !(t in self.made);
+        let has = self.has | {(p, t)};
+        Self {
+            ..self.is_saved(p, of(has, p)),
+            made: self.made | {t},
+            has: has,
+        }
+    }
+
+    action comes(self, p: Person) -> Mail {
+        require p in self.known && !(p in self.plays);
+        Self {
+            ..self,
+            plays: self.plays | {p},
+            has: self.has | of(self.saved, p),
+            stopped: false,
+        }
+    }
+
+    action leaves(self, p: Person) -> Mail {
+        require p in self.plays;
+        Self {
+            ..self.is_saved(p, of(self.has, p)),
+            plays: self.plays - {p},
+            has: self.has - of(self.has, p),
+        }
+    }
+
+    // The save of p has these from now on.
+    fn is_saved(self, p: Person, now: Set<(Person, Thing)>) -> Mail {
+        Self {
+            ..self,
+            saved: (self.saved - of(self.saved, p)) | now,
+            stopped: false,
+        }
+    }
+
+    fn dies(self) -> Mail {
+        Self {
+            ..self,
+            plays: {},
+            has: {},
+            stopped: true,
+        }
+    }
+
+    action stops(self) -> Mail {
+        self.dies()
+    }
+
+    action posts(self, p: Person, q: Person, t: Thing, end: End) -> Mail {
+        require p in self.plays && q in self.known && p != q && (p, t) in self.has;
+        let without = Self {
+            ..self,
+            has: self.has - {(p, t)},
+            stopped: false,
+        };
+        let sent = Self {
+            ..without,
+            letters: self.letters | {(q, t)},
+        };
+        let saved = of(without.has, p);
+        match end {
+            Goes => sent.is_saved(p, saved),
+            FirstFails => Self {
+                ..self,
+                stopped: false,
+            },
+            SecondFails => sent,
+            DiesBetween => if FAULT == SenderFirst {
+                self.is_saved(p, saved).dies()
+            } else {
+                sent.dies()
+            },
+        }
+    }
+
+    // From hand to hand, by `give` or by the elf. There is no step for a first save that fails: the thing
+    // is only on who has it now then, until one of them is saved.
+    action hands(self, p: Person, q: Person, t: Thing, end: End) -> Mail {
+        require p in self.plays && q in self.plays && p != q && (p, t) in self.has;
+        require end != FirstFails;
+        let has = (self.has - {(p, t)}) | {(q, t)};
+        let given = Self {
+            ..self,
+            has: has,
+            stopped: false,
+        };
+        let first = given.is_saved(q, of(has, q));
+        let other = given.is_saved(p, of(has, p));
+        match end {
+            DiesBetween => if FAULT == GiverFirst { other.dies() } else { first.dies() },
+            SecondFails => if FAULT == GiverFirst { other } else { first },
+            _ => first.is_saved(p, of(has, p)),
+        }
+    }
+
+    action receives(self, p: Person, end: End) -> Mail {
+        require p in self.plays && of(self.letters, p) != {};
+        let with = Self {
+            ..self,
+            has: self.has | of(self.letters, p),
+            stopped: false,
+        };
+        let saved = with.is_saved(p, of(with.has, p));
+        let without = self.letters - of(self.letters, p);
+        match end {
+            Goes => Self {
+                ..saved,
+                letters: without,
+            },
+            FirstFails => if FAULT == SaveIsNotLookedAt {
+                Self {
+                    ..with,
+                    letters: without,
+                }
+            } else {
+                Self {
+                    ..self,
+                    stopped: false,
+                }
+            },
+            // They are saved again without the things.
+            SecondFails => if FAULT == KeepsBoth {
+                saved
+            } else {
+                self.is_saved(p, of(self.has, p))
+            },
+            DiesBetween => if FAULT == DeletesFirst {
+                Self {
+                    ..self,
+                    letters: without,
+                }.dies()
+            } else {
+                saved.dies()
+            },
+        }
+    }
+
+    action is_deleted(self, p: Person) -> Mail {
+        require p in self.known && !(p in self.plays);
+        let letters = if FAULT == LettersStay { {} } else { of(self.letters, p) };
+        let left = Self {
+            ..self,
+            known: self.known - {p},
+            saved: self.saved - of(self.saved, p),
+            letters: self.letters - letters,
+            stopped: false,
+        };
+        Self {
+            ..left,
+            gone:
+                self.gone | {
+                    t for t: Thing if ((p, t) in self.saved || (p, t) in letters)
+                    && !left.is_kept(t)
+                },
+        }
+    }
+
+    // Somebody else, who has the name of one who was deleted.
+    action is_made(self, p: Person) -> Mail {
+        require !(p in self.known);
+        Self {
+            ..self,
+            known: self.known | {p},
+            stopped: false,
+        }
+    }
+
+    action next(self) -> Mail {
+        any {
+            any p: Person { self.comes(p), self.leaves(p), self.is_deleted(p), self.is_made(p), },
+            any p: Person,
+            t: Thing {
+                self.gets(p, t)
+            },
+            any p: Person,
+            q: Person,
+            t: Thing,
+            end: End { self.posts(p, q, t, end), self.hands(p, q, t, end), },
+            any p: Person,
+            end: End {
+                self.receives(p, end)
+            },
+            self.stops(),
+        }
+    }
+
+    // ---- What must be so ----
+
+    // In a file, and stays there. The save of whoever plays may still have what they have sent away,
+    // if they could not be saved then, but the next one has it no more.
+    fn is_kept(self, t: Thing) -> Bool {
+        exists p: Person {
+            (p, t) in self.letters
+            || (p, t) in self.saved && (p in self.plays ==> (p, t) in self.has)
+        }
+    }
+
+    fn never_nowhere(self) -> Bool {
+        all t: Thing {
+            t in self.made ==> self.is_kept(t) || t in self.gone
+        }
+    }
+
+    // Where a thing is: on whoever plays, in the save of whoever does not, or in a letter.
+    fn is_at(self, p: Person, t: Thing) -> Bool {
+        (p, t) in self.has || (p, t) in self.saved && !(p in self.plays)
+    }
+
+    fn one_has_it(self, t: Thing) -> Bool {
+        all p: Person,
+        q: Person {
+            self.is_at(p, t) && self.is_at(q, t) ==> p == q
+        }
+    }
+
+    fn one_letter_has_it(self, t: Thing) -> Bool {
+        all p: Person,
+        q: Person {
+            (p, t) in self.letters && (q, t) in self.letters ==> p == q
+        }
+    }
+
+    fn no_letter_has_it_too(self, t: Thing) -> Bool {
+        all p: Person,
+        q: Person {
+            !(self.is_at(p, t) && (q, t) in self.letters)
+        }
+    }
+
+    fn is_once(self, t: Thing) -> Bool {
+        self.one_has_it(t) && self.one_letter_has_it(t) && self.no_letter_has_it_too(t)
+    }
+
+    // Only a kill makes two of one. The three are one rule.
+    fn twice_on_somebody_only_after_a_stop(self, next: Mail) -> Bool {
+        all t: Thing {
+            self.is_once(t) ==> next.one_has_it(t) || next.stopped
+        }
+    }
+
+    fn twice_in_letters_only_after_a_stop(self, next: Mail) -> Bool {
+        all t: Thing {
+            self.is_once(t) ==> next.one_letter_has_it(t) || next.stopped
+        }
+    }
+
+    fn both_only_after_a_stop(self, next: Mail) -> Bool {
+        all t: Thing {
+            self.is_once(t) ==> next.no_letter_has_it_too(t) || next.stopped
+        }
+    }
+
+    // A thing that is new is nowhere else.
+    fn only_what_was_made(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            (p, t) in self.has || (p, t) in self.saved || (p, t) in self.letters ==> t in self.made
+        }
+    }
+
+    // Nobody has anything of somebody who had the same name, and nothing waits for nobody.
+    fn nothing_is_for_nobody(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            (p, t) in self.saved || (p, t) in self.letters ==> p in self.known
+        }
+    }
+
+    fn only_who_plays_has_something(self) -> Bool {
+        (
+            all p: Person,
+            t: Thing {
+                (p, t) in self.has ==> p in self.plays
+            }
+        )
+        && (
+            all p: Person {
+                p in self.plays ==> p in self.known
+            }
+        )
+    }
+
+    // What somebody has is in a file: theirs, or, once it was received, theirs again.
+    fn what_they_have_is_saved(self) -> Bool {
+        all p: Person,
+        t: Thing {
+            (p, t) in self.has ==> (p, t) in self.saved
+        }
+    }
+}
+
+// Any number of people and things.
+model any_mail {
+    const FAULT = NoFault;
+    init = Mail::init;
+    next = Mail::next;
+    inductive = [
+        Mail::never_nowhere,
+        Mail::only_what_was_made,
+        Mail::nothing_is_for_nobody,
+        Mail::only_who_plays_has_something,
+        Mail::what_they_have_is_saved,
+    ];
+    invariants = [
+        Mail::never_nowhere,
+        Mail::nothing_is_for_nobody,
+        Mail::what_they_have_is_saved,
+    ];
+    step_properties = [
+        Mail::twice_on_somebody_only_after_a_stop,
+        Mail::twice_in_letters_only_after_a_stop,
+        Mail::both_only_after_a_stop,
+    ];
+    deadlock = false;
+}
+
+model mail {
+    ..any_mail;
+    inductive = [];
+    type Person = {ann, ben};
+    type Thing = {biscuit, sword};
+}
+
+// The C++ server, step by step.
+test mail_cpp {
+    model = mail;
+    mode = drive;
+    runtime = exec;
+    entry = "letters-driver";
+    seeds = 20;
+    steps = 40;
+    disabled_every = 5;
+}
+
+// ---- Deliberate mistakes. The first four are what the original did ----
+
+model original_save_is_not_looked_at {
+    ..mail;
+    const FAULT = SaveIsNotLookedAt;
+    invariants = [Mail::never_nowhere];
+    step_properties = [];
+    expect = invariant(Mail::never_nowhere);
+}
+
+model original_deletes_first {
+    ..mail;
+    const FAULT = DeletesFirst;
+    invariants = [Mail::never_nowhere];
+    step_properties = [];
+    expect = invariant(Mail::never_nowhere);
+}
+
+model original_letters_stay {
+    ..mail;
+    const FAULT = LettersStay;
+    invariants = [Mail::nothing_is_for_nobody];
+    step_properties = [];
+    expect = invariant(Mail::nothing_is_for_nobody);
+}
+
+model original_giver_first {
+    ..mail;
+    const FAULT = GiverFirst;
+    invariants = [Mail::never_nowhere];
+    step_properties = [];
+    expect = invariant(Mail::never_nowhere);
+}
+
+model bug_sender_first {
+    ..mail;
+    const FAULT = SenderFirst;
+    invariants = [Mail::never_nowhere];
+    step_properties = [];
+    expect = invariant(Mail::never_nowhere);
+}
+
+model bug_keeps_both {
+    ..mail;
+    const FAULT = KeepsBoth;
+    invariants = [];
+    step_properties = [Mail::both_only_after_a_stop];
+    expect = step_property(Mail::both_only_after_a_stop);
+}

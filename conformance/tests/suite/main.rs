@@ -49,6 +49,7 @@ mod install;
 mod inventory;
 mod items;
 mod keeping;
+mod letters;
 mod life;
 mod login;
 mod mail;
