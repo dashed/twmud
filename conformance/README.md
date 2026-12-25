@@ -22,8 +22,10 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
-# What is proved of the Rust code, for every input (needs Kani: see the script)
+# What is proved of the Rust code, for every input (needs Kani: see the script); or one of these proofs.
+# Use this and not `cargo kani`, which is content with a proof about no case at all
 conformance/prove.sh
+conformance/prove.sh game::pulse::proofs::an_hour_is_300_pulses
 # And for any number of entries, in Lean: see rules/proofs/README.md (gets 1.2 GB into DIR)
 eval "$(conformance/lean-tools.sh DIR)" && conformance/prove-lean.sh rules && conformance/prove-lean.sh savefile
 # What neither a type nor clippy can say of the server in Rust, in seconds: ../.semguard/README.md
