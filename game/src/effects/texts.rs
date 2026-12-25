@@ -2,6 +2,11 @@
 
 use std::fmt;
 
+use crate::following;
+use crate::telling::{Stage, Telling};
+use crate::world::live::CharacterId;
+use crate::world::live::due::Ended;
+
 /// An effect has worn off whose spell or skill makes none, so nobody wrote what is read then. It
 /// may be from an old save. The player reads nothing, and this is for the log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +19,23 @@ impl fmt::Display for NoText {
             f,
             "Spell {of} wore off and has no text for it: please report."
         )
+    }
+}
+
+/// An effect has ended by itself, and whoever was under it reads so: `affect_event` in handler.c.
+/// Whoever was charmed is free, and the others read of that as well. Whom a stun has left has to
+/// [fight on](Ended::effect).
+pub fn tell(stage: &mut impl Stage, who: CharacterId, ended: &Ended) {
+    if let Some(first) = ended.first {
+        stage.tell(who, first);
+    }
+    match &ended.text {
+        Some(Ok(text)) => stage.tell(who, [text, "\n\r"].concat().as_bytes()),
+        Some(Err(no_text)) => stage.log(no_text.to_string().as_bytes()),
+        None => (),
+    }
+    if let Some(leader) = ended.followed {
+        following::is_free(stage, who, leader);
     }
 }
 

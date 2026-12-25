@@ -4,19 +4,21 @@
 //! An entry has all of these, so none can be forgotten, and [`use_skill`] goes through every entry in
 //! the same way. The steps are those of the spells: see [`Step`].
 
+use super::shifter;
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Trial, ask};
 use crate::class::Class;
-use crate::commands::Call;
+use crate::commands::{Call, without_space};
 use crate::spells::gives::{
     Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Save, Step, Who, on,
 };
 use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
 use crate::spells::saving::Saving;
 use crate::spells::working::{Goal, Source, Working};
-use crate::telling::To;
+use crate::telling::{Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
+use crate::world::live::CharacterId;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Feat {
@@ -27,8 +29,11 @@ pub struct Feat {
     /// What is asked before the draw. If one of these ends it, it has cost nothing. They only say
     /// something: an entry in which they change anything does not compile.
     pub before: &'static [Step],
-    /// What the skill has given is there already: then using it again only takes that away.
-    pub off: Option<(If, &'static [Step])>,
+    pub off: Option<Off>,
+    /// If it is so, the other one comes in the place of this one, once they may use the skill.
+    pub instead: Option<(If, &'static Feat)>,
+    /// What can be typed behind the command, if there is more than one thing that it can do.
+    pub choice: Option<Choice>,
     /// The draw comes even before that. If it goes badly, nothing else is asked.
     pub draws_first: bool,
     /// These happen before the draw, once nothing keeps them from it.
@@ -36,6 +41,28 @@ pub struct Feat {
     pub trial: Trial,
     pub well: &'static [Step],
     pub badly: &'static [Step],
+}
+
+/// How what a skill has given is taken away by using it again. Nothing else comes of it then.
+#[derive(Clone, Copy, Debug)]
+pub struct Off {
+    /// It is there.
+    pub is_on: If,
+    pub steps: &'static [Step],
+    /// Nobody is asked first whether they may use the skill now, and have the mana.
+    pub freely: bool,
+}
+
+/// One of these has to be typed behind the command. Without any it ends what the skill has given, also
+/// if there is nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Choice {
+    /// What comes before the list of all, for whoever types `help`.
+    pub names: &'static str,
+    /// There is nothing like that.
+    pub unknown: &'static [&'static str],
+    /// The first one that begins with what was typed.
+    pub kinds: &'static [(&'static str, &'static Feat)],
 }
 
 /// Whom a skill is for.
@@ -54,12 +81,12 @@ pub struct NotHere;
 
 use Who::{Actor, Target};
 
-const fn cost(mana: Mana, rounds: u8) -> Cost {
+pub(super) const fn cost(mana: Mana, rounds: u8) -> Cost {
     Cost { mana, rounds }
 }
 
 /// Half the mana if it goes badly, and the same wait.
-const fn usual(rounds: u8) -> Trial {
+pub(super) const fn usual(rounds: u8) -> Trial {
     Trial {
         draw: Draw::Known,
         well: cost(Mana::All, rounds),
@@ -83,11 +110,13 @@ const fn own(text: &'static str) -> Step {
     between(text, To::Actor)
 }
 
-const FEAT: Feat = Feat {
+pub(super) const FEAT: Feat = Feat {
     draws: None,
     whom: Whom::Oneself,
     before: &[],
     off: None,
+    instead: None,
+    choice: None,
     draws_first: false,
     begins: &[],
     trial: usual(2),
@@ -383,14 +412,15 @@ const HIDE: Feat = Feat {
             "You can't possibly hide while riding this beast.\n\r",
         )],
     )],
-    off: Some((
-        If::Affected(Actor, AffectFlags::HIDE),
-        &[
+    off: Some(Off {
+        is_on: If::Affected(Actor, AffectFlags::HIDE),
+        steps: &[
             Step::Clears(Actor, AffectFlags::HIDE),
             own("You quietly step out the shadows."),
             seen(Actor, "$n quietly steps out the shadows."),
         ],
-    )),
+        freely: false,
+    }),
     trial: BY_HAND,
     well: &[
         own("You hide in the shadows."),
@@ -411,14 +441,15 @@ const SNEAK: Feat = Feat {
             "You can't possibly sneak while riding this beast?\n\r",
         )],
     )],
-    off: Some((
-        If::Affected(Actor, AffectFlags::SNEAK),
-        &[
+    off: Some(Off {
+        is_on: If::Affected(Actor, AffectFlags::SNEAK),
+        steps: &[
             Step::Clears(Actor, AffectFlags::SNEAK),
             own("You stop sneaking about."),
             seen(Actor, "$n stops sneaking about."),
         ],
-    )),
+        freely: false,
+    }),
     trial: BY_HAND,
     well: &[
         own("You begin to sneak about."),
@@ -578,16 +609,22 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Adrenalize => &ADRENALIZE,
         Skill::Berserk => &BERSERK,
         Skill::Blast => &BLAST,
+        Skill::ChameleonSkin => &shifter::CHAMELEON,
+        Skill::Form => &shifter::FORM,
+        Skill::Gills => &shifter::GILLS,
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::Hide => &HIDE,
         Skill::IllusionaryShroud => &ILLUSION,
         Skill::Levitate => &LEVITATE,
+        Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
+        Skill::Plate => &shifter::PLATE,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
         Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
         Skill::Vanish => &VANISH,
+        Skill::Wings => &shifter::WINGS,
         _ => return None,
     })
 }
@@ -599,24 +636,113 @@ const _: () = {
     while place < Skill::ALL.len() {
         let skill = Skill::ALL[place];
         if let Some(feat) = feat(skill) {
-            assert!(matches!(feat.whom, Whom::Oneself) || skill.is_for_a_person());
-            assert!(change_nothing(feat.before));
-            assert!(!use_the_drawn(feat.before) && !use_the_drawn(feat.begins));
-            let is_used = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
-            assert!(is_used == feat.draws.is_some());
+            assert!(is_in_order(feat, skill));
         }
         place += 1;
     }
 };
 
+const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
+    if let Some((_, other)) = feat.instead
+        && !can_come_instead(feat, other, skill)
+    {
+        return false;
+    }
+    if let Some(choice) = feat.choice {
+        let mut place = 0;
+        while place < choice.kinds.len() {
+            if !can_come_instead(feat, choice.kinds[place].1, skill) {
+                return false;
+            }
+            place += 1;
+        }
+    }
+    let uses_the_drawn = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
+    (matches!(feat.whom, Whom::Oneself) || skill.is_for_a_person())
+        && change_nothing(feat.before)
+        && !use_the_drawn(feat.before)
+        && !use_the_drawn(feat.begins)
+        && uses_the_drawn == feat.draws.is_some()
+}
+
+/// What the first one is asked before the other one comes is not asked of that one again, so it may
+/// have nothing of the kind, and what the first one has given ends before that.
+const fn can_come_instead(first: &Feat, other: &Feat, skill: Skill) -> bool {
+    let is_over_before = match first.off {
+        Some(off) => off.freely,
+        None => true,
+    };
+    is_over_before
+        && other.off.is_none()
+        && other.draws.is_none()
+        && other.instead.is_none()
+        && other.choice.is_none()
+        && is_in_order(other, skill)
+}
+
+/// What they have typed behind the command, or why it is nothing that there is.
+fn choose(
+    stage: &mut impl Telling,
+    me: CharacterId,
+    choice: &Choice,
+    word: &[u8],
+) -> Option<&'static Feat> {
+    let begins = |name: &str| name.as_bytes().starts_with(&word.to_ascii_lowercase());
+    if begins("help") {
+        stage.tell(me, choice.names);
+        for (name, _) in choice.kinds {
+            stage.tell(me, &*format!("{name}\n\r"));
+        }
+        return None;
+    }
+    let kind = choice.kinds.iter().find(|(name, _)| begins(name));
+    if kind.is_none() {
+        for line in choice.unknown {
+            stage.tell(me, *line);
+        }
+    }
+    kind.map(|(_, feat)| *feat)
+}
+
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
-    let feat = Skill::of(call.command()).and_then(feat).ok_or(NotHere)?;
+    let skill = Skill::of(call.command()).ok_or(NotHere)?;
+    let mut feat = feat(skill).ok_or(NotHere)?;
     let me = stage.player();
     let drawn = feat.draws.map_or(0, |dice| dice.draw(stage, me));
+    let working = Working {
+        spell: skill,
+        level: stage
+            .world()
+            .character(me)
+            .map_or(0, |me| me.life().level()),
+        source: Source::Spell,
+        caster: me,
+        on: Some(Goal::Somebody(me)),
+    };
+    let alone = Both::of_skill(working, me, drawn);
+    let word = without_space(call.argument());
+    if let Some(off) = feat.off.filter(|off| off.freely) {
+        let has_no_word = feat.choice.is_some() && word.is_empty();
+        if has_no_word || alone.is_so(stage, off.is_on) {
+            alone.go_on(stage, off.steps);
+            return Ok(());
+        }
+    }
     let Some(able) = ask(stage, call) else {
         return Ok(());
     };
+    if let Some(choice) = &feat.choice {
+        match choose(stage, me, choice, word) {
+            Some(chosen) => feat = chosen,
+            None => return Ok(()),
+        }
+    }
+    if let Some((is_so, other)) = feat.instead
+        && alone.is_so(stage, is_so)
+    {
+        feat = other;
+    }
     let target = match feat.whom {
         Whom::Oneself => me,
         Whom::Named => match able.target(stage) {
@@ -625,20 +751,13 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
         },
     };
     let working = Working {
-        spell: able.skill(),
-        level: stage
-            .world()
-            .character(me)
-            .map_or(0, |me| me.life().level()),
-        source: Source::Spell,
-        caster: me,
         on: Some(Goal::Somebody(target)),
+        ..working
     };
     let both = Both::of_skill(working, target, drawn);
     let begins = |stage: &mut S| {
         both.go_on(stage, feat.before)
-            && (feat.off)
-                .is_none_or(|(is_on, steps)| both.go_on(stage, &[Step::Stop(is_on, steps)]))
+            && (feat.off).is_none_or(|off| both.go_on(stage, &[Step::Stop(off.is_on, off.steps)]))
             && both.go_on(stage, feat.begins)
     };
     let drawn = match feat.draws_first {

@@ -345,8 +345,7 @@ impl Character {
         }
     }
 
-    /// Whether they have hands, and a mouth to speak with: `IsHumanoid`. Whoever has the body of a
-    /// player does.
+    /// Whether they are built like people: `IsHumanoid`. Whoever has the body of a player is.
     pub fn is_humanoid(&self) -> bool {
         // No reptiles, insects, birds, fish, frogs, beasts, plants, elementals (8 to 18), dragons (24),
         // spirits of heaven (27), gargoyles (35), halfbreeds (44) or rodents (46).
@@ -355,6 +354,12 @@ impl Character {
                 self.traits.race,
                 0..=7 | 19..=23 | 25 | 26 | 28..=34 | 36..=43 | 45 | 47..=59
             )
+    }
+
+    /// `HasHands`
+    pub fn has_hands(&self) -> bool {
+        const PLANAR: i16 = 18;
+        self.is_humanoid() || self.traits.race == PLANAR
     }
 
     pub fn about(&self) -> &About {

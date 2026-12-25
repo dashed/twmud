@@ -5,6 +5,7 @@ mod chance;
 mod command;
 mod contest;
 pub mod feats;
+pub(crate) mod shifter;
 mod table;
 mod user;
 mod using;

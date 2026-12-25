@@ -18,6 +18,9 @@
  *                        somebody comes in: 0, 1 and so on. WHAT is what be() has
  *   under WHO TYPE HOURS BY ON FLAGS
  *                        they are under an effect
+ *   grown WHO TYPE BY ON FLAGS MANA HANDS
+ *                        they have made this of their body, and it costs so much each hour. HANDS
+ *                        is how they strike with them by it, a TYPE_*, or 0
  *   fights WHO WHOM      they fight somebody already
  *   rides WHO WHOM       they ride somebody
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
@@ -43,8 +46,8 @@
  *                          strikes WHO WHOM, if they still can
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
- *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE (TYPE HOURS BY ON FLAGS MANA CASTER)...
- *                          thing PLACE WHERE NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
+ *                          person ROOM POSITION AFFECTED MORE RESISTS IMMUNE MANA WAITS MOVES LIFE (TYPE HOURS BY ON FLAGS MANA CASTER BONUS ROUNDS FORM HANDS)...
+ *                          thing PLACE WHERE BEHIND NUMBER KIND FLAGS VALUE VALUE VALUE VALUE BEAT (ON BY)x5
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead
  *                          newcomers N, who are in the game now and were not before
@@ -55,6 +58,8 @@
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
+ *   passes TYPE          an hour of the newest effect of this type on the first one is over. The
+ *                        answer is the same
  *   learns WHO WHOM      a monster fights somebody with FighterMove until it knows all that this
  *                        teaches. The last line of the answer is "learned", and how well it can go
  *                        berserk, bash, disarm and kick */
@@ -521,6 +526,23 @@ static void under(void)
     affect_to_char(ch, &af);
 }
 
+static void grown(void)
+{
+    struct affected_type af;
+    struct char_data *ch = person[word()].ch;
+    memset(&af, 0, sizeof af);
+    af.type = word();
+    af.modifier = word();
+    af.location = word();
+    af.bitvector = word();
+    af.mana_cost = word();
+    af.caster = ch;
+    af.expire_proc_pointer = af.type == SKILL_LIMB ? do_limb : af.type == SKILL_FORM ? do_form
+        : af.type == SKILL_PLATE ? do_plate : do_chameleon;
+    affect_to_char(ch, &af);
+    ch->affected->bare_hands = word();
+}
+
 enum { CARRIED = -1, ON_THE_FLOOR = -2, INSIDE = -3, NOWHERE_AT_ALL = -4 };
 
 /* A monster gets as strong as it has to be for a weapon, as raw_equip has it. */
@@ -574,9 +596,11 @@ static void state(void)
                IS_PC(ch) ? (int)person[i].line.wait : (int)ch->fight_delay,
                (int)GET_MOVE(ch), GET_HIT(ch));
         for (struct affected_type *af = ch->affected; af; af = af->next)
-            printf(" %d %d %ld %d %ld %d %d %d %d", af->type, af->duration, (long)af->modifier,
-                   af->location, (long)af->bitvector, af->mana_cost, number_of(af->caster),
-                   af->save_bonus, af->timer.proc == (event_func)stun_event);
+            printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
+                   (long)af->modifier, af->location, (long)af->bitvector, af->mana_cost,
+                   number_of(af->caster), af->save_bonus,
+                   af->timer.proc == (event_func)stun_event, af->expire_proc_pointer != 0,
+                   af->bare_hands);
         putchar('\n');
     }
     struct obj_data *obj;
@@ -591,7 +615,11 @@ static void state(void)
             for (int i = 0; i < things; i++)
                 if (thing[i] == obj->in_obj) where = i;
         } else if (obj->in_room != NOWHERE) place = ON_THE_FLOOR, where = obj->in_room;
-        printf("thing %d %d %d %d %lu", place, where, obj_index[obj->item_number].virt,
+        int behind = 0;
+        if (place == CARRIED)
+            for (struct obj_data *one = owner->carrying; one != obj; one = one->next_content)
+                behind++;
+        printf("thing %d %d %d %d %d %lu", place, where, behind, obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
         printf(" %d", obj->obj_flags.tick);
@@ -632,6 +660,17 @@ static void types(void)
 {
     drawn = 0;
     command_interpreter(person[0].ch, rest + 1, TRUE);
+    told();
+    state();
+}
+
+static void passes(void)
+{
+    int type = word();
+    struct affected_type *af = person[0].ch->affected;
+    while (af->type != type) af = af->next;
+    drawn = 0;
+    affect_event(af, pulse);
     told();
     state();
 }
@@ -696,6 +735,7 @@ int main(int, char **file)
         rest = request;
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
+        else if (is_next("passes")) passes();
         else if (is_next("learns")) learns();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
@@ -703,6 +743,7 @@ int main(int, char **file)
             if (is_next("scene")) scene();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();
+            else if (is_next("grown")) grown();
             else if (is_next("thing")) new_thing();
             else if (is_next("arms")) arms();
             else if (is_next("fights")) {

@@ -7,6 +7,7 @@ use crate::effects::lasting::Hands;
 use crate::random::Random;
 use crate::sight::{can_see, can_see_item, is_player, trust};
 use crate::skills::Skill;
+use crate::skills::shifter::PLATED;
 use crate::slot::Slot;
 use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name};
 use crate::world::flags::{AffectFlags, MonsterFlags, MoreAffectFlags, PlayerFlags};
@@ -459,7 +460,7 @@ pub(super) fn equipment(game: &mut impl Eyes, who: CharacterId, other: Character
                     Hands::Hammers => "shapeshifter formed hammers\n\r",
                 },
             );
-        } else if plated && [Slot::Body, Slot::Legs, Slot::Arms].contains(&slot) {
+        } else if plated && PLATED.contains(&slot) {
             found = true;
             game.tell(who, place);
             game.tell(who, "shapeshifter formed armor plating\n\r");
