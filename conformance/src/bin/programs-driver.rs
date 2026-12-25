@@ -4,7 +4,7 @@
 //! With `--cpp` the C++ server runs them (`drive/programs.c`), with `--rust` `game::program`, which
 //! has to do what the server does, call by call, but for what others do with somebody dying.
 //! `--remembers` is the Rust one in a game where whoever has left still counts as there, which spock
-//! must notice.
+//! must notice. What comes after that says which walks these are, and changes nothing.
 //!
 //! Neither stops in the middle of a program to be asked for its state. So a step becomes one more
 //! line of the program whose turn it is, and all is played again from the beginning. Each program

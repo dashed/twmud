@@ -73,6 +73,18 @@ model driven_there {
     deadlock = false;
 }
 
+// Those who see something act later, and by then the other one may have left. Among all steps that
+// is so rare that no walk came to it.
+model driven_watching {
+    ..driven;
+    next = game::Game::next_where_all_watch;
+}
+
+model driven_there_watching {
+    ..driven_there;
+    next = there::Game::next_where_all_watch;
+}
+
 model driven_unasked {
     type Person = {guard, thief, rat};
     type Run = {one, two, three};
@@ -118,4 +130,16 @@ test programs_cpp {
     ..programs_rust;
     model = driven_there;
     args = ["--cpp"];
+}
+
+test programs_rust_watching {
+    ..programs_rust;
+    model = driven_watching;
+    args = ["--rust", "watching"];
+}
+
+test programs_cpp_watching {
+    ..programs_cpp;
+    model = driven_there_watching;
+    args = ["--cpp", "watching"];
 }

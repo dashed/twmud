@@ -185,9 +185,11 @@ the Rust server, and for one that begins a reset for each who comes.
 one ends or still sends a line. Three are of two characters and their new names: for both servers,
 and for one that gives somebody a name that is taken. With two characters a body is taken over in
 one of eight walks or, for the C++ server, in none, so nothing about that rests on them.
-`programs_driven.slow` has four in the same way: for the programs in Rust, for the same where whoever
+`programs_driven.slow` has six in the same way: for the programs in Rust, for the same where whoever
 has left still counts as there, and one for the C++ server, where whoever is dying does what others
 have them do, or is taken away by them. The fourth asks Rust for that as well, which has to refuse.
+In the last two, one for each server, monsters act on what they have seen: among all steps no walk
+came to that.
 `handles.spock` has two: for the owner of the things in `game`, with steps that it must refuse, and
 for one that looks at the place alone, which must be noticed. `places.spock` and `company.spock`
 have five each: for the C++ server and for Rust, each with items and with characters or with

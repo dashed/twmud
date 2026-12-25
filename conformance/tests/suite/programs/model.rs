@@ -14,7 +14,7 @@ fn both_do_what_the_spec_says() {
     driver("programs", Build::Normal);
     let walks = spock_test("spec/programs_driven.slow")
         .driver("programs-driver", env!("CARGO_BIN_EXE_programs-driver"))
-        // Nobody acts on what they saw while whoever did it is still there: `see` is rare, too.
+        // Among all steps hardly anybody acts on what they saw, so the last two are about that.
         .gives(&[
             agrees("programs_rust").without(&["game::Game::act_on_it"]),
             differs(
@@ -23,10 +23,17 @@ fn both_do_what_the_spec_says() {
                 &["about", "owner"],
             ),
             refuses("programs_rust_unasked", "unasked::Game::start"),
-            agrees("programs_cpp").without(&["there::Game::act_on_it"]),
+            agrees("programs_cpp")
+                .without(&["there::Game::act_on_it", "there::Game::act_on_nobody"]),
+            // Nobody dies there.
+            agrees("programs_rust_watching").without(&["game::Game::bury"]),
+            agrees("programs_cpp_watching").without(&["there::Game::bury"]),
         ]);
     for server in ["--rust", "--cpp"] {
         walks.assert_often(server, 50, &["begin", "leave", "finish"]);
         walks.assert_often(server, 25, &["start", "say", "tell", "die", "bury"]);
+        let watching = format!("{server} watching");
+        walks.assert_often(&watching, 50, &["see", "act_on_it", "leave"]);
+        walks.assert_often(&watching, 15, &["act_on_nobody"]);
     }
 }

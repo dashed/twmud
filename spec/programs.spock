@@ -352,7 +352,8 @@ impl Game {
         }
     }
 
-    action run(self) -> Game {
+    // What a program does by itself.
+    action run_alone(self) -> Game {
         any r: Run {
             self.finish(r),
             any p: Person { self.say(r, p), self.tell(r, p), self.leave(r, p), self.bury(r, p) },
@@ -360,18 +361,26 @@ impl Game {
             q: Person {
                 self.replace(r, p, q)
             },
-            any s: Run,
+        }
+    }
+
+    action run(self) -> Game {
+        any {
+            self.run_alone(),
+            any r: Run,
+            s: Run,
             l: Language,
             o: Person,
             a: Person { self.start(r, s, l, o, a), self.die(r, s, l, o, a) },
         }
     }
 
-    action next(self) -> Game {
+    // Somebody sees something, or it is their turn.
+    action watch(self) -> Game {
         any {
-            self.run(),
-            any p: Person {
-                self.come(p)
+            any m: Person,
+            p: Person {
+                self.see(m, p)
             },
             any r: Run,
             m: Person {
@@ -382,14 +391,31 @@ impl Game {
             p: Person {
                 self.act_on_it(r, m, p)
             },
+        }
+    }
+
+    // What there is where nothing happens but what somebody sees, and no program sets off another.
+    action next_where_all_watch(self) -> Game {
+        any {
+            self.run_alone(),
+            self.watch(),
+            any p: Person {
+                self.come(p)
+            },
+        }
+    }
+
+    action next(self) -> Game {
+        any {
+            self.run(),
+            self.watch(),
+            any p: Person {
+                self.come(p)
+            },
             any r: Run,
             l: Language,
             o: Person,
             a: Person { self.begin(r, l, o, a), self.begin_dying(r, l, o, a) },
-            any m: Person,
-            p: Person {
-                self.see(m, p)
-            },
         }
     }
 
