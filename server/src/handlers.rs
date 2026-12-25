@@ -12,12 +12,11 @@ use game::skills::feats::use_skill;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
-use game::telling::{Act, Telling, To};
-use game::world::flags::PlayerFlags;
+use game::telling::Telling;
 use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, carrying, fight, guilds, looking, movement, notices, oneself,
+    aliases, asking, attacking, carrying, fight, guilds, idle, looking, movement, notices, oneself,
     pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
 };
 
@@ -55,7 +54,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Adrenalize => uses_a_skill,
         Handler::Affect => |play, given| oneself::affects(play, given.who),
-        Handler::Afk => |play, given| afk(play, given.who),
+        Handler::Afk => |play, given| idle::goes_away(play, given.who),
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
@@ -493,32 +492,6 @@ fn uses_a_skill(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
 fn lets_out_magic(play: &mut Play<'_, CharacterId>, given: Given<'_>) {
     let is_known = use_magic(play, &given.call);
     debug_assert!(is_known, "a command that lets out no magic");
-}
-
-/// Somebody goes away from their keyboard, or is back: `do_afk`.
-pub fn afk<P>(play: &mut Play<'_, P>, who: CharacterId) {
-    let world = &mut play.game.world;
-    let is_away = !world.has_chosen(who, PlayerFlags::AFK);
-    world.choose(who, PlayerFlags::AFK, is_away);
-    let (own, others) = match is_away {
-        true => ("You are now AFK.\n\r", "$n steps away from the keyboard."),
-        false => (
-            "You return to the keyboard.\n\r",
-            "$n returns to the keyboard.",
-        ),
-    };
-    play.tell(who, own);
-    let rank = play.game.world.rank(who);
-    let Some(room) = play.game.world.room_of(who) else {
-        return;
-    };
-    let people: Vec<CharacterId> = play.game.world.people(room).collect();
-    for one in people {
-        let may_know = !rank.stealthy || play.game.world.rank(one).trust >= rank.unseen_below;
-        if one != who && may_know {
-            play.act(&Act::new(others, who).towards(one), To::Other);
-        }
-    }
 }
 
 fn by_a_program(play: &mut Play<'_, CharacterId>, given: Given<'_>, deed: Deed) {

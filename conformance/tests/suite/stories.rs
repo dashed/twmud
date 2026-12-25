@@ -38,6 +38,7 @@ use conformance::lockstep::Seen;
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
+use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::Command;
 use game::skills::Skill;
@@ -57,10 +58,6 @@ const GOD: &str = "propgod";
 const DEE: &str = "propdee";
 
 const SEEDS: [u64; 2] = [1, 2];
-/// A story whose seed has this added starts at four o'clock in the morning, and not at one. Plants grow at
-/// three and at eight in the evening, which nothing in the server in Rust does yet (`Part::Plants`), so it
-/// may last for fifteen hours.
-const PLANTS_HAVE_GROWN: u64 = 3 * 75;
 
 /// Which files differ as long as the server in Rust does not do something yet. They do in each story that
 /// comes to that part, and in no other one.
@@ -281,6 +278,11 @@ fn world_with(label: &str, resets: &[&str]) -> World {
         }
     }
     fs::write(&zones, kept).unwrap();
+    // Each night in seventeen a ship of pirates lands, if it is there, and the server in Rust does not do
+    // that yet: `Part::Pirates`.
+    for ship in Pirates::ALL.map(Pirates::ship) {
+        edit(&world, "tinyworld.wld", ship, |_| String::new());
+    }
     world
 }
 
@@ -482,20 +484,20 @@ fn torch() -> Object {
     }
 }
 
-/// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
-/// nothing. All have slept for an hour before they come: one who had more of everything than they can
-/// have, one in a room that is gone from the world, and the god in room 0, which means none.
-fn commands(seed: u64) -> History {
-    let someone = |name| in_room(GUARDS, name);
-    let mut ann = knows(someone(ANN), Class::Cleric, &[Skill::Armor]);
-    ann.objects = magic_things();
-    ann.objects.extend([key(), bag(), torch(), item(6, -1)]);
-    let mut bob = knows(someone(BOB), Class::Bard, &[Skill::Blur]);
-    bob.objects = vec![saxophone()];
+/// Three mortals and a god who slept in these rooms for an hour. One has the key of the guards, and one
+/// had more of everything than they can have.
+fn people(rooms: [i32; 4]) -> [Save; 4] {
+    let someone = |name, room| Save {
+        in_room: room,
+        ..in_room(GUARDS, name)
+    };
+    let [of_ann, of_bob, of_cid, of_god] = rooms;
+    let mut ann = someone(ANN, of_ann);
+    ann.objects = vec![key()];
+    let mut bob = someone(BOB, of_bob);
     (bob.points.hit, bob.points.mana, bob.points.moves) = (9_000, 9_000, 9_000);
-    let mut cid = someone(CID);
-    cid.in_room = 31_999;
-    // Enough to live until the story ends. The C++ server writes a copy of a player's corpse into
+    let mut cid = someone(CID, of_cid);
+    // Enough to live until each story ends. The C++ server writes a copy of a player's corpse into
     // corpsedata.dat, and the one in Rust does not yet: `Part::CopiesOfCorpses`.
     (cid.points.hit, cid.points.max_hit) = (9_000, 9_000);
     let god = Save {
@@ -503,18 +505,42 @@ fn commands(seed: u64) -> History {
         god_info: [1, -1],
         // What gods read of the log is missing: `Part::GodsLog`.
         log_flags: 0,
-        in_room: 0,
-        ..someone(GOD)
+        ..someone(GOD, of_god)
     };
-    let dee = Save {
-        trust: 9,
-        ..someone(DEE)
-    };
-    let story = History::new("commands", seed + PLANTS_HAVE_GROWN, city)
+    [ann, bob, cid, god]
+}
+
+fn with(story: History, [ann, bob, cid, god]: [Save; 4]) -> History {
+    story
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .player(GOD, god, false)
+}
+
+/// Rooms where nobody can sleep: one that is gone from the world, and 0, which means none.
+const GONE: i32 = 31_999;
+const NONE: i32 = 0;
+
+/// Every command that the server in Rust does, by two mortals and a god. A monster stands by that does
+/// nothing.
+fn commands(seed: u64) -> History {
+    let dee = Save {
+        trust: 9,
+        ..in_room(GUARDS, DEE)
+    };
+    let [ann, bob, cid, god] = people([GUARDS, GUARDS, GONE, NONE]);
+    let mut ann = knows(ann, Class::Cleric, &[Skill::Armor]);
+    ann.objects = [
+        magic_things(),
+        ann.objects,
+        vec![bag(), torch(), item(6, -1)],
+    ]
+    .concat();
+    let mut bob = knows(bob, Class::Bard, &[Skill::Blur]);
+    bob.objects = vec![saxophone()];
+    let story = History::new("commands", seed, city);
+    let story = with(story, [ann, bob, cid, god])
         .player(DEE, dee, false)
         .log_in(ANN)
         .log_in(BOB)
@@ -767,7 +793,7 @@ fn skills(seed: u64) -> History {
     // The log of what whoever is read has is only written if somebody has something.
     let mut psionicist = someone(ANN, Class::Psionicist, &ann);
     psionicist.objects = vec![key()];
-    let story = History::new("skills", seed + PLANTS_HAVE_GROWN, city)
+    let story = History::new("skills", seed, city)
         .player(ANN, psionicist, false)
         .player(BOB, someone(BOB, Class::Thief, &bob), false)
         .player(CID, someone(CID, Class::Shifter, &cid), false)
@@ -1166,7 +1192,6 @@ fn fights(seed: u64) -> History {
             30,
         )
         .step("what is left", &[(ANN, "look"), (ANN, "score")], 4)
-        // Not for long, as plants do not grow yet: `Part::Plants`.
         .step("time passes", &[], 150)
         .stop()
 }
@@ -1754,6 +1779,35 @@ fn ways_to_other_rooms(seed: u64) -> History {
         .stop()
 }
 
+/// Nobody types anything for so long that they are taken to the void, and learn there. One is in the middle
+/// of a message for a board, one has lost their link, and a god does not count as idle. It takes hours of
+/// the game, so plants grow as well.
+fn waiting(seed: u64) -> History {
+    const HOUR: usize = 300;
+    let story = History::new("waiting", seed, city);
+    let story = with(story, people([BANK, PARK, GONE, GUARDS]))
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .step(
+            "one stays, one goes",
+            &[(ANN, "write for later"), (ANN, "look up"), (BOB, "look")],
+            4,
+        )
+        .hangs_up(BOB, 5);
+    let hours = (0..19).fold(story, |story, _| story.step("an hour", &[], HOUR));
+    hours
+        .step("a god looks who waits", &[(GOD, "who -i")], 4)
+        .step(
+            "in the void",
+            &[(ANN, "look"), (GOD, "look"), (ANN, "say me")],
+            5,
+        )
+        .log_in(BOB)
+        .step("where they were", &[(BOB, "look"), (BOB, "points")], 5)
+        .stop()
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -1768,6 +1822,19 @@ fn in_room(room: i32, name: &str) -> Save {
 fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     tell_all(comings_and_goings, &not_yet);
+}
+
+#[test]
+fn whoever_waits_goes_to_the_same_void() {
+    let not_yet = [
+        "Part(Casino)",
+        "Part(Gmcp)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Messages)",
+        "Part(Readings)",
+    ];
+    tell_all(waiting, &not_yet);
 }
 
 /// Which of these are never done in what was seen.
@@ -1792,13 +1859,7 @@ fn commands_do_the_same() {
         "COMMANDS in conformance/tests/suite/stories.rs is in the order of the alphabet"
     );
     let mut seen = tell_all(commands, &not_yet).seen;
-    let not_yet = [
-        "Part(Casino)",
-        "Part(Gmcp)",
-        "Part(Lists)",
-        "Part(Mail)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
     let told = tell_all(skills, &not_yet);
     let mut wrong = Vec::new();
     for uses in SKILLS {
@@ -1921,7 +1982,7 @@ fn programs_of_fights(seed: u64) -> History {
         wear_flags: 1 | 2,
         ..item(0, 1)
     }];
-    History::new("programs-of-fights", seed + PLANTS_HAVE_GROWN, world)
+    History::new("programs-of-fights", seed, world)
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
         .player(CID, healthy(CID), false)

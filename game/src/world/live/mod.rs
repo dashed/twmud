@@ -271,6 +271,11 @@ impl World {
         rooms.filter_map(|id| Some((*id, self.rooms.get(*id)?)))
     }
 
+    /// The highest number of a room: `top_of_world`.
+    pub fn highest_room(&self) -> Option<RoomNumber> {
+        self.by_number.last_key_value().map(|(number, _)| *number)
+    }
+
     /// Adds a room, as a god can.
     pub fn enter_room(&mut self, room: Room) -> Result<RoomId, NumberTaken> {
         let number = room.number();

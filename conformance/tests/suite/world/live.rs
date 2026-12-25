@@ -11,12 +11,16 @@ use conformance::shapes::somebody_in;
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::moment::Holds;
+use game::newcomers::CannotMake;
+use game::plants;
+use game::pulse::Heart;
 use game::random::Random;
+use game::world::code::Sector;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{
     CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId,
-    Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
+    Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, Timer, World,
 };
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -101,6 +105,39 @@ pub const WITH_ALL: Things = Things::Go;
 
 pub fn fits(world: &World) {
     assert_eq!(world.check(), Vec::<String>::new());
+}
+
+/// The C++ server looks for a field, a forest, a hill or a mountain for ever, and also here, where only the
+/// void is one: it never takes room 0.
+#[test]
+fn where_nothing_is_wild_no_plant_grows() {
+    let Lib(mut all) = lib();
+    let herb =
+        |number| format!("#{number}\nherb~\na herb~\nA herb.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n");
+    let herbs: String = (8716..=8754).map(herb).collect();
+    let (_, items) = all
+        .iter_mut()
+        .find(|(name, _)| name == "tinyworld.obj")
+        .unwrap();
+    *items = format!("{herbs}$~\n").into_bytes();
+    let (_, rooms) = all
+        .iter_mut()
+        .find(|(name, _)| name == "tinyworld.wld")
+        .unwrap();
+    rooms.splice(0..0, *b"#0\nVoid~\n~\n0 0 2\nS\n");
+    let loaded = template::load(&files(&Lib(all))).unwrap_or_else(|e| panic!("{e}"));
+    let mut world = World::new(loaded.definitions);
+    let void = world
+        .find_room(RoomNumber(0))
+        .and_then(|void| world.room(void));
+    assert_eq!(void.unwrap().sector.known(), Some(Sector::Field));
+    let heart = Heart::<Timer>::start(NOW);
+    let grown = plants::grow(&mut world, &heart, &mut Lowest);
+    assert_eq!(grown.len(), 32);
+    for plant in grown {
+        assert_eq!(plant.map_err(|(_, why)| why), Err(CannotMake::NoPlace));
+    }
+    fits(&world);
 }
 
 /// The replacement gets the same number, the same kind and the same place, and no old handle finds

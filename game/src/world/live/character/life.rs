@@ -516,6 +516,16 @@ impl World {
         }
     }
 
+    /// Whoever is away for long learns a little each hour, until they have what the highest level needs.
+    pub(crate) fn learns_by_waiting(&mut self, who: CharacterId) {
+        const AN_HOUR: i64 = 1200;
+        if let Some(life) = self.learner(who)
+            && life.experience < experience::for_next(u8::MAX)
+        {
+            life.experience += AN_HOUR;
+        }
+    }
+
     /// The life of somebody who learns and forgets, which goes along with them from body to body.
     fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
         self.player_of(id)?;

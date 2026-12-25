@@ -12,6 +12,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
 use game::commands::{Typed, Typing};
+use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::program::{Memory, Programs};
 use game::prompt::prompt;
@@ -25,7 +26,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{fight, monsters, recovery};
+use game::{fight, monsters, plants, recovery};
 
 use crate::acting::Acting;
 use crate::files::{Banned, Files};
@@ -134,7 +135,7 @@ impl<H: Host> Server<H> {
             notice: None,
             clients: BTreeMap::new(),
             arrives: None,
-            idle: BTreeMap::new(),
+            absent: Absent::default(),
             has_quests: false,
             missing: Asked::default(),
             called: BTreeSet::new(),
@@ -399,6 +400,11 @@ impl<H: Host> Server<H> {
             Banned::No => Site::Open,
             Banned::Newcomers | Banned::Select | Banned::Everybody => Site::NoNewcomers,
         };
+        // Whatever the line is for, also if it only turns a page.
+        let body = self.sessions.body_of(id);
+        if let Some(who) = body.and_then(|name| self.game.body(name)) {
+            idle::types(&mut self.play(), who);
+        }
         let sent = match self.sessions.line(id, line, site, &mut self.game) {
             Heard::Done(sent) => sent,
             Heard::Command(name, line) => {
@@ -421,7 +427,6 @@ impl<H: Host> Server<H> {
             let text = format!("{name} plays, and is not in the world");
             return self.game.log(text.as_bytes());
         };
-        self.game.has_typed(who);
         Acting::of(&mut self.play(), who).does(line);
     }
 
@@ -537,6 +542,27 @@ impl<H: Host> Server<H> {
 
     // ---- An hour ----
 
+    fn plants_grow(&mut self) {
+        let Game {
+            heart,
+            random,
+            world,
+            ..
+        } = &mut self.game;
+        for plant in plants::grow(world, heart, random) {
+            match plant {
+                Ok(grown) => {
+                    self.play().tell_room(grown.room, &grown.line(), &[]);
+                    self.game.log(&grown.logged());
+                }
+                Err((number, why)) => {
+                    let line = format!("Plant {number} does not grow: {why:?}");
+                    self.game.log(line.as_bytes());
+                }
+            }
+        }
+    }
+
     fn an_hour_begins(&mut self) {
         loop {
             let Game {
@@ -553,7 +579,7 @@ impl<H: Host> Server<H> {
             match event {
                 Hour::Told(told) => self.play().tell_all(told.line, told.to),
                 Hour::Logged(line) => self.game.log(line.as_bytes()),
-                Hour::PlantsGrow => self.game.is_missing(Part::Plants),
+                Hour::PlantsGrow => self.plants_grow(),
                 Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
                 Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
                     self.game.is_missing(Part::Pirates);

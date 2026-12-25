@@ -5,6 +5,7 @@ use game::commands::{
     Actor, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Real, Scene, Speaker,
     Watched, Words, interpret,
 };
+use game::idle;
 use game::moment;
 use game::movement::{self, come_into};
 use game::program::{self, ActingIn};
@@ -197,7 +198,7 @@ impl Scene for Acting<'_> {
 
     fn come_back(&mut self) {
         let who = self.play.by;
-        handlers::afk(&mut self.play, who);
+        idle::goes_away(&mut self.play, who);
     }
 
     fn betray(&mut self) {
