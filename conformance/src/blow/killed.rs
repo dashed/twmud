@@ -13,9 +13,7 @@ impl Ours<'_> {
     /// Only a monster can, and a player has no program for their death.
     fn vanishes(&mut self, death: &Settled) {
         if let Ok((_, left)) = self.world.vanish(death, Things::Go) {
-            for attacker in left.attackers {
-                fight::stop(self, attacker);
-            }
+            fight::stop_all(self, left.attackers);
         }
     }
 

@@ -21,7 +21,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, ItemId, Money, RoomId, World};
+use super::{Attackers, CharacterId, ItemId, Money, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
@@ -202,8 +202,7 @@ pub struct Left {
     pub followers: Vec<CharacterId>,
     /// They ride nothing now, and stand if their wounds let them.
     pub rider: Option<CharacterId>,
-    /// They fight nobody now, and stand. The newest in the game is first.
-    pub attackers: Vec<CharacterId>,
+    pub attackers: Attackers,
     /// What they had in hand and in the bank.
     pub money: Money,
 }
@@ -216,7 +215,7 @@ impl Left {
         };
         all.followers.extend(self.followers);
         all.rider = all.rider.or(self.rider);
-        all.attackers.extend(self.attackers);
+        all.attackers = all.attackers.and(self.attackers);
         // The shape has handed on its gold by then.
         all.money = self.money;
         all

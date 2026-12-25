@@ -83,7 +83,7 @@ use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
 use super::super::super::number::RoomNumber;
 use super::super::money::{Coins, Purse};
-use super::super::{Back, Item, ItemId, Left, Money, Place, RoomId, Things};
+use super::super::{Attackers, Back, Item, ItemId, Left, Money, Place, RoomId, Things};
 use super::{Character, CharacterId, Who, World};
 use crate::class::{Class, Levels};
 use crate::effects::race;
@@ -175,7 +175,7 @@ pub struct Buried {
     /// As in [`Left`](super::super::Left).
     pub followers: Vec<CharacterId>,
     pub rider: Option<CharacterId>,
-    pub attackers: Vec<CharacterId>,
+    pub attackers: Attackers,
 }
 
 impl Death {
@@ -630,15 +630,16 @@ impl World {
     /// Whoever died is in the game again and has nothing, because nobody could write their file: what
     /// is written there is what they had before, and that is in the corpse now. They stand where they
     /// died, and nobody hunts or fights them. Whoever would read that a fight is over does so before,
-    /// while they lie there.
+    /// while they lie there: what comes back is whoever has not.
     // TODO(#19): the spells that go on by themselves end here, too: `spevent_remove_all_char`.
-    pub fn starts_again(&mut self, laid: LaidOut) {
+    pub fn starts_again(&mut self, laid: LaidOut) -> Attackers {
         let who = laid.who;
         self.rises(who);
         self.is_as_born(who);
         self.is_hunted_no_more(who);
-        self.is_let_alone(who);
+        let attackers = self.is_let_alone(who);
         self.take_position(who, Position::Standing);
+        attackers
     }
 
     /// The room to which a demon takes the corpse of somebody. None if it lies where they died.

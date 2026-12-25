@@ -12,7 +12,7 @@ use crate::session::Standing;
 use crate::slot::Slot;
 use crate::world::live::player::Player;
 use crate::world::live::{
-    About, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
+    About, Attackers, CharacterId, Condition, ItemId, Left, Login, Place, Things, ToSave, World,
 };
 
 use super::{ToWrite, item, standing};
@@ -34,8 +34,7 @@ pub struct Departed {
     pub followers: Vec<CharacterId>,
     /// They sit on nothing now.
     pub rider: Option<CharacterId>,
-    /// They fight nobody now.
-    pub attackers: Vec<CharacterId>,
+    pub attackers: Attackers,
 }
 
 /// Why nothing can be written down. The save that is there must stay.
