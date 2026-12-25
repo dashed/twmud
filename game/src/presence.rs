@@ -11,6 +11,7 @@
 use rules::position::Position;
 
 use crate::calendar::UnixTime;
+use crate::fight;
 use crate::following;
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
@@ -243,7 +244,12 @@ fn leaves(game: &mut impl Scene, who: CharacterId) {
     game.stops_writing(who);
     let now = game.now();
     // Nothing has changed since it was written, so what comes now is in the file already.
-    if let Ok(Departed { saved, .. }) = player::leave(game.world_mut(), who, IN_THE_GAME, now.0) {
+    if let Ok(gone) = player::leave(game.world_mut(), who, IN_THE_GAME, now.0) {
+        // Who followed or rode them has read so already.
+        let Departed {
+            saved, attackers, ..
+        } = gone;
+        fight::stop_all(game, attackers);
         game.has_left(player::account(saved.save.save()));
     }
 }

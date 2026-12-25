@@ -16,7 +16,7 @@ use crate::find::unseen::real_names;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, Gone, Here, ItemId};
+use crate::world::live::{Attackers, CharacterId, Gone, Here, ItemId};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -153,8 +153,7 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
 }
 
 /// Somebody stops fighting: `stop_fighting`. Whoever is berserk comes to their senses, and whoever
-/// sits or sleeps gets up, also when they fight nobody. When somebody leaves the game, this is for
-/// each of their [`attackers`](crate::world::live::Left::attackers).
+/// sits or sleeps gets up, also when they fight nobody.
 pub fn stop(scene: &mut impl Stage, who: CharacterId) {
     if calms_down(scene, who) {
         scene.tell(who, SENSES);
@@ -163,6 +162,13 @@ pub fn stop(scene: &mut impl Stage, who: CharacterId) {
     let world = scene.world_mut();
     if world.stop_fight(who).is_none() {
         world.get_up(who);
+    }
+}
+
+/// It is over for all who fought somebody who has left.
+pub fn stop_all(scene: &mut impl Stage, attackers: Attackers) {
+    for one in attackers.into_each() {
+        stop(scene, one);
     }
 }
 

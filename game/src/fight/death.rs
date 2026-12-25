@@ -7,7 +7,7 @@
 use rules::life::Living;
 use rules::position::Position;
 
-use super::{Most, SENSES, begin, calms_down, stop};
+use super::{Most, SENSES, begin, calms_down, stop, stop_all};
 use crate::decay::How;
 use crate::effects::race;
 use crate::following;
@@ -163,8 +163,8 @@ fn comes_home(scene: &mut impl Dying, death: Settled) -> AtHome {
     let (death, back) = scene.world_mut().comes_home(death);
     if let Some(back) = back {
         scene.is_back(&back);
-        for attacker in back.from.into_iter().flat_map(|from| from.left.attackers) {
-            stop(scene, attacker);
+        if let Some(from) = back.from {
+            stop_all(scene, from.left.attackers);
         }
     }
     death
@@ -285,9 +285,7 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
         scene.tell(who, SENSES);
     }
     if let Some((was, left)) = scene.world_mut().let_go(laid) {
-        for attacker in left.attackers {
-            stop(scene, attacker);
-        }
+        stop_all(scene, left.attackers);
         scene.has_left(who, was);
     }
 }
@@ -314,7 +312,8 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     for attacker in attackers {
         stop(scene, attacker);
     }
-    scene.world_mut().starts_again(laid);
+    let left = scene.world_mut().starts_again(laid);
+    stop_all(scene, left);
     let player = scene.world().player_of(who);
     let home = player.map_or(TEMPLE, |player| RoomNumber(player.home.town.into()));
     is_taken_to(scene, who, home);

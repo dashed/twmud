@@ -10,7 +10,7 @@ use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::texts;
 use game::effects::{EffectId, lasting::Due};
-use game::fight::{Blow, Flees, Strikes};
+use game::fight::{self, Blow, Flees, Strikes};
 use game::looking::{self, Eyes};
 use game::monsters::Procedure;
 use game::movement::come_into;
@@ -143,7 +143,9 @@ impl Play<'_> {
             sweep::Event::Ends(who) => {
                 following::part(self, who);
                 // Whoever is dead already leaves with their death.
-                let _ = self.game.world.extract_character(who, Things::Go);
+                if let Ok((_, left)) = self.game.world.extract_character(who, Things::Go) {
+                    fight::stop_all(self, left.attackers);
+                }
             }
             sweep::Event::Removes(item) => {
                 self.game.world.remove_item(item);

@@ -48,7 +48,7 @@ pub use character::{
 };
 pub use character::{life, player};
 pub use duels::{CannotAttack, Duels, NoGuild};
-pub use fights::{CannotAim, Turn};
+pub use fights::{Attackers, CannotAim, Turn};
 pub use guilds::Guild;
 pub use item::{Item, ItemTraits, Remains};
 pub use money::Money;
