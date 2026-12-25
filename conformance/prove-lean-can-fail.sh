@@ -78,7 +78,7 @@ private theorem another : ¬ UpdatedIsTheRule := by"
 new stale
 swap "$work/stale/proofs/Rules/Funs.lean" '(-11)#i32' '(-12)#i32'
 new missing
-printf 'position\tproof\tlean\trules::position::it_was_here\tproved\tany\n' >> "$work/missing/evidence.tsv"
+printf 'position\tproof\tlean\trules::position::it_was_here\tproved\tlinux\n' >> "$work/missing/evidence.tsv"
 new foreign
 swap "$work/foreign/proofs/Rules/FunsExternal.lean" 'v.val.eraseIdx i.val)' 'v.val.eraseIdx (i.val + 1))'
 new harmless

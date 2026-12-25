@@ -26,6 +26,10 @@ const EXAMPLES: &str = "doc-tests of ";
 const NO_REASON: &str = "no reason";
 /// The file in each folder of logs that says which commit they are about.
 const COMMIT: &str = "commit";
+/// And the one that says on which system they were made: see start-logs.sh.
+const SYSTEM: &str = "system";
+/// What makes the proofs, and runs on Linux only.
+const PROVERS: [&str; 3] = ["kani", "lean", "prove-lean.sh"];
 /// What the test harness of Rust says of a test after a minute, and cannot be told to say sooner.
 const OVER_A_MINUTE: &str = " has been running for over 60 seconds";
 /// The first line of `slow.tsv`.
@@ -49,7 +53,7 @@ pub enum Kind {
 }
 
 /// The systems that a piece of evidence can come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum On {
     Any,
     Linux,
@@ -68,6 +72,15 @@ impl On {
 
     fn includes(self, system: On) -> bool {
         self == On::Any || self == system
+    }
+
+    /// The other system, whose evidence this one cannot give.
+    fn other(self) -> On {
+        if self == On::Macos {
+            On::Linux
+        } else {
+            On::Macos
+        }
     }
 }
 
@@ -175,6 +188,10 @@ pub fn needs(text: &str) -> Result<Vec<Need>, String> {
             })
         };
         let need = need().map_err(|why| format!("{line:?}: {why}"))?;
+        // Or a Mac would miss it for ever.
+        if PROVERS.contains(&need.id.source.as_str()) && need.on != On::Linux {
+            return Err(format!("{line:?}: {} runs on linux only", need.id.source));
+        }
         if !seen.insert(need.id.clone()) {
             return Err(format!("{} is there twice", need.id));
         }
@@ -426,8 +443,8 @@ fn lines(text: &str) -> Result<Ran, String> {
     text.lines().map(line).collect()
 }
 
-/// Every log in `folder`, which must be about `commit`.
-pub fn folder(folder: &Path, commit: &str) -> Result<Ran, String> {
+/// Every log in `folder`, which must be about `commit`, and the system that they are from.
+pub fn folder(folder: &Path, commit: &str) -> Result<(On, Ran), String> {
     let read =
         |path: &Path| fs::read_to_string(path).map_err(|why| format!("{}: {why}", path.display()));
     let about = read(&folder.join(COMMIT))?;
@@ -438,22 +455,74 @@ pub fn folder(folder: &Path, commit: &str) -> Result<Ran, String> {
             about.trim()
         ));
     }
+    let system = On::parse(read(&folder.join(SYSTEM))?.trim());
+    let system = system.map_err(|why| format!("{}: {why}", folder.display()))?;
     let mut ran = Vec::new();
     let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
         // What the properties say is another matter: see `properties`.
-        if name != COMMIT && name != properties::LOG {
+        if ![COMMIT, SYSTEM, properties::LOG].contains(&&*name) {
             ran.extend(log(&name, &read(&path)?)?);
         }
     }
-    Ok(ran)
+    Ok((system, ran))
 }
 
-/// What is missing or wrong, a line for each, and nothing when the evidence is whole; and a
-/// report in Markdown of what there is.
-pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
+/// What is missing or wrong in these logs of one commit, for whoever sits at `system`, and a report. What
+/// needs the other system may have been shown there: then its logs have to be whole as well. Without them the
+/// report names it, and nobody here can say more.
+pub fn judge_all(needs: &[Need], runs: &[(On, Ran)], system: On) -> (Vec<String>, String) {
+    let of = |on: On| -> Ran {
+        let runs = runs.iter().filter(|(from, _)| *from == on);
+        runs.flat_map(|(_, ran)| ran.clone()).collect()
+    };
+    let (mut problems, mut report) = judge(needs, &of(system), system);
+    let there = system.other();
+    let not_here: Vec<&Need> = needs.iter().filter(|n| !n.on.includes(system)).collect();
+    let title = format!("Not shown here, as this is {system}");
+    if runs.iter().any(|(from, _)| *from == there) {
+        let (wrong, _) = judge(needs, &of(there), there);
+        let wrong: Vec<String> = wrong.iter().map(|w| format!("on {there}: {w}")).collect();
+        let shown = match wrong.len() {
+            0 => format!("the run on {there} of the same commit has shown all of it"),
+            n => format!("and of the run on {there} of the same commit {n} are missing or wrong"),
+        };
+        writeln!(
+            report,
+            "\n{title}: {} of the list; {shown}.\n",
+            not_here.len()
+        )
+        .unwrap();
+        for problem in &wrong {
+            writeln!(report, "- {problem}").unwrap();
+        }
+        problems.extend(wrong);
+    } else if !not_here.is_empty() {
+        let mut names: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for need in not_here {
+            let of_it = names.entry(&need.id.source).or_default();
+            of_it.push(&need.id.name);
+        }
+        writeln!(report, "\n{title}, and the logs of {there} are not here:\n").unwrap();
+        writeln!(report, "{}", by_source(&names).join("\n")).unwrap();
+    }
+    (problems, report)
+}
+
+/// A line for each source, with the names if they are not too many.
+fn by_source(names: &BTreeMap<&str, Vec<&str>>) -> Vec<String> {
+    let line = |(source, names): (&&str, &Vec<&str>)| match names.len() {
+        1..=20 => format!("- {source}: `{}`", names.join("`, `")),
+        n => format!("- {source}: {n}"),
+    };
+    names.iter().map(line).collect()
+}
+
+/// What is missing or wrong in the logs of one system, a line for each, and nothing when they are whole; and
+/// a report in Markdown of what there is.
+fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
     let mut found: BTreeMap<&Id, Vec<&Outcome>> = BTreeMap::new();
     for (id, outcome) in ran {
         found.entry(id).or_default().push(outcome);
@@ -462,14 +531,9 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
     let mut problems = Vec::new();
     let mut absent: BTreeMap<&str, usize> = BTreeMap::new();
     let mut shown: BTreeMap<&str, BTreeMap<Kind, usize>> = BTreeMap::new();
-    let (mut elsewhere, mut tools) = (Vec::new(), Vec::new());
-    for need in needs {
-        if !need.on.includes(system) {
-            elsewhere.push(format!(
-                "- {}: `{}` ({})",
-                need.capability, need.id, need.on
-            ));
-        } else if !sources.contains(need.id.source.as_str()) {
+    let mut tools = Vec::new();
+    for need in needs.iter().filter(|need| need.on.includes(system)) {
+        if !sources.contains(need.id.source.as_str()) {
             *absent.entry(&need.id.source).or_default() += 1;
         } else if let Some(problem) = wrong(need, found.get(&need.id)) {
             problems.push(format!("{}: {}: {problem}", need.capability, need.id));
@@ -523,22 +587,13 @@ pub fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
             writeln!(report, "\n{}", items.join("\n")).unwrap();
         }
     };
-    let more: Vec<String> = more
-        .iter()
-        .map(|(source, names)| match names.len() {
-            1..=20 => format!("- {source}: `{}`", names.join("`, `")),
-            n => format!("- {source}: {n}"),
-        })
-        .collect();
+    let more = by_source(&more);
     let wrong: Vec<String> = problems.iter().map(|p| format!("- {p}")).collect();
     let title = match problems.len() {
         0 => "Nothing that the list asks for is missing or wrong.".to_owned(),
         n => format!("**{n} missing or wrong:**"),
     };
     list(&title, &wrong);
-    if !elsewhere.is_empty() {
-        list(&format!("Not shown here, as this is {system}:"), &elsewhere);
-    }
     if !more.is_empty() {
         list("Also ran, and nothing asks for them:", &more);
     }

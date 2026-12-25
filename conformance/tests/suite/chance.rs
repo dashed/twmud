@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::process::Command;
 
+use conformance::evidence::On;
 use conformance::properties::{self, Property};
 use conformance::{repo, scratch};
 use ephyra::gens;
@@ -83,12 +84,13 @@ fn an_outcome_that_never_comes_up_is_missed() {
 fn left_by(name: &str, environment: &[(&str, &str)]) -> Vec<Property> {
     let folder = scratch("properties");
     let log = folder.join(properties::LOG);
+    assert_eq!(properties::folder(&folder), Ok(Vec::new()));
     let mut test = Command::new(std::env::current_exe().unwrap());
     test.args(["--exact", name]).env("PROPERTIES_LOG", &log);
     let output = test.envs(environment.iter().copied()).output().unwrap();
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(said.contains("running 1 test"), "{said}");
-    let left = properties::read(&fs::read_to_string(&log).unwrap()).unwrap();
+    let left = properties::folder(&folder).unwrap();
     fs::remove_dir_all(folder).unwrap();
     left
 }
@@ -99,7 +101,6 @@ fn left_by(name: &str, environment: &[(&str, &str)]) -> Vec<Property> {
 fn a_property_says_what_it_did() {
     const NAME: &str = "chance::a_rare_outcome_is_waited_for";
     let places = properties::places(repo(), "conformance/tests/suite").unwrap();
-    let judge = |ran: &[Property], places: &BTreeSet<String>| properties::judge(places, ran).0;
 
     let ran = left_by(NAME, &[]);
     let [property] = &ran[..] else {
@@ -109,30 +110,41 @@ fn a_property_says_what_it_did() {
     assert!(property.ran >= 25 && !property.replay && !property.seeds.is_empty());
     assert!(property.outcomes["rare"] >= 1 && property.took.as_nanos() > 0);
     assert!(places.contains(&property.at), "{}", property.at);
+    let on = |system, places: &BTreeSet<String>, ran: &[Property]| {
+        properties::judge(places, &[(system, ran.to_vec())]).0
+    };
     let only = BTreeSet::from([property.at.clone()]);
-    assert_eq!(judge(&ran, &only), [""; 0]);
+    let judge = |ran: &[Property]| on(On::Linux, &only, ran);
+    assert_eq!(judge(&ran), [""; 0]);
 
-    // All the others are missed, and no place is known by another name than Rust has for it.
-    let missed = judge(&ran, &places);
+    // All the others are missed, and no place is known by another name than Rust has for it. A Mac does
+    // not run all of them, and its lines are none for Linux.
+    let missed = on(On::Linux, &places, &ran);
     assert_eq!(missed.len(), places.len() - 1);
-    assert!(
-        missed
-            .iter()
-            .all(|problem| problem.contains("no line says"))
-    );
-    let elsewhere = BTreeSet::new();
-    assert!(judge(&ran, &elsewhere)[0].contains("the source has none there"));
+    let says = |problem: &String| problem.contains("no line says");
+    assert!(missed.iter().all(says), "{missed:?}");
+    assert_eq!(on(On::Macos, &places, &ran), [""; 0]);
+    let both = [(On::Linux, Vec::new()), (On::Macos, ran.clone())];
+    let (missed, report) = properties::judge(&only, &both);
+    let why = format!("{}: no line says that this property ran", property.at);
+    assert_eq!(missed, [format!("on linux: {why}")]);
+    assert!(report.contains(&format!("- {why}\n")), "{report}");
+    assert!(report.contains("on macos: 1 properties at 1 of the 1 places"));
+    let unknown = on(On::Macos, &BTreeSet::new(), &ran);
+    assert!(unknown[0].contains("the source has none there"));
 
     let point = format!("{}:3", property.seeds[0]);
     let again = left_by(NAME, &[("EPHYRA_REPLAY", &point)]);
-    assert!(judge(&again, &only)[0].contains("done again"), "{again:?}");
+    assert!(judge(&again)[0].contains("done again"), "{again:?}");
     const MANY: &str = "telnet::arbitrary_bytes_are_safe";
     let few = left_by(MANY, &[("EPHYRA_TESTS", "50")]);
-    let wrong = properties::judge(&BTreeSet::from([few[0].at.clone()]), &few).0;
+    let of_it = BTreeSet::from([few[0].at.clone()]);
     let why = format!("{MANY}: 50 cases, and it asks for 30000");
+    let wrong = on(On::Macos, &of_it, &few);
     assert!(wrong[0].ends_with(&why), "{wrong:?}");
     let stopped = left_by(MANY, &[("EPHYRA_BUDGET_MS", "0")]);
-    assert!(stopped[0].ran < 30_000, "{stopped:?}");
+    let wrong = on(On::Linux, &of_it, &stopped);
+    assert!(wrong[0].contains("it asks for 30000"), "{stopped:?}");
 
     for (text, why) in [
         (property.to_string(), "breaks off"),

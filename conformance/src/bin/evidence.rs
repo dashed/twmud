@@ -1,11 +1,12 @@
 //! Fails unless the logs in the given folders show everything that `evidence.tsv` and
-//! `inventory.tsv` ask for on this system, all of it for the commit that is checked out. Prints
-//! a report for that commit. README.md, "What must have run", says how to make the logs.
+//! `inventory.tsv` ask for on this system, all of it for the commit that is checked out; and on the
+//! other one too, if some of them are from there. Prints a report for that commit. README.md, "What
+//! must have run", says how to make the logs.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use conformance::evidence::{On, folder, from_inventory, judge, may_be_slow, needs, too_slow};
+use conformance::evidence::{On, folder, from_inventory, judge_all, may_be_slow, needs, too_slow};
 use conformance::{inventory, properties, repo};
 
 fn main() -> ExitCode {
@@ -36,19 +37,22 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     needs.extend(from_inventory(&needs, &inventory::list()));
 
     let commit = commit()?;
-    let mut ran = Vec::new();
-    for logs in folders {
-        ran.extend(folder(logs, &commit)?);
-    }
+    let runs = folders.iter().map(|logs| folder(logs, &commit));
+    let runs = runs.collect::<Result<Vec<_>, _>>()?;
     let system = On::here();
-    let (mut problems, report) = judge(&needs, &ran, system);
-    let (wrong, shown) = generated(folders)?;
-    println!("### Evidence for {commit} on {system}\n\n{report}\n{shown}");
-    let slow = too_slow(&may_be_slow, &ran);
-    for problem in wrong.iter().chain(&slow) {
-        println!("- **{problem}**");
-    }
+    let (mut problems, report) = judge_all(&needs, &runs, system);
+    let places = properties::places(repo(), "conformance/tests/suite")?;
+    let generated = folders.iter().zip(&runs);
+    let generated = generated.map(|(logs, (from, _))| Ok((*from, properties::folder(logs)?)));
+    let (wrong, inputs) =
+        properties::judge(&places, &generated.collect::<Result<Vec<_>, String>>()?);
+    println!("### Evidence for {commit} on {system}\n\n{report}\n{inputs}");
     problems.extend(wrong);
+    let slow = runs.iter().flat_map(|(_, ran)| too_slow(&may_be_slow, ran));
+    let slow: Vec<_> = slow.collect();
+    for test in &slow {
+        println!("- **{test}**");
+    }
     problems.extend(slow);
     Ok(problems)
 }
@@ -59,19 +63,6 @@ fn list<T>(name: &str, read: impl Fn(&str) -> Result<T, String>) -> Result<T, St
     let text = std::fs::read_to_string(&path).map_err(|why| why.to_string());
     let list = text.and_then(|text| read(&text));
     list.map_err(|why| format!("{}: {why}", path.display()))
-}
-
-/// What the tests with generated inputs did, against what the source asks for.
-fn generated(folders: &[PathBuf]) -> Result<(Vec<String>, String), String> {
-    let mut ran = Vec::new();
-    let logs = folders.iter().map(|folder| folder.join(properties::LOG));
-    for log in logs.filter(|log| log.exists()) {
-        let read = std::fs::read_to_string(&log).map_err(|why| why.to_string());
-        let read = read.and_then(|text| properties::read(&text));
-        ran.extend(read.map_err(|why| format!("{}: {why}", log.display()))?);
-    }
-    let places = properties::places(repo(), "conformance/tests/suite")?;
-    Ok(properties::judge(&places, &ran))
 }
 
 /// The commit of this checkout, and `-dirty` when a file that git knows was changed since.

@@ -5,14 +5,16 @@
 //! each property says what it did, and the job Evidence compares that with what the source asks for.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::panic::Location;
 use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use crate::evidence::On;
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -121,6 +123,17 @@ impl fmt::Display for Property {
     }
 }
 
+/// What the log in a folder of logs says, if there is one: not everything that makes logs has properties.
+pub fn folder(folder: &Path) -> Result<Vec<Property>, String> {
+    let log = folder.join(LOG);
+    let text = match fs::read_to_string(&log) {
+        Err(why) if why.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        text => text.map_err(|why| why.to_string()),
+    };
+    let read = text.and_then(|text| read(&text));
+    read.map_err(|why| format!("{}: {why}", log.display()))
+}
+
 /// Reads such a log.
 pub fn read(text: &str) -> Result<Vec<Property>, String> {
     if !text.is_empty() && !text.ends_with('\n') {
@@ -158,22 +171,38 @@ fn asks(line: &str) -> bool {
     })
 }
 
-/// What these properties do not show of what the source asks for at these places, a line for each, and
-/// one line of what they do show.
-pub fn judge(places: &BTreeSet<String>, properties: &[Property]) -> (Vec<String>, String) {
-    let ran: BTreeSet<&String> = properties.iter().map(|property| &property.at).collect();
-    let missing = places.iter().filter(|place| !ran.contains(place));
-    let mut wrong: Vec<String> = missing
-        .map(|place| format!("{place}: no line says that this property ran"))
-        .collect();
-    let unknown = ran.iter().filter(|at| !places.contains(**at));
-    wrong.extend(unknown.map(|at| format!("{at}: a property ran, and the source has none there")));
-    wrong.extend(properties.iter().filter_map(Property::wrong));
-    let cases: u64 = properties.iter().map(|property| property.ran).sum();
-    let shown = format!(
-        "Generated inputs: {} properties in {} places held in {cases} cases.",
-        properties.len(),
-        ran.len(),
-    );
-    (wrong, shown)
+/// What the properties in these logs did, by the system that each is from, against the places that ask for
+/// one: what is missing or wrong, and a report that names it too. Each system is judged by itself, or one
+/// could hide what is missing on the other.
+pub fn judge(places: &BTreeSet<String>, runs: &[(On, Vec<Property>)]) -> (Vec<String>, String) {
+    let (mut problems, mut report) = (Vec::new(), String::new());
+    let systems: BTreeSet<On> = runs.iter().map(|(from, _)| *from).collect();
+    for system in systems {
+        let of_it = runs.iter().filter(|(from, _)| *from == system);
+        let all: Vec<&Property> = of_it.flat_map(|(_, properties)| properties).collect();
+        let ran: BTreeSet<&String> = all.iter().map(|property| &property.at).collect();
+        let cases: u64 = all.iter().map(|property| property.ran).sum();
+        let mut wrong: Vec<String> = all.iter().filter_map(|property| property.wrong()).collect();
+        let unknown = ran.iter().filter(|at| !places.contains(**at));
+        wrong.extend(
+            unknown.map(|at| format!("{at}: a property ran, and the source has none there")),
+        );
+        // Some tests run on Linux only, and none with generated inputs on a Mac only.
+        if system != On::Macos {
+            let missing = places.iter().filter(|place| !ran.contains(place));
+            wrong.extend(missing.map(|at| format!("{at}: no line says that this property ran")));
+        }
+        let (all, ran, there) = (all.len(), ran.len(), places.len());
+        writeln!(
+            report,
+            "Generated inputs on {system}: {all} properties at {ran} of the {there} places in the source, \
+             with {cases} cases.\n"
+        )
+        .unwrap();
+        for why in wrong {
+            writeln!(report, "- {why}").unwrap();
+            problems.push(format!("on {system}: {why}"));
+        }
+    }
+    (problems, report)
 }

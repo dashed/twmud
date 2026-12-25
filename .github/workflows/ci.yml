@@ -60,9 +60,7 @@ jobs:
       # What each job really ran goes to the evidence job, in logs that say which commit it was.
       - &start_logs
         name: Start the logs for the evidence job
-        run: |
-          mkdir "$RUNNER_TEMP/evidence"
-          git describe --always --dirty --abbrev=40 '--exclude=*' > "$RUNNER_TEMP/evidence/commit"
+        run: conformance/start-logs.sh "$RUNNER_TEMP/evidence"
       - run: >
           conformance/log-tests.sh "$RUNNER_TEMP/evidence/tw.txt"
           cargo test -p tw --locked --no-fail-fast

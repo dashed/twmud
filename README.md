@@ -615,7 +615,13 @@ needs two, and both must say that nothing is missing or wrong:
 
 - **macOS**: what `conformance/evidence.sh` prints on a Mac with that commit
   checked out. One for a commit that ends in `-dirty` is about files that were
-  changed since, and does not count.
+  changed since, and does not count. The proofs are made on Linux only. With the
+  logs from there, the Mac also says whether they are whole:
+
+  ```sh
+  gh run download RUN --name evidence --dir linux
+  conformance/evidence.sh "$(mktemp -d)" linux
+  ```
 
 What the Linux report names under "Not shown here" is what still needs the Mac,
 and its report must not name any of it.

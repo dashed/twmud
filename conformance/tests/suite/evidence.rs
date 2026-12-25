@@ -6,7 +6,8 @@ use std::fs;
 use std::process::Command;
 
 use conformance::evidence::{
-    Id, Need, On, Outcome, Ran, folder, from_inventory, judge, log, may_be_slow, needs, too_slow,
+    Id, Need, On, Outcome, Ran, folder, from_inventory, judge_all, log, may_be_slow, needs,
+    too_slow,
 };
 use conformance::{inventory, repo, scratch};
 
@@ -23,7 +24,7 @@ fn whole(list: &[Need], system: On) -> Ran {
 }
 
 fn problems(list: &[Need], ran: &Ran) -> Vec<String> {
-    judge(list, ran, On::Linux).0
+    judge_all(list, &[(On::Linux, ran.clone())], On::Linux).0
 }
 
 /// Whichever piece of evidence is not there, was ignored, or came out in another way, is named. Each
@@ -88,17 +89,15 @@ fn a_new_test_needs_no_entry() {
         name: "saves::a_new_test".into(),
     };
     ran.push((new.clone(), Outcome::As("ok".into())));
-    let (none, report) = judge(&list, &ran, On::Linux);
+    let (none, report) = judge_all(&list, &[(On::Linux, ran.clone())], On::Linux);
     assert_eq!(none, Vec::<String>::new());
     assert!(
         report.contains("nothing asks for them:\n\n- suite: `saves::a_new_test`\n"),
         "{report}"
     );
     for need in list.iter().filter(|n| n.on == On::Macos) {
-        assert!(
-            report.contains(&format!("`{}` (macos)", need.id)),
-            "{report}"
-        );
+        let name = format!("`{}`", need.id.name);
+        assert!(report.contains(&name), "{name}: {report}");
     }
     // Ignored in one run, as by default, and run in another.
     let mut twice = ran.clone();
@@ -106,6 +105,39 @@ fn a_new_test_needs_no_entry() {
     assert_eq!(problems(&list, &twice), Vec::<String>::new());
     ran.push((new, Outcome::Failed("FAILED".into())));
     assert_eq!(problems(&list, &ran), ["suite saves::a_new_test: FAILED"]);
+}
+
+/// Nothing on a Mac makes the proofs. There they are no more missing than the tests for a Mac are on Linux; and
+/// whether the run on Linux of the same commit has shown them is known when its logs are there too.
+#[test]
+fn a_mac_knows_what_linux_has_shown() {
+    let list = list();
+    let of = |system| (system, whole(&list, system));
+    let judge = |runs: &[(On, Ran)]| judge_all(&list, runs, On::Macos);
+    let (none, alone) = judge(&[of(On::Macos)]);
+    assert_eq!(none, Vec::<String>::new());
+    assert!(alone.contains("as this is macos, and the logs of linux are not here:\n"));
+    let proofs = list.iter().filter(|need| need.id.source == "kani").count();
+    let line = format!("\n- kani: {proofs}\n");
+    assert!(alone.contains(&line), "{alone}");
+
+    let (none, both) = judge(&[of(On::Macos), of(On::Linux)]);
+    assert_eq!(none, Vec::<String>::new());
+    let shown = "of the list; the run on linux of the same commit has shown all of it.";
+    assert!(both.contains(shown), "{both}");
+    // One of the proofs is gone from the run on Linux, and then a test on the Mac.
+    let (_, mut linux) = of(On::Linux);
+    let at = linux.iter().position(|(id, _)| id.source == "kani");
+    let (proof, _) = linux.remove(at.unwrap());
+    let (wrong, report) = judge(&[of(On::Macos), (On::Linux, linux)]);
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(wrong[0].starts_with("on linux: ") && wrong[0].ends_with("did not run"));
+    assert!(wrong[0].contains(&proof.name) && report.contains(&wrong[0]));
+    let (_, mut mac) = of(On::Macos);
+    let (test, _) = mac.pop().unwrap();
+    let (wrong, _) = judge(&[(On::Macos, mac), of(On::Linux)]);
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(wrong[0].contains(&test.name) && !wrong[0].contains("on linux"));
 }
 
 /// No log on Linux shows what needs a Mac, so that it is still there at all is read from the source.
@@ -597,6 +629,10 @@ fn malformed_logs_are_refused() {
         ),
         (format!("{head}{}", row.replace("ok", "")), "an empty cell"),
         (format!("{head}login\tmodel\n"), "2 columns, not 6"),
+        (
+            format!("{head}login\tproof\tkani\tlogin::proofs::one\tproved\tany\n"),
+            "kani runs on linux only",
+        ),
     ] {
         let wrong = needs(&text).expect_err(why);
         assert!(wrong.contains(why), "{wrong}");
@@ -615,7 +651,12 @@ fn logs_of_another_commit_are_refused() {
         refused("6b0f9cc")
     );
     fs::write(logs.join("commit"), "6b0f9cc\n").unwrap();
-    assert_eq!(folder(&logs, "6b0f9cc").unwrap().len(), 2);
+    assert!(refused("6b0f9cc").contains("/system: "));
+    fs::write(logs.join("system"), "windows\n").unwrap();
+    assert!(refused("6b0f9cc").contains("\"windows\" is none of"));
+    fs::write(logs.join("system"), "macos\n").unwrap();
+    let (system, ran) = folder(&logs, "6b0f9cc").unwrap();
+    assert_eq!((system, ran.len()), (On::Macos, 2));
     assert!(refused("6b0f9cc-dirty").contains("is about 6b0f9cc, and this"));
     fs::write(logs.join("notes"), "all went well").unwrap();
     assert!(refused("6b0f9cc").contains("notes: no log has a name like that"));

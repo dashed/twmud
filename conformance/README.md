@@ -532,7 +532,7 @@ must have run, and the job Evidence compares it with the logs of the other jobs 
 | `kind` | `model`: a model checker went through every state of a small model, or proved it for any size, which says nothing of the programs. `proof`: Kani or Lean showed something of the Rust code itself, for every input. `refused`: an example that goes around the owner of something does not compile, for the reason that it names. `trace`: steps of the real programs, recorded or asked for, were compared with a model. `live`: a test of the real programs with expectations of its own. `tool`: the version of a model checker. |
 | `source`, `name` | What has it, and its name there: a test program, as cargo names it (`suite` is this one); a spec and its model; `login`, `midnight`, `pulse` or `group` and a configuration; `kani`, with the crate and its harness; `lean`, with the theorem, which has the name of its claim (`new_is_empty` proves `NewIsEmpty`); `prove-lean.sh`, with what it has to notice; `page.test.mjs`; `doc-tests of` a crate, with the thing that is documented and the how manieth example of it this is. |
 | `outcome` | `ok`; `proved`; `refuted` for a wrong rule that a proof has to notice, and for Lean `refuted(NAME)` with the theorem whose claim is false of it; or the rule that a broken model breaks, as the spec writes it. |
-| `on` | `linux`, `macos`, or `any` for both. What needs the other system is named in the report as not shown. |
+| `on` | Where it is made: `linux`, `macos`, or `any` for both. Kani and Lean run on Linux only, in the jobs Proofs. What the other system makes is no problem here: the report names it, or says that the run there of the same commit has shown it, when its logs are given too. |
 
 The tests that `inventory.tsv` gives as evidence must have run as well, and need no line here.
 
@@ -550,8 +550,8 @@ how often each outcome came up, the seconds, and whether it was a replay (`src/p
 Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
 too few cases.
 
-The logs are a folder with a file `commit`, from `git describe` as in the job, and one file for
-each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from
+The logs are a folder that `start-logs.sh` makes, with a file `commit`, from `git describe`, a file `system`,
+and one file for each command: `*.txt` from `cargo test` through `log-tests.sh` and from `doc-tests.sh`, `*.jsonl` from
 `log-models.sh`, which also says how spock ended, `*.tap` from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh`, `prove.sh` and `prove-lean.sh`. Anything else in it is an error, and so are logs of two commits.
 
