@@ -30,6 +30,14 @@ committed; with the patches applied some of them move by a few lines.
   So a zone can bring a limited item that somebody who is away has too. The
   option `-p` reads every save at the start to count them, and `tw` does not
   use it: the zones would lack what somebody has who may never come back.
+- **`get` knows a name by where it is** (`act.obj1.c:50`, `:295`, `:360`). It
+  asks whether a corpse is of whoever loots it by the address of the name. When
+  one text is used more than 16,000 times, `ss_share` makes a second one, and
+  the log then says that somebody looted their own corpse. The game has far
+  fewer things with one name.
+- **A note in a save of version 12 or older** has no text at all, and whoever
+  reads it would end the server (`act.info.c:469`). From reading: the server
+  writes only version 33, and no older save is known.
 - **`do_dir`** (`act.wizard.c:715-740`) runs `ls` with `popen` on a hard-coded
   directory of the old host and appends the output to a 2,400-byte buffer with
   `strcat`. No command reaches it: its entry in `cmdtab.c:539` is commented

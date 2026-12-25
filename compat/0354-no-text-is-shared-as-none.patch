@@ -1,0 +1,25 @@
+Share no text where there is none
+
+An item from a file has four texts. What the server makes without one has
+three: a piece of a body, a pile of coins, and what a god makes with `make`.
+Whoever copies an item shares its texts, and sharing none wrote to address 0.
+So the server ended when `clone` succeeded on such an item, and whenever
+somebody bought one in the donation shop of their clan.
+
+diff --git a/src/sstring.c b/src/sstring.c
+--- a/src/sstring.c
++++ b/src/sstring.c
+@@ -70,8 +70,13 @@
+     return ss;
+ }
+ 
++/* No text, which ss_free takes as well, stays none: what comes from no file, as
++   a pile of coins or a piece of a body, has not all four that an item can have. */
+ sstring_t* ss_share(sstring_t* ss)
+ {
++    if(!ss)
++	return NULL;
++
+     if(++ss->ref_count > SS_MAX_COUNT)
+ 	return ss_split(ss);
+ 

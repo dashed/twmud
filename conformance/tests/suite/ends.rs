@@ -11,9 +11,12 @@ use conformance::session::{Game, hex};
 use game::effects::saved::Lost;
 use game::skills::Skill;
 
+use crate::shops::found;
 use crate::sweep::KNOWN_UNDEFINED;
 
 pub const ROOM: i64 = 373;
+/// Somebody whom anybody can kill.
+const JANITOR: i32 = 3061;
 
 /// A god who may do everything, alone in a room.
 pub fn god(game: &mut Game) -> u32 {
@@ -67,6 +70,76 @@ fn a_clone_that_fails_ends_what_lies_on_the_floor() {
         }
     }
     assert!(compared > 0);
+    game.end();
+}
+
+/// What the server makes without a file has no text for its use, as a piece that falls off somebody in a
+/// fight. Whoever copied one ended the server: anybody in the second clan by buying one that lay in its
+/// donation room, and a mage by the spell.
+#[test]
+fn a_piece_of_a_body_can_be_copied() {
+    const PREY: &str = "janitor";
+    /// A clan that keeps what it was given in a room like any other, north of this one.
+    const CLAN: u32 = 2;
+    const HALL: u32 = 10417;
+    const SHOP: u32 = 10422;
+    /// What the killer reads, and by which word one takes it then.
+    const PIECES: [(&str, &str); 12] = [
+        ("knocks an eye", "eye"),
+        ("'s liver out!", "liver"),
+        ("'s arm!", "arm"),
+        ("'s head!", "head"),
+        ("severs a thumb", "thumb"),
+        ("severs a finger", "finger"),
+        ("'s stomach out!", "stomach"),
+        ("'s spine!", "spine"),
+        ("'s nose!", "nose"),
+        ("'s ear!", "ear"),
+        ("knocking the brain", "brain"),
+        ("remove a lung", "lung"),
+    ];
+
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    // With the strength of a god: other blows only tickle.
+    game.types(god, "restore zorbane");
+    // One in ten who die loses a piece.
+    let falls = (0..1000).find_map(|_| {
+        for line in [
+            "purge",
+            &format!("load mob {JANITOR}"),
+            &format!("@set hitpts {PREY} 1"),
+        ] {
+            game.types(god, line);
+        }
+        let mut read = game.types(god, &format!("hit {PREY}")).text();
+        read += &game.see("run 40").clients[&god].text();
+        PIECES.iter().find(|(says, _)| read.contains(says))
+    });
+    let (_, piece) = falls.expect("nobody lost a piece");
+    let takes = game.types(god, &format!("get {piece}")).text();
+    assert!(takes.contains("You get"), "{takes:?}");
+
+    game.ask(&format!("opens {CLAN}"));
+    game.types(god, &format!("@set gnumber zorbane {CLAN}"));
+    game.see(&format!("place zorbane {HALL}"));
+    game.types(god, "north");
+    game.types(god, &format!("drop {piece}"));
+    game.see(&format!("place zorbane {SHOP}"));
+    // No zone brings any, and then 5 of 100 spells succeed. Else what was bought is gone.
+    let is_cloned = (0..400).any(|_| {
+        let buys = game.types(god, &format!("buy {piece}")).text();
+        assert!(buys.contains("You buy"), "{buys:?}");
+        for line in ["@set con zorbane 18", "restore zorbane"] {
+            game.types(god, line);
+        }
+        let read = game.types(god, &format!("cast 'clone' {piece}")).text();
+        let is_cloned = read.contains("You clone");
+        assert!(is_cloned || read.contains("You fail to clone"), "{read:?}");
+        is_cloned
+    });
+    assert!(is_cloned);
+    assert_eq!(found(&game), Vec::<String>::new());
     game.end();
 }
 
