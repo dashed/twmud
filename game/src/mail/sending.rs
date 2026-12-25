@@ -10,7 +10,7 @@ use crate::find::unseen::{self, real_names};
 use crate::find::{self, Things, Wanted};
 use crate::player::away::Saves;
 use crate::player::item::to_save;
-use crate::player::saving::{save, save_both};
+use crate::player::saving::{Owner, save_both, write_both};
 use crate::save::{self, FileName};
 use crate::sight::is_immortal;
 use crate::sounds::silence;
@@ -106,9 +106,8 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
         }
     }
     // Of a player who is there this is None only if no file can have their name.
-    let is_stored = to.is_some_and(|to| stores(game, who, there, item, &to, is_god));
-    if is_stored {
-        save(game, who, false);
+    if let Some(to) = to {
+        stores(game, who, there, item, &to, is_god);
     }
 }
 
@@ -233,8 +232,8 @@ fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: 
     logs(game, who, &name, &to);
 }
 
-/// It is in a letter from now on, and nowhere else. Whether it is: if not, whoever sends it has it still,
-/// and reads so.
+/// It is in a letter from now on, and nowhere else. If it cannot be, whoever sends it has it still, and
+/// reads so.
 fn stores(
     game: &mut impl Mailing,
     who: CharacterId,
@@ -242,38 +241,76 @@ fn stores(
     item: ItemId,
     to: &FileName,
     by_god: bool,
-) -> bool {
+) {
     let waits = waiting(game, to);
     let has_enough = |waits: &Waiting| waits.count >= MOST_LETTERS;
     if waits.as_ref().is_ok_and(has_enough) && !by_god {
         let text = "Sorry, I think that player has enough waiting for him...\n\r";
-        game.tell(who, text);
-        return false;
+        return game.tell(who, text);
     }
-    let is_written = waits.is_ok_and(|waits| writes(game, who, item, to, &waits));
-    if !is_written {
+    let name = short(game.world(), item);
+    let posted = waits.is_ok_and(|waits| {
+        let letter = Letter {
+            who,
+            item,
+            to,
+            waits,
+        };
+        write_both(game, &who, &letter).is_ok()
+    });
+    if !posted {
         game.tell(who, "Sorry, I am unable to store mail at this time.\n\r");
         // Whoever gets something back has it before all others.
         let _is_there = game.world_mut().put(item, Place::Carried(who));
-        return false;
+        return;
     }
-    let name = short(game.world(), item);
     let first = format!(
         "The TWex delivery elf drops out of the sky and smiles.\n\r\
          You give her {PRICE} coins, and a "
     );
     let last = b".\n\rShe smiles and melts into the earth.\n\r";
     game.tell(who, &[first.as_bytes(), &name, last].concat());
-    pays(game, who);
     if let Some(there) = there {
         game.tell(there, "You have a package waiting in storage.\n\r");
     }
-    let world = game.world_mut();
-    if let Some(sent) = world.remove_item(item) {
-        world.letter_counts(to.as_str().as_bytes(), sent.number());
-    }
     logs(game, who, &name, to.as_str().as_bytes());
-    true
+}
+
+/// The letters of somebody, which get one more with what somebody else has now.
+struct Letter<'a> {
+    who: CharacterId,
+    item: ItemId,
+    to: &'a FileName,
+    waits: Waiting,
+}
+
+impl<G: Mailing> Owner<G> for Letter<'_> {
+    /// Once it is in the letter, whoever sent it has it no more, and has paid.
+    fn is_written(&self, game: &mut G) -> bool {
+        let Letter {
+            who,
+            item,
+            to,
+            waits,
+        } = self;
+        if !writes(game, *who, *item, to, waits) {
+            return false;
+        }
+        pays(game, *who);
+        let world = game.world_mut();
+        if let Some(sent) = world.remove_item(*item) {
+            world.letter_counts(to.as_str().as_bytes(), sent.number());
+        }
+        true
+    }
+
+    fn keeps_it(&self, _: &G) -> bool {
+        true
+    }
+
+    fn name(&self, _: &G) -> Vec<u8> {
+        [b"the letters of ", self.to.as_str().as_bytes()].concat()
+    }
 }
 
 /// A letter with this goes into their file, behind those that are whole. Whether it is there. If not, the

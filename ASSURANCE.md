@@ -764,7 +764,10 @@ player who goes on changing, and may promise this and no more:
   C++ server killed before each operation on the two files and refused each. Ways around it: what else
   changes the gold of a guild, `guild initiate` and `guild charge`, is not in the model; `guilds::keep`
   can be called without a player; and whoever calls `write_both` says which of the two gives, which only
-  `save_both` and `guilds::bank` do.
+  `save_both`, `guilds::bank` and `mail::sending` do.
+  `post` goes through the same two functions since 0362: the letters of somebody are one more `Owner`.
+  A thing goes out of the world, and the price out of the purse, only when the letter is written.
+  `receive` does not: it writes one save and deletes the letters, and gives all back if it cannot.
   In Rust the order is no choice: `World::give` makes a `Given`, and all that can be done with that is
   `save_both`; letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
   receiver's save, and which goes with a deleted player. The same model drives it, on 40 walks, and

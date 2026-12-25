@@ -14,6 +14,7 @@ use conformance::movement::flag::{
     ACT_ISNPC, ACT_LIQUID, ACT_POLYSELF, AFF_DETECT_INVISIBLE, AFF_INVISIBLE,
 };
 use conformance::places::Place;
+use conformance::save::Save;
 use conformance::scratch;
 use conformance::shops::{Goods, Ware};
 use conformance::telling::{Event, Ours, Scene, Server};
@@ -409,20 +410,8 @@ fn everybody_reads_the_same_of_letters() {
     };
     reaches(&OUTCOMES, 600, cases, |(scene, begins_with, deeds)| {
         let (coins, wares, letters) = begins_with;
-        let folder = scratch("letters");
-        for letter in 'a'..='z' {
-            fs::create_dir_all(folder.join(format!("mail/{letter}"))).unwrap();
-        }
-        let mut ours = Ours::with_goods(&scene, &goods);
-        server.lay_out(&scene);
-        server.has_a_disk(true);
-        server.stocks(&goods, &folder);
-        server.chances(1);
-        ours.chances(1);
-        for name in AWAY {
-            server.is_saved_as(name);
-            ours.is_saved_as(name);
-        }
+        let folder = with_folders();
+        let mut ours = in_both(&mut server, &scene, &goods, &folder);
         // What somebody in a shape has is with that, and nothing with their own body, which nobody can
         // reach. When they come back that has it: suite/effects/bodies.rs, suite/players/bodies.rs.
         let hand_of = |who: usize| {
@@ -505,6 +494,30 @@ fn everybody_reads_the_same_of_letters() {
     });
 }
 
+/// For the letters of anybody.
+fn with_folders() -> PathBuf {
+    let folder = scratch("letters");
+    for letter in 'a'..='z' {
+        fs::create_dir_all(folder.join(format!("mail/{letter}"))).unwrap();
+    }
+    folder
+}
+
+/// The scene in both servers, with a disk that works, and with saves of those who are away.
+fn in_both<'a>(server: &mut Server, scene: &'a Scene, goods: &Goods, folder: &Path) -> Ours<'a> {
+    let mut ours = Ours::with_goods(scene, goods);
+    server.lay_out(scene);
+    server.has_a_disk(true);
+    server.stocks(goods, folder);
+    server.chances(1);
+    ours.chances(1);
+    for name in AWAY {
+        server.is_saved_as(name);
+        ours.is_saved_as(name);
+    }
+    ours
+}
+
 /// Something becomes of the letters of somebody while nobody looks.
 fn change(ours: &mut Ours, folder: &Path, name: &str, with: impl Fn(&mut Vec<u8>)) {
     if let Some(file) = ours.mail.files.all.get_mut(&format!("mail/{name}")) {
@@ -534,27 +547,88 @@ fn with_a_ring(ben: bool) -> Scene {
     }
 }
 
+/// What costs 100, and an elf can carry.
+const RING: Ware = Ware {
+    number: 1,
+    cost: 100,
+    weight: 1,
+    kind: 9,
+    level: 0,
+    flags: 0,
+    values: [0; 4],
+};
+
+/// Ann has a ring and 1000 coins, or the rat has, in which she is, and sends the ring to Dan. If she
+/// cannot be saved then, it is in the letter and in her last save, and the log says so. What the rat had
+/// was never in a save.
+#[test]
+fn whatever_is_in_a_letter_and_a_save_is_told() {
+    let mut server = Server::new(program());
+    let goods = goods();
+    let as_ann = with_a_ring(false);
+    let mut as_rat = as_ann.clone();
+    let mut rat = Character {
+        body: ACT_ISNPC,
+        shape_of: Some(0),
+        ..as_rat.land.characters[1].clone()
+    };
+    (rat.words, rat.name) = ("rat".into(), "a brown rat".into());
+    as_rat.land.characters.push(rat);
+    as_rat.connections = vec![Some(1), Some(2)];
+    as_rat.land.ask_monsters();
+    let told = "In two files until ann can be saved: what went to the letters of dan.";
+    for (scene, who, can_be_saved, wanted) in [
+        (&as_ann, 0, true, None),
+        (&as_ann, 0, false, Some(told)),
+        (&as_rat, 2, false, None),
+    ] {
+        let folder = with_folders();
+        let mut ours = in_both(&mut server, scene, &goods, &folder);
+        server.has_a_disk(can_be_saved);
+        ours.mail.cannot_save = (!can_be_saved).then_some(InFile::Last);
+        server.has_coins(who, 1000);
+        ours.has_coins(who, 1000);
+        server.carries(who, &RING);
+        ours.carries(who, &RING);
+        for events in [
+            ours.mails(who, Mails::Post, b" ring dan"),
+            server.mails(who, Mails::Post, b" ring dan"),
+        ] {
+            let line = |event: &Event| match event {
+                Event::Log(line) => Some(line.to_string()).filter(|line| line.contains("files")),
+                _ => None,
+            };
+            let lines: Vec<_> = events.iter().filter_map(line).collect();
+            assert_eq!(lines, Vec::from_iter(wanted), "{events:?}");
+        }
+        let has = &ours.wares()[who];
+        assert_eq!(
+            (has.0, has.1.len()),
+            (500, 0),
+            "they have paid, and sent it"
+        );
+        let save = ours.mail.files.all.get("save/ann");
+        assert_eq!(save.is_some(), can_be_saved);
+        if let Some(save) = save {
+            let save = Save::decode(save).unwrap();
+            assert_eq!((save.points.gold, save.objects.len()), (500, 0));
+        }
+        fs::remove_dir_all(folder).unwrap();
+    }
+}
+
 /// The disk has the new file, and only its folder may still be as it was. Then there is one ring as well:
 /// a letter that is there was sent, and whoever gives a ring to somebody whose save may be gone some day
 /// has it in their last one.
 #[test]
 fn a_file_that_is_there_is_no_file_that_is_not() {
     let goods = goods();
-    let ring = Ware {
-        number: 1,
-        cost: 100,
-        weight: 1,
-        kind: 9,
-        level: 0,
-        flags: 0,
-        values: [0; 4],
-    };
     for ben in [false, true] {
         let scene = with_a_ring(ben);
         let mut ours = Ours::with_goods(&scene, &goods);
         ours.is_saved_as("ben");
         ours.has_coins(0, 1000);
-        ours.carries(0, &ring);
+        ours.carries(0, &RING);
         let file = if ben { "save/ben" } else { "mail/ben" };
         ours.mail.files.fault = Some(Fault::IsNotFlushed(file.into()));
         let before = ours.mail.files.all.clone();

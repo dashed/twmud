@@ -93,12 +93,12 @@ pub fn save_here(game: &mut impl Saving, who: CharacterId) -> bool {
     here(game.world(), who).is_some_and(|room| keep(game, who, room).is_ok())
 }
 
-/// Who has something in a file of their own.
+/// Who has something in a file of their own: a player, the guilds, or the letters of somebody.
 pub(crate) trait Owner<G> {
     /// Their file is to have all that they have now. False unless that is certain.
     fn is_written(&self, game: &mut G) -> bool;
 
-    /// Whether what they get is in that file.
+    /// Whether what they have is in that file.
     fn keeps_it(&self, game: &G) -> bool;
 
     /// For the log.
@@ -138,7 +138,7 @@ pub(crate) fn write_both<G: Saving>(
     if !to.is_written(game) {
         return Err(NotWritten);
     }
-    if !from.is_written(game) && to.keeps_it(game) {
+    if !from.is_written(game) && from.keeps_it(game) && to.keeps_it(game) {
         let (from, to) = (from.name(game), to.name(game));
         let words: [&[u8]; 5] = [
             b"In two files until ",

@@ -268,17 +268,19 @@ committed; with the patches applied some of them move by a few lines.
 - **What goes from one player to another can be there twice, but never
   nowhere** (patch 0257). `post` writes the letter and then saves the sender
   without the item, `receive` saves the receiver with it and then deletes the
-  letters, and `give` and `steal` save whoever got it first. Whoever kills the server in
-  between has it on both sides, and after a loss of power letters that were
-  deleted can be back, since nothing flushes that folder then. Only one file can
-  change at a time, so one of the two has to come first. When whoever gets it
-  cannot be saved, it is in the last save of whoever gave it, until that one
-  changes. An item that is put on the floor because the receiver cannot carry
-  it is lost if the server ends, as all that lies there. There is one way to
-  nowhere: the disk refuses to flush the folder of a letter, and then the power
-  goes before anything else has flushed it. The letter was there and may be
-  gone, and its sender has been saved without the item. Before patch 0290 they
-  got it back at once, and there were two for certain.
+  letters, and `give` and `steal` save whoever got it first. Whoever kills the
+  server in between has it on both sides. It is in two files as well if the
+  second save fails, until the next one: the log says so (patches 0351 and
+  0362). After a loss of power letters that were deleted can be back, since
+  nothing flushes that folder then. Only one file can change at a time, so one
+  of the two has to come first. When whoever gets it cannot be saved, it is in
+  the last save of whoever gave it, until that one changes. An item that is
+  put on the floor because the receiver cannot carry it is lost if the server
+  ends, as all that lies there. There is one way to nowhere: the disk refuses
+  to flush the folder of a letter, and then the power goes before anything
+  else has flushed it. The letter was there and may be gone, and its sender
+  has been saved without the item. Before patch 0290 they got it back at once,
+  and there were two for certain.
 - **Any song can be played on any instrument** (`is_hold_instrument`,
   `magic.c`). Its list says "flute 1-10", "Harp 11-20" and so on up to 60, and
   what stood behind it meant to ask for a better instrument for a better song.
