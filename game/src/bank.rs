@@ -7,8 +7,9 @@
 
 use crate::commands::{CommandNumber, number};
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
+use crate::player::saving::{Saving, save_here};
 use crate::random::Random;
-use crate::telling::{Act, Stage, Telling, To};
+use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
@@ -19,12 +20,10 @@ pub(crate) const WITHDRAW: u16 = 220;
 pub(crate) const BALANCE: u16 = 221;
 
 /// What the bank needs besides telling and the world.
-pub trait Scene: Stage {
+pub trait Scene: Saving {
     /// A player of this level is wanted, and one more of those who hunt them may come into the world:
     /// `launch_hunter`.
     fn sends_a_hunter(&mut self, level: u8);
-    /// Write down what the player has: `SaveChar`.
-    fn saves(&mut self, who: CharacterId);
 }
 
 /// Who hunts a player of this level: the first up to their level. Nobody hunts a god.
@@ -118,7 +117,9 @@ fn deposit(scene: &mut impl Scene, who: CharacterId, coins: i64, most: i64) {
             scene.tell(who, b"Thank you.\n\r");
             moves(scene, hand, bank, coins);
             tell_balance(scene, who);
-            return scene.saves(who);
+            // If it cannot be, the last save has neither less in hand nor more here.
+            let _saved = save_here(scene, who);
+            return;
         }
     };
     scene.tell(who, refusal);

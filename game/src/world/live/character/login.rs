@@ -94,7 +94,8 @@ impl World {
     /// name is still in the file, and [`Writable::out_of`](crate::save::Writable::out_of) goes by
     /// that of the file. So save them now; nothing is lost if that fails.
     ///
-    /// No save counts for somebody who plays, so nothing changes in what is there of each item.
+    /// No save counts for somebody who plays, so nothing changes in what is there of each item. What is
+    /// in their letters counts on, and letters that somebody of the new name has left behind are gone.
     pub fn rename_player<E>(
         &mut self,
         who: CharacterId,
@@ -111,8 +112,11 @@ impl World {
         };
         let file = |name: &Name| FileName::of(name.as_bytes()).ok_or(NotRenamed::NoFile);
         let new = sessions.rename(&login.name, new, |old, new| moves(&file(old)?, &file(new)?))?;
+        let old = login.name.clone();
         login.is_called(new);
         about.short_description = Text::from(login.name.as_bytes().to_vec());
+        let new = login.name.clone();
+        self.letters_go_along(old.as_bytes(), new.as_bytes());
         Ok(())
     }
 }

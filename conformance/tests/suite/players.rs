@@ -843,7 +843,7 @@ fn what_is_in_a_save_still_counts() {
     let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
     assert_eq!(both.count(kind), more(3));
     let here = both.world.item_count(ItemNumber(kind)).unwrap();
-    assert_eq!((here.in_game, here.in_saves), (0, 3));
+    assert_eq!((here.in_game, here.in_files), (0, 3));
     both.stop();
 }
 
@@ -864,7 +864,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
     let who = enter(&mut world, theirs, read(NAME), &mut Lowest).who;
     let count = |world: &World| {
         let count = world.item_count(kind).unwrap();
-        (count.in_game, count.in_saves)
+        (count.in_game, count.in_files)
     };
     assert_eq!(count(&world), (1, 0));
     let other_case = NAME.to_ascii_uppercase();

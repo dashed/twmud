@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use conformance::boards::Files;
+use conformance::disk::Files;
 use conformance::land::{Character, Land, Ours, Room as LandRoom};
 use conformance::movement::flag::ACT_ISNPC;
 use conformance::places::blank;

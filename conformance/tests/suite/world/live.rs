@@ -431,7 +431,7 @@ fn items_are_counted_as_they_come_and_go() {
     let mut world = world();
     let count = |world: &World, number| {
         let count = world.item_count(number).unwrap();
-        (count.in_game, count.in_saves, count.all())
+        (count.in_game, count.in_files, count.all())
     };
     let sword = make(&world, SWORD);
     let id = add(&mut world, sword);

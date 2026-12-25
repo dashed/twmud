@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use std::fmt::Write;
 use std::path::Path;
 
-use game::calendar::UnixTime;
+use game::calendar::{Clock, UnixTime};
 use game::fight::{Blow, Flees, Strikes};
 use game::monsters::Procedure;
 use game::peace::Peace;
@@ -689,11 +689,13 @@ impl Flees for Ours<'_> {
     }
 }
 
-impl recovery::Scene for Ours<'_> {
+impl Clock for Ours<'_> {
     fn now(&self) -> UnixTime {
         crate::world::NOW
     }
+}
 
+impl recovery::Scene for Ours<'_> {
     fn idles(&mut self, _: CharacterId) {
         unreachable!("no hour passes");
     }

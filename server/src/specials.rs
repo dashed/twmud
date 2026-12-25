@@ -13,7 +13,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, ItemId, Place};
 use game::world::number::{ItemNumber, RoomNumber};
-use game::{bank, carrying, clans, guilds, newcomers, presence, shops, socials};
+use game::{bank, carrying, clans, guilds, newcomers, shops, socials};
 
 use crate::acting::Owner;
 use crate::game::Called;
@@ -182,10 +182,6 @@ impl<P> bank::Scene for Play<'_, P> {
         let text = format!("Launching bounty hunter {kind}");
         self.game.log(text.as_bytes());
     }
-
-    fn saves(&mut self, who: CharacterId) {
-        presence::saves_here(self, who);
-    }
 }
 
 impl<P> clans::forge::Scene for Play<'_, P> {
@@ -197,14 +193,6 @@ impl<P> clans::forge::Scene for Play<'_, P> {
 }
 
 impl<P> guilds::Scene for Play<'_, P> {
-    fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
-    }
-
-    fn saves_here(&mut self, who: CharacterId) {
-        presence::saves_here(self, who);
-    }
-
     fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
         let written = self.game.files.write_guilds(file, bytes);
         if let Err(why) = &written {

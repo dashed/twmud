@@ -8,6 +8,7 @@
 use rules::install::Disk;
 
 use super::item;
+use crate::mail::{self, Letters};
 use crate::save::{FileName, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
 use crate::world::live::World;
@@ -117,7 +118,15 @@ impl ToDelete {
 
 /// The save of a player is deleted: `DelChar` in recept.c. Its items count no more. Whoever plays
 /// goes on with what they have.
-pub fn delete(world: &mut World, name: FileName) -> ToDelete {
+///
+/// Their letters go before. If they stayed, the next player of this name would get them. If they cannot
+/// be deleted, the save stays as well.
+pub fn delete<L: Letters>(
+    world: &mut World,
+    name: FileName,
+    letters: &mut L,
+) -> Result<ToDelete, L::Error> {
+    mail::delete_all(world, letters, &name)?;
     world.save_counts_no_more(name.as_str().as_bytes());
-    ToDelete(name)
+    Ok(ToDelete(name))
 }

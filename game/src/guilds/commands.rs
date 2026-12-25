@@ -6,6 +6,7 @@ use super::log::shown;
 use super::{Scene, keep};
 use crate::commands::{begins, first_that_counts, number};
 use crate::find::{self, People, Wanted};
+use crate::player::saving::save;
 use crate::telling::{Line, Pages, Stage, Telling};
 use crate::world::live::guilds::log::Entry;
 use crate::world::live::money::Purse;
@@ -303,7 +304,7 @@ fn is_player(game: &impl Scene, who: CharacterId) -> bool {
 fn done(game: &mut impl Scene, who: CharacterId, name: &[u8], log: &str, told: &str) {
     game.log(&[name, log.as_bytes()].concat());
     game.tell(who, told);
-    game.saves(who);
+    save(game, who, false);
 }
 
 fn make_master(game: &mut impl Scene, who: CharacterId, name: &[u8], typed: &[u8]) {
@@ -437,7 +438,7 @@ fn end_master(game: &mut impl Scene, who: CharacterId, name: &[u8]) {
     game.log(&[b"Player: ", name, end.as_bytes()].concat());
     let world = game.world_mut();
     world.enters_guild(other, None, Role::Member);
-    game.saves(who);
+    save(game, who, false);
 }
 
 fn balance(game: &mut impl Scene, who: CharacterId, name: &[u8]) {

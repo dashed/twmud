@@ -6,7 +6,7 @@
 
 use rules::position::Position;
 
-use crate::calendar::{GameHours, Span, UnixTime};
+use crate::calendar::{Clock, GameHours, Span, UnixTime};
 use crate::fight::Most;
 use crate::following;
 use crate::sight::View;
@@ -26,8 +26,7 @@ const AT_HOME: &str = "Being in your natural environment causes you to feel stro
 /// `TRUST_DEMIGOD`: from here on nobody minds how long somebody does nothing.
 const DEMIGOD: i32 = 4;
 
-pub trait Scene: Stage {
-    fn now(&self) -> UnixTime;
+pub trait Scene: Stage + Clock {
     /// One more hour in which this player has not typed anything, as far as this goes: whoever does
     /// starts from 0 again. `check_idling` in comm.c.
     fn idles(&mut self, who: CharacterId);

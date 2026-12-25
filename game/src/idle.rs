@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::fight;
 use crate::movement::come_into;
+use crate::player::saving::save;
 use crate::presence;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
@@ -119,7 +120,7 @@ fn goes_to_the_void(game: &mut impl Scene, who: CharacterId) {
         fight::stop(game, other);
         fight::stop(game, who);
     }
-    presence::saves(game, who, false);
+    save(game, who, false);
     let act = Act::new("$n disappears into the void.", who).hidden();
     game.act(&act, To::Room);
     game.tell(who, "You have been idle, and are pulled into a void.\n\r");

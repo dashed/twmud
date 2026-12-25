@@ -1,0 +1,334 @@
+//! Somebody sends something: `do_mail_send`.
+
+use rules::install::{Failed, Step, install};
+use rules::position::Position;
+
+use super::{Letters, Mailing, Waiting, file, log_half_a_letter, short, waiting};
+use crate::carrying::may_use;
+use crate::commands::first_that_counts;
+use crate::find::unseen::{self, real_names};
+use crate::find::{self, Things, Wanted};
+use crate::player::item::to_save;
+use crate::player::saving::{save, save_both};
+use crate::save::{self, FileName};
+use crate::sight::is_immortal;
+use crate::sounds::silence;
+use crate::telling::{Act, Telling, To};
+use crate::world::code::{Coded, ItemKind};
+use crate::world::flags::{ItemFlags, MonsterFlags};
+use crate::world::live::money::{Outside, Purse};
+use crate::world::live::{CharacterId, Item, ItemId, Place, World};
+
+/// Of the highest class, for whoever sends something: `MAIL_LEVEL`.
+const LEAST_LEVEL: u8 = 10;
+/// `MAIL_PRICE`
+const PRICE: u32 = 500;
+/// `MAX_VALUE`
+const MOST_COST: i32 = 7500;
+/// `MAX_WEIGHT`
+const MOST_WEIGHT: i32 = 30;
+/// `MAX_MAIL_PER_PLAYER`
+const MOST_LETTERS: usize = 5;
+
+/// Somebody wants to send something that they carry to somebody else, who is a player.
+pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
+    let (thing, behind) = first_that_counts(argument);
+    let (name, _) = first_that_counts(behind);
+    if thing.is_empty() || name.is_empty() {
+        return game.tell(who, "Huh? The command is SEND object TO player.\n\r");
+    }
+    let Some(is) = game.world().character(who) else {
+        return;
+    };
+    let rank = game.world().rank(who);
+    let is_god = is_immortal(is, &rank);
+    if is.life().level() < LEAST_LEVEL && rank.trust == 0 {
+        let text = "Sorry, you're not high enough level to send mail (yet).\n\r";
+        return game.tell(who, text);
+    }
+    let Some(item) = find::item(game, who, Wanted::read(&thing), Things::Carried) else {
+        return game.tell(
+            who,
+            &[b"Hmmmm, you have no ", &thing[..], b".\n\r"].concat(),
+        );
+    };
+    let there = unseen::player(game.world(), &name);
+    let to = FileName::of(&name);
+    if there.is_none() && !to.as_ref().is_some_and(|to| has_a_save(game, to)) {
+        let text = [
+            b"Hey... who are you trying to kid... ",
+            &name[..],
+            b" doesn't exist.\n\r",
+        ];
+        return game.tell(who, &text.concat());
+    }
+    if let Err(why) = may_be_sent(game.world(), item, is_god) {
+        game.tell(who, why.text());
+        if why == Refused::Valuable {
+            let sender = real_names(game.world(), who);
+            let line = [sender, b" tried to mail ", &thing, b" to ", &name, b"."];
+            let line = line.concat();
+            game.log(&line);
+        }
+        return;
+    }
+    if let Some(silence) = silence(game, who) {
+        game.tell(who, silence.text());
+        return game.tell(who, "You can't do that in a silence zone!\n\r");
+    }
+    let gold = game.world().gold_in(Purse::Hand(who));
+    if gold.unwrap_or_default() < PRICE.into() {
+        return game.tell(
+            who,
+            "The TWex delivery elf snoops in your wallet and falls to the floor,\n\r\
+             laughing.  You don't have enough money!\n\r",
+        );
+    }
+    if let Some(there) = there {
+        if there == who {
+            let text = "Why would you want to mail something to yourself?\n\r";
+            return game.tell(who, text);
+        }
+        let can_take = can_take(game, who, there, item);
+        if !may_use(game, there, item) {
+            let text = [
+                b"Sorry ",
+                &thing[..],
+                b" is WAY to powerful for ",
+                &name,
+                b" to receive\n\r",
+            ];
+            return game.tell(who, &text.concat());
+        }
+        if can_take {
+            return hands_over(game, who, there, item);
+        }
+    }
+    // Of a player who is there this is None only if no file can have their name.
+    let is_stored = to.is_some_and(|to| stores(game, who, there, item, &to, is_god));
+    if is_stored {
+        save(game, who, false);
+    }
+}
+
+fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
+    let save = game.letters().save_of(who);
+    save.is_some_and(|bytes| save::read(&bytes).is_ok())
+}
+
+/// Why the elf does not take something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refused {
+    Valuable,
+    /// It has a price below 0, as a corpse has, or no inn takes it.
+    Odd,
+    Cursed,
+    Container,
+    /// It is no container, but there is something in it. A letter has one item.
+    HoldsSomething,
+    Heavy,
+}
+
+impl Refused {
+    fn text(self) -> &'static str {
+        match self {
+            Refused::Valuable => "Sorry, that item is way to valuable to trust TWex with.\n\r",
+            Refused::Odd => "Sorry, I cannot deliver that for you.\n\r",
+            Refused::Cursed => {
+                "Sure... I'll just bet you want me to deliver a CURSED item for you\n\r"
+            }
+            Refused::Container => "Sorry, I cannot mail a container for you.\n\r",
+            Refused::HoldsSomething => {
+                "Sorry, there is something in that, and I can mail only one thing at a time.\n\r"
+            }
+            Refused::Heavy => {
+                "The little TWex delivery elf tries to pick up your package,\n\r\
+                 but its way to heavy.  It frowns at you and disappears in a puff of smoke.\n\r"
+            }
+        }
+    }
+}
+
+fn may_be_sent(world: &World, item: ItemId, by_god: bool) -> Result<(), Refused> {
+    let Some(is) = world.item(item) else {
+        return Err(Refused::Odd);
+    };
+    let holds = world.items_in(Place::Inside(item)).next().is_some();
+    let refused = [
+        (is.cost > MOST_COST && !by_god, Refused::Valuable),
+        (is.cost < 0, Refused::Odd),
+        (is.flags.has(ItemFlags::NODROP) && !by_god, Refused::Cursed),
+        (is_container(is), Refused::Container),
+        (holds, Refused::HoldsSomething),
+        (is.rent < 0, Refused::Odd),
+        (world.weight(item) > MOST_WEIGHT, Refused::Heavy),
+    ];
+    let why = refused.into_iter().find(|(is_so, _)| *is_so);
+    why.map_or(Ok(()), |(_, why)| Err(why))
+}
+
+fn is_container(item: &Item) -> bool {
+    item.kind.known() == Some(ItemKind::Container)
+}
+
+/// Whether somebody who is there can take it now. Otherwise it waits for them.
+fn can_take(game: &mut impl Mailing, from: CharacterId, to: CharacterId, item: ItemId) -> bool {
+    let Some(is) = game.world().character(to) else {
+        return false;
+    };
+    let position = is.life().position();
+    let is_liquid = is.traits().flags.has(MonsterFlags::LIQUID);
+    let is_busy = position == Position::Fighting.into()
+        || position.number() < Coded::from(Position::Sleeping).number();
+    if is_busy {
+        game.tell(
+            from,
+            "Hmmm... I don't think now is such a good time to deliver that.\n\r\
+             I'll just put it in storage for now.\n\r",
+        );
+    }
+    let world = game.world();
+    let has_a_hand = world.carried_count(to) < world.most_things(to).unwrap_or_default();
+    let weight = world.weight(item).saturating_add(world.carried_weight(to));
+    let can_carry = weight <= world.most_weight(to).unwrap_or_default();
+    has_a_hand && !is_busy && !is_liquid && can_carry && silence(game, to).is_none()
+}
+
+/// They have it at once.
+fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: ItemId) {
+    let Ok(given) = game.world_mut().give(item, to) else {
+        return;
+    };
+    pays(game, who);
+    game.tell(
+        who,
+        "You summon the TWex delivery elf who appears in a screech of dust\n\r",
+    );
+    let name = short(game.world(), item);
+    let price = format!(" and {PRICE} coins.\n\r");
+    game.tell(
+        who,
+        &[b"You give her ", &name[..], price.as_bytes()].concat(),
+    );
+    game.tell(who, "She smiles and vanishes.\n\r");
+    let act = Act::new("$n mails $p to $N.", who).with(item).towards(to);
+    game.act(&act.hidden(), To::Room);
+    let act = Act::new("$n receives $p from $N.", to)
+        .with(item)
+        .towards(who);
+    game.act(&act.hidden(), To::Room);
+    game.tell(
+        to,
+        "With a poof, the TWex delivery elf appears out of nowhere\n\r",
+    );
+    let act = Act::new("The elf smiles and hands you $p from $n.", who)
+        .with(item)
+        .towards(to);
+    game.act(&act, To::Other);
+    let text = "Sighing at its workload and pay scale, the elf wanders off.\n\r";
+    game.tell(to, text);
+    save_both(game, given);
+    let to = real_names(game.world(), to).to_vec();
+    logs(game, who, &name, &to);
+}
+
+/// It is in a letter from now on, and nowhere else. Whether it is: if not, whoever sends it has it still,
+/// and reads so.
+fn stores(
+    game: &mut impl Mailing,
+    who: CharacterId,
+    there: Option<CharacterId>,
+    item: ItemId,
+    to: &FileName,
+    by_god: bool,
+) -> bool {
+    let waits = waiting(game, to);
+    let has_enough = |waits: &Waiting| waits.count >= MOST_LETTERS;
+    if waits.as_ref().is_ok_and(has_enough) && !by_god {
+        let text = "Sorry, I think that player has enough waiting for him...\n\r";
+        game.tell(who, text);
+        return false;
+    }
+    let is_written = waits.is_ok_and(|waits| writes(game, who, item, to, &waits));
+    if !is_written {
+        game.tell(who, "Sorry, I am unable to store mail at this time.\n\r");
+        // Whoever gets something back has it before all others.
+        let _is_there = game.world_mut().put(item, Place::Carried(who));
+        return false;
+    }
+    let name = short(game.world(), item);
+    let first = format!(
+        "The TWex delivery elf drops out of the sky and smiles.\n\r\
+         You give her {PRICE} coins, and a "
+    );
+    let last = b".\n\rShe smiles and melts into the earth.\n\r";
+    game.tell(who, &[first.as_bytes(), &name, last].concat());
+    pays(game, who);
+    if let Some(there) = there {
+        game.tell(there, "You have a package waiting in storage.\n\r");
+    }
+    let world = game.world_mut();
+    if let Some(sent) = world.remove_item(item) {
+        world.letter_counts(to.as_str().as_bytes(), sent.number());
+    }
+    logs(game, who, &name, to.as_str().as_bytes());
+    true
+}
+
+/// A letter with this goes into their file, behind those that are whole. Whether it is there. If not, the
+/// file is as it was.
+fn writes(
+    game: &mut impl Mailing,
+    who: CharacterId,
+    item: ItemId,
+    to: &FileName,
+    waits: &Waiting,
+) -> bool {
+    let now = game.now();
+    let world = game.world();
+    let Some((is, _)) = to_save(world, item) else {
+        return false;
+    };
+    let name = to.as_str();
+    let file = file::add(
+        &waits.whole,
+        real_names(world, who),
+        name.as_bytes(),
+        now.0,
+        &is,
+    );
+    let Ok(file) = file else {
+        let line = format!("ERROR - a letter for {name} would be too long");
+        game.log(line.as_bytes());
+        return false;
+    };
+    let written = install(&mut game.letters().disk(to), &file);
+    if let Err(Failed { step, why }) = written {
+        let line = format!("ERROR - a letter for {name} cannot be written: {step:?}: {why}");
+        game.log(line.as_bytes());
+        // Later the letter is in its place, and whoever sent it must not have the item as well.
+        if step != Step::FlushFolder {
+            return false;
+        }
+    }
+    if waits.has_half {
+        log_half_a_letter(game, to);
+    }
+    true
+}
+
+/// The elf has it, and nobody else will ever.
+fn pays(game: &mut impl Mailing, who: CharacterId) {
+    let (from, to) = (Purse::Hand(who), Purse::Outside(Outside::Spent));
+    // They had it when they asked her, and nothing has happened since.
+    let _paid = game.world_mut().pay(from, to, PRICE);
+}
+
+fn logs(game: &mut impl Mailing, who: CharacterId, thing: &[u8], to: &[u8]) {
+    let world = game.world();
+    let level = world.character(who).map_or(0, |is| is.life().level());
+    let level = format!("({level}) sends ");
+    let sender = real_names(world, who);
+    let line = [sender, level.as_bytes(), thing, b" to ", to, b"."].concat();
+    game.log(&line);
+}

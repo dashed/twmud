@@ -11,8 +11,8 @@ pub mod commands;
 pub mod file;
 pub mod log;
 
-use crate::telling::{Pages, Stage};
-use crate::world::live::CharacterId;
+use crate::player::saving::Saving;
+use crate::telling::Pages;
 
 /// One of the files in which the guilds are kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,12 +23,8 @@ pub enum File {
     Log,
 }
 
-/// What the guilds need besides telling and the world.
-pub trait Scene: Stage + Pages {
-    /// Write down what the player has: `SaveChar`.
-    fn saves(&mut self, who: CharacterId);
-    /// The same, and where they are: whoever cannot leave the game as they should comes back there.
-    fn saves_here(&mut self, who: CharacterId);
+/// What the guilds need besides telling, the world and the files of players.
+pub trait Scene: Saving + Pages {
     /// The file is to have these bytes from now on, or stay as it is. False if it stays.
     fn writes(&mut self, file: File, bytes: &[u8]) -> bool;
 }

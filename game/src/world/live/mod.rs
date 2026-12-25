@@ -65,8 +65,8 @@ pub use perishing::{Perishing, Wear};
 pub(crate) use places::Faded;
 pub use places::Things;
 pub use places::{
-    CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Gone, Here, Left,
-    Light, Place,
+    CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Given, Gone, Here,
+    Left, Light, Place,
 };
 
 pub type RoomId = Id<Room>;
@@ -96,7 +96,7 @@ pub struct World {
     places: Places,
     bodies: Bodies,
     asleep: Asleep,
-    /// Which items count for the save of each player who has left.
+    /// Which items count for the save of each player who has left, and for the letters of each.
     away: Away,
     fights: Fights,
     gold: Gold,
@@ -119,8 +119,9 @@ struct Kinds<T> {
 pub struct Count {
     /// Those in the world.
     pub in_game: u32,
-    /// Those in the saves of players who are not in the world, if those were written since the start.
-    pub in_saves: u32,
+    /// Those in the saves of players who are not in the world, and in letters, if those were written
+    /// since the start.
+    pub in_files: u32,
     /// The most that a command of a zone allows, or -1.
     pub limit: i32,
     /// What was drawn when the first monster of the kind was made.
@@ -130,7 +131,7 @@ pub struct Count {
 impl Count {
     /// `number` of the server's tables.
     pub fn all(&self) -> i32 {
-        let all = self.in_game.saturating_add(self.in_saves);
+        let all = self.in_game.saturating_add(self.in_files);
         i32::try_from(all).unwrap_or(i32::MAX)
     }
 }
@@ -604,7 +605,8 @@ impl World {
     /// }
     /// ```
     ///
-    /// and what is in a save while its owner is away, which only [`crate::player`] says:
+    /// and what is in a file: a save while its owner is away, which only [`crate::player`] says, or a
+    /// letter, which only [`crate::mail`] says:
     ///
     /// ```compile_fail,E0624
     /// use game::world::{live::World, number::ItemNumber};
@@ -662,7 +664,7 @@ impl World {
                 wrong.push(format!("item {} is there {there} times", kind.number));
             }
         }
-        wrong.extend(self.check_saves());
+        wrong.extend(self.check_files());
         wrong.extend(self.check_places());
         wrong.extend(self.check_bodies());
         wrong.extend(self.check_fights());

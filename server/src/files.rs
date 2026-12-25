@@ -9,6 +9,7 @@ use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::guilds;
+use game::mail::{Done, Letters};
 use game::notes::Note;
 use game::player::{ToWrite, away::ToDelete};
 use game::save::{FileName, Installed, Why};
@@ -20,6 +21,7 @@ use rules::install::{Step, install};
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
 const LISTS: &str = "eqlist.d";
+const LETTERS: &str = "mail";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
 
@@ -91,6 +93,11 @@ impl Files {
         };
         let save = fs::read(self.place(name).name)?;
         place.install(&save).map(drop)
+    }
+
+    /// The letters of everybody.
+    pub fn letters(&self) -> impl Letters {
+        Post(self)
     }
 
     /// The save goes, and what else there is of this player.
@@ -230,6 +237,44 @@ impl Shelf for OnTheShelf<'_> {
 
     fn log(&mut self, line: &str) {
         log(self.now, line.as_bytes());
+    }
+}
+
+struct Post<'a>(&'a Files);
+
+impl Post<'_> {
+    /// `make_mail_filename`
+    fn name(&self, to: &FileName, behind: &str) -> PathBuf {
+        let folder = self.0.lib.join(LETTERS).join(to.letter());
+        folder.join(format!("{}.mail{behind}", to.as_str()))
+    }
+}
+
+impl Letters for Post<'_> {
+    type Error = io::Error;
+    type Disk<'a>
+        = Place
+    where
+        Self: 'a;
+
+    fn read(&mut self, to: &FileName) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.name(to, "")))
+    }
+
+    fn disk(&mut self, to: &FileName) -> Place {
+        Place {
+            name: self.name(to, ""),
+            new: self.name(to, ".tmp"),
+            from: None,
+        }
+    }
+
+    fn delete(&mut self, letters: Done) -> io::Result<()> {
+        there(fs::remove_file(self.name(letters.of(), ""))).map(drop)
+    }
+
+    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>> {
+        fs::read(self.0.place(who).name).ok()
     }
 }
 

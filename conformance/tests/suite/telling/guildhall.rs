@@ -383,6 +383,7 @@ fn a_shape_is_in_its_guild_what_its_owner_is() {
         fs::write(dir.join(name), file).unwrap();
     }
     server.lay_out(&scene);
+    server.has_a_disk(true);
     server.opens_guilds(&dir, &[(ANN, MASTER), (SHAPE, MASTER)]);
     let mut ours = Ours::new(&scene);
     ours.opens_guilds(files.map(str::as_bytes));
@@ -408,6 +409,7 @@ fn guilds_are_kept_as_the_server_keeps_them() {
         let case = &case;
         lay_out(&dir, case);
         server.lay_out(&case.scene);
+        server.has_a_disk(true);
         server.opens_guilds(&dir, &case.roles);
         let mut ours = Ours::new(&case.scene);
         let [guilds, log] = &case.files;

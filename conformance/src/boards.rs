@@ -1,69 +1,18 @@
 //! Boards on the side of `game`, with their files in memory.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use game::boards::{self, BoardNumber, Boarding, Boards, Draft, NotSaved, Shelf};
 use game::commands::CommandNumber;
 use game::telling::Telling;
 use game::world::live::CharacterId;
-use rules::install::Disk;
 
+use crate::disk::{Files, New};
 use crate::telling::{self, Event};
 use crate::world::NOW;
 
-/// Files by their names. While the disk is full, there is no room for a new one, but one that is there
-/// can get another name.
-#[derive(Clone, Debug, Default)]
-pub struct Files {
-    pub all: BTreeMap<String, Vec<u8>>,
-    pub is_full: bool,
-    /// These are there, and nobody can read them.
-    pub unreadable: BTreeSet<String>,
-    pub log: Vec<String>,
-}
-
 pub fn name_of(board: BoardNumber) -> String {
     format!("{board}.messages")
-}
-
-/// A new file, which is not among the others yet.
-pub struct New<'a> {
-    files: &'a mut Files,
-    name: String,
-    new: Vec<u8>,
-}
-
-const FULL: &str = "No space left on device";
-
-impl Disk for New<'_> {
-    type Error = &'static str;
-
-    fn create(&mut self) -> Result<(), &'static str> {
-        if self.files.is_full {
-            Err(FULL)
-        } else {
-            Ok(())
-        }
-    }
-
-    fn write(&mut self, save: &[u8]) -> Result<(), &'static str> {
-        self.new = save.to_vec();
-        Ok(())
-    }
-
-    fn flush(&mut self) -> Result<(), &'static str> {
-        Ok(())
-    }
-
-    fn swap(&mut self) -> Result<(), &'static str> {
-        let (name, new) = (self.name.clone(), self.new.clone());
-        self.files.all.insert(name, new);
-        Ok(())
-    }
-
-    fn flush_folder(&mut self) -> Result<(), &'static str> {
-        Ok(())
-    }
 }
 
 impl Shelf for Files {
@@ -88,11 +37,7 @@ impl Shelf for Files {
     }
 
     fn disk(&mut self, board: BoardNumber) -> New<'_> {
-        New {
-            files: self,
-            name: name_of(board),
-            new: Vec::new(),
-        }
+        self.new_file(name_of(board))
     }
 
     fn log(&mut self, line: &str) {

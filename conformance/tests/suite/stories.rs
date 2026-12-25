@@ -106,6 +106,7 @@ const COMMANDS: &[(&str, Lines)] = &[
             (BOB, "affects"),
         ],
     ),
+    ("check", &[(BOB, "check")]),
     ("cls", &[(ANN, "cls")]),
     ("color", &[(BOB, "color"), (BOB, "look"), (BOB, "color")]),
     // The door of the guards is locked.
@@ -146,7 +147,17 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
+    // Bob is there, and Dee is not.
+    (
+        "post",
+        &[
+            (ANN, "post thing propbob"),
+            (ANN, "post thing propdee"),
+            (ANN, "post thing propbob"),
+        ],
+    ),
     ("quaff", &[(ANN, "quaff potion")]),
+    ("receive", &[(BOB, "receive")]),
     ("recite", &[(ANN, "recite scroll bob")]),
     (
         "remove",
@@ -720,6 +731,7 @@ fn city_with(label: &str, more: &[&str]) -> World {
     let things = [&*board, &weapons, &armor, &rest];
     let world = world_with(label, &[&monsters[..], more, &things].concat());
     fs::remove_file(world.lib().join(format!("{BOARD}.messages"))).unwrap();
+    fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     edit(&world, "tinyworld.mob", HUNTER, toughen);
     let leads = |room, closed, ways: &[(char, i32)]| {
@@ -861,10 +873,11 @@ fn commands(seed: u64) -> History {
     };
     let [ann, bob, cid, god] = people([GUARDS, GUARDS, GONE, NONE]);
     let mut ann = knows(ann, Class::Cleric, &[Skill::Armor]);
+    ann.points.gold = 2000;
     ann.objects = [
         magic_things(),
         ann.objects,
-        vec![bag(), torch(), item(6, -1)],
+        vec![item(1, -1), item(2, -1), bag(), torch(), item(6, -1)],
     ]
     .concat();
     let mut bob = knows(bob, Class::Bard, &[Skill::Blur]);
@@ -2255,7 +2268,7 @@ fn in_room(room: i32, name: &str) -> Save {
 
 #[test]
 fn comings_and_goings_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     tell_all(comings_and_goings, &not_yet);
 }
 
@@ -2265,7 +2278,6 @@ fn whoever_waits_goes_to_the_same_void() {
         "Part(Casino)",
         "Part(Gmcp)",
         "Part(Lists)",
-        "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
     ];
@@ -2284,7 +2296,6 @@ fn commands_do_the_same() {
     let not_yet = [
         "Part(Gmcp)",
         "Part(Lists)",
-        "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
         "Part(SpecialProcedures)",
@@ -2296,7 +2307,7 @@ fn commands_do_the_same() {
         );
     }
     let mut seen = tell_all(commands, &not_yet).seen;
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let told = tell_all(skills, &not_yet);
     let mut wrong = Vec::new();
     for uses in SKILLS {
@@ -2324,13 +2335,13 @@ fn commands_do_the_same() {
 
 #[test]
 fn deaths_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     tell_all(deaths, &not_yet);
 }
 
 #[test]
 fn fights_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let Told { read, .. } = tell_all(fights, &not_yet);
     for text in [
         "Poison courses through your veins!",
@@ -2350,7 +2361,6 @@ fn slayings_are_the_same() {
         "Part(CopiesOfCorpses)",
         "Part(Gmcp)",
         "Part(Lists)",
-        "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
         "Part(RentOfCorpses)",
@@ -2449,7 +2459,7 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let Told { read, log, .. } = tell_all(programs_of_fights, &not_yet);
     let is_read = |text: &str| read.values().any(|all| all.contains(text));
     for text in [
@@ -2479,7 +2489,7 @@ fn programs_of_fights_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let Told { seen, log, .. } = tell_all(programs, &not_yet);
     let never = never_done(&seen, Called::all().filter(is_for_programs));
     assert!(
@@ -2499,7 +2509,6 @@ fn commands_of_gods_do_the_same() {
     let not_yet = [
         "Part(Gmcp)",
         "Part(Lists)",
-        "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
     ];
@@ -2516,7 +2525,6 @@ fn a_ban_that_cannot_be_written_is_none() {
     let not_yet = [
         "Part(Gmcp)",
         "Part(Lists)",
-        "Part(Mail)",
         "Part(Messages)",
         "Part(Readings)",
     ];
@@ -2535,7 +2543,7 @@ fn of_gods() -> Vec<Called> {
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Readings)"];
     let Told { mut seen, log, .. } = tell_all(trade, &not_yet);
     let gateways = tell_all(ways_to_other_rooms, &not_yet);
     seen.called.extend(gateways.seen.called);

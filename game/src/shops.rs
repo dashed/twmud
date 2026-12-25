@@ -11,7 +11,7 @@
 use crate::commands::{CommandNumber, without_space};
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
-use crate::presence::Saves;
+use crate::player::saving::{Saving, save};
 use crate::speech::{self, Speaking, Tone};
 use crate::telling::{Act, Telling, To};
 use crate::tells;
@@ -57,8 +57,8 @@ const DRINKS: [&str; 16] = [
     "coca cola",
 ];
 
-/// What a keeper needs besides speech and the world.
-pub trait Scene: Speaking + Saves {
+/// What a keeper needs besides speech, the world and the files of players.
+pub trait Scene: Speaking + Saving {
     /// The hour of the day, from 0 on.
     fn hour(&self) -> u8;
     /// Somebody does what this command stands for, which means nothing to the game:
@@ -371,7 +371,8 @@ impl<S: Scene> Deal<'_, S> {
             let put = world.put(item, shelf);
             put.expect("the keeper is there");
         }
-        self.scene.saves(who);
+        // If they cannot be, their last save still has it, and so has the keeper.
+        let _saved = save(self.scene, who, false);
     }
 
     /// `shopping_value`

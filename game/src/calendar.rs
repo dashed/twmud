@@ -27,6 +27,11 @@ pub mod weather;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnixTime(pub i64);
 
+/// Whoever knows what time it is.
+pub trait Clock {
+    fn now(&self) -> UnixTime;
+}
+
 /// When the first hour of the year 0 began: `beginning_of_time` in db.c.
 pub const EPOCH: UnixTime = UnixTime(650_336_715);
 

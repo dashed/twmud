@@ -7,7 +7,7 @@ use std::rc::Rc;
 use game::bans::Bans;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::weather::{Sky, it_rains};
-use game::calendar::{Sunlight, UnixTime};
+use game::calendar::{Clock, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
@@ -17,6 +17,7 @@ use game::fight::{self, Fate, Means};
 use game::gods::admission::Doorkeeping;
 use game::idle::{self, Absent};
 use game::looking::{self, Eyes};
+use game::mail::{self, Letters, Mailing};
 use game::moment::Moment;
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
@@ -24,10 +25,12 @@ use game::movement::come_into;
 use game::notes::{Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
+use game::player::saving::{self, save};
 use game::player::{self, ToWrite};
 use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
+use game::save::Installed;
 use game::session::{Account, Id, Name, Pager, Reader, Sent, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
@@ -41,8 +44,8 @@ use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live;
 use game::world::live::{
-    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId, Settled, Things,
-    Timer, World,
+    CannotPut, CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId,
+    Settled, Things, Timer, World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
@@ -376,11 +379,13 @@ impl<P> Peace for Play<'_, P> {
     }
 }
 
-impl<P> Eyes for Play<'_, P> {
+impl<P> Clock for Play<'_, P> {
     fn now(&self) -> UnixTime {
         self.game.heart.now()
     }
+}
 
+impl<P> Eyes for Play<'_, P> {
     fn follow_trail(&mut self, who: CharacterId) {
         hunt::look_for_the_trail(self, who);
     }
@@ -615,10 +620,6 @@ impl<P> Handling for Play<'_, P> {
 // ---- The hour, the weather and the monsters ----
 
 impl<P> recovery::Scene for Play<'_, P> {
-    fn now(&self) -> UnixTime {
-        self.game.heart.now()
-    }
-
     fn idles(&mut self, who: CharacterId) {
         idle::hour(self, who);
     }
@@ -651,7 +652,7 @@ impl<P> lightning::Scene for Play<'_, P> {
 
 impl<P> learning::Scene for Play<'_, P> {
     fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
+        let _saved = save(self, who, false);
     }
 }
 
@@ -770,17 +771,29 @@ impl<P> Notes for Play<'_, P> {
     }
 }
 
-impl<P> presence::Saves for Play<'_, P> {
-    fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
+impl<P> saving::Saving for Play<'_, P> {
+    fn keeps(&mut self, save: ToWrite) -> Option<Installed> {
+        self.game.keep(save).ok()
+    }
+}
+
+impl<P> Mailing for Play<'_, P> {
+    fn letters(&mut self) -> impl Letters {
+        self.game.files.letters()
+    }
+
+    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {
+        let Game {
+            world,
+            heart,
+            random,
+            ..
+        } = &mut *self.game;
+        newcomers::known_item(item, to, world, heart, random)
     }
 }
 
 impl<P> presence::Scene for Play<'_, P> {
-    fn keeps(&mut self, save: ToWrite) -> bool {
-        self.game.keep(save).is_ok()
-    }
-
     fn begins_to_read(&mut self, who: CharacterId) {
         self.game.arrives = Some((who, Vec::new()));
     }
@@ -825,8 +838,8 @@ impl<P> presence::Scene for Play<'_, P> {
 
     fn leaves_the_auction(&mut self, _: CharacterId) {}
 
-    fn asks_for_mail(&mut self, _: CharacterId) {
-        self.is_missing(Part::Mail);
+    fn asks_for_mail(&mut self, who: CharacterId) {
+        mail::checks(self, who, false);
     }
 
     fn reads_messages(&mut self, _: CharacterId) {

@@ -15,6 +15,8 @@ may("game::world::making::monster", "Money::new").
 may("game::world::live::World::enter_monster", "New").
 % A keeper who opens has the gold of their shop, and not that of their record.
 may("game::newcomers::opens", "New").
+% What a letter costs goes to nobody.
+may("game::mail::sending::pays", "Spent").
 % A pile comes into the world as an item, from a file or a save, and takes its coins with it when it ends.
 may("game::world::live::World::add_item", "Item").
 may("game::world::live::World::remove_item", "Item").

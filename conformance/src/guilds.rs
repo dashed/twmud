@@ -77,14 +77,6 @@ impl Server {
 }
 
 impl guilds::Scene for Ours<'_> {
-    fn saves(&mut self, who: CharacterId) {
-        self.was_saved(who, false);
-    }
-
-    fn saves_here(&mut self, who: CharacterId) {
-        self.was_saved(who, true);
-    }
-
     fn writes(&mut self, file: File, bytes: &[u8]) -> bool {
         if self.disk_is_full {
             return false;

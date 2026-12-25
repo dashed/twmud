@@ -14,3 +14,6 @@
 # Whether a file is one whole save, and what is whole of one that was cut off. No theorem speaks of it:
 # what it gives is what the reader reads that is proved, and `conformance` compares it.
 savefile::whole::_
+# An item without a character, for a letter. It is made of the reader and the writer that are proved, and
+# no theorem speaks of it: `conformance` compares it with the server.
+savefile::alone::_

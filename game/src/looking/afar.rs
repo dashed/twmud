@@ -1,7 +1,7 @@
 //! A look into another room, and what is done there from here.
 
 use super::{Eyes, rooms, sees_a_room};
-use crate::calendar::UnixTime;
+use crate::calendar::{Clock, UnixTime};
 use crate::random::{Chances, Random};
 use crate::sight::View;
 use crate::telling::{Act, Attention, Connections, Noticed, Pages, Telling, To};
@@ -98,11 +98,13 @@ impl<G: Eyes> Pages for Afar<'_, G> {
     }
 }
 
-impl<G: Eyes> Eyes for Afar<'_, G> {
+impl<G: Eyes> Clock for Afar<'_, G> {
     fn now(&self) -> UnixTime {
         self.game.now()
     }
+}
 
+impl<G: Eyes> Eyes for Afar<'_, G> {
     /// One reads a trail where one stands, and it does not end there.
     fn follow_trail(&mut self, _: CharacterId) {}
 }

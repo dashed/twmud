@@ -51,13 +51,13 @@
  *
  *   grow                         plants grow as they do twice a day
  *
- *   shelf DIR                    the files of boards are in DIR from now on
+ *   shelf DIR                    the files of boards and of letters are in DIR from now on
  *   is_board N NUMBER            item N is a board, of the kind with this number
  *   board CMD C TEXT             C types the command with this number and TEXT behind it, for the first
  *                                board on the floor. "takes" is among the events if it takes it
  *   posts C TEXT                 C has written all of this on a board, and ends it
  *
- * and those of shops.h, bank.h, things.h, guildhall.h and keeps.h.
+ * and those of shops.h, bank.h, things.h, guildhall.h, keeps.h and mail.h.
  *
  * "shelf", "is_board", "follow", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
@@ -261,22 +261,14 @@ CharTrackerForOther TrackingSystemForOther;
 #include "guilds.h"
 #include "cmdtab.h"
 #include "shops.h"
-/* Whoever is saved: the files of players are not here. */
-static int told_save(struct char_data *ch, int room, int)
-{
-    new_event("save", room == AUTO_RENT ? "" : "here")->who = ch;
-    return 0;
-}
 #define ban_list_element ban_list_element_for_rooms
 #define special_affect_type special_affect_type_for_rooms
 #define specialaffects specialaffects_for_rooms
 #undef attack_hit_type
 #define attack_hit_type attack_hit_type_for_rooms
-#define SaveChar told_save
 #define log_msg logged
 #include "spec_rooms.c"
 #undef log_msg
-#undef SaveChar
 #undef attack_hit_type
 #undef ban_list_element
 #undef special_affect_type
@@ -295,13 +287,13 @@ static int told_save(struct char_data *ch, int room, int)
 #undef special_affect_type
 #undef specialaffects
 #undef attack_hit_type
-/* 0 if nobody can be saved. */
+/* 0 if nobody can be saved: the files of players are not here. */
 static int disk_works;
 
 static int told_write(struct char_data *ch, FILE *, FILE *)
 {
     if (!disk_works) return 1;
-    new_event("save", "")->who = ch;
+    new_event("save", ch->in_room == AUTO_RENT ? "" : "here")->who = ch;
     return 0;
 }
 
@@ -320,10 +312,10 @@ static int told_write(struct char_data *ch, FILE *, FILE *)
 #define CharTrackerGroup CharTrackerGroupForSaves
 #define CharTracker CharTrackerForSaves
 /* A player's save goes into a file without a name, and into no folder. install_save() is in this file as well, which
- * puts all others in their place. Those of the boards are real, for a test that reads them. */
+ * puts all others in their place. Those of the boards and the letters are real, for a test that reads them. */
 #include <fcntl.h>
 #include <unistd.h>
-static bool is_real(const char *file) { return strstr(file, ".messages") != 0; }
+static bool is_real(const char *file) { return strstr(file, ".messages") || strncmp(file, "mail/", 5) == 0; }
 static FILE *open_new(const char *file, const char *how) { return is_real(file) ? fopen(file, how) : tmpfile(); }
 static int remove_file(const char *file) { return is_real(file) ? unlink(file) : 0; }
 static int move_file(const char *from, const char *to) { return is_real(to) ? rename(from, to) : 0; }
@@ -358,20 +350,48 @@ CharTrackerForSaves TrackingSystemForSaves;
 #undef special_affect_type
 #undef ban_list_element
 #include "bank.h"
+/* Those who have a save and are not in the game. */
+static char saved_name[MOST][32];
+static int saved_names;
+static struct char_data *told_load(struct char_data *, const char *name, int)
+{
+    for (int i = 0; i < saved_names; i++)
+        if (!strcasecmp(saved_name[i], name)) return (struct char_data *)calloc(1, sizeof(struct char_data));
+    return 0;
+}
+static void told_free(struct char_data *ch) { free(ch); }
+/* Gods read of a damaged file at once. Nobody has ported that. */
+static void told_to_gods(const char *, int, int = 0) {}
+#define ban_list_element ban_list_element_for_mail
+#define special_affect_type special_affect_type_for_mail
+#define specialaffects specialaffects_for_mail
+#define slog logged
+#define stat_log(text, flag) logged(text)
+#define WriteToImmort told_to_gods
+#define LoadChar told_load
+#define free_char told_free
+#include "mail.c"
+#undef free_char
+#undef LoadChar
+#undef WriteToImmort
+#undef stat_log
+#undef slog
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
 #include "things.h"
 #define ban_list_element ban_list_element_for_guilds
 #define special_affect_type special_affect_type_for_guilds
 #define specialaffects specialaffects_for_guilds
-#define SaveChar told_save
 #define log_msg logged
 #include "guilds.c"
 #undef log_msg
-#undef SaveChar
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects
 #include "guildhall.h"
 #include "keeps.h"
+#include "mail.h"
 
 extern int questinfo;
 
@@ -417,6 +437,7 @@ static int nothing(void *me, struct char_data *ch, int cmd, char *arg, int type)
 static void forget(void)
 {
     InitBoards();
+    saved_names = disk_works = 0;
     list_init(&descriptor_list, 0);
     connections = events = 0;
     MOBTrigger = TRUE;
@@ -757,15 +778,6 @@ static void gone(void)
     who[n] = 0;
 }
 
-/* A body that waits for the way back still has a number, which the way back writes over. The gold is
-   in the hand of the shape. */
-static int in_hand(struct char_data *ch)
-{
-    for (int c = 0; c < characters; c++)
-        if (who[c] && who[c]->orig == ch && IS_SET(who[c]->specials.mob_act, ACT_POLYSELF)) return 0;
-    return GET_GOLD(ch);
-}
-
 static void company(void)
 {
     printf("[");
@@ -940,7 +952,8 @@ static bool obey(char *kind)
     }
     else
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
-               keeps_obey(kind, tell_events) || things_obey(kind) || guilds_obey(kind, tell_events);
+               keeps_obey(kind, tell_events) || things_obey(kind) || guilds_obey(kind, tell_events) ||
+               mail_obey(kind, tell_events);
     return true;
 }
 

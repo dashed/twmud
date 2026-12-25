@@ -7,6 +7,7 @@ use game::following::{self, Manner};
 use game::gods::{admission, judging, places, seen, snoop, through};
 use game::monsters::guard;
 use game::notes::{self, Note};
+use game::player::saving::save;
 use game::presence::temple;
 use game::program::deeds::{self, Deed};
 use game::skills::feats::use_skill;
@@ -17,8 +18,8 @@ use game::telling::Telling;
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, carrying, fight, guilds, idle, looking, movement, notices, oneself,
-    pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
+    aliases, asking, attacking, carrying, fight, guilds, idle, looking, mail, movement, notices,
+    oneself, pkill, presence, reading, settings, shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -183,6 +184,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 movement::walk(play, given.who, way);
             }
         },
+        Handler::MailCheck => |play, given| mail::checks(play, given.who, true),
+        Handler::MailReceive => |play, given| mail::receives(play, given.who),
+        Handler::MailSend => |play, given| mail::sends(play, given.who, given.argument),
         Handler::Mpat => |play, given| by_a_program(play, given, Deed::At),
         Handler::Mpforce => |play, given| by_a_program(play, given, Deed::Force),
         Handler::Mpgoto => |play, given| by_a_program(play, given, Deed::GoTo),
@@ -263,7 +267,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
-        Handler::Save => |play, given| presence::saves(play, given.who, true),
+        Handler::Save => |play, given| {
+            // They have read whether it worked.
+            let _ = save(play, given.who, true);
+        },
         Handler::Say => |play, given| speech::say(play, given.who, given.argument, Tone::Plain),
         Handler::Scan => |play, given| {
             let pulses = looking::scan(play, given.who, given.argument);
@@ -393,9 +400,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Load
-        | Handler::MailCheck
-        | Handler::MailReceive
-        | Handler::MailSend
         | Handler::Make
         | Handler::Melt
         | Handler::Mkick

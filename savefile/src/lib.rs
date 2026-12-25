@@ -57,6 +57,7 @@
     reason = "the reader looks at what the writer makes"
 )]
 
+mod alone;
 mod items;
 mod note;
 mod pass;
@@ -69,6 +70,7 @@ mod text;
 mod whole;
 mod write;
 
+pub use alone::{read_item, write_item};
 pub use items::{Holder, InOrder, ItemIndex, Items, NotAdded};
 pub use note::{At, Change, Damage, Note, Problem, Section};
 pub use read::read;

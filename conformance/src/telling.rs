@@ -6,9 +6,9 @@ use std::path::Path;
 
 use game::aliases;
 use game::asking;
-use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
+use game::calendar::{Clock, UnixTime};
 use game::carrying;
 use game::channels::{self, Announced};
 use game::commands::{Command, CommandNumber, Handler};
@@ -50,6 +50,7 @@ use crate::commands::{hex, unhex};
 use crate::drive::Program;
 use crate::following;
 use crate::land::{self, Land, NEW, or_none};
+use crate::mail;
 use crate::movement::flag::ACT_ISNPC;
 use crate::notes::Notebook;
 use crate::places::{NO_SKILL, effects_of, set_flags, without_the_last_empty};
@@ -574,6 +575,7 @@ pub struct Ours<'a> {
     pub(crate) events: Vec<Event>,
     pub(crate) voices: speech::Ours,
     pub boards: boards::Ours,
+    pub mail: mail::Ours,
     zones: EmptyZones,
     /// What a command needs besides.
     pub deeds: Option<&'a Deeds>,
@@ -608,6 +610,7 @@ impl<'a> Ours<'a> {
             land,
             events: Vec::new(),
             boards: boards::Ours::default(),
+            mail: mail::Ours::default(),
             deeds: None,
             calendar: None,
             writings: None,
@@ -940,11 +943,13 @@ impl Crowd for Ours<'_> {
     }
 }
 
-impl Eyes for Ours<'_> {
+impl Clock for Ours<'_> {
     fn now(&self) -> UnixTime {
         NOW
     }
+}
 
+impl Eyes for Ours<'_> {
     fn follow_trail(&mut self, who: CharacterId) {
         // They read it, and go nowhere by it.
         let _ = hunt::look_for_the_trail(self, who);

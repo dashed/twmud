@@ -1,0 +1,566 @@
+//! What everybody reads when somebody sends something, or asks for what waits for them, and where it is
+//! then: `game::mail` beside `mail.c` (`drive/mail.h`).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use conformance::compile::{Build, driver};
+use conformance::disk::Fault;
+use conformance::land::{Character, Land, Own, Room, Thing};
+use conformance::mail::Mails;
+use conformance::movement::flag::{
+    ACT_ISNPC, ACT_LIQUID, ACT_POLYSELF, AFF_DETECT_INVISIBLE, AFF_INVISIBLE,
+};
+use conformance::places::Place;
+use conformance::scratch;
+use conformance::shops::{Goods, Ware};
+use conformance::telling::{Event, Ours, Scene, Server};
+use conformance::world::NOW;
+use ephyra::Source;
+use game::effects::numbers::{Numbers, Strength};
+use game::mail::file;
+use game::save::{Item, LongText};
+
+use crate::shapes::takes_shape;
+use crate::{cover, reaches};
+
+const PEOPLE: [&str; 5] = ["ann", "ben", "cid", "zeus", "rat"];
+const GOD: usize = 3;
+/// A monster, or the shape of somebody.
+const RAT: usize = 4;
+/// These have a save and are not in the game.
+const AWAY: [&str; 2] = ["dan", "eve"];
+
+const SLEEPING: i64 = 4;
+const STANDING: i64 = 8;
+const AFF_SILENCE: i64 = 1 << 21;
+const SILENCE: i64 = 1 << 10;
+const ITEM_INVISIBLE: u64 = 1 << 5;
+const ITEM_NODROP: u64 = 1 << 7;
+const CONTAINER: i8 = 15;
+
+/// With the sanitizers, which notice what is used when it is gone.
+fn program() -> &'static PathBuf {
+    static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
+    PROGRAM.get_or_init(|| driver("telling", Build::Sanitize))
+}
+
+/// A ring, and one that no inn takes.
+fn goods() -> Goods {
+    let kind = |(number, name, rent): (i32, &str, i32)| {
+        format!(
+            "#{number}\n{name} ring~\nthe {name} ring~\nIt lies here.~\n~\n9 0 1\n0 0 0 0\n\
+             1 100 {rent}\n0 0 0\n"
+        )
+    };
+    Goods {
+        items: [(1, "golden", 5), (2, "iron", -1)].map(kind).concat(),
+        shops: String::new(),
+    }
+}
+
+#[derive(Clone, Debug)]
+enum Deed {
+    Does(usize, Mails, Vec<u8>),
+    /// No letter can be written from now on, or one can again.
+    Disk(bool),
+    /// The same for saves.
+    Saves(bool),
+    /// The last bytes of the letters of somebody are gone.
+    Cut(&'static str, usize),
+    /// Their letters do not begin as letters do.
+    Spoil(&'static str),
+    Gets(usize, Ware),
+    HasCoins(usize, u32),
+}
+
+fn some_ware(g: &mut Source) -> Ware {
+    let mut is = |rare: i32, usual: i32, often: f64| if g.bool_with(often) { rare } else { usual };
+    let number = is(2, 1, 0.05);
+    let cost = is(-1, 7500, 0.03);
+    let cost = is(7501, cost, 0.06);
+    let weight = is(30, 1, 0.3);
+    let weight = is(31, weight, 0.05);
+    let kind = is(CONTAINER.into(), 9, 0.04);
+    let level = is(11, 0, 0.08);
+    let flags = (is(1, 0, 0.06) as u64 * ITEM_NODROP) | (is(1, 0, 0.06) as u64 * ITEM_INVISIBLE);
+    Ware {
+        number,
+        cost,
+        weight,
+        kind: kind as i8,
+        level: level.into(),
+        flags,
+        values: [0; 4],
+    }
+}
+
+fn some_character(g: &mut Source, n: usize) -> Character {
+    let words = PEOPLE[n];
+    let mut affected = 0;
+    for (flag, often) in [
+        (AFF_INVISIBLE, 0.05),
+        (AFF_DETECT_INVISIBLE, 0.3),
+        (AFF_SILENCE, 0.05),
+    ] {
+        affected |= if g.bool_with(often) { flag } else { 0 };
+    }
+    let body = match n {
+        RAT => ACT_ISNPC,
+        _ if g.bool_with(0.04) => ACT_LIQUID,
+        _ => 0,
+    };
+    Character {
+        room: Some(usize::from(g.bool_with(0.3))),
+        words: words.into(),
+        name: if n == RAT { "a brown rat" } else { words }.into(),
+        body,
+        affected,
+        trust: if n == GOD { *g.pick(&[1, 9]) } else { 0 },
+        level: *g.pick(&[1, 9, 10, 10, 11, 40]),
+        // Those who fight are none too well, and so are those below.
+        position: *g.pick(&[STANDING, STANDING, STANDING, STANDING, SLEEPING, 3]),
+        // How much they can carry. The rat is as strong as its kind.
+        own: (n != RAT).then(|| Own {
+            numbers: Numbers {
+                strength: Strength {
+                    points: *g.pick(&[4, 9, 12, 18]),
+                    percent: 0,
+                },
+                dexterity: *g.pick(&[3, 12, 17]),
+                ..Numbers::default()
+            },
+            since: NOW.0,
+            ..Own::default()
+        }),
+        ..Character::default()
+    }
+}
+
+fn some_scene(g: &mut Source) -> Scene {
+    let mut characters: Vec<_> = (0..PEOPLE.len()).map(|n| some_character(g, n)).collect();
+    // Ben or the god has taken the shape of a rat, or the god has borrowed one.
+    let shaped = *g.pick(&[None, None, None, None, None, Some(1), Some(1), Some(GOD)]);
+    let borrowed = g.bool_with(0.2);
+    let shaped = if borrowed { Some(GOD) } else { shaped };
+    match shaped {
+        Some(who) if borrowed => {
+            characters[RAT].shape_of = Some(who);
+            // So that letters wait for them.
+            characters[who].affected |= AFF_SILENCE;
+        }
+        Some(who) => takes_shape(&mut characters, who, RAT, None),
+        None => {}
+    }
+    let connections = (0..PEOPLE.len()).filter(|who| match who {
+        who if shaped == Some(*who) => false,
+        &RAT => shaped.is_some(),
+        _ => g.bool_with(0.9),
+    });
+    let connections = connections.map(Some).collect();
+    let mut items = Vec::new();
+    if g.bool_with(0.3) {
+        let sack = Thing {
+            place: Place::Carried(0),
+            words: "purse".into(),
+            name: "a purse".into(),
+            ..Thing::default()
+        };
+        let coin = Thing {
+            place: Place::Inside(0),
+            words: "coin".into(),
+            name: "a coin".into(),
+            ..Thing::default()
+        };
+        items = vec![sack, coin];
+    }
+    let mut scene = Scene {
+        land: Land {
+            rooms: vec![
+                Room::default(),
+                Room {
+                    flags: if g.bool_with(0.1) { SILENCE } else { 0 },
+                    ..Room::default()
+                },
+            ],
+            characters,
+            items,
+            ..Land::default()
+        },
+        connections,
+        ..Scene::default()
+    };
+    scene.land.ask_monsters();
+    scene
+}
+
+/// So many letters wait from the beginning, each with a ring of this weight.
+type Waiting = (&'static str, usize, i32);
+
+fn some_waiting(g: &mut Source) -> Vec<Waiting> {
+    let mut all = Vec::new();
+    for to in ["ann", "ben", "cid", "zeus", "dan"] {
+        if g.bool_with(0.4) {
+            all.push((to, g.int(1..=6), *g.pick(&[1, 1, 30, 200])));
+        }
+    }
+    all
+}
+
+/// The file that they are in. The reader of the C++ server says whether it is one.
+fn waiting((to, count, weight): Waiting) -> Vec<u8> {
+    let ring = Item {
+        number: 1,
+        kind: 9,
+        wear: 1,
+        weight,
+        rent: 5,
+        name: LongText::cut(b"golden ring").0,
+        short_description: LongText::cut(b"the golden ring").0,
+        ..Item::default()
+    };
+    (0..count).fold(Vec::new(), |file, _| {
+        file::add(&file, b"Somebody", to.as_bytes(), 0, &ring).unwrap()
+    })
+}
+
+fn some_deed(g: &mut Source) -> Deed {
+    let who = *g.pick(&[0, 0, 0, 1, 2, GOD, RAT]);
+    match g.int(0..=39) {
+        0..=18 => {
+            let what = *g.pick(&[
+                "ring", "ring", "ring", "ring", "2.ring", "purse", "crown", "",
+            ]);
+            let to = *g.pick(&[
+                "dan", "dan", "dan", "dan", "Dan", "eve", "ann", "ben", "ben", "cid", "zeus",
+                "zeus", "rat", "nobody", "",
+            ]);
+            let link = *g.pick(&[" ", " ", " to "]);
+            Deed::Does(who, Mails::Post, format!(" {what}{link}{to}").into())
+        }
+        19..=26 => Deed::Does(who, Mails::Receive, Vec::new()),
+        27 | 28 => Deed::Does(who, Mails::Check, Vec::new()),
+        29 | 30 => Deed::Does(who, Mails::Comes, Vec::new()),
+        31 => Deed::Disk(g.bool_with(0.5)),
+        32 | 33 => Deed::Saves(g.bool_with(0.6)),
+        34 => Deed::Cut(g.pick(&["ann", "ben", "cid", "dan"]), g.int(1..=400)),
+        35 => Deed::Spoil(g.pick(&["ann", "ben", "dan", "dan"])),
+        36 => Deed::HasCoins(who, *g.pick(&[0, 499, 500])),
+        _ => Deed::Gets(who, some_ware(g)),
+    }
+}
+
+const OUTCOMES: [&str; 32] = [
+    "nothing is asked for",
+    "a level is too low",
+    "there is no such thing",
+    "there is nobody of that name",
+    "it costs too much",
+    "it has no price or no rent",
+    "it is cursed",
+    "it is a container",
+    "there is something in it",
+    "it is too heavy",
+    "whoever sends is silent",
+    "there is not enough gold",
+    "to oneself",
+    "it is too strong for them",
+    "they are busy",
+    "they get it at once",
+    "it is stored",
+    "it is stored for somebody who is there",
+    "enough waits for them",
+    "it cannot be stored",
+    "nothing waits",
+    "a shape gets nothing",
+    "she hands it over",
+    "somebody has too much",
+    "it cannot be written down",
+    "how many wait",
+    "somebody comes and letters wait",
+    "somebody comes and nothing waits",
+    "half a letter goes",
+    "letters are damaged",
+    "a shape sends something",
+    "whoever has it first is saved first",
+];
+
+fn covers(events: &[Event], deed: &Deed) {
+    let words = [
+        ("nothing is asked for", "Huh? The command is SEND"),
+        ("a level is too low", "not high enough level"),
+        ("there is no such thing", "Hmmmm, you have no"),
+        ("there is nobody of that name", "who are you trying to kid"),
+        ("it costs too much", "way to valuable"),
+        ("it has no price or no rent", "I cannot deliver that"),
+        ("it is cursed", "CURSED"),
+        ("it is a container", "cannot mail a container"),
+        ("there is something in it", "there is something in that"),
+        ("it is too heavy", "puff of smoke"),
+        ("whoever sends is silent", "in a silence zone!"),
+        ("there is not enough gold", "have enough money"),
+        ("to oneself", "to yourself?"),
+        ("it is too strong for them", "is WAY to powerful"),
+        ("they are busy", "such a good time to deliver"),
+        ("they get it at once", "in a screech of dust"),
+        ("it is stored", "melts into the earth"),
+        (
+            "it is stored for somebody who is there",
+            "a package waiting in storage",
+        ),
+        ("enough waits for them", "has enough waiting"),
+        ("it cannot be stored", "unable to store mail"),
+        ("nothing waits", "nothing in storage for you"),
+        ("a shape gets nothing", "would not know you like this"),
+        ("she hands it over", "She hands you"),
+        ("somebody has too much", "put it on the floor"),
+        ("it cannot be written down", "cannot write down"),
+    ];
+    let texts: Vec<String> = events.iter().filter_map(text).collect();
+    let is_read = |words: &str| texts.iter().any(|text| text.contains(words));
+    for (outcome, words) in words {
+        cover(is_read(words), outcome);
+    }
+    let waits = is_read("items waiting in storage");
+    let does = |what| matches!(deed, Deed::Does(_, does, _) if *does == what);
+    cover(does(Mails::Check) && waits, "how many wait");
+    cover(
+        does(Mails::Comes) && waits,
+        "somebody comes and letters wait",
+    );
+    cover(
+        does(Mails::Comes) && !waits,
+        "somebody comes and nothing waits",
+    );
+    let sends = matches!(deed, Deed::Does(RAT, Mails::Post, _));
+    let is_sent = is_read("in a screech of dust") || is_read("melts into the earth");
+    cover(sends && is_sent, "a shape sends something");
+    let saved: Vec<_> = events
+        .iter()
+        .filter(|event| matches!(event, Event::Saved(..)))
+        .collect();
+    let first = saved.len() == 2 && is_read("in a screech of dust");
+    cover(first, "whoever has it first is saved first");
+}
+
+fn text(event: &Event) -> Option<String> {
+    match event {
+        Event::Read(_, text) => Some(text.to_string()),
+        _ => None,
+    }
+}
+
+/// The letters in this folder, by their names.
+fn letters_in(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut all = BTreeMap::new();
+    for name in PEOPLE.iter().chain(&AWAY).chain(&["nobody"]) {
+        if let Ok(file) = fs::read(path(folder, name)) {
+            all.insert(format!("mail/{name}"), file);
+        }
+    }
+    all
+}
+
+fn path(folder: &Path, name: &str) -> PathBuf {
+    folder.join(format!("mail/{}/{name}.mail", &name[..1]))
+}
+
+/// While these folders are there, no new file can be.
+fn set_disk(folder: &Path, is_full: bool) {
+    for name in PEOPLE.iter().chain(&AWAY) {
+        let new = path(folder, name).with_extension("mail.tmp");
+        match (is_full, new.is_dir()) {
+            (true, false) => fs::create_dir(new).unwrap(),
+            (false, true) => fs::remove_dir(new).unwrap(),
+            _ => {}
+        }
+    }
+}
+
+/// What the log says is said in other words.
+fn but_the_log(events: Vec<Event>) -> Vec<Event> {
+    let mut events = events;
+    events.retain(|event| !matches!(event, Event::Log(_)));
+    events
+}
+
+/// After anything that somebody does with letters, everybody has read the same in both servers, the same
+/// players were saved in the same order, everybody has the same things and coins, and the letters are the
+/// same, byte for byte. That is so for letters that are damaged, and while nothing can be written, as
+/// well.
+#[test]
+fn everybody_reads_the_same_of_letters() {
+    let mut server = Server::new(program());
+    let goods = goods();
+    let cases = |g: &mut Source| {
+        let scene = some_scene(g);
+        let coins: Vec<u32> = PEOPLE
+            .iter()
+            .map(|_| *g.pick(&[499, 1000, 5000, 5000, 50_000]))
+            .collect();
+        let wares: Vec<_> = (0..g.int(3..=14))
+            .map(|_| (*g.pick(&[0, 0, 0, 1, 2, GOD, RAT]), some_ware(g)))
+            .collect();
+        let deeds: Vec<_> = (0..g.int(6..=24)).map(|_| some_deed(g)).collect();
+        (scene, (coins, wares, some_waiting(g)), deeds)
+    };
+    reaches(&OUTCOMES, 1500, cases, |(scene, begins_with, deeds)| {
+        let (coins, wares, letters) = begins_with;
+        let folder = scratch("letters");
+        for letter in 'a'..='z' {
+            fs::create_dir_all(folder.join(format!("mail/{letter}"))).unwrap();
+        }
+        let mut ours = Ours::with_goods(&scene, &goods);
+        server.lay_out(&scene);
+        server.has_a_disk(true);
+        server.stocks(&goods, &folder);
+        server.chances(1);
+        ours.chances(1);
+        for name in AWAY {
+            server.is_saved_as(name);
+            ours.is_saved_as(name);
+        }
+        // What somebody in a shape has is with that, and nothing with their own body, which nobody can
+        // reach. When they come back that has it: suite/effects/bodies.rs, suite/players/bodies.rs.
+        let hand_of = |who: usize| {
+            let shape = &scene.land.characters[RAT];
+            let is_in_it = shape.shape_of == Some(who) && shape.body & ACT_POLYSELF != 0;
+            if is_in_it { RAT } else { who }
+        };
+        for (who, coins) in coins.into_iter().enumerate() {
+            let who = hand_of(who);
+            server.has_coins(who, coins);
+            ours.has_coins(who, coins);
+        }
+        for (who, ware) in &wares {
+            let who = hand_of(*who);
+            server.carries(who, ware);
+            ours.carries(who, ware);
+        }
+        for one in letters {
+            let file = waiting(one);
+            fs::write(path(&folder, one.0), &file).unwrap();
+            ours.mail.files.all.insert(format!("mail/{}", one.0), file);
+        }
+        for deed in &deeds {
+            match deed {
+                Deed::Does(who, does, argument) => {
+                    // A body that waits for its player does nothing.
+                    let waits = scene.land.characters[RAT].shape_of == Some(*who);
+                    let who = if waits { RAT } else { *who };
+                    let we = ours.mails(who, *does, argument);
+                    let logged = |words: &str| {
+                        let is = |event: &Event| matches!(event, Event::Log(text) if text.to_string().contains(words));
+                        we.iter().any(is)
+                    };
+                    cover(logged("half a letter"), "half a letter goes");
+                    cover(logged("are damaged"), "letters are damaged");
+                    let they = server.mails(who, *does, argument);
+                    covers(&they, deed);
+                    assert_eq!(but_the_log(we), but_the_log(they), "{deed:?}");
+                }
+                Deed::Disk(is_full) => {
+                    ours.mail.files.is_full = *is_full;
+                    set_disk(&folder, *is_full);
+                }
+                Deed::Saves(cannot) => {
+                    ours.mail.cannot_save = *cannot;
+                    server.has_a_disk(!*cannot);
+                }
+                Deed::Cut(name, bytes) => change(&mut ours, &folder, name, |file| {
+                    file.truncate(file.len().saturating_sub(*bytes));
+                }),
+                Deed::Spoil(name) => change(&mut ours, &folder, name, |file| {
+                    if let Some(first) = file.first_mut() {
+                        *first = b'9';
+                    }
+                }),
+                Deed::Gets(who, ware) => {
+                    let who = hand_of(*who);
+                    server.carries(who, ware);
+                    ours.carries(who, ware);
+                }
+                Deed::HasCoins(who, coins) => {
+                    let who = hand_of(*who);
+                    server.has_coins(who, *coins);
+                    ours.has_coins(who, *coins);
+                }
+            }
+            assert_eq!(ours.wares(), server.wares(), "after {deed:?}");
+            let mut letters = ours.mail.files.all.clone();
+            letters.retain(|name, _| name.starts_with("mail/"));
+            assert_eq!(letters, letters_in(&folder), "after {deed:?}");
+        }
+        fs::remove_dir_all(folder).unwrap();
+    });
+}
+
+/// Something becomes of the letters of somebody while nobody looks.
+fn change(ours: &mut Ours, folder: &Path, name: &str, with: impl Fn(&mut Vec<u8>)) {
+    if let Some(file) = ours.mail.files.all.get_mut(&format!("mail/{name}")) {
+        with(file);
+        fs::write(path(folder, name), file).unwrap();
+    }
+}
+
+/// Ann and Ben, who is in the game or not, and a ring that Ann carries.
+fn with_a_ring(ben: bool) -> Scene {
+    let person = |words: &str| Character {
+        room: Some(0),
+        words: words.into(),
+        name: words.into(),
+        level: 40,
+        position: STANDING,
+        ..Character::default()
+    };
+    Scene {
+        land: Land {
+            rooms: vec![Room::default()],
+            characters: vec![person("ann"), person(if ben { "ben" } else { "cid" })],
+            ..Land::default()
+        },
+        connections: vec![Some(0), Some(1)],
+        ..Scene::default()
+    }
+}
+
+/// The disk has the new file, and only its folder may still be as it was. Then there is one ring as well:
+/// a letter that is there was sent, and whoever gives a ring to somebody whose save may be gone some day
+/// has it in their last one.
+#[test]
+fn a_file_that_is_there_is_no_file_that_is_not() {
+    let goods = goods();
+    let ring = Ware {
+        number: 1,
+        cost: 100,
+        weight: 1,
+        kind: 9,
+        level: 0,
+        flags: 0,
+        values: [0; 4],
+    };
+    for ben in [false, true] {
+        let scene = with_a_ring(ben);
+        let mut ours = Ours::with_goods(&scene, &goods);
+        ours.is_saved_as("ben");
+        ours.has_coins(0, 1000);
+        ours.carries(0, &ring);
+        let file = if ben { "save/ben" } else { "mail/ben" };
+        ours.mail.files.fault = Some(Fault::IsNotFlushed(file.into()));
+        let before = ours.mail.files.all.clone();
+        let events = ours.mails(0, Mails::Post, b" ring ben");
+        let files = &ours.mail.files;
+        assert_ne!(files.all.get(file), before.get(file), "{events:?}");
+        assert!(files.all.contains_key(file));
+        let [ann, other] = &ours.wares()[..] else {
+            panic!("two people")
+        };
+        assert_eq!((ann.0, ann.1.len()), (500, 0));
+        assert_eq!(other.1.len(), usize::from(ben));
+        // Whoever has sent a letter is saved without the ring, and whoever gave it to somebody is not.
+        let saved = |who| events.contains(&Event::Saved(who, false));
+        assert_eq!([saved(0), saved(1)], [!ben, ben]);
+    }
+}

@@ -54,11 +54,20 @@ static void shops_ware(void)
     obj_to_char(obj, ch);
 }
 
+/* A body that waits for the way back still has a number, which the way back writes over. The gold is
+   in the hand of the shape. */
+static int in_hand(struct char_data *ch)
+{
+    for (int c = 0; c < characters; c++)
+        if (who[c] && who[c]->orig == ch && IS_SET(who[c]->specials.mob_act, ACT_POLYSELF)) return 0;
+    return GET_GOLD(ch);
+}
+
 static void shops_wares(void)
 {
     putchar('[');
     for (int c = 0; c < characters; c++) {
-        printf(c ? ",[%d,[" : "[%d,[", GET_GOLD(who[c]));
+        printf(c ? ",[%d,[" : "[%d,[", in_hand(who[c]));
         for (struct obj_data *obj = who[c]->carrying; obj; obj = obj->next_content) {
             const struct obj_flag_data *is = &obj->obj_flags;
             printf("%s[%d,%d,%d,%d,%ld,%lu", obj == who[c]->carrying ? "" : ",",

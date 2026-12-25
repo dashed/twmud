@@ -16,6 +16,7 @@ use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Definitions};
 use serde_json::{Value, json};
 
+use crate::disk::Files;
 use crate::places::Lowest;
 use crate::playable::{item, plain_character};
 use crate::repo;
@@ -276,7 +277,8 @@ impl Side for Rust {
         fs::remove_file(&self.file).unwrap();
         if !self.forgets {
             let name = FileName::of(NAME.as_bytes()).unwrap();
-            let gone = away::delete(&mut self.world, name);
+            // Nobody has sent them anything.
+            let gone = away::delete(&mut self.world, name, &mut Files::default()).unwrap();
             assert_eq!(gone.of().as_str(), NAME.to_ascii_lowercase());
         }
     }

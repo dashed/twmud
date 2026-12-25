@@ -1,0 +1,331 @@
+//! Things that people send each other: `mail.c`.
+//!
+//! Whoever is there gets it at once. If they are not, or cannot take it now, it waits for them in a
+//! [file], with a letter that says who has sent it.
+//!
+//! # A thing is somewhere
+//!
+//! Whenever the server ends, a thing is on somebody, in their save, or in a letter, and never nowhere.
+//! `spec/letters.spock` proves that for any number of people and things. It rests on the order in which
+//! files change, and nobody chooses that order:
+//!
+//! - Letters are deleted with a [`Done`], which only [`receives`] makes, from the [`Installed`] of a save
+//!   that has all that was in them, and [`delete_all`], when their player is deleted.
+//! - What goes from hand to hand is a [`Given`](crate::world::live::Given), and all that can be done with
+//!   that is to save whoever has it now, and then the other one.
+//!
+//! What is in letters counts for the limits of the zones.
+//!
+//! Not here: that gods read of a damaged file at once. It is in the log.
+
+use std::fmt;
+
+use rules::install::Disk;
+
+use crate::find::unseen::real_names;
+use crate::player::item::{from_save, kind};
+use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
+use crate::save::{self, FileName, Installed};
+use crate::telling::{Act, Line, Telling, To};
+use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
+
+pub mod file;
+mod sending;
+
+use file::Letter;
+pub use sending::sends;
+
+/// Where the letters are, and the saves of those who are not in the game.
+pub trait Letters {
+    type Error: fmt::Display + 'static;
+    type Disk<'a>: Disk<Error = Self::Error>
+    where
+        Self: 'a;
+
+    /// The bytes of the file with the letters for somebody, or none if there is no file.
+    fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
+    /// To put a new file in the place of the old one.
+    fn disk(&mut self, to: &FileName) -> Self::Disk<'_>;
+    /// Takes a file away. If there is none, that is done.
+    fn delete(&mut self, letters: Done) -> Result<(), Self::Error>;
+    /// The last save of somebody, if there is one that can be read.
+    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>>;
+}
+
+impl<L: Letters> Letters for &mut L {
+    type Error = L::Error;
+    type Disk<'a>
+        = L::Disk<'a>
+    where
+        Self: 'a;
+
+    fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, L::Error> {
+        (**self).read(to)
+    }
+
+    fn disk(&mut self, to: &FileName) -> L::Disk<'_> {
+        (**self).disk(to)
+    }
+
+    fn delete(&mut self, letters: Done) -> Result<(), L::Error> {
+        (**self).delete(letters)
+    }
+
+    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>> {
+        (**self).save_of(who)
+    }
+}
+
+/// The letters for somebody are done with, and their file goes. Nobody else can say so:
+///
+/// ```compile_fail,E0423
+/// use game::mail::Done;
+/// # let name = game::save::FileName::of(b"Ann").unwrap();
+/// let done = Done(name);
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "their file has to go"]
+pub struct Done(FileName);
+
+impl Done {
+    /// Whose letters they are.
+    pub fn of(&self) -> &FileName {
+        &self.0
+    }
+}
+
+/// What this needs besides the world and its people.
+pub trait Mailing: Saving {
+    fn letters(&mut self) -> impl Letters;
+    /// This was in a letter: [`newcomers::known_item`](crate::newcomers::known_item).
+    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut>;
+}
+
+/// What waits for somebody.
+#[derive(Default)]
+struct Waiting {
+    /// The bytes of the letters that are whole.
+    whole: Vec<u8>,
+    count: usize,
+    has_half: bool,
+}
+
+/// Their file is damaged, and it is in the log. Nobody knows how many letters there are, and nobody
+/// would find one that comes behind the damage.
+struct Damaged;
+
+fn waiting(game: &mut impl Mailing, to: &FileName) -> Result<Waiting, Damaged> {
+    let name = to.as_str();
+    let read = game.letters().read(to);
+    let file = match read {
+        Ok(file) => file.unwrap_or_default(),
+        Err(why) => {
+            game.log(format!("MAIL - the letters for {name} cannot be read: {why}").as_bytes());
+            return Err(Damaged);
+        }
+    };
+    let Ok(found) = file::read(&file) else {
+        game.log(format!("MAIL - the letters for {name} are damaged").as_bytes());
+        return Err(Damaged);
+    };
+    Ok(Waiting {
+        count: found.letters.len(),
+        has_half: found.has_half,
+        whole: found.whole.to_vec(),
+    })
+}
+
+fn log_half_a_letter(game: &mut impl Mailing, to: &FileName) {
+    let name = to.as_str();
+    game.log(format!("MAIL - half a letter for {name} is taken away").as_bytes());
+}
+
+/// Whose letters those are that somebody asks for. A god in a monster asks for their own. None for a
+/// monster, whatever it is called.
+fn file_of(world: &World, who: CharacterId) -> Option<FileName> {
+    FileName::of(real_names(world, who))
+}
+
+/// Tells somebody how many letters wait for them: `do_mail_check`. If there are none, they read that only
+/// if they have `asked`, and not when they come into the game.
+pub fn checks(game: &mut impl Mailing, who: CharacterId, asked: bool) {
+    let to = file_of(game.world(), who);
+    let waiting = to.and_then(|to| waiting(game, &to).ok());
+    match waiting.map_or(0, |waiting| waiting.count) {
+        0 if asked => {
+            game.tell(who, "Nope... nothing for you.  Try again tommorow :)\n\r");
+        }
+        0 => {}
+        count => {
+            let text = format!("$CRYou have {count} items waiting in storage.$CN\n\r");
+            game.tell(who, Line::Colored(text.as_bytes()));
+        }
+    }
+}
+
+/// Somebody wants all that waits for them: `do_mail_receive`.
+///
+/// It is all theirs and in their save before its letters go. If either fails, they have nothing of it,
+/// and it waits on.
+pub fn receives(game: &mut impl Mailing, who: CharacterId) {
+    let to = file_of(game.world(), who);
+    let waits = to.and_then(|to| Some((waiting(game, &to).ok()?, to)));
+    let Some((waits, to)) = waits.filter(|(waits, _)| waits.count > 0) else {
+        return game.tell(who, "Sorry, I have nothing in storage for you.\n\r");
+    };
+    // No save has what a monster carries.
+    if !game.world().character(who).is_some_and(|is| is.is_player()) {
+        return game.tell(
+            who,
+            "The TWex delivery elf would not know you like this.\n\r",
+        );
+    }
+    game.tell(
+        who,
+        "The TWex delivery elf falls from the sky, picks herself up\n\r\
+         and looks at her list.  Seeing your name on her list, she smiles\n\r\
+         and reaches into her Bag of Holding.\n\r",
+    );
+    let brought = brings(game, who, &to, &waits);
+    let saved = keep(game, who, IN_THE_GAME).map(|kept| kept.file);
+    if !letters_go(game, &to, saved) {
+        for (_, item) in brought {
+            item.map(|item| game.world_mut().remove_item(item));
+        }
+        // The last one may have them.
+        save(game, who, false);
+        return game.tell(
+            who,
+            "But she cannot write down that you have got it, so she takes it all with\n\r\
+             her again.  Please tell a god.\n\r",
+        );
+    }
+    game.world_mut()
+        .letters_count_no_more(to.as_str().as_bytes());
+    if waits.has_half {
+        log_half_a_letter(game, &to);
+    }
+    let dropped = hands_out(game, who, &brought);
+    game.tell(
+        who,
+        "Seeing that her job is complete, she vanishes with a POP!\n\r",
+    );
+    let act = Act::new("$n just received a package.", who).hidden();
+    game.act(&act, To::Room);
+    if dropped {
+        // They have less than was saved.
+        save(game, who, false);
+    }
+}
+
+/// What is in the letters comes into the world, to whoever it was sent to. With each is who sent it.
+/// None if there is too much damage to say what it was.
+fn brings(
+    game: &mut impl Mailing,
+    who: CharacterId,
+    to: &FileName,
+    waits: &Waiting,
+) -> Vec<(Vec<u8>, Option<ItemId>)> {
+    // It was read before.
+    let letters = file::read(&waits.whole).unwrap_or_default().letters;
+    let brought = letters.into_iter().map(|letter| {
+        let item = match save::read_item(letter.item) {
+            Ok((item, notes)) => {
+                for note in notes {
+                    log_damage(game, to, &letter, &note);
+                }
+                let kind = kind(&item, game.world().item_kinds()).cloned();
+                let item = from_save(&item, kind.as_ref(), game.random());
+                game.puts_back(item, Place::Carried(who)).ok()
+            }
+            Err(damage) => {
+                log_damage(game, to, &letter, &damage);
+                None
+            }
+        };
+        (letter.from.to_vec(), item)
+    });
+    brought.collect()
+}
+
+fn log_damage(game: &mut impl Mailing, to: &FileName, letter: &Letter, what: &dyn fmt::Debug) {
+    let text = format!(" for {}: {what:?}", to.as_str());
+    let line = [b"MAIL - a damaged item from ", letter.from, text.as_bytes()];
+    game.log(&line.concat());
+}
+
+/// The letters go if this save, which has all that was in them, is that of whoever they are for.
+fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Option<Installed>) -> bool {
+    if saved.is_none_or(|saved| saved.of() != to) {
+        return false;
+    }
+    let gone = game.letters().delete(Done(to.clone()));
+    if let Err(why) = &gone {
+        let line = format!(
+            "ERROR - Unable to delete the letters for {}: {why}",
+            to.as_str()
+        );
+        game.log(line.as_bytes());
+    }
+    gone.is_ok()
+}
+
+/// They have it all already, and now they read what it is. One after the other, what they cannot carry
+/// falls to the floor. Whether anything does.
+fn hands_out(
+    game: &mut impl Mailing,
+    who: CharacterId,
+    brought: &[(Vec<u8>, Option<ItemId>)],
+) -> bool {
+    let mut dropped = false;
+    for (n, (from, item)) in brought.iter().enumerate() {
+        let Some(item) = *item else {
+            let text = "Suddenly the elf frowns, realizes theres been a mistake and goes on.\n\r";
+            game.tell(who, text);
+            continue;
+        };
+        let name = short(game.world(), item);
+        game.tell(
+            who,
+            &[b"She hands you ", &name[..], b" from ", from, b".\n\r"].concat(),
+        );
+        let later = brought[n + 1..].iter().filter_map(|(_, item)| *item);
+        let room = game.world().room_of(who);
+        if let Some(room) = room.filter(|_| has_too_much(game.world(), who, later)) {
+            let text = "Hey... you can't carry that... here I'll put it on the floor for you.\n\r";
+            game.tell(who, text);
+            dropped |= game.world_mut().put(item, Place::Room(room)).is_ok();
+        }
+    }
+    dropped
+}
+
+/// Whether somebody carries more than they can, without those that the elf has still to hand out.
+fn has_too_much(world: &World, who: CharacterId, later: impl Iterator<Item = ItemId>) -> bool {
+    let mut count = world.carried_count(who);
+    let mut weight = world.carried_weight(who);
+    for item in later {
+        count -= 1;
+        weight -= world.weight(item);
+    }
+    let most = (world.most_things(who), world.most_weight(who));
+    count > most.0.unwrap_or_default() || weight > most.1.unwrap_or_default()
+}
+
+fn short(world: &World, item: ItemId) -> Vec<u8> {
+    let is = world.item(item);
+    is.map_or(Vec::new(), |is| is.short_description.as_bytes().to_vec())
+}
+
+/// Somebody is deleted, and all that waits for them goes with them, or whoever is the next with their
+/// name would get it: `delete_mail`. Only [`player::away::delete`](crate::player::away::delete) asks
+/// for this.
+pub(crate) fn delete_all<L: Letters>(
+    world: &mut World,
+    letters: &mut L,
+    to: &FileName,
+) -> Result<(), L::Error> {
+    letters.delete(Done(to.clone()))?;
+    world.letters_count_no_more(to.as_str().as_bytes());
+    Ok(())
+}

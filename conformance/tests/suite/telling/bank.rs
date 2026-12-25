@@ -162,6 +162,7 @@ fn the_bank_keeps_gold_as_the_servers_does() {
     let mut server = server();
     reaches(&SEEN, 1500, some_case, |case| {
         server.lay_out(&case.scene);
+        server.has_a_disk(true);
         server.hears(GOD);
         let mut ours = Ours::new(&case.scene);
         ours.hears = Some(GOD);

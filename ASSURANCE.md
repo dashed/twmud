@@ -60,7 +60,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B15 | Who may attack a player is one rule for every part that asks, and nobody takes a refusal for a yes | `World` | `duels` | L3 | L4 | L4 | done |
 | B16 | A number that a god sets is one that the game can hold and reckon with, and what is no number sets nothing | `game::gods` | `gods` | L3 | L4 part | L4 | 6 |
 | B17 | What somebody writes on a board is one message when it ends, however it ends; whoever has the pen can finish or loses it at last; and no message is lost with the file | `game::session`, `game::boards` | `boards` | L3 | L4 part | L4 | 6 |
-| B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | - | `letters` | L3 | - | L4 | 6 |
+| B18 | Whatever goes from one player to another, by hand or in a letter, is in a file all the time: never nowhere, and twice only after a kill. Letters are for their player and for nobody who comes to have the name | `game::mail`, `player::saving` | `letters` | L3 | L4 part | L4 | 6 |
 | B19 | What a monster does with its spells and skills is of use when it does it, the best of its set, and paid for once, and each of its turns ends | `monsters::abilities` | `abilities` | L3 | L3 | L5 | 6 |
 | C1 | Fights, spells, scripts and messages are those of the old game | each part | `compare` | L3 part | - | L3 | with each part |
 | C2 | One server to a directory, and time travel keeps one | `runner` | `supervisor` | L3 | L3 | L3 | done |
@@ -728,7 +728,7 @@ player who goes on changing, and may promise this and no more:
   if its bytes say so. Ways around it: `Draft` and `Ended` can be dropped, which only the model and a
   warning of the compiler notice, and so can a `Busy`. Whoever pulls somebody into the void has to call
   `Sessions::leaves_the_board`; nothing in Rust does that yet.
-- **B18** So far for the C++ server: `do_mail_receive` and `save_what_was_given` save whoever has it now
+- **B18** In the C++ server `do_mail_receive` and `save_what_was_given` save whoever has it now
   first (0257), and `delete_mail` goes with the player (0258). Shown: `spec/letters.spock`, proved for
   any number of people and things, and the server driven by it, with either of two files failing and a
   kill between them; and the server killed before each operation on the files of the two, also with
@@ -739,6 +739,12 @@ player who goes on changing, and may promise this and no more:
   is saved when their time comes, and so is whoever has it then. What is for sale in an auction is in no
   save until somebody has it, which is read in the source and not tried. What is left is in
   [compat/README.md](compat/README.md).
+  In Rust the order is no choice: `World::give` makes a `Given`, and all that can be done with that is
+  `save_both`; letters are deleted with a `Done`, which `game::mail` makes from the `Installed` of the
+  receiver's save, and which goes with a deleted player. The same model drives it, on 200 walks, and
+  generated commands give the same texts, files, saves and coins as `mail.c`. Ways around it:
+  `World::put` moves a thing between two players without a `Given`, and a `Given` can be dropped, with a
+  warning of the compiler.
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
   those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers

@@ -7,6 +7,7 @@ use crate::bank::{BALANCE, DEPOSIT, WITHDRAW};
 use crate::commands::{CommandNumber, begins, first_that_counts, number};
 use crate::find::unseen::real_names;
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
+use crate::player::saving::save_here;
 use crate::telling::Telling;
 use crate::world::live::guilds::log::Deed;
 use crate::world::live::money::Purse;
@@ -99,7 +100,7 @@ fn deposit(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> bool {
     if own == Some(guild) {
         game.tell(who, format!("{whose} balance is {now}.\n\r").as_bytes());
     }
-    game.saves_here(who);
+    save_here(game, who);
     keep(game);
     write_down(game, who, deed, amount, guild);
     true
@@ -143,7 +144,7 @@ fn withdraw(game: &mut impl Scene, who: CharacterId, argument: &[u8]) -> bool {
     let now = game.world().gold_in(purse).unwrap_or_default();
     game.tell(who, format!("Your balance is {now}.\n\r").as_bytes());
     // First whoever has the gold now: if the server ends in between, nothing is lost.
-    game.saves_here(who);
+    save_here(game, who);
     keep(game);
     write_down(game, who, Deed::TakesGold, amount, guild);
     true

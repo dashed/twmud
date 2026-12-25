@@ -14,6 +14,8 @@ use conformance::spock::agrees;
 use crate::save_trace::SAVE;
 use crate::spock_test;
 
+mod said;
+
 /// A small room without anything special, and one in which nobody makes a sound.
 const ROOM: i64 = 373;
 const SILENT: i64 = 335;
@@ -329,9 +331,11 @@ fn letters_conform_to_their_model() {
     let walks = spock_test("spec/letters.spock")
         .driver("letters-driver", env!("CARGO_BIN_EXE_letters-driver"))
         .env("SESSION", compile::driver("session", Build::Normal))
-        .gives(&[agrees("mail_cpp")]);
+        .gives(&["mail_cpp", "mail_rust"].map(agrees));
     let steps = ["posts", "hands", "receives", "stops", "is_deleted"];
-    walks.assert_often("", 20, &steps);
+    for server in ["--cpp", "--rust"] {
+        walks.assert_often(server, 20, &steps);
+    }
 }
 
 /// The files of the two, and what is in them.

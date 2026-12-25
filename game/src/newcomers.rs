@@ -62,11 +62,29 @@ pub fn opens<T>(
 pub fn player<T>(who: CharacterId, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
     for item in world.belongings(who) {
         for item in world.with_all_inside(item) {
-            let pulses = world.item(item).and_then(sounds::of_item);
-            let first = sounds::first(pulses, heart, random);
-            sounds::wait(Source::Item(item), first, world);
+            is_heard(item, world, heart, random);
         }
     }
+}
+
+/// An item comes back into the world as it was written down in a letter.
+pub fn known_item<T>(
+    item: Item,
+    place: Place,
+    world: &mut World,
+    heart: &Heart<T>,
+    random: &mut impl Random,
+) -> Result<ItemId, CannotPut> {
+    let id = world.add_item(item, place)?;
+    is_heard(id, world, heart, random);
+    Ok(id)
+}
+
+/// From now on, if it makes sounds.
+fn is_heard<T>(item: ItemId, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
+    let pulses = world.item(item).and_then(sounds::of_item);
+    let first = sounds::first(pulses, heart, random);
+    sounds::wait(Source::Item(item), first, world);
 }
 
 /// Why there is no new item.

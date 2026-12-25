@@ -974,6 +974,10 @@ letters	live	suite	letters::what_is_in_a_letter_counts	ok	any
 letters	live	suite	letters::nobody_reads_of_a_silence_that_another_asks_about	ok	any
 letters	live	suite	letters::what_has_something_in_it_is_not_sent	ok	any
 inns	live	suite	inns::whoever_is_not_saved_has_no_room_and_pays_nothing	ok	linux
+letters	refused	doc-tests of game	mail::Done - compile fail #1	ok	any
+letters	refused	doc-tests of game	world::live::places::Given - compile fail #1	ok	any
+letters	live	suite	letters::said::everybody_reads_the_same_of_letters	ok	any
+letters	live	suite	letters::said::a_file_that_is_there_is_no_file_that_is_not	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
 commands	live	suite	mail::what_cannot_be_stored_stays_with_its_owner	ok	any

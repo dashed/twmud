@@ -223,10 +223,10 @@ pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
 /// do not know the kind any more.
 pub fn saved_item(
     number: ItemNumber,
-    kinds: &Table<ItemTemplate>,
+    kind: Option<&ItemTemplate>,
     random: &mut impl Random,
 ) -> Item {
-    match kinds.find(number) {
+    match kind {
         Some(kind) => exact_item(kind, random),
         None => Item::new(number),
     }

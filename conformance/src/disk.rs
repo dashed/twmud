@@ -1,0 +1,104 @@
+//! Files in memory, for what the servers of `game` in our tests write.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rules::install::Disk;
+
+pub const FULL: &str = "No space left on device";
+const BROKEN: &str = "Input/output error";
+
+/// What happens as soon as a file is to change whose name begins like this.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Fails(String),
+    /// The server is killed before that. So whatever it does from then on changes no file.
+    Kills(String),
+    /// The new file is in its place, and nobody knows whether that will last.
+    IsNotFlushed(String),
+}
+
+/// Files by their names. While the disk is full, there is no room for a new one, but one that is there
+/// can get another name.
+#[derive(Clone, Debug, Default)]
+pub struct Files {
+    pub all: BTreeMap<String, Vec<u8>>,
+    pub is_full: bool,
+    /// These are there, and nobody can read them.
+    pub unreadable: BTreeSet<String>,
+    pub fault: Option<Fault>,
+    pub is_killed: bool,
+    pub log: Vec<String>,
+}
+
+impl Files {
+    /// The file with this name is to change.
+    fn begins(&mut self, name: &str) -> Result<(), &'static str> {
+        match &self.fault {
+            Some(Fault::Fails(of)) if name.starts_with(of) => return Err(BROKEN),
+            Some(Fault::Kills(of)) if name.starts_with(of) => self.is_killed = true,
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// To put a new file in the place of this one.
+    pub fn new_file(&mut self, name: String) -> New<'_> {
+        New {
+            files: self,
+            name,
+            new: Vec::new(),
+        }
+    }
+
+    pub fn delete(&mut self, name: &str) -> Result<(), &'static str> {
+        self.begins(name)?;
+        if !self.is_killed {
+            self.all.remove(name);
+        }
+        Ok(())
+    }
+}
+
+/// A new file, which is not among the others yet.
+pub struct New<'a> {
+    files: &'a mut Files,
+    name: String,
+    new: Vec<u8>,
+}
+
+impl Disk for New<'_> {
+    type Error = &'static str;
+
+    fn create(&mut self) -> Result<(), &'static str> {
+        self.files.begins(&self.name)?;
+        if self.files.is_full {
+            Err(FULL)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn write(&mut self, save: &[u8]) -> Result<(), &'static str> {
+        self.new = save.to_vec();
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), &'static str> {
+        Ok(())
+    }
+
+    fn swap(&mut self) -> Result<(), &'static str> {
+        if !self.files.is_killed {
+            let (name, new) = (self.name.clone(), self.new.clone());
+            self.files.all.insert(name, new);
+        }
+        Ok(())
+    }
+
+    fn flush_folder(&mut self) -> Result<(), &'static str> {
+        match &self.files.fault {
+            Some(Fault::IsNotFlushed(of)) if self.name.starts_with(of) => Err(BROKEN),
+            _ => Ok(()),
+        }
+    }
+}

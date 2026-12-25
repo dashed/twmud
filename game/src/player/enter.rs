@@ -339,7 +339,7 @@ fn bring_items(
 ) {
     let mut brought = BTreeMap::new();
     for (index, holder, saved) in items.iter() {
-        let mut item = item::from_save(saved, world.item_kinds(), random);
+        let mut item = item::from_save(saved, item::kind(saved, world.item_kinds()), random);
         let in_hand = WearFlags::WIELD.with(WearFlags::HOLD);
         let shoots = item.kind.known() == Some(ItemKind::Weapon) && item.values[3] == SHOOTS;
         if shoots && item.wear.has(in_hand) {

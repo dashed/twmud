@@ -4,7 +4,7 @@
 //! Whom and what they see at all is [`crate::sight`]'s to say, and whom and what they mean by a
 //! name is [`crate::find`]'s. Here is what they read of it.
 
-use crate::calendar::UnixTime;
+use crate::calendar::Clock;
 use crate::class::Class;
 use crate::commands::{first_that_counts, without_space};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
@@ -37,8 +37,7 @@ pub use whereabouts::whereabouts;
 const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
-pub trait Eyes: Pages + Sweeps + Chances {
-    fn now(&self) -> UnixTime;
+pub trait Eyes: Pages + Sweeps + Chances + Clock {
     /// Whoever follows a trail reads where it leads from here, or that it ends: `track`.
     fn follow_trail(&mut self, who: CharacterId);
 }

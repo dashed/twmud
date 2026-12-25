@@ -3,7 +3,7 @@
 
 use conformance::playable::character;
 use conformance::recovery::an_hour;
-use game::calendar::{EPOCH, UnixTime};
+use game::calendar::{Clock, EPOCH, UnixTime};
 use game::decay::{self, How};
 use game::pulse::Heart;
 use game::random::{Chances, Random};
@@ -71,11 +71,13 @@ impl Stage for Street<'_> {
     }
 }
 
-impl recovery::Scene for Street<'_> {
+impl Clock for Street<'_> {
     fn now(&self) -> UnixTime {
         UnixTime(self.now)
     }
+}
 
+impl recovery::Scene for Street<'_> {
     fn idles(&mut self, _: CharacterId) {}
 }
 

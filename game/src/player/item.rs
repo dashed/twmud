@@ -23,12 +23,17 @@ pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
     items.iter().map(|(_, _, item)| number(item))
 }
 
+/// The kind of an item in a save, if the files of the world still know it.
+pub fn kind<'a>(saved: &Saved, kinds: &'a Table<ItemTemplate>) -> Option<&'a ItemTemplate> {
+    kinds.find(number(saved))
+}
+
 /// The item of a save as it is in the game: `object_from_data` in db.player.c.
 ///
 /// It is as the save has it, but for the place of what burns. Its price and what can be read on it come
-/// from the files of the world, if they still know its kind.
-pub fn from_save(saved: &Saved, kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
-    let mut item = making::saved_item(number(saved), kinds, random);
+/// from its [kind].
+pub fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl Random) -> Item {
+    let mut item = making::saved_item(number(saved), kind, random);
     let text = |text: &LongText| Text::from(text.as_bytes());
     item.name = text(&saved.name);
     item.short_description = text(&saved.short_description);

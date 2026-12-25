@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use game::calendar::UnixTime;
 use game::calendar::weather::Sky;
+use game::calendar::{Clock, UnixTime};
 use game::decay::{self, How};
 use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
@@ -333,11 +333,13 @@ impl Stage for Ours<'_> {
     }
 }
 
-impl recovery::Scene for Ours<'_> {
+impl Clock for Ours<'_> {
     fn now(&self) -> UnixTime {
         NOW
     }
+}
 
+impl recovery::Scene for Ours<'_> {
     fn idles(&mut self, who: CharacterId) {
         let who = self.inner.land.number(who);
         self.noted.push(format!("idles {who}"));

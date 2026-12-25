@@ -11,11 +11,13 @@ use conformance::save::{Object, Save};
 use conformance::server::{Client, Server, World};
 
 use crate::game::{enter, new_reports, person, shown};
+use crate::side_by_side;
 use crate::sweep::quiet_world;
 
 const SENDER: &str = "propsender";
 const FRIEND: &str = "propfriend";
 const PRICE: i32 = 500;
+const TUNE: &str = "The box plays a sad tune.";
 
 fn item(vnum: i16, name: &str) -> Object {
     Object {
@@ -55,6 +57,13 @@ fn things() -> Vec<Object> {
             affects: [(1, 1), (0, 0), (0, 0), (0, 0), (0, 0)],
             ..item(32060, "relic")
         },
+        Object {
+            type_flag: 23,        // it is heard,
+            value: [10, 0, 0, 0], // every so many pulses, one time in six
+            action: TUNE.into(),
+            // The C++ server hears nothing of an item that the world does not know.
+            ..item(7822, "box")
+        },
     ];
     for (ident, thing) in (1..).zip(&mut things) {
         thing.ident = ident;
@@ -62,8 +71,15 @@ fn things() -> Vec<Object> {
     things
 }
 
-fn world(label: &str) -> World {
-    let world = quiet_world(label);
+/// Tells a story on both servers. The C++ one has the sanitizers.
+fn on_both(story: impl Fn(Build) + Sync) {
+    let story = &story;
+    let told = |build| Box::new(move || story(build)) as Box<dyn FnOnce() + Send>;
+    side_by_side([Build::Sanitize, Build::Port].map(told).into());
+}
+
+fn world(label: &str, build: Build) -> World {
+    let world = quiet_world(&format!("{label}-{build:?}"));
     fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     person(&world, FRIEND, |save| save.abilities = [18; 7]);
     person(&world, SENDER, |save| {
@@ -76,10 +92,12 @@ fn world(label: &str) -> World {
     world
 }
 
-fn start(world: &World) -> Server<'_> {
-    let mut server = world.launch(Build::Sanitize, |command| {
+fn start(world: &World, build: Build) -> Server<'_> {
+    let mut server = world.launch(build, |command| {
         World::hurry(command, 20_000); // it reads one line of each player per pulse
-        world.watch(command, Build::Sanitize);
+        if build == Build::Sanitize {
+            world.watch(command, build);
+        }
     });
     assert!(server.wait_until_ready(), "{}", world.log());
     server
@@ -102,19 +120,32 @@ fn owns(world: &World, client: &mut Client, name: &str) -> (Vec<Object>, i32) {
     (objects, save.points.gold)
 }
 
+/// Every hour of the game takes one from what perishes, and some can have passed since they had it.
+fn forget_the_hours(now: &mut [Object], had: &[Object]) {
+    for (now, had) in now.iter_mut().zip(had) {
+        if now.timer < had.timer && now.timer > 0 {
+            now.timer = had.timer;
+        }
+    }
+}
+
 /// Whatever was sent arrives as it was, for the price that the elf names. When the file with the
 /// letters is cut off anywhere, those before that count. When something else is wrong with it, none
 /// does, and nobody can add to it and lose an item.
 #[test]
 fn mail_brings_what_was_sent() {
-    let world = world("mail");
-    let mut server = start(&world);
+    on_both(brings);
+}
+
+fn brings(build: Build) {
+    let world = world("mail", build);
+    let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
     let (sent, gold) = owns(&world, &mut sender, SENDER);
-    assert_eq!(sent.len(), 3);
+    assert_eq!(sent.len(), 4);
     let mut problems = Vec::new();
     let mut ends = vec![0];
-    for name in ["needle", "letter", "relic"] {
+    for name in ["needle", "letter", "relic", "box"] {
         let said = shown(&mut sender, &format!("post {name} {FRIEND}"));
         if !said.contains(&format!("You give her {PRICE} coins, and a a {name}.")) {
             problems.push(format!("post {name}: {said}"));
@@ -122,7 +153,7 @@ fn mail_brings_what_was_sent() {
         ends.push(fs::metadata(letters(&world)).map_or(0, |file| file.len() as usize));
     }
     let left = owns(&world, &mut sender, SENDER);
-    if left != (Vec::new(), gold - 3 * PRICE) {
+    if left != (Vec::new(), gold - 4 * PRICE) {
         problems.push(format!("the sender has {left:?} of {gold}"));
     }
 
@@ -172,7 +203,12 @@ fn mail_brings_what_was_sent() {
     if !brought || !said.contains("she vanishes with a POP!") {
         problems.push(format!("receive: {said}"));
     }
-    let (got, _) = owns(&world, &mut friend, FRIEND);
+    let patience = Duration::from_secs(20);
+    if friend.wait_for(&[TUNE], patience).is_none() {
+        problems.push("the box plays no more".into());
+    }
+    let (mut got, _) = owns(&world, &mut friend, FRIEND);
+    forget_the_hours(&mut got, &sent);
     if got != sent {
         problems.push(format!("sent {sent:#?}\nbut brought {got:#?}"));
     }
@@ -182,15 +218,21 @@ fn mail_brings_what_was_sent() {
     problems.extend(new_reports(&world));
     drop(server);
     assert!(problems.is_empty(), "{problems:#?}");
-    world.shows_commands("mail::mail_brings_what_was_sent");
+    if build == Build::Sanitize {
+        world.shows_commands("mail::mail_brings_what_was_sent");
+    }
     world.delete();
 }
 
 /// Nothing is stored where it could not be found or written again: the sender keeps it.
 #[test]
 fn what_cannot_be_stored_stays_with_its_owner() {
-    let world = world("no-mail");
-    let mut server = start(&world);
+    on_both(cannot_be_stored);
+}
+
+fn cannot_be_stored(build: Build) {
+    let world = world("no-mail", build);
+    let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
     let before = owns(&world, &mut sender, SENDER);
     let mut problems = Vec::new();
@@ -199,7 +241,8 @@ fn what_cannot_be_stored_stays_with_its_owner() {
         if !said.contains("Sorry, I am unable to store mail at this time.") {
             problems.push(format!("{why}: {said}"));
         }
-        let after = owns(&world, &mut sender, SENDER);
+        let mut after = owns(&world, &mut sender, SENDER);
+        forget_the_hours(&mut after.0, &before.0);
         if after != before {
             problems.push(format!("{why}: {before:?}\nbecame {after:?}"));
         }
@@ -249,7 +292,11 @@ fn what_cannot_be_stored_stays_with_its_owner() {
 /// it is put on the floor.
 #[test]
 fn mail_waits_for_who_carries_too_much() {
-    let world = world("heavy-mail");
+    on_both(waits);
+}
+
+fn waits(build: Build) {
+    let world = world("heavy-mail", build);
     person(&world, FRIEND, |save| {
         save.objects = vec![Object {
             weight: 5_000,
@@ -257,7 +304,7 @@ fn mail_waits_for_who_carries_too_much() {
             ..item(32061, "boulder")
         }];
     });
-    let mut server = start(&world);
+    let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
     let mut friend = enter(&server, FRIEND);
     let mut problems = Vec::new();

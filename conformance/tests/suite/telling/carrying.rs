@@ -388,7 +388,7 @@ fn things_go_where_the_server_puts_them() {
     let mut server = server();
     reaches(&SEEN, 2000, some_case, |case| {
         server.lay_out(&case.scene);
-        server.has_a_disk();
+        server.has_a_disk(true);
         let mut ours = Ours::new(&case.scene);
         let items = &case.scene.land.items;
         let mut had = server.stores();

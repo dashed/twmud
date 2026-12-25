@@ -46,6 +46,28 @@ pub enum Place {
     Inside(ItemId),
 }
 
+/// Something has gone from somebody to somebody else, and both have it in their last save, or neither
+/// has. All that can be done with this is [`save_both`](crate::player::saving::save_both), which knows
+/// who is first. Nobody else can say that something was given:
+///
+/// ```compile_fail,E0451
+/// # fn nothing(who: game::world::live::CharacterId) {
+/// let given = game::world::live::Given { from: who, to: who };
+/// # }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "both of them have to be saved"]
+pub struct Given {
+    from: CharacterId,
+    to: CharacterId,
+}
+
+impl Given {
+    pub(crate) fn both(self) -> (CharacterId, CharacterId) {
+        (self.from, self.to)
+    }
+}
+
 /// A handle whose room, character or item is not there any more. Nothing has changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gone;
@@ -454,6 +476,15 @@ impl World {
                 taken.expect("they are there, and it is not inside of itself");
             }
         }
+    }
+
+    /// What somebody carries goes to somebody else, and both have to be saved: see [`Given`].
+    pub fn give(&mut self, item: ItemId, to: CharacterId) -> Result<Given, CannotPut> {
+        let Some(Place::Carried(from)) = self.place(item) else {
+            return Err(CannotPut::Gone);
+        };
+        self.put(item, Place::Carried(to))?;
+        Ok(Given { from, to })
     }
 
     /// Whether the room or the character is there with whom this place is. Of an item in which it is

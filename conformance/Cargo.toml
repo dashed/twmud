@@ -156,7 +156,7 @@ test = false
 
 [[bin]]
 name = "letters-driver"
-path = "src/bin/letters-driver.rs"
+path = "src/bin/letters-driver/main.rs"
 test = false
 
 [[bin]]

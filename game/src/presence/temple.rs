@@ -1,7 +1,7 @@
 //! Somebody chooses the temple where they begin after they have died: `do_temple` in act.other.c.
 
-use super::Saves;
-use crate::telling::{Stage, Telling};
+use crate::player::saving::{Saving, save};
+use crate::telling::Telling;
 use crate::world::live::CharacterId;
 use crate::world::number::RoomNumber;
 
@@ -19,7 +19,7 @@ const TEMPLES: [RoomNumber; 9] = [
 ];
 
 /// Somebody types `temple`.
-pub fn temple(game: &mut (impl Stage + Saves), who: CharacterId) {
+pub fn temple(game: &mut impl Saving, who: CharacterId) {
     let world = game.world();
     let room = world.room_of(who).and_then(|room| world.room(room));
     if !room.is_some_and(|room| TEMPLES.contains(&room.number())) {
@@ -28,5 +28,5 @@ pub fn temple(game: &mut (impl Stage + Saves), who: CharacterId) {
     }
     game.world_mut().is_at_home_here(who);
     game.tell(who, "You have chosen this room as your new temple.\n\r");
-    game.saves(who);
+    save(game, who, false);
 }

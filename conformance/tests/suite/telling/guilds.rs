@@ -55,6 +55,7 @@ fn the_guilds_stay_in_their_tables() {
             fs::write(dir.join(name), file + end).unwrap();
         }
         server.lay_out(&scene);
+        server.has_a_disk(true);
         server.opens_guilds(&dir, &[(ANN, MASTER)]);
         for _ in 0..2 {
             let (_, took) = server.visits_vault(&deposit);

@@ -1,6 +1,7 @@
 //! What a death asks of the rest of the game, as [`Play`] sees to it.
 
 use game::fight::{Dying, Most};
+use game::player::saving::{IN_THE_GAME, keep, save};
 use game::random::Random;
 use game::session::Account;
 use game::world::live::{Back, CharacterId, ItemId, RoomId, World};
@@ -64,7 +65,7 @@ impl<P> Dying for Play<'_, P> {
     }
 
     fn saves(&mut self, who: CharacterId) {
-        presence::saves(self, who, false);
+        save(self, who, false);
     }
 
     fn hears_of_it(&mut self, _: CharacterId) {
@@ -72,7 +73,7 @@ impl<P> Dying for Play<'_, P> {
     }
 
     fn saves_the_dead(&mut self, who: CharacterId) -> Option<Account> {
-        presence::is_kept(self, who)
+        keep(self, who, IN_THE_GAME).map(|kept| kept.account)
     }
 
     fn has_left(&mut self, _: CharacterId, saved: Option<Account>) {

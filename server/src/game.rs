@@ -2,6 +2,7 @@
 //! here but in [`Sessions`]; both together are a [`Play`].
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::rc::Rc;
 
 use game::bans::Bans;
@@ -19,7 +20,7 @@ use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::reading::Answer;
-use game::save::{self, FileName, Writable};
+use game::save::{self, FileName, Installed, Writable};
 use game::session::{
     Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Room, Salt,
     Seat, Sent, Sessions, Standing, Unreadable,
@@ -137,7 +138,7 @@ impl Game {
     }
 
     /// The file of a player has this now. A god's save has a copy, whatever body they act in.
-    pub fn keep(&mut self, save: player::ToWrite) -> Result<(), NotSure> {
+    pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, NotSure> {
         let is_god = save.save().character.trust > 0;
         self.is_missing(Part::Lists);
         let installed = self.files.keep(save).inspect_err(|not| {
@@ -146,7 +147,7 @@ impl Game {
         if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
             self.log(format!("The copy of a god's save: {why}").as_bytes());
         }
-        Ok(())
+        Ok(installed)
     }
 
     /// This waits for the client from now on, if its connection is still there.
@@ -207,7 +208,7 @@ impl Outside for Game {
         };
         // They do not play, so what is in the file counts.
         match self.keep(changed) {
-            Ok(()) => true,
+            Ok(_) => true,
             Err(not) => not.is_there,
         }
     }
@@ -216,12 +217,16 @@ impl Outside for Game {
         let Some(name) = FileName::of(account.name.as_bytes()) else {
             return;
         };
-        let gone = away::delete(&mut self.world, name);
-        if let Err(why) = self.files.delete(&gone) {
+        let gone = away::delete(&mut self.world, name, &mut self.files.letters());
+        let gone = match gone {
+            Ok(gone) => self.files.delete(&gone),
+            // Whoever took the name would get them.
+            Err(why) => Err(io::Error::other(format!("nor the letters: {why}"))),
+        };
+        if let Err(why) = gone {
             let whose = shown(&account.name);
             self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());
         }
-        self.is_missing(Part::Letters);
     }
 
     fn saved_standing(&mut self, name: &Name) -> Option<Standing> {

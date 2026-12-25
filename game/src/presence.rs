@@ -1,5 +1,5 @@
 //! How a player comes from the menu into the game and leaves it again: `enter_game` in
-//! interpreter.c, `do_quit` and `do_save` in act.other.c, and what `close_socket` in comm.c does
+//! interpreter.c, `do_quit` in act.other.c, and what `close_socket` in comm.c does
 //! with a body whose player is gone.
 //!
 //! [`crate::session`] says who controls which body, and [`crate::player`] brings a save into the
@@ -16,7 +16,8 @@ use crate::following;
 use crate::gods::snoop;
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
-use crate::player::{self, Adjustment, Departed, Saved, ToWrite};
+use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
+use crate::player::{self, Adjustment, Departed};
 use crate::recovery;
 use crate::save::Writable;
 use crate::session::{self, Account, Arrival, Name, Standing};
@@ -32,17 +33,8 @@ pub mod rent;
 mod start;
 pub mod temple;
 
-/// Whoever can write down what a player has.
-pub trait Saves {
-    /// The player who acts with this body is saved, and nobody reads of it: `do_save` without a command.
-    /// Nothing happens if there is none, or if the body is one that waits for its player.
-    fn saves(&mut self, who: CharacterId);
-}
-
 /// What this needs besides walking and looking around.
-pub trait Scene: movement::Scene + Eyes + Making {
-    /// This takes the place of their last save, for good. If it cannot, that one stays: false.
-    fn keeps(&mut self, save: ToWrite) -> bool;
+pub trait Scene: movement::Scene + Eyes + Making + Saving {
     /// Somebody comes in whom no connection controls yet. They read from now on.
     fn begins_to_read(&mut self, who: CharacterId);
     /// They have left the world, and whoever controls them is at the menu.
@@ -69,10 +61,6 @@ pub trait Scene: movement::Scene + Eyes + Making {
 }
 
 const WELCOME: &str = "\n\rEnjoy The Thieves World. Have fun... but watch your back!\n\r\n\r";
-/// `AUTO_RENT`: they were saved in the game, and not in an inn.
-const IN_THE_GAME: i32 = -2;
-/// Where the bodies of those wait who are in another one. Nobody is saved there.
-const STORE: RoomNumber = RoomNumber(3);
 
 /// Somebody at the menu wants to play.
 pub struct Coming<'a> {
@@ -173,48 +161,6 @@ fn is_god(game: &impl Scene, who: CharacterId) -> bool {
     is.is_some_and(|is| sight::is_immortal(is, &game.world().rank(who)))
 }
 
-/// They are saved as they are, to be found in this room the next time. Whether that is in their file now.
-fn keep(game: &mut impl Scene, who: CharacterId, room: i32) -> Option<Account> {
-    let now = game.now();
-    let world = game.world_mut();
-    world.is_asked_for(who, 0);
-    let Saved { save, .. } = player::save(world, who, room, now.0).ok()?;
-    let account = player::account(save.save());
-    game.keeps(save).then_some(account)
-}
-
-/// The same for whoever leaves the game right after it, as the dead do. What the menu has of them
-/// then, or None if they have to stay.
-pub fn is_kept(game: &mut impl Scene, who: CharacterId) -> Option<Account> {
-    keep(game, who, IN_THE_GAME)
-}
-
-/// Somebody types `save`, or the server saves them by itself and says nothing: `do_save`.
-pub fn saves(game: &mut impl Scene, who: CharacterId, says: bool) {
-    let world = game.world();
-    let stored = world.room_of(who).and_then(|room| world.room(room));
-    let is_stored = stored.is_some_and(|room| room.number() == STORE);
-    if !world.has_what_a_player_owns(who) || is_stored {
-        return;
-    }
-    if says {
-        game.tell(who, "Saving.\n\r");
-    }
-    if keep(game, who, IN_THE_GAME).is_none() && says {
-        game.tell(who, "!!!SAVE FAILED!!!\n\r");
-    }
-}
-
-/// Where they are, somebody writes down what they have, such as a bank: `SaveChar` with their room.
-/// Whoever cannot leave the game as they should comes back there.
-pub fn saves_here(game: &mut impl Scene, who: CharacterId) {
-    let world = game.world();
-    let room = world.room_of(who).and_then(|room| world.room(room));
-    if let Some(room) = room.and_then(|room| i32::try_from(room.number().0).ok()) {
-        let _ = keep(game, who, room);
-    }
-}
-
 /// Somebody types `quit`: `do_quit`. They leave with all that they own, or read why not.
 pub fn quits(game: &mut impl Scene, who: CharacterId) {
     let world = game.world();
@@ -242,7 +188,7 @@ pub fn quits(game: &mut impl Scene, who: CharacterId) {
     game.act(&act, To::Actor);
     let act = Act::new("$n has left the game.", who).hidden();
     game.act(&act, To::Room);
-    if is_kept(game, who).is_none() {
+    if keep(game, who, IN_THE_GAME).is_none() {
         return game.tell(who, "!!! SAVE FAILED !!!\n\r");
     }
     leaves(game, who);
@@ -288,7 +234,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     }
     snoop::is_gone(game, who);
     game.leaves_the_auction(who);
-    saves(game, who, false);
+    save(game, who, false);
     if why == Lost::Link {
         let act = Act::new("$n has lost $s link.", who).hidden();
         game.act(&act, To::Room);

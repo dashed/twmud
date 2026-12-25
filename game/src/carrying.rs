@@ -10,7 +10,7 @@ use crate::find::{self, Asked, Each, Things, Wanted, is_named};
 use crate::following;
 use crate::gold;
 use crate::looking::{self, Eyes};
-use crate::presence::Saves;
+use crate::player::saving::{Saving, save};
 use crate::program::{Handled, is_number};
 use crate::sight::{can_see_item, is_immortal};
 use crate::telling::{Act, Making, Other, Phrase, Stage, Telling, To};
@@ -39,7 +39,7 @@ pub trait Handling: Stage {
 }
 
 /// What else happens when somebody takes a thing.
-pub trait Scene: Making + Saves + Eyes + Handling {
+pub trait Scene: Making + Saving + Eyes + Handling {
     /// If this is a trap it may go off. Whether it has, whatever that did: `CheckForAnyTrap`.
     fn springs(&mut self, who: CharacterId, item: ItemId) -> bool;
 }
@@ -285,7 +285,8 @@ pub fn drop_things(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         Asked::Everything => drop_all(game, who, &mut each),
         _ => drop_some(game, who, &mut each),
     }
-    game.saves(who);
+    // If they cannot be, their last save has it, and so has the floor.
+    let _saved = save(game, who, false);
 }
 
 fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) {
@@ -309,7 +310,8 @@ fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) 
     }
     game.tell(who, "OK.\n\r");
     game.act(&Act::new("$n drops some gold.", who), To::Room);
-    game.saves(who);
+    // If they cannot be, their last save has it, and so has the floor.
+    let _saved = save(game, who, false);
 }
 
 fn drop_all(game: &mut impl Scene, who: CharacterId, each: &mut Each<'_>) {
@@ -371,7 +373,7 @@ pub fn put(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         None | Some(b"all") => return game.tell(who, "sorry, you can't do that (yet)\n\r"),
         Some(name) => put_some(game, who, asked, name, &into),
     }
-    game.saves(who);
+    let _saved = save(game, who, false);
 }
 
 fn put_some(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, name: &[u8], into: &[u8]) {
@@ -496,7 +498,7 @@ pub fn donate(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if let Some(is) = world.item_mut(item).filter(|_| has_come) {
         is.cost = -1;
     }
-    game.saves(who);
+    let _saved = save(game, who, false);
 }
 
 /// Whoever is in [`DONATIONS`] takes one thing after the other. Whether this command wants all of them, and

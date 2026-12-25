@@ -33,6 +33,7 @@ pub mod idle;
 pub mod learning;
 pub mod lightning;
 pub mod looking;
+pub mod mail;
 pub mod map;
 pub mod moment;
 pub mod monsters;
