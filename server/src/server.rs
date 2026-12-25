@@ -25,7 +25,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{monsters, recovery};
+use game::{fight, monsters, recovery};
 
 use crate::acting::Acting;
 use crate::files::{Banned, Files};
@@ -281,9 +281,7 @@ impl<H: Host> Server<H> {
                 let round = monsters::round(self.game.heart.tick());
                 self.play().runs_programs_of_rooms(round.into());
             }
-            Phase::Fights => {
-                self.misses(Part::Fights, |game| game.world.fights().next().is_some());
-            }
+            Phase::Fights => fight::round(&mut self.play()),
             // Nobody can begin one yet.
             Phase::Auction | Phase::Vote => {}
         }

@@ -22,7 +22,7 @@ use crate::fight::{Breaks, Means, Strikes};
 use crate::learning;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
-use crate::telling::{Act, Line, Telling, To};
+use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, RoomId, World};
@@ -436,14 +436,7 @@ pub(super) fn show_actor(stage: &mut impl Magic, text: &'static str, actor: Char
 }
 
 /// Whether somebody saves themselves from this: `ImpSaveSpell`.
-pub(super) fn saves(stage: &mut impl Magic, who: CharacterId, saving: Saving, bonus: i32) -> bool {
-    let Some(numbers) = stage.world().numbers_of(who) else {
-        return true;
-    };
-    let saver = Saver {
-        levels: &classes_of(stage.world(), who).levels,
-        throws: &numbers.saving_throws,
-        is_immortal: is_god(stage, who),
-    };
-    saver.saves(saving, bonus, stage.random())
+pub fn saves(stage: &mut impl Stage, who: CharacterId, saving: Saving, bonus: i32) -> bool {
+    let saver = Saver::of(stage.world(), who);
+    saver.is_none_or(|saver| saver.saves(saving, bonus, stage.random()))
 }

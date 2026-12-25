@@ -443,7 +443,7 @@ pub fn cries(scene: &mut impl Dying, who: CharacterId) {
 }
 
 /// Where this way out leads, if one can go there now: `CAN_GO`.
-fn is_open(world: &World, room: RoomId, way: Direction) -> Option<RoomId> {
+pub(crate) fn is_open(world: &World, room: RoomId, way: Direction) -> Option<RoomId> {
     let exit = world.room(room)?.exits[way].as_ref()?;
     let is_closed = exit.flags.has(DoorFlags::CLOSED);
     world.find_room(exit.to).filter(|_| !is_closed)

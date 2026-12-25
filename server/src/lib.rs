@@ -22,6 +22,7 @@
 
 pub mod acting;
 mod dying;
+mod fighting;
 pub mod files;
 pub mod game;
 pub mod handlers;

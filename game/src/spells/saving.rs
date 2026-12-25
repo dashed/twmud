@@ -2,6 +2,8 @@
 
 use crate::class::{Class, Levels};
 use crate::random::Random;
+use crate::sight::is_immortal;
+use crate::world::live::{CharacterId, World};
 
 #[cfg(kani)]
 mod proofs;
@@ -62,20 +64,30 @@ pub fn best_throw(levels: &Levels, saving: Saving) -> i32 {
 
 /// Who has to save themselves.
 #[derive(Clone, Copy, Debug)]
-pub struct Saver<'a> {
-    pub levels: &'a Levels,
+pub struct Saver {
+    pub levels: Levels,
     /// From effects and items. Less is better.
-    pub throws: &'a [i16; 5],
+    pub throws: [i16; 5],
     /// A god always does.
     pub is_immortal: bool,
 }
 
-impl Saver<'_> {
+impl Saver {
+    /// None if they are gone.
+    pub fn of(world: &World, who: CharacterId) -> Option<Saver> {
+        let classes = world.classes_of(who).unwrap_or_default();
+        Some(Saver {
+            levels: classes.levels,
+            throws: world.numbers_of(who)?.saving_throws,
+            is_immortal: is_immortal(world.character(who)?, &world.rank(who)),
+        })
+    }
+
     /// Whether they save themselves: `ImpSaveSpell` in spell_parser.c. A `bonus` above 0 helps
     /// them. One time in twenty nobody does but a god, for whom nothing is drawn.
     pub fn saves(&self, saving: Saving, bonus: i32, random: &mut impl Random) -> bool {
         let own = i32::from(self.throws[saving as usize]);
-        let throw = own - bonus + best_throw(self.levels, saving);
+        let throw = own - bonus + best_throw(&self.levels, saving);
         self.is_immortal || throw.max(1) < random.number(1, 20)
     }
 }

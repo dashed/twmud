@@ -30,8 +30,8 @@ fn a_one_saves_nobody() {
     let more: i32 = kani::any_where(|more| (0..=1000).contains(more));
     let drawn: i32 = kani::any_where(|drawn| (1..=20).contains(drawn));
     let saver = Saver {
-        levels: &levels,
-        throws: &throws,
+        levels,
+        throws,
         is_immortal,
     };
     let saves = |bonus, drawn| saver.saves(saving, bonus, &mut Drawn(drawn));

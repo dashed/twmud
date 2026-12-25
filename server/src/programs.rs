@@ -9,9 +9,6 @@
 //! | What happens | Older language | Newer one | In the C++ server |
 //! |---|---|---|---|
 //! | something or gold is given to a monster | `give`, `bribe` | `give` | `do_give` |
-//! | an item is worn or taken off | | `handled` | act.obj2.c |
-//! | a round of a fight | `fight`, `health` | `fight`, `fight_of_items` | `pv_is_fighting` |
-//! | somebody is killed, and dies | `death` | `kill`, `death` | `DamageEpilog` |
 //! | somebody dies in a zone or its arena, or is hunted there | | `zone` | `die`, `arena_die`, track.c |
 
 use std::rc::Rc;

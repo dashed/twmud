@@ -12,7 +12,7 @@ use game::channels::Listening;
 use game::commands::{CommandNumber, ask_specials};
 use game::effects::lasting::Due;
 use game::effects::texts;
-use game::fight::{self, Blow, Breaks, Fate, Flees, Means, Strikes};
+use game::fight::{self, Fate, Means};
 use game::looking::{self, Eyes};
 use game::moment::Moment;
 use game::monsters::Procedure;
@@ -27,6 +27,7 @@ use game::random::{Chances, Random};
 use game::session::{Account, Id, Name, Pager, Reader, Sessions, Standing};
 use game::sight::View;
 use game::skills::{Played, Skill};
+use game::spells::saving::{Saver, Saving};
 use game::spells::working::Magic;
 use game::telling::{
     Act, Attention, Connections, Making, Noticed, Pages, Stage, Target, Telling, To,
@@ -212,18 +213,26 @@ impl<P> Play<'_, P> {
 
     fn effect_is_due(&mut self, timer: Lasting) {
         let who = timer.who();
-        let mut asked = false;
-        let ended = self.game.world.effect_is_due(timer, |_, _| {
-            asked = true;
+        let Game { world, random, .. } = &mut *self.game;
+        let mut holds = false;
+        let ended = world.effect_is_due(timer, |world, effect| {
+            if effect.due() == Due::InARound {
+                // Whoever is stunned may come round before its time: `stun_event`.
+                let saver = Saver::of(world, who);
+                return saver.is_none_or(|it| it.saves(Saving::Paralysis, effect.bonus, random));
+            }
+            holds = true;
             false
         });
-        if asked {
+        if holds {
             self.is_missing(Part::CharmHolds);
         }
         if let Some(ended) = ended {
             texts::tell(self, who, &ended);
-            if ended.effect.due() == Due::InARound {
-                self.is_missing(Part::Fights);
+            if ended.effect.due() == Due::InARound
+                && let Some(attacker) = fight::attacker(&self.game.world, who)
+            {
+                fight::begin(self, who, attacker);
             }
         }
     }
@@ -578,27 +587,6 @@ impl<P> lightning::Scene for Play<'_, P> {
     }
 }
 
-/// Without what sees to the dead there are no fights: `game::fight::Scene`.
-impl<P> Strikes for Play<'_, P> {
-    fn strikes(&mut self, who: CharacterId, _: CharacterId, _: Blow) -> Result<Here, Gone> {
-        self.is_missing(Part::Fights);
-        self.game.world.still_there(who)
-    }
-}
-
-impl<P> Breaks for Play<'_, P> {
-    fn breaks(&mut self, _: CharacterId, _: ItemId) {
-        self.is_missing(Part::Fights);
-    }
-}
-
-impl<P> Flees for Play<'_, P> {
-    fn flees(&mut self, who: CharacterId) -> Result<Here, Gone> {
-        self.is_missing(Part::Fights);
-        self.game.world.still_there(who)
-    }
-}
-
 impl<P> learning::Scene for Play<'_, P> {
     fn saves(&mut self, who: CharacterId) {
         presence::saves(self, who, false);
@@ -621,25 +609,28 @@ impl<P> Magic for Play<'_, P> {
         self.game.calendar.shows().sunlight() == Sunlight::Dark
     }
 
-    fn attacks(&mut self, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
+        if self.game.world.opponent(who).is_none() {
+            fight::begin(self, who, whom);
+        }
     }
 
-    fn strikes_back(&mut self, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn strikes_back(&mut self, who: CharacterId, whom: CharacterId) {
+        fight::strikes_back(self, who, whom);
     }
 
-    fn leaves_the_fight(&mut self, _: CharacterId) {
-        self.is_missing(Part::Fights);
+    fn leaves_the_fight(&mut self, who: CharacterId) {
+        if let Some(room) = self.game.world.room_of(who) {
+            fight::leave(self, who, room);
+        }
     }
 
     fn hates(&mut self, who: CharacterId, whom: CharacterId) {
         feelings::begin(self, Feeling::Hate, who, whom);
     }
 
-    fn hurt(&mut self, _: CharacterId, _: CharacterId, _: i32, _: Means) -> Fate {
-        self.is_missing(Part::Fights);
-        Fate::Lives
+    fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate {
+        fight::damage(self, by, who, points, with)
     }
 
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {

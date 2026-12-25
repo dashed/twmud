@@ -13,8 +13,8 @@ use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, Settled};
 use game::world::number::Direction;
 use game::{
-    asking, carrying, fight, looking, movement, notices, oneself, pkill, presence, reading,
-    settings, tells, wearing, who,
+    asking, attacking, carrying, fight, looking, movement, notices, oneself, pkill, presence,
+    reading, settings, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -89,6 +89,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Flags => |play, given| settings::flags(play, given.who),
+        Handler::Flee => |play, given| attacking::flee(play, given.who),
         Handler::Follow => |play, given| {
             let manner = match given.number {
                 SHADOW => Manner::Shadowing,
@@ -109,6 +110,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::topics(play, given.who, &texts.help);
         },
+        Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
         Handler::Info => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.info);
@@ -292,7 +294,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Find
         | Handler::Fire
         | Handler::Flail
-        | Handler::Flee
         | Handler::Force
         | Handler::Forge
         | Handler::Form
@@ -314,7 +315,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Hi
         | Handler::Hide
         | Handler::Highfive
-        | Handler::Hit
         | Handler::HolyWarcry
         | Handler::Home
         | Handler::Hunt

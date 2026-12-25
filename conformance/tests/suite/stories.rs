@@ -42,6 +42,7 @@ use game::commands::Command;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
+use game::world::flags::PlayerFlags;
 use server::game::Called;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
@@ -93,7 +94,10 @@ const COMMANDS: &[(&str, Lines)] = &[
         "flags",
         &[(ANN, "display"), (ANN, "flags"), (ANN, "display")],
     ),
+    ("flee", &[(CID, "flee")]),
     ("grab", &[(ANN, "grab key"), (ANN, "grab nothing")]),
+    // Without anything on, which would suffer from it. This fight goes on to the end of the story.
+    ("hit", &[(CID, "hit dummy")]),
     ("hold", &[(ANN, "hold torch"), (ANN, "equipment")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
@@ -588,9 +592,17 @@ fn names_its_bounds(there: &Record) {
     assert!(new.is_empty(), "nobody knows between what {new:?} draws");
 }
 
-/// Tells it to both servers, and says what differs and nobody knows of. If nothing does, what the server
-/// in Rust wrote to its log comes back as well.
-fn tell(history: &History) -> (Seen, String) {
+/// What came of a story in the server in Rust, and in the other one as well.
+#[derive(Default)]
+struct Told {
+    seen: Seen,
+    log: String,
+    /// By anybody.
+    read: String,
+}
+
+/// Tells it to both servers, and says what differs and nobody knows of.
+fn tell(history: &History) -> Told {
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -630,15 +642,20 @@ fn tell(history: &History) -> (Seen, String) {
     if cfg!(target_arch = "x86_64") {
         names_its_bounds(&there);
     }
-    let log = here.world.log();
+    let texts = here.observed.iter().filter_map(|(_, value)| match value {
+        Ok(Value::Text(text)) => Some(String::from_utf8_lossy(text)),
+        _ => None,
+    });
+    let (log, read) = (here.world.log(), texts.collect());
     there.world.delete();
     here.world.delete();
-    (here.seen, log)
+    let seen = here.seen;
+    Told { seen, log, read }
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
-/// less: whoever ports a part takes it off the list. The logs come back as well, one after the other.
-fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> (Seen, String) {
+/// less: whoever ports a part takes it off the list. What came of all comes back.
+fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
     let unknown: Vec<_> = story(1)
         .commands()
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
@@ -647,16 +664,17 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> (Seen, String) 
         .filter(|word| word != ONLY_FOR_A_PROGRAM)
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
-    let (mut all, mut logs) = (Seen::default(), String::new());
+    let mut all = Told::default();
     for seed in SEEDS {
-        let (seen, log) = tell(&story(seed));
-        logs += &log;
-        all.called.extend(seen.called);
-        all.missing.extend(seen.missing);
+        let Told { seen, log, read } = tell(&story(seed));
+        all.log += &log;
+        all.read += &read;
+        all.seen.called.extend(seen.called);
+        all.seen.missing.extend(seen.missing);
     }
-    let missing: Vec<&str> = all.missing.iter().map(String::as_str).collect();
+    let missing: Vec<&str> = all.seen.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
-    (all, logs)
+    all
 }
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
@@ -785,6 +803,70 @@ fn deaths(seed: u64) -> History {
         )
         .step("bob goes there, too", &[(BOB, "east")], 3)
         .step("time passes", &[], 320)
+        .stop()
+}
+
+/// The same, but the monster has few hit points, and strikes hard enough to be felt. Of the six ways out of
+/// the room of the guards three are open.
+fn city_of_the_weak(label: &str) -> World {
+    let world = city(label);
+    edit(&world, "tinyworld.mob", DUMMY, |monster| {
+        let strong = "50 20 -30 30000 1d1+0";
+        assert!(monster.contains(strong), "{monster}");
+        monster.replace(strong, "5 20 10 60 2d4+0")
+    });
+    let ways = [('0', ROAD), ('1', ROAD), ('2', ROAD)];
+    edit(&world, "tinyworld.wld", GUARDS, |room| {
+        with_ways(room, "012345", &ways)
+    });
+    world
+}
+
+/// One strikes a monster until it is dead, and sees what is left of it. Another one runs away from it, and a
+/// third one, who is weak, does so without a word.
+fn fights(seed: u64) -> History {
+    let healthy = |name| {
+        let mut save = in_room(GUARDS, name);
+        (save.points.hit, save.points.max_hit) = (300, 300);
+        save
+    };
+    let mut cid = healthy(CID);
+    cid.points.hit = 60;
+    cid.wimpy = 59;
+    cid.flags |= PlayerFlags::WIMPY.0 as i32;
+    History::new("fights", seed, city_of_the_weak)
+        .player(ANN, healthy(ANN), false)
+        .player(BOB, healthy(BOB), false)
+        .player(CID, cid, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .step(
+            "nobody is struck",
+            &[
+                (ANN, "hit"),
+                (ANN, "hit nobody"),
+                (ANN, "hit self"),
+                (ANN, "flee"),
+            ],
+            6,
+        )
+        .step(
+            "bob runs away",
+            &[
+                (BOB, "hit dummy"),
+                (BOB, "flee"),
+                (BOB, "flee"),
+                (BOB, "flee"),
+                (BOB, "score"),
+            ],
+            60,
+        )
+        .step("cid is afraid", &[(CID, "hit dummy")], 60)
+        .step("ann strikes", &[(ANN, "hit dummy")], 200)
+        .step("what is left", &[(ANN, "look"), (ANN, "score")], 4)
+        // Not for long, as plants do not grow yet: `Part::Plants`.
+        .step("time passes", &[], 150)
         .stop()
 }
 
@@ -1154,7 +1236,7 @@ fn commands_do_the_same() {
         COMMANDS.is_sorted_by_key(|(name, _)| name),
         "COMMANDS in conformance/tests/suite/stories.rs is in the order of the alphabet"
     );
-    let (seen, _) = tell_all(commands, &not_yet);
+    let Told { seen, .. } = tell_all(commands, &not_yet);
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     let of_players = |what: &Called| is_command(what) && !is_for_programs(what);
     let never = never_done(&seen, Called::all().filter(of_players));
@@ -1171,6 +1253,25 @@ fn deaths_are_the_same() {
     tell_all(deaths, &not_yet);
 }
 
+#[test]
+fn fights_are_the_same() {
+    let not_yet = [
+        "Part(Gmcp)",
+        "Part(ListOfKillings)",
+        "Part(Lists)",
+        "Part(Mail)",
+        "Part(Readings)",
+    ];
+    let Told { read, .. } = tell_all(fights, &not_yet);
+    for text in [
+        "You couldn't escape!",
+        "You flee head over heels.",
+        "is dead!",
+    ] {
+        assert!(read.contains(text), "nobody ever reads: {text}");
+    }
+}
+
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].
 fn is_for_programs(what: &Called) -> bool {
     matches!(what, Called::Command(handler) if format!("{handler:?}").starts_with("Mp"))
@@ -1181,7 +1282,7 @@ fn is_for_programs(what: &Called) -> bool {
 #[test]
 fn programs_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
-    let (seen, log) = tell_all(programs, &not_yet);
+    let Told { seen, log, .. } = tell_all(programs, &not_yet);
     let never = never_done(&seen, Called::all().filter(is_for_programs));
     assert!(
         never.is_empty(),
@@ -1198,7 +1299,7 @@ fn programs_do_the_same() {
 #[test]
 fn procedures_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Lists)", "Part(Mail)", "Part(Readings)"];
-    let (seen, log) = tell_all(trade, &not_yet);
+    let Told { seen, log, .. } = tell_all(trade, &not_yet);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(

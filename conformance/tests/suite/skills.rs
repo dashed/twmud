@@ -330,8 +330,8 @@ fn a_throw_saves_the_same_people() {
             let mut throws = [0; 5];
             throws[saving as usize] = own;
             let saver = Saver {
-                levels: &somebody.classes.levels,
-                throws: &throws,
+                levels: somebody.classes.levels,
+                throws,
                 is_immortal: somebody.is_god,
             };
             server.tell(&format!("seed {seed}"));
@@ -340,7 +340,7 @@ fn a_throw_saves_the_same_people() {
             cover(somebody.is_god, "a god");
             cover(saved, "saved");
             cover(!saved, "not saved");
-            let need = i32::from(own) - bonus + best_throw(saver.levels, saving);
+            let need = i32::from(own) - bonus + best_throw(&saver.levels, saving);
             cover(need <= 1, "as good as it gets");
             let theirs = server.ask(&format!("save {} {own} {bonus}", saving as u8));
             assert_eq!(theirs, format!("{} {}", u8::from(saved), random.drawn));

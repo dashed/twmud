@@ -18,7 +18,7 @@ use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::slot::Slot;
-use crate::telling::{Act, Phrase, Telling, To};
+use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, Gone, Here, ItemId, World};
@@ -546,7 +546,7 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
 }
 
 /// Whoever was struck turns on whoever did it, if there is room: `SetVictFighting`.
-fn strikes_back(scene: &mut impl Scene, who: CharacterId, by: CharacterId) {
+pub fn strikes_back(scene: &mut impl Stage, who: CharacterId, by: CharacterId) {
     let world = scene.world_mut();
     world.accuse(by, who);
     let is_free = world.opponent(who).is_none() && is_up(world, who);

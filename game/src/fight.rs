@@ -16,7 +16,7 @@ use crate::find::unseen::real_names;
 use crate::skills::Skill;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{Attackers, CharacterId, Gone, Here, ItemId};
+use crate::world::live::{Attackers, CharacterId, Gone, Here, ItemId, RoomId};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -32,17 +32,20 @@ mod pieces;
 mod poison;
 mod round;
 mod shields;
+mod wear;
 mod whom;
 mod words;
 
 pub use blow::{Blow, Power, dodges, strike, sure};
 pub use consider::consider;
-pub use damage::{damage, shot};
+pub use damage::{damage, shot, strikes_back};
+pub(crate) use death::is_open;
 pub use death::{Dying, cries, dies, dies_in_a_trap};
 pub use killed::{Killing, Loot, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use poison::poison;
 pub use round::{Besides, round};
+pub use wear::{AtRisk, Element, at_risk};
 pub use whom::{attacker, hated};
 
 /// What has become of somebody who was struck.
@@ -175,6 +178,20 @@ pub fn stop_all(scene: &mut impl Stage, attackers: Attackers) {
     }
 }
 
+/// Somebody fights nobody any more, and nobody in this room fights them: `stop_opponents` and
+/// `stop_fighting`. They may have left it already.
+pub fn leave(scene: &mut impl Stage, who: CharacterId, room: RoomId) {
+    let world = scene.world();
+    let others = world.people(room);
+    let others: Vec<_> = others
+        .filter(|one| world.opponent(*one) == Some(who))
+        .collect();
+    for other in others {
+        stop(scene, other);
+    }
+    stop(scene, who);
+}
+
 const SENSES: &str = "You come to your senses.\n\r";
 
 /// Whether somebody was berserk, and is told that they are no longer.
@@ -183,7 +200,7 @@ fn calms_down(scene: &mut impl Stage, who: CharacterId) -> bool {
     let calms = world.effects_mut(who);
     let was_berserk = calms.is_some_and(|mut effects| effects.calm_down());
     let position = world.character(who).map(|is| is.life().position());
-    let is_up = position.is_some_and(|now| now.number() > Position::Incapacitated as i8);
+    let is_up = position.is_some_and(|now| now.is_above(Position::Incapacitated));
     was_berserk && is_up
 }
 
