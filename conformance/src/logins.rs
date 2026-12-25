@@ -21,6 +21,7 @@ use game::world::template;
 use game::world::text::Text;
 use serde_json::{Value, json};
 
+use crate::disk::Folder;
 use crate::effects::rust::timer_of;
 use crate::places::{Lowest, blank, definitions};
 use crate::playable::plain_character;
@@ -530,7 +531,7 @@ impl Logins {
         }
         let who = self.ours.who();
         let saved = player::save(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
-        self.writes(&saved.save);
+        self.writes(saved.save);
         self.looks();
     }
 
@@ -542,18 +543,19 @@ impl Logins {
         }
         let who = self.ours.who();
         let gone = player::leave(&mut self.ours.world, who, ROOM, NOW.into()).unwrap();
-        self.writes(&gone.saved.save);
+        self.writes(gone.saved.save);
         self.ours.came = None;
         assert_eq!(self.ours.world.items().count(), 0);
     }
 
-    fn writes(&self, save: &ToWrite) {
-        let mut file = save.to_bytes().unwrap();
+    fn writes(&mut self, save: ToWrite) {
+        let mut files = Folder(self.files.lib());
+        let _ = save.install(&mut self.ours.world, &mut files).unwrap();
         if self.plays == Plays::Turned {
-            let mut save = Save::decode(&file).unwrap();
+            let path = self.files.save_path(NAME);
+            let mut save = Save::decode(&fs::read(&path).unwrap()).unwrap();
             save.affects.reverse();
-            file = save.encode();
+            fs::write(path, save.encode()).unwrap();
         }
-        fs::write(self.files.save_path(NAME), file).unwrap();
     }
 }

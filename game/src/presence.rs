@@ -89,6 +89,8 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     let name = arrival.body().as_bytes().to_vec();
     game.log(&[b"Loading ", &name[..], b"'s equipment"].concat());
     let now = game.now();
+    // It has all that is in their file, also if they lose some of it now.
+    player::away::found(game.world_mut(), &save);
     let bill = rent::charge(&mut save, from, now);
     for line in &bill.log {
         game.log(line.as_bytes());

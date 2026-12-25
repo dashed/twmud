@@ -11,8 +11,8 @@ use game::calendar::UnixTime;
 use game::guilds;
 use game::mail::{Done, Letters};
 use game::notes::Note;
-use game::player::{ToWrite, away::ToDelete};
-use game::save::{FileName, Installed, Why};
+use game::player::away::{Saves, ToDelete};
+use game::save::{FileName, Installed};
 use game::session::Name;
 use game::world::template::{self, Notice};
 use machine::install::Place;
@@ -29,7 +29,7 @@ pub struct Files {
     lib: PathBuf,
 }
 
-/// The last save may still be the one that counts.
+/// The last file may still be the one that counts.
 #[derive(Debug)]
 pub struct NotSure {
     pub why: String,
@@ -73,15 +73,6 @@ impl Files {
         Place::of_player(&self.lib, name.as_str())
     }
 
-    /// This takes the place of the player's last save.
-    pub fn keep(&self, save: ToWrite) -> Result<Installed, NotSure> {
-        let installed = save.install(|name| self.place(name));
-        installed.map_err(|not| NotSure {
-            is_there: matches!(&not.why, Why::Disk(failed) if failed.step == Step::FlushFolder),
-            why: format!("{:?}", not.why),
-        })
-    }
-
     /// The folder of gods gets the save that a god has now, for whoever wants it back.
     pub fn copy_to_gods(&self, god: &Installed) -> io::Result<()> {
         let name = god.of();
@@ -95,24 +86,9 @@ impl Files {
         place.install(&save).map(drop)
     }
 
-    /// The letters of everybody.
-    pub fn letters(&self) -> impl Letters {
-        Post(self)
-    }
-
-    /// The save goes, and what else there is of this player.
-    pub fn delete(&self, gone: &ToDelete) -> io::Result<()> {
-        let name = gone.of();
-        for folder in [PLAYERS, GODS, LISTS] {
-            let file = self
-                .lib
-                .join(folder)
-                .join(name.letter())
-                .join(name.as_str());
-            there(fs::remove_file(file))?;
-        }
-        there(fs::remove_file(self.place(name).new))?;
-        Ok(())
+    /// The saves of players, and the letters for them.
+    pub fn of_players(&self) -> impl Letters {
+        OfPlayers(self)
     }
 
     /// Whether anybody has a save.
@@ -240,9 +216,34 @@ impl Shelf for OnTheShelf<'_> {
     }
 }
 
-struct Post<'a>(&'a Files);
+struct OfPlayers<'a>(&'a Files);
 
-impl Post<'_> {
+impl Saves for OfPlayers<'_> {
+    type Error = io::Error;
+    type Disk<'a>
+        = Place
+    where
+        Self: 'a;
+
+    fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.0.place(who).name))
+    }
+
+    fn new_save(&mut self, who: &FileName) -> Place {
+        self.0.place(who)
+    }
+
+    fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
+        let name = gone.of();
+        for folder in [PLAYERS, GODS, LISTS] {
+            let folder = self.0.lib.join(folder).join(name.letter());
+            there(fs::remove_file(folder.join(name.as_str())))?;
+        }
+        there(fs::remove_file(self.0.place(name).new)).map(drop)
+    }
+}
+
+impl OfPlayers<'_> {
     /// `make_mail_filename`
     fn name(&self, to: &FileName, behind: &str) -> PathBuf {
         let folder = self.0.lib.join(LETTERS).join(to.letter());
@@ -250,13 +251,7 @@ impl Post<'_> {
     }
 }
 
-impl Letters for Post<'_> {
-    type Error = io::Error;
-    type Disk<'a>
-        = Place
-    where
-        Self: 'a;
-
+impl Letters for OfPlayers<'_> {
     fn read(&mut self, to: &FileName) -> io::Result<Option<Vec<u8>>> {
         there(fs::read(self.name(to, "")))
     }
@@ -271,10 +266,6 @@ impl Letters for Post<'_> {
 
     fn delete(&mut self, letters: Done) -> io::Result<()> {
         there(fs::remove_file(self.name(letters.of(), ""))).map(drop)
-    }
-
-    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>> {
-        fs::read(self.0.place(who).name).ok()
     }
 }
 

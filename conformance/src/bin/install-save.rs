@@ -10,10 +10,12 @@
 use std::io::Write;
 use std::path::Path;
 
+use conformance::disk::Folder;
+use conformance::places::definitions;
 use conformance::saved::to_write;
 use game::player::NotInstalled;
 use game::save::{Why, read};
-use machine::install::Place;
+use game::world::live::World;
 use serde_json::json;
 
 fn main() {
@@ -21,7 +23,9 @@ fn main() {
     let (lib, files) = args.split_first().expect("LIB FILE..");
     let lib = Path::new(lib);
     let _lock = tw::runtime::DirLock::acquire(lib.parent().unwrap()).unwrap();
-    let place = |name: &game::save::FileName| Place::of_player(lib, name.as_str());
+    let mut saves = Folder(lib.to_owned());
+    // Nobody plays here.
+    let mut world = World::new(definitions().clone());
     limit(
         std::env::var("LIMIT")
             .ok()
@@ -32,12 +36,14 @@ fn main() {
         let save = save.exact().expect("a save without a fault");
         let mut save = to_write(save);
         for _ in 0..2 {
-            match save.install(place) {
+            match save.install(&mut world, &mut saves) {
                 Ok(installed) => {
                     note(json!({"op": "told", "a": installed.of().as_str()}));
                     break;
                 }
-                Err(NotInstalled { save: back, why }) => {
+                Err(NotInstalled {
+                    save: back, why, ..
+                }) => {
                     let Why::Disk(why) = why else {
                         panic!("{why:?}")
                     };

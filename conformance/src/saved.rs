@@ -18,10 +18,10 @@ use crate::places::definitions;
 use crate::save::{Affect, Object, Points, Save};
 use crate::server::World;
 
-/// This save, once a small world has counted it.
+/// This save, of somebody whom nobody plays.
 pub fn to_write(save: Writable) -> ToWrite {
-    let mut world = game::world::live::World::new(definitions().clone());
-    away::write(&mut world, save).expect("nobody plays")
+    let world = game::world::live::World::new(definitions().clone());
+    away::write(&world, save).expect("nobody plays")
 }
 
 /// The C++ server, as far as it reads and writes saves. It runs in the folder of a [`World`], and

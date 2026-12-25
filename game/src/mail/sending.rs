@@ -8,6 +8,7 @@ use crate::carrying::may_use;
 use crate::commands::first_that_counts;
 use crate::find::unseen::{self, real_names};
 use crate::find::{self, Things, Wanted};
+use crate::player::away::Saves;
 use crate::player::item::to_save;
 use crate::player::saving::{save, save_both};
 use crate::save::{self, FileName};
@@ -113,7 +114,7 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
 
 fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
     let save = game.letters().save_of(who);
-    save.is_some_and(|bytes| save::read(&bytes).is_ok())
+    save.is_ok_and(|save| save.is_some_and(|bytes| save::read(&bytes).is_ok()))
 }
 
 /// Why the elf does not take something.

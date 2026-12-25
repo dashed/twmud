@@ -130,9 +130,7 @@ impl Server for Rust {
 
     fn deletes(&mut self, person: &str) {
         let name = FileName::of(full(person).as_bytes()).unwrap();
-        let gone = away::delete(&mut self.world, name, &mut self.files).unwrap();
-        let file = save_of(gone.of().as_str());
-        self.files.all.remove(&file).expect("they had one");
+        away::delete(&mut self.world, &name, &mut self.files).unwrap();
     }
 
     fn comes(&mut self, person: &str) {
@@ -159,7 +157,7 @@ impl Server for Rust {
     fn leaves(&mut self, person: &str) {
         let who = self.people.remove(person).expect("they play");
         let left = player::leave(&mut self.world, who, NO_ROOM, NOW.0).unwrap();
-        let saved = self.files.save(left.saved.save);
+        let saved = self.files.save(&mut self.world, left.saved.save);
         assert!(saved.is_some(), "the disk works");
     }
 
@@ -270,7 +268,7 @@ impl Clock for Rust {
 
 impl Saving for Rust {
     fn keeps(&mut self, save: ToWrite) -> Option<Installed> {
-        self.files.save(save)
+        self.files.save(&mut self.world, save)
     }
 }
 

@@ -199,8 +199,8 @@ impl Outside for World<'_> {
             Change::Description(text) => save.account.description = Some(text.to_vec()),
         }
         save.first = save.first.take().map(|first| {
-            let mut nobody_plays = live::World::new(world::small(""));
-            let changed = player::away::change(&mut nobody_plays, first, change);
+            let nobody_plays = live::World::new(world::small(""));
+            let changed = player::away::change(&nobody_plays, first, change);
             let bytes = changed.expect("they do not play").to_bytes().unwrap();
             save::read(&bytes).unwrap().exact().unwrap()
         });

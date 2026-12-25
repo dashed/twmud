@@ -5,7 +5,7 @@ use crate::calendar::Clock;
 use crate::save::Installed;
 use crate::session::{Account, Standing};
 use crate::telling::{Stage, Telling};
-use crate::world::live::{CharacterId, Given, STORE, World};
+use crate::world::live::{CharacterId, Given};
 
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
 pub const IN_THE_GAME: i32 = -2;
@@ -44,7 +44,7 @@ pub fn keep(game: &mut impl Saving, who: CharacterId, room: i32) -> Option<Kept>
 
 /// Saves whoever has a save: `do_save`. Whoever `asks` for it reads whether they are.
 pub fn save(game: &mut impl Saving, who: CharacterId, asks: bool) -> Option<Installed> {
-    if !has_a_save(game.world(), who) {
+    if !game.world().has_a_save(who) {
         return None;
     }
     if asks {
@@ -66,21 +66,12 @@ pub fn save_here(game: &mut impl Saving, who: CharacterId) -> Option<Installed> 
     keep(game, who, room).map(|kept| kept.file)
 }
 
-/// Whether a save has what is in this body: that of a player, or one that somebody is in. Of a
-/// monster that a god has borrowed it has nothing, but the god. A body in the [`STORE`] waits for who is
-/// in another one, and is not saved.
-fn has_a_save(world: &World, who: CharacterId) -> bool {
-    let room = world.room_of(who).and_then(|room| world.room(room));
-    let waits = room.is_some_and(|room| room.number() == STORE);
-    world.player_in(who).is_some() && !waits
-}
-
 /// Something has gone from one to the other, and both are saved: whoever has it now is first. If they
 /// cannot be, the other one is not saved either, and still has it in their last save. So whenever the
 /// server ends, one of them has it.
 pub fn save_both(game: &mut impl Saving, given: Given) {
     let (from, to) = given.both();
-    if has_a_save(game.world(), to) && save(game, to, false).is_none() {
+    if game.world().has_a_save(to) && save(game, to, false).is_none() {
         return;
     }
     save(game, from, false);

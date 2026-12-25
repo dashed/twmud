@@ -20,9 +20,8 @@
 
 use std::fmt;
 
-use rules::install::Disk;
-
 use crate::find::unseen::real_names;
+use crate::player::away::Saves;
 use crate::player::item::{from_save, kind};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::save::{self, FileName, Installed};
@@ -36,29 +35,16 @@ use file::Letter;
 pub use sending::sends;
 
 /// Where the letters are, and the saves of those who are not in the game.
-pub trait Letters {
-    type Error: fmt::Display + 'static;
-    type Disk<'a>: Disk<Error = Self::Error>
-    where
-        Self: 'a;
-
+pub trait Letters: Saves {
     /// The bytes of the file with the letters for somebody, or none if there is no file.
     fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
     /// To put a new file in the place of the old one.
     fn disk(&mut self, to: &FileName) -> Self::Disk<'_>;
     /// Takes a file away. If there is none, that is done.
     fn delete(&mut self, letters: Done) -> Result<(), Self::Error>;
-    /// The last save of somebody, if there is one that can be read.
-    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>>;
 }
 
 impl<L: Letters> Letters for &mut L {
-    type Error = L::Error;
-    type Disk<'a>
-        = L::Disk<'a>
-    where
-        Self: 'a;
-
     fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, L::Error> {
         (**self).read(to)
     }
@@ -69,10 +55,6 @@ impl<L: Letters> Letters for &mut L {
 
     fn delete(&mut self, letters: Done) -> Result<(), L::Error> {
         (**self).delete(letters)
-    }
-
-    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>> {
-        (**self).save_of(who)
     }
 }
 

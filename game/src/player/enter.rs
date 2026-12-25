@@ -91,8 +91,8 @@ const NO_ARMOR: i16 = 200;
 /// The body of somebody who logs in, or whom a god brings in, comes into the world with all that
 /// they own. They are in no room.
 ///
-/// Their items count for the limits of the zones from now on, and the save does not. Whoever cannot
-/// pay the rent has lost them before: see [`Writable::take_items`].
+/// Their items count for the limits of the zones from now on, and those in their file do not. Whoever
+/// cannot pay the rent has lost them before: see [`Writable::take_items`].
 ///
 /// The save is gone then. What is written after this is all that there is of them:
 ///
@@ -116,6 +116,9 @@ pub fn enter(
     let password = Password::saved(save.character.password.0.as_bytes());
     let login = Login::new(arrival.spelled(name), password);
     let (newcomer, player) = character(save, &mut adjustments);
+    if !world.knows_save(login.name().as_bytes()) {
+        world.save_has(login.name().as_bytes(), item::numbers(&save.items));
+    }
     let who = world.enter_player(login, newcomer, player);
     bring_items(world, who, &save.items, random, &mut adjustments);
     Entered {

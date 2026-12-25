@@ -6,10 +6,11 @@ use std::path::Path;
 
 use game::mail::{self, Done, Letters, Mailing};
 use game::player::ToWrite;
+use game::player::away::{Saves, ToDelete};
 use game::player::saving::{IN_THE_GAME, Saving};
 use game::save::{FileName, Installed};
 use game::session::Name;
-use game::world::live::{CannotPut, Item, ItemId, Place};
+use game::world::live::{CannotPut, Item, ItemId, Place, World};
 
 use crate::commands::hex;
 use crate::disk::{Files, New};
@@ -29,9 +30,8 @@ pub fn save_of(name: &str) -> String {
 
 impl Files {
     /// What somebody is and has takes the place of their last save, or the log says why it cannot.
-    pub fn save(&mut self, save: ToWrite) -> Option<Installed> {
-        let installed = save.install(|name| self.new_file(save_of(name.as_str())));
-        match installed {
+    pub fn save(&mut self, world: &mut World, save: ToWrite) -> Option<Installed> {
+        match save.install(world, self) {
             Ok(installed) => Some(installed),
             Err(failed) => {
                 self.log.push(format!("{:?}", failed.why));
@@ -41,10 +41,24 @@ impl Files {
     }
 }
 
-impl Letters for Files {
+impl Saves for Files {
     type Error = &'static str;
     type Disk<'a> = New<'a>;
 
+    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
+        Ok(self.all.get(&save_of(who.as_str())).cloned())
+    }
+
+    fn new_save(&mut self, who: &FileName) -> New<'_> {
+        self.new_file(save_of(who.as_str()))
+    }
+
+    fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
+        Files::delete(self, &save_of(gone.of().as_str()))
+    }
+}
+
+impl Letters for Files {
     fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
         Ok(self.all.get(&letters_of(to.as_str())).cloned())
     }
@@ -55,10 +69,6 @@ impl Letters for Files {
 
     fn delete(&mut self, letters: Done) -> Result<(), &'static str> {
         Files::delete(self, &letters_of(letters.of().as_str()))
-    }
-
-    fn save_of(&mut self, who: &FileName) -> Option<Vec<u8>> {
-        self.all.get(&save_of(who.as_str())).cloned()
     }
 }
 
@@ -133,7 +143,7 @@ impl Saving for telling::Ours<'_> {
         // A disk that has no room for a letter has one for a save here.
         let files = &mut self.mail.files;
         let was_full = mem::take(&mut files.is_full);
-        let installed = files.save(save);
+        let installed = files.save(&mut self.land.world, save);
         files.is_full = was_full;
         installed
     }

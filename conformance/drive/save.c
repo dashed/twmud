@@ -535,6 +535,9 @@ static bool counts(struct char_data *&ch, const char *line)
         for (o = ch->carrying; o && kind_of(o) != kind;) o = o->next_content;
         if (!o) exit(3);
         obj_from_char(o);
+    } else if (ch && !strcmp(line, "vanish\n")) { /* out of the game, though they were not saved */
+        extract_char(ch);
+        ch = 0;
     } else if (ch && !strcmp(line, "destroy\n")) {
         snprintf(name, sizeof(name), "%s", GET_IDENT(ch));
         extract_char(ch);

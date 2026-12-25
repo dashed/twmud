@@ -1,11 +1,13 @@
 //! What happens to the file of a player, and the world that has to know of it.
 //!
-//! What is in the save of somebody who is not in the world counts for the limits of the zones. So
-//! nothing of `game` writes such a file or deletes it without the world: only a [`ToWrite`] has the
-//! bytes for one, and [`player::save`](super::save), [`player::leave`](super::leave) and [`write`]
-//! are all that make one. Whoever takes a file away has to have a [`ToDelete`], from [`delete`].
+//! What is in the save of somebody who is not in the world counts for the limits of the zones, so the
+//! world keeps what each file has. It hears of that here only: nothing of `game` writes such a file but
+//! [`ToWrite::install`], and nothing deletes one but [`delete`]. Whoever has the files has to be given
+//! a [`ToWrite`] or a [`ToDelete`] for that, which nobody else can make.
 
-use rules::install::Disk;
+use std::fmt;
+
+use rules::install::{Disk, Failed, Step};
 
 use super::item;
 use crate::mail::{self, Letters};
@@ -13,7 +15,43 @@ use crate::save::{FileName, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
 use crate::world::live::World;
 
-/// A save that is to take the place of the last one, and that the world has counted.
+/// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
+pub trait Saves {
+    type Error: fmt::Debug + fmt::Display + 'static;
+    type Disk<'a>: Disk<Error = Self::Error>
+    where
+        Self: 'a;
+
+    /// The bytes of the last save, or none if there is no file.
+    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
+    /// To put a new one in its place.
+    fn new_save(&mut self, who: &FileName) -> Self::Disk<'_>;
+    /// Takes it away, and what else there is of this player. If there is none, that is done.
+    fn delete_save(&mut self, gone: ToDelete) -> Result<(), Self::Error>;
+}
+
+impl<S: Saves> Saves for &mut S {
+    type Error = S::Error;
+    type Disk<'a>
+        = S::Disk<'a>
+    where
+        Self: 'a;
+
+    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, S::Error> {
+        (**self).save_of(who)
+    }
+
+    fn new_save(&mut self, who: &FileName) -> S::Disk<'_> {
+        (**self).new_save(who)
+    }
+
+    fn delete_save(&mut self, gone: ToDelete) -> Result<(), S::Error> {
+        (**self).delete_save(gone)
+    }
+}
+
+/// A save that is to take the place of the last one. The world counts what is in it as soon as it is
+/// there.
 ///
 /// A [`Writable`] is not enough, as the world does not know of it:
 ///
@@ -31,16 +69,7 @@ use crate::world::live::World;
 pub struct ToWrite(Writable);
 
 impl ToWrite {
-    /// Of somebody who plays on. What they have counts in the world, and not what is in the file.
-    pub(super) fn of_who_plays(save: Writable) -> ToWrite {
-        ToWrite(save)
-    }
-
-    /// Of somebody who is not in the world. From now on its items count.
-    pub(super) fn of_who_is_away(world: &mut World, save: Writable) -> ToWrite {
-        let is = save.save();
-        let name = is.character.names.name.as_bytes();
-        world.save_counts(name, item::numbers(&is.items));
+    pub(super) fn new(save: Writable) -> ToWrite {
         ToWrite(save)
     }
 
@@ -48,34 +77,78 @@ impl ToWrite {
         self.0.save()
     }
 
-    /// The bytes of the file.
+    /// The bytes of the file, for whoever only looks.
     pub fn to_bytes(&self) -> Result<Vec<u8>, TooLong> {
         self.0.to_bytes()
     }
 
-    /// Puts it in the place of the player's last save. `files` has those of a name, and nobody else
-    /// may have them at the same time.
-    pub fn install<D: Disk>(
+    /// Puts it in the place of the player's last save. The world knows afterwards what the file has,
+    /// whatever fails.
+    pub fn install<S: Saves>(
         self,
-        files: impl FnOnce(&FileName) -> D,
-    ) -> Result<Installed, NotInstalled<D::Error>> {
-        match self.0.install(files) {
-            Ok(installed) => Ok(installed),
-            Err(why) => Err(NotInstalled {
-                save: Box::new(self),
-                why,
-            }),
+        world: &mut World,
+        files: &mut S,
+    ) -> Result<Installed, NotInstalled<S::Error>> {
+        let (file, done) = match self.0.install(|name| files.new_save(name)) {
+            Ok(installed) => (InFile::This, Ok(installed)),
+            Err(why) => (self.after(&why, files), Err(why)),
+        };
+        if file == InFile::This {
+            found(world, &self.0);
+        }
+        done.map_err(|why| NotInstalled {
+            save: Box::new(self),
+            why,
+            file,
+        })
+    }
+
+    /// What the file has after this has failed.
+    fn after<S: Saves>(&self, why: &Why<S::Error>, files: &mut S) -> InFile {
+        let Why::Disk(Failed { step, .. }) = why else {
+            return InFile::Last;
+        };
+        match step {
+            Step::Create | Step::Write | Step::Flush => InFile::Last,
+            // It may have changed its name all the same.
+            Step::Swap => {
+                let name = FileName::of(self.save().character.names.name.as_bytes());
+                match name.map(|name| files.save_of(&name)) {
+                    Some(Ok(file)) if file == self.to_bytes().ok() => InFile::This,
+                    Some(Ok(_)) => InFile::Last,
+                    Some(Err(_)) | None => InFile::Unknown,
+                }
+            }
+            Step::FlushFolder => InFile::This,
         }
     }
 }
 
-/// The save comes back, for another try. The last one is as it was, or, after
-/// [`Step::Swap`](rules::install::Step::Swap), this one may be in its place already.
+/// What a login finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InFile {
+    /// The save that was there before.
+    Last,
+    /// The new one. A loss of power can still bring the last one back.
+    This,
+    /// One of the two, but nobody can read it. For the world it is the last one.
+    Unknown,
+}
+
+/// The save comes back, for another try.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "the save is only here"]
 pub struct NotInstalled<E> {
     pub save: Box<ToWrite>,
     pub why: Why<E>,
+    pub file: InFile,
+}
+
+/// Their file has this. It was just read, or written.
+pub(crate) fn found(world: &mut World, save: &Writable) {
+    let is = save.save();
+    let name = is.character.names.name.as_bytes();
+    world.save_has(name, item::numbers(&is.items));
 }
 
 /// Somebody is in the world, and what they have there counts, not their save.
@@ -84,17 +157,17 @@ pub struct Plays;
 
 /// The save of somebody who is not in the world is written, as when a god changes a password or an
 /// auction ends: `SaveUnplayedChar` in recept.c.
-pub fn write(world: &mut World, save: Writable) -> Result<ToWrite, Plays> {
+pub fn write(world: &World, save: Writable) -> Result<ToWrite, Plays> {
     let name = save.save().character.names.name.as_bytes();
     if world.find_player(&Name::saved(name.to_vec())).is_some() {
         return Err(Plays);
     }
-    Ok(ToWrite::of_who_is_away(world, save))
+    Ok(ToWrite::new(save))
 }
 
 /// What somebody at the menu has changed goes into their save, and nothing else does: `chpwd` of the
 /// menu, and the text about themselves.
-pub fn change(world: &mut World, mut save: Writable, change: Change<'_>) -> Result<ToWrite, Plays> {
+pub fn change(world: &World, mut save: Writable, change: Change<'_>) -> Result<ToWrite, Plays> {
     save.has_changed(change);
     write(world, save)
 }
@@ -123,10 +196,11 @@ impl ToDelete {
 /// be deleted, the save stays as well.
 pub fn delete<L: Letters>(
     world: &mut World,
-    name: FileName,
-    letters: &mut L,
-) -> Result<ToDelete, L::Error> {
-    mail::delete_all(world, letters, &name)?;
-    world.save_counts_no_more(name.as_str().as_bytes());
-    Ok(ToDelete(name))
+    name: &FileName,
+    files: &mut L,
+) -> Result<(), L::Error> {
+    mail::delete_all(world, files, name)?;
+    files.delete_save(ToDelete(name.clone()))?;
+    world.save_is_gone(name.as_str().as_bytes());
+    Ok(())
 }

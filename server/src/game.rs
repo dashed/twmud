@@ -2,7 +2,6 @@
 //! here but in [`Sessions`]; both together are a [`Play`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::rc::Rc;
 
 use game::bans::Bans;
@@ -14,7 +13,8 @@ use game::commands::{Command, Handler};
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::notices::Ready;
-use game::player::{self, away};
+use game::player::away::{self, InFile};
+use game::player::{self, NotInstalled};
 use game::program::{Memory, Programs};
 use game::pulse::Heart;
 use game::random::generators::Generators;
@@ -32,7 +32,7 @@ use game::world::template::Notice;
 use game::zones::Zones;
 use game::{find, guilds, newcomers, presence};
 
-use crate::files::{self, Files, NotSure};
+use crate::files::{self, Files};
 use crate::handlers;
 use crate::missing::{Asked, Missing, Part};
 use crate::play::Play;
@@ -137,13 +137,18 @@ impl Game {
         Ok(Some(save))
     }
 
-    /// The file of a player has this now. A god's save has a copy, whatever body they act in.
-    pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, NotSure> {
+    /// The file of a player has this now. If it does not for certain, this is what it has. A god's save
+    /// has a copy, whatever body they act in.
+    pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
         let is_god = save.save().character.trust > 0;
         self.is_missing(Part::Lists);
-        let installed = self.files.keep(save).inspect_err(|not| {
-            self.log(format!("SaveChar: {}", not.why).as_bytes());
-        })?;
+        let installed = match save.install(&mut self.world, &mut self.files.of_players()) {
+            Ok(installed) => installed,
+            Err(NotInstalled { why, file, .. }) => {
+                self.log(format!("SaveChar: {why:?}, and the file has: {file:?}").as_bytes());
+                return Err(file);
+            }
+        };
         if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
             self.log(format!("The copy of a god's save: {why}").as_bytes());
         }
@@ -193,7 +198,7 @@ impl Outside for Game {
 
     fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.heart.now());
-        if let Ok(save) = away::write(&mut self.world, first) {
+        if let Ok(save) = away::write(&self.world, first) {
             // It is in the log, and they try to come in all the same.
             let _ = self.keep(save);
         }
@@ -203,27 +208,19 @@ impl Outside for Game {
         let Ok(Some(save)) = self.save_of(name) else {
             return false;
         };
-        let Ok(changed) = away::change(&mut self.world, save, change) else {
+        let Ok(changed) = away::change(&self.world, save, change) else {
             return false;
         };
         // They do not play, so what is in the file counts.
-        match self.keep(changed) {
-            Ok(_) => true,
-            Err(not) => not.is_there,
-        }
+        matches!(self.keep(changed), Ok(_) | Err(InFile::This))
     }
 
     fn delete(&mut self, account: &Account) {
         let Some(name) = FileName::of(account.name.as_bytes()) else {
             return;
         };
-        let gone = away::delete(&mut self.world, name, &mut self.files.letters());
-        let gone = match gone {
-            Ok(gone) => self.files.delete(&gone),
-            // Whoever took the name would get them.
-            Err(why) => Err(io::Error::other(format!("nor the letters: {why}"))),
-        };
-        if let Err(why) = gone {
+        let gone = away::delete(&mut self.world, &name, &mut self.files.of_players());
+        if let Err(why) = gone.map_err(|why| why.to_string()) {
             let whose = shown(&account.name);
             self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());
         }

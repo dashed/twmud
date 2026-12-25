@@ -751,7 +751,8 @@ fn a_new_name_is_the_same_in_both_servers() {
         let entered = enter(&mut both.world, arrival, save, &mut Lowest);
         let (who, room) = (entered.who, entered.room);
         both.server.login(NAME).unwrap();
-        for (new, expected) in [(TAKEN, "refused"), (FREE, "done")] {
+        // The last one is the same name: no file moves.
+        for (new, expected) in [(TAKEN, "refused"), (FREE, "done"), ("PROPFREE", "done")] {
             let there = both.server.rename(new).unwrap();
             assert_eq!(there[0], expected);
             let moves = |from: &FileName, to: &FileName| {
@@ -840,7 +841,8 @@ fn what_is_in_a_save_still_counts() {
     let more = |n: i32| (before.0 + n, before.1 + n);
     assert_eq!(both.count(kind), more(3));
     both.server.leave(LEFT.0, LEFT.1).unwrap();
-    let _ = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+    let _not_written = leave(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+    // It has the same as the last one.
     assert_eq!(both.count(kind), more(3));
     let here = both.world.item_count(ItemNumber(kind)).unwrap();
     assert_eq!((here.in_game, here.in_files), (0, 3));
@@ -869,15 +871,13 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
     assert_eq!(count(&world), (1, 0));
     let other_case = NAME.to_ascii_uppercase();
     for name in [NAME, &other_case] {
-        assert_eq!(away::write(&mut world, read(name)), Err(away::Plays));
+        assert_eq!(away::write(&world, read(name)), Err(away::Plays));
         assert_eq!(count(&world), (1, 0));
     }
     let _ = leave(&mut world, who, LEFT.0, LEFT.1.into()).unwrap();
     assert_eq!(count(&world), (0, 1));
-    // The same save takes the place of the last one, and counts once.
     for name in [NAME, &other_case] {
-        assert!(away::write(&mut world, read(name)).is_ok());
-        assert_eq!(count(&world), (0, 1));
+        assert!(away::write(&world, read(name)).is_ok());
     }
 }
 

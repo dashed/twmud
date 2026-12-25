@@ -625,20 +625,15 @@ player who goes on changing, and may promise this and no more:
   That `Zones` asks for one when a zone has none, and never for a second one, is in `game` and only shown.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help and socials.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
-  What is in a save counts while its owner is away. `player::enter` and `leave` see to that, and
-  `player::away::write` for a save that is written meanwhile. Only these and `player::save` make a
-  `ToWrite`, and nothing else has the bytes of a file or can be installed, so a save that the world has
-  not counted does not compile. `player::away::delete` takes the count off and gives a `ToDelete`,
-  which nobody else can make, and without which `server::files` deletes nothing. Ways around it:
-  `savefile::write`, which clippy refuses; and whoever hands bytes of their own to `rules::install`, as
-  `tw` does with what it mends before the server starts.
-  **A known fault in Rust:** a `ToWrite` counts when it is made. When it cannot be installed and whoever
-  has it gives up, the world counts what is in no file, and the last file, which is still there, does
-  not count. The C++ server counts what it reads back. In the same way a file that cannot be deleted
-  does not count any more. By reading, the Rust server comes to the second alone, as it writes the save of
-  whoever leaves before they do. The world has to keep what each player's file has, also while they
-  play, and only an `Installed` may change that; after a failure of the last step the file has to be read
-  back. That comes with the mail, which needs the same order. Shown:
+  What is in a save counts while its owner is away. The world keeps what the file of each player has,
+  also while they play, and only `player::away` changes that: `ToWrite::install`, which writes the file,
+  `away::delete`, which deletes it, and whoever has just read it. Nothing else has the bytes of a file or
+  can be given a `ToDelete`. When a step fails, `install` says what the file has now, and the world has the
+  same: after `Step::Swap` it reads the file again. Two gaps: of a file that nobody can read then, the
+  world goes on with the last save; and after a loss of power that brings the last save back, a
+  server that still runs would not know, but none does. Ways around it: `ToWrite::to_bytes`, which is for
+  tests; `savefile::write`, which clippy refuses; whoever hands bytes of their own to `rules::install`, as
+  `tw` does with what it mends before the server starts; and that of A3, `*item_mut(id) = other`. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).

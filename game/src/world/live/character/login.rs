@@ -111,12 +111,18 @@ impl World {
             }
         };
         let file = |name: &Name| FileName::of(name.as_bytes()).ok_or(NotRenamed::NoFile);
-        let new = sessions.rename(&login.name, new, |old, new| moves(&file(old)?, &file(new)?))?;
-        let old = login.name.clone();
+        let mut moved = None;
+        let new = sessions.rename(&login.name, new, |old, new| {
+            let (old, new) = (file(old)?, file(new)?);
+            moves(&old, &new)?;
+            moved = Some((old, new));
+            Ok(())
+        })?;
         login.is_called(new);
         about.short_description = Text::from(login.name.as_bytes().to_vec());
-        let new = login.name.clone();
-        self.letters_go_along(old.as_bytes(), new.as_bytes());
+        if let Some((old, new)) = moved {
+            self.files_went_along(&old, &new);
+        }
         Ok(())
     }
 }

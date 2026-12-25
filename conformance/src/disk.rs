@@ -1,7 +1,13 @@
-//! Files in memory, for what the servers of `game` in our tests write.
+//! Files in memory, for what the servers of `game` in our tests write, and the saves in a folder that
+//! another server reads.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::{fs, io};
 
+use game::player::away::{Saves, ToDelete};
+use game::save::FileName;
+use machine::install::Place;
 use rules::install::Disk;
 
 pub const FULL: &str = "No space left on device";
@@ -100,5 +106,28 @@ impl Disk for New<'_> {
             Some(Fault::IsNotFlushed(of)) if self.name.starts_with(of) => Err(BROKEN),
             _ => Ok(()),
         }
+    }
+}
+
+/// The saves of players in this folder `lib`.
+pub struct Folder(pub PathBuf);
+
+impl Saves for Folder {
+    type Error = io::Error;
+    type Disk<'a> = Place;
+
+    fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
+        match fs::read(self.new_save(who).name) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            file => file.map(Some),
+        }
+    }
+
+    fn new_save(&mut self, who: &FileName) -> Place {
+        Place::of_player(&self.0, who.as_str())
+    }
+
+    fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
+        fs::remove_file(self.new_save(gone.of()).name)
     }
 }

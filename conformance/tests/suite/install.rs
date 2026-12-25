@@ -14,14 +14,18 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use conformance::hour::Hour;
-use conformance::playable::{character, name, named, plain_character};
+use conformance::playable::{character, item, name, named, plain_character};
 use conformance::save::Save;
 use conformance::saved::to_write;
 use conformance::server::World;
-use conformance::{fileops, scratch};
+use conformance::world::files;
+use conformance::{fileops, repo, scratch};
 use ephyra::Source;
 use game::player::NotInstalled;
-use game::save::Why;
+use game::player::away::{InFile, Saves, ToDelete};
+use game::save::{FileName, Why};
+use game::world::number::ItemNumber;
+use game::world::{live, template};
 use machine::install::Place;
 use rules::install::{Disk, Failed, Step};
 use serde_json::{Value, json};
@@ -714,48 +718,77 @@ fn played_after_rust(hour: &Hour) -> Vec<(String, Save, Save)> {
     played
 }
 
-/// Writes down what it is asked to do, and one of these fails.
-struct Paper<'a> {
+/// The file of one player. It writes down what it is asked to do, and one of these fails.
+#[derive(Default)]
+struct Paper {
     fails: Option<Step>,
-    asked: &'a mut Vec<Step>,
+    /// Whether it did what fails all the same.
+    did_it: bool,
+    asked: Vec<Step>,
+    whose: String,
+    new: Vec<u8>,
+    file: Option<Vec<u8>>,
 }
 
-impl Paper<'_> {
-    fn does(&mut self, step: Step) -> Result<(), Step> {
+impl Paper {
+    fn does(&mut self, step: Step) -> Result<(), &'static str> {
         self.asked.push(step);
+        if step == Step::Swap && (self.fails != Some(step) || self.did_it) {
+            self.file = Some(self.new.clone());
+        }
         if self.fails == Some(step) {
-            Err(step)
+            Err("it fails")
         } else {
             Ok(())
         }
     }
 }
 
-impl Disk for Paper<'_> {
-    type Error = Step;
+impl Disk for &mut Paper {
+    type Error = &'static str;
 
-    fn create(&mut self) -> Result<(), Step> {
+    fn create(&mut self) -> Result<(), &'static str> {
         self.does(Step::Create)
     }
 
-    fn write(&mut self, _: &[u8]) -> Result<(), Step> {
+    fn write(&mut self, save: &[u8]) -> Result<(), &'static str> {
+        self.new = save.to_vec();
         self.does(Step::Write)
     }
 
-    fn flush(&mut self) -> Result<(), Step> {
+    fn flush(&mut self) -> Result<(), &'static str> {
         self.does(Step::Flush)
     }
 
-    fn swap(&mut self) -> Result<(), Step> {
+    fn swap(&mut self) -> Result<(), &'static str> {
         self.does(Step::Swap)
     }
 
-    fn flush_folder(&mut self) -> Result<(), Step> {
+    fn flush_folder(&mut self) -> Result<(), &'static str> {
         self.does(Step::FlushFolder)
     }
 }
 
-/// Whatever fails ends it, and is said, and the save is not lost with it.
+impl Saves for Paper {
+    type Error = &'static str;
+    type Disk<'a> = &'a mut Paper;
+
+    fn save_of(&mut self, _: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
+        Ok(self.file.clone())
+    }
+
+    fn new_save(&mut self, who: &FileName) -> &mut Paper {
+        self.whose = who.as_str().to_owned();
+        self
+    }
+
+    fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
+        panic!("nobody deletes {:?}", gone.of());
+    }
+}
+
+/// Whatever fails ends it, and is said, and the save is not lost with it. The world knows what is in the
+/// file then: a thing that did not get there does not count.
 #[test]
 fn whoever_fails_has_the_save_back() {
     const STEPS: [Step; 5] = [
@@ -765,32 +798,48 @@ fn whoever_fails_has_the_save_back() {
         Step::Swap,
         Step::FlushFolder,
     ];
+    let loaded = template::load(&files(&repo().join("lib"))).unwrap_or_else(|e| panic!("{e}"));
+    let nobody = || live::World::new(loaded.definitions.clone());
     let of = |name: &str| {
         let mut save = plain_character(NAME);
         save.name = name.into();
+        save.objects = vec![item(1, -1)];
         let bytes = save.encode();
         let save = game::save::read(&bytes).unwrap().exact().unwrap();
         (bytes, to_write(save))
     };
-    for fails in STEPS.map(Some).into_iter().chain([None]) {
+    let kind = ItemNumber(item(1, -1).vnum.into());
+    let failing = STEPS.map(|step| (Some(step), step == Step::FlushFolder));
+    for (fails, did_it) in failing
+        .into_iter()
+        .chain([(Some(Step::Swap), true), (None, true)])
+    {
         let (bytes, save) = of("Propinstall");
-        let (mut asked, mut whose) = (Vec::new(), String::new());
-        let done = save.install(|name| {
-            whose = name.as_str().to_owned();
-            let asked = &mut asked;
-            Paper { fails, asked }
-        });
-        assert_eq!(whose, NAME);
+        let mut world = nobody();
+        let mut paper = Paper {
+            fails,
+            did_it,
+            ..Paper::default()
+        };
+        let done = save.install(&mut world, &mut paper);
+        assert_eq!(paper.whose, NAME);
         let last = fails.map_or(STEPS.len(), |step| step as usize + 1);
-        assert_eq!(asked, STEPS[..last]);
+        assert_eq!(paper.asked, STEPS[..last]);
         match (done, fails) {
             (Ok(installed), None) => assert_eq!(installed.of().as_str(), NAME),
-            (Err(NotInstalled { save, why }), Some(step)) => {
-                assert_eq!(why, Why::Disk(Failed { step, why: step }));
+            (Err(NotInstalled { save, why, file }), Some(step)) => {
+                let why_not = "it fails";
+                assert_eq!(why, Why::Disk(Failed { step, why: why_not }));
                 assert_eq!(save.to_bytes().unwrap(), bytes);
+                let expected = if did_it { InFile::This } else { InFile::Last };
+                assert_eq!(file, expected, "{step:?}");
             }
             (done, _) => panic!("{fails:?} gives {done:?}"),
         }
+        assert_eq!(paper.file.is_some(), did_it);
+        let counts = world.item_count(kind).unwrap().in_files;
+        assert_eq!(counts, u32::from(did_it), "{fails:?}");
+        assert_eq!(world.check(), Vec::<String>::new());
     }
 
     // No file has such a name, and nobody looks for one.
@@ -803,7 +852,9 @@ fn whoever_fails_has_the_save_back() {
         "abcdefghijklmnopq",
     ] {
         let (_, save) = of(name);
-        let done = save.install(|_| -> Paper<'_> { panic!("a file for {name:?}") });
+        let mut paper = Paper::default();
+        let done = save.install(&mut nobody(), &mut paper);
         assert_eq!(done.unwrap_err().why, Why::Name, "{name:?}");
+        assert_eq!(paper.asked, []);
     }
 }

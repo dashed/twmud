@@ -779,7 +779,7 @@ impl<P> saving::Saving for Play<'_, P> {
 
 impl<P> Mailing for Play<'_, P> {
     fn letters(&mut self) -> impl Letters {
-        self.game.files.letters()
+        self.game.files.of_players()
     }
 
     fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {

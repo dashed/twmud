@@ -360,7 +360,7 @@ impl World {
         newcomer: Newcomer,
         player: Player,
     ) -> CharacterId {
-        self.save_counts_no_more(login.name().as_bytes());
+        self.save_counts(login.name().as_bytes(), false);
         let who = Who::Player(login, Box::new(player));
         self.enter_character(who, newcomer, Outside::Save)
     }
@@ -454,6 +454,9 @@ impl World {
                 Outside::New
             }
         };
+        if let Some(login) = character.login() {
+            self.save_counts(login.name().as_bytes(), true);
+        }
         self.leaves_the_minds(id, &character);
         let money = self.takes_along(id, to);
         Some((character, self.forget_character(id, money)))
@@ -611,7 +614,7 @@ impl World {
     /// ```compile_fail,E0624
     /// use game::world::{live::World, number::ItemNumber};
     /// fn count_a_save_twice(world: &mut World, kind: ItemNumber) {
-    ///     world.save_counts(b"ann", [kind].into_iter());
+    ///     world.save_has(b"ann", [kind, kind].into_iter());
     /// }
     /// ```
     pub fn item_count(&self, number: ItemNumber) -> Option<&Count> {

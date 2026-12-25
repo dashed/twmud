@@ -54,15 +54,16 @@ pub enum CannotSave {
 /// `was_saved` in [`live::player`](crate::world::live::player).
 pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
     let (save, lost) = write_down(world, who, room, now)?;
-    let save = ToWrite::of_who_plays(save);
+    let save = ToWrite::new(save);
     Ok(Saved { save, lost })
 }
 
 /// Writes them down as [`save`] does, and takes them out of the world with all that they own. If they
 /// cannot be saved, they stay as they are.
 ///
-/// What they own ends here, and the save counts from now on for the zones that make more of it. What a
-/// save does not keep is gone, and a zone can make it again.
+/// What they own ends here, and what their file has counts from now on for the zones that make more of
+/// it: until this save is installed, that is the last one. What a save does not keep is gone, and a zone
+/// can make it again.
 pub fn leave(
     world: &mut World,
     who: CharacterId,
@@ -80,7 +81,7 @@ pub fn leave(
         // It is in the save.
         money: _,
     } = left;
-    let save = ToWrite::of_who_is_away(world, save);
+    let save = ToWrite::new(save);
     Ok(Departed {
         saved: Saved { save, lost },
         followers,

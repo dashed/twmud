@@ -5,18 +5,21 @@
 //! [`Save::decode`], and only whether the server wrote it since the last start is known here alone.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::PathBuf;
+use std::{fs, io};
 
-use game::player::{self, ToWrite, away};
+use game::mail::{Done, Letters};
+use game::player::away::{self, Saves};
+use game::player::{self, ToWrite};
 use game::save::{FileName, Writable};
-use game::world::live::{CharacterId, ItemId, Place, World};
+use game::world::live::{CharacterId, ItemId, Place as Where, World};
 use game::world::making;
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::{self, Definitions};
+use machine::install::Place;
 use serde_json::{Value, json};
 
-use crate::disk::Files;
+use crate::disk::Folder;
 use crate::places::Lowest;
 use crate::playable::{item, plain_character};
 use crate::repo;
@@ -69,6 +72,8 @@ trait Side {
     fn put_down(&mut self, kind: i32);
     fn save(&mut self);
     fn quit(&mut self);
+    /// They leave the world, and their file is as it was.
+    fn quit_unsaved(&mut self);
     /// Whether they are in the world now.
     fn enter(&mut self, pays: bool) -> bool;
     fn destroy(&mut self);
@@ -137,6 +142,10 @@ impl Side for Cpp {
         answer[0] == "read"
     }
 
+    fn quit_unsaved(&mut self) {
+        self.does("vanish");
+    }
+
     fn destroy(&mut self) {
         self.does("destroy");
     }
@@ -160,8 +169,33 @@ impl Side for Cpp {
 
 // ---- The Rust one ----
 
+fn theirs() -> FileName {
+    FileName::of(NAME.as_bytes()).unwrap()
+}
+
+impl Folder {
+    fn place(&mut self) -> Place {
+        self.new_save(&theirs())
+    }
+}
+
+/// Nobody has sent them anything.
+impl Letters for Folder {
+    fn read(&mut self, _: &FileName) -> io::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    fn disk(&mut self, to: &FileName) -> Place {
+        unreachable!("a letter for {to:?}")
+    }
+
+    fn delete(&mut self, _: Done) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 struct Rust {
-    file: PathBuf,
+    files: Folder,
     /// As it is after a start.
     fresh: Definitions,
     world: World,
@@ -176,24 +210,31 @@ impl Rust {
     }
 
     /// Where things lie about.
-    fn floor(&self) -> Place {
+    fn floor(&self) -> Where {
         let room = self.world.find_room(ROOM);
-        Place::Room(room.expect("the only room"))
+        Where::Room(room.expect("the only room"))
     }
 
-    fn one(&self, kind: i32, place: Place) -> ItemId {
+    fn one(&self, kind: i32, place: Where) -> ItemId {
         let mut there = self.world.items_in(place);
         let found = there.find(|id| self.world.item(*id).unwrap().number() == ItemNumber(kind));
         found.expect("whoever asks knows what is there")
     }
 
-    fn read(&self) -> Option<Writable> {
-        let reading = game::save::read(&fs::read(&self.file).unwrap()).ok()?;
+    fn read(&mut self) -> Option<Writable> {
+        let file = fs::read(self.files.place().name).unwrap();
+        let reading = game::save::read(&file).ok()?;
         Some(reading.exact().expect("nothing to mend"))
     }
 
-    fn write(&self, save: &ToWrite) {
-        fs::write(&self.file, save.to_bytes().unwrap()).unwrap();
+    fn write(&mut self, save: ToWrite) {
+        let _ = save.install(&mut self.world, &mut self.files).unwrap();
+    }
+
+    fn leaves(&mut self) -> ToWrite {
+        let who = self.who.take().unwrap();
+        let left = player::leave(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
+        left.saved.save
     }
 }
 
@@ -208,7 +249,7 @@ impl Side for Rust {
         let owned = |place| self.world.items_in(place);
         let mut theirs = Vec::new();
         if let Some(who) = self.who {
-            for item in owned(Place::Carried(who)) {
+            for item in owned(Where::Carried(who)) {
                 theirs.extend(self.world.with_all_inside(item));
             }
         }
@@ -235,24 +276,27 @@ impl Side for Rust {
 
     fn pick_up(&mut self, kind: i32) {
         let (one, who) = (self.one(kind, self.floor()), self.who());
-        self.world.put(one, Place::Carried(who)).unwrap();
+        self.world.put(one, Where::Carried(who)).unwrap();
     }
 
     fn put_down(&mut self, kind: i32) {
-        let one = self.one(kind, Place::Carried(self.who()));
+        let one = self.one(kind, Where::Carried(self.who()));
         self.world.put(one, self.floor()).unwrap();
     }
 
     fn save(&mut self) {
         let who = self.who();
         let saved = player::save(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
-        self.write(&saved.save);
+        self.write(saved.save);
     }
 
     fn quit(&mut self) {
-        let who = self.who.take().unwrap();
-        let left = player::leave(&mut self.world, who, ROOM.0 as i32, NOW.into()).unwrap();
-        self.write(&left.saved.save);
+        let save = self.leaves();
+        self.write(save);
+    }
+
+    fn quit_unsaved(&mut self) {
+        let _not_written = self.leaves();
     }
 
     fn enter(&mut self, pays: bool) -> bool {
@@ -274,34 +318,33 @@ impl Side for Rust {
     }
 
     fn delete(&mut self) {
-        fs::remove_file(&self.file).unwrap();
-        if !self.forgets {
-            let name = FileName::of(NAME.as_bytes()).unwrap();
-            // Nobody has sent them anything.
-            let gone = away::delete(&mut self.world, name, &mut Files::default()).unwrap();
-            assert_eq!(gone.of().as_str(), NAME.to_ascii_lowercase());
+        if self.forgets {
+            fs::remove_file(self.files.place().name).unwrap();
+        } else {
+            away::delete(&mut self.world, &theirs(), &mut self.files).unwrap();
         }
     }
 
     fn chpwd(&mut self) {
         let save = self.read().unwrap();
-        let save = away::write(&mut self.world, save).unwrap();
-        self.write(&save);
+        let save = away::write(&self.world, save).unwrap();
+        self.write(save);
     }
 
     fn gift(&mut self, kind: i32, kept: bool) {
         self.end(kind);
         if kept {
             // Nothing in the game does this yet.
-            let mut save = Save::decode(&fs::read(&self.file).unwrap()).unwrap();
+            let file = fs::read(self.files.place().name).unwrap();
+            let mut save = Save::decode(&file).unwrap();
             let mut gift = item(save.objects.len() as i16 + 1, -1);
             gift.vnum = kind as i16;
             save.objects.push(gift);
-            fs::write(&self.file, save.encode()).unwrap();
+            fs::write(self.files.place().name, save.encode()).unwrap();
         }
         let save = self.read().unwrap();
-        let save = away::write(&mut self.world, save).unwrap();
-        self.write(&save);
+        let save = away::write(&self.world, save).unwrap();
+        self.write(save);
     }
 
     fn restart(&mut self) {
@@ -349,7 +392,7 @@ impl Counts {
                 zone.commands.clear();
             }
             Box::new(Rust {
-                file: folder.save_path(NAME),
+                files: Folder(folder.lib()),
                 world: World::new(lib.clone()),
                 fresh: lib,
                 who: None,
@@ -467,7 +510,7 @@ impl Counts {
             "take" => self.plays && has.unwrap().others > 0,
             "drop" => self.plays && has.unwrap().live > 0,
             "gift" => away && readable && has.unwrap().others > 0,
-            "save" | "quit" | "destroy" => self.plays,
+            "save" | "quit" | "quit_unsaved" | "destroy" => self.plays,
             "enter" | "enter_poor" | "chpwd" | "damage" => away && readable,
             "turned_away" => away && !readable,
             "delete" => away,
@@ -486,6 +529,7 @@ impl Counts {
             "gift" => self.side.gift(kind, kept),
             "save" => self.side.save(),
             "quit" => self.side.quit(),
+            "quit_unsaved" => self.side.quit_unsaved(),
             "destroy" => self.side.destroy(),
             "enter" => assert!(self.side.enter(true)),
             "enter_poor" => {
@@ -502,11 +546,11 @@ impl Counts {
         }
         self.plays = match action {
             "enter" | "enter_poor" => true,
-            "quit" | "destroy" | "restart" => false,
+            "quit" | "quit_unsaved" | "destroy" | "restart" => false,
             _ => self.plays,
         };
         self.written = match action {
-            "save" | "quit" | "enter_poor" | "gift" | "chpwd" | "create" => true,
+            "save" | "quit" | "quit_unsaved" | "enter_poor" | "gift" | "chpwd" | "create" => true,
             "destroy" | "delete" | "restart" => false,
             _ => self.written,
         };

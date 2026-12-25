@@ -46,6 +46,8 @@ type Mistake =
     | StopsCountingAtADamagedSave
     // With that mended alone, what it has read up to there would end as after a change of password.
     | EndsWhatItReadOfADamagedSave
+    // Whoever leaves takes what was to be written, and it counts, whatever the disk made of it.
+    | CountsWhatIsNotWritten
     // What comes from a save of before the start does not count, and still counts off when it ends.
     | NeverCountsWhatIsFromBefore
 
@@ -174,6 +176,19 @@ impl State {
                 } else {
                     minus(self.number, lost)
                 },
+        }
+    }
+
+    // They leave, though nothing could be written: extract_char alone. Their file has what it had.
+    action quit_unsaved(self) -> State {
+        require self.plays;
+        let after = if MISTAKE == CountsWhatIsNotWritten { kept(self.live) } else { self.saved };
+        State {
+            ..self,
+            plays: false,
+            live: none(),
+            written: true,
+            number: plus(minus(self.number, self.live), after),
         }
     }
 
@@ -353,6 +368,7 @@ impl State {
             any k: Kind { self.zone(k), self.end(k), self.take(k), self.drop(k), self.gift(k), },
             self.save(),
             self.quit(),
+            self.quit_unsaved(),
             self.enter(),
             self.enter_poor(),
             self.turned_away(),
@@ -572,6 +588,12 @@ model original_damaged_save {
 model bug_ends_a_part_of_a_save {
     ..original_quit;
     const MISTAKE = EndsWhatItReadOfADamagedSave;
+}
+
+// What `game` did at first.
+model bug_counts_what_is_not_written {
+    ..original_quit;
+    const MISTAKE = CountsWhatIsNotWritten;
 }
 
 model original_save_from_before {

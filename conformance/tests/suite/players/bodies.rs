@@ -5,7 +5,7 @@ use game::calendar::UnixTime;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
 use game::world::live::money::{Outside, Purse};
-use game::world::live::{Condition, Place, Things};
+use game::world::live::{Condition, Place, STORE, Things};
 use game::world::making::exact_item;
 use game::world::number::MonsterNumber;
 
@@ -218,4 +218,33 @@ fn a_save_has_nothing_of_a_borrowed_monster() {
         let _ = leave(&mut world, own, LEFT.0, AT.0).unwrap();
         assert_eq!(world.characters().count() + world.items().count(), 0);
     });
+}
+
+/// The body of a god who is away in a monster is saved, as `force` can ask for, and that of a player
+/// who has a shape is not: it has nothing while it waits. The story `gods` does the first in both
+/// servers.
+#[test]
+fn a_body_has_a_save_unless_all_is_with_the_shape() {
+    let (mut world, kinds) = all_kinds();
+    let own = arrives(&mut world, &plain_character(NAME));
+    let other = world.new_monster(kinds[0], AT, &mut Lowest).unwrap();
+    let have_saves = |world: &World| [own, other].map(|body| world.has_a_save(body));
+    assert_eq!(
+        have_saves(&world),
+        [true, false],
+        "nobody is in the monster"
+    );
+
+    world.borrow(own, other).unwrap();
+    assert_eq!(have_saves(&world), [true, true], "a god has borrowed it");
+    let _ = world.come_back(other, AT).unwrap();
+    assert_eq!(have_saves(&world), [true, false], "the god is back");
+
+    let _ = world.take_shape(own, other, AT).unwrap();
+    assert_eq!(have_saves(&world), [false, true], "it is a shape");
+    let _ = world.come_back(other, AT).unwrap();
+
+    let store = world.find_room(STORE).unwrap();
+    let _ = world.enter(own, store).unwrap();
+    assert!(!world.has_a_save(own), "a god stands in the store");
 }
