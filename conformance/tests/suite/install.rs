@@ -426,7 +426,7 @@ fn a_save_is_whole_wherever_the_server_dies() {
     }
     failed.sort();
     failed.dedup();
-    assert_eq!(failed, ["Flush", "FlushFolder", "Swap", "Write"]);
+    assert_eq!(failed, ["Create", "Flush", "FlushFolder", "Swap", "Write"]);
 
     suite.assert_coverage(&Coverage::new().require_fields(["live", "fresh", "told"]));
     let missing = suite.missing_actions().into_iter();
@@ -457,9 +457,18 @@ fn a_flush_that_failed_is_not_trusted() {
     };
     assert!(run.install(&[0], fault));
     let events = run.events();
-    // (A leftover that is looked for and not there is no failure.)
-    let failed = |e: &Value| e["ok"] == json!(false) && (e["op"] == "fsync" || e["op"] == "rename");
-    assert!(events.iter().any(failed));
+    // (A leftover that is looked for and not there is no failure, but one that cannot be deleted is.)
+    let failed = |events: &[Value], at: usize| {
+        let is_failure = |e: &Value| match e["op"].as_str() {
+            Some("fsync" | "rename") => true,
+            Some("unlink") => e["n"] == json!(at),
+            _ => false,
+        };
+        events
+            .iter()
+            .any(|e| e["ok"] == json!(false) && is_failure(e))
+    };
+    assert!(failed(&events, 3));
     assert_eq!(run.save(), None);
     run.start(NONE);
     assert_eq!(run.save(), Some(0));
@@ -502,7 +511,7 @@ fn a_flush_that_failed_is_not_trusted() {
             assert_eq!(is.permissions().mode() & 0o777, 0o640, "{what}");
             // Whatever fails is said. What cannot be flushed is no reason to go on.
             let events = run.events();
-            let failed = events.iter().any(failed);
+            let failed = failed(&events, at);
             assert_eq!(failed, end != End::Well, "{what}");
             failures += usize::from(failed);
             if events.iter().all(|e| e["n"].as_u64() < Some(at as u64)) {
@@ -530,7 +539,7 @@ fn a_flush_that_failed_is_not_trusted() {
             run.is_flushed(&kept),
             "a loss of power takes {kept}: {what}"
         );
-        failures += usize::from(run.events().iter().any(failed));
+        failures += usize::from(failed(&run.events(), at));
         if run
             .events()
             .iter()

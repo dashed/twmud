@@ -8,6 +8,8 @@
  *   FILEOPS_SIGNAL the signal to use for that instead of SIGKILL
  *   FILEOPS_FAIL   make operation number N fail: a flush as on a full disk, and a rename or an
  *                  fsync as on a broken one, without doing it
+ *                  KILL and FAIL can also be a part of a path. Then it is the first operation on
+ *                  such a file, or each one, from when the variable is set
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
@@ -103,6 +105,14 @@ static void record(int n, const char *op, const char *a, const char *b, int ok)
     close(fd);
 }
 
+/* Whether this operation is the one that a variable names: by its number, or by its files. */
+static int chosen(const char *which, int n, const char *a, const char *b)
+{
+    if (!which || !*which) return 0;
+    if (*which >= '0' && *which <= '9') return atoi(which) == n;
+    return (a && strstr(a, which)) || (b && strstr(b, which));
+}
+
 /* Count an operation, and die here if it is the chosen one. */
 static int begin(const char *a, const char *b)
 {
@@ -110,7 +120,7 @@ static int begin(const char *a, const char *b)
     const char *kill_at = getenv("FILEOPS_KILL");
     pthread_mutex_lock(&lock);
     int n = ++count;
-    if (kill_at && atoi(kill_at) == n) {
+    if (chosen(kill_at, n, a, b)) {
         const char *with = getenv("FILEOPS_SIGNAL");
         record(n, "kill", a, b, 1);
         pthread_mutex_unlock(&lock); /* the handler may use files */
@@ -122,10 +132,9 @@ static int begin(const char *a, const char *b)
 }
 
 /* Whether this is the operation that is to fail. */
-static int fails(int n)
+static int fails(int n, const char *a, const char *b)
 {
-    const char *fail_at = getenv("FILEOPS_FAIL");
-    if (!n || !fail_at || atoi(fail_at) != n) return 0;
+    if (!n || !chosen(getenv("FILEOPS_FAIL"), n, a, b)) return 0;
     errno = EIO;
     return 1;
 }
@@ -148,7 +157,7 @@ static int my_rename(const char *a, const char *b)
         end(n, "rename", b, bak, REAL(rename)(b, bak));
         n = begin(a, b);
     }
-    return end(n, "rename", a, b, fails(n) ? -1 : REAL(rename)(a, b));
+    return end(n, "rename", a, b, fails(n, a, b) ? -1 : REAL(rename)(a, b));
 }
 INTERPOSE(my_rename, rename);
 
@@ -156,7 +165,7 @@ INTERPOSE(my_rename, rename);
 static int my_unlink(const char *a)
 {
     int n = begin(a, NULL);
-    return end(n, "unlink", a, NULL, REAL(unlink)(a));
+    return end(n, "unlink", a, NULL, fails(n, a, NULL) ? -1 : REAL(unlink)(a));
 }
 INTERPOSE(my_unlink, unlink);
 
@@ -165,7 +174,7 @@ INTERPOSE(my_unlink, unlink);
 static int my_remove(const char *a)
 {
     int n = begin(a, NULL);
-    return end(n, "unlink", a, NULL, REAL(remove)(a));
+    return end(n, "unlink", a, NULL, fails(n, a, NULL) ? -1 : REAL(remove)(a));
 }
 INTERPOSE(my_remove, remove);
 #endif
@@ -294,7 +303,7 @@ static int my_fsync(int fd)
                 ends_with(path, "/character-backups");
     }
     int n = of_it ? begin(NULL, watch) : begin(path, NULL);
-    return end(n, "fsync", path, NULL, fails(n) ? -1 : REAL(fsync)(fd));
+    return end(n, "fsync", path, NULL, fails(n, path, NULL) ? -1 : REAL(fsync)(fd));
 }
 INTERPOSE(my_fsync, fsync);
 
@@ -314,7 +323,7 @@ INTERPOSE(my_fopen, fopen);
 static int my_fflush(FILE *f)
 {
     int n = f && f == writing ? begin(writing_path, NULL) : 0;
-    if (fails(n)) close(fileno(f)); /* the write gets EBADF */
+    if (fails(n, writing_path, NULL)) close(fileno(f)); /* the write gets EBADF */
     return end(n, "flush", writing_path, NULL, REAL(fflush)(f));
 }
 INTERPOSE(my_fflush, fflush);

@@ -155,8 +155,12 @@ impl Game {
     /// One whose file operations are recorded, for [`Game::operations`], if they are about somebody whose
     /// name begins like this. Its first letter names the folder.
     pub fn recorded(build: Build, name: &str) -> Game {
-        let watched = format!("{}/{name}", &name[..1]);
-        Game::watching(driver("session", build), Some(watched))
+        Game::recorded_of(driver("session", build), name)
+    }
+
+    /// The same with drive/session.c built before.
+    pub fn recorded_of(program: PathBuf, name: &str) -> Game {
+        Game::watching(program, Some(format!("{}/{name}", &name[..1])))
     }
 
     fn watching(program: PathBuf, watched: Option<String>) -> Game {
@@ -317,6 +321,33 @@ impl Game {
     pub fn crash_by(&mut self, signal: i32) {
         // SAFETY: plain kill(2) on our own child, which has not been waited for.
         unsafe { libc::kill(self.process.id().cast_signed(), signal) };
+        self.starts_after_an_end();
+    }
+
+    /// This client types a line that ends the server, as `disk kills PATH` has it, and one like it
+    /// starts with the files that there are.
+    ///
+    /// # Panics
+    ///
+    /// If the server goes on.
+    #[must_use]
+    pub fn dies_of(&mut self, client: u32, line: &str) -> bool {
+        self.send(client, line);
+        for _ in 0..40 {
+            let _ = writeln!(self.requests, "pulse");
+            let mut answer = String::new();
+            let is_whole = |answer: &str| answer == "\n" || answer.ends_with("\n\n");
+            while !is_whole(&answer) {
+                if self.answers.read_line(&mut answer).unwrap_or(0) == 0 {
+                    self.starts_after_an_end();
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn starts_after_an_end(&mut self) {
         self.process.wait().unwrap();
         (self.process, self.requests, self.answers) =
             Game::launch(&self.program, &self.world, self.watched.as_deref());

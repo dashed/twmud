@@ -74,6 +74,12 @@
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
  *   raze NUMBER            the room is gone (purge_one_room), as `purge room` was to do for gods
  *   kind NUMBER            how many monsters of this kind the zones count, and how many are there
+ *   count ITEM             how many items of this kind the zones count
+ *   disk WHAT PATH         from now on each operation on a file whose path has this in it `fails`, or
+ *                          the first one `kills` the server, or, with -, neither: for a game that is
+ *                          recorded (interpose/fileops.c)
+ *   writes CLIENT          what this client has written so far, on whatever it is, or `nothing` if
+ *                          they are not writing
  *                          that are no player's shape
  *   guild N                there is guild number 2 now, and Zorbane has brought it 10,001 gold, 10,002
  *                          and so on, N times
@@ -999,6 +1005,9 @@ static void answer(char *request)
         END_AITER(iter);
         fprintf(answers, "%d %d\n", mob_index[kind].number, there);
         return;
+    } else if (IS("count", 1)) {
+        fprintf(answers, "%d\n", obj_index[real_object(atoi(word[1]))].number);
+        return;
     } else if (IS("guild", 1)) {
         guilds[2].guildflags = GUILD_ACTIVE;
         for (int i = 1; i <= atoi(word[1]); i++)
@@ -1041,6 +1050,20 @@ static void answer(char *request)
         while (thing && !CAN_SEE_OBJ(who, thing))
             thing = thing->next_content;
         fprintf(answers, "%d\n", !!thing);
+        return;
+    } else if (IS("disk", 2)) {
+        unsetenv("FILEOPS_FAIL");
+        unsetenv("FILEOPS_KILL");
+        if (strcmp(word[2], "-"))
+            setenv(strcmp(word[1], "fails") ? "FILEOPS_KILL" : "FILEOPS_FAIL", word[2], 1);
+        return;
+    } else if (IS("writes", 1)) {
+        struct descriptor_data *d = serving(atoi(word[1]));
+
+        if (d && d->str)
+            put_text("text", *d->str);
+        else
+            fprintf(answers, "nothing\n");
         return;
     } else if (IS("written", 1)) {
         /* Not by name: whoever has lost their link in this pulse controls nobody any more. */
