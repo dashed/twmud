@@ -32,6 +32,7 @@ mod looking;
 mod oneself;
 mod reading;
 mod score;
+mod settings;
 mod shops;
 mod socials;
 mod whereabouts;

@@ -16,6 +16,7 @@ use game::following::{by_magic, charm, part, stop};
 use game::hunt;
 use game::looking::{self, Eyes};
 use game::oneself;
+use game::pkill;
 use game::random::generators::{Generators, Library};
 use game::random::{Chances, Random};
 use game::reading::{self, Help};
@@ -29,7 +30,7 @@ use game::telling::{
 };
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
-use game::world::live::{Character, CharacterId, ItemId, RoomId, Things, World};
+use game::world::live::{Character, CharacterId, Duels, Guild, ItemId, RoomId, Things, World};
 use game::world::number::MonsterNumber;
 use game::world::number::ZoneNumber;
 use game::world::template::{Deeds, Writings};
@@ -203,6 +204,16 @@ pub struct Charming {
 
 /// `ACT_SENTINEL`, `ACT_AGGRESSIVE` and `ACT_META_AGG`.
 const WAYS: i64 = 1 << 1 | 1 << 5 | 1 << 15;
+
+/// What the gods have set about duels, and what has been said about them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Agreements {
+    pub duels: Duels,
+    /// For everybody, whether they have agreed to be attacked. A shape has not.
+    pub agreed: Vec<bool>,
+    /// For every item, whether nobody may loot it.
+    pub spared: Vec<bool>,
+}
 
 /// The driver, with a scene laid out.
 pub struct Server(pub(crate) Program);
@@ -390,6 +401,20 @@ impl Server {
     /// Who listens to what, and writes on what.
     pub fn voices(&mut self) -> Voices {
         Voices::read(&self.0.ask("voices"))
+    }
+
+    /// There is no such guild any more.
+    pub fn close_guild(&mut self, guild: Guild) {
+        self.0.tell_all(&[format!("closes {}", guild.number())]);
+    }
+
+    pub fn agreements(&mut self) -> Agreements {
+        let (duels, agreed, spared) = serde_json::from_str(&self.0.ask("duels")).unwrap();
+        Agreements {
+            duels: Duels::from_number(duels),
+            agreed,
+            spared,
+        }
     }
 
     /// What is said of an auction or an election.
@@ -621,6 +646,7 @@ impl<'a> Ours<'a> {
                 reading::topics(self, who, &help);
             }
             Handler::Score => oneself::score(self, who, NOW),
+            Handler::Pkill => pkill::pkill(self, who, argument),
             Handler::Gold => oneself::gold(self, who),
             Handler::Affect => oneself::affects(self, who),
             Handler::Attribute => oneself::attributes(self, who, NOW),
@@ -684,6 +710,20 @@ impl<'a> Ours<'a> {
         let (_, left) = gone.expect("they are there, and live");
         assert!(left.followers.is_empty(), "each of them has read of it");
         std::mem::take(&mut self.events)
+    }
+
+    pub fn agreements(&self) -> Agreements {
+        let world = &self.land.world;
+        let has_agreed = |who: &CharacterId| {
+            let player = world.character(*who).and_then(|is| is.player());
+            player.is_some_and(|player| player.kills.flags & 1 != 0)
+        };
+        let is_spared = |item: &ItemId| world.item(*item).is_some_and(|is| is.no_loot != 0);
+        Agreements {
+            duels: world.duels(),
+            agreed: self.land.characters.iter().map(has_agreed).collect(),
+            spared: self.land.items.iter().map(is_spared).collect(),
+        }
     }
 
     /// As [`Server::company`].

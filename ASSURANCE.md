@@ -598,7 +598,7 @@ player who goes on changing, and may promise this and no more:
   Ways around it: whoever has the connections can tell somebody anything, so a new part of the game that
   speaks to all has to ask here: the news of a death and the log of the gods, once they are ported.
 - **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no
-  is refused. What the gods have set is private to the same file, and who is in which guild comes from
+  is refused. What the gods have set can only be changed there, and `World::duels` tells it to whoever shows it, and who is in which guild comes from
   `World::guild_of` alone, whose `Guild` is not the older number that a save has as well. Shown: the
   same answers as `can_pkill` for generated people, the same guild for every pair of the two numbers in
   a save, and Kani proves for every two players outside of an arena that the rule is the one of the

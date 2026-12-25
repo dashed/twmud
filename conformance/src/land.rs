@@ -204,7 +204,15 @@ impl Character {
             requests.push(format!("be {n} kind {kind}"));
         }
         requests.extend(self.vitals.map(|vitals| vitals.request(n)));
-        requests.extend(self.own.as_ref().map(|own| own.request(n)));
+        if let Some(own) = &self.own {
+            requests.push(own.request(n));
+            let [kills, killed] = own.kills;
+            for (what, value) in [("kills", kills), ("killed", killed)] {
+                if value != 0 {
+                    requests.push(format!("be {n} {what} {value}"));
+                }
+            }
+        }
         if let Some(behind) = self.shape_of {
             requests.push(format!("be {n} shape_of {behind}"));
         }
@@ -293,6 +301,7 @@ impl Character {
             (player.account.played, player.account.logon) = (own.played, own.since);
             player.learned.hero = own.hero;
             (player.settings.wimpy, player.rank.god.position) = (own.wimpy, own.office);
+            [player.kills.count, player.kills.killed] = own.kills;
         }
         player
     }
@@ -321,6 +330,8 @@ pub struct Own {
     pub wimpy: i16,
     /// What a god is, a bit for each.
     pub office: i32,
+    /// How many players they have killed, and how often a player has killed them.
+    pub kills: [i32; 2],
 }
 
 const FEELS: [Condition; 3] = [Condition::Drunk, Condition::Full, Condition::Quenched];

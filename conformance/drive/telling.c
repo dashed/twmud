@@ -30,6 +30,9 @@
  *   blocks C CHANNELS            the COM_* that C does not listen to
  *   guild C N                    C has the number N for their guild, or 0 for none. From 1 to 25
  *                                there is one then
+ *   closes N                     there is no guild N any more
+ *   duels                        [PKILLABLE, for everybody whether they have agreed to be attacked, for
+ *                                every item whether nobody may loot it]
  *   quests N                     whether the gods have quests on
  *   announce WHAT TEXT           what is said of an "auction" or a "vote"
  *   voices                       [whether quests are on, for everybody the channels that they do not
@@ -130,6 +133,8 @@ static void no_help(const char *text)
     logged(line);
     free(line);
 }
+/* do_terrain logs where a room is in memory, which nobody can compare. */
+static void told_log(const char *text) { new_event(strncmp(text, "Illegal", 7) ? "log" : "mistake", text); }
 /* A mistake in the game's own texts: the server tells its log and its gods. */
 static void reported(const char *text, int = 0) { new_event("mistake", text); }
 
@@ -180,7 +185,9 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define attack_hit_type attack_hit_type_for_info
 #define slog logged
 #define file_log(text, file) no_help(text)
+#define log_msg told_log
 #include "act.info.c"
+#undef log_msg
 #undef file_log
 #undef slog
 #undef ban_list_element
@@ -313,6 +320,7 @@ static void forget(void)
     connections = events = 0;
     MOBTrigger = TRUE;
     questinfo = 0;
+    PKILLABLE = 1;
     mob_index[1].progtypes = ACT_PROG;
     mob_index[0].func = nothing;
 }
@@ -693,6 +701,16 @@ static void guild(void)
     if (n > 0 && n <= MAXGUILD) guilds[n].guildflags = GUILD_ACTIVE;
 }
 
+static void duels(void)
+{
+    printf("[%d,[", PKILLABLE);
+    for (int c = 0; c < characters; c++)
+        printf(c ? ",%s" : "%s", who[c]->player.pkillinfo.flags & CAN_PKILL ? "true" : "false");
+    printf("],[");
+    for (int i = 0; i < items; i++) printf(i ? ",%s" : "%s", what[i]->obj_flags.no_loot ? "true" : "false");
+    printf("]]\n");
+}
+
 static void announce(void)
 {
     bool of_vote = !strcmp(word(), "vote");
@@ -764,6 +782,11 @@ static bool obey(char *kind)
     } else if (!strcmp(kind, "guild")) {
         guild();
         puts("done");
+    } else if (!strcmp(kind, "closes")) {
+        guilds[number()].guildflags = 0;
+        puts("done");
+    } else if (!strcmp(kind, "duels")) {
+        duels();
     } else if (!strcmp(kind, "quests")) {
         questinfo = number();
         puts("done");

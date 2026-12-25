@@ -351,6 +351,8 @@ static void be(void)
     else if (!strcmp(what, "beat")) ch->specials.tick = value;
     else if (!strcmp(what, "guild")) ch->player.guildinfo.guildnumber = value;
     else if (!strcmp(what, "agreed")) ch->player.pkillinfo.flags = value ? CAN_PKILL : 0;
+    else if (!strcmp(what, "kills")) ch->player.pkillinfo.count = value;
+    else if (!strcmp(what, "killed")) ch->player.pkillinfo.killed = value;
     /* The number of a character who is in this body. */
     else if (!strcmp(what, "shape_of")) goes_into(who[value], ch);
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */

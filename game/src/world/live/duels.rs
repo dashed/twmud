@@ -1,9 +1,9 @@
 //! Who may attack whom: `can_pkill` in act.offensive.c. The rules are about players. Anybody may attack
 //! a monster, and a monster of its own attacks whom it wants.
 //!
-//! What gods have set for the whole game is here as well, and nobody can read it but through the one
-//! question, [`World::may_attack`]. A refusal is no `bool`, so nobody takes it for a yes, and it says
-//! why:
+//! What gods have set for the whole game is here as well, and whether a player has agreed to duels.
+//! Nobody asks for these to decide about a fight: that is the one question, [`World::may_attack`]. A
+//! refusal is no `bool`, so nobody takes it for a yes, and it says why:
 //!
 //! ```
 //! use game::world::live::{CannotAttack, CharacterId, World};
@@ -40,6 +40,7 @@ const GROWN_UP: u8 = 5;
 /// Which players may attack each other outside of an arena: `PKILLABLE`, which `set pkill` and `pkill`
 /// of a god change.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Duels {
     Off,
     /// Those of two guilds, if both have agreed to it for good.
@@ -90,6 +91,10 @@ pub enum CannotAttack {
     /// One of the two has not said that others may attack them.
     NotAgreed,
 }
+
+/// Whoever is in no guild cannot agree to duels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoGuild;
 
 /// What the rules ask of each of the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +158,48 @@ impl World {
     /// arena, and keeps what they have.
     pub fn is_free_for_all(&self) -> bool {
         self.decrees.duels == Duels::Everybody
+    }
+
+    /// Which players may attack each other, for whoever is told of it. Nobody decides by this whether
+    /// somebody may attack somebody: that is [`World::may_attack`].
+    pub fn duels(&self) -> Duels {
+        self.decrees.duels
+    }
+
+    /// A player says that others may attack them, and only a god takes that back. Whoever is in no guild
+    /// cannot, and what they had said is forgotten. In another shape they say it for themselves, but
+    /// [`World::may_attack`] asks the shape that leads a monster, which has said nothing.
+    pub fn agree(&mut self, who: CharacterId) -> Result<(), NoGuild> {
+        self.forget_without_guild(who);
+        self.guild_of(who).ok_or(NoGuild)?;
+        let flags = self.agreement_of(who).ok_or(NoGuild)?;
+        *flags |= HAS_AGREED;
+        Ok(())
+    }
+
+    /// A god takes that back.
+    pub fn disagree(&mut self, who: CharacterId) {
+        if let Some(flags) = self.agreement_of(who) {
+            *flags &= !HAS_AGREED;
+        }
+    }
+
+    /// Whether a player has said it. It is forgotten if they are in no guild any more.
+    pub fn still_agrees(&mut self, who: CharacterId) -> bool {
+        self.forget_without_guild(who);
+        self.agreement_of(who)
+            .is_some_and(|flags| *flags & HAS_AGREED != 0)
+    }
+
+    fn forget_without_guild(&mut self, who: CharacterId) {
+        if self.guild_of(who).is_none() {
+            self.disagree(who);
+        }
+    }
+
+    /// Where a player has said it, whatever shape they have. No monster has.
+    fn agreement_of(&mut self, who: CharacterId) -> Option<&mut i32> {
+        Some(&mut self.player_mut(who)?.kills.flags)
     }
 
     /// Whether the first may attack the second, where they are now: `can_pkill`.

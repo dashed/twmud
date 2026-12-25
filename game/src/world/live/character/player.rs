@@ -170,7 +170,7 @@ impl World {
         }
     }
 
-    fn player_mut(&mut self, body: CharacterId) -> Option<&mut Player> {
+    pub(in crate::world::live) fn player_mut(&mut self, body: CharacterId) -> Option<&mut Player> {
         let own = self.whose(body);
         match &mut self.characters.get_mut(own)?.who {
             Who::Player(_, player) => Some(player),

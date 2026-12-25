@@ -47,7 +47,7 @@ pub use character::{
     Monster, Newcomer, OwnFlags, Player, Reward, Settled, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
-pub use duels::{CannotAttack, Duels};
+pub use duels::{CannotAttack, Duels, NoGuild};
 pub use fights::{CannotAim, Turn};
 pub use guilds::Guild;
 pub use item::{Item, ItemTraits, Remains};

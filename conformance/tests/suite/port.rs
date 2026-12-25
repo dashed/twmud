@@ -262,6 +262,8 @@ fn people_ask_and_show() {
         types(&mut ann, "consider propbob", "borrow a cross and a shovel?");
         types(&mut ann, "consider self", "Very easy indeed!");
         types(&mut ann, "consider nobody", "Consider killing who?");
+        types(&mut ann, "pkill on", "You must be in a clan");
+        types(&mut ann, "pkill stat", "Your pkill flag is OFF");
         // Nobody is meant by what somebody types.
         ann.send("emote waves at $N");
         bob.expect("Propann waves at $N");

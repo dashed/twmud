@@ -10,7 +10,7 @@ use game::telling::{Act, Telling, To};
 use game::world::flags::PlayerFlags;
 use game::world::live::CharacterId;
 use game::world::number::Direction;
-use game::{asking, fight, looking, movement, oneself, presence, reading, tells};
+use game::{asking, fight, looking, movement, oneself, pkill, presence, reading, tells};
 
 use crate::missing::Part;
 use crate::play::Play;
@@ -114,6 +114,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
+        Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Points => |play, given| {
             let now = play.game.heart.now();
             oneself::points(play, given.who, now);
@@ -338,7 +339,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::PhantasmalKiller
         | Handler::Pick
         | Handler::Pinch
-        | Handler::Pkill
         | Handler::Plate
         | Handler::Player
         | Handler::Plrtog

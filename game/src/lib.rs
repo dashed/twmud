@@ -31,6 +31,7 @@ pub mod movement;
 pub mod newcomers;
 pub mod oneself;
 pub mod peace;
+pub mod pkill;
 pub mod player;
 pub mod presence;
 pub mod program;

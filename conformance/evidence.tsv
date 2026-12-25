@@ -1065,6 +1065,8 @@ abilities	proof	kani	game::monsters::abilities::choice::proofs::nothing_better_i
 abilities	proof	kani	game::monsters::abilities::choice::proofs::each_of_the_best_has_a_chance	proved	any
 abilities	proof	kani	game::monsters::abilities::choice::proofs::only_what_is_of_use_has_merit	proved	any
 duels	live	suite	duels::who_may_attack_whom_is_as_in_the_server	ok	any
+duels	live	suite	telling::settings::what_is_set_is_the_same	ok	any
+duels	proof	kani	game::pkill::proofs::only_gods_decide_for_others	proved	any
 duels	live	suite	duels::the_pet_of_a_shape_may_attack_nobody	ok	any
 duels	live	suite	duels::nobody_is_in_a_guild_whose_number_cannot_be	ok	any
 duels	live	doc-tests of game	world::live::duels #1	ok	any

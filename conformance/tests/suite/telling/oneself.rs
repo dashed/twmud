@@ -111,6 +111,7 @@ pub(super) fn some_own(g: &mut Source) -> Own {
             1 => g.int(0..=i32::MAX),
             _ => 1 << g.int(0..14),
         },
+        ..Own::default()
     }
 }
 
