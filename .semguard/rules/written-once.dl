@@ -1,0 +1,18 @@
+% No function is written twice: what two modules need is in one of them, or in `rules`.
+%
+% A rule that is there twice is mended once, and then they differ. `find N` read a number in another way than
+% all else did, and showed everybody for one that does not fit.
+%
+% Two functions of what runs are the same when they have one name, take the same and give the same, or when
+% they do the same under any name. What a method does counts only if it is in `rules`: there it has its proof.
+% Whatever changes the game may share a name, as `stop` a fight and `stop` following somebody.
+% Not seen: the same thing written in another way under another name, what takes nothing, and twins in one module.
+free(F, M, N) :- symbol(F, function, N), parent(F, M), symbol(M, module, _), runs(F, _), rust:params(F, P), P > 0.
+free(F, M, N) :- symbol(F, function, N), parent(F, M), symbol(M, crate, _), runs(F, _), rust:params(F, P), P > 0.
+differ(F, G) :- free(F, M, N), free(G, O, N), M != O, rust:param(F, I, _, T), rust:param(G, I, _, U), T != U.
+changes(F) :- rust:param(F, _, _, T), startsWith(T, "&mut impl ").
+again(F, G) :- free(F, M, N), free(G, O, N), M != O, !changes(F), !differ(F, G),
+  rust:params(F, P), rust:params(G, P), rust:returns(F, R), rust:returns(G, R).
+again(F, G) :- free(F, M, _), free(G, O, _), M != O, rust:body_hash(F, H), rust:body_hash(G, H).
+again(F, G) :- free(F, _, _), rust:body_hash(F, H), rust:body_hash(G, H), F != G, within(G, "rules"), !only_tests(G).
+again(F, _), defined_at(F, File, Line)
