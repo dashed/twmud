@@ -51,6 +51,7 @@ mod install;
 mod inventory;
 mod items;
 mod keeping;
+mod kept_out;
 mod letters;
 mod life;
 mod login;

@@ -1,0 +1,312 @@
+Ask in one place who may be in a room
+
+Rooms for gods, for the greatest of them and for the brotherhood, a tunnel with
+as many in it as there is room for, and what is indoors for a huge monster:
+ValidMove asked for all that when somebody walks. The others had copies.
+
+travel_check, for nature walk, summon and the gateways, had two of the rules the
+wrong way round: it refused gods in a room for gods and the brotherhood in its
+own, and let everybody else in. It also kept gods out of a full tunnel, into
+which they can walk. Summon asked for the one who is named, and may bring
+somebody else who is there. The words of recall did not ask for the brotherhood,
+nor for the others of a group whom they take along. A teleport, a tornado, a
+trap, whoever steps into a gateway and whoever charges through a door asked
+nothing. The crypt of the brotherhood, rooms 1300 to 1310, is open to magic, and
+so is room 363, for the greatest gods. Rooms 5569 and 5677 have a way without a
+door into a room for gods, and room 3410 has a door into the crypt.
+
+keeps_out is the one who knows. It is asked for whoever moves, which is the one
+who is summoned and not the one who summons. It is called by ValidMove,
+travel_check, spell_summon (for whoever really comes), gate_proc and
+do_doorbash. The words of each are as they were, but for the gateway, which had
+none.
+
+keeps_from_home is the same without the size. The words of recall ask it, for
+each who goes: most homes are indoors, and a player in the shape of a treant or
+of the Tarrasque came home so far.
+
+anywhere draws a room of the world, for a teleport, a tornado and a trap that
+sends somebody away: another one, as long as magic does not lead there or
+whoever comes may not be there. The trap also read the flags of rooms that do
+not exist. No trap in the files does this.
+
+These move somebody and do not ask, on purpose:
+- goto, at, teleport, transfer and scatter of gods, who have rules and words of
+  their own, and a god who summons a mortal (RawSummon)
+- mpgoto, mpat, mpteleport, mptransfer and the like: whoever writes a program
+  says where it leads
+- gates, pools, mirrors, stones, portals, rivers, rooms that carry somebody away
+  and the monster that throws people: they lead where the files say
+- what saves somebody's life by taking them home (BreakLifeSaverObj): nobody is
+  to die because their home does not want them
+- death, login, and shapes and pets, who come to where their owner is
+
+do_gateway needs no brackets: && binds before ||. It refuses where travel_check
+does unless a god may transfer, and to a room of the brotherhood in any case.
+That stays.
+
+diff --git a/src/Trap.c b/src/Trap.c
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -255,9 +255,7 @@
+     return;
+   } 
+ 
+-  do {
+-    to_room = number(0, top_of_world);
+-  } while (IS_SET(real_roomp(to_room)->room_flags, NO_TRAVEL_IN));
++  to_room = anywhere(v);
+ 
+   act("$n slowly fade out of existence.", FALSE, v,0,0,TO_ROOM);
+   char_from_room(v);
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -108,27 +108,25 @@
+   } else {
+     struct room_data *rp;
+     rp = real_roomp(exitp->to_room);
+-    if (IS_SET(rp->room_flags, IMMORT_RM) && !IS_GOD(ch))
++    int why = keeps_out(ch, rp);
++    if (why == FOR_IMMORTALS)
+     {
+         send_to_char("Who do you think you are, an Immortal?\n\r", ch);
+         return(FALSE);
+     }
+-    if (IS_SET(rp->room_flags, BRUJAH_RM) && !IS_SET(ch->specials.flags, PLR_BRUJAH))
++    if (why == FOR_THE_BROTHERS)
+     {
+        send_to_char("You do not have the ability to go here.\n\r", ch);
+        return(FALSE);
+     }
+-    if (IS_SET(rp->room_flags, GOD_RM) && (TRUST(ch) < TRUST_LORD))
++    if (why == FOR_GODS)
+     {
+         send_to_char("Who do you think you are, a God?\n\r", ch);
+         return(FALSE);
+     }     
+-    if (IS_SET(rp->room_flags, TUNNEL)) {
+-      if ((MobCountInRoom(rp->people) > rp->moblim) &&
+-	  (!IS_IMMORTAL(ch))) {
++    if (why == IS_FULL) {
+ 	send_to_char("Sorry, there is no room to get in there.\n\r", ch);
+         return(FALSE);
+-      }
+     }
+     if(IS_SET(rp->room_flags, INDOORS) && MOUNTED(ch))
+     {
+@@ -139,8 +137,7 @@
+ 	send_to_char("Your mount refuses to go that way.\n\r", ch);
+ 	return(FALSE);
+     }
+-    if (IS_SET(ch->specials.mob_act, ACT_HUGE) &&
+-        IS_SET(rp->room_flags, INDOORS)) {
++    if (why == IS_TOO_SMALL) {
+       send_to_char("Sorry, but you are much too big to fit in there.\n\r", ch);
+       return(FALSE);
+     } 
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3527,8 +3527,7 @@
+     return;
+   }
+ 
+-  if((IS_SET(rp->room_flags, IMMORT_RM) && !IS_GOD(ch)) ||
+-     (IS_SET(rp->room_flags, GOD_RM) && TRUST(ch) < TRUST_LORD))
++  if(keeps_from_home(ch, rp))
+   {
+     send_to_char("An unknown force keeps you where you are.\n\r", ch);
+     return;
+@@ -3622,10 +3621,7 @@
+   }
+   
+   /*** find a non-private room to dump them in ***/
+-  do {
+-    to_room = number(0, top_of_world);
+-    room = real_roomp(to_room);
+-  } while (!room || IS_SET(room->room_flags, NO_TRAVEL_IN));
++  to_room = anywhere(victim);
+ 
+   act("$n slowly fades out of existence.", TRUE, victim,0,0,TO_ROOM);
+   char_from_room(victim);
+@@ -3717,7 +3713,9 @@
+   count=number(1,count);
+   for (tmp=real_roomp(victim->in_room)->people; (--count>0) && tmp;  tmp = tmp->next_in_room);
+ 
+-  if (tmp)
++  if (tmp && keeps_out(tmp, real_roomp(ch->in_room)))
++    send_to_char("An unseen presence in the room stops you from calling others here.\n\r", ch);
++  else if (tmp)
+     RawSummon(tmp, ch);
+   else {
+     send_to_char("You failed.\n\r", ch);
+@@ -5481,8 +5479,7 @@
+ 	return;
+     }
+ 
+-    if((IS_SET(rp->room_flags, IMMORT_RM) && !IS_GOD(ch)) ||
+-       (IS_SET(rp->room_flags, GOD_RM) && TRUST(ch) < TRUST_LORD))
++    if(keeps_from_home(ch, rp))
+     {
+ 	send_to_char("An unknown force keeps you where you are.\n\r", ch);
+ 	return;
+@@ -5500,7 +5497,10 @@
+ 	next = tch->next_in_room;
+ 	if (ch!=tch && in_group(ch, tch))
+ 	{
+-	    if(tch->specials.fighting == NULL)
++	    if(tch->specials.fighting == NULL &&
++	       keeps_from_home(tch, real_roomp(location)))
++		send_to_char("An unknown force keeps you where you are.\n\r", tch);
++	    else if(tch->specials.fighting == NULL)
+ 	    {
+ 		act("$n disappears in a puff of smoke!",
+ 		    TRUE, tch, 0, 0, TO_ROOM);
+@@ -5513,7 +5513,10 @@
+ 	}
+     }
+ 
+-    if(ch->specials.fighting == NULL)
++    if(ch->specials.fighting == NULL &&
++       keeps_from_home(ch, real_roomp(location)))
++	send_to_char("An unknown force keeps you where you are.\n\r", ch);
++    else if(ch->specials.fighting == NULL)
+     {
+ 	act("$n disappears in a puff of smoke!", TRUE, ch, 0, 0, TO_ROOM);
+ 	char_from_room(ch);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4621,8 +4621,8 @@
+     return;
+   }
+ 
+-  /* The room behind it may not exist: this is what walking says then. */
+-  if (!exit_ok(exitp, NULL)) {
++  /* The room behind it may not exist, or not be for them. */
++  if (!exit_ok(exitp, NULL) || keeps_out(ch, real_roomp(exitp->to_room))) {
+     send_to_char("Alas, you cannot go that way...\n\r", ch);
+     return;
+   }
+diff --git a/src/spec_astral.c b/src/spec_astral.c
+--- a/src/spec_astral.c
++++ b/src/spec_astral.c
+@@ -470,6 +470,11 @@
+     {
+ 	send_to_char("You're a little busy right now\n\r", ch);
+ 	return TRUE;
++    }
++    else if(!real_roomp(tar_room) || keeps_out(ch, real_roomp(tar_room)))
++    {
++	send_to_char("An unseen force keeps you out of the gateway.\n\r", ch);
++	return TRUE;
+     } else {
+ 	act("You feel a violent lurch as you step into the gateway...",
+ 	    FALSE, ch, 0, 0, TO_CHAR);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2734,6 +2734,44 @@
+     return exp;
+ }
+ 
++int keeps_out(struct char_data* ch, struct room_data* rp)
++{
++    if (IS_SET(rp->room_flags, IMMORT_RM) && !IS_GOD(ch))
++	return FOR_IMMORTALS;
++    if (IS_SET(rp->room_flags, BRUJAH_RM) &&
++	!IS_SET(ch->specials.flags, PLR_BRUJAH))
++	return FOR_THE_BROTHERS;
++    if (IS_SET(rp->room_flags, GOD_RM) && TRUST(ch) < TRUST_LORD)
++	return FOR_GODS;
++    if (IS_SET(rp->room_flags, TUNNEL) && !IS_IMMORTAL(ch) &&
++	MobCountInRoom(rp->people) > rp->moblim)
++	return IS_FULL;
++    if (IS_SET(ch->specials.mob_act, ACT_HUGE) &&
++	IS_SET(rp->room_flags, INDOORS))
++	return IS_TOO_SMALL;
++    return LETS_THEM_IN;
++}
++
++/* The same for whoever goes home. Nobody is too big for that. */
++int keeps_from_home(struct char_data* ch, struct room_data* rp)
++{
++    int why = keeps_out(ch, rp);
++    return why == IS_TOO_SMALL ? LETS_THEM_IN : why;
++}
++
++/* Some room, for whoever is thrown there by magic or by the weather. */
++room_num anywhere(struct char_data* ch)
++{
++    room_num number_of_it;
++    struct room_data* rp;
++
++    do {
++	number_of_it = number(0, top_of_world);
++	rp = real_roomp(number_of_it);
++    } while(!rp || IS_SET(rp->room_flags, NO_TRAVEL_IN) || keeps_out(ch, rp));
++    return number_of_it;
++}
++
+ int travel_check(struct char_data* ch, struct char_data* vict)
+ {
+     struct room_data* rp;
+@@ -2744,16 +2782,7 @@
+ 
+     if(!(rp = real_roomp(vict->in_room)) ||
+        IS_SET(rp->room_flags, NO_TRAVEL_IN) ||
+-       (IS_SET(rp->room_flags, IMMORT_RM) &&
+-	IS_GOD(ch)) ||
+-       (IS_SET(rp->room_flags, BRUJAH_RM) &&
+-        (IS_SET(ch->specials.flags, PLR_BRUJAH))) ||
+-       (IS_SET(rp->room_flags, GOD_RM) &&
+-	(TRUST(ch) < TRUST_LORD)) ||
+-       (IS_SET(rp->room_flags, TUNNEL) &&
+-	(MobCountInRoom(rp->people)>rp->moblim)) ||
+-       (IS_SET(ch->specials.mob_act, ACT_HUGE) &&
+-	IS_SET(rp->room_flags, INDOORS)))
++       keeps_out(ch, rp))
+ 	return 0;
+ 
+     return 1;
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -123,6 +123,12 @@
+ /* The line for a level in a table with ABS_MAX_LVL lines, the first for level 0. */
+ int level_line(int level);
+ 
++/* What keeps somebody out of a room, in whatever way they would come. */
++enum { LETS_THEM_IN, FOR_IMMORTALS, FOR_THE_BROTHERS, FOR_GODS, IS_FULL, IS_TOO_SMALL };
++int keeps_out(struct char_data* ch, struct room_data* rp);
++int keeps_from_home(struct char_data* ch, struct room_data* rp);
++room_num anywhere(struct char_data* ch);
++
+ int travel_check(struct char_data* ch, struct char_data* vict);
+ int track_to_room(struct char_data* ch, room_num room_nr,
+ 		  int depth, int flags);
+diff --git a/src/weather.c b/src/weather.c
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -155,7 +155,6 @@
+     struct char_data* mob;
+     /* Variables for Tornado */
+     int to_room;
+-    struct room_data *room;
+     char buf[MAX_INPUT_LENGTH];
+ 
+     time_info.hours++;
+@@ -521,11 +520,7 @@
+ 			    update_pos(mob);
+ 
+ 			    /* Lets move them to a room and try and make sure they don't die. */
+-			    do {
+-			      /*  Get a random room in the world that we are able to travel to */
+-			      to_room = number(0, top_of_world);
+-			      room = real_roomp(to_room);
+-			    } while (!room || IS_SET(room->room_flags, NO_TRAVEL_IN));
++			    to_room = anywhere(mob);
+ 
+                             act("$n is sucked away by the tornado!", TRUE, mob, 0,0,TO_ROOM);
+                             char_from_room(mob);

@@ -17,7 +17,7 @@ use game::world::number::{Direction, RoomNumber};
 use game::world::template;
 
 pub const GOD: &str = "propgod";
-const MORTAL: &str = "propmortal";
+pub const MORTAL: &str = "propmortal";
 const HUMAN: i16 = 0;
 const ELF: i16 = 1;
 const DRAGON: i16 = 24;
@@ -460,7 +460,7 @@ fn a_monster_loads_what_there_is_room_for() {
 }
 
 /// A scroll, a wand or a staff.
-fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
+pub fn magic(name: &str, type_flag: u8, value: [i32; 4], position: i16) -> Object {
     Object {
         type_flag,
         value,
@@ -958,7 +958,7 @@ fn keep_a_corpse(world: &World) -> std::path::PathBuf {
 }
 
 /// Repeats a command that can fail by chance, until it says one of `ends`.
-fn until(client: &mut Client, command: &str, ends: &[&str]) -> String {
+pub fn until(client: &mut Client, command: &str, ends: &[&str]) -> String {
     let mut said = String::new();
     for _ in 0..40 {
         said = shown(client, command);
@@ -970,7 +970,7 @@ fn until(client: &mut Client, command: &str, ends: &[&str]) -> String {
 }
 
 /// Somebody of these levels who knows all skills and spells well, and has what they cost.
-fn skilled(save: &mut Save, class: i16, levels: std::ops::Range<usize>, level: u8) {
+pub fn skilled(save: &mut Save, class: i16, levels: std::ops::Range<usize>, level: u8) {
     save.class = class;
     save.level = [0; 16];
     save.level[levels].fill(level);
@@ -1712,7 +1712,7 @@ fn three_in_a_room(
 }
 
 /// A problem, unless `wanted` is in what was `seen`.
-fn lacks(wanted: &str, seen: &str) -> Option<String> {
+pub fn lacks(wanted: &str, seen: &str) -> Option<String> {
     (!seen.contains(wanted)).then(|| format!("no {wanted:?} in {seen:?}"))
 }
 
