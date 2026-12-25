@@ -2381,7 +2381,8 @@ fn programs_of_fights(seed: u64) -> History {
             .map(String::as_str)
             .collect();
         let world = world_with(label, &resets);
-        let weak = "2 20 20 20 1d1+0";
+        // One blow of a lasting one kills a weak one: with two, somebody else may be the one who does.
+        let weak = "2 20 20 10 1d1+0";
         let lasting = "50 20 -30 30000 1d1+10";
         for (kind, name, is) in [
             (545, "boxer", lasting),
