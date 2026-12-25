@@ -1,0 +1,13 @@
+% What somebody typed behind a command is read by `game::commands` alone: `first_that_counts` for one_argument of
+% the C++ server, `whole` for only_argument, `halves` for half_chop.
+%
+% These find somebody else by one line, or nobody. Whoever takes the spaces off by hand has not said which of
+% them it is, and no comparison asks for it before somebody types `look the guard`.
+% Others may take the spaces off what is no argument: files, programs, what is typed at the menu or into a text,
+% the name in `3*bread`, and the words of a topic of the help.
+raw("game::world::template"). raw("game::commands"). raw("game::program"). raw("game::session").
+raw("game::find::name::some"). raw("game::reading::next_word").
+may_cut(From) :- raw(M), within(From, M).
+cuts(From, File, Line) :- ref(From, "game::world::template::reader::without_space", Kind, File, Line), Kind != "use".
+cuts(From, File, Line) :- rust:method_call(From, "trim_ascii_start", File, Line), within(From, "game").
+cuts(From, File, Line), runs(From, _), !may_cut(From)
