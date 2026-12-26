@@ -397,6 +397,8 @@ impl Outside for Rest {
 
     fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
 
+    fn left_the_menu(&mut self, _: &mut Sessions, _: &Name) {}
+
     fn written(&mut self, _: Notice, _: Vec<u8>) {
         panic!("no god writes for everybody here");
     }

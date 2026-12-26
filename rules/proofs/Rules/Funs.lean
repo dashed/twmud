@@ -1015,6 +1015,501 @@ def aims.Aims.Insts.CoreDefaultDefault : core.default.Default aims.Aims := {
   default := aims.Aims.Insts.CoreDefaultDefault.default
 }
 
+/-- [rules::auction::STEP]
+
+    Visibility: public -/
+@[global_simps, irreducible] def auction.STEP : Std.U32 := 100#u32
+
+/-- [rules::auction::ROUNDS]
+
+    Visibility: public -/
+@[global_simps, irreducible] def auction.ROUNDS : Std.U8 := 3#u8
+
+/-- [rules::auction::is_high_enough]:
+ -/
+def auction.is_high_enough
+  (bid : Std.U32) (price : Std.U32) : Result Bool := do
+  let i ← lift (UScalar.cast .U64 bid)
+  let i1 ← lift (UScalar.cast .U64 price)
+  let i2 ← lift (UScalar.cast .U64 auction.STEP)
+  let i3 ← i1 + i2
+  ok (i >= i3)
+
+/-- [rules::auction::{impl core::clone::Clone for rules::auction::Asked}::clone]:
+
+    Visibility: public -/
+def auction.Asked.Insts.CoreCloneClone.clone
+  (self : auction.Asked) : Result auction.Asked := do
+  ok self
+
+/-- Trait implementation: [rules::auction::{impl core::clone::Clone for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreCloneClone : core.clone.Clone auction.Asked := {
+  clone := auction.Asked.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::Copy for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreMarkerCopy : core.marker.Copy auction.Asked := {
+  cloneInst := auction.Asked.Insts.CoreCloneClone
+}
+
+/-- [rules::auction::{impl core::fmt::Debug for rules::auction::Asked}::fmt]:
+
+    Visibility: public -/
+def auction.Asked.Insts.CoreFmtDebug.fmt
+  (self : auction.Asked) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Asked") dyn
+
+/-- Trait implementation: [rules::auction::{impl core::fmt::Debug for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreFmtDebug : core.fmt.Debug auction.Asked := {
+  fmt := auction.Asked.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::auction::{impl core::cmp::PartialEq<rules::auction::Asked> for rules::auction::Asked}::eq]:
+
+    Visibility: public -/
+def auction.Asked.Insts.CoreCmpPartialEqAsked.eq
+  (self : auction.Asked) (other : auction.Asked) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Asked> for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreCmpPartialEqAsked : core.cmp.PartialEq
+  auction.Asked auction.Asked := {
+  eq := auction.Asked.Insts.CoreCmpPartialEqAsked.eq
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq auction.Asked := {
+}
+
+/-- [rules::auction::{impl core::cmp::Eq for rules::auction::Asked}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def auction.Asked.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : auction.Asked) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::Eq for rules::auction::Asked}]
+ -/
+@[reducible]
+def auction.Asked.Insts.CoreCmpEq : core.cmp.Eq auction.Asked := {
+  partialEqInst := auction.Asked.Insts.CoreCmpPartialEqAsked
+  assert_fields_are_eq := auction.Asked.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::gold::MOST]
+
+    Visibility: public -/
+@[global_simps, irreducible] def gold.MOST : Std.U32 := 2147483647#u32
+
+/-- [rules::auction::{rules::auction::Asked}::typed]:
+
+    Visibility: public -/
+def auction.Asked.typed
+  (number : Std.I32) : Result (Option auction.Asked) := do
+  if number < 0#i32
+  then ok none
+  else
+    let least ← lift (IScalar.hcast .U32 number)
+    let b ← auction.is_high_enough gold.MOST least
+    if b
+    then ok (some least)
+    else ok none
+
+/-- [rules::auction::{rules::auction::Asked}::coins]:
+
+    Visibility: public -/
+def auction.Asked.coins (self : auction.Asked) : Result Std.U32 := do
+  ok self
+
+/-- [rules::auction::{impl core::clone::Clone for rules::auction::Refused}::clone]:
+
+    Visibility: public -/
+def auction.Refused.Insts.CoreCloneClone.clone
+  (self : auction.Refused) : Result auction.Refused := do
+  ok self
+
+/-- Trait implementation: [rules::auction::{impl core::clone::Clone for rules::auction::Refused}]
+ -/
+@[reducible]
+def auction.Refused.Insts.CoreCloneClone : core.clone.Clone auction.Refused
+  := {
+  clone := auction.Refused.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::Copy for rules::auction::Refused}]
+ -/
+@[reducible]
+def auction.Refused.Insts.CoreMarkerCopy : core.marker.Copy auction.Refused
+  := {
+  cloneInst := auction.Refused.Insts.CoreCloneClone
+}
+
+/-- [rules::auction::{impl core::fmt::Debug for rules::auction::Refused}::fmt]:
+
+    Visibility: public -/
+def auction.Refused.Insts.CoreFmtDebug.fmt
+  (self : auction.Refused) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | auction.Refused.TooLow => core.fmt.Formatter.write_str f (toStr "TooLow")
+  | auction.Refused.TooPoor => core.fmt.Formatter.write_str f (toStr "TooPoor")
+
+/-- Trait implementation: [rules::auction::{impl core::fmt::Debug for rules::auction::Refused}]
+ -/
+@[reducible]
+def auction.Refused.Insts.CoreFmtDebug : core.fmt.Debug auction.Refused := {
+  fmt := auction.Refused.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::auction::{impl core::cmp::PartialEq<rules::auction::Refused> for rules::auction::Refused}::eq]:
+
+    Visibility: public -/
+def auction.Refused.Insts.CoreCmpPartialEqRefused.eq
+  (self : auction.Refused) (other : auction.Refused) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Refused> for rules::auction::Refused}]
+ -/
+@[reducible]
+def auction.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
+  auction.Refused auction.Refused := {
+  eq := auction.Refused.Insts.CoreCmpPartialEqRefused.eq
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Refused}]
+ -/
+@[reducible]
+def auction.Refused.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq auction.Refused := {
+}
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::Eq for rules::auction::Refused}]
+ -/
+@[reducible]
+impl_def auction.Refused.Insts.CoreCmpEq : core.cmp.Eq auction.Refused := {
+  partialEqInst := auction.Refused.Insts.CoreCmpPartialEqRefused
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    auction.Refused.Insts.CoreCmpEq
+}
+
+/-- [rules::auction::bid]:
+
+    Visibility: public -/
+def auction.bid
+  (number : Std.I32) (price : Std.U32) (has : Std.U32) :
+  Result (core.result.Result Std.U32 auction.Refused)
+  := do
+  if number < 0#i32
+  then ok (core.result.Result.Err auction.Refused.TooLow)
+  else
+    let i ← lift (IScalar.hcast .U32 number)
+    let b ← auction.is_high_enough i price
+    if b
+    then
+      let bid ← lift (IScalar.hcast .U32 number)
+      if bid > has
+      then ok (core.result.Result.Err auction.Refused.TooPoor)
+      else ok (core.result.Result.Ok bid)
+    else ok (core.result.Result.Err auction.Refused.TooLow)
+
+/-- [rules::auction::{impl core::clone::Clone for rules::auction::Over}::clone]:
+
+    Visibility: public -/
+def auction.Over.Insts.CoreCloneClone.clone
+  (self : auction.Over) : Result auction.Over := do
+  ok self
+
+/-- Trait implementation: [rules::auction::{impl core::clone::Clone for rules::auction::Over}]
+ -/
+@[reducible]
+def auction.Over.Insts.CoreCloneClone : core.clone.Clone auction.Over := {
+  clone := auction.Over.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::Copy for rules::auction::Over}]
+ -/
+@[reducible]
+def auction.Over.Insts.CoreMarkerCopy : core.marker.Copy auction.Over := {
+  cloneInst := auction.Over.Insts.CoreCloneClone
+}
+
+/-- [rules::auction::{impl core::fmt::Debug for rules::auction::Over}::fmt]:
+
+    Visibility: public -/
+def auction.Over.Insts.CoreFmtDebug.fmt
+  (self : auction.Over) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | auction.Over.Struck =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 0#usize
+  | auction.Over.BidderIsGone =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 7#usize
+  | auction.Over.SellerIsGone =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 20#usize
+  | auction.Over.Stopped =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 33#usize
+  | auction.Over.ThingIsGone =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 41#usize
+  | auction.Over.GameEnds =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Struck BidderIsGone SellerIsGone Stopped ThingIsGone GameEnds") 53#usize
+
+/-- Trait implementation: [rules::auction::{impl core::fmt::Debug for rules::auction::Over}]
+ -/
+@[reducible]
+def auction.Over.Insts.CoreFmtDebug : core.fmt.Debug auction.Over := {
+  fmt := auction.Over.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::auction::{impl core::cmp::PartialEq<rules::auction::Over> for rules::auction::Over}::eq]:
+
+    Visibility: public -/
+def auction.Over.Insts.CoreCmpPartialEqOver.eq
+  (self : auction.Over) (other : auction.Over) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Over> for rules::auction::Over}]
+ -/
+@[reducible]
+def auction.Over.Insts.CoreCmpPartialEqOver : core.cmp.PartialEq auction.Over
+  auction.Over := {
+  eq := auction.Over.Insts.CoreCmpPartialEqOver.eq
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Over}]
+ -/
+@[reducible]
+def auction.Over.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq auction.Over := {
+}
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::Eq for rules::auction::Over}]
+ -/
+@[reducible]
+impl_def auction.Over.Insts.CoreCmpEq : core.cmp.Eq auction.Over := {
+  partialEqInst := auction.Over.Insts.CoreCmpPartialEqOver
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    auction.Over.Insts.CoreCmpEq
+}
+
+/-- [rules::auction::{impl core::clone::Clone for rules::auction::Whose}::clone]:
+
+    Visibility: public -/
+def auction.Whose.Insts.CoreCloneClone.clone
+  (self : auction.Whose) : Result auction.Whose := do
+  ok self
+
+/-- Trait implementation: [rules::auction::{impl core::clone::Clone for rules::auction::Whose}]
+ -/
+@[reducible]
+def auction.Whose.Insts.CoreCloneClone : core.clone.Clone auction.Whose := {
+  clone := auction.Whose.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::Copy for rules::auction::Whose}]
+ -/
+@[reducible]
+def auction.Whose.Insts.CoreMarkerCopy : core.marker.Copy auction.Whose := {
+  cloneInst := auction.Whose.Insts.CoreCloneClone
+}
+
+/-- [rules::auction::{impl core::fmt::Debug for rules::auction::Whose}::fmt]:
+
+    Visibility: public -/
+def auction.Whose.Insts.CoreFmtDebug.fmt
+  (self : auction.Whose) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | auction.Whose.Seller =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Seller Bidder God Grocer Nobodys") 0#usize
+  | auction.Whose.Bidder =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Seller Bidder God Grocer Nobodys") 7#usize
+  | auction.Whose.God =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Seller Bidder God Grocer Nobodys") 14#usize
+  | auction.Whose.Grocer =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Seller Bidder God Grocer Nobodys") 18#usize
+  | auction.Whose.Nobodys =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Seller Bidder God Grocer Nobodys") 25#usize
+
+/-- Trait implementation: [rules::auction::{impl core::fmt::Debug for rules::auction::Whose}]
+ -/
+@[reducible]
+def auction.Whose.Insts.CoreFmtDebug : core.fmt.Debug auction.Whose := {
+  fmt := auction.Whose.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::auction::{impl core::cmp::PartialEq<rules::auction::Whose> for rules::auction::Whose}::eq]:
+
+    Visibility: public -/
+def auction.Whose.Insts.CoreCmpPartialEqWhose.eq
+  (self : auction.Whose) (other : auction.Whose) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Whose> for rules::auction::Whose}]
+ -/
+@[reducible]
+def auction.Whose.Insts.CoreCmpPartialEqWhose : core.cmp.PartialEq
+  auction.Whose auction.Whose := {
+  eq := auction.Whose.Insts.CoreCmpPartialEqWhose.eq
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Whose}]
+ -/
+@[reducible]
+def auction.Whose.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq auction.Whose := {
+}
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::Eq for rules::auction::Whose}]
+ -/
+@[reducible]
+impl_def auction.Whose.Insts.CoreCmpEq : core.cmp.Eq auction.Whose := {
+  partialEqInst := auction.Whose.Insts.CoreCmpPartialEqWhose
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    auction.Whose.Insts.CoreCmpEq
+}
+
+/-- [rules::auction::{impl core::clone::Clone for rules::auction::End}::clone]:
+
+    Visibility: public -/
+def auction.End.Insts.CoreCloneClone.clone
+  (self : auction.End) : Result auction.End := do
+  ok self
+
+/-- Trait implementation: [rules::auction::{impl core::clone::Clone for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreCloneClone : core.clone.Clone auction.End := {
+  clone := auction.End.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::Copy for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreMarkerCopy : core.marker.Copy auction.End := {
+  cloneInst := auction.End.Insts.CoreCloneClone
+}
+
+/-- [rules::auction::{impl core::fmt::Debug for rules::auction::End}::fmt]:
+
+    Visibility: public -/
+def auction.End.Insts.CoreFmtDebug.fmt
+  (self : auction.End) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ auction.Whose.Insts.CoreFmtDebug self.thing
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared auction.Whose.Insts.CoreFmtDebug) self.gold
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "End thing gold") dyn
+    dyn1
+
+/-- Trait implementation: [rules::auction::{impl core::fmt::Debug for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreFmtDebug : core.fmt.Debug auction.End := {
+  fmt := auction.End.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::auction::{impl core::cmp::PartialEq<rules::auction::End> for rules::auction::End}::eq]:
+
+    Visibility: public -/
+def auction.End.Insts.CoreCmpPartialEqEnd.eq
+  (self : auction.End) (other : auction.End) : Result Bool := do
+  let b ← auction.Whose.Insts.CoreCmpPartialEqWhose.eq self.thing other.thing
+  if b
+  then auction.Whose.Insts.CoreCmpPartialEqWhose.eq self.gold other.gold
+  else ok false
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::End> for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreCmpPartialEqEnd : core.cmp.PartialEq auction.End
+  auction.End := {
+  eq := auction.End.Insts.CoreCmpPartialEqEnd.eq
+}
+
+/-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq auction.End := {
+}
+
+/-- [rules::auction::{impl core::cmp::Eq for rules::auction::End}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def auction.End.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : auction.End) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::auction::{impl core::cmp::Eq for rules::auction::End}]
+ -/
+@[reducible]
+def auction.End.Insts.CoreCmpEq : core.cmp.Eq auction.End := {
+  partialEqInst := auction.End.Insts.CoreCmpPartialEqEnd
+  assert_fields_are_eq := auction.End.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::auction::end]:
+
+    Visibility: public -/
+def auction.end
+  (why : auction.Over) (has_a_bid : Bool) : Result auction.End := do
+  let thing ←
+    match why with
+    | auction.Over.Struck =>
+      if has_a_bid
+      then ok auction.Whose.Bidder
+      else ok auction.Whose.Grocer
+    | auction.Over.BidderIsGone => ok auction.Whose.Seller
+    | auction.Over.SellerIsGone => ok auction.Whose.Nobodys
+    | auction.Over.Stopped => ok auction.Whose.God
+    | auction.Over.ThingIsGone => ok auction.Whose.Nobodys
+    | auction.Over.GameEnds => ok auction.Whose.Seller
+  if has_a_bid
+  then
+    match why with
+    | auction.Over.Struck => ok { thing, gold := auction.Whose.Seller }
+    | auction.Over.BidderIsGone => ok { thing, gold := auction.Whose.Nobodys }
+    | auction.Over.SellerIsGone => ok { thing, gold := auction.Whose.Bidder }
+    | auction.Over.Stopped => ok { thing, gold := auction.Whose.Bidder }
+    | auction.Over.ThingIsGone => ok { thing, gold := auction.Whose.Bidder }
+    | auction.Over.GameEnds => ok { thing, gold := auction.Whose.Bidder }
+  else ok { thing, gold := auction.Whose.Nobodys }
+
 /-- [rules::blows::LAST_OF_MORTALS]
 
     Visibility: public -/
@@ -8450,11 +8945,6 @@ def flags.Immunity.Insts.CoreCmpEq : core.cmp.Eq flags.Immunity := {
   partialEqInst := flags.Immunity.Insts.CoreCmpPartialEqImmunity
   assert_fields_are_eq := flags.Immunity.Insts.CoreCmpEq.assert_fields_are_eq
 }
-
-/-- [rules::gold::MOST]
-
-    Visibility: public -/
-@[global_simps, irreducible] def gold.MOST : Std.U32 := 2147483647#u32
 
 /-- [rules::gold::MOST_OUTSIDE]
  -/

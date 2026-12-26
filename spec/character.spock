@@ -1,6 +1,7 @@
 // The copies of one character: the save, the body in the world, and what each connection has read.
 //
-// Not driven in Rust: auctions are not ported yet, see #22.
+// Not driven in Rust: the whole character driver also needs load player. See #22.
+// `spec/debt.spock` covers a payment after a sale in both.
 //
 // Source: the original C++ source, commit 8ed2c2a, with the patches in compat/ up to 0076, and
 // 0257 and 0332. Each step says where it is in the original.

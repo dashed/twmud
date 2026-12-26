@@ -29,7 +29,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{fight, guilds, monsters, plants, recovery};
+use game::{auction, fight, guilds, monsters, plants, recovery};
 
 use crate::acting::Acting;
 use crate::crash::LastLines;
@@ -222,6 +222,8 @@ impl<H: Host> Server<H> {
             self.game
                 .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
         }
+        // Whoever is the first to lose the connection would count as somebody who runs away from it.
+        auction::game_ends(&mut self.play());
         self.game.log(b"Closing all sockets.");
         for id in self.newest_first() {
             self.loses(id);
@@ -305,8 +307,8 @@ impl<H: Host> Server<H> {
                 self.play().runs_programs_of_rooms(round.into());
             }
             Phase::Fights => fight::round(&mut self.play()),
-            // Nobody can begin one yet.
-            Phase::Auction | Phase::Vote => {}
+            Phase::Auction => auction::round(&mut self.play()),
+            Phase::Vote => {}
         }
     }
 

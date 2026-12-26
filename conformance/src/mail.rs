@@ -60,7 +60,11 @@ impl Saves for Files {
     type Disk<'a> = New<'a>;
 
     fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
-        Ok(self.all.get(&save_of(who.as_str())).cloned())
+        let name = save_of(who.as_str());
+        if self.unreadable.contains(&name) {
+            return Err("unreadable");
+        }
+        Ok(self.all.get(&name).cloned())
     }
 
     fn new_save(&mut self, who: &FileName, _: Apart) -> New<'_> {
@@ -176,8 +180,10 @@ impl telling::Ours<'_> {
 impl Saving for telling::Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         let Ours { files, cannot_save } = &mut self.mail;
-        if cannot_save.is_none() {
-            let who = whose(&self.land.world, &save);
+        let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
+        // Nobody reads of the save of somebody who does not play.
+        let who = self.land.world.find_player(&name);
+        if let Some(who) = who.filter(|_| cannot_save.is_none()) {
             let here = save.save().character.room != IN_THE_GAME;
             self.events.push(Event::Saved(self.land.number(who), here));
         }

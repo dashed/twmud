@@ -4,6 +4,7 @@
 use std::io;
 use std::rc::Rc;
 
+use game::auction::{self, Auctioning};
 use game::bans::Bans;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::hour::Calendar;
@@ -38,7 +39,7 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
-use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
+use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing};
 use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill, auras};
@@ -56,7 +57,8 @@ use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, feelings, following, giving, hunt, inn, leaving, lightning, monsters, movement,
+    carrying, decay, feelings, following, giving, hunt, inn, leaving, lightning, monsters,
+    movement,
     newcomers::{Making, Parts},
     presence, recovery, sounds, speech,
 };
@@ -415,6 +417,7 @@ impl<P> game::gods::purging::Scene for Play<'_, P> {
 
     fn purged(&mut self, _: CharacterId, player: &Name) {
         let sent = self.sessions.purged(player, self.game);
+        auction::is_left_by(self, player);
         let _ = self.whole_save(player);
         self.game.sends(sent);
     }
@@ -807,6 +810,27 @@ impl<P> saving::Saving for Play<'_, P> {
     }
 }
 
+impl<P> decay::Fading for Play<'_, P> {
+    fn removed_from_sale(&mut self, item: ItemId) -> bool {
+        auction::vanishes(self, item)
+    }
+}
+
+impl<P> Auctioning for Play<'_, P> {
+    fn save_of(&mut self, player: &Name) -> Option<Writable> {
+        Play::whole_save(self, player).ok()?
+    }
+
+    fn tells_at_the_menu(
+        &mut self,
+        player: &Name,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
+    ) {
+        let sent = self.sessions.tells_at_the_menu(player, text);
+        self.game.sends(sent);
+    }
+}
+
 impl<P> Mailing for Play<'_, P> {
     fn letters(&mut self) -> impl Letters {
         self.game.files.of_players(self.game.heart.now())
@@ -832,8 +856,12 @@ impl<P> presence::Scene for Play<'_, P> {
     fn has_left(&mut self, account: Account) {
         // extract_char calls count_save when the player's items cease to count in the world.
         let _ = self.whole_save(&account.name);
-        let sent = self.sessions.left_the_world(account, self.game);
-        self.game.sends(sent);
+        let player = account.name.clone();
+        match self.sessions.left_the_world(account, self.game) {
+            Some(sent) => self.game.sends([sent]),
+            // Nobody is at the menu with them.
+            None => auction::is_left_by(self, &player),
+        }
     }
 
     fn is_now(&mut self, player: &Name, standing: Standing) {
@@ -844,12 +872,15 @@ impl<P> presence::Scene for Play<'_, P> {
         self.asks_session_of(who, |sessions, name, _| sessions.stop_writing(name));
     }
 
-    /// Nobody can sell or bid yet.
-    fn is_in_the_auction(&self, _: CharacterId) -> bool {
-        false
+    fn is_in_the_auction(&self, who: CharacterId) -> bool {
+        self.game.world.is_in_a_sale(who)
     }
 
-    fn leaves_the_auction(&mut self, _: CharacterId) {}
+    fn leaves_the_auction(&mut self, who: CharacterId) {
+        if let Some(player) = self.player_in(who).cloned() {
+            auction::is_left_by(self, &player);
+        }
+    }
 
     fn asks_for_mail(&mut self, who: CharacterId) {
         mail::checks(self, who, false);

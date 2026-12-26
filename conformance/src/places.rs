@@ -886,6 +886,7 @@ impl Ours {
                 live::Place::Carried(by) => Place::Carried(who(by)),
                 live::Place::Worn(by, slot) => Place::Worn(who(by), slot.number()),
                 live::Place::Inside(item) => Place::Inside(what(item)),
+                live::Place::Lot(_) => unreachable!("nobody sells anything"),
             };
             let seen = ItemSeen {
                 place,

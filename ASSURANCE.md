@@ -178,6 +178,7 @@ that no pair is missing here.
 | `alignment` | where somebody stands after a kill | up to 2,000,000,000 either way | nobody gets beyond 1,000 by playing |
 | `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
 | `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
+| `bids` | which bids count, and which prices somebody may ask | all | that they have so much gold, which is asked behind it there, and in `bid` here |
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
@@ -423,7 +424,7 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** none: `rules::things::Things` has the items and their places in one, and no function of
   it does half a step. `World` has the only one, in `AllItems`, and no other way to an item.
 - **In the C++ server:** one item is in no place for as long as an auction of it lasts
-  (`auction->item` in `act.obj1.c`). When the auction is ported (#22), it needs a `Place` of its own.
+  (`auction->item` in `act.obj1.c`). Here it is in a `Place` of its own, `Place::Lot`: see A5.
   And whoever kills the server just when an item is given, sent or received has it in two saves, or in
   a letter and in a save: two files cannot change at once, and patch 0257 has the one first that loses
   nothing. `spec/letters.spock` is proved for any people and things, and drives the server.
@@ -489,7 +490,17 @@ player who goes on changing, and may promise this and no more:
   a monster, and near the end of the number. Of a player who dies both servers leave the same in
   hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
   refused changes nothing in the whole world.
-- **Missing:** what the time away costs, loot, mail, the auction and all else that is not ported yet: each of the
+- **The auction** keeps the last bid in `Purse::Lot` and the item in `Place::Lot`. A bid is at least 100
+  above the current price and at most what the bidder has before paying. The rules for each way a sale
+  can end are in `rules::auction`. After a sale, `spec/debt.spock` checks the seller's gold and the
+  buyer's item through a failed write, a read and a retry. The recordings observe both saves in C++
+  and the buyer's save, the seller and the item in the world in Rust.
+  A player receives what they are owed in the world or, while away,
+  through their save. An unreadable result waits for the next good read. `telling::debts` checks both
+  possible files and the disposition of the debt. Deletion ends the debt. `stories::sales_in_any_order_end_the_same`
+  compares sequences of bids, deaths and departures. The two deliveries are separate and only the
+  running game remembers outstanding debts.
+- **Missing:** what the time away costs, loot, mail and all else that is not ported yet: each of the
   84 lines becomes a payment then, or gets its reason. How much a mortal may carry is a rule of
   `gold`, and how much the bank holds for them one of `bank`. Neither is one of the table: whoever
   calls `World::pay` has to ask.

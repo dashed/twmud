@@ -42,8 +42,16 @@ pub fn begin(item: ItemId, how: How, hours: i32, world: &mut World) -> bool {
     true
 }
 
+/// What this needs besides telling and the world.
+pub trait Fading: Stage {
+    /// If this item is for sale, close the sale and remove the item with it.
+    /// See [`vanishes`](crate::auction::vanishes).
+    #[must_use]
+    fn removed_from_sale(&mut self, item: ItemId) -> bool;
+}
+
 /// Its timer has gone off. If there is still something left it waits for another hour.
-pub fn due(timer: Decaying, game: &mut impl Stage) {
+pub fn due(timer: Decaying, game: &mut impl Fading) {
     let item = timer.item();
     let Some(how) = game.world().item(item).and_then(|item| item.perishes()) else {
         return;
@@ -64,7 +72,9 @@ pub fn due(timer: Decaying, game: &mut impl Stage) {
         How::Fades => ("$p fades away in your hands.", "$p fades away."),
     };
     say(game, item, in_your_hands, there);
-    ends(game.world_mut(), item, how);
+    if !game.removed_from_sale(item) {
+        ends(game.world_mut(), item, how);
+    }
 }
 
 /// Whoever has it reads the one, and everybody in the room where it lies the other.
@@ -82,7 +92,7 @@ fn say(game: &mut impl Stage, item: ItemId, in_your_hands: &'static str, there: 
                 game.act(&act, To::Actor);
             }
         }
-        Some(Place::Inside(_)) | None => {}
+        Some(Place::Inside(_) | Place::Lot(_)) | None => {}
     }
 }
 
@@ -97,6 +107,8 @@ fn ends(world: &mut World, item: ItemId, how: How) {
     let place = world.place(item);
     let to = match place {
         Some(Place::Carried(who) | Place::Worn(who, _)) => world.room_of(who).map(Place::Room),
+        // Nobody has what is in it, and nobody gets it.
+        Some(Place::Lot(_)) => None,
         other => other,
     };
     let number = |place| match place {

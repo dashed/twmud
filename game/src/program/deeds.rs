@@ -49,7 +49,7 @@ pub enum Deed {
 }
 
 /// What these commands need of the rest of the game.
-pub trait Scene: movement::Scene + Obeying + Strikes + Making {
+pub trait Scene: movement::Scene + Obeying + Strikes + Making + crate::decay::Fading {
     /// They do what this line says. If they die, it is one of their last words.
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
 
@@ -420,7 +420,10 @@ fn purge(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argum
         }
         goes(game, one, death.filter(|_| one == who));
     } else if let Some(item) = find::item(game, who, wanted, Things::Anywhere) {
-        game.world_mut().remove_item(item);
+        // get_obj_vis searches the whole world, including the item for sale.
+        if !game.removed_from_sale(item) {
+            game.world_mut().remove_item(item);
+        }
     } else {
         complain(game, who, "mpurge: bad argument");
     }

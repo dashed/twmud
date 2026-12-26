@@ -26,8 +26,6 @@ macro_rules! parts {
 
 parts! {
     Arena "whoever comes in reads that the arena is open",
-    Auction "the auction goes on",
-    AuctionEnds "whoever loses their link leaves the auction",
     Banished "players without a link go to the void when their zone is swept",
     Casino "there are cards at the tables of the casino",
     Charges "monks take what is left of the power of a spell",

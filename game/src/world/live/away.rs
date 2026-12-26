@@ -40,6 +40,7 @@ impl World {
     /// There is no save of `name` any more.
     pub(crate) fn save_is_gone(&mut self, name: &[u8]) {
         self.known.forget(name);
+        self.owes_nothing(name);
         self.changes_save(name, |saves, name| {
             saves.remove(&name);
         });

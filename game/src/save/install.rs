@@ -70,6 +70,16 @@ pub enum InFile {
     Unknown,
 }
 
+impl InFile {
+    /// Whether whatever was new in that save is in the file.
+    pub fn has_it(self) -> bool {
+        match self {
+            InFile::This => true,
+            InFile::Last | InFile::Unknown => false,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Why<E> {
     /// The name in the save is none that a file can have.

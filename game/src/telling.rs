@@ -70,6 +70,20 @@ pub enum Line<'a> {
     Colored(&'a [u8]),
 }
 
+impl<'a> Line<'a> {
+    pub fn colored<T: AsRef<[u8]> + ?Sized>(text: &'a T) -> Line<'a> {
+        Line::Colored(text.as_ref())
+    }
+
+    /// What is sent to somebody who sees colors, or who does not.
+    pub fn sent(self, sees_colors: bool) -> Vec<u8> {
+        match self {
+            Line::Plain(text) => text.to_vec(),
+            Line::Colored(text) => colored(text, sees_colors),
+        }
+    }
+}
+
 impl<'a, T: AsRef<[u8]> + ?Sized> From<&'a T> for Line<'a> {
     fn from(text: &'a T) -> Line<'a> {
         Line::Plain(text.as_ref())
@@ -469,10 +483,28 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
 
 /// The text for one reader: `expand_act`.
 fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
-    let sees_colors = game.world().sees_colors(to);
+    expanded(&act.text, game.world().sees_colors(to), |letter| {
+        meaning(game, act, to, letter)
+    })
+}
+
+/// A god receiving an item at the menu sees its name, even without a body in a room.
+pub(crate) fn delivery(text: &'static str, item: &[u8], colors: bool) -> Vec<u8> {
+    let mut out = expanded(&Phrase::from(text), colors, |letter| {
+        (letter == b'p').then_some(item)
+    });
+    out.extend(b"\n\r");
+    colored(&out, colors)
+}
+
+fn expanded<'a>(
+    phrase: &Phrase,
+    sees_colors: bool,
+    code: impl Fn(u8) -> Option<&'a [u8]>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     let mut has_colors = false;
-    for part in &act.text.0 {
+    for part in &phrase.0 {
         let text = match part {
             Part::Coded(text) => *text,
             Part::Loaded(text) => text.as_bytes(),
@@ -488,7 +520,7 @@ fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
             at = next;
             match sign {
                 Sign::Byte(byte) => out.push(byte),
-                Sign::Code(letter) => match meaning(game, act, to, letter) {
+                Sign::Code(letter) => match code(letter) {
                     Some(meant) => out.extend_from_slice(meant),
                     None => out.extend_from_slice(&[b'$', letter]),
                 },

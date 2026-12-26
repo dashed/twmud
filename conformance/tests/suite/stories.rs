@@ -43,6 +43,7 @@ use conformance::lockstep::{FINDS, FINDS_NOBODY, PULSES_PER_SECOND, SAYS_WHOM, S
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
+use ephyra::Source;
 use game::calendar::UnixTime;
 use game::calendar::hour::Pirates;
 use game::class::Class;
@@ -165,6 +166,7 @@ const COMMANDS: &[(&str, Lines)] = &[
         ],
     ),
     ("assist", &[(BOB, "assist propcid")]),
+    ("auction", &[(ANN, "auction"), (BOB, "auction bid 100")]),
     ("breath", &[(ANN, "breath fire")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
@@ -5954,6 +5956,293 @@ fn wishes(seed: u64) -> History {
         .stop()
 }
 
+/// So many pulses has a round of the auction, and one more.
+const ROUND: usize = 81;
+
+/// They hear the auctioneer.
+fn hears_all(name: &str) -> Save {
+    Save {
+        channels: 0,
+        ..in_room(GUARDS, name)
+    }
+}
+
+/// Ann sells and Bob and Cid bid in front of a god. A grocer keeps what nobody wants. The sale
+/// can go to a player in the game or at the menu. Nobody may bid, the last bidder or seller may
+/// lose their connection, a god may stop the sale, a monster may remove the item, or the game may end.
+fn auction(seed: u64) -> History {
+    let mut ann = hears_all(ANN);
+    let old = |name: &str, number| Object {
+        name: name.into(),
+        level: 40,
+        ..item(number, -1)
+    };
+    let ghostly = Object {
+        name: b"ghostly".to_vec(),
+        extra_flags: 0,
+        ..item(9, -1)
+    };
+    ann.objects = vec![
+        Object {
+            name: b"key".to_vec(),
+            ..key()
+        },
+        item(1, -1),
+        old("ancient", 2),
+        item(3, -1),
+        item(4, -1),
+        item(5, -1),
+        item(6, -1),
+        item(7, -1),
+        item(8, -1),
+        ghostly,
+    ];
+    let with_gold = |name, gold| {
+        let mut save = hears_all(name);
+        save.points.gold = gold;
+        save
+    };
+    let mut cid = knows(with_gold(CID, 5_000), Class::Shifter, &[Skill::Melt]);
+    (cid.level, cid.max_level) = ([60; 16], [60; 16]);
+    (cid.points.hit, cid.points.mana) = (50, 900);
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..with_gold(GOD, 0)
+    };
+    let world = |label: &str| city_with(label, &["M 0 3002 1 3010"]);
+    let fellow = Save {
+        trust: 3,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..with_gold(DEE, 1_000)
+    };
+    // A description uses sstr. IS_WRITING checks str, so a god still sees
+    // the auctioneer while editing it.
+    let (begin, end): (Lines, Lines) = if seed == SEEDS[0] {
+        (&[], &[])
+    } else {
+        (&[(DEE, "2")], &[(DEE, "@")])
+    };
+    History::new("auction", seed, world)
+        .player(DEE, fellow, false)
+        .player(ANN, ann, false)
+        .player(BOB, with_gold(BOB, 5_000), false)
+        .player(CID, cid, false)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .step(
+            "nothing is for sale",
+            &[
+                (ANN, "auction"),
+                (ANN, "auction help"),
+                (ANN, "auction stop"),
+                (ANN, "auction sword"),
+                (ANN, "auction key 10"),
+                (ANN, "auction thing -1"),
+                (ANN, "auction thing 2147483548"),
+                (BOB, "auction bid 500"),
+                (BOB, "auction deaf"),
+                (GOD, "auction help"),
+                (GOD, "auction stop"),
+            ],
+            20,
+        )
+        .step("something is for sale", &[(ANN, "auction thing 100")], 2)
+        .step(
+            "a sale",
+            &[
+                (ANN, "auction"),
+                (ANN, "auction thing 100"),
+                (ANN, "auction key"),
+                (ANN, "auction bid 500"),
+                (ANN, "inventory"),
+                (ANN, "quit"),
+                (BOB, "auction listen"),
+                (BOB, "auction bid"),
+                (BOB, "auction bid the 900"),
+                (BOB, "auction bid 199"),
+                (BOB, "auction bid -500"),
+                (BOB, "auction bid 5001"),
+                (BOB, "auction bid 200"),
+                (BOB, "auction"),
+                (BOB, "gold"),
+                (BOB, "quit"),
+            ],
+            20,
+        )
+        .step(
+            "more is bid",
+            &[
+                (CID, "auction bid 299"),
+                (CID, "auction bid 300"),
+                (CID, "auction bid 400"),
+                (CID, "gold"),
+                (BOB, "gold"),
+            ],
+            9,
+        )
+        .step("it is sold", &[], 4 * ROUND)
+        .step(
+            "each has something",
+            &[(ANN, "gold"), (CID, "inventory"), (CID, "gold")],
+            4,
+        )
+        .step("something old", &[(ANN, "auction ancient")], 2)
+        .step("only for the strong", &[(BOB, "auction bid 100")], 2)
+        .step("nobody wants it", &[], 4 * ROUND)
+        .step("another sale", &[(ANN, "auction thing")], 2)
+        .step("bob bids", &[(BOB, "auction bid 1000")], 2)
+        .step(
+            "a god stops it",
+            &[(GOD, "auction stop"), (GOD, "inventory"), (BOB, "gold")],
+            4,
+        )
+        .step("a sale without a buyer", &[(ANN, "auction thing 7")], 2)
+        .step("bob buys", &[(BOB, "auction bid 1000")], 2)
+        .hangs_up(BOB, 5)
+        .step(
+            "the bidder is gone",
+            &[(ANN, "inventory"), (ANN, "gold")],
+            3,
+        )
+        .log_in(BOB)
+        .step(
+            "a sale without a seller",
+            &[(ANN, "auction thing 7"), (BOB, "gold")],
+            2,
+        )
+        .step("bob bids again", &[(BOB, "auction bid 500")], 2)
+        .hangs_up(ANN, 5)
+        .step("the seller is gone", &[(BOB, "gold")], 2)
+        .log_in(ANN)
+        // A pool cannot bid. The sale follows the player through the change of body
+        // and through death, when they have only their save and a place at the menu.
+        .step("a sale to a pool", &[(ANN, "auction thing 7")], 2)
+        .step("cid bids", &[(CID, "auction bid 500"), (CID, "gold")], 3)
+        .step("cid melts", &[(CID, "melt"), (CID, "melt")], 60)
+        .step("a pool is slain", &[(GOD, "kill pool")], 2)
+        .step("a pool has died", &[(GOD, "look")], 4 * ROUND)
+        .step(
+            "what the dead have bought",
+            &[(CID, "1"), (CID, "inventory"), (CID, "gold")],
+            5,
+        )
+        .step("a ghostly sale", &[(ANN, "auction ghostly 7")], 2)
+        .step(
+            "the auctioneer has it",
+            &[
+                (BOB, "auction bid 200"),
+                (ANN, "where ghostly"),
+                (GOD, "where ghostly"),
+                (GOD, "stat ghostly"),
+            ],
+            4,
+        )
+        .step(
+            "a monster removes it",
+            &[(GOD, "force dummy mppurge ghostly")],
+            3,
+        )
+        .step("the money is back", &[(BOB, "gold")], 2)
+        .step("a sale to bob", &[(ANN, "auction thing 7")], 2)
+        .step("the refundable bid", &[(BOB, "auction bid 300")], 2)
+        .step("bob is slain", &[(GOD, "kill propbob")], 3)
+        .step("paid at the menu", &[(GOD, "auction stop")], 3)
+        .step("the coins remain", &[(BOB, "1"), (BOB, "gold")], 5)
+        .log_in(DEE)
+        .step("a sale to a god", &[(ANN, "auction thing 7")], 2)
+        .step("a god bids", &[(DEE, "auction bid 500")], 3)
+        .step("a god is slain", &[(GOD, "kill propdee")], 3)
+        .step("a description", begin, 2)
+        .step("sold at the menu", &[], 4 * ROUND)
+        .step("done writing", end, 2)
+        .step("what a god receives", &[(DEE, "1"), (DEE, "inventory")], 5)
+        .step("the last sale", &[(ANN, "auction thing 7")], 2)
+        .step("the game ends", &[(BOB, "auction bid 200")], 2)
+        .stop()
+}
+
+/// Three sell to each other in any order, and leave, lose the link, die and come back meanwhile, also as a sale
+/// ends.
+fn any_sales(seed: u64) -> History {
+    const THREE: [&str; 3] = [ANN, BOB, CID];
+    let g = &mut Source::new(seed, 30);
+    let world = |label: &str| city_with(label, &["M 0 3002 1 3010"]);
+    let mut story = History::new("sales", seed, world);
+    for (n, name) in THREE.into_iter().enumerate() {
+        let mut save = hears_all(name);
+        save.points.gold = 4_000;
+        save.objects = (1..=4).map(|one| item((10 * n + one) as i16, -1)).collect();
+        story = story.player(name, save, false);
+    }
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..hears_all(GOD)
+    };
+    story = story.player(GOD, god, false).log_in(GOD);
+    for name in THREE {
+        story = story.log_in(name);
+    }
+    // Reach each ending in both histories, then let all three take their
+    // chances. The winner of the first sale puts the purchase up again.
+    let [first, second, third] = if seed == SEEDS[0] {
+        THREE
+    } else {
+        [CID, ANN, BOB]
+    };
+    story = story
+        .step("first offer", &[(first, "auction thing 100")], 2)
+        .step("first purchase", &[(second, "auction bid 200")], 4 * ROUND)
+        .step("no takers", &[(second, "auction thing 100")], 4 * ROUND)
+        .step("third offers", &[(third, "auction thing 100")], 2)
+        .step("first bids", &[(first, "auction bid 300")], 2)
+        .hangs_up(first, 5)
+        .log_in(first)
+        .step("third offers again", &[(third, "auction thing 100")], 2)
+        .step("second bids", &[(second, "auction bid 400")], 2)
+        .hangs_up(third, 5)
+        .log_in(third)
+        .step("second offers", &[(second, "auction thing 100")], 2)
+        .step("third bids", &[(third, "auction bid 500")], 2)
+        .step("confiscated", &[(GOD, "auction stop")], 3);
+    let mut has_link = [true; 3];
+    for step in 0..70 {
+        let n: usize = g.int(0..3);
+        let who = THREE[n];
+        if !has_link[n] {
+            has_link[n] = true;
+            story = story.log_in(who);
+            continue;
+        }
+        let bid = format!("auction bid {}", 100 * g.int(1..12));
+        let does = match g.int(0..20) {
+            0..=4 => (who, format!("auction thing {}", 50 * g.int(0..4))),
+            5..=10 => (who, bid),
+            11 | 12 => (who, "quit".to_owned()),
+            // In the game that is nothing, and at the menu the way back.
+            13..=15 => (who, "1".to_owned()),
+            // They may be at the menu, and then this finds nobody.
+            16 => (GOD, format!("kill 1.{who}")),
+            17 => (GOD, "auction stop".to_owned()),
+            _ => {
+                has_link[n] = false;
+                story = story.hangs_up(who, 2);
+                continue;
+            }
+        };
+        let pulses = [2, 2, 2, ROUND, 4 * ROUND][g.int(0..5usize)];
+        story = story.step(&step.to_string(), &[(does.0, &does.1)], pulses);
+    }
+    story.stop()
+}
+
 /// Something breaks in the server. Everybody in the game has a new save beside their last one: whoever
 /// plays, whoever has lost their link, and a god. Whoever is at the menu has none.
 fn crash(seed: u64) -> History {
@@ -7215,6 +7504,94 @@ fn commands_do_the_same() {
          an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS or \
          ATTACKS if it is a skill. If it has one, it was refused there."
     );
+}
+
+/// Each coin and each thing is somebody's, and each reads what they read there.
+#[test]
+fn an_auction_ends_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(auction, &not_yet);
+    for one in &told.tellings {
+        let writing = one.seed != SEEDS[0];
+        let read = |step: &str| &one.read[&(step.to_owned(), DEE.to_owned())];
+        assert_eq!(read("a description").contains("Terminate with"), writing);
+    }
+    told.are_read_in(
+        &[
+            ("nothing is for sale", ANN, "Auction WHAT?"),
+            ("nothing is for sale", ANN, "Either you aren't carrying"),
+            ("nothing is for sale", ANN, "You cannot auction that!"),
+            ("nothing is for sale", ANN, "What kind of minimum bid"),
+            ("nothing is for sale", BOB, "There isn't anything"),
+            ("nothing is for sale", GOD, "you can stop"),
+            ("a sale", ANN, "One auction at a time"),
+            ("a sale", ANN, "bid on your own item"),
+            ("a sale", BOB, "Bid how much?"),
+            ("a sale", BOB, "You must bid at least 100"),
+            ("a sale", BOB, "You don't have that much money!"),
+            ("more is bid", CID, "A bid of 400 gold"),
+            ("it is sold", CID, "hands you thing 8"),
+            ("it is sold", BOB, "sold to Propcid for 400"),
+            ("only for the strong", BOB, "you're too low level"),
+            ("nobody wants it", ANN, "Item Kept by Auction Inc."),
+            ("a god stops it", BOB, "Your money has been returned."),
+            ("propbob loses the link", ANN, "to return thing 6 to you"),
+            ("propann loses the link", BOB, "Someone stole the seller!"),
+            (
+                "cid bids",
+                ANN,
+                "A bid of 500 gold has been received on thing 5.",
+            ),
+            ("cid melts", CID, "melts into a formless pool!"),
+            ("a pool is slain", GOD, "You chop"),
+            ("a pool is slain", CID, "Pick one: "),
+            ("a pool has died", ANN, "thing 5 sold to Propcid for 500"),
+            ("a pool has died", ANN, "Auction Concluded."),
+            ("what the dead have bought", CID, "thing 5"),
+            (
+                "the auctioneer has it",
+                GOD,
+                "god doesn't even know where...",
+            ),
+            (
+                "the auctioneer has it",
+                GOD,
+                "In room: Nowhere ,In object: None",
+            ),
+            ("the auctioneer has it", GOD, "Equipment Status: NONE"),
+            ("a monster removes it", BOB, "The item has vanished!"),
+            ("a monster removes it", BOB, "Your money has been returned."),
+            ("bob is slain", BOB, "Pick one: "),
+            ("paid at the menu", BOB, "Your money has been returned."),
+            ("the coins remain", BOB, "300 gold"),
+            ("a god is slain", DEE, "Pick one: "),
+            ("sold at the menu", ANN, "sold to Propdee for 500"),
+            ("sold at the menu", DEE, "hands you thing 3."),
+            ("what a god receives", DEE, "thing 3"),
+            ("the game ends", ANN, "A bid of 200 gold"),
+        ],
+        &[
+            ("nothing is for sale", BOB, "[AUCTION]"),
+            ("a pool has died", GOD, "acting in non-existent room"),
+            ("a pool has died", CID, "hands you"),
+            ("sold at the menu", GOD, "acting in non-existent room"),
+            ("what the dead have bought", CID, "thing 8"),
+        ],
+    );
+}
+
+#[test]
+fn sales_in_any_order_end_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(any_sales, &not_yet);
+    told.are_read(&[
+        "sold to Prop",
+        "Item Kept by Auction Inc.",
+        "disappearance of the buyer",
+        "Someone stole the seller!",
+        "Your money has been returned.",
+        "has been stopped by God.",
+    ]);
 }
 
 #[test]

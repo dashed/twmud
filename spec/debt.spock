@@ -1,0 +1,145 @@
+// One sale after a bid of 600 out of 1,000. The buyer is at the menu and the seller plays.
+//
+// Driven in neither server: `auction::what_a_save_cannot_take_waits` and
+// `telling::debts::a_debt_is_paid_once` check recordings from both against this model.
+//
+// Source: give_from_auction, give_owed and pay_what_is_owed in act.obj1.c,
+// game/src/auction.rs, game/src/player/away.rs and game/src/world/live/sale.rs.
+// spec/character.spock has the bid and the player's other copies. spec/install.spock
+// has the operations of the disk. Here one save is a step. Only the server writes
+// this file. A failed swap may leave either file and a read may fail too.
+//
+// The buyer's coins include the bank. The seller's are the gain. Items count only
+// the purchase. The sale sets all four amounts. Until the first good read a lot
+// may still hold an item that is in the save. That copy cannot be given to anybody.
+// A read releases the lot if it was paid. When the disk works again, a retry pays
+// what is still owed. Deletion gives up the claim and the save.
+// Left out: the wait between attempts, other changes to the item or name,
+// the player entering the world again and the server stopping with anything owed.
+
+const MISSES_THE_READ: Bool;
+const NEVER_TRIES: Bool;
+
+struct Debt {
+    seller: Int,
+    buyer: Int,
+    in_save: Int,
+    waiting: Int,
+    unknown: Bool,
+    #tried: Bool,
+    deleted: Bool,
+}
+
+impl Debt {
+    action init() -> Debt {
+        Debt {
+            seller: 0,
+            buyer: 400,
+            in_save: 0,
+            waiting: 1,
+            unknown: false,
+            #tried: false,
+            deleted: false,
+        }
+    }
+
+    action sold(self, installed: Bool, checked: Bool) -> Debt {
+        require self.seller == 0;
+        Self {
+            ..self,
+            seller: 600,
+            in_save: if installed { 1 } else { 0 },
+            waiting: if checked && installed { 0 } else { 1 },
+            unknown: !checked,
+        }
+    }
+
+    action unreadable(self) -> Debt {
+        require self.unknown;
+        self
+    }
+
+    action read(self) -> Debt {
+        require self.unknown;
+        Self {
+            ..self,
+            waiting: if MISSES_THE_READ { self.waiting } else { 1 - self.in_save },
+            unknown: false,
+        }
+    }
+
+    // One further attempt with a working disk, including the last try on shutdown.
+    action retry(self) -> Debt {
+        require self.seller == 600 && !self.deleted && !self.unknown;
+        let paid = if NEVER_TRIES { 0 } else { self.waiting };
+        Self {
+            ..self,
+            in_save: self.in_save + paid,
+            waiting: self.waiting - paid,
+            #tried: true,
+        }
+    }
+
+    action delete(self) -> Debt {
+        require self.seller == 600 && !self.deleted;
+        Self {
+            ..self,
+            buyer: 0,
+            in_save: 0,
+            waiting: 0,
+            unknown: false,
+            deleted: true,
+        }
+    }
+
+    action next(self) -> Debt {
+        any {
+            any installed: Bool,
+            checked: Bool { self.sold(installed, checked), },
+            self.unreadable(),
+            self.read(),
+            self.retry(),
+            self.delete(),
+        }
+    }
+
+    fn accounted_for(self) -> Bool {
+        let held = if self.unknown && self.in_save == 1 { 0 } else { self.waiting };
+        let bet = if self.seller == 0 { 600 } else { 0 };
+        if self.deleted {
+            self.buyer == 0 && self.seller == 600 && self.in_save == 0 && self.waiting == 0
+        } else {
+            self.buyer == 400 && self.buyer + bet + self.seller == 1000 && self.in_save + held == 1
+        }
+    }
+
+    fn paid_when_possible(self) -> Bool {
+        self.#tried && !self.deleted ==> self.in_save == 1 && self.waiting == 0
+    }
+}
+
+model sale {
+    const MISSES_THE_READ = false;
+    const NEVER_TRIES = false;
+    init = Debt::init;
+    next = Debt::next;
+    invariants = [
+        Debt::accounted_for,
+        Debt::paid_when_possible,
+    ];
+    deadlock = false;
+}
+
+model bug_misses_the_read {
+    ..sale;
+    const MISSES_THE_READ = true;
+    invariants = [Debt::accounted_for];
+    expect = invariant(Debt::accounted_for);
+}
+
+model bug_never_tries {
+    ..sale;
+    const NEVER_TRIES = true;
+    invariants = [Debt::paid_when_possible];
+    expect = invariant(Debt::paid_when_possible);
+}

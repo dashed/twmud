@@ -84,6 +84,7 @@ fn can_reach(world: &World, who: CharacterId, place: Place) -> bool {
         Place::Room(room) => Some(room),
         Place::Inside(holder) => world.room_around(holder),
         Place::Carried(one) | Place::Worn(one, _) => return one == who,
+        Place::Lot(_) => None,
     };
     around.is_some() && around == world.room_of(who)
 }

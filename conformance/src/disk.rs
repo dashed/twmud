@@ -23,6 +23,8 @@ pub enum Fault {
     Kills(String),
     /// The new file is in its place, and nobody knows whether that will last.
     IsNotFlushed(String),
+    /// The disk reports an error at the swap, then cannot be read to find out which save it has.
+    SwapUnchecked(String, bool),
 }
 
 /// Files by their names. While the disk is full, there is no room for a new one, but one that is there
@@ -96,6 +98,15 @@ impl Disk for New<'_> {
     }
 
     fn swap(&mut self) -> Result<(), &'static str> {
+        if let Some(Fault::SwapUnchecked(of, swapped)) = &self.files.fault
+            && self.name == *of
+        {
+            if *swapped {
+                self.files.all.insert(self.name.clone(), self.new.clone());
+            }
+            self.files.unreadable.insert(self.name.clone());
+            return Err(BROKEN);
+        }
         if !self.files.is_killed {
             let (name, new) = (self.name.clone(), self.new.clone());
             self.files.all.insert(name, new);
