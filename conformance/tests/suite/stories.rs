@@ -3344,7 +3344,10 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "restore propcid"),
                 (GOD, "player score propcid"),
                 (GOD, "@set hitpts propcid -11"),
+                // Each blow by the dummy does one point. No blow against it does any until it gets up.
+                (GOD, "@set todam dummy -100"),
                 (GOD, "@set hitpts dummy -11"),
+                (GOD, "consider dummy"),
             ],
         ),
         (
@@ -3366,6 +3369,8 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "@set mhitpts propcid 5000"),
                 (GOD, "@set hitpts propcid 4000"),
                 (GOD, "@set hitpts dummy 12"),
+                (GOD, "consider dummy"),
+                (GOD, "@set todam dummy 0"),
                 (GOD, "@set hitpts wolf 13"),
                 (GOD, "@set mhitpts wolf 50"),
                 (CID, "score"),
@@ -8438,6 +8443,7 @@ fn a_god_sets_everything_by_hand() {
     let hurts = "with a freezing storm of ice!";
     let ice = "the surroundings are blasted with ice!";
     let (off, races) = ("the ring is off", "races");
+    let stronger = "average damage is slightly greater than yours";
     let peace = "Impolite magic is banned here.";
     let reads = [
         ("for everybody", ANN, "Trains are GO!"),
@@ -8466,6 +8472,8 @@ fn a_god_sets_everything_by_hand() {
         ("guilds of a monster and a shape", GOD, "Action pointer: 0"),
         ("guilds of a monster and a shape", GOD, "Action pointer: 1"),
         ("laid low", GOD, "50000("),
+        ("laid low", GOD, stronger),
+        ("hit points", GOD, "average damage"),
         ("down without dying", CID, "-11("),
         ("down without dying", CID, "umm, dead."),
         ("down without dying", CID, "you are DEAD!!!"),
@@ -8499,6 +8507,7 @@ fn a_god_sets_everything_by_hand() {
         ("a storm that spares", IDA, hurts),
         ("another that spares", IDA, hurts),
         ("peace is lifted", GOD, peace),
+        ("hit points", GOD, stronger),
     ];
     told.are_read_in(&reads, &not);
     told.are_logged(&["Chaos variables turned on.", "Pkill turned off."]);
