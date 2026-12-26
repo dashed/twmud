@@ -148,7 +148,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
 const FIND_BY_THEMSELVES: [&str; 3] = ["nominate ", "page ", "vote "];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
-const BARE: [&str; 1] = ["do_insult"];
+const BARE: [&str; 2] = ["bj_shuffle", "do_insult"];
 
 /// Who types what.
 type Lines = &'static [(&'static str, &'static str)];
@@ -6358,6 +6358,121 @@ fn crash(seed: u64) -> History {
         .crash()
 }
 
+/// Everyone gets their own pack. A lost connection leaves the player at the
+/// table, but changing rooms, even to the same room, gives up the seat.
+fn blackjack(seed: u64) -> History {
+    const ROOM: i32 = 2629;
+    let [mut ann, mut bob, mut cid, god] = people([ROOM; 4]);
+    ann.points.gold = i32::MAX;
+    ann.points.bank = 0;
+    bob.points.gold = 10_000;
+    cid.points.gold = 99;
+    let mut story = with(
+        History::new("blackjack", seed, empty_world),
+        [ann, bob, cid, god],
+    );
+    for name in [DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.player(name, in_room(ROOM, name), false);
+    }
+    for name in [GOD, ANN, BOB, CID, DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.log_in(name);
+    }
+    let mut story = story
+        .step(
+            "before play",
+            &[
+                (GOD, "world"),
+                (ANN, "bet 100"),
+                (BOB, "hit"),
+                (CID, "kill"),
+            ],
+            4,
+        )
+        .step(
+            "first seats",
+            &[(ANN, "sit"), (BOB, "sit"), (CID, "sit")],
+            4,
+        );
+    for name in [DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.step("more seats", &[(name, "sit")], 2);
+    }
+    let mut story = story
+        .step(
+            "no room",
+            &[(GOD, "sit"), (ANN, "sit"), (CID, "bet 100")],
+            4,
+        )
+        .step(
+            "before a wager",
+            &[
+                (ANN, "peek"),
+                (ANN, "stay"),
+                (ANN, "hit"),
+                (ANN, "bet"),
+                (ANN, "bet no"),
+                (ANN, "bet -1"),
+                (ANN, "bet 99"),
+                (ANN, "bet 10001"),
+            ],
+            10,
+        )
+        // Four aces in one pack. By the fifth attempt there must be a hand
+        // still in play, even if four rounds ended on the deal.
+        .step("a hand", &[(BOB, "bet +101coins"); 5], 7)
+        .step("the same hand", &[(BOB, "peek")], 3)
+        .hangs_up(BOB, 4)
+        .step("still full", &[(GOD, "sit")], 3)
+        .log_in(BOB)
+        .step(
+            "on return",
+            &[(BOB, "peek"), (BOB, "bet 100"), (BOB, "hit"), (BOB, "stay")],
+            6,
+        );
+    // At least 32 cards have gone by the start of the ninth round.
+    for _ in 0..9 {
+        story = story
+            .step(
+                "another round",
+                &[
+                    (ANN, "bet 101"),
+                    (ANN, "peek"),
+                    (ANN, "hit"),
+                    (ANN, "stay"),
+                    (ANN, "points"),
+                    (ANN, "save"),
+                ],
+                8,
+            )
+            .step("the bank", &[(GOD, "world")], 3);
+    }
+    story
+        .step("leaves and returns", &[(GOD, "transfer propann")], 3)
+        .step("no chair", &[(ANN, "peek"), (GOD, "sit")], 4)
+        // The transfer ended Ann's visit. She is still sitting, and a god hears of the empty seat.
+        .step("another sits", &[(ANN, "sit"), (ANN, "stand")], 4)
+        .step("rests", &[(GOD, "rest")], 3)
+        .step(
+            "sleeps",
+            &[(ANN, "sit"), (ANN, "sleep"), (ANN, "wake"), (ANN, "stand")],
+            6,
+        )
+        .step("full again", &[(ANN, "sit")], 3)
+        .step("the last chair", &[(GOD, "sit")], 3)
+        .step("who leaves", &[(CID, "quit")], 4)
+        .step("after quitting", &[(GOD, "sit")], 3)
+        .player(IVY, in_room(ROOM, IVY), false)
+        .log_in(IVY)
+        .hangs_up(DEE, 4)
+        .step("the seat waits", &[(IVY, "sit")], 3)
+        .step("a god takes Dee out", &[(GOD, "purge propdee")], 4)
+        .step("the seat is free", &[(IVY, "sit")], 3)
+        .step("stands", &[(BOB, "stand"), (GOD, "stand")], 4)
+        .step("away", &[(GOD, "goto 2638"), (GOD, "transfer propbob")], 5)
+        .step("outside", &[(BOB, "peek")], 3)
+        .step("saved", &[(ANN, "save"), (BOB, "save"), (GOD, "world")], 6)
+        .stop()
+}
+
 /// Nobody types anything for so long that they are taken to the void, and learn there. One is in the middle
 /// of a message for a board, one has lost their link, and a god does not count as idle. It takes hours of
 /// the game, so plants grow as well.
@@ -7390,6 +7505,54 @@ fn things_sound_from_the_same_pulse_on() {
 fn a_crash_leaves_the_same_saves() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(crash, &not_yet);
+}
+
+#[test]
+fn the_same_hands_and_gold_at_blackjack() {
+    let history = blackjack(1);
+    let there = record(&history, &Side::of(Build::Normal));
+    let heard = |at: &str| {
+        history
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.name == at)
+            .map(|(i, _)| there.text_of(ANN, i))
+            .collect::<Vec<_>>()
+    };
+    let cards = heard("another round");
+    let hands: Vec<_> = cards
+        .iter()
+        .filter_map(|s| {
+            let showing = s
+                .split("The dealer is showing:")
+                .nth(1)?
+                .trim_start()
+                .lines()
+                .next()?
+                .trim();
+            let hidden = s
+                .split("The dealer's hole card is ")
+                .nth(1)?
+                .split('.')
+                .next()?
+                .trim();
+            Some((showing, hidden))
+        })
+        .collect();
+    let checks = [
+        heard("before a wager")[0]
+            .matches("Bet how many coins?")
+            .count()
+            == 2,
+        history.steps.iter().enumerate().any(|(i, s)| {
+            s.name == "after quitting" && there.text_of(GOD, i).contains("pull up a chair")
+        }),
+        heard("no chair")[0].contains("not sitting at the blackjack table yet."),
+        !hands.is_empty() && hands.iter().all(|(visible, hidden)| visible != hidden),
+    ];
+    there.world.delete();
+    assert_eq!(checks, [true; 4]);
 }
 
 #[test]

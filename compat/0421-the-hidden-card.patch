@@ -1,0 +1,18 @@
+Name the card the dealer had face down
+
+diff --git a/src/casino.c b/src/casino.c
+--- a/src/casino.c
++++ b/src/casino.c
+@@ -300,9 +300,9 @@
+     }
+ 
+     sprintf(log_msg, "The dealer's hole card is ");
+-    strcat(log_msg, 
+-	   card_names[bj_data[inx].dealer[bj_data[inx].nd-1] & 0x0f] );
+-    add_suit ( log_msg, bj_data[inx].dealer[bj_data[inx].nd-1] );
++    strcat(log_msg,
++	   card_names[bj_data[inx].dealer[0] & 0x0f] );
++    add_suit ( log_msg, bj_data[inx].dealer[0] );
+     strcat ( log_msg, ".\n\r" );
+     send_to_char(log_msg, ch);
+ 		
