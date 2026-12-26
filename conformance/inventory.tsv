@@ -824,15 +824,15 @@ timer	protection aura	-	protect_aura_event	-	-	-	-	skills.c	unobserved	-	-
 timer	reflection aura	-	reflect_aura_event	-	-	-	-	skills.c	unobserved	-	-
 timer	aura of no known kind	-	error_aura_event	-	-	-	-	skills.c	unobserved	-	-
 timer	charged elements	-	charge_elements_check	-	-	-	-	skills.c	unobserved	-	-
-timer	group attack	-	group_attack_check	-	-	-	-	skills.c	unobserved	-	-
-timer	probe	-	probe_check	-	-	-	-	skills.c	unobserved	-	-
+timer	group attack	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
+timer	probe	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
 timer	pulse	-	pulse_effect	-	-	-	-	skills.c	unobserved	-	-
 timer	added charge	-	add_charge_expire	-	-	-	-	magic.c	unobserved	-	-
 timer	enforest goes on	-	enforest_keep	-	-	-	-	magic.c	unobserved	-	-
-timer	enforest is held	-	enforest_check	-	-	-	-	magic.c	unobserved	-	-
+timer	enforest is held	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
 timer	enforest ends	-	enforest_done	-	-	-	-	magic.c	unobserved	-	-
 timer	enforest is cut short	-	enforest_free	-	-	-	-	magic.c	unobserved	-	-
-timer	inferno	-	inferno_check	-	-	-	-	magic.c	unobserved	-	-
+timer	inferno	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
 save	character	-	SaveChar	-	-	-	-	recept.c	characterized	save_trace::saves_conform_wherever_the_server_dies	players.d, and gods.d for a god
 save	character, read	-	read_player	-	-	-	-	db.player.c	characterized	roundtrip::generated_saves_come_back_unchanged	-
 save	characters in a crash	-	panic_save	-	-	-	-	signals.c	characterized	save_trace::saves_conform_wherever_the_server_dies	panic.d

@@ -844,14 +844,20 @@ fn while_the_save_waits(linked: bool, body: i64) {
         .filter(|event| matches!(event, Event::Saved(..)));
     assert_eq!(saves.count(), 1);
     assert!(events.ends_with(&[Event::Gone(1), Event::Read(0, "Ok.\n\r".into())]));
-    let ben_reads = |words: &str| {
+    let reads = |who, words: &str| {
         events.iter().any(|event| {
-            matches!(event, Event::Read(2, text)
-                if String::from_utf8_lossy(text.as_bytes()).contains(words))
+            matches!(event, Event::Read(reader, text)
+                if *reader == who && String::from_utf8_lossy(text.as_bytes()).contains(words))
         })
     };
-    assert!(ben_reads("disintegrates"));
-    assert_eq!(ben_reads("link."), linked);
+    // A borrowed monster stays where it was. A shape turns back into its owner in plain sight.
+    assert_eq!(
+        reads(1, "You return to your original form."),
+        linked && body != 0
+    );
+    assert_eq!(reads(2, "turns liquid"), body & ACT_POLYSELF != 0);
+    assert!(reads(2, "disintegrates"));
+    assert_eq!(reads(2, "link."), linked);
     let world = &game.land.world;
     assert!(world.room(room).is_some());
     assert!(world.character(mira).is_none() && world.item(ring).is_none());
