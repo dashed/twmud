@@ -121,17 +121,18 @@ impl World {
         self.root.join("crash")
     }
 
+    /// What the last server has printed. The next one begins this anew.
+    pub(crate) fn output(&self) -> String {
+        let text = fs::read(self.root.join("output")).unwrap_or_default();
+        String::from_utf8_lossy(&text).into_owned()
+    }
+
     /// Everything the server has logged or printed.
     pub fn log(&self) -> String {
-        let mut text = String::new();
-        let mut files = vec![self.root.join("output")];
-        files.extend(
-            fs::read_dir(self.root.join("logs"))
-                .unwrap()
-                .map(|e| e.unwrap().path()),
-        );
-        for file in files {
-            text += &String::from_utf8_lossy(&fs::read(file).unwrap_or_default());
+        let mut text = self.output();
+        for file in fs::read_dir(self.root.join("logs")).unwrap() {
+            let logged = fs::read(file.unwrap().path()).unwrap_or_default();
+            text += &String::from_utf8_lossy(&logged);
         }
         text
     }

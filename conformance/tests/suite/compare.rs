@@ -733,6 +733,7 @@ fn a_missing_read_is_found(whole: Record, history: &History) {
         calls: Vec::new(),
         seen: Seen::default(),
         bound: Vec::new(),
+        log: String::new(),
         world: World::new("forgetful"),
     };
     for (found, side) in [

@@ -33,7 +33,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use conformance::compare::{Act, FILES, Finding, History, Record, Side, Value, findings, record};
+use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
 use conformance::lockstep::{FINDS, FINDS_NOBODY, SAYS_WHOM, Seen, TYPES};
 use conformance::playable::{PASSWORD, item, plain_character};
@@ -1588,8 +1588,7 @@ fn finds_whom_it_names(history: &History, there: &Record) {
     }
     let players = history.players.iter().map(|player| player.name.as_str());
     let players: Vec<_> = players.collect();
-    let log = there.world.log();
-    let mut wrong = finds_nobody(&players, history.commands(), &log);
+    let mut wrong = finds_nobody(&players, history.commands(), &there.log);
     let name = history.name;
     let of_it = NOBODY_THERE.iter().filter(|(story, _)| *story == name);
     let not_needed: Vec<_> = of_it
@@ -1698,17 +1697,6 @@ impl Told {
 /// Tells it to both servers, and says what differs and nobody knows of.
 fn tell(history: &History) -> (Seen, Telling) {
     names_nobody_by_half(history);
-    // The log has what the last server said, and all that is asked of it would be asked of that one alone.
-    let starts = history
-        .steps
-        .iter()
-        .filter(|step| matches!(step.act, Act::Start));
-    assert_eq!(
-        starts.count(),
-        1,
-        "{}: starts more than one server",
-        history.name
-    );
     let [there, here] = std::thread::scope(|scope| {
         let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
         let here = record(history, &Side::of(Build::Port));
@@ -1751,7 +1739,6 @@ fn tell(history: &History) -> (Seen, Telling) {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }
-    let log = here.world.log();
     let steps = history.steps.iter().enumerate();
     let read = steps.flat_map(|(place, step)| {
         let here = &here;
@@ -1763,8 +1750,12 @@ fn tell(history: &History) -> (Seen, Telling) {
     let read = read.collect();
     there.world.delete();
     here.world.delete();
-    let seed = history.seed;
-    (here.seen, Telling { seed, log, read })
+    let telling = Telling {
+        seed: history.seed,
+        log: here.log,
+        read,
+    };
+    (here.seen, telling)
 }
 
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no

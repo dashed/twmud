@@ -377,6 +377,8 @@ pub struct Record {
     /// is not compared, because two servers may differ in this. The tests look at it.
     pub calls: Vec<Calls>,
     pub seen: Seen,
+    /// What each server has printed, one after the other, and then what is in the logs.
+    pub log: String,
     /// Where the server ran, for whoever has the record to delete.
     pub world: World,
 }
@@ -528,6 +530,7 @@ pub fn record(history: &History, side: &Side) -> Record {
         seed: history.seed as u32,
     };
     let mut held: Option<Held> = None;
+    let mut log = String::new();
     // The pulse before the first one of the server that runs.
     let mut started = 0;
     for (n, step) in history.steps.iter().enumerate() {
@@ -541,6 +544,7 @@ pub fn record(history: &History, side: &Side) -> Record {
                     pulse: f.pulse - r.pulse,
                     ..f
                 });
+                log += &world.output();
                 let (server, report) = Held::start(&world, r.build, outside, fault.as_ref());
                 held = Some(server);
                 r.connected.clear();
@@ -604,6 +608,7 @@ pub fn record(history: &History, side: &Side) -> Record {
         observed: r.observed,
         calls: r.calls,
         seen: r.seen,
+        log: log + &world.log(),
         world,
     }
 }
