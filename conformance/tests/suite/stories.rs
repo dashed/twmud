@@ -33,6 +33,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::panic::resume_unwind;
+use std::sync::Mutex;
 
 use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
@@ -2663,9 +2665,44 @@ fn tell(history: &History) -> (Seen, Telling) {
     (here.seen, telling)
 }
 
+/// What comes of each, in the same order. Most of the time a telling waits for its server in C++, and more
+/// than two of them would take the processors from the other tests.
+fn two_at_once<T: Sync, R: Send>(all: &[T], does: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let left = Mutex::new(all.iter().enumerate());
+    let works = || {
+        let mut done = Vec::new();
+        loop {
+            // The lock is open again before it is done.
+            let next = left.lock().unwrap().next();
+            let Some((place, one)) = next else {
+                return done;
+            };
+            done.push((place, does(one)));
+        }
+    };
+    let mut done = std::thread::scope(|scope| {
+        let [one, other] = [(); 2].map(|()| scope.spawn(works));
+        let done =
+            [one, other].map(|worker| worker.join().unwrap_or_else(|why| resume_unwind(why)));
+        done.into_iter().flatten().collect::<Vec<_>>()
+    });
+    done.sort_by_key(|(place, _)| *place);
+    done.into_iter().map(|(_, came)| came).collect()
+}
+
+/// A history for each seed.
+type Story = fn(u64) -> History;
+
+/// [`tell_all`] for each of these, with what is not ported yet in it.
+fn tell_each<const N: usize>(all: [(Story, &[&str]); N]) -> [Told; N] {
+    let told = two_at_once(&all, |(story, not_yet)| tell_all(story, not_yet));
+    told.try_into()
+        .unwrap_or_else(|_| unreachable!("one for each"))
+}
+
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
 /// less: whoever ports a part takes it off the list.
-fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
+fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
     let story_of_one = story(1);
     let aliases: BTreeSet<_> = story_of_one
         .commands()
@@ -2681,8 +2718,7 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
-    for seed in SEEDS {
-        let (seen, telling) = tell(&story(seed));
+    for (seen, telling) in two_at_once(&SEEDS, |seed| tell(&story(*seed))) {
         all.seen.called.extend(seen.called);
         all.seen.missing.extend(seen.missing);
         all.tellings.push(telling);
@@ -5079,23 +5115,37 @@ fn commands_do_the_same() {
             "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
         );
     }
-    let mut told = tell_all(commands, &NOT_YET_IN_COMMANDS);
+    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+    let [
+        mut told,
+        by_skills,
+        by_attacks,
+        by_throws,
+        by_holds,
+        by_positions,
+    ] = tell_each([
+        (commands, &NOT_YET_IN_COMMANDS),
+        (skills, not_yet),
+        (attacks, not_yet),
+        (throws, not_yet),
+        (holds, not_yet),
+        (positions, not_yet),
+    ]);
     // From the berry of bob.
     told.are_read(&["You make a face like a fish."]);
     let seen = &mut told.seen;
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let mut wrong = Vec::new();
     for (told, all) in [
-        (tell_all(skills, &not_yet), SKILLS),
-        (tell_all(attacks, &not_yet), ATTACKS),
-        (tell_all(throws, &not_yet), THROWS),
-        (tell_all(holds, &not_yet), HOLDS),
+        (by_skills, SKILLS),
+        (by_attacks, ATTACKS),
+        (by_throws, THROWS),
+        (by_holds, HOLDS),
     ] {
         wrong.append(&mut unread(&told, all));
         seen.called.extend(told.seen.called);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let told = tell_all(positions, &not_yet);
+    let told = by_positions;
     seen.called.extend(told.seen.called.clone());
     let floats = None;
     let rows = (Position::ALL.iter().copied().map(Some).chain([floats]))
@@ -5701,7 +5751,10 @@ const NAMES: [&str; 21] = [
 /// Each line of a story that names somebody or something is also typed in another way: with one seed as
 /// `the NAME`, and with the next one as `NAME more`. The server has two ways to read a name, and a command
 /// that takes the first word that counts finds them by both, one that takes all of the line by neither.
-fn named_otherwise(name: &'static str, story: impl Fn(u64) -> History) -> impl Fn(u64) -> History {
+fn named_otherwise(
+    name: &'static str,
+    story: impl Fn(u64) -> History + Sync,
+) -> impl Fn(u64) -> History {
     move |seed| {
         let story = story(seed);
         let players: Vec<_> = story.players.iter().map(|one| one.name.clone()).collect();
@@ -5754,14 +5807,16 @@ fn of_gods() -> Vec<Called> {
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    let told = tell_all(trade, &not_yet);
+    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+    let [told, gateways, bought, wished, bodies] = tell_each([
+        (trade, not_yet),
+        (ways_to_other_rooms, not_yet),
+        (pets, not_yet),
+        (wishes, not_yet),
+        (in_other_bodies, not_yet),
+    ]);
     let mut seen = told.seen.clone();
-    let gateways = tell_all(ways_to_other_rooms, &not_yet);
-    let bought = tell_all(pets, &not_yet);
-    let wished = tell_all(wishes, &not_yet);
     seen.called.extend(gateways.seen.called);
-    let bodies = tell_all(in_other_bodies, &not_yet);
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());
     seen.called.extend(wished.seen.called.clone());

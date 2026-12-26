@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, Shield, UNDEAD, against_poison};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
-use game::skills::Skill;
+use game::skills::{Skill, Targets};
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
 use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, RoomFlags};
@@ -34,8 +34,20 @@ struct Family {
     leads_to: &'static [Brings],
 }
 
+/// It leaves an effect on somebody.
+fn gives_somebody(doing: Doing) -> bool {
+    matches!(
+        doing,
+        Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)
+    )
+}
+
+fn is_violent(spell: Skill) -> bool {
+    spell.terms().targets.has(Targets::VIOLENT)
+}
+
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 15] = [
+static FAMILIES: [(&str, Family); 16] = [
     (
         "harm",
         Family {
@@ -47,18 +59,24 @@ static FAMILIES: [(&str, Family); 15] = [
     (
         "gifts",
         Family {
-            has: |_, doing| {
-                matches!(
-                    doing,
-                    Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)
-                )
-            },
+            has: |spell, doing| gives_somebody(doing) && !is_violent(spell),
             // Some of what a group is given is sung.
             likely: |g, scene| {
                 if rarely(g, 2) {
                     a_song(g, scene);
                 }
             },
+            leads_to: &[
+                Brings::Each(&["given", "nothing read"]),
+                Brings::These(&[Skill::Calm], &["a fight"]),
+            ],
+        },
+    ),
+    (
+        "curses",
+        Family {
+            has: |spell, doing| gives_somebody(doing) && is_violent(spell),
+            likely: |_, _| (),
             leads_to: &[
                 Brings::Each(&["given", "nothing read"]),
                 Brings::These(
@@ -73,7 +91,6 @@ static FAMILIES: [(&str, Family); 15] = [
                         Skill::Sleep,
                         Skill::Fear,
                         Skill::Terror,
-                        Skill::Calm,
                     ],
                     &["a fight"],
                 ),
@@ -588,6 +605,11 @@ fn harm() {
 #[test]
 fn gifts() {
     compare("gifts");
+}
+
+#[test]
+fn curses() {
+    compare("curses");
 }
 
 /// Whom a storm hits gets cold, is thrown down or poisoned, and the poison may paralyse them.
