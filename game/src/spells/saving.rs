@@ -1,5 +1,7 @@
 //! Saving throws: how somebody escapes a spell, or half of what it does.
 
+use rules::experience::HIGHEST_MORTAL;
+
 use crate::class::{Class, Levels};
 use crate::effects::change::On;
 use crate::random::Random;
@@ -54,17 +56,19 @@ const LEVELS_FOR_ONE: [[u8; 5]; Class::ALL.len()] = [
 /// What a die with 20 sides has to beat for somebody of this class and level: `saving_throws` in
 /// spell_parser.c.
 pub fn throw(class: Class, level: u8, saving: Saving) -> i32 {
-    // The server's table has one number too few for them, so that the last level finds a 0.
-    if class == Class::Psionicist && saving == Saving::Rod && level >= 125 {
+    // When judging a spell, monsters read even the unfilled rows above the last
+    // mortal level. Against rods the psionicists have one fewer entry still.
+    let short = class == Class::Psionicist && saving == Saving::Rod;
+    if level > HIGHEST_MORTAL || (short && level == HIGHEST_MORTAL) {
         return 0;
     }
     let step = LEVELS_FOR_ONE[class as usize][saving as usize];
-    18 - i32::from((level.min(124) + 1) / step)
+    18 - i32::from((level.min(HIGHEST_MORTAL - 1) + 1) / step)
 }
 
 /// The best throw that any of their classes gives: `BestSaveThrow`.
 pub fn best_throw(levels: &Levels, saving: Saving) -> i32 {
-    let throws = Class::ALL.map(|class| throw(class, levels.of(class), saving));
+    let throws = Class::ALL.map(|class| throw(class, levels.of(class).min(HIGHEST_MORTAL), saving));
     throws.into_iter().fold(20, i32::min)
 }
 
