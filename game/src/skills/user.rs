@@ -12,7 +12,26 @@ use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
-use crate::world::live::CharacterId;
+use crate::world::live::{CharacterId, World};
+
+impl User {
+    /// What the world knows of whoever wants to use a skill. `own` is the one whose rights count: a god
+    /// who is in them, say.
+    pub fn of(world: &World, who: CharacterId, own: CharacterId) -> User {
+        let is = world.character(who);
+        let flags = world.flags_of(who).unwrap_or_default();
+        let room = world.room_of(who).and_then(|room| world.room(room));
+        let is_a_god = |one| is_immortal(one, &world.rank(own));
+        User {
+            is_charmed: flags.affected.has(AffectFlags::CHARM),
+            is_a_gods: own != who && world.character(own).is_some_and(is_a_god),
+            is_a_monsters: is.is_none_or(|is| is.player().is_none()),
+            classes: world.classes_of(who).unwrap_or_default(),
+            mana: is.map_or(0, |is| is.energy().mana().into()),
+            in_peace: room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL)),
+        }
+    }
+}
 
 /// What the world does not know about whoever types.
 pub trait Played: Magic {
@@ -90,19 +109,7 @@ impl<S: Played> Scene for S {
     fn user(&self) -> User {
         let me = self.player();
         let world = self.world();
-        let is = world.character(me);
-        let flags = world.flags_of(me).unwrap_or_default();
-        let room = world.room_of(me).and_then(|room| world.room(room));
-        let own = self.whose().counts(me, world.who_is(me));
-        let is_a_god = |who| is_immortal(who, &self.world().rank(own));
-        User {
-            is_charmed: flags.affected.has(AffectFlags::CHARM),
-            is_a_gods: own != me && world.character(own).is_some_and(is_a_god),
-            is_a_monsters: is.is_none_or(|is| is.player().is_none()),
-            classes: world.classes_of(me).unwrap_or_default(),
-            mana: is.map_or(0, |is| is.energy().mana().into()),
-            in_peace: room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL)),
-        }
+        User::of(world, me, self.whose().counts(me, world.who_is(me)))
     }
 
     fn known(&self, skill: Skill) -> Known {

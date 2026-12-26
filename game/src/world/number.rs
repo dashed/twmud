@@ -93,6 +93,16 @@ impl Direction {
         ["north", "east", "south", "west", "up", "down"][self as usize]
     }
 
+    /// The first one that somebody can mean who types this: any beginning of its name, in letters of
+    /// any size. Nobody means one by nothing. `search_block`, with `dirs`.
+    pub fn typed(word: &[u8]) -> Option<Direction> {
+        let starts = |direction: &Direction| {
+            let start = direction.name().as_bytes().get(..word.len());
+            start.is_some_and(|start| !word.is_empty() && start.eq_ignore_ascii_case(word))
+        };
+        Direction::ALL.into_iter().find(starts)
+    }
+
     /// The way back.
     pub fn opposite(self) -> Direction {
         use Direction::*;

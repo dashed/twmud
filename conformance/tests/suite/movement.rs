@@ -24,6 +24,8 @@ use serde_json::{Value, json};
 
 use crate::{cover, not_in_the_model, reaches};
 
+mod retreats;
+
 const NORTH: usize = 0;
 const SOUTH: usize = 2;
 const CITY: usize = Sector::City as usize;
@@ -575,6 +577,7 @@ fn some_character(g: &mut Source, rooms: usize) -> Character {
         name: g.int(0..=1),
         hunting: g.bool_with(rarely),
         connected: g.bool_with(0.8),
+        retreats: 0,
         webbed: g.bool_with(rarely),
         shielded: g.bool_with(rarely),
         camouflaged: g.bool_with(rarely),
@@ -626,6 +629,8 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
         characters,
         follow,
         mount,
+        fights: Vec::new(),
+        holds: Vec::new(),
         swept: (0..=1).filter(|_| g.bool_with(0.3)).collect(),
         then: Vec::new(),
         things: Vec::new(),

@@ -239,9 +239,7 @@ pub fn find(
         let way = Direction::ALL.into_iter().find(named);
         return way.ok_or(NoDoor::NotHere);
     }
-    let mut ways = Direction::ALL.into_iter();
-    let way = ways.find(|way| way.name().as_bytes().starts_with(direction));
-    let way = way.ok_or(NoDoor::NotAWay)?;
+    let way = Direction::typed(direction).ok_or(NoDoor::NotAWay)?;
     match keyword(way) {
         Some(b"") => Ok(way),
         Some(names) if is_named(what, names) && what != b"secret" => Ok(way),

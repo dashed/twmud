@@ -12,6 +12,7 @@
  *   exit ROOM DIRECTION TO INFO KEY [KEYWORD...]  TO -1 leads nowhere, -2 to a room that is not there
  *   character ROOM          a player, standing. They come after those who are there
  *   be C WHAT VALUE         as be() has it
+ *   fight C OTHER           C strikes at the other one, and is up for it; hold C: they hold that one
  *   follow C LEADER, mount C MOUNT
  *   thing WHERE N NUMBER TYPE FLAGS KEY NAMES...  carried by or held by character N, or on the floor of
  *                           room N; NUMBER is that of its kind or -1, FLAGS are CONT_*
@@ -20,6 +21,7 @@
  *   then N gone C           or end them
  *   move C NUMBER           do_move, with the number of a command from 1. Answers with everything
  *                           that happened and that is so then, as JSON on a line
+ *   retreat C DRAW [ARGUMENT]  do_retreat, which draws this number, with the same answer as `move`
  *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock; or `burst`, with the number of a
  *                           direction from 0: raw_unlock_door and raw_open_door. Answers with what was
  *                           read, and with the state of every exit and of every thing
@@ -196,6 +198,18 @@ static int asked_number(int from, int to)
     return asked("stumble", mover, 0, fate[character(mover)].stumbles);
 }
 
+/* What number() of util_str.c gives whoever retreats, once. */
+static long draw;
+static int drawn(int from, int to)
+{
+    if (from != 1 || to != 101 || !draw) abort();
+    event("draw", mover);
+    done();
+    int number = draw;
+    draw = 0;
+    return number;
+}
+
 static void told_fall(struct char_data *ch, struct char_data *mount)
 {
     event("fall", ch);
@@ -329,10 +343,33 @@ static void told_fading(const char *text, int hide, struct char_data *ch, struct
 #define specialaffects specialaffects_for_moving
 #define attack_hit_type attack_hit_type_for_moving
 #include "act.move.c"
+#undef special
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+
+void stop_opponents(struct char_data *ch, int room);     /* fight.c */
+static void told_peace(struct char_data *ch, int room)
+{
+    stop_opponents(ch, room);
+    for (struct char_data *one = real_roomp(room)->people; one; one = one->next_in_room) read_by(one);
+}
+
+#define number(from, to) drawn(from, to)
+#define stop_opponents told_peace
+#define file_log(text, file) ((void)0)
+#define ban_list_element ban_list_element_for_skills
+#define special_affect_type special_affect_type_for_skills
+#define specialaffects specialaffects_for_skills
+#define attack_hit_type attack_hit_type_for_skills
+#include "skills.c"
+#undef number
+#undef stop_opponents
+#undef file_log
 #undef send_to_room
 #undef send_to_room_formatted
 #undef act
-#undef special
 
 /* ---- What there is ---- */
 
@@ -361,9 +398,9 @@ static void everything(void)
         }
         /* A monster with a line is one that a god has borrowed, whom there is nobody for here. */
         int waits = !IS_PC(ch) ? ch->fight_delay : ch->desc ? ch->desc->wait : 0;
-        printf("{\"leader\":%d,\"mount\":%d,\"rider\":%d,\"position\":%d,\"moves\":%d,"
+        printf("{\"leader\":%d,\"mount\":%d,\"rider\":%d,\"fights\":%d,\"position\":%d,\"moves\":%d,"
                "\"waits\":%d,\"affected\":%lu,\"effects\":[", character(ch->master),
-               character(MOUNTED(ch)), character(RIDDEN(ch)), GET_POS(ch), GET_MOVE(ch), waits,
+               character(MOUNTED(ch)), character(RIDDEN(ch)), character(ch->specials.fighting), GET_POS(ch), GET_MOVE(ch), waits,
                AFF_FLAGS(ch));
         int length = 0;
         for (int i = 0; i < 3; i++)
@@ -410,8 +447,11 @@ static long number(void)
     return atol(word);
 }
 
+extern struct char_data *combat_list; /* fight.c */
+
 static void start_again(void)
 {
+    combat_list = 0;
     /* Nothing of the last time is given back. */
     character_list.first = character_list.last = 0;
     for (int r = 0; r < rooms; r++) room_db[FIRST_ROOM + r] = 0;
@@ -581,9 +621,17 @@ static void be(void)
     else if (!strcmp(what, "sees")) ch->specials.see_invis_level = value;
     else if (!strcmp(what, "classes")) {                             /* CLASS_* */
         ch->player.clss = value;
-        for (int i = 0; i <= MAX_LEVEL_IND; i++) ch->player.level[i] = value >> i & 1;
     }
-    else if (!strcmp(what, "level")) ch->player.maxlevel = value;
+    else if (!strcmp(what, "level")) {
+        /* The same in each of their classes. Who has none is a warrior. */
+        int classes = ch->player.clss ? ch->player.clss : 1 << WARRIOR_LEVEL_IND;
+        ch->player.maxlevel = value;
+        for (int i = 0; i <= MAX_LEVEL_IND; i++) ch->player.level[i] = classes >> i & 1 ? value : 0;
+    }
+    else if (!strcmp(what, "retreating")) {                          /* in percent */
+        CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+        learns(ch, SKILL_RETREAT, value);
+    }
     else if (!strcmp(what, "position")) GET_POS(ch) = value;
     else if (!strcmp(what, "moves")) GET_MOVE(ch) = value;
     else if (!strcmp(what, "drunk")) GET_COND(ch, DRUNK) = value;
@@ -632,6 +680,17 @@ static bool obey(char *kind)
         struct char_data *ch = who[number()];
         MOUNTED(ch) = who[number()];
         RIDDEN(MOUNTED(ch)) = ch;
+    } else if (!strcmp(kind, "fight")) {
+        struct char_data *ch = who[number()], *other = who[number()];
+        ch->specials.fighting = other;
+        other->attackers++;
+        ch->next_fighting = combat_list;
+        combat_list = ch;
+        GET_POS(ch) = POSITION_FIGHTING;
+    } else if (!strcmp(kind, "hold")) {
+        struct char_data *ch = who[number()];
+        ch->specials.binding = ch->specials.fighting;
+        ch->specials.binding->specials.binded_by = ch;
     } else if (!strcmp(kind, "swept")) {
         zone_table[number()].swapped = 1;
     } else if (!strcmp(kind, "then")) {
@@ -640,13 +699,17 @@ static bool obey(char *kind)
         effect[effects].who = number();
         effect[effects].room = effect[effects].gone ? 0 : number();
         effects++;
-    } else if (!strcmp(kind, "move")) {
+    } else if (!strcmp(kind, "move") || !strcmp(kind, "retreat")) {
+        bool walks = !strcmp(kind, "move");
         mover = who[number()];
         int command = number();
+        char nothing[] = "", *argument = strtok(0, "\n");
+        draw = walks ? 0 : command;
         for (int i = 0; i < characters; i++) began[i] = who[i] ? who[i]->in_room : NOWHERE;
         events = 0;
         printf("{\"events\":[");
-        do_move(mover, "", command);
+        if (walks) do_move(mover, "", command);
+        else do_retreat(mover, argument ? argument : nothing, 367);
         printf("],");
         everything();
         effects = 0;
@@ -678,6 +741,7 @@ int main(void)
     top_of_objt = MOST - 1;
     CREATE(zone_table, struct zone_data, 4);
     top_of_zone_table = 3;
+    assign_spell_pointers();
     stat_file = fopen("/dev/null", "w");
     for (int i = 0; i < 4; i++) zone_table[i].name = strdup("A zone");
 

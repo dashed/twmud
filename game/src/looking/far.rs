@@ -57,14 +57,8 @@ fn way(argument: &[u8]) -> Option<Direction> {
     let spaces = argument.iter().take_while(|byte| **byte == b' ').count();
     let words = argument[spaces..].iter();
     // The server takes a letter with an accent for a number below 0, and so for no letter.
-    let word: Vec<u8> = words
-        .take_while(|byte| (b' ' + 1..0x80).contains(*byte))
-        .map(u8::to_ascii_lowercase)
-        .collect();
-    let begins = |way: &Direction| way.name().as_bytes().starts_with(&word);
-    Direction::ALL
-        .into_iter()
-        .find(|way| !word.is_empty() && begins(way))
+    let word = words.take_while(|byte| (b' ' + 1..0x80).contains(*byte));
+    Direction::typed(&argument[spaces..][..word.count()])
 }
 
 /// A line for each other person in the room whom they see.

@@ -218,6 +218,8 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("report", &[(ANN, "report"), (BOB, "report I am $n")]),
     ("restring", &[(ANN, "restring key"), (GOD, "restring key")]),
+    // Who can does so in [`fights`].
+    ("retreat", &[(ANN, "retreat north")]),
     ("return", &[(ANN, "return")]),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
     (
@@ -2364,6 +2366,7 @@ fn poison() -> Affect {
 /// - Cid is in a room without a way out.
 /// - Ann hits with every blow (`chance_to_hit` is above 100), each hurts by 6 at least, and the weak
 ///   monster is dead after 31. She has more than ten rounds.
+/// - Dee has learned to retreat, and tries it five times. Nobody is better at it than nine times of ten.
 fn fights(seed: u64) -> History {
     let healthy = |room, name| {
         let mut save = in_room(room, name);
@@ -2384,14 +2387,18 @@ fn fights(seed: u64) -> History {
         affects: vec![poison()],
         ..healthy(GUARDS, BOB)
     };
+    let mut dee = knows(healthy(GUARDS, DEE), Class::Warrior, &[Skill::Retreat]);
+    (dee.level, dee.max_level) = ([10; 16], [10; 16]);
     let tries = [(BOB, "flee"); 12];
     History::new("fights", seed, city_of_fights)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
+        .player(DEE, dee, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
+        .log_in(DEE)
         .step(
             "nobody is struck",
             &[
@@ -2409,6 +2416,22 @@ fn fights(seed: u64) -> History {
             "bob runs away",
             &[&[(BOB, "hit dummy")][..], &tries, &[(BOB, "score")]].concat(),
             60,
+        )
+        .step(
+            "dee retreats",
+            &[
+                (DEE, "retreat north"),
+                (DEE, "hit dummy"),
+                (DEE, "retreat"),
+                (DEE, "retreat nowhere"),
+                (DEE, "retreat n"),
+                (DEE, "retreat EAS"),
+                (DEE, "retreat  west"),
+                (DEE, "retreat up"),
+                (DEE, "retreat down"),
+                (DEE, "look"),
+            ],
+            240,
         )
         .step(
             "ann strikes",
@@ -3742,6 +3765,8 @@ fn fights_are_the_same() {
         "Poison courses through your veins!",
         "You couldn't escape!",
         "You flee head over heels.",
+        "Retreat yes, but which way?",
+        "You make a strategic retreat...",
         "is dead!",
         // By itself, as they have typed `autoloot`.
         " from the corpse of ",

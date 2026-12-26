@@ -310,6 +310,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 play.tell(given.who, text);
             }
         },
+        Handler::Retreat => |play, given| attacking::retreat(play, given.call),
         Handler::Return => |play, given| {
             let now = play.game.heart.now();
             shapes::come_back(play, given.who, now);
@@ -494,7 +495,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Remort
         | Handler::Reroll
         | Handler::Restore
-        | Handler::Retreat
         | Handler::Rload
         | Handler::Rsave
         | Handler::Run

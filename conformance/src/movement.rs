@@ -6,15 +6,19 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use game::attacking::retreat;
 use game::commands::Group;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
+use game::fight;
 use game::map::{mazes, shown};
 use game::movement::{Arrives, Scene, walk};
 use game::random::{Chances, Random};
 use game::sight::{View, can_see, can_see_item, can_see_room};
+use game::skills::{Known, Skill, User, UserScene};
+use game::spells::target::{Aim, Around, Target, Where};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
@@ -37,6 +41,7 @@ use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::one_with_record_in;
 use crate::shops::Goods;
+use crate::typed::{somebody, types};
 use crate::waits::Waits;
 use crate::world::{NOW, room_number, with_zones_asleep};
 use crate::zones::EmptyZones;
@@ -87,6 +92,7 @@ pub mod flag {
     pub const AFF_BLIND: i64 = 1;
     pub const AFF_INVISIBLE: i64 = 1 << 1;
     pub const AFF_DETECT_INVISIBLE: i64 = 1 << 3;
+    pub const AFF_BERSERK: i64 = 1 << 9;
     pub const AFF_FLYING: i64 = 1 << 11;
     pub const AFF_PARALYSIS: i64 = 1 << 14;
     pub const AFF_INFRAVISION: i64 = 1 << 15;
@@ -129,6 +135,10 @@ pub struct Land {
     /// Who follows whom, and who rides whom, in the order in which they began.
     pub follow: Vec<(usize, usize)>,
     pub mount: Vec<(usize, usize)>,
+    /// Who strikes at whom, in the order in which they began, and who of them holds the other one, who
+    /// strikes back. Whoever fights is up.
+    pub fights: Vec<(usize, usize)>,
+    pub holds: Vec<usize>,
     /// What a program or a trap does after so many events.
     pub then: Vec<(usize, Then)>,
     /// The zones that were swept, each once. One does not sleep if a mortal player is there.
@@ -231,6 +241,8 @@ pub struct Character {
     pub name: usize,
     pub hunting: bool,
     pub connected: bool,
+    /// How well they can retreat, in percent.
+    pub retreats: i64,
     pub webbed: bool,
     pub shielded: bool,
     pub camouflaged: bool,
@@ -289,6 +301,7 @@ pub struct Now {
     pub leader: Option<usize>,
     pub mount: Option<usize>,
     pub rider: Option<usize>,
+    pub fights: Option<usize>,
     pub position: i64,
     pub moves: i64,
     /// For so many pulses they do nothing by themselves.
@@ -428,6 +441,7 @@ impl Land {
             be("name", who.name as i64);
             be("hunting", who.hunting.into());
             be("connected", who.connected.into());
+            be("retreating", who.retreats);
             effects.for_each(|(effect, _)| be("effect", effect));
             let carried = [(who.has_boat, 22), (who.has_lift, 26)];
             let carried = carried.into_iter().filter(|(has, _)| *has);
@@ -451,6 +465,9 @@ impl Land {
                 .iter()
                 .map(|(who, mount)| format!("mount {who} {mount}")),
         );
+        let fights = self.fights.iter();
+        all.extend(fights.map(|(who, whom)| format!("fight {who} {whom}")));
+        all.extend(self.holds.iter().map(|who| format!("hold {who}")));
         all.extend(self.things.iter().map(|thing| {
             let place = match thing.is {
                 ThingIs::CarriedBy(who) => format!("carried {who}"),
@@ -505,7 +522,22 @@ impl Server {
             requests.push("mazes".to_string());
         }
         requests.push(format!("move {who} {}", way + 1));
-        self.ask(&requests)?;
+        self.goes(land, &requests)
+    }
+
+    /// `do_retreat`, behind which somebody types this. It draws this number, from 1 to 101.
+    pub fn retreat(&mut self, land: &Land, who: usize, typed: Typed) -> Result<Walked, String> {
+        let mut requests = land.requests();
+        if land.mazes {
+            requests.push("mazes".to_string());
+        }
+        let Typed { draws, behind } = typed;
+        requests.push(format!("retreat {who} {draws}{behind}"));
+        self.goes(land, &requests)
+    }
+
+    fn goes(&mut self, land: &Land, requests: &[String]) -> Result<Walked, String> {
+        self.ask(requests)?;
         if land.mazes {
             self.answer()?;
         }
@@ -635,6 +667,7 @@ fn now(character: &Value) -> Option<Now> {
         leader: one(&character["leader"]),
         mount: one(&character["mount"]),
         rider: one(&character["rider"]),
+        fights: one(&character["fights"]),
         position: number("position"),
         moves: number("moves"),
         waits: number("waits"),
@@ -802,6 +835,7 @@ impl Character {
                 world.add_item(item, theirs).unwrap();
             }
         }
+        world.teach(id, Skill::Retreat, Known(self.retreats as u8));
         if self.ring != 0 {
             let mut ring = blank(ItemNumber::NONE);
             ring.short_description = "a ring".into();
@@ -880,6 +914,16 @@ impl<'a> Ours<'a> {
             let (rider, mount) = (characters[*rider], characters[*mount]);
             world.ride(rider, mount).unwrap();
         }
+        for (who, whom) in &land.fights {
+            let (who, whom) = (characters[*who], characters[*whom]);
+            world.start_fight(who, whom).unwrap();
+        }
+        for who in &land.holds {
+            assert!(
+                world.hold(characters[*who]),
+                "{who} holds nobody: {land:#?}"
+            );
+        }
         // Whoever attacks them is nowhere, and has nothing else to do with the walk.
         for (who, id) in land.characters.iter().zip(&characters) {
             for _ in 0..who.attackers {
@@ -954,11 +998,15 @@ impl<'a> Ours<'a> {
 
     /// `extract_char`
     fn gone(&mut self, who: CharacterId) {
-        let things = Things::Go;
-        match self.world.extract_unsaved(who, things) {
-            Ok(_) | Err(CannotLeave::Gone) => {}
+        let left = match self.world.extract_unsaved(who, Things::Go) {
+            Ok((_, left)) => left,
+            Err(CannotLeave::Gone) => return,
             Err(cannot) => panic!("{cannot:?}"),
-        }
+        };
+        // What whoever fought them reads is not part of the walk: `nobody_reads_it` in the driver.
+        let told = self.events.len();
+        fight::stop_all(self, left.ends);
+        self.events.truncate(told);
     }
 
     /// Room.Info
@@ -1003,6 +1051,7 @@ impl<'a> Ours<'a> {
                 leader: world.leader(*who).map(number),
                 mount: world.mount(*who).map(number),
                 rider: world.rider(*who).map(number),
+                fights: world.opponent(*who).map(number),
                 position: is.life().position().number().into(),
                 moves: is.energy().movement().into(),
                 waits: waits.of(world, *who, self.land.characters[number(*who)].connected),
@@ -1033,8 +1082,47 @@ impl View for Ours<'_> {
 }
 
 impl Chances for Ours<'_> {
+    /// Only whoever retreats asks for one.
     fn random(&mut self) -> &mut impl Random {
+        self.part("draw", self.characters[self.mover], 0);
         &mut self.random
+    }
+}
+
+impl Around for Ours<'_> {
+    fn find(&self, _: &[u8], _: Where) -> Option<Target<'static>> {
+        unreachable!("nobody is named");
+    }
+
+    fn myself(&self) -> CharacterId {
+        self.characters[self.mover]
+    }
+
+    fn enemy(&self) -> Option<CharacterId> {
+        self.world.opponent(self.myself())
+    }
+
+    fn aim(&self, _: CharacterId) -> Aim {
+        unreachable!("nobody is named");
+    }
+}
+
+impl UserScene for Ours<'_> {
+    fn user(&self) -> User {
+        User::of(&self.world, self.myself(), self.myself())
+    }
+
+    fn known(&self, skill: Skill) -> Known {
+        Known(self.world.skill_of(self.myself(), skill).unwrap_or(0))
+    }
+
+    fn waits(&mut self, pulses: u32) {
+        let me = self.myself();
+        self.world.holds_back(me, pulses);
+    }
+
+    fn takes_mana(&mut self, mana: i32) {
+        assert_eq!(mana, 0, "nobody pays for a retreat");
     }
 }
 
@@ -1162,6 +1250,27 @@ pub fn walked(land: &Land, who: usize, way: usize) -> Walked {
     let mut ours = Ours::new(land, who);
     let who = ours.characters[who];
     walk(&mut ours, who, Direction::ALL[way]);
+    Walked {
+        after: ours.after(),
+        events: ours.events,
+    }
+}
+
+/// What somebody types behind `retreat`, with the space before it, and the number that is drawn for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Typed<'a> {
+    pub draws: i64,
+    pub behind: &'a str,
+}
+
+/// `game::attacking::retreat`.
+pub fn retreated(land: &Land, who: usize, typed: Typed) -> Walked {
+    let mut ours = Ours::new(land, who);
+    ours.random = Prepared::new(&[typed.draws - 1]);
+    let line = format!("retreat{}", typed.behind);
+    let actor = somebody(Position::Fighting, 1, 0);
+    let me = ours.characters[who];
+    types(&mut ours, actor, me, &line, |_| {}, retreat);
     Walked {
         after: ours.after(),
         events: ours.events,

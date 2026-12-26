@@ -596,13 +596,22 @@ fn ground(world: &World, room: RoomId) -> Option<Ground> {
     world.room(room).map(Ground::new)
 }
 
-/// `RawMove`: somebody goes through an exit, with their mount, and nobody else is told. The room
-/// that they left, if they went and are still alive.
-fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Option<RoomId> {
-    scene.world().room_of(who)?;
-    if scene.special(who, direction) {
-        return None;
-    }
+/// An exit that somebody may go through, and what is on both of its sides.
+struct Way {
+    door: Door,
+    from: RoomId,
+    to: RoomId,
+    here: Ground,
+    there: Ground,
+}
+
+/// Whether the way is open to them. If not, they read why. The walk asks this again.
+pub(crate) fn is_let_through(scene: &mut impl Scene, who: CharacterId, way: Direction) -> bool {
+    way_through(scene, who, way).is_some()
+}
+
+/// `ValidMove`. To ask it is to try: they may pull free of a web, or it holds them for a while.
+fn way_through(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Option<Way> {
     let from = scene.world().room_of(who)?;
     let walker = Walker::new(scene, who)?;
     if walker.webbed {
@@ -614,7 +623,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         end_spell(scene, who, Skill::Web);
         scene.tell(who, b"You pull free from the sticky webbing!\n\r");
     }
-    let (way, door) = match exit(scene.world(), from, direction) {
+    let (way, name) = match exit(scene.world(), from, direction) {
         Some((exit, to)) => {
             let name = first_letters(exit.keyword.as_bytes()).to_vec();
             (Some((Door::new(exit), to)), name)
@@ -622,7 +631,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         None => (None, Vec::new()),
     };
     let refuse = |scene: &mut _, why: Refusal| {
-        Telling::tell(scene, who, &why.text(&door));
+        Telling::tell(scene, who, &why.text(&name));
         None
     };
     if let Some(mount) = scene.world().mount(who) {
@@ -632,38 +641,61 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         }
     }
 
-    let Some((exit, to)) = way else {
+    let Some((door, to)) = way else {
         return refuse(scene, Refusal::NoWay);
     };
     let (here, there) = (ground(scene.world(), from)?, ground(scene.world(), to)?);
     let crowd = scene.world().people(to).count();
     let mounted = scene.world().mount(who).is_some();
-    match may_pass(&walker, mounted, exit, &here, &there, crowd) {
+    match may_pass(&walker, mounted, door, &here, &there, crowd) {
         Ok(Passage::Open | Passage::ThroughTheCracks) => {}
         Ok(Passage::ThroughTheDoor) => {
-            let text = [b"You move right through the ", &door[..], b".\n\r"].concat();
+            let text = [b"You move right through the ", &name[..], b".\n\r"].concat();
             scene.tell(who, &text);
         }
         Err(why) => return refuse(scene, why),
     }
+    Some(Way {
+        door,
+        from,
+        to,
+        here,
+        there,
+    })
+}
+
+/// `RawMove`: somebody goes through an exit, with their mount, and nobody else is told. The room
+/// that they left, if they went and are still alive.
+fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Option<RoomId> {
+    scene.world().room_of(who)?;
+    if scene.special(who, direction) {
+        return None;
+    }
+    let way = way_through(scene, who, direction)?;
+    let walker = Walker::new(scene, who)?;
     let leader = scene.world().leader(who).filter(|_| walker.charmed);
-    if let Some(leader) = leader.filter(|leader| scene.world().room_of(*leader) == Some(from)) {
+    if let Some(leader) = leader.filter(|leader| scene.world().room_of(*leader) == Some(way.from)) {
         scene.act(&Act::new("$n bursts into tears.", who), To::Room);
         let text = "You burst into tears at the thought of leaving $N";
         scene.act(&Act::new(text, who).towards(leader), To::Actor);
         return None;
     }
-    if walker.stays_in_zone && !walker.player && !walker.charmed && here.zone != there.zone {
+    if walker.stays_in_zone && !walker.player && !walker.charmed && way.here.zone != way.there.zone
+    {
         return None;
     }
-    end_what_ends(scene, who, &walker, here.sector);
+    end_what_ends(scene, who, &walker, way.here.sector);
 
     let walker = Walker::new(scene, who)?;
     let mount = scene.world().mount(who);
     let steed = mount.and_then(|mount| Walker::new(scene, mount));
-    let points = match toll(&walker, steed.as_ref(), &here, &there) {
+    let points = match toll(&walker, steed.as_ref(), &way.here, &way.there) {
         Ok(points) => points,
-        Err(why) => return refuse(scene, why),
+        Err(why) => {
+            // None of these names a door.
+            Telling::tell(scene, who, &why.text(b""));
+            return None;
+        }
     };
     let feet = mount.unwrap_or(who);
     if !walker.immortal {
@@ -672,21 +704,21 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
     if scene.trap(feet, direction) {
         return None;
     }
-    if exit.closed && walker.liquid {
+    if way.door.closed && walker.liquid {
         scene.tell(who, b"You seep through the cracks and crevices...\n\r");
     }
     // Whoever cannot come in stays where they are, and has paid for the attempt.
     let comes = together(scene, |scene| {
-        come_into(scene, who, to)?;
+        come_into(scene, who, way.to)?;
         if let Some(mount) = scene.world().mount(who) {
             // One that cannot come is left behind.
-            let _ = come_into(scene, mount, to);
+            let _ = come_into(scene, mount, way.to);
         }
         Ok::<_, CannotEnter>(())
     });
     comes.ok()?;
     scene.look(who);
-    if there.deadly && !walker.immortal {
+    if way.there.deadly && !walker.immortal {
         scene.die(who);
         return None;
     }
@@ -697,7 +729,7 @@ fn pass(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> Optio
         }
         scene.world_mut().holds_back(who, ROUND);
     }
-    Some(from)
+    Some(way.from)
 }
 
 /// Whether this one may be in this room, however they come there. Whoever takes somebody somewhere

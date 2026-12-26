@@ -137,12 +137,7 @@ impl What<'_> {
         if words.is_empty() {
             return What::Around;
         }
-        let starts = |direction: &Direction| {
-            let start = direction.name().as_bytes().get(..words.len());
-            start.is_some_and(|start| start.eq_ignore_ascii_case(words))
-        };
-        let way = Direction::ALL.into_iter().find(starts);
-        way.map_or(What::At(words), What::Way)
+        Direction::typed(words).map_or(What::At(words), What::Way)
     }
 }
 

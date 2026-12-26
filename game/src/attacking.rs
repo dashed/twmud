@@ -1,5 +1,5 @@
 //! What somebody types to begin a fight, to help in one and to get out of it: `hit`, `kill`, `assist` and
-//! `flee`. act.offensive.c.
+//! `flee`, in act.offensive.c, and [`retreat`].
 //!
 //! Whoever is badly hurt may run away without typing anything, and so may a monster that is afraid:
 //! [`flees`].
@@ -23,6 +23,10 @@ use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, RoomId, Wo
 use crate::world::number::Direction;
 use crate::world::trust;
 use crate::{feelings, hunt, learning, movement};
+
+mod retreating;
+
+pub use retreating::retreat;
 
 /// Whoever has begun a fight, or gone into one, waits so long for their next command.
 const TO_STRIKE: u32 = ROUND + 2;
