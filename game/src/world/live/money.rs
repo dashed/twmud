@@ -468,26 +468,29 @@ impl World {
 mod proofs {
     use super::*;
 
-    fn all_the_coins(split: fn(u32, u32) -> (u32, Option<Coins>)) {
+    fn all_the_coins(keep: fn(Option<Coins>) -> Option<Coins>) {
         let (has, paid): (u32, u32) = (kani::any(), kani::any());
         kani::assume(has <= MOST && paid <= MOST);
-        let (fits, pile) = split(has, paid);
+        let (fits, pile) = hand_or_pile(has, paid);
+        // Reach both splits before the control discards the pile.
+        kani::cover!(fits > 0 && pile.is_some(), "part in each");
+        kani::cover!(pile.map(Coins::get) == Some(MOST), "all in one pile");
+
+        let pile = keep(pile);
         let coins = pile.map_or(0, Coins::get);
         assert!(fits <= MOST - has);
         assert!(u64::from(fits) + u64::from(coins) == u64::from(paid));
         assert!(pile.is_none() || has + fits == MOST);
-        kani::cover!(fits > 0 && coins > 0, "part in each");
-        kani::cover!(coins == MOST, "all in one pile");
     }
 
     #[kani::proof]
     fn what_does_not_fit_is_in_the_pile() {
-        all_the_coins(hand_or_pile);
+        all_the_coins(|pile| pile);
     }
 
     #[kani::proof]
     #[kani::should_panic]
     fn a_missing_pile_is_noticed() {
-        all_the_coins(|has, paid| (hand_or_pile(has, paid).0, None));
+        all_the_coins(|_| None);
     }
 }

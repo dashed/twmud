@@ -611,13 +611,13 @@ mod proofs {
         assert!(!attempt.has_it(InFile::Unknown));
         assert!(attempt.waiting());
         assert!(attempt.begins(before).is_none());
+        kani::cover!(installed, "it is there");
+        kani::cover!(!installed && !same_name, "it still has the old name");
+        kani::cover!(!installed && same_name, "it is still owed");
         let file = sees(&attempt, found);
         assert!(attempt.has_it(file) == installed);
         assert!(!attempt.waiting());
         assert!(!attempt.has_it(file));
-        kani::cover!(installed, "it is there");
-        kani::cover!(!installed && !same_name, "it still has the old name");
-        kani::cover!(!installed && same_name, "it is still owed");
 
         // A known result settles the same question immediately.
         let mut known = Attempt::default();

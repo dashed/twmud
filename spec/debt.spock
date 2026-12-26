@@ -25,9 +25,9 @@ struct Debt {
     buyer: Int,
     in_save: Int,
     waiting: Int,
-    #unknown: Bool,
+    unknown: Bool,
     #tried: Bool,
-    #deleted: Bool,
+    deleted: Bool,
 }
 
 impl Debt {
@@ -37,9 +37,9 @@ impl Debt {
             buyer: 400,
             in_save: 0,
             waiting: 1,
-            #unknown: false,
+            unknown: false,
             #tried: false,
-            #deleted: false,
+            deleted: false,
         }
     }
 
@@ -50,27 +50,27 @@ impl Debt {
             seller: 600,
             in_save: if installed { 1 } else { 0 },
             waiting: if checked && installed { 0 } else { 1 },
-            #unknown: !checked,
+            unknown: !checked,
         }
     }
 
     action unreadable(self) -> Debt {
-        require self.#unknown;
+        require self.unknown;
         self
     }
 
     action read(self) -> Debt {
-        require self.#unknown;
+        require self.unknown;
         Self {
             ..self,
             waiting: if MISSES_THE_READ { self.waiting } else { 1 - self.in_save },
-            #unknown: false,
+            unknown: false,
         }
     }
 
     // One further attempt with a working disk, including the last try on shutdown.
     action retry(self) -> Debt {
-        require self.seller == 600 && !self.#deleted && !self.#unknown;
+        require self.seller == 600 && !self.deleted && !self.unknown;
         let paid = if NEVER_TRIES { 0 } else { self.waiting };
         Self {
             ..self,
@@ -81,14 +81,14 @@ impl Debt {
     }
 
     action delete(self) -> Debt {
-        require self.seller == 600 && !self.#deleted;
+        require self.seller == 600 && !self.deleted;
         Self {
             ..self,
             buyer: 0,
             in_save: 0,
             waiting: 0,
-            #unknown: false,
-            #deleted: true,
+            unknown: false,
+            deleted: true,
         }
     }
 
@@ -104,9 +104,9 @@ impl Debt {
     }
 
     fn accounted_for(self) -> Bool {
-        let held = if self.#unknown && self.in_save == 1 { 0 } else { self.waiting };
+        let held = if self.unknown && self.in_save == 1 { 0 } else { self.waiting };
         let bet = if self.seller == 0 { 600 } else { 0 };
-        if self.#deleted {
+        if self.deleted {
             self.buyer == 0 && self.seller == 600 && self.in_save == 0 && self.waiting == 0
         } else {
             self.buyer == 400 && self.buyer + bet + self.seller == 1000 && self.in_save + held == 1
@@ -114,7 +114,7 @@ impl Debt {
     }
 
     fn paid_when_possible(self) -> Bool {
-        self.#tried && !self.#deleted ==> self.in_save == 1 && self.waiting == 0
+        self.#tried && !self.deleted ==> self.in_save == 1 && self.waiting == 0
     }
 }
 
