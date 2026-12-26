@@ -141,20 +141,13 @@ impl Files {
 
     /// The saves of players, the letters for them, and the copy of the last corpse. What goes wrong with
     /// that is in the log, at this time.
-    pub fn of_players(&self, now: UnixTime) -> impl Letters + Corpses {
-        OfPlayers { files: self, now }
-    }
-
-    /// DelChar says whether each expected file was there. A missing file counts as removed on disk.
-    pub fn saves_of(&self, name: &FileName, has_copy: bool) -> Vec<(String, bool)> {
-        let copy = has_copy.then(|| god_file(name));
-        copy.into_iter()
-            .chain([player_file(name)])
-            .map(|file| {
-                let exists = self.lib.join(&file).exists();
-                (file, exists)
-            })
-            .collect()
+    pub fn of_players(&self, now: UnixTime) -> OfPlayers<'_> {
+        OfPlayers {
+            files: self,
+            now,
+            copy: None,
+            save: None,
+        }
     }
 
     /// Whoever has a save.
@@ -307,9 +300,11 @@ impl Shelf for OnTheShelf<'_> {
     }
 }
 
-struct OfPlayers<'a> {
+pub struct OfPlayers<'a> {
     files: &'a Files,
     now: UnixTime,
+    copy: Option<(String, bool)>,
+    save: Option<(String, bool)>,
 }
 
 impl Saves for OfPlayers<'_> {
@@ -331,15 +326,15 @@ impl Saves for OfPlayers<'_> {
         let name = gone.of();
         // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
         remove(&self.files.place(name).new)?;
-        for folder in [GODS, PLAYERS, LISTS] {
-            let folder = self.files.lib.join(folder).join(name.letter());
-            remove(&folder.join(name.as_str()))?;
-        }
-        Ok(())
+        let unlink = |file: String| remove(&self.files.lib.join(&file)).map(|was| (file, was));
+        self.copy = Some(unlink(god_file(name))?);
+        self.save = Some(unlink(player_file(name))?);
+        let list = self.files.lib.join(LISTS).join(name.letter());
+        remove(&list.join(name.as_str())).map(drop)
     }
 
     fn remove_corpse(&mut self, _: &Stale) -> io::Result<()> {
-        let done = remove(&self.files.place_of(CORPSE).name);
+        let done = remove(&self.files.place_of(CORPSE).name).map(drop);
         if let Err(why) = &done {
             let line = format!("{CORPSE} cannot be removed, and has what somebody took: {why}");
             log(self.now, line.as_bytes());
@@ -359,6 +354,12 @@ impl Corpses for OfPlayers<'_> {
 }
 
 impl OfPlayers<'_> {
+    /// What DelChar announces, keeping the result of each actual unlink.
+    pub fn removed(self, has_copy: bool) -> Vec<(String, bool)> {
+        let copy = self.copy.filter(|_| has_copy);
+        copy.into_iter().chain(self.save).collect()
+    }
+
     /// `make_mail_filename`
     fn name(&self, to: &FileName, behind: &str) -> PathBuf {
         self.files
@@ -381,7 +382,7 @@ impl Letters for OfPlayers<'_> {
     }
 
     fn delete(&mut self, letters: Done) -> io::Result<()> {
-        remove(&self.name(letters.of(), ""))
+        remove(&self.name(letters.of(), "")).map(drop)
     }
 }
 

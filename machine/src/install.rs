@@ -107,23 +107,34 @@ fn flush_folder_of(file: &Path) -> io::Result<()> {
     File::open(file.parent().unwrap_or(file))?.sync_all()
 }
 
-/// There is no such file any more, also after a loss of power.
-pub fn remove(file: &Path) -> io::Result<()> {
-    install::remove(&mut ToRemove(file))
+/// There is no such file any more, also after a loss of power. True if the unlink found a file.
+/// A missing name still needs the flush. A previous attempt may have unlinked it and failed there.
+pub fn remove(file: &Path) -> io::Result<bool> {
+    let mut removal = ToRemove {
+        file,
+        existed: false,
+    };
+    install::remove(&mut removal)?;
+    Ok(removal.existed)
 }
 
-struct ToRemove<'a>(&'a Path);
+struct ToRemove<'a> {
+    file: &'a Path,
+    existed: bool,
+}
 
 impl Removal for ToRemove<'_> {
     type Error = io::Error;
 
     fn unlink(&mut self) -> io::Result<()> {
-        unless_missing(fs::remove_file(self.0))
+        let unlinked = fs::remove_file(self.file);
+        self.existed = unlinked.is_ok();
+        unless_missing(unlinked)
     }
 
     /// Without the folder there is no file in it.
     fn flush_unlinked(&mut self) -> io::Result<()> {
-        unless_missing(flush_folder_of(self.0))
+        unless_missing(flush_folder_of(self.file))
     }
 }
 

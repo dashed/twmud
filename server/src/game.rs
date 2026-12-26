@@ -303,13 +303,10 @@ impl<P> Play<'_, P> {
         let Some(name) = FileName::of(player.as_bytes()) else {
             return false;
         };
-        let files = self.game.files.saves_of(&name, trust > 0);
         let now = self.game.heart.now();
-        let gone = away::delete(
-            &mut self.game.world,
-            &name,
-            &mut self.game.files.of_players(now),
-        );
+        let mut disk = self.game.files.of_players(now);
+        let gone = away::delete(&mut self.game.world, &name, &mut disk);
+        let files = disk.removed(trust > 0);
         match gone.map_err(|why| why.to_string()) {
             Ok(gone) => {
                 leave(self, gone);
