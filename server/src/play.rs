@@ -39,15 +39,15 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
-use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing};
+use game::session::{
+    Account, Id, MenuReader, Name, Outside, Pager, Reader, Sent, Sessions, Standing,
+};
 use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill, auras};
 use game::spells::working::Magic;
 use game::spells::{due, together};
-use game::telling::{
-    self, Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To,
-};
+use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
@@ -826,7 +826,7 @@ impl<P> Auctioning for Play<'_, P> {
     fn tells_at_the_menu(
         &mut self,
         player: &Name,
-        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
+        text: impl FnOnce(MenuReader) -> Option<Vec<u8>>,
     ) {
         let sent = self.sessions.tells_at_the_menu(player, text);
         self.game.sends(sent);
