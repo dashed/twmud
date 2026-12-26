@@ -382,9 +382,46 @@ fn without_the_pointer(event: Event) -> Event {
     }
 }
 
+/// The words and the framing of an inventory change at fixed places. A god also keeps the same
+/// protection in another body. Reach those cases without making any other scene larger.
+fn examining(trust: i64) -> Scene {
+    let player = |words: &str, trust| Character {
+        words: words.into(),
+        flags: PLR_CONTINUOUS,
+        hit_points: Some(50),
+        trust,
+        ..somebody(words)
+    };
+    let wolf = Character {
+        words: "wolf".into(),
+        body: ACT_ISNPC,
+        shape_of: Some(BEHIND),
+        hit_points: Some(50),
+        ..somebody("a wolf")
+    };
+    let mut scene = scene(vec![
+        player("seer", trust),
+        player("alia", 1),
+        player("cora", 9),
+        wolf,
+    ]);
+    scene.connections = [GOD, PLAYER, WOLF].map(Some).into();
+    scene.land.ask_monsters();
+    scene.land.items.clear();
+    scene
+}
+
 #[test]
 fn gods_read_the_same_of_everything() {
     let mut server = Server::new(program());
+    let scene = examining(8);
+    server.lay_out(&scene);
+    let reads = in_one(server.say(&does(GOD, "player", " list")));
+    let help = matches!(&reads[..], [Event::Read(GOD, text)] if text.as_bytes() ==
+        b"Usage:  player [ list | score | attr | aff | inv | eq | cont | all ] <character>\n\r");
+    let reads = in_one(server.say(&does(GOD, "player", " aff wolf")));
+    let protected = matches!(&reads[..], [Event::Read(GOD, _), Event::Read(WOLF, _)]);
+    assert!(help && protected, "player help {help}, notice {protected}");
     let slots = Slot::ALL.map(|slot| format!("worn at {slot:?}"));
     let outcomes: Vec<_> = SEEN
         .iter()

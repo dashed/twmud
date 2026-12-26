@@ -1,0 +1,32 @@
+Use the usual ranks for player and list its choices
+
+Keep the same check as the other commands for gods. List the choice
+for effects and format the whole line for the reader.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -451,12 +451,12 @@
+ 
+   if (!strcmp(command,"list") || (!command))
+   {
+-    send_to_char_formatted("Usage:  $CBplayer$CN [ $Cglist$CN | $Cgscore$CN | $Cgattr$CN ", wiz);
++    send_to_char_formatted("Usage:  $CBplayer$CN [ $Cglist$CN | $Cgscore$CN | $Cgattr$CN | $Cgaff$CN ", wiz);
+     if (TRUST(wiz) > TRUST_LRGOD)
+     {
+       send_to_char_formatted("| $Cginv$CN | $Cgeq$CN ", wiz);
+       if(TRUST(wiz) > TRUST_GRGOD)
+-	send_to_char("| $Cgcont$CN | $Cgall$CN ", wiz);
++	send_to_char_formatted("| $Cgcont$CN | $Cgall$CN ", wiz);
+     }
+     send_to_char_formatted("] $Cb<character>$CN\n\r",wiz);
+     return;
+@@ -472,7 +472,7 @@
+     send_to_char_formatted("$CRNo player or mobile by that name in the world.$CN\n\r", wiz);
+     return;
+   }
+-  else if(IS_PC(ch) && TRUST(ch) > TRUST(wiz))
++  else if (trust_of_player(ch) > trust_of_player(wiz))
+   {
+     sprintf(buf, "$CR%s would disapprove of you looking at %s information.\n\r",
+ 	    UHSSH(ch), HSHR(ch));
