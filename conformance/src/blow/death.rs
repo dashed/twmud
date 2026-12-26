@@ -7,6 +7,7 @@ use game::calendar::{Clock, UnixTime};
 use game::channels::Blocked;
 use game::decay::{self, How};
 use game::fight::{Dying, Most};
+use game::newcomers::{Making, Parts};
 use game::player::ToWrite;
 use game::player::saving::Saving;
 use game::random::Random;
@@ -14,7 +15,7 @@ use game::save::{InFile, Installed};
 use game::session::Account;
 use game::sight::is_immortal;
 use game::world::live::money::Purse;
-use game::world::live::{Back, CharacterId, Condition, ItemId, Place, RoomId, World};
+use game::world::live::{CharacterId, Condition, ItemId, Place, RoomId};
 use game::world::number::ItemNumber;
 use game::world::text::Text;
 
@@ -22,6 +23,7 @@ use super::{NOW, Ours, ROOMS, Who, in_the_driver, numbered};
 use crate::combat::{Seen, Server};
 use crate::disk::Files;
 use crate::mail::whose;
+use crate::world::parts;
 use crate::{repo, scratch_for_process};
 
 /// What a program of the zone makes of a death in an arena there.
@@ -235,11 +237,13 @@ impl Saving for Ours<'_> {
     }
 }
 
-impl Dying for Ours<'_> {
-    fn world_and_random(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.world, &mut self.random)
+impl Making for Ours<'_> {
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        parts(&mut self.world, &mut self.random)
     }
+}
 
+impl Dying for Ours<'_> {
     fn spares(&mut self, who: CharacterId) -> bool {
         self.part("zone_death", vec![self.number(who)]);
         self.estate(who).spares
@@ -253,9 +257,6 @@ impl Dying for Ours<'_> {
         }
         verdict == Verdict::Done
     }
-
-    // Who reads is asked of the world here, each time.
-    fn is_back(&mut self, _: &Back) {}
 
     // Whoever looks around here has just been taken somewhere.
     fn looks(&mut self, who: CharacterId) {

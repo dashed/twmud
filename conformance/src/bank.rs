@@ -4,7 +4,6 @@
 use game::bank;
 use game::commands::CommandNumber;
 use game::sight::View;
-use game::telling::Telling;
 use game::world::live::CharacterId;
 use game::world::live::money::Purse;
 
@@ -43,17 +42,6 @@ impl Server {
     /// What each of the characters has.
     pub fn purses(&mut self) -> Vec<Purses> {
         serde_json::from_str(&self.0.ask("purses")).expect("two numbers for each")
-    }
-}
-
-/// The hunters are for whoever ports `launch_hunter`. It sends none for a level above 50. For the
-/// others it finds no hall of the guard in a land, and the log says so: `Ours::hears`.
-impl bank::Scene for Ours<'_> {
-    fn sends_a_hunter(&mut self, level: u8) {
-        if let Some(god) = self.hears.filter(|_| level <= 50) {
-            let god = self.land.characters[god];
-            self.tell(god, b"[No guard hall for bounty hunters]\n\r");
-        }
     }
 }
 

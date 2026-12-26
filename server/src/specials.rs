@@ -16,13 +16,10 @@ use game::gateways::{self, Gateway};
 use game::masters::Master;
 use game::monsters::procedures::{self, Compiled};
 use game::morgue::MORGUE;
-use game::movement::come_into;
-use game::newcomers::{self, Making};
 use game::pawnshop::PAWNSHOP;
 use game::pets::PET_SHOPS;
 use game::player::saving::Kept;
 use game::shapes::Still;
-use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
 use game::world::number::RoomNumber;
@@ -50,8 +47,6 @@ const RENAMERS: [RoomNumber; 5] = [
 const FORGER: RoomNumber = RoomNumber(9);
 /// That of the guilds.
 const VAULT: RoomNumber = RoomNumber(2637);
-/// Where whoever hunts players begins.
-const GUARD_HALL: RoomNumber = RoomNumber(3007);
 
 macro_rules! procedures {
     ($($(#[$doc:meta])* $name:ident,)*) => {
@@ -284,26 +279,6 @@ impl<P> inn::Scene for Play<'_, P> {
 
     fn leaves(&mut self, who: CharacterId, kept: Kept) {
         presence::leaves(self, who, kept);
-    }
-}
-
-impl<P> bank::Scene for Play<'_, P> {
-    fn sends_a_hunter(&mut self, level: u8) {
-        let Some(kind) = bank::hunter(level) else {
-            return;
-        };
-        let Some(hall) = self.game.world.find_room(GUARD_HALL) else {
-            return self.game.log(b"No guard hall for bounty hunters");
-        };
-        let Ok(hunter) = newcomers::monster(kind, &mut self.parts()) else {
-            let text = format!("Problem loading bounty hunter: {kind}");
-            return self.game.log(text.as_bytes());
-        };
-        // There is no reason why not: a zone sleeps for players only.
-        let _ = come_into(self, hunter, hall);
-        self.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);
-        let text = format!("Launching bounty hunter {kind}");
-        self.game.log(text.as_bytes());
     }
 }
 

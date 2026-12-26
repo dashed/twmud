@@ -3,9 +3,8 @@
 use game::fight::{Dying, Most};
 use game::moment::Moment;
 use game::program::OfZone;
-use game::random::Random;
 use game::session::Account;
-use game::world::live::{Back, CharacterId, ItemId, RoomId, World};
+use game::world::live::{CharacterId, ItemId, RoomId};
 use game::{decay, looking, presence, recovery};
 
 use crate::missing::Part;
@@ -21,10 +20,6 @@ impl<P> Play<'_, P> {
 }
 
 impl<P> Dying for Play<'_, P> {
-    fn world_and_random(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.game.world, &mut self.game.random)
-    }
-
     fn spares(&mut self, who: CharacterId) -> bool {
         self.zone_says(OfZone::Death, who) == 1
     }
@@ -32,9 +27,6 @@ impl<P> Dying for Play<'_, P> {
     fn sees_to(&mut self, who: CharacterId) -> bool {
         self.zone_says(OfZone::Arena, who) != 0
     }
-
-    /// Nothing here is kept by the body: whose connection it is, the world says.
-    fn is_back(&mut self, _: &Back) {}
 
     fn looks(&mut self, who: CharacterId) {
         looking::look(self, who, b"");

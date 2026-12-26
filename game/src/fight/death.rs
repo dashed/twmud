@@ -16,6 +16,7 @@ use crate::following;
 use crate::leaving::{self, Leaver};
 use crate::morgue;
 use crate::movement::come_into;
+use crate::newcomers::{Making, Parts};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
 use crate::recovery;
@@ -37,10 +38,7 @@ use crate::world::number::{Direction, ItemNumber, RoomNumber};
 use crate::zones::Sweeps;
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
-pub trait Dying: Saving + Sweeps {
-    /// Both at once, for what the world makes by chance.
-    fn world_and_random(&mut self) -> (&mut World, &mut impl Random);
-
+pub trait Dying: Making + Saving + Sweeps {
     // Programs.
 
     /// The program of the zone for a player who dies there: `zprog_death_trigger`. True if they are to
@@ -53,8 +51,6 @@ pub trait Dying: Saving + Sweeps {
 
     // Players.
 
-    /// Somebody is back in their own body: whoever else knows the shape has to hear of it.
-    fn is_back(&mut self, back: &Back);
     /// They see what is there: `do_look`.
     fn looks(&mut self, who: CharacterId);
     fn most(&self, who: CharacterId) -> Most;
@@ -134,7 +130,7 @@ fn goes_on_as_a_shape(world: &World, who: CharacterId) -> bool {
 fn comes_home(scene: &mut impl Dying, death: Settled) -> AtHome {
     shape_parts(scene, death.who());
     let (death, back) = scene.world_mut().comes_home(death);
-    is_back(scene, back);
+    shape_is_gone(scene, back);
     death
 }
 
@@ -146,10 +142,9 @@ fn shape_parts(scene: &mut impl Dying, who: CharacterId) {
     }
 }
 
-fn is_back(scene: &mut impl Dying, back: Option<Back>) {
-    let Some(back) = back else { return };
-    scene.is_back(&back);
-    if let Some(from) = back.from {
+/// Whoever fought the shape has nobody to fight.
+fn shape_is_gone(scene: &mut impl Dying, back: Option<Back>) {
+    if let Some(from) = back.and_then(|back| back.from) {
         stop_all(scene, from.left.ends);
     }
 }
@@ -225,7 +220,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
         true => (How::RotsAsPlayer, HOURS_OF_A_PLAYER),
         false => (How::Rots, HOURS_OF_A_MONSTER),
     };
-    let (world, random) = scene.world_and_random();
+    let Parts { world, random, .. } = scene.parts();
     let corpse = corpse_of(world, who, rent, random)?;
     let laid = world.lay_out(lost, corpse, hours, random)?;
     if let Some(most) = restores {
@@ -271,7 +266,7 @@ pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId, now: UnixTime) {
     cries(scene, who);
     shape_parts(scene, who);
     let (who, back) = scene.world_mut().come_back_to_leave(who, now);
-    is_back(scene, back);
+    shape_is_gone(scene, back);
     if let Some(laid) = scene.world_mut().lay_down(who) {
         leaves(scene, laid);
     }
@@ -469,7 +464,7 @@ const NEXT_DOOR: [&str; LAST_CRY as usize] = [
 ];
 
 fn leaves_a_head(scene: &mut impl Dying, who: CharacterId, room: RoomId) {
-    let (world, random) = scene.world_and_random();
+    let Parts { world, random, .. } = scene.parts();
     let (Some(kind), Some(is)) = (world.item_kinds().find(HEAD), world.character(who)) else {
         return;
     };

@@ -118,8 +118,7 @@ fn can_be(stage: &mut impl Played, me: CharacterId, of: Of) -> Result<CharacterI
     if of.is_a_sample && of.kind == MonsterNumber(0) {
         return Err(Cannot::Fail(LOST));
     }
-    let Ok(shape) = newcomers::monster(of.kind, &mut stage.parts()) else {
-        stage.log(format!("Mobile (V) {} does not exist in database.", of.kind.0).as_bytes());
+    let Some(shape) = newcomers::monster_or_log(stage, of.kind) else {
         stage.log(b"screwup in shift skill.");
         return Err(Cannot::Try(shapes::NO_SUCH_BODY));
     };

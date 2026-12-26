@@ -7,24 +7,28 @@
 
 use crate::commands::{CommandNumber, number};
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
+use crate::movement::come_into;
+use crate::newcomers::{self, Making};
 use crate::player::saving::{Saving, save_here};
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
-use crate::world::number::MonsterNumber;
+use crate::world::number::{MonsterNumber, RoomNumber};
+use crate::zones::Sweeps;
 
 pub(crate) const DEPOSIT: u16 = 219;
 pub(crate) const WITHDRAW: u16 = 220;
 pub(crate) const BALANCE: u16 = 221;
 
-/// What the bank needs besides telling and the world.
-pub trait Scene: Saving {
-    /// A player of this level is wanted, and one more of those who hunt them may come into the world:
-    /// `launch_hunter`.
-    fn sends_a_hunter(&mut self, level: u8);
-}
+/// What is done here takes all of these.
+pub trait Scene: Saving + Making + Sweeps {}
+
+impl<S: Saving + Making + Sweeps> Scene for S {}
+
+/// Those who hunt somebody come from here.
+const GUARD_HALL: RoomNumber = RoomNumber(3007);
 
 /// Who hunts a player of this level: the first up to their level. Nobody hunts a god.
 const HUNTERS: [(u8, MonsterNumber); 6] = [
@@ -36,7 +40,7 @@ const HUNTERS: [(u8, MonsterNumber); 6] = [
     (50, MonsterNumber(10_760)),
 ];
 
-pub fn hunter(level: u8) -> Option<MonsterNumber> {
+fn hunter(level: u8) -> Option<MonsterNumber> {
     let hunter = HUNTERS.iter().find(|(up_to, _)| level <= *up_to);
     hunter.map(|(_, kind)| *kind)
 }
@@ -85,12 +89,29 @@ pub fn command(
 /// `check_convict`
 fn is_known(scene: &mut impl Scene, who: CharacterId, level: u8) {
     if scene.random().number(1, 100) < 10 {
-        scene.sends_a_hunter(level);
+        sends_a_hunter(scene, level);
     }
     let to_them = "The teller looks pointedly between you and a poster on the wall.";
     scene.act(&Act::new(to_them, who).hidden(), To::Actor);
     let to_all = "The teller looks pointedly between $n and a poster on the wall.";
     scene.act(&Act::new(to_all, who).hidden(), To::Room);
+}
+
+/// One more of those who hunt a player of this level comes into the world: `launch_hunter`.
+fn sends_a_hunter(scene: &mut impl Scene, level: u8) {
+    let Some(kind) = hunter(level) else {
+        return;
+    };
+    let Some(hall) = scene.world().find_room(GUARD_HALL) else {
+        return scene.log(b"No guard hall for bounty hunters");
+    };
+    let Some(hunter) = newcomers::monster_or_log(scene, kind) else {
+        return scene.log(format!("Problem loading bounty hunter: {kind}").as_bytes());
+    };
+    // There is no reason why not: a zone sleeps for players only.
+    let _ = come_into(scene, hunter, hall);
+    scene.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);
+    scene.log(format!("Launching bounty hunter {kind}").as_bytes());
 }
 
 /// Whoever has lost levels gets back what the bank holds no longer, as much as they can carry.

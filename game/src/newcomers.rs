@@ -78,6 +78,16 @@ pub fn monster(
     Ok(who)
 }
 
+/// The same for whoever may ask for a kind that no file describes. Then the log says so, as `make_mobile` does.
+pub fn monster_or_log(game: &mut impl Making, number: MonsterNumber) -> Option<CharacterId> {
+    let made = monster(number, &mut game.parts());
+    if made.is_err() {
+        let text = format!("Mobile (V) {number} does not exist in database.");
+        game.log(text.as_bytes());
+    }
+    made.ok()
+}
+
 /// A keeper has one of each thing that their shop always has, and its gold: `init_shop_keeper`. Nobody
 /// else gets anything.
 pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {

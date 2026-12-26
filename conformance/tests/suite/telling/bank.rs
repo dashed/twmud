@@ -206,7 +206,7 @@ fn note(visit: &Visit, took: bool, trust: i64, events: &[Event], had: Purses, ha
         is_done && !saved && had[0] >= HANDS && trust > 3,
         "a god above the limit",
     );
-    cover(read.contains("No guard hall"), "a hunter");
+    cover(read.contains("Problem loading bounty hunter"), "a hunter");
     cover(read.contains("a poster on the wall"), "a poster");
     cover(is_done && has.contains(&0), "all of it");
     cover(read.contains("possibly carry"), "hands too full");
