@@ -5,6 +5,7 @@
 //! name is [`crate::find`]'s. Here is what they read of it.
 
 use crate::calendar::Clock;
+use crate::channels::log::the_file_has;
 use crate::class::Class;
 use crate::commands::{first_that_counts, whole};
 use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
@@ -197,7 +198,7 @@ fn look_behind(game: &mut impl Eyes, who: CharacterId, to: RoomNumber) {
         let here = here.map_or(RoomNumber::NOWHERE, Room::number);
         game.tell(who, "You see swirling chaos.\n\r");
         let text = format!("Character is in room {here} with FAULTY exits!");
-        return game.log(text.as_bytes());
+        return the_file_has(game, &text);
     };
     if is.kind() != Kind::Player {
         return;

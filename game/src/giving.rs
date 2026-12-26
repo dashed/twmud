@@ -4,6 +4,7 @@
 //! may have what, and what everybody reads.
 
 use crate::carrying::can_let_go;
+use crate::channels::log::all_gods_read;
 use crate::commands::{first_that_counts, number};
 use crate::find::{self, Asked, Each, People, Wanted};
 use crate::gold;
@@ -103,7 +104,7 @@ fn is_logged(game: &mut impl Scene, who: CharacterId, to: CharacterId, coins: u3
         let name = |one| world.name_of(world.who_is(one)).unwrap_or_default();
         let gave = format!(" gave {coins} coins to ");
         let text = [name(who), gave.as_bytes(), name(to)].concat();
-        game.log(&text);
+        all_gods_read(game, &text);
     }
 }
 

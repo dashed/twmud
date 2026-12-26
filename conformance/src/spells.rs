@@ -15,6 +15,7 @@ use game::calendar::weather::Sky;
 use game::calendar::{Clock, SECONDS_IN_A_YEAR, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
+use game::channels::log::LogLine;
 use game::class::{Class, Classes, Levels};
 use game::commands::{Actor, CommandNumber, Handler, Whose};
 use game::decay::{self, How};
@@ -2474,8 +2475,8 @@ impl Connections for Ours<'_> {
         panic!("nobody watches, and yet {what:?}");
     }
 
-    fn log(&mut self, text: &[u8]) {
-        let text = String::from_utf8(text.to_vec()).unwrap();
+    fn keep(&mut self, line: LogLine<'_>) {
+        let text = String::from_utf8(line.text().to_vec()).unwrap();
         self.happens(Some(Event::Logged(text)));
     }
 }

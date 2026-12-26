@@ -1,6 +1,7 @@
 //! Lightning strikes a player outdoors, once in a long while: `beware_lightning` in weather.c, with
 //! `Phase::Lightning`.
 
+use crate::channels::log::all_gods_read;
 use rules::flags::Immunities;
 
 use crate::calendar::weather::Sky;
@@ -53,7 +54,10 @@ impl Lightning {
                 Round::Again => {}
             }
         }
-        game.log(b"BUG - over 5000 iterations of beware_lightning. Exiting function.");
+        all_gods_read(
+            game,
+            "BUG - over 5000 iterations of beware_lightning. Exiting function.",
+        );
     }
 
     /// Looks for somebody among all who are outdoors. Another round follows if there is anybody, and
@@ -157,7 +161,7 @@ fn strike(game: &mut impl Scene, who: CharacterId, by: i32) {
     let name = name.unwrap_or_default();
     let line =
         |before: &str, after: &str| [before.as_bytes(), name.as_bytes(), after.as_bytes()].concat();
-    game.log(&line("Thunderstorm killed ", ""));
+    all_gods_read(game, &line("Thunderstorm killed ", ""));
     game.dies(death.unrewarded().for_the_morgue());
     let told = line(
         "$Cr\n\r   ### ",

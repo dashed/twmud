@@ -3,16 +3,33 @@
 //!
 //! An [`Entry`] says what it is about and whom it is for, and [`logs`] brings it there. Which god reads it is
 //! one question. Each of them has a switch for each [`Subject`]: [`setlog`].
-//!
-//! A call of [`Connections::log`] is for the file alone, or nobody has looked yet whether gods read it too.
+
+use std::fmt::Display;
+
+use rules::install::{Failed, Step};
 
 use super::entry::For;
-pub use super::entry::{Entry, Gods, Subject, Wanted};
+pub use super::entry::{Entry, Gods, LogLine, Subject, Wanted};
 use super::{Blocked, Channel};
 use crate::commands::{Group, Groups, begins, whole};
 use crate::telling::{Attention, Connections, Stage, Telling};
 use crate::world::live::{CharacterId, World};
 use crate::world::trust::Trust;
+
+/// What gods read of a file that could not be written, or that may not last: `install_save` in recept.c.
+pub fn not_written(file: impl Display, failed: &Failed<impl Display>) -> String {
+    let step = match failed.step {
+        Step::Create => "create",
+        Step::Write => "write",
+        Step::Flush => "flush",
+        Step::Swap => "rename",
+        Step::FlushFolder => "flush the folder of",
+    };
+    let why = failed.why.to_string();
+    // `strerror` does not say the number.
+    let why = why.split(" (os error ").next().unwrap_or_default();
+    format!("Can't {step} {file}.tmp: {why}")
+}
 
 /// How `setlog` calls it.
 struct Names {
@@ -71,7 +88,7 @@ impl Reader {
 pub fn logs(game: &mut impl Telling, entry: Entry<'_>) {
     let Entry { text, is_for } = entry;
     if let For::TheFile | For::Gods { is_kept: true, .. } = is_for {
-        game.log(text);
+        game.keep(LogLine(text));
     }
     let For::Gods { subject, least, .. } = is_for else {
         return;
@@ -89,6 +106,11 @@ pub fn logs(game: &mut impl Telling, entry: Entry<'_>) {
 /// `log_msg` with one argument.
 pub fn all_gods_read(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)) {
     logs(game, Entry::new(Subject::Errors, Gods::All, text));
+}
+
+/// Only the file has this: `slog`.
+pub fn the_file_has(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)) {
+    game.keep(LogLine::that_no_god_reads(text.as_ref()));
 }
 
 /// A god says of what they want to read: `do_setlog`.

@@ -2,6 +2,7 @@
 
 use super::{Saved, ToWrite, account, standing};
 use crate::calendar::Clock;
+use crate::channels::log::all_gods_read;
 use crate::find::unseen::real_names;
 use crate::rent::Rates;
 use crate::save::{InFile, Installed};
@@ -148,7 +149,7 @@ pub(crate) fn write_both<G: Saving>(
             &to,
             b".",
         ];
-        game.log(&words.concat());
+        all_gods_read(game, &words.concat());
     }
     Ok(())
 }

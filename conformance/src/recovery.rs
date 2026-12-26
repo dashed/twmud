@@ -5,6 +5,7 @@ use std::path::Path;
 
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
+use game::channels::log::LogLine;
 use game::decay::{self, How};
 use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
@@ -316,8 +317,8 @@ impl Connections for Ours<'_> {
         self.inner.noticed(who, what);
     }
 
-    fn log(&mut self, text: &[u8]) {
-        self.inner.log(text);
+    fn keep(&mut self, line: LogLine<'_>) {
+        self.inner.keep(line);
     }
 }
 

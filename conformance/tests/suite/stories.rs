@@ -6,10 +6,11 @@
 //! every file.
 //!
 //! What is left out: that the C++ server offers GMCP to each client, for these clients take no notice of
-//! it (`Part::Gmcp`); what gods read of the log where no [`Entry`](game::channels::log::Entry) says yet of
-//! what it is (`Part::GodsLog`); the files in [`KNOWN`]; and the bounds where the C++ server names none, as
-//! in `random() % 3`. What else a story came to and is not
-//! ported is in the list beside it.
+//! it (`Part::Gmcp`); the files in [`KNOWN`]; and the bounds where the C++ server names none, as in
+//! `random() % 3`. What else a story came to and is not ported is in the list beside it.
+//!
+//! In each story one god reads all that the servers say to gods of themselves, but for what is wrong in a
+//! program. The file of the log is not compared: the server in Rust has more to say there.
 //!
 //! A command that the server in Rust does now gets an entry in [`COMMANDS`], where its name stands in the
 //! alphabet, or in [`OF_GODS`]:
@@ -978,7 +979,16 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "restore propbob"),
         ],
     ),
-    ("rewiz", &[(GOD, "rewiz"), (GOD, "herolist")]),
+    (
+        "rewiz",
+        &[
+            // Which saves it reads is missing: `Part::Readings`.
+            (GOD, "setlog error"),
+            (GOD, "rewiz"),
+            (GOD, "setlog error"),
+            (GOD, "herolist"),
+        ],
+    ),
     (
         "rpstat",
         &[
@@ -1009,6 +1019,8 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "setlog mprog"),
             (GOD, "setlog show"),
             (GOD, "setlog none"),
+            (GOD, "setlog all"),
+            (GOD, "setlog mprog"),
         ],
     ),
     ("shutdow", &[(GOD, "shutdow")]),
@@ -1195,6 +1207,11 @@ fn world_with(label: &str, resets: &[&str]) -> World {
         }
     }
     fs::write(&zones, kept).unwrap();
+    // The C++ server writes each spell, skill and killing down here, and the one in Rust does not. Without the
+    // folders gods read each time that it cannot.
+    for folder in ["actions", "help_request", "pkill"] {
+        fs::create_dir(world.root.join("logs").join(folder)).unwrap();
+    }
     // Each night in seventeen a ship of pirates lands, if it is there, and the server in Rust does not do
     // that yet: `Part::Pirates`.
     for ship in Pirates::ALL.map(Pirates::ship) {
@@ -1563,6 +1580,10 @@ fn cup(number: i16, name: &str, has: i32, liquid: i32) -> Object {
     }
 }
 
+/// `LOG_ALL` but for `LOG_MPROG`: what is wrong in a program each server says in words of its own. So whatever a
+/// server says to the gods in any story, this god reads.
+const ALL_OF_THE_LOG: i32 = 0b11_1110;
+
 /// Three mortals and a god who slept in these rooms for an hour. One has the key of the guards, and one
 /// had more of everything than they can have.
 fn people(rooms: [i32; 4]) -> [Save; 4] {
@@ -1581,8 +1602,7 @@ fn people(rooms: [i32; 4]) -> [Save; 4] {
     let god = Save {
         trust: 9,
         god_info: [1, -1],
-        // What gods read of the log is missing: `Part::GodsLog`.
-        log_flags: 0,
+        log_flags: ALL_OF_THE_LOG,
         ..someone(GOD, of_god)
     };
     [ann, bob, cid, god]
@@ -5483,8 +5503,11 @@ fn the_log(seed: u64) -> History {
             ],
         ),
     ];
+    let mut people = people([GUARDS, PARK, GUARDS, GUARDS]);
+    // No log yet, unlike in the other stories.
+    people[3].log_flags = 0;
     let story = History::new("the log", seed, city_of_gods);
-    let story = with(story, people([GUARDS, PARK, GUARDS, GUARDS]))
+    let story = with(story, people)
         .player(DEE, god(DEE, 10, 0), false)
         .player(EVE, god(EVE, 3, 0), false)
         .player(FAY, god(FAY, 10, 10), false)

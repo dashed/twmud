@@ -1584,6 +1584,7 @@ channels	proof	kani	game::channels::hearing::proofs::a_blocked_channel_that_is_h
 channels	proof	kani	game::channels::log::proofs::it_is_read_as_in_the_server	proved	linux
 channels	proof	kani	game::channels::entry::proofs::a_switch_is_for_one_subject	proved	linux
 channels	refused	doc-tests of game	channels::entry::Entry - compile fail #1	ok	any
+channels	refused	doc-tests of game	channels::entry::LogLine - compile fail #1	ok	any
 channels	live	suite	speech::everybody_hears_the_same_as_in_the_server	ok	any
 channels	live	suite	speech::a_name_of_any_length_is_heard	ok	any
 channels	live	suite	speech::everybody_reads_the_words	ok	any

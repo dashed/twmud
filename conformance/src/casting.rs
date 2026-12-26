@@ -8,6 +8,7 @@ mod using;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use game::channels::log::LogLine;
 use game::class::{Class, ClassSet, Classes, Levels};
 use game::effects::numbers::{Numbers, Strength};
 use game::random::{Chances, Random};
@@ -589,8 +590,8 @@ impl Connections for Ours<'_> {
         panic!("nobody has a program, and yet {what:?}");
     }
 
-    fn log(&mut self, text: &[u8]) {
-        panic!("{} is in the log", String::from_utf8_lossy(text));
+    fn keep(&mut self, line: LogLine<'_>) {
+        panic!("{} is in the log", String::from_utf8_lossy(line.text()));
     }
 }
 

@@ -2,6 +2,7 @@
 
 use super::admission::Doorkeeping;
 use super::whom::{Meteor, right};
+use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::fight::{self, Dying, cries};
 use crate::find::{self, People, Wanted};
@@ -62,7 +63,7 @@ pub fn meteor(
     if let Some(room) = room
         && newcomers::item_or_log(game, CRATER, Place::Room(room), Finish::Varied).is_err()
     {
-        game.log(b"couldnt created crater object???");
+        all_gods_read(game, "couldnt created crater object???");
     }
     if game.world().opponent(victim).is_some() {
         fight::stop(game, victim);

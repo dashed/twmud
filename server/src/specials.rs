@@ -10,6 +10,7 @@
 use game::behind::{self, Sells};
 use game::berry::{self, BERRY};
 use game::boards::{self, BoardNumber};
+use game::channels::log::all_gods_read;
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
 use game::gateways::{self, Gateway};
@@ -286,7 +287,7 @@ impl<P> guilds::Scene for Play<'_, P> {
     fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
         let written = self.game.files.write_guilds(file, bytes);
         if let Err(why) = &written {
-            self.game.log(format!("The guilds: {why}").as_bytes());
+            all_gods_read(self, &format!("The guilds: {why}"));
         }
         written.is_ok()
     }

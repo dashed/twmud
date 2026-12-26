@@ -6,6 +6,7 @@ use super::death::{Dying, cries, dies, is_arena, is_player};
 use super::pieces::tear_off;
 use super::stop;
 use crate::carrying::Loot;
+use crate::channels::log::all_gods_read;
 use crate::channels::{Channel, Listening, Voice, who_hears};
 use crate::learning::by_a_kill;
 use crate::random::Random;
@@ -192,7 +193,7 @@ fn is_told(scene: &mut impl Killing, death: &Settled, killer: CharacterId, is_ar
         scene.tell_all(Line::Colored(&parts.concat()), Audience::Everybody);
     }
     if !is_arena {
-        scene.log(&line);
+        all_gods_read(scene, &line);
     }
     let texts = match is_arena {
         true => &IN_THE_ARENA[..],

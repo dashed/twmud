@@ -10,6 +10,7 @@ use game::calendar::hour::Calendar;
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::carrying;
+use game::channels::log::LogLine;
 use game::channels::{self, Announced};
 use game::commands::{Command, CommandNumber, Handler};
 use game::drinking;
@@ -1068,7 +1069,7 @@ impl Connections for Ours<'_> {
         self.events.push(Event::Saw(self.land.number(who), seen));
     }
 
-    fn log(&mut self, text: &[u8]) {
-        self.events.push(Event::Log(text.into()));
+    fn keep(&mut self, line: LogLine<'_>) {
+        self.events.push(Event::Log(line.text().into()));
     }
 }

@@ -2,6 +2,7 @@
 
 use super::{Eyes, rooms, sees_a_room};
 use crate::calendar::{Clock, UnixTime};
+use crate::channels::entry::LogLine;
 use crate::random::{Chances, Random};
 use crate::sight::View;
 use crate::telling::{Act, Attention, Connections, Noticed, Pages, Telling, To};
@@ -87,8 +88,8 @@ impl<G: Eyes> Connections for Afar<'_, G> {
         self.game.noticed(who, what);
     }
 
-    fn log(&mut self, text: &[u8]) {
-        self.game.log(text);
+    fn keep(&mut self, line: LogLine<'_>) {
+        self.game.keep(line);
     }
 }
 

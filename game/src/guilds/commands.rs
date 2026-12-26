@@ -4,6 +4,7 @@
 use super::file::{LONGEST_DESCRIPTION, LONGEST_NAME};
 use super::log::shown;
 use super::{Scene, keep};
+use crate::channels::log::all_gods_read;
 use crate::commands::{begins, first_that_counts, number};
 use crate::find::{self, People, Wanted};
 use crate::player::saving::save;
@@ -210,7 +211,7 @@ fn found(game: &mut impl Scene, who: CharacterId, name: &[u8]) {
     }
     let Some(guild) = game.world().free_guild() else {
         game.tell(who, "Sorry, there are no empty guild slots.\n\r");
-        return game.log(b"Attempt to add new guild to full table - expand? ");
+        return all_gods_read(game, "Attempt to add new guild to full table - expand? ");
     };
     let number = guild.number();
     let text = format!("Found an empty slot at #{number} - adding.\n\r");
@@ -221,7 +222,7 @@ fn found(game: &mut impl Scene, who: CharacterId, name: &[u8]) {
         return game.tell(who, "Unable to write to guild file!\n\r");
     }
     let end = format!(" at slot {number}.");
-    game.log(&[b"New Guild: ", &name[..], end.as_bytes()].concat());
+    all_gods_read(game, &[b"New Guild: ", &name[..], end.as_bytes()].concat());
 }
 
 /// False if it was not closed.
@@ -241,7 +242,7 @@ fn close(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> bool {
     game.world_mut().close_guild(guild);
     game.tell(who, "Guild deleted.\n\r");
     keep(game);
-    game.log(format!("Guild # {} deleted.", guild.number()).as_bytes());
+    all_gods_read(game, &format!("Guild # {} deleted.", guild.number()));
     true
 }
 
@@ -279,7 +280,7 @@ fn describe(game: &mut impl Scene, who: CharacterId, typed: &[u8], description: 
                 about.description = description.into();
             }
             keep(game);
-            return game.log(b"Guild desc updated sucessfully.");
+            return all_gods_read(game, "Guild desc updated sucessfully.");
         }
     };
     game.tell(who, refusal);
@@ -297,7 +298,7 @@ fn meant(game: &impl Scene, who: CharacterId, name: &[u8]) -> Option<CharacterId
 /// What has been done is written down, told, and then whoever has done it is saved. The server does not
 /// save the one whom it is about.
 fn done(game: &mut impl Scene, who: CharacterId, name: &[u8], log: &str, told: &str) {
-    game.log(&[name, log.as_bytes()].concat());
+    all_gods_read(game, &[name, log.as_bytes()].concat());
     game.tell(who, told);
     save(game, who, false);
 }
@@ -430,7 +431,7 @@ fn end_master(game: &mut impl Scene, who: CharacterId, name: &[u8]) {
     }
     let number = game.world().guild_of(other).map_or(0, Guild::number);
     let end = format!(" cleared from guild number: {number}.");
-    game.log(&[b"Player: ", name, end.as_bytes()].concat());
+    all_gods_read(game, &[b"Player: ", name, end.as_bytes()].concat());
     let world = game.world_mut();
     world.enters_guild(other, None, Role::Member);
     save(game, who, false);

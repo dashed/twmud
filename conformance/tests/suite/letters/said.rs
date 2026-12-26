@@ -446,7 +446,7 @@ fn everybody_reads_the_same_of_letters() {
                         we.iter().any(is)
                     };
                     cover(logged("half a letter"), "half a letter goes");
-                    cover(logged("are damaged"), "letters are damaged");
+                    cover(logged("Invalid Magic Numero"), "letters are damaged");
                     let they = server.mails(who, *does, argument);
                     covers(&they, deed);
                     let words = "cannot write down";

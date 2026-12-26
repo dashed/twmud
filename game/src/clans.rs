@@ -8,6 +8,7 @@
 pub mod copies;
 pub mod forge;
 
+use crate::channels::log::all_gods_read;
 use rules::morals::MOST;
 
 use crate::class::Class;
@@ -260,7 +261,10 @@ fn punish(game: &mut impl Stage, who: CharacterId, words: &[u8]) {
     game.tell(who, text);
     let (name, _) = named(game, who);
     let tried = b" tried to string an object to: ";
-    game.log(&[b"ILLEGAL RESTRING: ", &name[..], tried, words].concat());
+    all_gods_read(
+        game,
+        &[b"ILLEGAL RESTRING: ", &name[..], tried, words].concat(),
+    );
     let end = b" for his attempt to outsmart the gods.\n\r";
     let text = [b"   The Gods strike down ", &name[..], end].concat();
     game.tell_all(&text, Audience::AllBut(who));

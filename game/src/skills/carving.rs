@@ -5,6 +5,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Cost, Draw, Drawn, Mana, Scene, Trial, ask};
+use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, halves, whole};
 use crate::decay;
@@ -117,7 +118,7 @@ pub(super) fn sample(stage: &mut impl Played, call: Call) {
     });
     if made.is_none() {
         stage.tell(me, "Sorry, I cannot seem to make a sample.\n\r");
-        stage.log(b"Sample: Couldn't find object 544.");
+        all_gods_read(stage, "Sample: Couldn't find object 544.");
     }
 }
 

@@ -5,6 +5,7 @@
 //! [`drinks`](crate::drinks). What a container weighs follows from what is in it:
 //! [`Weight`](crate::world::live::Weight).
 
+use crate::channels::log::all_gods_read;
 use rules::experience;
 
 use crate::color::colored;
@@ -212,7 +213,7 @@ pub fn eat(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
             Some(spell) => game.lets_out(spell),
             None => {
                 let text = format!("Illegal EAT_SPELL: {} on ", effect.by);
-                game.log(&[text.as_bytes(), words.as_bytes()].concat());
+                all_gods_read(game, &[text.as_bytes(), words.as_bytes()].concat());
             }
         }
     }

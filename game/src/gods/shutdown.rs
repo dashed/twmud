@@ -6,6 +6,7 @@
 
 use std::num::NonZeroU32;
 
+use crate::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
 use crate::commands::{CommandNumber, first_that_counts, number};
 use crate::player::saving::{Saving, save};
 use crate::posture::{Posture, takes};
@@ -16,6 +17,7 @@ use crate::shapes;
 use crate::socials::Acting;
 use crate::telling::Audience;
 use crate::world::live::{CharacterId, Timer, World};
+use crate::world::trust::GRUNT;
 use rules::position::Position;
 
 /// Whether the server is to start again, which whoever runs it does.
@@ -64,7 +66,7 @@ pub fn shutdown(game: &mut impl Ending, who: CharacterId, argument: &[u8]) {
 
 fn now(game: &mut impl Ending, what: &str, name: &[u8], how: End) {
     let text = [what.as_bytes(), b" by ", name, b"."].concat();
-    game.log(&text);
+    all_gods_read(game, &text);
     let text = [&text[..], b"\n\r"].concat();
     game.tell_all(text.as_slice(), Audience::EvenWriters);
     game.ends(how);
@@ -94,7 +96,8 @@ fn timed(game: &mut impl Ending, who: CharacterId, name: &[u8], argument: &[u8])
     }
     game.tell(who, "Okay.\n\r");
     let text = format!(" for {minutes} minutes.");
-    game.log(&[b"Automatic shutdown started by ", name, text.as_bytes()].concat());
+    let text = [b"Automatic shutdown started by ", name, text.as_bytes()].concat();
+    is_known(game, who, &text);
     warns(game, minutes);
 }
 
@@ -107,7 +110,14 @@ fn cancel(game: &mut impl Ending, who: CharacterId, name: &[u8]) {
     game.tell(who, "Okay.\n\r");
     let text = "Automatic shutdown has been canceled.\n\r";
     game.tell_all(text, Audience::Everybody);
-    game.log(&[b"Shutdown canceled by ", name, b"."].concat());
+    is_known(game, who, &[b"Shutdown canceled by ", name, b"."].concat());
+}
+
+/// Gods read what a god has done, but for those who may not see that god.
+fn is_known(game: &mut impl Ending, who: CharacterId, text: &[u8]) {
+    let hidden = game.world().unseen_below(who).into();
+    let entry = Entry::new(Subject::Errors, Gods::From(GRUNT.max(hidden)), text);
+    logs(game, entry);
 }
 
 fn waiting(heart: &Heart<Timer>) -> Option<(timers::Timer, Next)> {

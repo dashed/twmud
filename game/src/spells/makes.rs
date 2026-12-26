@@ -2,6 +2,7 @@
 
 use super::songs;
 use super::working::{Around, Magic, Needs, Working, classes_of, reads};
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::class::Class;
 use crate::commands::first_that_counts;
 use crate::newcomers::{self, CannotMake, Finish};
@@ -212,7 +213,7 @@ fn bring(
             None
         }
         Err(why) => {
-            stage.log(format!("No {kind} for a spell: {why:?}").as_bytes());
+            the_file_has(stage, &format!("No {kind} for a spell: {why:?}"));
             reads(stage, caster, FAILS);
             None
         }
@@ -222,7 +223,7 @@ fn bring(
 /// The world has no such thing or monster as this spell makes. The caster reads so, and the log says in
 /// which spell.
 pub(super) fn has_no_such_kind(stage: &mut impl Magic, caster: CharacterId, spell: &str) {
-    stage.log(format!("screwup in {spell}.").as_bytes());
+    all_gods_read(stage, &format!("screwup in {spell}."));
     reads(stage, caster, FAILS);
 }
 

@@ -239,7 +239,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::an_hour_later_is_the_next_date`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_draws_24_bits`, `game::random::generators::proofs::the_second_generator_finds_each_number` | `game::random::generators::proofs::one_too_many_is_noticed`, `game::random::generators::proofs::a_number_that_never_comes_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
-| B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself`, `game::channels::log::proofs::it_is_read_as_in_the_server`, `game::channels::entry::proofs::a_switch_is_for_one_subject` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said. A line for the log without which gods may read it: `channels::entry::Entry - compile fail #1` |
+| B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself`, `game::channels::log::proofs::it_is_read_as_in_the_server`, `game::channels::entry::proofs::a_switch_is_for_one_subject` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said. A line for the log without which gods may read it: `channels::entry::Entry - compile fail #1`. A line for its file from anywhere else: `channels::entry::LogLine - compile fail #1` |
 
 ### What is trusted
 
@@ -790,8 +790,11 @@ player who goes on changing, and may promise this and no more:
   What gods read of the log goes through `channels::log::logs` alone. Kani proves for every god, whatever
   their save says, that they read a line exactly if the condition of `WriteToImmort`, written out in the
   proof, holds, and that each switch of `setlog` is for one subject. Which lines are for gods, and of what
-  they are, is compared in stories of the whole server. A line that still goes to `Connections::log` is
-  only in the file (`Part::GodsLog`).
+  they are, is compared in stories of the whole server. Nobody else can
+  write a line to the file of the log, so whoever has something to say says there whether gods read it: a line
+  made elsewhere is refused by the compiler. In each story one god reads all that is for gods.
+  Ways around it: the server's own words (`Game::log`) are only for the file, and what is wrong with a file of a
+  save is said by `Game::all_gods_read`, which gods read when the pulse is over.
 - **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no
   is refused. What the gods have set can only be changed there, and `World::duels` tells it to whoever shows it, and who is in which guild comes from
   `World::guild_of` alone, whose `Guild` is not the older number that a save has as well. Shown: the

@@ -5,6 +5,7 @@
 //! to do is all that it does in it. Only a hunt is no turn of its own: whoever is on one goes a room
 //! farther every 10 pulses.
 
+use crate::channels::log::all_gods_read;
 use crate::fight::aims::weapon_kind;
 use crate::fight::{Blow, Flees};
 use crate::hunt;
@@ -143,7 +144,7 @@ fn has_no_procedure(scene: &mut impl Scene, who: CharacterId) {
     let before = "Attempting to call a non-existing MOB func. ".as_bytes();
     let after = format!(" Vnum: {number}");
     let text = [before, is.name(), after.as_bytes()].concat();
-    scene.log(&text);
+    all_gods_read(scene, &text);
     scene.world_mut().leaves_off(who, MonsterFlags::SPEC);
 }
 

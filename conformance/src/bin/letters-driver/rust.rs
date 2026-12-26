@@ -11,6 +11,7 @@ use conformance::telling::seeded;
 use conformance::world::{NOW, parts, shipped_items};
 use conformance::zones::EmptyZones;
 use game::calendar::{Clock, UnixTime};
+use game::channels::log::LogLine;
 use game::commands::CommandNumber;
 use game::guilds;
 use game::mail::{self, Letters, Mailing};
@@ -309,8 +310,8 @@ impl Connections for Rust {
 
     fn noticed(&mut self, _: CharacterId, _: Noticed) {}
 
-    fn log(&mut self, line: &[u8]) {
-        let line = String::from_utf8_lossy(line).into_owned();
+    fn keep(&mut self, line: LogLine<'_>) {
+        let line = String::from_utf8_lossy(line.text()).into_owned();
         self.files.log.push(line);
     }
 }

@@ -2,6 +2,7 @@
 //! caster, and some of their health for good: `spell_clone` in magic.c.
 
 use super::working::{Magic, Working, reads};
+use crate::channels::log::all_gods_read;
 use crate::newcomers;
 use crate::random::Random;
 use crate::recovery::body;
@@ -42,7 +43,7 @@ pub(super) fn copy(stage: &mut impl Magic, working: &Working, item: ItemId) {
         stage.act(&act("You fail to clone $p and destroy it!"), To::Actor);
         if !is_carried {
             // The server says so of whatever lies on the floor.
-            stage.log(b"this object is not carried by anyone");
+            all_gods_read(stage, "this object is not carried by anyone");
         }
         stage.world_mut().remove_item(item);
         return;

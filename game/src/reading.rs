@@ -2,6 +2,7 @@
 //! `do_twstory`, `do_help`, `do_helptopics` and `do_zones` in act.info.c, and `do_read_motd` in
 //! act.wizard.c.
 
+use crate::channels::log::the_file_has;
 use std::fmt::Display;
 
 use crate::commands::{first_that_counts, only_a_number, says_nothing, whole};
@@ -100,7 +101,7 @@ pub fn help(game: &mut impl Pages, who: CharacterId, argument: &[u8], help: &Hel
         Answer::Long(text) => game.page(who, &text),
         Answer::Short(text) => game.tell(who, text),
         Answer::Unknown(text, line) => {
-            game.log(&line);
+            the_file_has(game, &line);
             game.tell(who, text);
         }
     }

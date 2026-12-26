@@ -3,6 +3,7 @@
 
 use super::company::{calls, new};
 use super::working::{Around, Magic, Source, Working, is_around, level_of, reads};
+use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::shapes::{self, Guise, Polymorph};
 use crate::telling::Attention;
@@ -50,7 +51,7 @@ fn is_themselves(stage: &mut impl Magic, caster: CharacterId) -> bool {
 /// Nothing but the spell itself does it. Without their connection nobody could act in the shape.
 fn can_change(stage: &mut impl Magic, working: &Working, spell: &str) -> bool {
     if working.source != Source::Spell {
-        stage.log(format!("illegal call to {spell}").as_bytes());
+        all_gods_read(stage, &format!("illegal call to {spell}"));
         return false;
     }
     stage.attention(working.caster) != Attention::Away
@@ -60,7 +61,10 @@ fn can_change(stage: &mut impl Magic, working: &Working, spell: &str) -> bool {
 pub(super) fn becomes(stage: &mut impl Magic, working: &Working, guise: &Guise) {
     let me = working.caster;
     let Some(shape) = new(stage, guise.kind) else {
-        stage.log(format!("screwup in {} skill.", working.spell.terms().name).as_bytes());
+        all_gods_read(
+            stage,
+            &format!("screwup in {} skill.", working.spell.terms().name),
+        );
         return reads(stage, me, shapes::NO_SUCH_BODY);
     };
     if shapes::becomes(stage, me, shape, guise).is_err() {

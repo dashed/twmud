@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::mem;
 
 use rules::install::{Disk, install};
 
@@ -156,8 +157,6 @@ pub trait Shelf {
     fn also_call(&mut self, board: BoardNumber, behind: &str) -> Result<bool, Self::Error>;
     /// To put a new file in the place of the old one.
     fn disk(&mut self, board: BoardNumber) -> Self::Disk<'_>;
-    /// A line for the server's log.
-    fn log(&mut self, line: &str);
 }
 
 impl<S: Shelf> Shelf for &mut S {
@@ -178,10 +177,6 @@ impl<S: Shelf> Shelf for &mut S {
     fn disk(&mut self, board: BoardNumber) -> S::Disk<'_> {
         (**self).disk(board)
     }
-
-    fn log(&mut self, line: &str) {
-        (**self).log(line);
-    }
 }
 
 /// So many damaged files of one board are kept.
@@ -198,18 +193,32 @@ struct Board {
 
 /// All boards that somebody has used since the server started.
 #[derive(Clone, Debug, Default)]
-pub struct Boards(BTreeMap<BoardNumber, Board>);
+pub struct Boards {
+    all: BTreeMap<BoardNumber, Board>,
+    said: Said,
+}
+
+/// What went wrong with a file, for [`Boards::has_said`].
+type Said = Vec<String>;
 
 impl Boards {
     /// The messages of this board, the oldest first, if somebody has used it.
     pub fn messages(&self, board: BoardNumber) -> &[Message] {
-        self.0.get(&board).map_or(&[], |board| &board.messages)
+        self.all.get(&board).map_or(&[], |board| &board.messages)
+    }
+
+    /// What there is to say of the files since somebody last asked. Whoever has opened or changed a board tells
+    /// it to all gods.
+    #[must_use = "gods are to read it"]
+    pub fn has_said(&mut self) -> Vec<String> {
+        mem::take(&mut self.said)
     }
 
     /// The board, with what is in its file if nobody has used it before. Whoever comes first decides
     /// what it needs.
     fn open(&mut self, number: BoardNumber, values: [i32; 4], shelf: &mut impl Shelf) -> &Board {
-        self.0.entry(number).or_insert_with(|| {
+        let Boards { all, said } = self;
+        all.entry(number).or_insert_with(|| {
             let [read, write, remove, guild] = values;
             let needs = Needs {
                 read,
@@ -217,7 +226,7 @@ impl Boards {
                 remove,
                 guild,
             };
-            let (messages, has_all) = load(number, shelf);
+            let (messages, has_all) = load(number, shelf, said);
             Board {
                 needs,
                 messages,
@@ -231,15 +240,14 @@ impl Boards {
     pub fn add(&mut self, ended: Ended, shelf: &mut impl Shelf) -> Result<(), NotSaved> {
         let Ended { board, message } = ended;
         // Whoever has made the draft has opened the board.
-        let is = self.0.get_mut(&board).ok_or(NotSaved)?;
+        let Boards { all, said } = self;
+        let is = all.get_mut(&board).ok_or(NotSaved)?;
         if is.messages.len() >= MOST_MESSAGES {
-            shelf.log(&format!(
-                "The board {board} is full, and a message is lost."
-            ));
+            said.push(format!("The board {board} is full, and a message is lost."));
             return Err(NotSaved);
         }
         is.messages.push(message);
-        is.save(board, shelf)
+        is.save(board, shelf, said)
     }
 
     /// The message with this number goes, counted from 0.
@@ -249,25 +257,36 @@ impl Boards {
         number: usize,
         shelf: &mut impl Shelf,
     ) -> Result<(), NotSaved> {
-        let is = self.0.get_mut(&board).ok_or(NotSaved)?;
+        let Boards { all, said } = self;
+        let is = all.get_mut(&board).ok_or(NotSaved)?;
         if number < is.messages.len() {
             is.messages.remove(number);
         }
-        is.save(board, shelf)
+        is.save(board, shelf, said)
     }
 }
 
 impl Board {
-    fn save(&self, number: BoardNumber, shelf: &mut impl Shelf) -> Result<(), NotSaved> {
+    fn save(
+        &self,
+        number: BoardNumber,
+        shelf: &mut impl Shelf,
+        said: &mut Said,
+    ) -> Result<(), NotSaved> {
         if !self.has_all {
             return Err(NotSaved);
         }
-        save(number, &self.messages, shelf)
+        save(number, &self.messages, shelf, said)
     }
 }
 
 /// All of a board goes into its file: `board_save_board`.
-fn save(number: BoardNumber, messages: &[Message], shelf: &mut impl Shelf) -> Result<(), NotSaved> {
+fn save(
+    number: BoardNumber,
+    messages: &[Message],
+    shelf: &mut impl Shelf,
+    said: &mut Said,
+) -> Result<(), NotSaved> {
     let bytes = file::write(messages);
     let failed = match install(&mut shelf.disk(number), &bytes) {
         Ok(_) => return Ok(()),
@@ -277,18 +296,18 @@ fn save(number: BoardNumber, messages: &[Message], shelf: &mut impl Shelf) -> Re
         "Can't save board {number}: {:?}: {}",
         failed.step, failed.why
     );
-    shelf.log(&line);
+    said.push(line);
     Err(NotSaved)
 }
 
 /// What the file of a board has, and whether the board may write over it: `board_load_board`. Of a
 /// damaged file that is what comes before the damage, and the file is put aside.
-fn load(number: BoardNumber, shelf: &mut impl Shelf) -> (Vec<Message>, bool) {
+fn load(number: BoardNumber, shelf: &mut impl Shelf, said: &mut Said) -> (Vec<Message>, bool) {
     let file = match shelf.read(number) {
         Ok(None) => return (Vec::new(), true),
         Ok(Some(file)) => file,
         Err(why) => {
-            shelf.log(&format!(
+            said.push(format!(
                 "Can't read board {number}: {why}. Nothing on this board is saved."
             ));
             return (Vec::new(), false);
@@ -298,23 +317,23 @@ fn load(number: BoardNumber, shelf: &mut impl Shelf) -> (Vec<Message>, bool) {
     let Some(damage) = damage else {
         return (messages, true);
     };
-    shelf.log(&format!("Board {number} is damaged: {damage}."));
-    let has_all = is_put_aside(number, shelf);
+    said.push(format!("Board {number} is damaged: {damage}."));
+    let has_all = is_put_aside(number, shelf, said);
     if has_all {
         // If that fails, the damaged file has its own name still, and the next change saves it all.
-        let _: Result<(), NotSaved> = save(number, &messages, shelf);
+        let _: Result<(), NotSaved> = save(number, &messages, shelf, said);
     }
     (messages, has_all)
 }
 
 /// Gives a damaged file one more name, which no other file has: `put_aside`.
-fn is_put_aside(number: BoardNumber, shelf: &mut impl Shelf) -> bool {
+fn is_put_aside(number: BoardNumber, shelf: &mut impl Shelf, said: &mut Said) -> bool {
     let mut why = "there are too many already".to_owned();
     for n in 1..=MOST_DAMAGED {
         let behind = format!(".damaged.{n}");
         match shelf.also_call(number, &behind) {
             Ok(true) => {
-                shelf.log(&format!(
+                said.push(format!(
                     "The damaged file is kept with {behind} behind its name."
                 ));
                 return true;
@@ -326,7 +345,7 @@ fn is_put_aside(number: BoardNumber, shelf: &mut impl Shelf) -> bool {
             }
         }
     }
-    shelf.log(&format!(
+    said.push(format!(
         "Can't keep it under another name: {why}. Nothing on board {number} is saved until its file is away."
     ));
     false

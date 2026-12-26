@@ -9,6 +9,7 @@
 //! else it takes is asked of [`Connections`]. A part of the game that tells somebody something
 //! asks for that, and has all of [`Telling`].
 
+use crate::channels::entry::LogLine;
 pub use crate::color::colored;
 use crate::color::sign::{Sign, sign};
 use crate::color::{NORMAL, code_in_act};
@@ -42,8 +43,9 @@ pub trait Connections: View {
     fn watches(&self, who: CharacterId) -> bool;
     /// Such a monster has seen something. Its program does not run now, but when its turn comes.
     fn noticed(&mut self, who: CharacterId, what: Noticed);
-    /// A line for the server's log.
-    fn log(&mut self, text: &[u8]);
+    /// A line for the file of the server's log. Whoever has something to say goes to
+    /// [`channels::log`](crate::channels::log).
+    fn keep(&mut self, line: LogLine<'_>);
 }
 
 /// Whoever shows more than fits on a screen asks for this.
@@ -423,7 +425,7 @@ pub trait Telling: Connections + Sized {
                     show(self, act, who, false);
                 }
                 let text = expand(self, act, act.actor);
-                self.log(&text);
+                self.keep(LogLine::that_no_god_reads(&text));
             }
         }
     }

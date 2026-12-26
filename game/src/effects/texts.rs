@@ -1,5 +1,6 @@
 //! What somebody reads when an effect on them ends: `spell_wear_off_msg` in constants.c.
 
+use crate::channels::log::all_gods_read;
 use std::fmt;
 
 use crate::following;
@@ -31,7 +32,7 @@ pub(crate) fn tell(stage: &mut impl Stage, who: CharacterId, ended: &Ended) {
     }
     match &ended.text {
         Some(Ok(text)) => stage.tell(who, [text, "\n\r"].concat().as_bytes()),
-        Some(Err(no_text)) => stage.log(no_text.to_string().as_bytes()),
+        Some(Err(no_text)) => all_gods_read(stage, &no_text.to_string()),
         None => (),
     }
     if let Some(leader) = ended.followed {

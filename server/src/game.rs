@@ -76,6 +76,8 @@ pub struct Game {
     /// The pulse that it is now is the last one.
     pub end: Option<End>,
     pub files: Files,
+    /// What gods have not been told yet: [`Play::tells_gods`].
+    pub for_gods: Vec<Vec<u8>>,
 }
 
 /// What a line of a player can lead to.
@@ -97,8 +99,16 @@ impl Called {
 }
 
 impl Game {
+    /// The server's own words. Only the file has them.
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);
+    }
+
+    /// The file has this, and all gods who want to read of errors are to read it. Who that is only the connections
+    /// know, so it waits for [`Play::tells_gods`].
+    pub fn all_gods_read(&mut self, text: &(impl AsRef<[u8]> + ?Sized)) {
+        self.log(text.as_ref());
+        self.for_gods.push(text.as_ref().to_vec());
     }
 
     /// The zones, and all that they take to bring something new.
@@ -143,18 +153,29 @@ impl Game {
     /// Their file, as far as it can be read.
     pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
         let file = self.files.load(name).map_err(|why| {
-            self.log(format!("The save of {} cannot be read: {why}", shown(name)).as_bytes());
+            self.all_gods_read(&format!(
+                "The save of {} cannot be read: {why}",
+                shown(name)
+            ));
             Unreadable
         })?;
         let Some(file) = file else { return Ok(None) };
         self.is_missing(Part::Readings);
         let reading = save::read(&file).map_err(|damage| {
-            self.log(format!("The save of {} is damaged: {damage:?}", shown(name)).as_bytes());
+            self.all_gods_read(&format!(
+                "The save of {} is damaged: {damage:?}",
+                shown(name)
+            ));
             Unreadable
         })?;
         let (save, lost) = reading.accept_losses();
         for lost in lost {
-            self.log(format!("The save of {}: {lost:?}", shown(name)).as_bytes());
+            let line = format!("The save of {}: {lost}", shown(name));
+            match lost.change {
+                // Nobody has to do anything about it.
+                save::Change::Unusual => self.log(line.as_bytes()),
+                _ => self.all_gods_read(&line),
+            }
         }
         Ok(Some(save))
     }
@@ -176,7 +197,7 @@ impl Game {
                 true => known.add(save.save()),
                 false => {
                     let [has, is] = [shown(&name), String::from_utf8_lossy(is).into()];
-                    self.log(format!("The save of {has} is that of {is}.").as_bytes());
+                    self.all_gods_read(&format!("The save of {has} is that of {is}."));
                 }
             }
         }
@@ -188,16 +209,26 @@ impl Game {
     /// has a copy, whatever body they act in.
     pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
         let is_god = save.save().character.trust > 0;
-        let mut files = self.files.of_players(self.heart.now());
-        let installed = match save.install(&mut self.world, &mut files) {
+        let now = self.heart.now();
+        let installed = save.install(&mut self.world, &mut self.files.of_players(now));
+        let installed = match installed {
             Ok(installed) => installed,
-            Err(NotInstalled { why, file, .. }) => {
-                self.log(format!("SaveChar: {why:?}, and the file has: {file:?}").as_bytes());
+            Err(NotInstalled { why, file, save }) => {
+                let whose = FileName::of(save.save().character.names.name.as_bytes());
+                let line = match (whose, why) {
+                    (Some(of), save::Why::Disk(failed)) => {
+                        let file = format!("players.d/{}/{}", of.letter(), of.as_str());
+                        log::not_written(file, &failed)
+                    }
+                    (_, why) => format!("SaveChar: {why:?}"),
+                };
+                self.all_gods_read(&line);
+                self.log(format!("The file has: {file:?}").as_bytes());
                 return Err(file);
             }
         };
         if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
-            self.log(format!("The copy of a god's save: {why}").as_bytes());
+            self.all_gods_read(&format!("The copy of a god's save: {why}"));
         }
         Ok(installed)
     }
@@ -205,25 +236,41 @@ impl Game {
     /// The files of a player are gone for good. None if not all of them are, and then the log says why.
     pub fn deletes(&mut self, player: &Name) -> Option<Deleted> {
         let name = FileName::of(player.as_bytes())?;
-        let mut files = self.files.of_players(self.heart.now());
-        let gone = away::delete(&mut self.world, &name, &mut files);
-        gone.map_err(|why| why.to_string())
-            .map_err(|why| {
+        let goes = self.files.saves_of(&name);
+        let now = self.heart.now();
+        let gone = away::delete(&mut self.world, &name, &mut self.files.of_players(now));
+        match gone.map_err(|why| why.to_string()) {
+            Ok(gone) => {
+                for file in goes {
+                    self.all_gods_read(&format!("Deleting {file}"));
+                }
+                Some(gone)
+            }
+            Err(why) => {
                 let whose = shown(player);
-                self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());
-            })
-            .ok()
+                self.all_gods_read(&format!("The save of {whose} cannot be deleted: {why}"));
+                None
+            }
+        }
     }
 
     /// Whoever died in this room has left this corpse: `savecorpse`.
     pub fn keeps_the_corpse(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
         let short = self.world.item(corpse).map(|is| &is.short_description);
         let short = short.map(Text::as_bytes).unwrap_or_default();
-        self.log(&[b"Saving player corpse: ", short].concat());
-        let mut files = self.files.of_players(self.heart.now());
+        let line = [b"Saving player corpse: ", short].concat();
+        self.all_gods_read(&line);
+        let now = self.heart.now();
+        let mut files = self.files.of_players(now);
         let kept = last_corpse::keep(&mut self.world, &mut files, corpse, died_in);
+        drop(files);
         if let Err(why) = kept {
-            self.log(format!("Error in saving corpse to file! {why:?}").as_bytes());
+            let why = match why {
+                last_corpse::NotKept::Disk(failed) => log::not_written("corpsedata.dat", &failed),
+                why => format!("{why:?}"),
+            };
+            self.all_gods_read(&why);
+            self.all_gods_read("Error in saving corpse to file!");
         }
     }
 
@@ -376,7 +423,13 @@ impl Outside for Game {
         };
         let adjustments = presence::comes(&mut play, coming);
         for adjustment in adjustments {
-            self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
+            let lines = adjustment.lines(&shown(&name));
+            if lines.is_empty() {
+                self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
+            }
+            for line in lines {
+                self.all_gods_read(&line);
+            }
         }
         Ok(self.has_read())
     }
@@ -410,8 +463,10 @@ impl Outside for Game {
     }
 
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
-        let mut shelf = self.files.boards(self.heart.now());
-        let saved = self.boards.add(ended, &mut shelf);
+        let saved = self.boards.add(ended, &mut self.files.boards());
+        for line in self.boards.has_said() {
+            self.all_gods_read(&line);
+        }
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
@@ -439,6 +494,7 @@ impl Outside for Game {
             game: self,
             by: (),
         };
+        play.tells_gods();
         log::logs(&mut play, entry);
     }
 

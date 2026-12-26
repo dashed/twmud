@@ -1,6 +1,7 @@
 //! Somebody sends something: `do_mail_send`.
 
-use rules::install::{Failed, Step, install};
+use crate::channels::log::{all_gods_read, not_written, the_file_has};
+use rules::install::{Step, install};
 use rules::position::Position;
 
 use super::{Letters, Mailing, Waiting, file, log_half_a_letter, short, waiting};
@@ -70,7 +71,7 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
             let sender = real_names(game.world(), who);
             let line = [sender, b" tried to mail ", &thing, b" to ", &name, b"."];
             let line = line.concat();
-            game.log(&line);
+            the_file_has(game, &line);
         }
         return;
     }
@@ -349,16 +350,16 @@ fn writes(
     );
     let Ok(file) = file else {
         let line = format!("ERROR - a letter for {name} would be too long");
-        game.log(line.as_bytes());
+        the_file_has(game, &line);
         return false;
     };
     let apart = settle_for_a_letter(game);
     let written = install(&mut game.letters().disk(to, apart), &file);
-    if let Err(Failed { step, why }) = written {
-        let line = format!("ERROR - a letter for {name} cannot be written: {step:?}: {why}");
-        game.log(line.as_bytes());
+    if let Err(failed) = written {
+        let letters = format!("mail/{}/{}", to.letter(), to.as_str());
+        all_gods_read(game, &not_written(letters, &failed));
         // Later the letter is in its place, and whoever sent it must not have the item as well.
-        if step != Step::FlushFolder {
+        if failed.step != Step::FlushFolder {
             return false;
         }
     }
@@ -381,5 +382,5 @@ fn logs(game: &mut impl Mailing, who: CharacterId, thing: &[u8], to: &[u8]) {
     let level = format!("({level}) sends ");
     let sender = real_names(world, who);
     let line = [sender, level.as_bytes(), thing, b" to ", to, b"."].concat();
-    game.log(&line);
+    the_file_has(game, &line);
 }

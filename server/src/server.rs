@@ -147,6 +147,7 @@ impl<H: Host> Server<H> {
             last_lines: LastLines::default(),
             end: None,
             files,
+            for_gods: Vec::new(),
         };
         if let Err(why) = game.files.is_ready_for_a_crash() {
             game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
@@ -256,6 +257,7 @@ impl<H: Host> Server<H> {
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
+            self.play().tells_gods();
             self.game.settles_the_corpse();
         }
     }
@@ -449,6 +451,7 @@ impl<H: Host> Server<H> {
             }
         };
         self.game.sends(sent);
+        self.sessions.tells_of_addresses(&mut self.game);
     }
 
     fn commands(&mut self, name: &Name, line: &TypedLine) {

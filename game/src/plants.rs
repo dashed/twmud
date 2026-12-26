@@ -1,6 +1,6 @@
 //! Plants for spells grow wild, twice a day: `GrowPlants` in utility.c.
 
-use crate::channels::log::all_gods_read;
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::newcomers::{self, CannotMake, Making, Parts};
 use crate::random::Random;
 use crate::telling::Telling;
@@ -109,7 +109,7 @@ pub fn in_season(game: &mut impl Making) -> Harvest {
                 );
             }
             Err((number, why)) => {
-                game.log(format!("Plant {number} does not grow: {why:?}").as_bytes());
+                the_file_has(game, &format!("Plant {number} does not grow: {why:?}"));
             }
         }
     }

@@ -1,6 +1,7 @@
 //! The forger, who makes one weapon of two: `clan_forger` in spec_rooms.c.
 
 use super::{LIST, named, pays, tell_others};
+use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::{self, Things, Wanted};
 use crate::newcomers::{self, Finish, Making, Parts};
@@ -212,7 +213,7 @@ fn forge(game: &mut impl Making, who: CharacterId, argument: &[u8]) -> Result<()
     let (piece, title, word) = piece(edges[0]);
     let made = newcomers::item_or_log(game, piece, Place::Carried(who), Finish::Varied);
     let Ok(made) = made else {
-        game.log(b"screwup in clan_forger");
+        all_gods_read(game, "screwup in clan_forger");
         return Err("The Forger screwed up...".into());
     };
     // One in a hundred gets lost.

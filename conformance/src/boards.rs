@@ -39,10 +39,6 @@ impl Shelf for Files {
     fn disk(&mut self, board: BoardNumber) -> New<'_> {
         self.new_file(name_of(board))
     }
-
-    fn log(&mut self, line: &str) {
-        self.log.push(line.to_owned());
-    }
 }
 
 /// The boards of the land of [`telling`](crate::telling), and who writes on them.
@@ -76,7 +72,15 @@ impl telling::Ours<'_> {
         if boards::hears(self, who, command, argument) {
             self.events.push(Event::Takes);
         }
-        self.happened()
+        // That of the C++ server is not seen here.
+        let is_logged = |event: &Event| matches!(event, Event::Log(_));
+        let (logged, seen): (Vec<_>, _) = self.happened().into_iter().partition(is_logged);
+        let logged = logged.into_iter().map(|line| match line {
+            Event::Log(line) => String::from_utf8_lossy(line.as_bytes()).into_owned(),
+            other => unreachable!("{other:?} is no line of the log"),
+        });
+        self.boards.files.log.extend(logged);
+        seen
     }
 
     /// As [`Server::posts`](telling::Server::posts).
@@ -88,7 +92,9 @@ impl telling::Ours<'_> {
 
     fn ends(&mut self, who: usize, draft: Draft, text: &[u8]) {
         let Ours { boards, files, .. } = &mut self.boards;
-        if boards.add(draft.ends(text.to_vec()), files) == Err(NotSaved) {
+        let added = boards.add(draft.ends(text.to_vec()), files);
+        files.log.extend(boards.has_said());
+        if added == Err(NotSaved) {
             self.tell(self.land.characters[who], NotSaved::TEXT);
         }
     }

@@ -6,6 +6,7 @@ use super::caster::goes_off;
 use super::target::{Target, find};
 use super::within::{self, fades};
 use super::working::{Goal, Source, classes_of, reads};
+use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::first_that_counts;
 use crate::find::is_named;
@@ -56,7 +57,7 @@ fn is_here(stage: &impl Played, who: CharacterId) -> bool {
 
 fn complain(stage: &mut impl Played, complaint: &str, number: i32, item: &ItemTraits) {
     let text = format!("{complaint} {number} on ");
-    stage.log(&[text.as_bytes(), item.name.as_bytes()].concat());
+    all_gods_read(stage, &[text.as_bytes(), item.name.as_bytes()].concat());
 }
 
 /// What somebody carries by this name, or holds.

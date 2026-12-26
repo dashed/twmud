@@ -5,6 +5,7 @@
 //!
 //! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
 
+use crate::channels::log::all_gods_read;
 use crate::commands::{Whose, first_that_counts, halves, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
@@ -119,7 +120,7 @@ fn complain(game: &mut impl Scene, who: CharacterId, what: &str) {
     let name = world.name_of(who).unwrap_or_default();
     let place = format!(", VNum {number}): {what}");
     let text = [b"Mob (", name, place.as_bytes()].concat();
-    game.log(&text);
+    all_gods_read(game, &text);
 }
 
 fn is_short_for(word: &[u8], whole: &str) -> bool {
@@ -432,7 +433,7 @@ fn goes(game: &mut impl Scene, one: CharacterId, death: Option<&Settled>) {
 /// The codes in the text are read, as in what the game itself says.
 fn send(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if argument.is_empty() {
-        return game.log(b"MPSEND with no arguments");
+        return all_gods_read(game, "MPSEND with no arguments");
     }
     let (way, rest) = first_that_counts(argument);
     let text = rest.trim_ascii_start();
@@ -444,17 +445,17 @@ fn send(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         return send_around(game, who, text);
     }
     if rest.is_empty() {
-        return game.log(b"mpsend called with too few arguments");
+        return all_gods_read(game, "mpsend called with too few arguments");
     }
     let (name, rest) = first_that_counts(rest);
     if rest.is_empty() {
-        return game.log(b"mpsend called with too few arguments");
+        return all_gods_read(game, "mpsend called with too few arguments");
     }
     let world = game.world();
     let room = world.room_of(who);
     let whom = room.and_then(|room| unseen::person_in(world, room, Wanted::read(&name)));
     let Some(whom) = whom else {
-        return game.log(b"mprog: not a valid target");
+        return all_gods_read(game, "mprog: not a valid target");
     };
     let text = Phrase::of_a_program(rest.trim_ascii_start());
     let act = Act::new(text, who).towards(whom).hidden();

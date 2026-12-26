@@ -2,6 +2,7 @@
 //! what those get of their gold.
 
 use super::{Manner, begin, leave_group, stop};
+use crate::channels::log::all_gods_read;
 use crate::commands::{number, whole};
 use crate::find::{self, People, Wanted};
 use crate::gold::{may_give, may_give_who_has};
@@ -166,13 +167,8 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let name = world.character(who).map(|is| &is.about().short_description);
     let name = name.cloned().unwrap_or_default();
     if coins > 500_000 {
-        game.log(
-            &[
-                name.as_bytes(),
-                format!(" just split {coins} coins.").as_bytes(),
-            ]
-            .concat(),
-        );
+        let line = format!(" just split {coins} coins.");
+        all_gods_read(game, &[name.as_bytes(), line.as_bytes()].concat());
     }
     game.tell(who, &format!("You split {coins} coins.\n\r"));
     let split = game.world_mut().split(who, &others, &full, coins);

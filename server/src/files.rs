@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
+use game::channels::log::not_written;
 use game::guilds;
 use game::last_corpse::{Apart, Corpses};
 use game::mail::{Done, Letters};
@@ -131,6 +132,15 @@ impl Files {
         OfPlayers { files: self, now }
     }
 
+    /// Where the save of a player is, and the copy that the gods have, as the log names them. Only those that are
+    /// there.
+    pub fn saves_of(&self, name: &FileName) -> Vec<String> {
+        let files =
+            [GODS, PLAYERS].map(|folder| format!("{folder}/{}/{}", name.letter(), name.as_str()));
+        let there = |file: &String| self.lib.join(file).exists();
+        files.into_iter().filter(there).collect()
+    }
+
     /// Whoever has a save.
     pub fn players(&self) -> io::Result<Vec<Name>> {
         let mut players = Vec::new();
@@ -215,9 +225,9 @@ impl Files {
         }
     }
 
-    /// Those of the boards. What goes wrong with one is in the log, at this time.
-    pub fn boards(&self, now: UnixTime) -> impl Shelf {
-        OnTheShelf { files: self, now }
+    /// Those of the boards.
+    pub fn boards(&self) -> impl Shelf {
+        OnTheShelf { files: self }
     }
 
     /// Who may not come here, if there is such a list.
@@ -230,14 +240,13 @@ impl Files {
         let installed = install(&mut self.place_of(BANS), &bans.write());
         installed.map(drop).map_err(|failed| NotSure {
             is_there: failed.step == Step::FlushFolder,
-            why: format!("Cannot write {BANS}: {failed:?}"),
+            why: not_written(BANS, &failed),
         })
     }
 }
 
 struct OnTheShelf<'a> {
     files: &'a Files,
-    now: UnixTime,
 }
 
 impl OnTheShelf<'_> {
@@ -271,10 +280,6 @@ impl Shelf for OnTheShelf<'_> {
             new: self.name(board, ".tmp"),
             from: None,
         }
-    }
-
-    fn log(&mut self, line: &str) {
-        log(self.now, line.as_bytes());
     }
 }
 
