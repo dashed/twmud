@@ -2263,7 +2263,12 @@ const ATTACKS: &[Uses] = &[
         (CID, "thrust", THRUST),
     ],
     &[(ANN, "constrict", STARES), (BOB, "berserk", BERSERK)],
-    &[(ANN, "thought", STARES), (BOB, "berserk", BERSERK)],
+    // Fay needs a fight for her second cry even when the first is only a squeak.
+    &[
+        (ANN, "thought", STARES),
+        (BOB, "berserk", BERSERK),
+        (FAY, "hit dummy", &[]),
+    ],
     &[
         (CID, "score", &[]),
         (BOB, "berserk", BERSERK),

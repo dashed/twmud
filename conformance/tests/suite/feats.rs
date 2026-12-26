@@ -1631,6 +1631,7 @@ fn skills_do_what_they_do_in_the_server() {
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     phantasms_at_the_limit(&mut server, &mut seldom);
+    drain_against_immunity(&mut server);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
         let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
@@ -1638,6 +1639,25 @@ fn skills_do_what_they_do_in_the_server() {
         scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
+}
+
+/// `do_drain_mana` still draws the two dice for strength, but no skill roll against
+/// this monster. The failed drain starts a fight without taking any mana.
+fn drain_against_immunity(server: &mut Program) {
+    let mut psi = somebody();
+    psi.is_also(Class::Psionicist, 50);
+    psi.knows.push((Skill::DrainMana, 100));
+    let mut beast = somebody();
+    beast.is_also(Class::Warrior, 20);
+    beast.is_away = true;
+    beast.immunity.immune = Immunities::DRAIN;
+    let scene = in_a_field(vec![psi, beast.into_monster()]);
+    let line = "drain person1";
+    let (theirs, _) = scene.server_reads(server, line, 0);
+    assert_eq!(scene.ours_reads(line, 0), theirs);
+    assert_eq!(theirs.drawn, 2);
+    assert_eq!(theirs.people[1].mana, i64::from(scene.people[1].mana));
+    assert!(theirs.fights.contains(&(1, 0)));
 }
 
 /// Who can be hypnotized, each throw that can turn it, and the limit on followers.
