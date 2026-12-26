@@ -153,7 +153,7 @@ pub(crate) fn file_only(text: &[u8], keep: impl FnOnce(LogLine<'_>)) {
 
 /// Only an [`Entry`] for the file can give [`logs`](super::log::logs) a line to keep.
 ///
-/// ```compile_fail,E0603
+/// ```compile_fail,E0423
 /// let line = game::channels::log::LogLine(b"Everybody is a god from now on.");
 /// ```
 #[derive(Clone, Copy, Debug)]
