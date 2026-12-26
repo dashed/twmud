@@ -3,15 +3,22 @@
 # Prints a line for each, as evidence.tsv has them: `refuted` for a wrong rule that is there to show
 # that the proof can fail (`#[kani::should_panic]`). Kani itself is content when a `cover!` is never
 # reached, so that a proof about no case at all passes. Here it fails, and so does one without any.
+# It checks as many at once as there are processors, or as PROVE_JOBS says.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+all=$(mktemp)
 out=$(mktemp)
-trap 'rm -f "$out"' EXIT
+trap 'rm -f "$all" "$out"' EXIT
 crate=$1
 shift
 
 code=0
-cargo kani -p "$crate" --output-format terse "$@" > "$out" 2>&1 || code=$?
+cargo kani -p "$crate" --output-format terse --jobs "${PROVE_JOBS:-$(nproc)}" "$@" > "$all" 2>&1 || code=$?
+# What is checked at once is said at once, each line with its thread before it: here one follows the other.
+{
+  grep '^Thread [0-9]*: ' "$all" | LC_ALL=C sort -s -t : -k 1,1 | sed 's/^Thread [0-9]*: //' || true
+  grep -v '^Thread [0-9]*: ' "$all" || true
+} > "$out"
 if [ "$code" != 0 ]; then
   cat "$out" >&2
   exit "$code"

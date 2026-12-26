@@ -143,8 +143,8 @@ EOF
     bad=1
     cat "$out/$name.log" >&2
     grep -q '^Verification failed for' "$out/$name.log" || continue
-    # Kani writes each value as a comment above its bytes.
-    prove "$name" "$out/$name.c" --harness "$name::" -Z concrete-playback --concrete-playback=print 2>&1 |
+    # Kani writes each value as a comment above its bytes, and only when it checks one proof at a time.
+    PROVE_JOBS=1 prove "$name" "$out/$name.c" --harness "$name::" -Z concrete-playback --concrete-playback=print 2>&1 |
       awk '/^\/\/\/ Test generated for harness/ { harness = $NF }
         # It also gives an input for each `cover!`.
         /^\/\/\/ Check for/ { fails = !/`cover`/; if (fails) print "NOT EQUAL in " harness ", for:" }
