@@ -1,0 +1,231 @@
+A preparation follows its caster until the next check. A new
+room with the same number is a different room. Remember which
+one the caster was in and forget it when the room goes.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -6110,7 +6110,6 @@
+ 
+ static int enforest_done(spevent_type *se, long now);
+ static int enforest_keep(spevent_type *se, long now);
+-static int enforest_check(spevent_type *se, long now);
+ static int enforest_free(spevent_type *se, long now);
+ 
+ /* With what somebody waits for others, or makes forests. The forests themselves
+@@ -6184,13 +6183,10 @@
+    
+    se->type = SPELL_ENFOREST;
+    se->caster = ch;
+-   se->in_room = ch->in_room;
+    se->is_pulse = 1;
+-   se->duration = 1;
+-   se->expire_func = (event_func) enforest_check;
+    
+    spevent_depend_char(se, ch);
+-   spevent_start(se);
++   spevent_wait_for_others(se, real_roomp(ch->in_room));
+    
+    send_to_char("Waiting for another druid...\n\r", ch);
+    return;
+@@ -6263,15 +6259,6 @@
+    return 0;
+ }
+      
+-int enforest_check(spevent_type *se, long now) {
+-   if(se->caster->in_room != se->in_room) {
+-      spevent_destroy(se);
+-   } else {
+-      spevent_renew(se);
+-   }
+-   return 0;
+-}
+-
+ static int gust_expire(spevent_type*,long);   
+     
+ void spell_gust(ubyte level, struct char_data *ch, int type,
+@@ -6342,8 +6329,6 @@
+ struct pre_inferno_extra {
+    int cast_pos;
+ };
+-
+-static int inferno_check(spevent_type*, long);
+ 
+ void spell_inferno(ubyte level, struct char_data *ch, int type,
+ 		   struct char_data *victim, struct obj_data *obj) {
+@@ -6460,24 +6445,12 @@
+       
+       se->type = SPELL_INFERNO;
+       se->caster = ch;
+-      se->in_room = ch->in_room;
+       se->is_pulse = 1;
+-      se->duration = 1;
+-      se->expire_func = (event_func) inferno_check;
+       
+       spevent_depend_char(se, ch);
+-      spevent_start(se);
++      spevent_wait_for_others(se, real_roomp(ch->in_room));
+       
+       dlog("Inferno check started for %s %d", GET_NAME(ch), numcasters+1);
+       return;
+    }
+ }
+-
+-int inferno_check(spevent_type *se, long now) {
+-   if(se->caster->in_room != se->in_room) {
+-      spevent_destroy(se);
+-   } else {
+-      spevent_renew(se);
+-   }
+-   return 0;
+-}
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -6821,13 +6821,8 @@
+   send_to_room_except(buf, ch->in_room, ch);
+ 
+   spevent_depend_char(asp, ch);
+-  if(aspex->dam_func) {
+-    asp->follows_caster = TRUE;
+-    if(room_data *origin = real_roomp(asp->in_room))
+-      spevent_depend_room(asp, origin);
+-    else
+-      asp->in_room = NOWHERE;
+-  }
++  if(aspex->dam_func)
++    spevent_origin(asp, real_roomp(asp->in_room));
+   spevent_start(asp);
+ }
+ 
+@@ -7209,8 +7204,6 @@
+   return 0;
+ }
+ 
+-static int probe_check(spevent_type *se, long now);
+-
+ void probe_info(char_data *ch, char_data *vict) {
+   int lvl=GetMaxLevel(ch);
+   char buf[MAX_STRING_LENGTH];
+@@ -7389,7 +7382,6 @@
+   se = spevent_new();
+ 
+   se->type = SKILL_PROBE;
+-  se->in_room = ch->in_room;
+   se->caster = ch;
+ 
+   if(casters) {
+@@ -7403,27 +7395,13 @@
+   }
+ 
+   se->is_pulse = 1;
+-  se->duration = 1;
+-  se->expire_func = (event_func) probe_check;
+ 
+   spevent_depend_char(se, ch);
+   spevent_depend_char(se, vict);
+-  spevent_start(se);
++  spevent_wait_for_others(se, real_roomp(ch->in_room));
+ 
+   cprintf(ch, "Waiting for another psi to probe %s.\n\r", GET_NAME(vict));
+ }
+-
+-static int probe_check(spevent_type *se, long now) {
+-  if(se->caster->in_room == se->in_room) {
+-    spevent_renew(se);
+-  } else {
+-    spevent_destroy(se);
+-  }
+-
+-  return 0;
+-}
+-
+-static int group_attack_check(spevent_type*,long);
+ 
+ ACMD(do_group_attack) {
+   char buf[MAX_STRING_LENGTH];
+@@ -7522,24 +7500,10 @@
+   se = spevent_new();
+ 
+   se->type = SKILL_GROUP_ATTACK;
+-  se->in_room = ch->in_room;
+   se->caster = ch;
+-  se->duration = 1;
+-  se->extra = NULL;
+-  se->expire_func = (event_func) group_attack_check;
+ 
+   spevent_depend_char(se, ch);
+-  spevent_start(se);
+-}
+-
+-int group_attack_check(spevent_type *se, long now) {
+-  if(se->caster->in_room == se->in_room) {
+-    spevent_renew(se);
+-  } else {
+-    spevent_destroy(se);
+-  }
+-
+-  return 0;
++  spevent_wait_for_others(se, real_roomp(ch->in_room));
+ }
+ 
+ static int charge_elements_check(spevent_type*,long);
+diff --git a/src/spell_events.c b/src/spell_events.c
+--- a/src/spell_events.c
++++ b/src/spell_events.c
+@@ -208,8 +208,9 @@
+    struct spevent_list *node, *snode;
+    snode=(se)?se->next:rm->sp_list;
+    
++   /* Waiting for another druid does not make the room a forest. */
+    for(node=snode;node;node=node->next)
+-     if(node->sp_event->type == skill)
++     if(!node->sp_event->follows_caster && node->sp_event->type == skill)
+        return node;
+    
+    return NULL;
+@@ -300,6 +301,32 @@
+    se->room_list = gnode;
+ }
+ 
++/* Remember the room itself. Its number alone can be given to a new one. */
++void spevent_origin(struct spevent_type *se, struct room_data *room) {
++   se->follows_caster = TRUE;
++   se->in_room = room ? room->number : NOWHERE;
++   if(room)
++      spevent_depend_room(se, room);
++}
++
++static int still_waiting(event_t *event, long) {
++   struct spevent_type *se = (struct spevent_type *)event;
++   if(se->room_list && se->caster->in_room == se->in_room)
++      spevent_renew(se);
++   else
++      spevent_destroy(se);
++   return 0;
++}
++
++/* Whoever moves away stops waiting on the next beat, even if the room
++   goes too. Group attack waits in seconds, the others in pulses. */
++void spevent_wait_for_others(struct spevent_type *se, struct room_data *room) {
++   spevent_origin(se, room);
++   se->duration = 1;
++   se->expire_func = still_waiting;
++   spevent_start(se);
++}
++
+ void spevent_depend_obj(struct spevent_type *se, struct obj_data *obj) {
+    struct spevent_list *snode;
+    struct generic_list *gnode;
+diff --git a/src/spell_events.h b/src/spell_events.h
+--- a/src/spell_events.h
++++ b/src/spell_events.h
+@@ -16,6 +16,8 @@
+ void spevent_remove_all_room(room_data *rm);
+ void spevent_depend_char(spevent_type *se, char_data *ch);
+ void spevent_depend_room(spevent_type *se, room_data *rm);
++void spevent_origin(spevent_type *se, room_data *room);
++void spevent_wait_for_others(spevent_type *se, room_data *room);
+ void spevent_depend_obj (spevent_type *se, obj_data *obj);
+ 
+ #define SPEVENT_CHECK_CHAR(list,next,ch,skill) \

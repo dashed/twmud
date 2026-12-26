@@ -62,4 +62,8 @@ copies("clone_mobile"). copies("do_dup").
 text_of_copy("name"). text_of_copy("short_descr"). text_of_copy("long_descr").
 text_of_copy("description"). text_of_copy("title").
 found(Field, In, Line) :- write(W, _, Field, _, Line), text_of_copy(Field), in(W, In), copies(In).
+% This field belongs to spell events themselves. of_event above admits their other fields.
+origin_field("follows_caster").
+found(Field, In, Line) :- write(W, _, Field, _, Line), origin_field(Field),
+  in(W, In), In != "spevent_origin".
 found(Field, In, Line), cpp:file(File)

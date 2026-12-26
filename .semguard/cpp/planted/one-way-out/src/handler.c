@@ -36,3 +36,9 @@ static void ReadPlayer(struct char_data *somebody)
     free_char(copy);
     free_char(somebody); //~ one-way-out
 }
+
+static void spell_enforest(struct spevent_type *se, struct room_data *room)
+{
+    spevent_start(se); //~ one-way-out
+    spevent_wait_for_others(se, room);
+}

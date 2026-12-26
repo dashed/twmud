@@ -1,17 +1,21 @@
 // One spell that remembers a room. A forest or a pulse belongs to the room.
-// A damaging aura follows its caster. Take away either room or caster first,
+// A damaging aura follows its caster. A preparation does too, until its
+// next check of the starting room. Take away either room or caster first,
 // even while a timer is going off. A room built with the same number is new.
 //
 // spell_events.c: spevent_run, spevent_destroy and spevent_remove_all_room.
 // In game/src/world/live/rites.rs a timer has a handle instead of a pointer.
 // Here "waiting" means it can still go off (see timers.spock and handles.spock).
-// No clock or damage here. Only the return of a callback is assumed fair.
+// No clock or damage here. Return from the callback is assumed fair.
+// A preparation also assumes that a waiting check will get its turn.
 
 const FOLLOWS: Bool;
 const KEEPS_AURA: Bool;
 const UNLINKS: Bool;
 const DEFERS: Bool;
 const CHECKS: Bool;
+const PREPARING: Bool;
+const CHECKS_ORIGIN: Bool;
 
 struct Spell {
     room: Bool,
@@ -61,11 +65,15 @@ impl Spell {
 
     action finish(self) -> Spell {
         require self.running;
+        // Project the case in which the caster would be at the same number.
+        // still_waiting and Does::Waits require the same room as well.
+        let lost = !self.room && (CHECKS_ORIGIN || !self.new_room);
+        let done = if PREPARING && lost { self.end() } else { self };
         Self {
-            ..self,
+            ..done,
             running: false,
-            waiting: !self.ended || !CHECKS,
-            frees: if self.ended { self.frees + 1 } else { self.frees },
+            waiting: !done.ended || !CHECKS,
+            frees: if done.ended { done.frees + 1 } else { done.frees },
         }
     }
 
@@ -124,7 +132,15 @@ impl Spell {
         && (!self.ended ==> self.caster && (self.room || FOLLOWS))
     }
 
-    fn only_aura_goes_on(self, next: Spell) -> Bool {
+    fn stops_on_check(self, next: Spell) -> Bool {
+        !self.room && self.running && !next.running ==> next.ended
+    }
+
+    fn stops_waiting() -> Temporal {
+        leads_to(fn(s: Spell) { !s.room }, fn(s: Spell) { s.ended })
+    }
+
+    fn caster_keeps_it(self, next: Spell) -> Bool {
         self.room && !next.room && !self.ended ==> next.ended == !FOLLOWS
     }
 
@@ -139,6 +155,8 @@ model room_spell {
     const UNLINKS = true;
     const DEFERS = true;
     const CHECKS = true;
+    const PREPARING = false;
+    const CHECKS_ORIGIN = true;
     init = Spell::init;
     next = Spell::next;
     invariants = [
@@ -146,7 +164,7 @@ model room_spell {
         Spell::one_end,
         Spell::only_a_live_spell_waits,
     ];
-    step_properties = [Spell::only_aura_goes_on];
+    step_properties = [Spell::caster_keeps_it];
     properties = [Spell::released];
     fairness = [strongly_fair(fn(s: Spell) { s.finish() })];
     deadlock = false;
@@ -155,6 +173,31 @@ model room_spell {
 model caster_spell {
     ..room_spell;
     const FOLLOWS = true;
+}
+
+model waiting_cast {
+    ..caster_spell;
+    const PREPARING = true;
+    step_properties = [
+        Spell::caster_keeps_it,
+        Spell::stops_on_check,
+    ];
+    properties = [
+        Spell::released,
+        Spell::stops_waiting,
+    ];
+    fairness = [
+        weakly_fair(fn(s: Spell) { s.begin() }),
+        strongly_fair(fn(s: Spell) { s.finish() }),
+    ];
+}
+
+model bug_waits_in_a_new_room {
+    ..waiting_cast;
+    const CHECKS_ORIGIN = false;
+    properties = [];
+    fairness = [];
+    expect = step_property(Spell::stops_on_check);
 }
 
 model bug_spell_remembers_the_room {
@@ -186,5 +229,5 @@ model bug_aura_lost_with_room {
     const KEEPS_AURA = false;
     properties = [];
     fairness = [];
-    expect = step_property(Spell::only_aura_goes_on);
+    expect = step_property(Spell::caster_keeps_it);
 }

@@ -22,4 +22,8 @@ unheld(F, S) :- function(F, "boot_players", _, _), gets(F, S, "ReadPlayer").
 unheld(F, S) :- function(F, "ReadPlayer", _, _), gets(F, S, "blank_for_list").
 allowed(C) :- call(C, "free_char", _), inside(C, F), arg(C, 0, A), cpp:shape(A, S), unheld(F, S).
 found(How, In, Line) :- call(C, How, Line), step(How), !allowed(C), in(C, In).
+% The four preparations must wait in their original room.
+waits("spell_enforest"). waits("spell_inferno"). waits("do_probe"). waits("do_group_attack").
+starts_directly("spevent_start").
+found(How, In, Line) :- call(C, How, Line), starts_directly(How), in(C, In), waits(In).
 found(How, In, Line), cpp:file(File)

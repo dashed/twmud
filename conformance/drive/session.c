@@ -106,6 +106,8 @@
  *   guilds                 the game has the guilds of guilds.dat: bootguilds(), which nothing calls
  *   chest N                the gold and the experience that guild N has
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
+ *   enforest NAME          cast the spell directly, before the next pulse
+ *   rebuild NUMBER         create the room again, while nobody is in it
  *   magic NAME             for each waiting spell its number and how many rooms it holds
  *   timers                 how many timers wait for a pulse, and how many for a time (events.c)
  *   items                  what does not fit together about the items in the game, see items() below
@@ -1145,6 +1147,14 @@ static void answer(char *request)
             for_a_time++;
         fprintf(answers, "%d\n%d\n", waiting, for_a_time);
         return;
+    } else if (IS("enforest", 1)) {
+        struct char_data *who = curr_character(player(word[1]));
+        spell_enforest(GetMaxLevel(who), who, SPELL_TYPE_SPELL, NULL, NULL);
+    } else if (IS("rebuild", 1)) {
+        room_num number = atoi(word[1]);
+
+        if (!real_roomp(number))
+            CreateOneRoom(number);
     } else if (IS("raze", 1)) {
         room_num number = atoi(word[1]), range[2] = {number, number};
 

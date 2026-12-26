@@ -31,3 +31,9 @@ static void clone_mobile(struct char_data *copy)
 {
     copy->player.name = 0; //~ fields-have-owners
 }
+
+static void planted_origin(struct spevent_type *se, struct room_data *room)
+{
+    se->follows_caster = TRUE; //~ fields-have-owners
+    spevent_origin(se, room);
+}

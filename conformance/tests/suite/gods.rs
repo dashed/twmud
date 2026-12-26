@@ -486,6 +486,7 @@ fn a_monster_like_another_has_its_levels() {
 /// Whoever is purged is gone in every body, and the next command finds nobody. So is a room.
 #[test]
 fn whoever_is_purged_is_quite_gone() {
+    when_the_same_room_number_returns();
     while_the_store_is_empty();
 
     for (action, message, spell) in [
@@ -541,6 +542,28 @@ fn whoever_is_purged_is_quite_gone() {
     game.types(god, "purge zorbane");
     game.see("run 40");
     assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// A druid waits in the original room. The number can be used again
+/// before the next pulse, but the new room does not inherit the spell.
+fn when_the_same_room_number_returns() {
+    let mut game = Game::start(Build::Sanitize);
+    let _ = god(&mut game);
+    game.see("set zorbane trust 0");
+    game.see("place zorbane 1531");
+    game.see("enforest zorbane");
+    game.see("run 3");
+    assert_eq!(game.ask("magic zorbane"), ["343 1"]);
+    game.see("place zorbane 1530");
+    game.see("raze 1531");
+    assert_eq!(game.ask("room 1531"), ["0"]);
+    game.see("rebuild 1531");
+    assert_eq!(game.ask("room 1531"), ["1"]);
+    game.see("place zorbane 1531");
+    assert_eq!(game.ask("magic zorbane"), ["343 0"]);
+    game.see("run 3");
+    assert_eq!(game.ask("magic zorbane"), Vec::<String>::new());
     game.end();
 }
 
