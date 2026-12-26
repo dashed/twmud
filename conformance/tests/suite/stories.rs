@@ -4880,18 +4880,24 @@ const PET_SHOP: i32 = 2631;
 const MERCENARIES: i32 = 13530;
 const BEAGLE: i32 = 3092;
 const WOLF: i32 = 3094;
+const MERCENARY: i32 = 3664;
 
 /// Three animals wait behind the pet shop, of which the beagle does not stay where it is, and one mercenary
-/// behind the other shop.
+/// behind the other shop, who attacks whom they see. So does the one whom somebody hires, as soon as they are
+/// free: gold tames nobody.
 fn pets_for_sale(label: &str) -> World {
     let waits = |kind, shop| format!("M 0 {kind} 1 {}", shop + 1);
     let animals = [BEAGLE, 3093, WOLF].map(|animal| waits(animal, PET_SHOP));
-    let mercenary = waits(3664, MERCENARIES);
+    let mercenary = waits(MERCENARY, MERCENARIES);
     let resets = [&*animals[0], &animals[1], &animals[2], &mercenary];
     let world = world_with(label, &resets);
     edit(&world, "tinyworld.mob", BEAGLE, |beagle| {
         assert!(beagle.contains("\n2 0 100 A 1"), "{beagle}");
         beagle.replace("\n2 0 100 A 1", "\n0 0 100 A 1")
+    });
+    edit(&world, "tinyworld.mob", MERCENARY, |mercenary| {
+        assert!(mercenary.contains("\n6 0 0 A 1"), "{mercenary}");
+        mercenary.replace("\n6 0 0 A 1", "\n38 0 0 A 1")
     });
     edit(&world, "tinyworld.wld", PET_SHOP, |room| {
         with_ways(room, "0", &[('1', ROAD)])
@@ -4902,8 +4908,9 @@ fn pets_for_sale(label: &str) -> World {
     world
 }
 
-/// Ann buys pets until there may be no more, and Hal, who is behind the shop, is none. Bob has no gold for
-/// one, kills one, and learns nothing from that. Cid has work for the mercenary.
+/// Ann buys pets until there may be no more, and Hal, who is behind the shop, is none, and none either when
+/// they are an orc. Bob has no gold for one, kills one, and learns nothing from that. Cid has work for the
+/// mercenary.
 fn pets(seed: u64) -> History {
     let mut ann = in_room(PET_SHOP, ANN);
     ann.points.gold = 100_000;
@@ -4913,6 +4920,7 @@ fn pets(seed: u64) -> History {
     let mut bob = in_room(PET_SHOP, BOB);
     bob.points.gold = 0;
     (bob.level, bob.max_level) = ([20; 16], [20; 16]);
+    let hal = expert(PET_SHOP + 1, HAL, Class::Mage, &[Skill::PolymorphSelf]);
     // With the name of the wolf these are 49 letters, and 50.
     let fits = format!("buy wolf {}", "a".repeat(44));
     let too_long = format!("buy wolf {}", "b".repeat(45));
@@ -4920,7 +4928,7 @@ fn pets(seed: u64) -> History {
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
-        .player(HAL, in_room(PET_SHOP + 1, HAL), false)
+        .player(HAL, hal, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
@@ -4960,6 +4968,8 @@ fn pets(seed: u64) -> History {
             ],
             6,
         )
+        .step("an orc", &[(HAL, "cast 'polymorph self' orc"); 4], 60)
+        .step("no orc for sale", &[(BOB, "list"), (BOB, "buy orc")], 3)
         .step("one is dead", &[(BOB, "score"), (BOB, "kill rex")], 60)
         .step(
             "a mercenary",
@@ -7158,6 +7168,13 @@ fn procedures_do_the_same() {
         "'My Name is Rex'",
         "SPCA rules",
     ]);
+    bought.are_read_in(
+        &[
+            ("an orc", HAL, "You polymorph into"),
+            ("no orc for sale", BOB, "There is no such pet!"),
+        ],
+        &[("no orc for sale", BOB, " - an orc")],
+    );
     wished.are_read(&[
         "a prayer to Odin.",
         "You notice a faint light in Odin's eye.",
