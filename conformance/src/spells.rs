@@ -22,7 +22,6 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::effects::texts;
 use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
 use game::following::Obeying;
 use game::monsters::Procedure;
@@ -47,8 +46,8 @@ use game::sight::View;
 use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
-use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
+use game::spells::{due, use_magic};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
@@ -301,6 +300,20 @@ impl Away {
         (save.objects, save.affects) = (Vec::new(), Vec::new());
         game::save::read(&save.encode()).unwrap().exact().unwrap()
     }
+}
+
+/// An effect of which the hour or the round is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Passes {
+    /// One of [`Scene::people`].
+    pub who: usize,
+    /// The newest of this skill.
+    pub of: Skill,
+    /// From whom they have it. None if whoever that was is gone, and for what they have made of themselves.
+    pub by: Option<usize>,
+    /// What makes it easier to get rid of it.
+    pub bonus: i32,
+    pub is_a_stun: bool,
 }
 
 /// What a shifter has made of their body, by this skill.
@@ -1339,26 +1352,44 @@ impl Scene {
         ours.seen()
     }
 
-    /// The hour of what a skill has made of the first one is over in the C++ server.
-    pub fn server_passes(&self, server: &mut Program, skill: Skill) -> Seen {
+    /// The hour or the round of what somebody is under is over in the C++ server.
+    pub fn server_passes(&self, server: &mut Program, over: &Passes, seed: u64) -> Seen {
         self.enter(server);
-        let (seen, _) = Seen::read(&server.lines(&format!("passes {}", skill.number())));
+        server.tell(&format!("seed {seed}"));
+        let Passes { who, of, by, .. } = over;
+        let (of, by) = (of.number(), by.map_or(-1, |by| by as i32));
+        let (bonus, is_a_stun) = (over.bonus, i32::from(over.is_a_stun));
+        let request = format!("passes {who} {of} {by} {bonus} {is_a_stun}");
+        let (mut seen, _) = Seen::read(&server.lines(&request));
+        // `fight::begin` itself runs here, and not the note that a spell makes of it. That they fight
+        // is in `Seen::fights`.
+        (seen.events).retain(|event| !matches!(event, Event::Attacked { .. }));
         seen
     }
 
-    /// The same with `game::world`.
-    pub fn ours_passes(&self, skill: Skill) -> Seen {
-        let mut ours = Ours::new(self, 0);
-        let me = ours.ids[0];
-        let effects = ours.world.character(me).unwrap().causes().effects();
+    /// The same with `game::effects`.
+    pub fn ours_passes(&self, over: &Passes, seed: u64) -> Seen {
+        let mut ours = Ours::new(self, seed);
+        let who = ours.ids[over.who];
+        let effects = ours.world.character(who).unwrap().causes().effects();
         let mut of_it = (effects.list().iter())
-            .filter(|(_, effect)| usize::try_from(effect.of) == Ok(skill.number().into()));
-        let id = of_it.next().expect("they are under it").0;
-        let timer = timer_of(me, id, &mut Heart::start(NOW), &mut ours.world);
-        let timer = timer.expect("each effect has one");
-        if let Some(ended) = ours.world.effect_is_due(timer, |_, _| unreachable!()) {
-            texts::tell(&mut ours, me, &ended);
+            .filter(|(_, effect)| usize::try_from(effect.of) == Ok(over.of.number().into()));
+        let (mut id, mut effect) = *of_it.next().expect("they are under it");
+        if effect.lasts == Lasts::Hours {
+            // It is the newest, so it is so again.
+            (effect.caster, effect.bonus) = (over.by.map(|by| ours.ids[by]), over.bonus);
+            if over.is_a_stun {
+                effect.lasts = Lasts::Rounds;
+            }
+            let mut effects = ours.world.effects_mut(who).unwrap();
+            assert!(effects.end(id));
+            id = effects.begin(effect);
+            if over.is_a_stun {
+                assert!(ours.world.stun(who));
+            }
         }
+        let timer = timer_of(who, id, &mut Heart::start(NOW), &mut ours.world);
+        due::goes_off(&mut ours, timer.expect("each effect has one"));
         ours.seen()
     }
 

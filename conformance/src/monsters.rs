@@ -657,10 +657,6 @@ impl movement::Scene for Ours<'_> {
         false
     }
 
-    fn breaks_free(&mut self, _: CharacterId) -> bool {
-        unreachable!("nobody is in a web");
-    }
-
     fn stays_mounted(&mut self, _: CharacterId) -> bool {
         unreachable!("nobody rides");
     }

@@ -1336,11 +1336,14 @@ static void suffers(void)
 
 static void passes(void)
 {
-    int type = word();
-    struct affected_type *af = person[0].ch->affected;
+    struct affected_type *af = person[word()].ch->affected;
+    int type = word(), by, is_a_stun;
     while (af->type != type) af = af->next;
+    if ((by = word()) >= 0) af->caster = person[by].ch;
+    af->save_bonus = word();
+    is_a_stun = word();
     drawn = 0;
-    affect_event(af, pulse);
+    (is_a_stun ? stun_event : affect_event)(af, pulse);
     told();
     state();
 }

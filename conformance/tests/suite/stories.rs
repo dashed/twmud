@@ -3175,6 +3175,8 @@ fn meteors(seed: u64) -> History {
 /// Ann strikes with a weapon that has the same spell in it in each place for one, and a monster has a ring
 /// that is a shield of poison. It strikes at Bob twenty times in each round, one blow in fifty poisons, and
 /// nothing saves them from it: in 33 rounds it comes 13 times, and never once in 500,000 tellings.
+///
+/// Cid and Dee are in webs. Cid never gets out, and Dee does at the first try or a later one.
 fn arms(seed: u64) -> History {
     fn world(label: &str) -> World {
         let ring = format!("E 1 {RING} 5 1");
@@ -3215,11 +3217,28 @@ fn arms(seed: u64) -> History {
         location: SAVING_THROWS,
         bitvector: 0,
     }];
+    let webbed = |name, throws| {
+        let mut save = strong(name, 5);
+        save.affects = vec![Affect {
+            kind: Skill::Web.number() as i16,
+            duration: 100,
+            modifier: throws,
+            location: SAVING_THROWS,
+            bitvector: 0,
+        }];
+        save
+    };
     History::new("arms", seed, world)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
+        .player(CID, webbed(CID, 20), false)
+        .player(DEE, webbed(DEE, -20), false)
         .log_in(ANN)
         .log_in(BOB)
+        .log_in(CID)
+        .log_in(DEE)
+        .step("two are in webs", &[(CID, "north"), (DEE, "north")], 14)
+        .step("one tries on", &[(DEE, "south"); 4], 60)
         .step("bob is struck", &[(BOB, "hit dummy")], 20)
         .step("ann strikes", &[(ANN, "hit dummy")], 400)
         .step("what is left", &[(ANN, "look"), (BOB, "score")], 4)
@@ -5162,6 +5181,8 @@ fn arms_do_the_same() {
         "You chill ",
         "shield of poison engulfs you",
         " is poisoned!",
+        "You are entrapped in sticky webs!",
+        "You pull free from the sticky webbing!",
     ];
     tell_all(arms, &not_yet).are_read(&texts);
 }
