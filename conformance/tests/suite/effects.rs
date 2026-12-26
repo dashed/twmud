@@ -33,6 +33,7 @@ use conformance::playable::{PASSWORD, character, named, now};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::{Client, Server, World, tail};
 use ephyra::Source;
+use game::world::flags::RoomFlags;
 
 /// Servers, each with its own race and characters.
 const CASES: u64 = 3;
@@ -198,7 +199,9 @@ const RACES: &[Race] = &[
 /// `CONFORMANCE_SEED` repeats a failing run.
 fn seed() -> u64 {
     let asked = Asked::ConformanceSeed.number();
-    asked.unwrap_or_else(|| now() as u64)
+    let seed = asked.unwrap_or_else(|| now() as u64);
+    eprintln!("CONFORMANCE_SEED={seed}");
+    seed
 }
 
 /// The names `stat` gives the bits of the flags and immunities, from the server's sources.
@@ -800,7 +803,7 @@ fn run(case: &Case) -> Vec<String> {
         seed: case.seed,
         found: Vec::new(),
     };
-    let world = quiet_world("effects");
+    let world = sheltered("effects", &[QUIET_ROOM]);
     save_god(&world, &case.base);
     case.save(&world, TWIN, |_| {});
     case.save(&world, BARE, |save| save.objects.clear());
@@ -1212,8 +1215,19 @@ fn exit_to_trap(room: &str) -> String {
     )
 }
 
-/// A room that kills whoever walks in (`DEATH`).
-fn deadly(room: &str) -> String {
+/// These rooms are beaches. Closing the exits keeps soldiers out, but
+/// leaves players with as few as one hit point exposed to lightning.
+fn sheltered(label: &str, rooms: &[i32]) -> World {
+    let world = quiet_world(label);
+    for &number in rooms {
+        edit(&world, "tinyworld.wld", number, |room| {
+            with_flag(room, RoomFlags::INDOORS)
+        });
+    }
+    world
+}
+
+fn with_flag(room: &str, flag: RoomFlags) -> String {
     let mut lines: Vec<String> = room.lines().map(str::to_owned).collect();
     let at = lines
         .iter()
@@ -1221,7 +1235,7 @@ fn deadly(room: &str) -> String {
         .expect("the end of the description")
         + 1;
     let mut fields: Vec<&str> = lines[at].split(' ').collect();
-    let flags = format!("{}", fields[1].parse::<u32>().unwrap() | 1 << 1);
+    let flags = format!("{}", fields[1].parse::<i64>().unwrap() | flag.0);
     fields[1] = &flags;
     lines[at] = fields.join(" ");
     lines.join("\n") + "\n"
@@ -1238,7 +1252,7 @@ fn back_from_menu(case: &Case) -> Vec<String> {
         seed: case.seed,
         found: Vec::new(),
     };
-    let world = quiet_world("menu");
+    let world = sheltered("menu", &[QUIET_ROOM]);
     save_god(&world, &case.base);
     // The god keeps armor up on them, so none of their own effects is armor.
     let with: Vec<Affect> = case.with.iter().filter(|a| a.kind != 1).cloned().collect();
@@ -1444,9 +1458,11 @@ fn death_ends_effects(case: &Case) -> Vec<String> {
     };
     let mut with = [&case.with[..], &case.dispelled, &case.not_dispelled].concat();
     with.retain(|a| !protects(a.location, a.modifier, a.bitvector));
-    let world = quiet_world("death");
+    let world = sheltered("death", &[QUIET_ROOM, ARENA]);
     edit(&world, "tinyworld.wld", ARENA, exit_to_trap);
-    edit(&world, "tinyworld.wld", TRAP_ROOM, deadly);
+    edit(&world, "tinyworld.wld", TRAP_ROOM, |room| {
+        with_flag(room, RoomFlags::DEATH)
+    });
     edit(&world, "tinyworld.mob", DUMMY, |m| dummy(m, 0, DEADLY));
     save_god(&world, &case.base);
     let mortal = |save: &mut Save| {
@@ -1866,7 +1882,7 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
         found: Vec::new(),
     };
     let g = &mut Source::new(seed, 30);
-    let world = quiet_world("flags");
+    let world = sheltered("flags", &[QUIET_ROOM]);
     save_god(&world, &character(g));
     let all: Vec<Givers> = kinds
         .iter()
@@ -2003,7 +2019,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
         found: Vec::new(),
     };
     let g = &mut Source::new(seed, 30);
-    let world = quiet_world("invisible");
+    let world = sheltered("invisible", &[ARENA]);
     let own = 1u32 << *g.pick(MOB_SAFE);
     let given = loop {
         let bit = 1u32 << *g.pick(MOB_SAFE);
