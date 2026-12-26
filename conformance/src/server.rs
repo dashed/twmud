@@ -34,8 +34,12 @@ pub const QUICK: u32 = 80_000;
 /// How long a client waits for text before it looks at the time again.
 const POLL: Duration = Duration::from_millis(50);
 
+/// What valgrind left in `lib/` when a server crashed in 2004 or so: two thirds of all that is there, which no
+/// server reads and every world would have a copy of.
+const CORE_DUMP: &str = "vgcore.1539";
+
 /// The repository's game data without its characters, copied once per test process.
-fn template() -> &'static Path {
+pub(crate) fn template() -> &'static Path {
     static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
         let lib = crate::scratch_for_process("template").join("lib");
@@ -43,7 +47,7 @@ fn template() -> &'static Path {
         for entry in fs::read_dir(repo().join("lib")).expect("read the repository's lib/") {
             let entry = entry.unwrap();
             let name = entry.file_name();
-            if name != "players.d" && name != "gods.d" && name != "CVS" {
+            if !["players.d", "gods.d", "CVS", CORE_DUMP].contains(&&*name.to_string_lossy()) {
                 clone(&entry.path(), &lib.join(name));
             }
         }
