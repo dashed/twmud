@@ -1023,7 +1023,18 @@ struct Odds {
     then: &'static str,
 }
 
-const ODDS: [Odds; 12] = [
+const ODDS: [Odds; 13] = [
+    Odds {
+        when: "somebody resists the bard",
+        skill: Skill::Suggestion,
+        stand: |scene| {
+            let lute = Thing::new(At::Worn(0, Slot::Held), crate::suggesting::LUTE);
+            scene.things.push(lute);
+            resists(scene, Immunities::BARD);
+        },
+        draw: percent,
+        then: "does what the bard suggests",
+    },
     Odds {
         when: "somebody sees the thief",
         skill: Skill::Backstab,
@@ -1159,14 +1170,18 @@ fn seeds_for_each(draw: fn(&mut Seeded) -> Option<i32>) -> BTreeMap<i32, u64> {
 /// number that is wrong by a few shows in one of a hundred cases, so here the draw takes each value.
 #[test]
 fn a_contest_turns_on_the_same_number_as_in_the_server() {
-    let feats = feats();
     let mut server = rig();
     for odds in ODDS {
         let skill = odds.skill;
-        let (.., command) = { feats.iter() }
-            .find(|(one, ..)| *one == skill)
+        let command = game::commands::Command::all()
+            .find(|command| Skill::of(*command) == Some(skill))
             .expect("it is in the table");
-        let line = format!("{command} person1");
+        let rest = if skill == Skill::Suggestion {
+            " say hello"
+        } else {
+            ""
+        };
+        let line = format!("{} person1{rest}", command.name());
         let mut user = Person {
             knows: vec![(skill, 60), (Skill::Backstab, 60)],
             ..somebody()
@@ -1841,6 +1856,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "to help makes them worse",
             after.alignment < before.alignment.into(),
+        ),
+        (
+            "does what the bard suggests",
+            seen.events
+                .iter()
+                .any(|event| matches!(event, Event::Obeys { who: 1, .. })),
         ),
         (
             "the two fight each other",

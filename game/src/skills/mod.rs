@@ -14,7 +14,7 @@ mod doorbash;
 pub mod feats;
 mod fighters;
 mod lessons;
-mod mind;
+pub mod mind;
 mod probing;
 pub(crate) mod shifter;
 mod shifting;

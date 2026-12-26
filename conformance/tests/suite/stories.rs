@@ -2139,9 +2139,16 @@ const THRUST: &[&str] = &[
     "You've botched the thrust, and run past your target!",
 ];
 
-/// The same for the skills of a fight. Ann is a psionicist, Bob a warrior, Cid a ranger, and Fay has learned
+const SUGGESTION: &[&str] = &[
+    " is persuaded.",
+    " is not persuaded.",
+    " does not like your attempt at persuasion!",
+];
+
+/// The same for the skills of a fight. Ann is a psionicist, Bob a warrior and bard, Cid a ranger, and Fay has learned
 /// to hurt all around. Whoever names nobody does it to the one whom they fight.
 const ATTACKS: &[Uses] = &[
+    &[(BOB, "suggestion dummy say hello there", SUGGESTION)],
     &[
         (
             BOB,
@@ -2557,7 +2564,14 @@ fn attacks(seed: u64) -> History {
     // The log of what whoever is read has is only written if somebody has something.
     ann.objects = vec![key()];
     ann.affects = vec![changed(THROWS_BETTER, 20)];
-    let mut bob = expert(CAFE, BOB, Class::Warrior, &[Skill::Berserk]);
+    let mut bob = expert(
+        CAFE,
+        BOB,
+        Class::Warrior,
+        &[Skill::Berserk, Skill::Suggestion],
+    );
+    bob.class |= 1 << Class::Bard as i32;
+    bob.objects = vec![saxophone()];
     bob.affects = vec![changed(SAVES_WORSE, 50)];
     let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
     let around = [Skill::Brainstorm, Skill::Explode, Skill::Flail];

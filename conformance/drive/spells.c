@@ -493,6 +493,13 @@ void note_log(const char *text)
     put_text(text);
 }
 
+static void note_line(struct char_data *ch, const char *line)
+{
+    told();
+    printf("obeys %d ", number_of(ch));
+    put_text(line);
+}
+
 static void note_debug(const char *format, ...)
 {
     char text[MAX_STRING_LENGTH];
@@ -653,7 +660,10 @@ static struct checked_items {
     }
 } checked_items;
 #define obj_index checked_items
+/* What somebody is talked into can be any command. It is told, and not done. */
+#define command_interpreter(ch, line, expand) note_line(ch, line)
 #include "skills.c"
+#undef command_interpreter
 #undef make_object
 #undef obj_index
 #undef DamageTrivia

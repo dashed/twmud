@@ -18,6 +18,7 @@ use game::posture::{self, Posture};
 use game::presence::temple;
 use game::program::deeds::{self, Deed};
 use game::skills::feats::use_skill;
+use game::skills::mind;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
@@ -437,6 +438,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
+        Handler::Suggestion => |play, given| mind::suggest(play, given.call),
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Tan => uses_a_skill,
@@ -552,7 +554,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stay
         | Handler::Steal
         | Handler::String
-        | Handler::Suggestion
         | Handler::Swapzone
         | Handler::Track
         | Handler::Vote

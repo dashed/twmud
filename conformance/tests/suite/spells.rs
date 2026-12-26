@@ -1038,8 +1038,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Saved { .. } => Some("saved"),
             Event::Logged(_) => Some("logged"),
             Event::Flees { .. } => Some("flees"),
-            // See `company`.
-            Event::Says(_) | Event::Kept { .. } => None,
+            // See `company` and `suggesting`.
+            Event::Says(_) | Event::Kept { .. } | Event::Obeys { .. } => None,
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,

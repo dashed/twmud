@@ -7,5 +7,7 @@ asks(F, File, Line) :- step(To), ref(F, To, Kind, File, Line), Kind != "use".
 step("game::skills::using::ask"). step("game::skills::using::decides").
 may("game::skills::using"). may("game::skills::feats").
 may("game::skills::doorbash"). may("game::skills::shifting"). may("game::attacking::retreating").
+% A bard asks before finding out what the monster is to do.
+allowed("game::skills::mind::suggest").
 allowed(F) :- may(M), within(F, M).
 asks(F, File, Line), runs(F, _), !allowed(F)

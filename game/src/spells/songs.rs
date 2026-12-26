@@ -22,7 +22,7 @@ const INSTRUMENTS: [ItemNumber; 10] = [
 ];
 
 /// Whether they hold something to play on. If not, they read so: `is_hold_instrument` in magic.c.
-pub(super) fn has_instrument(stage: &mut impl Magic, who: CharacterId) -> bool {
+pub(crate) fn has_instrument(stage: &mut impl Magic, who: CharacterId) -> bool {
     let world = stage.world();
     let held = world
         .worn(who, Slot::Held)

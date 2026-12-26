@@ -53,4 +53,6 @@ mod stabs;
 #[cfg(kani)]
 mod strength;
 #[cfg(all(kani, feature = "game"))]
+mod suggestion;
+#[cfg(all(kani, feature = "game"))]
 mod worth;

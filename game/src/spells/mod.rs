@@ -28,7 +28,7 @@ pub mod moves;
 pub mod returns;
 pub mod saving;
 mod skies;
-mod songs;
+pub(crate) mod songs;
 pub mod target;
 pub mod things;
 pub mod together;

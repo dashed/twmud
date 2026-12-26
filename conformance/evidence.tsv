@@ -684,6 +684,8 @@ skills	proof	kani	equal::stabs::one_in_a_hundred_less_there_is_noticed	refuted	l
 skills	proof	kani	equal::contest::everybody_has_the_same_hold_of_their_mind	proved	linux
 skills	proof	kani	equal::contest::a_fifth_of_both_here_is_noticed	refuted	linux
 skills	proof	kani	equal::contest::a_weakness_that_helps_there_is_noticed	refuted	linux
+skills	proof	kani	equal::suggestion::the_bard_can_suggest_the_same_commands	proved	linux
+skills	proof	kani	equal::suggestion::one_more_command_there_is_noticed	refuted	linux
 spells	trace	suite	casting::both_pay_what_the_spec_says	ok	any
 spells	live	suite	casting::the_magic_words_are_the_servers	ok	any
 spells	live	suite	casting::whoever_casts_gets_what_they_get_in_the_server	ok	any
@@ -737,6 +739,8 @@ spells	live	suite	afar::what_can_be_fired_or_thrown_in_a_crowd	ok	any
 spells	live	suite	afar::whatever_flies_comes_down_where_it_does_in_the_server	ok	any
 spells	live	suite	afar::a_throw_here_or_two_rooms_away	ok	any
 spells	live	suite	feats::what_a_shifter_has_made_needs_mana	ok	any
+skills	live	suite	suggesting::the_same_commands_can_be_suggested	ok	any
+skills	live	suite	suggesting::whoever_is_persuaded_does_it	ok	any
 items	live	suite	wearing::both_servers_dress_everybody_alike	ok	any
 items	live	suite	wearing::everything_goes_by_its_name_where_wear_all_puts_it	ok	any
 items	proof	kani	game::wearing::proofs::each_thing_goes_to_a_free_place_of_its_own	proved	linux

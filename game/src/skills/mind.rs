@@ -1,12 +1,20 @@
-//! What a psionicist does to the mind of somebody: `do_hypnosis` in skills.c.
+//! What a psionicist or a bard does to the mind of somebody: `do_hypnosis` and `do_suggestion` in skills.c.
 
-use super::feats::{FEAT, Feat, Whom, between, openly, own, usual};
+use super::contest::{Ability, Contest};
+use super::feats::{BY_THE_STEPS, FEAT, Feat, Whom, between, cost, openly, own, usual};
 use super::table::Skill;
+use super::user::Played;
+use super::using::{Drawn, Mana, Trial, ask};
+use crate::commands::{Call, Command, CommandNumber, Whose, first_that_counts, halves};
 use crate::effects::change::Flags;
-use crate::following::NO_PLACE;
-use crate::spells::gives::{If, PAYS_ATTENTION, Step, Who, hardens, tell};
-use crate::telling::To;
+use crate::find::{People, Wanted, person};
+use crate::following::{NO_PLACE, Obeying};
+use crate::spells::gives::{Both, If, PAYS_ATTENTION, Step, Who, hardens, tell};
+use crate::spells::songs::has_instrument;
+use crate::spells::working::{Goal, Source, Working, is_god};
+use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::flags::Immunities;
+use crate::world::live::Kind;
 use crate::world::template::Immunity;
 
 use Who::{Actor, Target};
@@ -91,3 +99,174 @@ pub(super) const HYPNOSIS: Feat = Feat {
     badly: &[tell(Actor, "Your attempt at hypnosis was laughable.\n\r")],
     ..FEAT
 };
+
+/// Nothing is drawn: it costs all of the mana, whatever comes of it.
+const COSTS_ALL: Trial = Trial {
+    well: cost(Mana::All, 0),
+    ..BY_THE_STEPS
+};
+
+/// By their numbers, from one to another: what a monster can be brought to do. No other command can be
+/// suggested, not even one like `drop`.
+const HARMLESS: [(u16, u16); 53] = [
+    (1, 9),
+    (17, 19),
+    (22, 37),
+    (40, 40),
+    (42, 46),
+    (49, 49),
+    (53, 53),
+    (75, 75),
+    (83, 84),
+    (86, 86),
+    (94, 94),
+    (96, 128),
+    (130, 147),
+    (151, 151),
+    (154, 163),
+    (165, 165),
+    (169, 169),
+    (171, 172),
+    (176, 176),
+    (178, 192),
+    (197, 198),
+    (206, 207),
+    (209, 209),
+    (214, 214),
+    (232, 233),
+    (239, 239),
+    (245, 246),
+    (248, 249),
+    (252, 252),
+    (257, 257),
+    (260, 260),
+    (262, 299),
+    (301, 309),
+    (311, 319),
+    (323, 323),
+    (327, 327),
+    (329, 329),
+    (331, 332),
+    (334, 334),
+    (338, 338),
+    (355, 364),
+    (367, 367),
+    (375, 376),
+    (389, 397),
+    (410, 414),
+    (416, 416),
+    (422, 427),
+    (431, 431),
+    (434, 434),
+    (436, 437),
+    (456, 456),
+    (464, 480),
+    (485, 487),
+];
+
+/// Only the commands in the old game's suggestion list can be handed on.
+pub fn may_suggest(CommandNumber(number): CommandNumber) -> bool {
+    HARMLESS
+        .iter()
+        .any(|(first, last)| (*first..=*last).contains(&number))
+}
+
+const ASLEEP: Step = Step::Stop(
+    If::Either(&If::Sleeps(Target), &If::Fights(Target)),
+    &[openly(
+        "You decide against persuading a sleeping $N.",
+        To::Actor,
+    )],
+);
+
+const IS_NOT_PERSUADED: Step = Step::Stop(
+    If::Loses(Contest {
+        between_equals: 20,
+        counts: &[Ability::Intelligence, Ability::Charisma],
+        armor: false,
+        against: Immunities::BARD,
+    }),
+    &[Step::Either(
+        If::Percent(33),
+        &[
+            openly(
+                "The now angry $N does not like your attempt at persuasion!",
+                To::Actor,
+            ),
+            between(
+                "You are angered by $n's attempt to persuade you!",
+                To::Other,
+            ),
+            between(
+                "$N becomes very critical of $n's suggestions - and attacks!",
+                To::Room,
+            ),
+            Step::Hates,
+            Step::StrikesBack,
+        ],
+        &[
+            openly("$N is not persuaded.", To::Actor),
+            between("$n tries to suggest something improper.", To::Other),
+            between("$N ignores $n's suggestion.", To::Room),
+        ],
+    )],
+);
+
+/// Somebody types `suggestion`, and if it is well received, a monster does what they have suggested, as if
+/// it had typed that: `do_suggestion`.
+pub fn suggest(stage: &mut (impl Played + Obeying), call: Call) {
+    const WHAT: &str = "Whom do you wish to suggest to do what?\n\r";
+
+    let me = stage.player();
+    let Some(able) = ask(stage, call) else {
+        return;
+    };
+    let (name, line) = halves(able.argument());
+    let _: Drawn = able.draw(stage, &COSTS_ALL);
+    if !has_instrument(stage, me) {
+        return;
+    }
+    if name.is_empty() || line.is_empty() {
+        return stage.tell(me, WHAT);
+    }
+    let Some(other) = person(stage, me, Wanted::read(name), People::Here) else {
+        return stage.tell(me, "Try suggesting to someone who is here!\n\r");
+    };
+    if is_god(stage, other) {
+        let text = "Do you really think you can influence an immortal?\n\r";
+        return stage.tell(me, text);
+    }
+    if { stage.world().character(other) }.is_some_and(|is| is.kind() == Kind::Player) {
+        let text = "You can just keep your suggestions to yourself!\n\r";
+        return stage.tell(me, text);
+    }
+    let Some(command) = Command::find(&first_that_counts(line).0) else {
+        return stage.tell(me, WHAT);
+    };
+    let working = Working {
+        spell: Skill::Suggestion,
+        level: { stage.world().character(me) }.map_or(0, |me| me.life().level()),
+        source: Source::Spell,
+        caster: me,
+        on: Some(Goal::Somebody(other)),
+    };
+    let both = Both::of_skill(working, other, 0);
+    if !both.go_on(stage, &[ASLEEP, IS_NOT_PERSUADED]) {
+        return;
+    }
+    if !may_suggest(command.number()) {
+        let text = "You can't suggest that someone will do that!\n\r";
+        return stage.tell(me, text);
+    }
+    let text = Phrase::from("$n has suggested that you '")
+        .words(line)
+        .then("'.");
+    stage.act(&Act::new(text, me).towards(other), To::Other);
+    stage.tell(me, "Ok.\n\r");
+    stage.does(other, line, Whose::HANDED_ON);
+    stage.act(&Act::new("$N is persuaded.", me).towards(other), To::Actor);
+    let text = Phrase::from("$n has suggested that $N should '")
+        .words(line)
+        .then("'.");
+    stage.act(&Act::new(text, me).towards(other).hidden(), To::Room);
+}

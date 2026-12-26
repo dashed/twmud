@@ -46,6 +46,7 @@ use game::session::{Name, Pager, Reader};
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
+use game::skills::mind::suggest;
 use game::skills::{Aura, Known, Played, Skill, auras};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
@@ -608,6 +609,11 @@ pub enum Event {
         who: i64,
         points: i64,
         with: i64,
+    },
+    /// Somebody else has them do what this line says.
+    Obeys {
+        who: i64,
+        line: String,
     },
     Hurt {
         by: i64,
@@ -1815,6 +1821,10 @@ impl Seen {
                     points: number(2),
                     with: number(3),
                 }),
+                "obeys" => seen.events.push(Event::Obeys {
+                    who: number(0),
+                    line: text(words[1]),
+                }),
                 "hurt" => seen.events.push(Event::Hurt {
                     by: number(0),
                     who: number(1),
@@ -1986,6 +1996,8 @@ struct Ours<'a> {
     sky: Sky,
     /// Nothing has been missing so far of what a monster has chosen.
     can_all: bool,
+    /// The first one talks somebody into something, which is told and not done.
+    suggests: bool,
 }
 
 /// A real `probe` with one failed attempt to help. The pulse driver
@@ -2435,6 +2447,7 @@ impl<'a> Ours<'a> {
             waits: Waits::default(),
             sky: SKIES[usize::from(scene.sky)],
             can_all: true,
+            suggests: false,
         }
     }
 
@@ -2524,6 +2537,11 @@ impl<'a> Ours<'a> {
                 Handler::Remove => wearing::remove(ours, me, argument),
                 Handler::Mount => riding::rides(ours, me, call.command().number(), argument),
                 Handler::Load => wearing::notch(ours, me, argument),
+                Handler::Suggestion => {
+                    ours.suggests = true;
+                    suggest(ours, call);
+                    ours.suggests = false;
+                }
                 _ if use_magic(ours, &call) => {}
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }
@@ -3142,7 +3160,12 @@ impl abilities::Scene for Ours<'_> {
 
 impl Obeying for Ours<'_> {
     fn does(&mut self, who: CharacterId, line: &[u8], whose: Whose) {
-        following::does(self, who, line, whose);
+        if !self.suggests {
+            return following::does(self, who, line, whose);
+        }
+        assert_eq!(whose, Whose::HANDED_ON);
+        let (who, line) = (self.number(who), String::from_utf8(line.to_vec()).unwrap());
+        self.happens(Some(Event::Obeys { who, line }));
     }
 }
 
