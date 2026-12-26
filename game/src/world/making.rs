@@ -203,12 +203,7 @@ fn as_in_the_file(template: &ItemTemplate) -> ItemTraits {
         flags: template.flags,
         wear: template.wear,
         values: template.values,
-        weight: match template.kind.known() {
-            Some(ItemKind::DrinkContainer) => {
-                Weight::Empty(i64::from(template.weight) - i64::from(template.values[1]))
-            }
-            _ => Weight::Always(template.weight),
-        },
+        weight: weight_of(template),
         cost: template.cost,
         rent: template.rent.into(),
         level: template.level,
@@ -221,6 +216,16 @@ fn as_in_the_file(template: &ItemTemplate) -> ItemTraits {
         *slot = *effect;
     }
     about
+}
+
+/// The file of a container for drinks says what it weighs with what is in it there.
+pub(super) fn weight_of(template: &ItemTemplate) -> Weight {
+    match template.kind.known() {
+        Some(ItemKind::DrinkContainer) => {
+            Weight::Empty(i64::from(template.weight) - i64::from(template.values[1]))
+        }
+        _ => Weight::Always(template.weight),
+    }
 }
 
 /// What a save says is of this kind, before the rest of it is read. It has only its number if the files
@@ -253,15 +258,10 @@ pub fn scraps(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Option<I
     Some(Item::by(ItemNumber::NONE, ItemTraits::clone(&pile)))
 }
 
-/// Something of which only the number is known.
+/// Something whose maker says what it is, and of which only the number is known, or not even that:
+/// `create_object` in db.object.c.
 pub(crate) fn of_no_kind(number: ItemNumber) -> Item {
     Item::new(number)
-}
-
-/// What is torn off somebody who dies, of no kind. Whoever tears it off says what it is:
-/// `make_fun_body_pieces` in fight.c.
-pub fn torn_off() -> Item {
-    Item::new(ItemNumber::NONE)
 }
 
 /// A pile of so many coins, of no kind: `create_money` in db.object.c. Whoever looks at it reads

@@ -7,7 +7,8 @@ use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::WearFlags;
 use crate::world::live::{CharacterId, Place, Rent};
-use crate::world::making::torn_off;
+use crate::world::making::of_no_kind;
+use crate::world::number::ItemNumber;
 
 /// What is written on something that comes of somebody.
 #[derive(Clone, Copy, Debug)]
@@ -244,7 +245,7 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
         return;
     };
     let name = is.about().short_description.as_bytes();
-    let mut item = torn_off();
+    let mut item = of_no_kind(ItemNumber::NONE);
     item.name = piece.name.into();
     item.short_description = piece.short.of(name).as_slice().into();
     item.description = piece.long.of(name).as_slice().into();

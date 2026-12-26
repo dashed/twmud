@@ -1,5 +1,5 @@
 //! `load`: a god brings a monster or an item into the world, by the number of its kind or by its name.
-//! `do_make` in act.wizard.c.
+//! `do_make` in act.wizard.c. And `duplicate`, which brings more like a monster that is there: `do_dup`.
 //!
 //! Rooms and texts that are read again from their files, players who are brought without a link, and items
 //! with a property that the god picks are not ported: [`NotYet`].
@@ -8,11 +8,12 @@ use super::listings::place;
 use super::places::is_a_monster;
 use super::through::has;
 use super::whom::trust;
-use crate::commands::{Group, begins, first_that_counts, whole};
+use crate::commands::{Group, begins, first_that_counts, halves, number, whole};
+use crate::find::{self, People, Wanted};
 use crate::movement::come_into;
 use crate::newcomers::{self, Making};
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{CharacterId, Count, Place, World};
+use crate::world::live::{Character, CharacterId, Count, Place, World};
 use crate::world::number::{ItemNumber, MonsterNumber};
 use crate::world::trust::{GREAT_GOD, LORD};
 use crate::zones::Sweeps;
@@ -146,4 +147,35 @@ fn usage(world: &World, who: CharacterId) -> String {
     ];
     let lines = lines.into_iter().filter(|(may, _)| *may);
     lines.map(|(_, line)| line).collect()
+}
+
+/// More than so many come of nobody at once.
+const MOST_COPIES: i32 = 50;
+
+/// `duplicate NAME [NUMBER]`: so many more like this monster, wherever it is, come to the god.
+pub fn duplicate(game: &mut (impl Making + Sweeps), who: CharacterId, argument: &[u8]) {
+    let (name, behind) = halves(argument);
+    // One, if it begins with something else.
+    let copies = Some(behind).filter(|behind| behind.first().is_some_and(u8::is_ascii_digit));
+    let copies = copies.and_then(number).unwrap_or(1).min(MOST_COPIES);
+    if argument.is_empty() {
+        return game.tell(who, "Syntax: dup <mob> <number of copies>\n");
+    }
+    let Some(like) = find::person(game, who, Wanted::read(name), People::World) else {
+        return game.tell(who, "Can't find a mob by that name in the world\n\r");
+    };
+    let is_player = |is: &Character| is.is_player();
+    if game.world().character(like).is_none_or(is_player) {
+        return game.tell(who, "No mobile by that name in the world\n\r");
+    }
+    for _ in 0..copies {
+        let Some(copy) = newcomers::monster_like(like, &mut game.parts()) else {
+            return game.tell(who, "Internal Errors Occured\n\r");
+        };
+        if let Some(room) = game.world().room_of(who) {
+            // It stays nowhere if nobody can come here.
+            let _ = come_into(game, copy, room);
+        }
+    }
+    game.tell(who, "Copies made.\n\r");
 }

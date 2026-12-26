@@ -627,6 +627,18 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "chomp",
+        &[
+            (GOD, "chomp nobody"),
+            (GOD, "load o 3022"),
+            (GOD, "drop sword"),
+            (GOD, "chomp sword"),
+            (GOD, "load m secretary"),
+            (GOD, "chomp secretary"),
+            (GOD, "chomp propdee"),
+        ],
+    ),
+    (
         "chpwd",
         &[
             (GOD, "chpwd"),
@@ -664,6 +676,23 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "duplicate",
+        &[
+            (GOD, "duplicate"),
+            (GOD, "duplicate nobody"),
+            (GOD, "duplicate propann"),
+            (GOD, "duplicate dummy 0"),
+            // The newest is the first that is found, so the old one stays.
+            (GOD, "duplicate dummy 2"),
+            (GOD, "look"),
+            (GOD, "chomp dummy"),
+            (GOD, "chomp dummy"),
+            // It is one, if it is no number.
+            (GOD, "duplicate dummy two"),
+            (GOD, "chomp dummy"),
+        ],
+    ),
+    (
         "echo",
         &[
             (GOD, "echo"),
@@ -686,6 +715,29 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "exp nobody 500"),
             (GOD, "exp dummy 500"),
             (GOD, "exp propbob 500"),
+        ],
+    ),
+    (
+        "fiddle",
+        &[
+            (GOD, "fiddle"),
+            (GOD, "load o 3022"),
+            (GOD, "fiddle nothing level 3"),
+            (GOD, "fiddle sword"),
+            (GOD, "fiddle sword edge 3"),
+            (GOD, "fiddle sword list edge"),
+            (GOD, "fiddle the sword with level 3"),
+            (GOD, "fiddle sword level"),
+            (GOD, "fiddle sword lev 3x"),
+            (GOD, "fiddle sword li level"),
+            // It is too much for whoever has it, until it is gone.
+            (GOD, "load o danish"),
+            (GOD, "drop danish"),
+            (GOD, "fiddle sword weight 100000"),
+            (GOD, "get danish"),
+            (GOD, "junk sword"),
+            (GOD, "get danish"),
+            (GOD, "junk danish"),
         ],
     ),
     (
@@ -756,6 +808,26 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "home 48001"),
             (GOD, "home nowhere"),
             (GOD, "home here"),
+        ],
+    ),
+    (
+        "inscribe",
+        &[
+            (GOD, "inscribe"),
+            (GOD, "load o 21"),
+            (GOD, "inscribe book"),
+            (GOD, "inscribe book nonsense"),
+            (GOD, "inscribe nothing fireball"),
+            (GOD, "inscribe board fireball"),
+            (GOD, "inscribe book fireball"),
+            (GOD, "inscribe book cure li"),
+            (GOD, "inscribe book 'armor'"),
+            (GOD, "inscribe book armor"),
+            (GOD, "inscribe book sanctuary"),
+            (GOD, "inscribe book haste"),
+            (GOD, "look book"),
+            (GOD, "save"),
+            (GOD, "junk book"),
         ],
     ),
     (
@@ -837,6 +909,24 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "logall nobody"),
             (GOD, "logall propann"),
             (GOD, "logall propann"),
+        ],
+    ),
+    (
+        "make",
+        &[
+            (GOD, "make"),
+            (GOD, "make a small tree"),
+            (GOD, "make   Two  words "),
+            (GOD, "inventory"),
+            (GOD, "look tree"),
+            (GOD, "hold tree"),
+            (GOD, "fiddle words list weight"),
+            (GOD, "save"),
+            (GOD, "drop words"),
+            (GOD, "look"),
+            (EVE, "make $n ~N"),
+            (GOD, "junk tree"),
+            (GOD, "chomp words"),
         ],
     ),
     (
@@ -937,6 +1027,42 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "goto home"),
             (GOD, "poofout def"),
             (GOD, "goto home"),
+        ],
+    ),
+    (
+        "purge",
+        &[
+            (GOD, "purge nobody"),
+            // Nobody above them. A lesser god does not empty a room either.
+            (GOD, "purge propdee"),
+            (EVE, "purge propfay"),
+            (EVE, "purge"),
+            (EVE, "load o danish"),
+            (EVE, "drop danish"),
+            (EVE, "purge danish"),
+            // Nor does she take one away.
+            (EVE, "purge room 3111"),
+            (GOD, "purge room"),
+            (GOD, "purge room 0"),
+        ],
+    ),
+    (
+        "qfunc",
+        &[
+            (ANN, "qfunc rooms 1000"),
+            (GOD, "qfunc"),
+            (GOD, "qfunc rooms"),
+            (GOD, "qfunc rooms 0"),
+            (GOD, "qfunc rooms -1000"),
+            (GOD, "qfunc rooms 1000"),
+            (GOD, "qfunc r 1000x"),
+            // One is as long as that, and none is a little longer.
+            (GOD, "qfunc items 867"),
+            (GOD, "qfunc items 868"),
+            (GOD, "qfunc mobs 300"),
+            (GOD, "qfunc doors 300"),
+            // It counts with 64 bits.
+            (GOD, "qfunc rooms 4294967297"),
         ],
     ),
     (
@@ -5141,6 +5267,292 @@ fn no_monsters(story: History) -> History {
     story.step("they are no monsters", &typed, typed.len())
 }
 
+/// Gods take away whatever there is, and whoever.
+fn whoever_is_purged(seed: u64) -> History {
+    let god = |name, room| Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(room, name)
+    };
+    let steps: &[(&str, Lines)] = &[
+        // With what she wears and what is in it, and with what the limits of their kinds count.
+        (
+            "monsters and things",
+            &[
+                (DEE, "load m secretary"),
+                (DEE, "load m 3064"),
+                (DEE, "load o 3032"),
+                (DEE, "load o 3022"),
+                (DEE, "put sword bag"),
+                (DEE, "drop bag"),
+                (DEE, "load o 3136"),
+                (DEE, "drop coins"),
+                (DEE, "purge bag"),
+                (DEE, "purge secretary"),
+                (DEE, "load o 3022"),
+                (DEE, "drop sword"),
+                (DEE, "purge"),
+                (DEE, "look"),
+                (DEE, "load m secretary"),
+                (DEE, "chomp"),
+                (DEE, "look"),
+            ],
+        ),
+        // The levels are those that she has got, and not those of her kind. So is the gold, and nobody pays it.
+        (
+            "more like one",
+            &[
+                (DEE, "load m secretary"),
+                (DEE, "questup secretary 45"),
+                (DEE, "give 77 coins secretary"),
+                (DEE, "consider secretary"),
+                (DEE, "duplicate secretary 3"),
+                (DEE, "consider secretary"),
+                (DEE, "consider 2.secretary"),
+                (DEE, "consider 3.secretary"),
+                (DEE, "consider 4.secretary"),
+                // The newest one has it, too.
+                (DEE, "kill secretary"),
+                (DEE, "get coins corpse"),
+                (DEE, "purge"),
+            ],
+        ),
+        // Fay is in the drunk when it goes, and in another one when she goes herself.
+        (
+            "a drunk comes",
+            &[(DEE, "load m 3064"), (FAY, "goto propdee")],
+        ),
+        ("fay is a drunk", &[(FAY, "switch drunk"), (FAY, "look")]),
+        (
+            "fay is a drunk that goes",
+            &[(DEE, "purge drunk"), (DEE, "look"), (DEE, "load m 3064")],
+        ),
+        ("fay is there", &[(FAY, "look")]),
+        ("fay is a drunk", &[(FAY, "switch drunk"), (FAY, "look")]),
+        (
+            "fay goes out of a drunk",
+            &[
+                (DEE, "purge propfay"),
+                (DEE, "look"),
+                (DEE, "purge drunk"),
+                (DEE, "look"),
+            ],
+        ),
+        // Eve is hardly a god, and does so to no mortal.
+        (
+            "eve may not",
+            &[(EVE, "purge propann"), (EVE, "purge dummy"), (EVE, "purge")],
+        ),
+        // And only the highest take rooms away.
+        ("cid may not", &[(CID, "purge room 3111")]),
+        (
+            "ann goes",
+            &[(DEE, "transfer propann"), (DEE, "purge propann")],
+        ),
+        (
+            "bob has more",
+            &[
+                (DEE, "goto propbob"),
+                (DEE, "load o danish"),
+                (DEE, "drop danish"),
+                (BOB, "smile"),
+                (BOB, "smile"),
+                (BOB, "smile"),
+                (BOB, "get danish"),
+            ],
+        ),
+    ];
+    let hardly = Save {
+        trust: 2,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
+    };
+    let story = History::new("purged", seed, city_of_gods);
+    let mut people = people([GUARDS, PARK, GONE, GUARDS]);
+    people[1].objects = vec![bread(1)];
+    people[2] = Save {
+        trust: 8,
+        ..god(CID, GONE)
+    };
+    let story = with(story, people)
+        .player(DEE, god(DEE, ROAD), false)
+        .player(EVE, hardly, false)
+        .player(FAY, god(FAY, PARK), false)
+        .log_in(ANN)
+        .log_in(EVE)
+        .log_in(CID)
+        .log_in(BOB)
+        .log_in(FAY)
+        .log_in(DEE);
+    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    // A shape alone goes, and she stands there as herself.
+    let wolf: Lines = &[(EVE, "cast 'polymorph self' wolf"); 3];
+    let story = story.step("eve is a wolf", wolf, 3 * 27);
+    let lines: Lines = &[(DEE, "goto propeve"), (DEE, "purge wolf"), (DEE, "look")];
+    let story = told(story, "the wolf goes", lines);
+    let story = told(story, "eve is there", &[(EVE, "look"), (EVE, "inventory")]);
+    let story = told(story, "to bob", &[(DEE, "goto propbob")]);
+    // He has no link any more, and is in the save with what he has eaten and got since the last one.
+    let story = told(
+        story.hangs_up(BOB, 5),
+        "bob goes",
+        &[(DEE, "look"), (DEE, "purge propbob"), (DEE, "look")],
+    );
+    // All of them are there again, as they were.
+    let story = story.log_in(ANN).log_in(BOB).log_in(FAY);
+    let again: Lines = &[(ANN, "inventory"), (BOB, "inventory"), (FAY, "score")];
+    let story = told(story, "they are back", again);
+    let rooms: &[(&str, Lines)] = &[
+        (
+            "a room fills",
+            &[
+                (DEE, "goto 3111"),
+                (DEE, "load o 3022"),
+                (DEE, "drop sword"),
+                (DEE, "load m secretary"),
+                (DEE, "transfer propann"),
+                (DEE, "purge room"),
+                (DEE, "purge room x"),
+                (DEE, "purge room 0"),
+                (DEE, "purge room 5 0"),
+                (DEE, "goto 0"),
+            ],
+        ),
+        // Dee reads in the void who comes there.
+        ("a room goes", &[(DEE, "purge the room 3111 3111")]),
+        (
+            "it is gone",
+            &[
+                (DEE, "look"),
+                (ANN, "look"),
+                (DEE, "goto 3111"),
+                (DEE, "goto propbob"),
+            ],
+        ),
+        // It leads nowhere now.
+        ("bob stays", &[(BOB, "west"), (BOB, "exits")]),
+        // The last one alone is left, and what is in front of it is free.
+        (
+            "many rooms go",
+            &[
+                (DEE, "purge room 40000 31000"),
+                (DEE, "purge room 49000 49998"),
+                (DEE, "qfunc rooms 10000"),
+            ],
+        ),
+    ];
+    let story = (rooms.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    // And at last themselves.
+    told(story, "dee goes", &[(DEE, "purge propdee")])
+        .step("time passes", &[], 20)
+        .stop()
+}
+
+/// Every number of some things is changed and read again, by a god who may give them to others and by one who
+/// may not. The save has all of them.
+fn fiddling(seed: u64) -> History {
+    /// A sword, a cup, a pile of coins, a book, a bag and a light.
+    const THINGS: [(&str, &str); 6] = [
+        ("3022", "sword"),
+        ("3102", "cup"),
+        ("3136", "coins"),
+        ("21", "book"),
+        ("3032", "bag"),
+        ("3030", "torch"),
+    ];
+    const FIELDS: [&str; 23] = [
+        "id",
+        "room",
+        "restrictions",
+        "val1",
+        "val2",
+        "val3",
+        "val4",
+        "weight",
+        "value",
+        "rent",
+        "af1type",
+        "af1am",
+        "af2type",
+        "af2am",
+        "af3type",
+        "af3am",
+        "af4type",
+        "af4am",
+        "af5type",
+        "af5am",
+        "type",
+        "wear",
+        "level",
+    ];
+    const NUMBERS: [&str; 8] = [
+        "1",
+        "0",
+        "-3",
+        "17",
+        "300",
+        "70000",
+        "-2147483648",
+        "99999999999",
+    ];
+    let steps = THINGS.iter().enumerate().map(|(at, (number, name))| {
+        let one = |field: &str, turn: usize| {
+            let turn = (turn + at + seed as usize) % NUMBERS.len();
+            [
+                format!("fiddle {name} list {field}"),
+                format!("fiddle {name} {field} {}", NUMBERS[turn]),
+            ]
+        };
+        let fields = FIELDS.iter().enumerate();
+        let fields = fields.flat_map(|(turn, field)| one(field, turn));
+        let mut lines = vec![format!("load o {number}")];
+        lines.extend(fields);
+        let coins = [
+            "weight 1",
+            "type 20",
+            "val1 17",
+            "list val1",
+            "type 8",
+            "val1 250",
+            "type 20",
+        ];
+        lines.extend(coins.map(|changes| format!("fiddle {name} {changes}")));
+        lines.extend(["save", "score", "inventory"].map(str::to_owned));
+        (*name, lines)
+    });
+    let story = History::new("fiddling", seed, city_of_gods);
+    let highest = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(PARK, DEE)
+    };
+    let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
+        .player(DEE, highest, false)
+        // She has a key, for the logs of what everybody has: see `KNOWN`.
+        .log_in(ANN)
+        .log_in(DEE)
+        .log_in(GOD);
+    // Whatever it was, it is a pile at last, and they get what is in it.
+    let story = steps.fold(story, |story, (name, lines)| {
+        let typed: Vec<_> = lines
+            .iter()
+            .flat_map(|line| [(GOD, line.as_str()), (DEE, line)])
+            .collect();
+        story.step(name, &typed, lines.len() + 3)
+    });
+    let gets: Lines = &[
+        (GOD, "gold"),
+        (GOD, "drop coins"),
+        (GOD, "get coins"),
+        (GOD, "gold"),
+        (GOD, "save"),
+    ];
+    told(story, "they get the coins", gets).stop()
+}
+
 /// Gods act in the body of a monster and come back.
 fn in_a_monster(story: History) -> History {
     let steps: &[(&str, Lines)] = &[
@@ -6208,6 +6620,8 @@ fn commands_of_gods_do_the_same() {
         ("load", EVE, "the skills quite yet"),
         ("load", EVE, "you cannot do this"),
         ("load", EVE, "go log him in"),
+        ("purge", GOD, "I'm sorry, Dave."),
+        ("purge", EVE, "I'm sorry, Dave."),
         (
             "the quest starts",
             DEE,
@@ -6400,6 +6814,51 @@ fn gods_read_of_the_log_what_they_want() {
         ("propfay answers", GOD, "[Propfay"),
     ];
     tell_all(the_log, &not_yet).are_read_in(&reads, &reads_not);
+}
+
+/// Whoever a god takes away has all that they had, and is in no body but their own. They read nothing of it,
+/// as their connection is closed first.
+#[test]
+fn whoever_is_purged_leaves_the_same() {
+    // `consider` counts as something with a special procedure.
+    let not_yet = ["Part(Gmcp)", "Part(Readings)", "Part(SpecialProcedures)"];
+    let told = tell_all(whoever_is_purged, &not_yet);
+    let reads = [
+        ("monsters and things", DEE, "The world is cleaner."),
+        ("more like one", DEE, "There was "),
+        ("fay is a drunk", FAY, "*H:"),
+        ("fay is a drunk that goes", FAY, "molecules"),
+        ("fay is there", FAY, "H:"),
+        // It stands there without her.
+        ("fay goes out of a drunk", DEE, "happy drunk"),
+        ("cid may not", CID, "I'm sorry, Dave."),
+        ("eve may not", EVE, "I'm sorry, Dave."),
+        ("eve may not", EVE, "Ok."),
+        ("eve is a wolf", EVE, "You polymorph into"),
+        ("the wolf goes", DEE, "Ok."),
+        ("eve is there", EVE, "R:3110"),
+        ("ann goes", DEE, "Ok."),
+        ("they are back", ANN, "thing 0"),
+        ("they are back", BOB, "thing 1"),
+        // He got it when the last save was over.
+        ("they are back", BOB, "danish"),
+        ("a room goes", ANN, "fluid fountain"),
+        ("a room goes", DEE, "The secretary tumbles into the Void."),
+        ("many rooms go", DEE, "36227 - 49998 (13772)"),
+    ];
+    told.are_read_in(&reads, &[]);
+}
+
+#[test]
+fn every_number_of_a_thing_is_changed_the_same() {
+    let told = tell_all(fiddling, &NOT_YET_IN_GODS);
+    let reads = [
+        ("coins", GOD, "Value is is now 17"),
+        ("they get the coins", GOD, "There was 250 coins."),
+        ("sword", GOD, "room field disabled"),
+        ("sword", DEE, "id field disabled"),
+    ];
+    told.are_read_in(&reads, &[]);
 }
 
 #[test]

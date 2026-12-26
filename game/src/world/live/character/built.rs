@@ -1,10 +1,12 @@
-//! What magic makes of a monster that it has just called. It has a power of its own, by whoever
-//! called it, and what makes it like others of its kind is no more than how it begins.
+//! What magic makes of a monster that it has just called, and a god of a copy. It has a power of its own,
+//! by whoever called it, or by the one that it is like, and what makes it like others of its kind is no
+//! more than how it begins.
 
 use super::super::{CharacterId, World};
-use super::{Causes, Energy, Life, OwnFlags, Who};
+use super::{About, Causes, Energy, Life, OwnFlags, Who};
 use crate::class::{Class, Levels};
 use crate::effects::change::Change;
+use crate::effects::numbers::Numbers;
 use crate::effects::race;
 use crate::world::code::Coded;
 use crate::world::text::Text;
@@ -88,5 +90,46 @@ impl World {
         let effects = who.causes.effects().clone();
         let own = own.changed(&build.has_in_it);
         who.causes = Causes::new(own, OwnFlags::OfRecord(flags), effects);
+    }
+
+    /// A new monster is as strong as this one is now, with all that it wears and is under, looks like it and
+    /// has the same names: `do_dup`. It has none of that itself, and what it is besides comes from its kind.
+    /// Nothing happens to a player, in whatever shape, nor is anybody like one.
+    pub fn resembles(&mut self, new: CharacterId, of: CharacterId) {
+        let (Some(like), Some(is)) = (self.numbers_of(of), self.characters.get(of)) else {
+            return;
+        };
+        let Who::Monster(monster) = &is.who else {
+            return;
+        };
+        let (name, looks, life, energy) =
+            (monster.name.clone(), is.about.clone(), is.life, is.energy);
+        let Some(new) = self.characters.get_mut(new) else {
+            return;
+        };
+        let Who::Monster(monster) = &mut new.who else {
+            return;
+        };
+        monster.name = name;
+        new.about = About {
+            sounds: new.about.sounds.take(),
+            ..looks
+        };
+        let own = Numbers {
+            most_hit_points: like.most_hit_points,
+            more_mana: like.more_mana,
+            more_movement: like.more_movement,
+            armor: like.armor,
+            hit_bonus: like.hit_bonus,
+            damage_bonus: like.damage_bonus,
+            dice: like.dice,
+            sides: like.sides,
+            ..*new.causes.own()
+        };
+        let (flags, effects) = (new.own_flags(), new.causes.effects().clone());
+        new.causes = Causes::new(own, OwnFlags::OfRecord(flags), effects);
+        new.energy = energy;
+        let up = new.life.position();
+        new.life = Life::new(life.hit_points(), up, life.experience(), life.levels());
     }
 }

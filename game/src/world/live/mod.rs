@@ -647,6 +647,33 @@ impl World {
         Some(values)
     }
 
+    /// A god makes something else of a thing. In `change` the coins of a pile are the first of its values, as
+    /// in a save, and afterwards it has as many as stand there, or is no pile any more. A container for drinks
+    /// weighs what its kind does with what is in it, as after each sip: `weigh_drinkcon`.
+    pub fn remodels(&mut self, id: ItemId, change: impl FnOnce(&mut ItemTraits)) {
+        let coins = self.melts(id, Outside::Item);
+        let Some(item) = self.things.get_mut(id) else {
+            return;
+        };
+        let kind = self.items.table.find(item.number());
+        let is = item.about_mut();
+        if let Some(coins) = coins {
+            is.values[COINS] = coins.cast_signed();
+        }
+        let weighed = is.weight();
+        change(is);
+        let holds_drinks = is.kind == ItemKind::DrinkContainer.into();
+        is.weight = match (kind.map(making::weight_of), is.weight) {
+            (Some(empty @ Weight::Empty(_)), _) if holds_drinks => empty,
+            (_, Weight::Empty(_)) => Weight::Always(weighed),
+            (_, always) => always,
+        };
+        if is.kind == ItemKind::Money.into() {
+            let coins = std::mem::take(&mut is.values[COINS]).max(0);
+            self.heaps(id, coins.unsigned_abs(), Outside::Item);
+        }
+    }
+
     /// Takes an item out of the world, and with it all that is in it. They count no more. What
     /// should stay has to be put somewhere else before.
     pub fn remove_item(&mut self, id: ItemId) -> Option<Item> {

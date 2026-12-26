@@ -15,8 +15,9 @@ may("game::world::making::monster", "Money::new").
 may("game::world::live::World::enter_monster", "New").
 % A monster that a god or a program gives a level has as much as goes with it, and no more what it had.
 may("game::world::live::World::gets_level", "New").
-% A keeper who opens has the gold of their shop, and not that of their record.
-may("game::newcomers::opens", "New").
+% A keeper who opens has the gold of their shop, and not that of their record. One like another monster has as
+% much as that one, which nobody pays.
+may("game::newcomers::has_gold", "New").
 % What a letter costs goes to nobody.
 may("game::mail::sending::pays", "Spent").
 % The pawnshop gives new coins for what goes for good, the dump does so for what somebody throws away, and
@@ -33,6 +34,8 @@ may("game::drinking::begs", "New").
 % A pile comes into the world as an item, from a file or a save, and takes its coins with it when it ends.
 may("game::world::live::World::add_item", "Item").
 may("game::world::live::World::remove_item", "Item").
+% A god who fiddles with a pile says how much it is.
+may("game::world::live::World::remodels", "Item").
 % What an altar, a renamer, the forger or a copy of the clans takes goes to nobody, and whoever wants a token made loses
 % all that they have.
 may("game::clans::pays", "Spent").

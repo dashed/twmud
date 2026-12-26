@@ -142,7 +142,8 @@ pub(crate) fn without_sign(word: &[u8]) -> Option<i64> {
     long_number(word)
 }
 
-fn long_number(argument: &[u8]) -> Option<i64> {
+/// The same with all 64 bits, as `atol` gives them. It gives 0 for what is no number.
+pub(crate) fn long_number(argument: &[u8]) -> Option<i64> {
     let text = without_space(argument);
     let (is_below_zero, digits) = match text {
         [b'-', digits @ ..] => (true, digits),

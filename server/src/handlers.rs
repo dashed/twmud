@@ -5,9 +5,10 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::loading::{self, NotYet};
+use game::gods::purging::{self, How};
 use game::gods::{
-    admission, favors, judging, links, listings, messages, meteor, places, powers, raising, seen,
-    shutdown, snoop, system, through,
+    admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising, seen,
+    shutdown, snoop, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -39,6 +40,8 @@ pub const MISSING: &str = "This is not ported yet.\n\r";
 pub const LEFT_OUT: [Handler; 2] = [Handler::Ident, Handler::Slownames];
 /// What a god reads who types one of them.
 pub const NO_IDENT: &str = "This server asks no machine for the names of its users.\n\r";
+/// `chomp`: `purge`, in other words.
+const CHOMP: CommandNumber = CommandNumber(349);
 /// `follow`, but only the one who does it reads of it.
 const SHADOW: CommandNumber = CommandNumber(447);
 /// `invisible`, which is for gods. `vis` has the same function.
@@ -134,6 +137,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Doorbash => uses_a_skill,
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
+        Handler::Dup => |play, given| loading::duplicate(play, given.who, given.argument),
         Handler::Eat => |play, given| drinking::eat(play, given.who, given.argument),
         Handler::Echo => |play, given| speech::echo(play, given.who, given.argument),
         Handler::EgoWhip => uses_a_skill,
@@ -147,6 +151,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
+        Handler::Fiddle => |play, given| tinkering::fiddle(play, given.who, given.argument),
         Handler::Flags => |play, given| settings::flags(play, given.who),
         Handler::Flail => uses_a_skill,
         Handler::Flee => |play, given| attacking::flee(play, given.who),
@@ -165,6 +170,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Fury => uses_a_skill,
         // Nothing is left of it in the C++ server either.
         Handler::Gain => |_, _| {},
+        Handler::Generate => |play, given| tinkering::make(play, given.who, given.argument),
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Give => |play, given| giving::give(play, given.who, given.argument),
         Handler::Gills => uses_a_skill,
@@ -203,6 +209,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.info);
         },
+        Handler::InscribeSpellbook => {
+            |play, given| tinkering::inscribe(play, given.who, given.argument)
+        }
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
         Handler::Invis => |play, given| match given.number {
@@ -311,10 +320,18 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
         Handler::Practice => |play, given| masters::practice(play, given.who, given.argument),
         Handler::PsiAttack => uses_a_skill,
+        Handler::Purge => |play, given| {
+            let how = match given.number {
+                CHOMP => How::Chomp,
+                _ => How::Purge,
+            };
+            purging::purge(play, given.who, given.argument, how);
+        },
         Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
         }
+        Handler::Qfunction => |play, given| gaps::qfunc(play, given.who, given.argument),
         Handler::Quaff => lets_out_magic,
         Handler::Qui => |play, given| {
             let text = "You have to write quit - no less, to quit!\n\r";
@@ -492,20 +509,16 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Debug
         | Handler::Dispel
         | Handler::DrainMana
-        | Handler::Dup
         | Handler::Edit
         | Handler::Events
-        | Handler::Fiddle
         | Handler::Find
         | Handler::Fire
         | Handler::Gateway
-        | Handler::Generate
         | Handler::GroupAttack
         | Handler::HolyWarcry
         | Handler::Hunt
         | Handler::Hypnosis
         | Handler::Ident
-        | Handler::InscribeSpellbook
         | Handler::Instazone
         | Handler::Laston
         | Handler::LayOnHands
@@ -520,9 +533,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Player
         | Handler::Probe
         | Handler::PulseSkill
-        | Handler::Purge
         | Handler::Push
-        | Handler::Qfunction
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave

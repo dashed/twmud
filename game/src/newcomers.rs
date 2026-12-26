@@ -14,7 +14,7 @@ use crate::sounds::{self, Source};
 use crate::telling::Stage;
 use crate::world::flags::MonsterFlags;
 use crate::world::live::money::{Outside, Purse};
-use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, World};
+use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
 use crate::world::template::ItemTemplate;
@@ -90,6 +90,32 @@ pub fn monster_or_log(game: &mut impl Making, number: MonsterNumber) -> Option<C
     made.ok()
 }
 
+/// Another one like this monster, as strong as it is now and with as much gold, which nobody pays for: see
+/// [`World::resembles`]. What it wears and is under stays with it. None if it is no monster or gone.
+pub fn monster_like(of: CharacterId, parts: &mut Parts<'_, impl Random>) -> Option<CharacterId> {
+    let Kind::Monster(number) = parts.world.character(of)?.kind() else {
+        return None;
+    };
+    let who = monster(number, parts).ok()?;
+    parts.world.resembles(who, of);
+    let gold = parts.world.gold_in(Purse::Hand(of)).unwrap_or_default() as u32;
+    has_gold(parts.world, who, gold);
+    Some(who)
+}
+
+/// Whoever was just made has so much gold, whatever their kind has.
+fn has_gold(world: &mut World, who: CharacterId, gold: u32) {
+    let (hand, new) = (Purse::Hand(who), Purse::Outside(Outside::New));
+    let has = world.gold_in(hand).unwrap_or_default() as u32;
+    let paid = world.pay(hand, new, has);
+    let paid = paid.and_then(|()| world.pay(new, hand, gold));
+    debug_assert_eq!(
+        paid,
+        Ok(()),
+        "a purse has room for what a file or a purse can say"
+    );
+}
+
 /// A keeper has one of each thing that their shop always has, and its gold: `init_shop_keeper`. Nobody
 /// else gets anything.
 pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {
@@ -101,12 +127,7 @@ pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {
         // Some shops have less than five such things.
         let _ = item(number, Place::Carried(keeper), parts);
     }
-    let world = &mut *parts.world;
-    let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));
-    let has = world.gold_in(hand).unwrap_or_default() as u32;
-    let paid = world.pay(hand, new, has);
-    let paid = paid.and_then(|()| world.pay(new, hand, gold));
-    debug_assert_eq!(paid, Ok(()), "a purse has room for what a file can say");
+    has_gold(parts.world, keeper, gold);
 }
 
 /// An item comes back into the world as it was written down, in a letter or the save of a player.

@@ -33,6 +33,20 @@ fn pages(book: &ItemTraits) -> impl Iterator<Item = (usize, Skill)> {
     })
 }
 
+/// A spell comes on the first free page of a book, where it can be read so often. False if there is none, or
+/// it is no book: `can_inscribe` and `inscribe_book`.
+pub(crate) fn writes_a_page(book: &mut ItemTraits, spell: Skill, often: i32) -> bool {
+    let is_book = book.kind == ItemKind::SpellBook.into();
+    let free = book.effects.iter().position(|page| page.on == 0);
+    let Some(page) = free.filter(|page| is_book && *page < book.values.len()) else {
+        return false;
+    };
+    book.effects[page].on = PAGE;
+    book.effects[page].by = i32::from(spell.number()).into();
+    book.values[page] = often;
+    true
+}
+
 impl<S: Played> Scene for S {
     fn caster(&self) -> Option<Caster> {
         let me = self.player();

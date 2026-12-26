@@ -120,6 +120,8 @@ deeds! {
     Switch to NotHigher by Trust;
     /// `snoop NAME`
     Snoop to LowerOrHighest by Trust;
+    /// `purge NAME`, of a player in whatever body
+    Purge to NotHigher by Trust;
 }
 
 /// That a god may do this to somebody. It is asked for each time.
