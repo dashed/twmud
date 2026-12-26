@@ -17,7 +17,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use game::random::generators::Given;
 
@@ -28,7 +28,7 @@ use crate::lockstep::{
 };
 use crate::playable::PASSWORD;
 use crate::save::Save;
-use crate::server::World;
+use crate::server::{self, World};
 
 /// The Unix time at which histories start, plus the seed: 15 June 2025.
 pub const START: u64 = 1_750_000_000;
@@ -673,8 +673,30 @@ fn hash(value: impl Hash) -> u64 {
     hasher.finish()
 }
 
+/// A hash of each file. Most are as they were in the template, and those are hashed once in a test process.
 fn files(dir: &Path) -> BTreeMap<String, u64> {
-    fn walk(top: &Path, dir: &Path, out: &mut BTreeMap<String, u64>) {
+    type Known = BTreeMap<String, (Vec<u8>, u64)>;
+    static KNOWN: OnceLock<Known> = OnceLock::new();
+    let known = KNOWN.get_or_init(|| {
+        let with_hash = |bytes: Vec<u8>| {
+            let hash = hash(&bytes);
+            (bytes, hash)
+        };
+        let all = contents(server::template()).into_iter();
+        all.map(|(name, bytes)| (name, with_hash(bytes))).collect()
+    });
+    let one = |(name, bytes): (String, Vec<u8>)| {
+        let hash = match known.get(&name) {
+            Some((same, hash)) if *same == bytes => *hash,
+            _ => hash(bytes),
+        };
+        (name, hash)
+    };
+    contents(dir).into_iter().map(one).collect()
+}
+
+fn contents(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(top: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         for entry in fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
@@ -682,7 +704,7 @@ fn files(dir: &Path) -> BTreeMap<String, u64> {
             // Whether the disk has room, which the C++ server asks before it saves in a crash.
             } else if !path.ends_with("CheckSpace.junk") {
                 let name = path.strip_prefix(top).unwrap().display().to_string();
-                out.insert(name, hash(fs::read(&path).unwrap()));
+                out.insert(name, fs::read(&path).unwrap());
             }
         }
     }
