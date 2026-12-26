@@ -110,6 +110,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // The game knows them in another way: by their file, by their connection, by who is in the room.
     ("commands", "post thing propbob"),
     ("commands", "post thing propdee"),
+    ("the log", "post ribbon propbob"),
     ("gods", "auth propgus wait  a bit"),
     ("gods", "auth propgus yes"),
     ("gods", "scatter propann"),
@@ -6273,6 +6274,7 @@ fn gods_read_of_the_log_what_they_want() {
         ("with the channel", EVE, "Turning log channel on."),
         ("with the channel", EVE, "[Page: Propbob any you do]"),
         ("a parcel", ANN, "She smiles and vanishes."),
+        ("a parcel", BOB, "The elf smiles and hands you"),
         (
             "a monster",
             GOD,

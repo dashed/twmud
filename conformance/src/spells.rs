@@ -1592,7 +1592,7 @@ impl Seen {
                     (Some(Event::Reads { who, text }), now, more) if *who == now => *text += &more,
                     (_, who, text) => seen.events.push(Event::Reads { who, text }),
                 },
-                "log" => (seen.events).push(Event::Logged(text(words[0]).trim_end().to_owned())),
+                "log" => (seen.events).push(Event::Logged(text(words[0]))),
                 "hurt" => seen.events.push(Event::Hurt {
                     by: number(0),
                     who: number(1),
