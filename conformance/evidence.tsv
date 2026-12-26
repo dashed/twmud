@@ -666,6 +666,7 @@ spells	live	suite	skills::a_command_is_for_the_servers_skill	ok	any
 spells	live	suite	spells::families::no_spell_is_left_out	ok	any
 spells	live	suite	spells::every_gift_can_be_kept	ok	any
 spells	live	suite	spells::families::harm	ok	any
+spells	live	suite	spells::families::curses	ok	any
 spells	live	suite	spells::families::gifts	ok	any
 spells	live	suite	spells::families::storms	ok	any
 spells	live	suite	spells::families::things	ok	any
