@@ -1219,7 +1219,9 @@ static void turns(void)
         if (one->vnum == kind) procedure = one->proc;
     if (!procedure) exit(5);
     drawn = 0;
+    goes_off = true;
     int is_all = procedure(ch, 0, 0, (char *)"", ch->specials.fighting ? SPEC_FIGHT : SPEC_IDLE);
+    goes_off = false;
     told();
     state();
     printf("all %d\n", is_all != 0);
