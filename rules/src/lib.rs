@@ -40,4 +40,5 @@ pub mod recovery;
 pub mod table;
 pub mod things;
 pub mod timers;
+pub mod votes;
 pub mod within;

@@ -135,6 +135,7 @@ impl World {
             self.files_went_along(&old, &new);
         }
         self.lots_are_of(&old, &name);
+        self.election.is_called(&old, &name);
         Ok(())
     }
 }

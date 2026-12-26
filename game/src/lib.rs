@@ -90,6 +90,7 @@ pub mod spells;
 pub mod tag;
 pub mod telling;
 pub mod tells;
+pub mod votes;
 pub mod wearing;
 pub mod who;
 pub mod world;

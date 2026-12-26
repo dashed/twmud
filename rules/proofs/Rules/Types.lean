@@ -821,4 +821,11 @@ structure timers.Timers (T : Type _) where
   times : table.Table T
   asked : Std.U64
 
+/-- [rules::votes::Lead]
+
+    Visibility: public -/
+structure votes.Lead where
+  votes : Std.U32
+  shared_by : Std.U32
+
 end rules

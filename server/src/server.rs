@@ -29,7 +29,7 @@ use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{auction, fight, guilds, monsters, plants, recovery};
+use game::{auction, fight, guilds, monsters, plants, recovery, votes};
 
 use crate::acting::Acting;
 use crate::crash::LastLines;
@@ -308,7 +308,7 @@ impl<H: Host> Server<H> {
             }
             Phase::Fights => fight::round(&mut self.play()),
             Phase::Auction => auction::round(&mut self.play()),
-            Phase::Vote => {}
+            Phase::Vote => votes::round(&mut self.play()),
         }
     }
 
