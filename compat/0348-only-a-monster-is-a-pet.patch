@@ -1,0 +1,39 @@
+Only a monster is a pet.
+
+Somebody who plays could be sold as one.  `list` names monsters alone now,
+and `buy` finds nobody else.
+
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -319,6 +319,12 @@
+ }
+ 
+ 
++/* Whoever plays is none, in another shape either. */
++static bool is_pet(struct char_data *ch)
++{
++  return IS_MOB(ch) && !IS_PC(ch);
++}
++
+ SPECIAL(pet_shops)
+ {
+   char buf[MAX_STRING_LENGTH], pet_name[256];
+@@ -331,7 +337,7 @@
+   if (cmd==59) {		/* List */
+     send_to_char("Available pets are:\n\r", ch);
+     for(pet = real_roomp(pet_room)->people; pet; pet = pet->next_in_room) {
+-      if((6 * GET_EXP(pet)) > 0)
++      if(is_pet(pet) && (6 * GET_EXP(pet)) > 0)
+       {
+ 	sprintf(buf, "%12llu - %s\n\r", 6*GET_EXP(pet), GET_NAME(pet));
+ 	send_to_char(buf, ch);
+@@ -357,7 +363,7 @@
+       return (TRUE);
+     }
+ 
+-    if (!(pet = get_char_room(buf, pet_room))) {
++    if (!(pet = get_char_room(buf, pet_room)) || !is_pet(pet)) {
+       send_to_char("There is no such pet!\n\r", ch);
+       return(TRUE);
+     }

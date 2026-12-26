@@ -69,6 +69,7 @@ mod mail;
 mod movement;
 mod passwords;
 mod patch;
+mod pets;
 mod places;
 mod play;
 mod players;

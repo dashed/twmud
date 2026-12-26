@@ -9,7 +9,7 @@ of these things, and `value` did not: it named 275 to 825 coins.
 diff --git a/src/spec_rooms.c b/src/spec_rooms.c
 --- a/src/spec_rooms.c
 +++ b/src/spec_rooms.c
-@@ -599,6 +599,7 @@
+@@ -605,6 +605,7 @@
  	/* stop people from selling scrolls they create for too much */
  	/* if(temp1->obj_flags.type_flag==ITEM_SCROLL) { */
  	if((obj_index[temp1->item_number].virt==3052) ||
