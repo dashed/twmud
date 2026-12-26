@@ -515,7 +515,5 @@ committed; with the patches applied some of them move by a few lines.
   one word for each in the table of `game::gods::whom`.
 - **The wraith who hunts for the ring of the hero gets up at its next turn**,
   also when it is stunned (`herohunter`, `spec_mobs.c`). So a stun holds it for
-  7.5 seconds at most. The Rust server does the same. In C++ it gets up from its
-  wounds, too, with no hit points left. In the Rust server nobody does, whatever
-  they are: patches 0161, 0175 and 0322 say the same of everybody else. The
-  owner decides whether a stun and wounds hold it as long as others.
+  7.5 seconds at most, and everybody else for as long as it lasts. The Rust
+  server does the same. The owner decides whether it stays so.

@@ -11,6 +11,10 @@ thing is enough, wherever it is.
 A ring that is nowhere, as one that whoever waits nowhere has, or one in an
 auction, led it into room 0 again in each of its turns.  Now it stays.
 
+With no hit points left it woke and stood up in its next turn.  Whoever is
+dying stays as their wounds have them, as 0161, 0175 and 0322 say, and so does
+the wraith now.  From a stun it gets up as before.
+
 --- a/src/spec_mobs.c
 +++ b/src/spec_mobs.c
 @@ -5738,19 +5738,20 @@
@@ -39,7 +43,22 @@ auction, led it into room 0 again in each of its turns.  Now it stays.
       return TRUE;
     }
  }
-@@ -5897,7 +5898,6 @@
+@@ -5798,8 +5799,12 @@
+ 
+     if(GET_POS(hunter)<POSITION_STANDING)
+     {
+-      do_wake(hunter,"",0);
+-      do_stand(hunter,"",0);
++      /* Nobody gets up from their wounds. */
++      if(GET_HIT(hunter)>0)
++      {
++        do_wake(hunter,"",0);
++        do_stand(hunter,"",0);
++      }
+       return(TRUE);
+     }
+ 
+@@ -5897,7 +5902,6 @@
  
      if (victim) {
  	if (victim==hunter) {
@@ -47,7 +66,7 @@ auction, led it into room 0 again in each of its turns.  Now it stays.
  	    extract_obj(ring);
  	    wh->ringnumber=0;
  	    act("$n grimaces happily.", FALSE, hunter, NULL, victim, TO_ROOM);
-@@ -5951,7 +5951,7 @@
+@@ -5951,7 +5955,7 @@
  		break;
  
  	      default:

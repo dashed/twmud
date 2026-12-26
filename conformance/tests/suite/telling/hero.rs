@@ -285,6 +285,7 @@ const WRAITH: usize = 4;
 /// Of a room.
 const SILENCE: i64 = 1 << 10;
 const AFF_SILENCE: i64 = 1 << 21;
+const MORTALLY_WOUNDED: i64 = 1;
 const STUNNED: i64 = 3;
 const SITTING: i64 = 6;
 
@@ -327,8 +328,17 @@ fn some_hunting(g: &mut Source) -> Hunting {
         who.room = Some(g.int(0..ROOMS));
         who.position = *g.weighted(&[(6, STANDING), (1, SITTING), (2, SLEEPING)]);
     }
-    let positions = [(7, STANDING), (1, SITTING), (1, SLEEPING), (1, STUNNED)];
-    characters[WRAITH].position = *g.weighted(&positions);
+    let is = [
+        (14, (5, STANDING)),
+        (2, (5, SITTING)),
+        (2, (5, SLEEPING)),
+        (2, (5, STUNNED)),
+        (1, (0, STUNNED)),
+        (1, (-7, MORTALLY_WOUNDED)),
+    ];
+    let (hit_points, position) = *g.weighted(&is);
+    let wraith = &mut characters[WRAITH];
+    (wraith.hit_points, wraith.position) = (Some(hit_points), position);
     // Whoever is in another shape has their own body wait there.
     if g.bool_with(0.15) {
         characters[BEN].room = None;
@@ -414,6 +424,7 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
         "it gets up",
         "the one who has it is the hero now",
         "it gets up from a stun",
+        "its wounds hold it down",
         "it seeks a ring that is nowhere",
     ];
     reaches(
@@ -477,8 +488,11 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
                     is_turn && position(&before) < position(&after),
                     "it gets up",
                 );
-                let was_stunned = position(&before) == STUNNED as i32;
-                cover(is_turn && was_stunned, "it gets up from a stun");
+                let was_stunned = is_turn && position(&before) == STUNNED as i32;
+                let stands = position(&after) == STANDING as i32;
+                cover(was_stunned && stands, "it gets up from a stun");
+                let still_lies = is_turn && position(&after) <= STUNNED as i32;
+                cover(still_lies, "its wounds hold it down");
                 let is_nowhere = |item: &ItemId| {
                     let world = &ours.land.world;
                     let is_ring = world.item(*item).is_some_and(|is| is.number().0 == RING);
