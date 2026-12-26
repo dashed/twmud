@@ -41,6 +41,8 @@ impl World {
     pub(crate) fn save_is_gone(&mut self, name: &[u8]) {
         self.known.forget(name);
         self.owes_nothing(name);
+        // There is no longer anybody of that name to whom a hero point could go.
+        self.election.is_left_by(&Name::saved(name.to_vec()));
         self.changes_save(name, |saves, name| {
             saves.remove(&name);
         });

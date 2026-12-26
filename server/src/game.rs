@@ -567,7 +567,7 @@ impl Outside for Game {
     }
 
     fn left_the_menu(&mut self, sessions: &mut Sessions, player: &Name) {
-        auction::is_left_by(&mut self.play(sessions), player);
+        auction::is_gone(&mut self.play(sessions), player);
     }
 
     fn written(&mut self, notice: Notice, text: Vec<u8>) {

@@ -38,7 +38,6 @@ parts! {
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG",
     SpecialProcedures "special procedures, but for those of boards and banks",
     Traps "traps",
-    Vote "the vote goes on",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",
 }
