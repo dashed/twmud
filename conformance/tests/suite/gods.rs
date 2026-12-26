@@ -471,6 +471,8 @@ fn a_monster_like_another_has_its_levels() {
 /// Whoever is purged is gone in every body, and the next command finds nobody. So is a room.
 #[test]
 fn whoever_is_purged_is_quite_gone() {
+    while_the_store_is_empty();
+
     for (action, message, spell) in [
         ("cast 'enforest'", "convert every room", 343),
         ("pulse", "a rather large pulse", 337),
@@ -553,6 +555,49 @@ fn while_magic_lasts(action: &str, message: &str, spell: i32) {
     game.see("run 28");
     game.see("ends zorbane purge");
     game.see("run 20");
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// An empty list, no sale and the ordinary prayer from actions.
+fn while_the_store_is_empty() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see("set zorbane trust 10");
+    game.see("set zorbane gold 1000000");
+    for (shop, lines) in [
+        (
+            2631,
+            &[
+                ("list", "Available pets are:"),
+                ("buy beagle", "There is no such pet!"),
+            ][..],
+        ),
+        (
+            3031,
+            &[
+                ("list", "currently storing"),
+                ("buy somebody", "There is no such corpse!"),
+            ],
+        ),
+        (
+            3054,
+            &[("pray", "You feel righteous, and maybe a little foolish.")],
+        ),
+    ] {
+        game.see(&format!("place zorbane {shop}"));
+        let store = shop + 1;
+        let there = format!("room {store}");
+        assert_eq!(game.ask(&there)[0], "1");
+        let read = game.types(god, &format!("purge room {store}")).text();
+        assert!(read.contains("Ok."), "{read}");
+        assert_eq!(game.ask(&there)[0], "0");
+        for &(action, message) in lines {
+            let read = game.types(god, action).text();
+            assert!(read.contains(message), "{read}");
+            assert_eq!(fields(&mut game, "zorbane")["gold"], 1_000_000);
+        }
+    }
     assert_eq!(found(&game), Vec::<String>::new());
     game.end();
 }

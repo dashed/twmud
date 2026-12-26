@@ -392,6 +392,7 @@ so whether there were any is not known.
 | A builder could let a river flow into its own room. The server hung for everybody as soon as somebody came there and something lay in the water. No room of the game is so. | [0208](compat/0208-a-river-into-itself.patch) |
 | Whoever had rented a room that is no longer in the world ended the server at their next login, if they had been away for 75 seconds or more. | They come in at the usual place, and have not recovered while they were away. | [0294](compat/0294-an-inn-that-is-gone.patch) |
 | When a room was taken out of the world, spells could remember it too long. | Spells on the room end. An aura follows its caster and forgets the old room. | [0404](compat/0404-when-a-room-goes.patch) |
+| A missing storeroom could interrupt a visit to a shop or an altar. | The shelves are empty and ordinary prayer still works. | [0405](compat/0405-nothing-in-store.patch) |
 
 ## Crashes at startup, and damaged files
 

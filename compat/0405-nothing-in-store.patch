@@ -1,0 +1,92 @@
+A closed storeroom has nothing for sale or for prayer.
+
+diff --git a/src/find.c b/src/find.c
+--- a/src/find.c
++++ b/src/find.c
+@@ -101,7 +101,10 @@
+     if(!(number = get_number(&tmp)))
+ 	return(0);
+   
+-    for (i = real_roomp(room)->people, j = 1; i && (j <= number);
++    struct room_data *rp = real_roomp(room);
++    if (!rp)
++        return 0;
++    for (i = rp->people, j = 1; i && (j <= number);
+ 	 i = i->next_in_room)
+ 	if (isname(tmp, GET_REAL_NAME(i))) {
+ 	    if (j == number)
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -262,18 +262,22 @@
+ }
+ 
+ 
++/* A missing storeroom has nothing in it. */
++static struct obj_data *things_behind(struct char_data *ch)
++{
++  struct room_data *store = real_roomp(ch->in_room + 1);
++  return store ? store->contents : NULL;
++}
++
+ SPECIAL(morgue_shops)
+ {
+   char buf[MAX_STRING_LENGTH], corpse_name[256];
+-  int corpse_room;
+   struct obj_data *corpse;
+ 
+-  corpse_room = ch->in_room+1;
+-
+   if (cmd==59) {		/* List */
+ 
+     send_to_char("The Morgue Keeper says \"I am currently storing the following corpses:\"\n\r", ch);
+-    for(corpse = real_roomp(corpse_room)->contents; corpse; corpse = corpse->next_content) {
++    for(corpse = things_behind(ch); corpse; corpse = corpse->next_content) {
+       sprintf(buf, "%8d - %s\n\r", corpse->obj_flags.value[3], OBJ_NAME(corpse));
+       send_to_char(buf, ch);
+     }
+@@ -284,7 +288,7 @@
+     only_argument(arg, corpse_name);
+     /* Corpse_Name is for later use when I feel like it */
+ 
+-    if (!(corpse = get_obj_in_list(buf, real_roomp(corpse_room)->contents))) {
++    if (!(corpse = get_obj_in_list(buf, things_behind(ch)))) {
+       send_to_char("The Morgue Keper says \"There is no such corpse!\"\n\r", ch);
+       return(TRUE);
+     }
+@@ -337,7 +341,8 @@
+ 
+   if (cmd==59) {		/* List */
+     send_to_char("Available pets are:\n\r", ch);
+-    for(pet = real_roomp(pet_room)->people; pet; pet = pet->next_in_room) {
++    struct room_data *store = real_roomp(pet_room);
++    for(pet = store ? store->people : NULL; pet; pet = pet->next_in_room) {
+       if(is_pet(pet) && (6 * GET_EXP(pet)) > 0)
+       {
+ 	sprintf(buf, "%12llu - %s\n\r", 6*GET_EXP(pet), GET_NAME(pet));
+@@ -839,7 +844,7 @@
+ SPECIAL(pray_for_items)
+ {
+     char buf[256];
+-    int key_room, gold;
++    int gold;
+     bool found;
+     struct obj_data *tmp_obj, *obj;
+     struct extra_descr_data *ext;
+@@ -847,15 +852,13 @@
+     if (cmd != 176)		/* You must pray to get the stuff */
+ 	return FALSE;
+ 
+-    key_room = 1+ch->in_room;
+-
+     strcpy(buf, "item_for_");
+     strcat(buf, GET_NAME(ch));
+ 
+     gold = 0;
+     found = FALSE;
+ 
+-    for (tmp_obj = real_roomp(key_room)->contents; tmp_obj; tmp_obj = tmp_obj->next_content)
++    for (tmp_obj = things_behind(ch); tmp_obj; tmp_obj = tmp_obj->next_content)
+ 	for(ext = tmp_obj->ex_description; ext; ext = ext->next)
+ 	    if (str_cmp(buf, ext->keyword) == 0) {
+ 		if (gold == 0) {
