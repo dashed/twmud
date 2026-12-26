@@ -1,0 +1,40 @@
+Give a restored item its name before it enters the game
+
+The log and the timer for a sound need the name even when only the save
+describes the item. Take it from there before either can use it. The
+existing mail comparison checks the name both at login and on delivery.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -2376,7 +2376,9 @@
+   if((number < -1) && (file_version > 0))
+     number += 65536;
+   
+-  if((number < 0) || !(obj = make_object(number, type_of_things)))
++  obj = number < 0 ? 0 : make_object(number, type_of_things);
++  const bool from_save = !obj;
++  if(from_save)
+   {
+     obj = create_object();
+     obj->item_number = -1;
+@@ -2391,6 +2393,11 @@
+     obj->obj_flags.type_flag = tmpl->obj_flags.type_flag;
+     /* how often it is heard, if it makes sounds */
+     obj->obj_flags.value[0] = tmpl->obj_flags.value[0];
++  }
++
++  UPDATE_STRING(obj->name, tmpl->name);
++  if(from_save)
++  {
+     enter_object(obj);
+     if(ch) {
+       snprintf(buf, sizeof(buf), "%s: Made %s from whole cloth!",
+@@ -2399,7 +2406,6 @@
+     }
+   }
+ 
+-  UPDATE_STRING(obj->name, tmpl->name);
+   UPDATE_STRING(obj->description, tmpl->description);
+   UPDATE_STRING(obj->short_description, tmpl->short_description);
+   UPDATE_STRING(obj->action_description, tmpl->action_description);

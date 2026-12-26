@@ -217,6 +217,15 @@ fn brings(build: Build) {
         problems.push("the box plays no more".into());
     }
     let (mut got, _) = owns(&world, &mut friend, FRIEND);
+    if build == Build::Sanitize {
+        let log = world.log();
+        for who in ["Propsender", "Propfriend"] {
+            for what in ["relic", "box"] {
+                let made = format!("{who}: Made {what} from whole cloth!");
+                assert_eq!(log.matches(&made).count(), 1, "{made}");
+            }
+        }
+    }
     forget_the_hours(&mut got, &sent, then);
     if got != sent {
         problems.push(format!("sent {sent:#?}\nbut brought {got:#?}"));
