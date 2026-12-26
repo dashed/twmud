@@ -15,6 +15,9 @@
 # PROVE_PART="2 3" does the second of three parts, so that several machines can share the work. How long
 # each pair takes is in equal/seconds.tsv. This says at the end of each how long it took.
 #
+# PROVE=no only makes the cuts, in a minute and without Kani: a patch that lets one of these functions
+# call another one shows here.
+#
 # Each `// PART FILE: SOURCE /FROM/,/TO/` in NAME.c is a stretch of a long function of the server, from one
 # line to another, that goes into FILE as it is. NAME.c includes it where a function of its own begins.
 #
@@ -100,7 +103,7 @@ for name in $names; do
     [ -s "$into" ] || { echo "$name: ${of%% *} has nothing like ${of#* }" >&2; exit 1; }
   done < <(sed -n 's|^// PART ||p' "$own")
   (cd "$here/src" && g++ -E -std=gnu++98 "${includes[@]}" "$name.c" -o "$whole.ii")
-  "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; exit 1; }
+  "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; bad=1; continue; }
 
   # Without -O: that looks at the whole file, and makes of the same text sometimes this, sometimes that.
   same=(-O0 -fno-inline -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables \
@@ -113,8 +116,10 @@ for name in $names; do
   awk -F'\t' 'NR == FNR { cut[$1]; next } $1 in cut' "$out/$name.code" "$whole.code" > "$whole.same"
   if ! [ -s "$out/$name.code" ] || ! diff "$whole.same" "$out/$name.code" > "$out/$name.diff"; then
     echo "$name: the cut is not the function that the server has: $out/$name.diff" >&2
-    exit 1
+    bad=1
+    continue
   fi
+  [ "${PROVE:-}" != no ] || continue
 
   while IFS= read -r every; do
     var=${every%%:*} both=${every#*: }
