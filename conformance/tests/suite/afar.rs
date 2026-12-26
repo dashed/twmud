@@ -2,6 +2,7 @@
 //! where the thing is then. `game::skills::afar` and `game::wearing` must do as skills.c and act.obj1.c do
 //! (`drive/spells.c`). What it does to whom it reaches is in `blows::afar`.
 
+use conformance::drive::Program;
 use conformance::spells::{
     At, Body, Door, Elsewhere, Event, Kinds, Person, Place, Scene, Seen, Thing,
 };
@@ -18,52 +19,63 @@ use crate::feats::user;
 use crate::spells::{SATED, in_a_field, person, rarely, rig, somebody};
 use crate::{cover, reaches};
 
-/// Parts of what whoever types it reads, each of them once.
-const READ: [&str; 29] = [
-    "Throw what at whom?",
-    "You can't throw what you don't have.",
-    "There's nobody around by that name.",
-    "There's noboody around by that name.",
-    "You can only throw into adjacent rooms.",
-    "You cant throw that.",
-    "You can't throw into a peaceful room.",
-    "You throw ",
-    "You try to throw ",
-    "Fire at whom?",
-    "You must be using a projectile weapon to fire.",
-    " is not loaded.",
-    "You can only fire at distant targets.",
-    "You can't fire into a peaceful room.",
-    "You fire ",
-    "You try to fire but clumsily drop ",
-    "Your attempt falls short of your target.",
-    " hits the ground and snaps.",
-    " hits the ground.",
-    "You must wield the projectile weapon you want to load.",
-    "You aren't strong enough to draw such a mighty weapon.",
-    "You first unload ",
-    "Your hands are to full to unload.",
-    "You must specify the projectile to load!",
-    "You don't seem to have that.",
-    " is not a valid missile.",
-    "You can't load ",
-    "You load ",
-    "You are zapped by ",
-];
+/// Require each outcome in the kind of encounter that produces it regularly. Both comparisons still
+/// check every message and the final state, including outcomes that are rare in that encounter.
+struct Messages {
+    own: &'static [&'static str],
+    others: &'static [&'static str],
+}
 
-/// The same for whoever is around, there or on the way.
-const OTHERS_READ: [&str; 10] = [
-    " throws ",
-    " tries to throw ",
-    " fires ",
-    " tries to fire but clumsily drops ",
-    "'s attempt falls short of ",
-    " flies by!",
-    " hits the ground and snaps.",
-    " hits the ground.",
-    " unloads ",
-    " loads ",
-];
+const IN_A_CROWD: Messages = Messages {
+    own: &[
+        "Throw what at whom?",
+        "You can't throw what you don't have.",
+        "There's nobody around by that name.",
+        "You must be using a projectile weapon to fire.",
+        "You must wield the projectile weapon you want to load.",
+        "You aren't strong enough to draw such a mighty weapon.",
+        "You don't seem to have that.",
+        "You load ",
+        "You are zapped by ",
+    ],
+    others: &[" loads "],
+};
+
+const ON_THE_RANGE: Messages = Messages {
+    own: &[
+        "There's noboody around by that name.",
+        "You can only throw into adjacent rooms.",
+        "You cant throw that.",
+        "You can't throw into a peaceful room.",
+        "You throw ",
+        "You try to throw ",
+        "Fire at whom?",
+        " is not loaded.",
+        "You can only fire at distant targets.",
+        "You can't fire into a peaceful room.",
+        "You fire ",
+        "You try to fire but clumsily drop ",
+        "Your attempt falls short of your target.",
+        " hits the ground and snaps.",
+        " hits the ground.",
+        "You first unload ",
+        "Your hands are to full to unload.",
+        "You must specify the projectile to load!",
+        " is not a valid missile.",
+        "You can't load ",
+    ],
+    others: &[
+        " throws ",
+        " tries to throw ",
+        " fires ",
+        " tries to fire but clumsily drops ",
+        "'s attempt falls short of ",
+        " flies by!",
+        " hits the ground and snaps.",
+        " hits the ground.",
+        " unloads ",
+    ],
+};
 
 const HAPPENS: [&str; 4] = [
     "it is thrown next door",
@@ -384,7 +396,7 @@ fn scene(g: &mut Source) -> (Scene, String, u64) {
     (scene, line.trim_end().to_owned(), g.int(0..u64::MAX))
 }
 
-/// Alongside a random encounter, try a clear line of sight with a witness. In a crowd
+/// A clear line of sight with a witness. In a crowd
 /// the first refusal usually hides the later checks, especially a full pack or a fumble.
 fn at_the_range(g: &mut Source) -> (Scene, String, u64) {
     use Place::{Beyond, Here, Near};
@@ -509,22 +521,39 @@ fn peaceful_nearby() -> Elsewhere {
     }
 }
 
-fn notes(scene: &Scene, line: &str, seen: &Seen) {
-    for event in &seen.events {
-        match event {
-            Event::Reads { who: 0, text } => {
-                for part in READ {
-                    cover(text.contains(part), part);
-                }
-            }
-            Event::Reads { text, .. } => {
-                for part in OTHERS_READ {
-                    cover(text.contains(part), format!("somebody else reads {part}"));
-                }
-            }
-            _ => {}
-        }
+impl Messages {
+    fn outcomes(&self) -> Vec<String> {
+        let own = self.own.iter().map(|text| (*text).to_owned());
+        let others = self
+            .others
+            .iter()
+            .map(|part| format!("somebody else reads {part}"));
+        own.chain(others).collect()
     }
+
+    fn compare(&self, server: &mut Program, scene: &Scene, line: &str, seed: u64) -> Seen {
+        let (seen, _) = scene.server_reads(server, line, seed);
+        assert_eq!(scene.ours_reads(line, seed), seen, "{line}");
+        for event in &seen.events {
+            if let Event::Reads { who, text } = event {
+                if *who == 0 {
+                    for &part in self.own {
+                        cover(text.contains(part), part);
+                    }
+                } else {
+                    for part in self.others {
+                        if text.contains(part) {
+                            cover(true, format!("somebody else reads {part}"));
+                        }
+                    }
+                }
+            }
+        }
+        seen
+    }
+}
+
+fn notes(scene: &Scene, line: &str, seen: &Seen) {
     let is_thrown = line.starts_with("throw");
     let comes = seen.events.iter().find_map(|event| match event {
         Event::Reaches { rooms, .. } => Some(*rooms),
@@ -617,19 +646,25 @@ fn a_throw_here_or_two_rooms_away() {
     }
 }
 
-/// Who may do it, with what, whom they find by which words, who reads what, and where the thing is then.
+/// In a crowd, who can try, what they can load, and whom they can find by which words.
+#[test]
+fn what_can_be_fired_or_thrown_in_a_crowd() {
+    let outcomes = IN_A_CROWD.outcomes();
+    let outcomes: Vec<_> = outcomes.iter().map(String::as_str).collect();
+    let mut server = rig();
+    reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
+        IN_A_CROWD.compare(&mut server, &scene, &line, seed);
+    });
+}
+
+/// With a clear shot, who sees it on the way and where it lands.
 #[test]
 fn whatever_flies_comes_down_where_it_does_in_the_server() {
-    let others = OTHERS_READ.map(|part| format!("somebody else reads {part}"));
-    let others = others.iter().map(String::as_str);
-    let outcomes: Vec<&str> = { READ.into_iter() }.chain(HAPPENS).chain(others).collect();
+    let messages = ON_THE_RANGE.outcomes();
+    let outcomes: Vec<_> = messages.iter().map(String::as_str).chain(HAPPENS).collect();
     let mut server = rig();
-    let encounters = |g: &mut Source| [scene(g), at_the_range(g)];
-    reaches(&outcomes, 5_000, encounters, |pair| {
-        for (scene, line, seed) in pair {
-            let (theirs, _) = scene.server_reads(&mut server, &line, seed);
-            notes(&scene, &line, &theirs);
-            assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
-        }
+    reaches(&outcomes, 5_000, at_the_range, |(scene, line, seed)| {
+        let seen = ON_THE_RANGE.compare(&mut server, &scene, &line, seed);
+        notes(&scene, &line, &seen);
     });
 }

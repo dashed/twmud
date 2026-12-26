@@ -733,6 +733,7 @@ spells	live	suite	probing::two_psis_probe_as_in_the_server	ok	any
 spells	live	suite	carving::a_hide_is_tanned_as_in_the_server	ok	any
 places	live	suite	riding::a_mount_lets_them_on_as_in_the_server	ok	any
 movement	live	suite	movement::running::somebody_runs_as_in_the_server	ok	any
+spells	live	suite	afar::what_can_be_fired_or_thrown_in_a_crowd	ok	any
 spells	live	suite	afar::whatever_flies_comes_down_where_it_does_in_the_server	ok	any
 spells	live	suite	afar::a_throw_here_or_two_rooms_away	ok	any
 spells	live	suite	feats::what_a_shifter_has_made_needs_mana	ok	any
