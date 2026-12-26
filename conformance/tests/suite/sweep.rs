@@ -133,19 +133,27 @@ pub fn commands() -> Vec<Entry> {
 
 /// Change the record of `number` in a world file, in the server's own copy.
 pub fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> String) {
+    edit_records(world, file, &[number], change);
+}
+
+/// Several changes in order, reading and writing the world file once.
+fn edit_records(world: &World, file: &str, numbers: &[i32], change: impl Fn(&str) -> String) {
     let path = world.lib().join(file);
     // Latin-1, one byte to one character.
-    let text: String = fs::read(&path)
+    let mut text: String = fs::read(&path)
         .unwrap()
         .iter()
         .map(|&b| b as char)
         .collect();
-    let start = text.find(&format!("\n#{number}\n")).unwrap() + 1;
-    let end = text[start..]
-        .find("\n#")
-        .map_or(text.len(), |i| start + i + 1);
-    let new = [&text[..start], &change(&text[start..end]), &text[end..]].concat();
-    fs::write(&path, new.chars().map(|c| c as u8).collect::<Vec<u8>>()).unwrap();
+    for number in numbers {
+        let start = text.find(&format!("\n#{number}\n")).unwrap() + 1;
+        let end = text[start..]
+            .find("\n#")
+            .map_or(text.len(), |i| start + i + 1);
+        let new = change(&text[start..end]);
+        text.replace_range(start..end, &new);
+    }
+    fs::write(&path, text.chars().map(|c| c as u8).collect::<Vec<u8>>()).unwrap();
 }
 
 /// Take all exits, `D0` to `D5`, out of a room.
@@ -197,9 +205,8 @@ pub fn toughen(monster: &str) -> String {
 pub fn quiet_world(label: &str) -> World {
     let world = World::new(label);
     // And the rooms that lead to them, so that no soldier walks in.
-    for room in [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628] {
-        edit(&world, "tinyworld.wld", room, close);
-    }
+    let rooms = [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628];
+    edit_records(&world, "tinyworld.wld", &rooms, close);
     world
 }
 

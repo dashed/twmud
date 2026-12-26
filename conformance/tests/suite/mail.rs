@@ -21,7 +21,8 @@ const DAMAGED: &str = "propdamaged";
 const PRICE: i32 = 500;
 const TUNE: &str = "The box plays a sad tune.";
 /// What each pulse of the servers takes here at least, in microseconds.
-const PULSE: u32 = 20_000;
+// Each check of a shortened file takes a separate pulse. Keep every cut, with a shorter clock.
+const PULSE: u32 = 5_000;
 
 fn item(vnum: i16, name: &str) -> Object {
     Object {
