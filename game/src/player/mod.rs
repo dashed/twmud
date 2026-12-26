@@ -30,4 +30,4 @@ pub(crate) use enter::MOST_TRUST;
 pub use enter::{Adjustment, Entered, enter};
 pub use first::first;
 pub(crate) use leave::pack;
-pub use leave::{CannotSave, Saved, save, standing_of};
+pub use leave::{CannotSave, NotPacked, Saved, save, standing_of};

@@ -11455,6 +11455,27 @@ impl_def things.Refused.Insts.CoreCmpEq : core.cmp.Eq things.Refused := {
     things.Refused.Insts.CoreCmpEq
 }
 
+/-- [rules::things::{impl core::clone::Clone for rules::things::Listed}::clone]:
+
+    Visibility: public -/
+def things.Listed.Insts.CoreCloneClone.clone
+  (self : things.Listed) : Result things.Listed := do
+  ok self
+
+/-- Trait implementation: [rules::things::{impl core::clone::Clone for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreCloneClone : core.clone.Clone things.Listed := {
+  clone := things.Listed.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::Copy for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreMarkerCopy : core.marker.Copy things.Listed := {
+  cloneInst := things.Listed.Insts.CoreCloneClone
+}
+
 /-- [rules::within::{impl core::fmt::Debug for rules::within::Holder}::fmt]:
 
     Visibility: public -/
@@ -11479,6 +11500,196 @@ def within.Holder.Insts.CoreFmtDebug.fmt
 @[reducible]
 def within.Holder.Insts.CoreFmtDebug : core.fmt.Debug within.Holder := {
   fmt := within.Holder.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::things::{impl core::fmt::Debug for rules::things::At}::fmt]:
+
+    Visibility: public -/
+def things.At.Insts.CoreFmtDebug.fmt
+  (self : things.At) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | things.At.Place __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared within.Holder.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Place") __self_01
+  | things.At.Inside __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugUsize) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Inside") __self_01
+
+/-- Trait implementation: [rules::things::{impl core::fmt::Debug for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreFmtDebug : core.fmt.Debug things.At := {
+  fmt := things.At.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::things::{impl core::fmt::Debug for rules::things::Listed}::fmt]:
+
+    Visibility: public -/
+def things.Listed.Insts.CoreFmtDebug.fmt
+  (self : things.Listed) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ handles.Birth.Insts.CoreFmtDebug self.thing
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared things.At.Insts.CoreFmtDebug) self.at
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Listed thing at") dyn
+    dyn1
+
+/-- Trait implementation: [rules::things::{impl core::fmt::Debug for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreFmtDebug : core.fmt.Debug things.Listed := {
+  fmt := things.Listed.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}::eq]:
+
+    Visibility: public -/
+def within.Holder.Insts.CoreCmpPartialEqHolder.eq
+  (self : within.Holder) (other : within.Holder) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | within.Holder.Member __self_0 =>
+      match other with
+      | within.Holder.Member __arg1_0 =>
+        handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_0 __arg1_0
+      | within.Holder.Other _ _ => fail panic
+    | within.Holder.Other __self_0 __self_1 =>
+      match other with
+      | within.Holder.Member _ => fail panic
+      | within.Holder.Other __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_1 __arg1_1
+        else ok false
+  else ok false
+
+/-- Trait implementation: [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}]
+ -/
+@[reducible]
+def within.Holder.Insts.CoreCmpPartialEqHolder : core.cmp.PartialEq
+  within.Holder within.Holder := {
+  eq := within.Holder.Insts.CoreCmpPartialEqHolder.eq
+}
+
+/-- [rules::things::{impl core::cmp::PartialEq<rules::things::At> for rules::things::At}::eq]:
+
+    Visibility: public -/
+def things.At.Insts.CoreCmpPartialEqAt.eq
+  (self : things.At) (other : things.At) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | things.At.Place __self_0 =>
+      match other with
+      | things.At.Place __arg1_0 =>
+        within.Holder.Insts.CoreCmpPartialEqHolder.eq __self_0 __arg1_0
+      | things.At.Inside _ => fail panic
+    | things.At.Inside __self_0 =>
+      match other with
+      | things.At.Place _ => fail panic
+      | things.At.Inside __arg1_0 =>
+        lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
+  else ok false
+
+/-- [rules::things::{impl core::cmp::PartialEq<rules::things::Listed> for rules::things::Listed}::eq]:
+
+    Visibility: public -/
+def things.Listed.Insts.CoreCmpPartialEqListed.eq
+  (self : things.Listed) (other : things.Listed) : Result Bool := do
+  let b ← handles.Birth.Insts.CoreCmpPartialEqBirth.eq self.thing other.thing
+  if b
+  then things.At.Insts.CoreCmpPartialEqAt.eq self.at other.at
+  else ok false
+
+/-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::Listed> for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreCmpPartialEqListed : core.cmp.PartialEq
+  things.Listed things.Listed := {
+  eq := things.Listed.Insts.CoreCmpPartialEqListed.eq
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq things.Listed := {
+}
+
+/-- [rules::things::{impl core::cmp::Eq for rules::things::Listed}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def things.Listed.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : things.Listed) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::things::{impl core::cmp::Eq for rules::things::Listed}]
+ -/
+@[reducible]
+def things.Listed.Insts.CoreCmpEq : core.cmp.Eq things.Listed := {
+  partialEqInst := things.Listed.Insts.CoreCmpPartialEqListed
+  assert_fields_are_eq := things.Listed.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::things::{impl core::clone::Clone for rules::things::At}::clone]:
+
+    Visibility: public -/
+def things.At.Insts.CoreCloneClone.clone
+  (self : things.At) : Result things.At := do
+  ok self
+
+/-- Trait implementation: [rules::things::{impl core::clone::Clone for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreCloneClone : core.clone.Clone things.At := {
+  clone := things.At.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::Copy for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreMarkerCopy : core.marker.Copy things.At := {
+  cloneInst := things.At.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::At> for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq things.At things.At
+  := {
+  eq := things.At.Insts.CoreCmpPartialEqAt.eq
+}
+
+/-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq things.At := {
+}
+
+/-- [rules::things::{impl core::cmp::Eq for rules::things::At}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def things.At.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : things.At) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::things::{impl core::cmp::Eq for rules::things::At}]
+ -/
+@[reducible]
+def things.At.Insts.CoreCmpEq : core.cmp.Eq things.At := {
+  partialEqInst := things.At.Insts.CoreCmpPartialEqAt
+  assert_fields_are_eq := things.At.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [rules::within::{impl core::fmt::Debug for rules::within::Within}::fmt]:
@@ -11782,31 +11993,6 @@ def things.Things.add
         { self with things := h })
   | some why => ok (core.result.Result.Err why, self)
 
-/-- [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}::eq]:
-
-    Visibility: public -/
-def within.Holder.Insts.CoreCmpPartialEqHolder.eq
-  (self : within.Holder) (other : within.Holder) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | within.Holder.Member __self_0 =>
-      match other with
-      | within.Holder.Member __arg1_0 =>
-        handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_0 __arg1_0
-      | within.Holder.Other _ _ => fail panic
-    | within.Holder.Other __self_0 __self_1 =>
-      match other with
-      | within.Holder.Member _ => fail panic
-      | within.Holder.Other __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
-        if b
-        then handles.Birth.Insts.CoreCmpPartialEqBirth.eq __self_1 __arg1_1
-        else ok false
-  else ok false
-
 /-- [rules::things::{rules::things::Things<T, ONES_FROM>}::put]:
 
     Visibility: public -/
@@ -12078,16 +12264,6 @@ def things.Things.get_mut
                         { self with things := h }
   ok (o, back)
 
-/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::place]:
-
-    Visibility: public -/
-def things.Things.place
-  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
-  (thing : handles.Birth) :
-  Result (Option within.Holder)
-  := do
-  within.Within.holder self.within thing
-
 /-- [rules::within::{rules::within::Within}::members]: loop body 0:
 
     Visibility: public -/
@@ -12135,6 +12311,161 @@ def within.Within.members
   let «end» ← within.Within.members_loop self.seats key first
   alloc.vec.Vec.index (core.slice.index.SliceIndexRangeUsizeSlice (table.Entry
     handles.Birth)) self.seats { start := first, «end» }
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::wait]: loop body 0:
+ -/
+@[rust_loop_body]
+def things.Things.wait_loop.body
+  («at» : things.At) (members : Slice (table.Entry handles.Birth))
+  (left : alloc.vec.Vec things.Listed) (next : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec things.Listed) × Std.Usize)
+    (alloc.vec.Vec things.Listed))
+  := do
+  if next > 0#usize
+  then
+    let next1 ← next - 1#usize
+    let e ← Slice.index_usize members next1
+    let b ← table.Entry.impl.value e
+    let left1 ←
+      alloc.vec.Vec.push left ({ thing := b, «at» } : things.Listed)
+    ok (cont (left1, next1))
+  else ok (done left)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::wait]: loop 0:
+ -/
+@[rust_loop]
+def things.Things.wait_loop
+  («at» : things.At) (left : alloc.vec.Vec things.Listed)
+  (members : Slice (table.Entry handles.Birth)) (next : Std.Usize) :
+  Result (alloc.vec.Vec things.Listed)
+  := do
+  loop
+    (fun (left1, next1) => things.Things.wait_loop.body «at» members left1
+      next1)
+    (left, next)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::wait]:
+ -/
+def things.Things.wait
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (place : within.Holder) («at» : things.At)
+  (left : alloc.vec.Vec things.Listed) :
+  Result (alloc.vec.Vec things.Listed)
+  := do
+  let members ← within.Within.members self.within place
+  let next := Slice.len members
+  things.Things.wait_loop «at» left members next
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::listed]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def things.Things.listed_loop0.body
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (places : Slice within.Holder) (left : alloc.vec.Vec things.Listed)
+  (next : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec things.Listed) × Std.Usize)
+    (alloc.vec.Vec things.Listed))
+  := do
+  if next > 0#usize
+  then
+    let next1 ← next - 1#usize
+    let h ← Slice.index_usize places next1
+    let left1 ← things.Things.wait self h (things.At.Place h) left
+    ok (cont (left1, next1))
+  else ok (done left)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::listed]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def things.Things.listed_loop0
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (places : Slice within.Holder) (left : alloc.vec.Vec things.Listed)
+  (next : Std.Usize) :
+  Result (alloc.vec.Vec things.Listed)
+  := do
+  loop
+    (fun (left1, next1) => things.Things.listed_loop0.body self places left1
+      next1)
+    (left, next)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::listed]: loop body 1:
+
+    Visibility: public -/
+@[rust_loop_body]
+def things.Things.listed_loop1.body
+  {T : Type _} {T2 : Type _} {ONES_FROM : Std.U8}
+  (coreopsfunctionFnT2TupleSharedTBoolInst : core.ops.function.Fn T2 T Bool)
+  (self : things.Things T ONES_FROM) (opens : T2)
+  (left : alloc.vec.Vec things.Listed) (listed : alloc.vec.Vec things.Listed) :
+  Result (ControlFlow ((alloc.vec.Vec things.Listed) × (alloc.vec.Vec
+    things.Listed)) (alloc.vec.Vec things.Listed))
+  := do
+  let b ← alloc.vec.Vec.is_empty left
+  if b
+  then ok (done listed)
+  else
+    let i := alloc.vec.Vec.len left
+    let i1 ← i - 1#usize
+    let (one, left1) ← alloc.vec.Vec.remove alloc.alloc.Global left i1
+    let o ← handles.Handles.get self.things one.thing
+    let is_open ←
+      match o with
+      | none => ok false
+      | some value => coreopsfunctionFnT2TupleSharedTBoolInst.call opens value
+    let left2 ←
+      if is_open
+      then
+        let i2 := alloc.vec.Vec.len listed
+        things.Things.wait self (within.Holder.Member one.thing)
+          (things.At.Inside i2) left1
+      else ok left1
+    let listed1 ← alloc.vec.Vec.push listed one
+    ok (cont (left2, listed1))
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::listed]: loop 1:
+
+    Visibility: public -/
+@[rust_loop]
+def things.Things.listed_loop1
+  {T : Type _} {T2 : Type _} {ONES_FROM : Std.U8}
+  (coreopsfunctionFnT2TupleSharedTBoolInst : core.ops.function.Fn T2 T Bool)
+  (self : things.Things T ONES_FROM) (opens : T2)
+  (left : alloc.vec.Vec things.Listed) (listed : alloc.vec.Vec things.Listed) :
+  Result (alloc.vec.Vec things.Listed)
+  := do
+  loop
+    (fun (left1, listed1) => things.Things.listed_loop1.body
+      coreopsfunctionFnT2TupleSharedTBoolInst self opens left1 listed1)
+    (left, listed)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::listed]:
+
+    Visibility: public -/
+def things.Things.listed
+  {T : Type _} {T2 : Type _} {ONES_FROM : Std.U8}
+  (coreopsfunctionFnT2TupleShared0TBoolInst : core.ops.function.Fn T2 T Bool)
+  (self : things.Things T ONES_FROM) (places : Slice within.Holder)
+  (opens : T2) :
+  Result (alloc.vec.Vec things.Listed)
+  := do
+  let next := Slice.len places
+  let left ←
+    things.Things.listed_loop0 self places (alloc.vec.Vec.new things.Listed)
+      next
+  things.Things.listed_loop1 coreopsfunctionFnT2TupleShared0TBoolInst self
+    opens left (alloc.vec.Vec.new things.Listed)
+
+/-- [rules::things::{rules::things::Things<T, ONES_FROM>}::place]:
+
+    Visibility: public -/
+def things.Things.place
+  {T : Type _} {ONES_FROM : Std.U8} (self : things.Things T ONES_FROM)
+  (thing : handles.Birth) :
+  Result (Option within.Holder)
+  := do
+  within.Within.holder self.within thing
 
 /-- [rules::things::{rules::things::Things<T, ONES_FROM>}::members]:
 
@@ -12702,14 +13033,6 @@ def within.Holder.Insts.CoreCloneClone : core.clone.Clone within.Holder := {
 @[reducible]
 def within.Holder.Insts.CoreMarkerCopy : core.marker.Copy within.Holder := {
   cloneInst := within.Holder.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}]
- -/
-@[reducible]
-def within.Holder.Insts.CoreCmpPartialEqHolder : core.cmp.PartialEq
-  within.Holder within.Holder := {
-  eq := within.Holder.Insts.CoreCmpPartialEqHolder.eq
 }
 
 /-- Trait implementation: [rules::within::{impl core::marker::StructuralPartialEq for rules::within::Holder}]

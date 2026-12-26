@@ -212,4 +212,45 @@ def AllAreGoneThrough : Prop :=
         (∀ nth, s.at nth = ok all[nth.val]?) ∧
         (∃ n, s.len = ok n ∧ n.val = all.length) ∧ s.is_empty = ok all.isEmpty
 
+/-! ## A list of all that is in some places, such as what somebody takes into their save -/
+
+/-- `b` is in one of the places, over any number of things, and each of those is one that somebody opens. -/
+inductive IsMet (place : Birth → Option Holder) (opens : Birth → Prop) (places : List Holder) : Birth → Prop where
+  | itself {b : Birth} {h : Holder} : place b = some h → h ∈ places → IsMet place opens places b
+  | over {b c : Birth} : place b = some (.Member c) → IsMet place opens places c → opens c →
+      IsMet place opens places b
+
+/-- `out` is `waiting`, one after the other, and each that somebody opens is followed by all that is in it,
+before the next one comes. -/
+inductive InOrder (members : Holder → List Birth) (opens : Birth → Prop) : List Birth → List Birth → Prop where
+  | done : InOrder members opens [] []
+  | opened {b : Birth} {waiting out : List Birth} : opens b →
+      InOrder members opens (members (.Member b) ++ waiting) out → InOrder members opens (b :: waiting) (b :: out)
+  | shut {b : Birth} {waiting out : List Birth} : ¬ opens b → InOrder members opens waiting out →
+      InOrder members opens (b :: waiting) (b :: out)
+
+/-- What a list says of a thing is so: it is in one of the places, or in one that stands before it. -/
+def IsWhereItIs (place : Birth → Option Holder) (places : List Holder) (before : List Birth) (one : Listed) : Prop :=
+  match one.at with
+  | .Place h => h ∈ places ∧ place one.thing = some h
+  | .Inside i => ∃ c, before[i.val]? = some c ∧ place one.thing = some (.Member c)
+
+/-- **11.** Whoever lists what is in some places, and in what they open there, gets each of these things
+once; nothing else; and with each the place that it is in. The order is the one of a save: each is
+followed by all that is in it, from the last that came to the first.
+
+Each place is given once, and none is in another one of them. Whoever says what is opened always answers. -/
+def WhatIsMetIsListed : Prop :=
+  ∀ (ONES : U8) steps (s : Things T ONES) found place members, steps.length < Usize.max → After steps s →
+    Says s found place members → ∀ (F : Type) (asks : core.ops.function.Fn F T Bool) (f : F) (opens : T → Bool),
+    (∀ value, asks.call f value = ok (opens value)) → ∀ (places : Slice Holder), places.val.Nodup →
+    (∀ c h, .Member c ∈ places.val → place c = some h → ¬ IsWith place places.val h) →
+      let does := fun b => ∃ value, found b = some value ∧ opens value = true
+      ∃ list, s.listed asks places f = ok list ∧
+        let out := list.val.map (·.thing)
+        out.Nodup ∧
+        (∀ b, b ∈ out ↔ IsMet place does places.val b) ∧
+        (∀ i one, list.val[i]? = some one → IsWhereItIs place places.val (out.take i) one) ∧
+        InOrder members does (places.val.flatMap members) out
+
 end rules.things

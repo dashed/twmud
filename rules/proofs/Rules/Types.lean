@@ -663,6 +663,21 @@ inductive within.Holder where
 | Member : handles.Birth → within.Holder
 | Other : Std.U8 → handles.Birth → within.Holder
 
+/-- [rules::things::At]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive things.At where
+| Place : within.Holder → things.At
+| Inside : Std.Usize → things.At
+
+/-- [rules::things::Listed]
+
+    Visibility: public -/
+structure things.Listed where
+  thing : handles.Birth
+  «at» : things.At
+
 /-- [rules::within::Within]
 
     Visibility: public -/

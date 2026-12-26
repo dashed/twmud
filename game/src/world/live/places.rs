@@ -512,7 +512,7 @@ impl World {
 }
 
 /// Where somebody can have something: what they wear, slot by slot, and then what they carry.
-fn places_with(character: CharacterId) -> impl Iterator<Item = Place> {
+pub(super) fn places_with(character: CharacterId) -> impl Iterator<Item = Place> {
     let worn = Slot::ALL.map(|slot| Place::Worn(character, slot));
     worn.into_iter().chain([Place::Carried(character)])
 }

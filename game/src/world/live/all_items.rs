@@ -1,13 +1,13 @@
 //! All items that are in the world, each in one place, with the types of the world:
 //! [`rules::things`] has the rules, and the proofs.
 
-use rules::things::{Refused, Things};
+use rules::things::{self, Refused, Things};
 
 use super::arena::Id;
 use super::copied::Copied;
 use super::places::{CannotPut, Place};
 use super::within::{Holds, WORN};
-use super::{Item, ItemId};
+use super::{At, Item, ItemId};
 
 impl From<Refused> for CannotPut {
     fn from(why: Refused) -> CannotPut {
@@ -128,6 +128,23 @@ impl AllItems {
 
     pub(super) fn first(&self, place: Place) -> Option<ItemId> {
         self.all.first(place.holder()).map(Id::new)
+    }
+
+    /// All that is in these places, each followed by what is in it, if somebody `opens` it.
+    pub(super) fn listed(
+        &self,
+        places: impl Iterator<Item = Place>,
+        opens: impl Fn(&Item) -> bool,
+    ) -> impl Iterator<Item = (ItemId, At)> {
+        let places: Vec<_> = places.map(|place| place.holder()).collect();
+        let listed = self.all.listed(&places, |item| opens(item)).into_iter();
+        listed.map(|one| {
+            let at = match one.at {
+                things::At::Place(place) => At::Place(Place::read(place)),
+                things::At::Inside(number) => At::Inside(number),
+            };
+            (Id::new(one.thing), at)
+        })
     }
 
     /// From the oldest to the newest.

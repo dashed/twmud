@@ -1,0 +1,18 @@
+--- a/src/things.rs
++++ b/src/things.rs
+@@ -248,6 +248,7 @@
+                 Some(value) => opens(value),
+                 None => false,
+             };
++            listed.push(one);
+             if is_open {
+                 self.wait(
+                     Holder::Member(one.thing),
+@@ -255,7 +256,6 @@
+                     &mut left,
+                 );
+             }
+-            listed.push(one);
+         }
+         listed
+     }

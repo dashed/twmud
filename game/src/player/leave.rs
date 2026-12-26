@@ -8,11 +8,13 @@ use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
+use crate::save::{
+    Effects, Holder, ItemIndex, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
+};
 use crate::session::Standing;
-use crate::slot::Slot;
 use crate::world::live::player::Player;
-use crate::world::live::{About, CharacterId, Condition, ItemId, Login, Place, ToSave, World};
+use crate::world::live::{About, At, Belonging, CharacterId, Condition, ItemId, Login, Place};
+use crate::world::live::{ToSave, World};
 
 use super::{ToWrite, item, standing};
 
@@ -29,8 +31,7 @@ pub struct Saved {
 pub enum CannotSave {
     /// They are not in the world any more, or are a monster with nobody in it.
     NoPlayer,
-    /// They own more than a save has room for.
-    Items(NotAdded),
+    Items(NotPacked),
 }
 
 /// Writes down a player as they are at the time `now`, in seconds since 1970, if they are to be
@@ -93,48 +94,54 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
     }
 }
 
-/// All that they wear, in the order of the places, and then what they carry, as [`pack`] does it.
-fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, NotAdded> {
+/// All that they wear and carry and a save keeps.
+fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, NotPacked> {
     let mut items = Items::default();
-    let worn = Slot::ALL.into_iter().filter_map(|slot| {
-        let item = world.worn(who, slot)?;
-        Some((Holder::Worn(slot), item))
-    });
-    let carried = world.items_in(Place::Carried(who));
-    let all = worn.chain(carried.map(|item| (Holder::Carried, item)));
-    pack(world, all.collect(), &mut items, lost)?;
+    let holder = |place| match place {
+        Place::Worn(_, slot) => Holder::Worn(slot),
+        _ => Holder::Carried,
+    };
+    pack(world, world.to_keep(who), holder, &mut items, lost)?;
     Ok(items)
 }
 
-/// These go behind the items that are there, each followed by what is in it: `putobject` in db.player.c. An
-/// item that costs nothing to keep, not even 0, is not kept, and neither is what is in it. `lost` grows by
-/// the bytes of texts that a save has no room for.
-///
-/// This goes no deeper itself: a damaged save can have 30,000 bags, each in the one before.
+/// Why no file can have these things.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotPacked {
+    /// There is no room for this many.
+    Items(NotAdded),
+    /// This one is on the list and not in the world. A file without it would lose it.
+    Gone(ItemId),
+}
+
+/// Those that a file keeps go behind the items that are there: `putobject` in db.player.c. `holder` says of
+/// the places that the list is about who or what has them in the file. `lost` grows by the bytes of texts
+/// that a file has no room for.
 pub(crate) fn pack(
     world: &World,
-    mut left: Vec<(Holder, ItemId)>,
+    belongings: Vec<Belonging>,
+    holder: impl Fn(Place) -> Holder,
     items: &mut Items,
     lost: &mut usize,
-) -> Result<(), NotAdded> {
-    // The next one is the last.
-    left.reverse();
-    while let Some((holder, id)) = left.pop() {
-        if !world.item(id).is_some_and(|item| item.is_kept()) {
+) -> Result<(), NotPacked> {
+    // Where each is in the file, if the file has it.
+    let mut packed: Vec<Option<ItemIndex>> = Vec::new();
+    for Belonging { item, at, is_kept } in belongings {
+        if !is_kept {
+            packed.push(None);
             continue;
         }
-        let Some((saved, more)) = item::to_save(world, id) else {
-            continue;
+        let holder = match at {
+            At::Place(place) => holder(place),
+            At::Inside(bag) => {
+                let bag = packed.get(bag).copied().flatten();
+                Holder::In(bag.ok_or(NotPacked::Items(NotAdded::NoHolder))?)
+            }
         };
+        let (saved, more) = item::to_save(world, item).ok_or(NotPacked::Gone(item))?;
         *lost += more;
-        let index = items.add(holder, saved)?;
-        let at = left.len();
-        left.extend(
-            world
-                .items_in(Place::Inside(id))
-                .map(|item| (Holder::In(index), item)),
-        );
-        left[at..].reverse();
+        let index = items.add(holder, saved).map_err(NotPacked::Items)?;
+        packed.push(Some(index));
     }
     Ok(())
 }

@@ -24,6 +24,22 @@ pub enum Refused {
     Full,
 }
 
+/// One thing of those that [`Things::listed`] gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Listed {
+    pub thing: Birth,
+    pub at: At,
+}
+
+/// Where a thing is that is on a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum At {
+    /// In one of the places that the list is about.
+    Place(Holder),
+    /// In the thing that is the one of this number on the same list, from 0. It stands before.
+    Inside(usize),
+}
+
 /// The owner of many `T`, and of where each is.
 ///
 /// Of the places that are no things ([`Holder::Other`]) this knows only the kind and the number.
@@ -195,6 +211,66 @@ impl<T, const ONES_FROM: u8> Things<T, ONES_FROM> {
 
     pub fn get_mut(&mut self, thing: Birth) -> Option<&mut T> {
         self.things.get_mut(thing)
+    }
+
+    /// All that is in these places, one after the other, and each followed by all that is in it, from
+    /// the last that came to the first. Only `opens` says whether to look into one. If not, nobody hears
+    /// of what is in it.
+    ///
+    /// Each place is given once, and none that is in another one of them, or things would be on the list
+    /// twice.
+    ///
+    /// ```
+    /// # use rules::{things::{At, Listed, Things}, within::Holder};
+    /// # let mut rooms = rules::handles::Handles::new();
+    /// let floor = Holder::Other(0, rooms.insert(()).unwrap());
+    /// let mut things = Things::<&str, 1>::new();
+    /// let sack = things.add("a sack", floor).unwrap();
+    /// let torch = things.add("a torch", Holder::Member(sack)).unwrap();
+    /// let key = things.add("a key", floor).unwrap();
+    /// let list = [(key, At::Place(floor)), (sack, At::Place(floor)), (torch, At::Inside(1))];
+    /// assert_eq!(things.listed(&[floor], |_| true), list.map(|(thing, at)| Listed { thing, at }));
+    /// assert_eq!(things.listed(&[floor], |what| *what != "a sack").len(), 2);
+    /// ```
+    pub fn listed(&self, places: &[Holder], opens: impl Fn(&T) -> bool) -> Vec<Listed> {
+        // The next one is the last. This goes no deeper itself: there may be 30,000 sacks, each in the
+        // one before.
+        let mut left = Vec::new();
+        let mut next = places.len();
+        while next > 0 {
+            next -= 1;
+            self.wait(places[next], At::Place(places[next]), &mut left);
+        }
+        let mut listed = Vec::new();
+        while !left.is_empty() {
+            let one: Listed = left.remove(left.len() - 1);
+            let is_open = match self.things.get(one.thing) {
+                Some(value) => opens(value),
+                None => false,
+            };
+            if is_open {
+                self.wait(
+                    Holder::Member(one.thing),
+                    At::Inside(listed.len()),
+                    &mut left,
+                );
+            }
+            listed.push(one);
+        }
+        listed
+    }
+
+    /// What is in this place itself is next, the last that came before the others.
+    fn wait(&self, place: Holder, at: At, left: &mut Vec<Listed>) {
+        let members = self.within.members(place);
+        let mut next = members.len();
+        while next > 0 {
+            next -= 1;
+            left.push(Listed {
+                thing: *members[next].value(),
+                at,
+            });
+        }
     }
 
     /// None if it is gone: each that is there has a place.

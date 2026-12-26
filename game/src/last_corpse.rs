@@ -45,9 +45,9 @@ use rules::install::{Failed, Step, install};
 use crate::mail::Mailing;
 use crate::newcomers::{Parts, known_item};
 use crate::player::away::Saves;
-use crate::player::{item, pack};
+use crate::player::{NotPacked, item, pack};
 use crate::random::Random;
-use crate::save::{Corpse, Damage, Holder, Items, LongText, NotAdded, Note, TooLong};
+use crate::save::{Corpse, Damage, Holder, Items, LongText, Note, TooLong};
 use crate::save::{read_corpse, write_corpse};
 use crate::world::live::{CannotPut, ItemId, MORGUE, Place, Remains, Rent, RoomId, World};
 use crate::world::number::RoomNumber;
@@ -92,14 +92,14 @@ const NOWHERE: i32 = -1;
 pub enum NotKept<E> {
     /// The corpse is gone already.
     Gone,
-    TooMany(NotAdded),
+    Items(NotPacked),
     TooLong,
     Disk(Failed<E>),
 }
 
-impl<E> From<NotAdded> for NotKept<E> {
-    fn from(why: NotAdded) -> NotKept<E> {
-        NotKept::TooMany(why)
+impl<E> From<NotPacked> for NotKept<E> {
+    fn from(why: NotPacked) -> NotKept<E> {
+        NotKept::Items(why)
     }
 }
 
@@ -148,11 +148,11 @@ fn copy_of<E>(
     let name = name.map(|name| LongText::cut(name.as_bytes()).0);
     let room = died_in.and_then(|room| world.room(room));
     let mut items = Items::default();
-    let index = items.add(Holder::Carried, saved)?;
-    let inside = world.items_in(Place::Inside(corpse));
-    let inside = inside.map(|item| (Holder::In(index), item)).collect();
+    let index = items.add(Holder::Carried, saved);
+    let index = index.map_err(NotPacked::Items)?;
+    let inside = world.kept_in(Place::Inside(corpse));
     // Of a text that is too long for a save the rest is lost, as in every other.
-    pack(world, inside, &mut items, &mut 0)?;
+    pack(world, inside, |_| Holder::In(index), &mut items, &mut 0)?;
     Ok(Corpse {
         room: room.map_or(NOWHERE, |room| room.number().0 as i32),
         name: name.unwrap_or_default(),
