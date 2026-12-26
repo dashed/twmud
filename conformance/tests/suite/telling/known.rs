@@ -5,6 +5,7 @@ use std::fmt;
 
 use conformance::movement::flag::ACT_POLYSELF;
 use conformance::telling::PLR_CONTINUOUS;
+use game::class::Class;
 use game::skills::Skill;
 
 use super::looking::{does, in_one};
@@ -69,9 +70,9 @@ fn some_case(g: &mut Source) -> Lists {
     let is_player = g.bool_with(0.9);
     let is_shape = is_player && g.bool_with(0.2);
     // Who has several casts best as one of them.
-    let classes = match g.int(0..5) {
+    let classes = match g.int(0..20) {
         0 => 0,
-        1 => 1 << g.int(0..11) | 1 << g.int(0..11),
+        1..=3 => 1 << g.int(0..11) | 1 << g.int(0..11),
         _ => 1 << g.int(0..11),
     };
     let share = *g.pick(&[0.0, 0.05, 0.3, 1.0]);
@@ -83,7 +84,7 @@ fn some_case(g: &mut Source) -> Lists {
             knows.push((*skill, well(g)));
         }
     }
-    let who = Character {
+    let mut who = Character {
         body: if is_player { 0 } else { ACT_ISNPC },
         trust: if is_player { *g.pick(&[0, 0, 0, 1]) } else { 0 },
         classes: if is_player { classes } else { 0 },
@@ -92,6 +93,13 @@ fn some_case(g: &mut Source) -> Lists {
         knows: if is_player { knows } else { Vec::new() },
         ..somebody("Alia")
     };
+    // A beginner may remember a spell that is now beyond them.
+    if is_player && g.bool_with(0.08) {
+        who.classes = 1 << Class::Mage as u8;
+        who.level = 1;
+        who.trust = 0;
+        who.knows = vec![(Skill::Fly, 100)];
+    }
     let mut characters = vec![who];
     for name in ["$CGBorin", "Cora who has a name that is longer than most"] {
         characters.push(Character {
