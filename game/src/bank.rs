@@ -5,6 +5,7 @@
 //! hand to the bank or back by [`World::pay`](crate::world::live::World::pay), and nothing here makes
 //! or ends one.
 
+use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, number};
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
 use crate::movement::come_into;
@@ -103,15 +104,15 @@ fn sends_a_hunter(scene: &mut impl Scene, level: u8) {
         return;
     };
     let Some(hall) = scene.world().find_room(GUARD_HALL) else {
-        return scene.log(b"No guard hall for bounty hunters");
+        return all_gods_read(scene, "No guard hall for bounty hunters");
     };
     let Some(hunter) = newcomers::monster_or_log(scene, kind) else {
-        return scene.log(format!("Problem loading bounty hunter: {kind}").as_bytes());
+        return all_gods_read(scene, &format!("Problem loading bounty hunter: {kind}"));
     };
     // There is no reason why not: a zone sleeps for players only.
     let _ = come_into(scene, hunter, hall);
     scene.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);
-    scene.log(format!("Launching bounty hunter {kind}").as_bytes());
+    all_gods_read(scene, &format!("Launching bounty hunter {kind}"));
 }
 
 /// Whoever has lost levels gets back what the bank holds no longer, as much as they can carry.

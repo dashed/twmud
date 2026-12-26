@@ -1051,7 +1051,15 @@ int main(void)
 #define special_affect_type special_affect_type_for_objects
 #define specialaffects specialaffects_for_objects
 #define attack_hit_type attack_hit_type_for_objects
-#define log_msg logged
+/* With a god listening, observe the real message on their connection.
+ * Otherwise record it here, as for the other calls in spec_rooms.c. */
+static void object_report(const char *text)
+{
+    int before = events;
+    log_msg(text);
+    if (events == before) logged(text);
+}
+#define log_msg object_report
 #include "db.object.c"
 #undef log_msg
 #undef attack_hit_type

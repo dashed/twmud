@@ -1,10 +1,12 @@
 //! Plants for spells grow wild, twice a day: `GrowPlants` in utility.c.
 
-use crate::newcomers::{self, CannotMake, Parts};
+use crate::channels::log::all_gods_read;
+use crate::newcomers::{self, CannotMake, Making, Parts};
 use crate::random::Random;
+use crate::telling::Telling;
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{ItemId, Place, RoomId, World};
+use crate::world::live::{ItemId, Missing, Place, RoomId, World};
 use crate::world::number::{ItemNumber, RoomNumber};
 use crate::world::template::Room;
 use crate::world::text::Text;
@@ -66,20 +68,56 @@ impl Grown {
     }
 
     /// Whoever is there reads this.
-    pub fn line(&self) -> Vec<u8> {
+    fn line(&self) -> Vec<u8> {
         let what = self.what.as_bytes();
-        [b"You notice ", what, b" is in bloom in this area\r\n"].concat()
+        said(&[b"You notice ", what, b" is in bloom in this area\r\n"])
     }
 
     /// And this is for the log of the server.
     pub fn logged(&self) -> Vec<u8> {
         let room = format!(" was just grown in room number {}", self.number);
-        [self.what.as_bytes(), room.as_bytes()].concat()
+        said(&[self.what.as_bytes(), room.as_bytes()])
     }
 }
 
+/// `GrowPlants` has room for 150 bytes, including the final zero.
+fn said(parts: &[&[u8]]) -> Vec<u8> {
+    parts
+        .iter()
+        .flat_map(|part| part.iter().copied())
+        .take(149)
+        .collect()
+}
+
+pub type Harvest = Vec<Result<Grown, (ItemNumber, CannotMake)>>;
+
+/// What happens when the hour for plants comes, in the order of `GrowPlants`. Each missing
+/// kind is reported first by `make_object`, then by `GrowPlants` itself.
+pub fn in_season(game: &mut impl Making) -> Harvest {
+    let harvest = grow(&mut game.parts());
+    for plant in &harvest {
+        match plant {
+            Ok(grown) => {
+                game.tell_room(grown.room, &grown.line(), &[]);
+                all_gods_read(game, &grown.logged());
+            }
+            Err((number, CannotMake::Missing(Missing::Unknown))) => {
+                all_gods_read(game, &newcomers::missing_kind(*number));
+                all_gods_read(
+                    game,
+                    &format!("trying to grow non-existent plant: {number}"),
+                );
+            }
+            Err((number, why)) => {
+                game.log(format!("Plant {number} does not grow: {why:?}").as_bytes());
+            }
+        }
+    }
+    harvest
+}
+
 /// Each of them may grow, somewhere in the wild. Of one that cannot this says why.
-pub fn grow(parts: &mut Parts<'_, impl Random>) -> Vec<Result<Grown, (ItemNumber, CannotMake)>> {
+pub fn grow(parts: &mut Parts<'_, impl Random>) -> Harvest {
     let mut all = Vec::new();
     for (number, one_in) in PLANTS {
         if parts.random.number(1, one_in) != 1 {

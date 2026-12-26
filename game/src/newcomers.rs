@@ -4,6 +4,7 @@
 //! A monster is nowhere yet, and an item comes to a place at once.
 
 use crate::calendar::UnixTime;
+use crate::channels::log::all_gods_read;
 use crate::decay;
 use crate::monsters::procedures;
 use crate::pulse::Heart;
@@ -84,7 +85,7 @@ pub fn monster_or_log(game: &mut impl Making, number: MonsterNumber) -> Option<C
     let made = monster(number, &mut game.parts());
     if made.is_err() {
         let text = format!("Mobile (V) {number} does not exist in database.");
-        game.log(text.as_bytes());
+        all_gods_read(game, &text);
     }
     made.ok()
 }
@@ -162,10 +163,14 @@ pub(crate) fn item_or_log(
         Finish::Exact => exact_item(number, place, &mut game.parts()),
     };
     if matches!(made, Err(CannotMake::Missing(Missing::Unknown))) {
-        let text = format!("Object (V) {number} does not exist in database.");
-        game.log(text.as_bytes());
+        all_gods_read(game, &missing_kind(number));
     }
     made
+}
+
+/// What `make_object` reports for a number missing from the item file.
+pub(crate) fn missing_kind(number: ItemNumber) -> String {
+    format!("Object (V) {number} does not exist in database.")
 }
 
 /// One that is just as its file has it: `make_object` with `NORAND`.

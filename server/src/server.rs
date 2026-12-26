@@ -11,7 +11,7 @@ use game::bans::Banned;
 use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
-use game::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
+use game::channels::log::{Entry, Gods, Subject, logs};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
 use game::gods::messages::Messages;
@@ -577,21 +577,6 @@ impl<H: Host> Server<H> {
 
     // ---- An hour ----
 
-    fn plants_grow(&mut self) {
-        for plant in plants::grow(&mut self.game.parts()) {
-            match plant {
-                Ok(grown) => {
-                    self.play().tell_room(grown.room, &grown.line(), &[]);
-                    all_gods_read(&mut self.play(), &grown.logged());
-                }
-                Err((number, why)) => {
-                    let line = format!("Plant {number} does not grow: {why:?}");
-                    self.game.log(line.as_bytes());
-                }
-            }
-        }
-    }
-
     fn an_hour_begins(&mut self) {
         loop {
             let Game {
@@ -608,7 +593,9 @@ impl<H: Host> Server<H> {
             match event {
                 Hour::Told(told) => self.play().tell_all(told.line, told.to),
                 Hour::Logged(line) => self.game.log(line.as_bytes()),
-                Hour::PlantsGrow => self.plants_grow(),
+                Hour::PlantsGrow => {
+                    plants::in_season(&mut self.play());
+                }
                 Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
                 Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
                     self.game.is_missing(Part::Pirates);

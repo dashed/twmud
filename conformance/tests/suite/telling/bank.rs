@@ -102,6 +102,7 @@ fn some_case(g: &mut Source) -> Case {
     characters[SHAPE].own = None;
     characters[SHAPE].trust = 0;
     characters[GOD].trust = 9;
+    characters[GOD].groups |= 1;
     let is_shape = g.bool();
     if is_shape {
         takes_shape(&mut characters, CUSTOMERS[1], SHAPE, None);
@@ -163,9 +164,8 @@ fn the_bank_keeps_gold_as_the_servers_does() {
     reaches(&SEEN, 1500, some_case, |case| {
         server.lay_out(&case.scene);
         server.has_a_disk(true);
-        server.hears(GOD);
         let mut ours = Ours::new(&case.scene);
-        ours.hears = Some(GOD);
+        listens(&mut ours, &mut server, GOD);
         let people = &case.scene.land.characters;
         let mut had = purses(&mut server, people);
         assert_eq!(ours.purses(), had, "before anybody comes");
@@ -173,7 +173,9 @@ fn the_bank_keeps_gold_as_the_servers_does() {
             server.chances(*seed);
             ours.chances(*seed);
             let (theirs, took) = server.banks(visit);
-            assert_eq!(ours.banks(visit), (theirs.clone(), took), "{visit:?}");
+            let (events, served) = ours.banks(visit);
+            assert_eq!(served, took, "{visit:?}");
+            with_the_log(GOD, &events, &theirs);
             let has = purses(&mut server, people);
             assert_eq!(ours.purses(), has, "{visit:?}, after {theirs:?}");
             assert_eq!(ours.land.world.check(), Vec::<String>::new());

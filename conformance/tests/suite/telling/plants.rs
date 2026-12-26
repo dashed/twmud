@@ -11,6 +11,7 @@ use super::*;
 /// All that can grow, and the last of the numbers that the small world has besides those of the land.
 const KINDS: [std::ops::RangeInclusive<i64>; 2] = [8716..=8743, 8751..=8754];
 const BEFORE: i64 = 33_300;
+const GOD: usize = 2;
 
 const CLOSED: [i64; 4] = [DEATH, IMMORT_RM, GOD_RM, BRUJAH_RM];
 /// A plant does not mind these.
@@ -48,6 +49,8 @@ fn some_season(g: &mut Source) -> Season {
     for who in &mut characters {
         who.room = Some(g.int(0..rooms.len()));
     }
+    characters[GOD].trust = 9;
+    characters[GOD].groups |= 1;
     let mut scene = scene(characters);
     scene.land.rooms_before = BEFORE;
     scene.land.rooms = rooms;
@@ -96,6 +99,7 @@ fn the_same_plants_grow() {
         server.lay_out(&case.scene);
         server.stocks(&case.goods, &dir);
         let mut ours = Ours::with_goods(&case.scene, &case.goods);
+        listens(&mut ours, &mut server, GOD);
         server.chances(case.seed);
         ours.chances(case.seed);
         // One of the generators begins with the clock, so with the same numbers in each case. Only later
@@ -103,7 +107,7 @@ fn the_same_plants_grow() {
         for _ in 0..case.hours {
             let theirs = server.grow();
             let (harvest, our) = ours.grow();
-            assert_eq!(our, theirs);
+            with_the_log(GOD, &our, &theirs);
             let [stores, ..] = server.stores();
             assert_eq!(ours.stores()[0], stores);
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
@@ -116,8 +120,12 @@ fn the_same_plants_grow() {
             // The log has its whole name.
             let is_special = |one: &Grown| String::from_utf8_lossy(&one.logged()).contains(" of ");
             cover(harvest.iter().flatten().any(is_special), "one is special");
-            cover(!theirs.is_empty(), "somebody reads of it");
-            cover(grown > 0 && theirs.is_empty(), "nobody is there");
+            let noticed = theirs.iter().any(|event| {
+                matches!(event,
+                Event::Read(_, line) if line.as_bytes().starts_with(b"You notice "))
+            });
+            cover(noticed, "somebody reads of it");
+            cover(grown > 0 && !noticed, "nobody is there");
             let is_unknown = |one: &Result<_, _>| matches!(one, Err((_, CannotMake::Missing(_))));
             cover(harvest.iter().any(is_unknown), "one that no file describes");
         }

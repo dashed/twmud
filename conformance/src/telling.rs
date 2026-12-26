@@ -620,8 +620,6 @@ pub struct Ours<'a> {
     pub deeds: Option<&'a Deeds>,
     pub calendar: Option<&'a Calendar>,
     pub writings: Option<&'a Writings>,
-    /// The god who reads what the log says: see [`bank`](crate::bank). Without one it is an event.
-    pub hears: Option<usize>,
     /// What the guilds have written, and whether they can: see [`guilds`](crate::guilds).
     pub(crate) files: Vec<(File, Vec<u8>)>,
     pub cannot_write: Vec<guilds::File>,
@@ -655,7 +653,6 @@ impl<'a> Ours<'a> {
             deeds: None,
             calendar: None,
             writings: None,
-            hears: None,
             files: Vec::new(),
             cannot_write: Vec::new(),
             notebook: Notebook::default(),
@@ -1072,9 +1069,6 @@ impl Connections for Ours<'_> {
     }
 
     fn log(&mut self, text: &[u8]) {
-        let Some(god) = self.hears.map(|god| self.land.characters[god]) else {
-            return self.events.push(Event::Log(text.into()));
-        };
-        self.tell(god, &[b"[", text, b"]\n\r"].concat());
+        self.events.push(Event::Log(text.into()));
     }
 }

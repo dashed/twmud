@@ -64,6 +64,31 @@ fn program() -> &'static PathBuf {
     PROGRAM.get_or_init(|| driver("telling", Build::Normal))
 }
 
+/// In these scenes one god listens to every line. The C++ driver observes the messages on
+/// that connection. Each must agree both with the file and with what the god reads in Rust.
+fn with_the_log(god: usize, ours: &[Event], theirs: &[Event]) {
+    let mut ours = ours.iter();
+    for event in theirs {
+        if let Event::Read(who, text) = event
+            && *who == god
+            && let Some(line) = text.as_bytes().strip_prefix(b"[")
+            && let Some(line) = line.strip_suffix(b"]\n\r")
+        {
+            assert_eq!(ours.next(), Some(&Event::Log(line.into())));
+        }
+        assert_eq!(ours.next(), Some(event));
+    }
+    assert_eq!(ours.next(), None);
+}
+
+fn listens(ours: &mut Ours<'_>, server: &mut Server, god: usize) {
+    server.hears(god);
+    let id = ours.land.characters[god];
+    ours.land
+        .world
+        .wants_to_read(id, game::channels::log::Wanted::from_bits(!0));
+}
+
 fn somebody(name: &str) -> Character {
     Character {
         room: Some(0),
