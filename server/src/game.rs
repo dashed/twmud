@@ -244,7 +244,7 @@ impl Game {
             }
         };
         if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
-            self.all_gods_read(&format!("The copy of a god's save: {why}"));
+            self.all_gods_read(&why);
         }
         Ok(installed)
     }

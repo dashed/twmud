@@ -21,7 +21,7 @@ use game::session::Name;
 use game::world::live::Stale;
 use game::world::template::{self, Notice};
 use machine::install::{Place, remove};
-use rules::install::{Step, install};
+use rules::install::{Failed, Step, install};
 
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
@@ -114,15 +114,23 @@ impl Files {
 
     /// The folder of gods gets the save that a god has now, for whoever wants it back. In a crash it stays
     /// as it is.
-    pub fn copy_to_gods(&self, god: &Installed) -> io::Result<()> {
+    pub fn copy_to_gods(&self, god: &Installed) -> Result<(), String> {
         if self.is_crash {
             return Ok(());
         }
         let name = god.of();
-        let folder = self.lib.join(GODS).join(name.letter());
-        let mut place = Files::place_in(&folder, name);
-        let save = fs::read(self.place(name).name)?;
-        place.install(&save).map(drop)
+        let file = format!("{GODS}/{}/{}", name.letter(), name.as_str());
+        // write_copy reads the original while writing the new file.
+        let save = fs::read(self.place(name).name).map_err(|why| {
+            not_written(
+                &file,
+                &Failed {
+                    step: Step::Write,
+                    why,
+                },
+            )
+        })?;
+        self.install_file(&file, &save)
     }
 
     /// The saves of players, the letters for them, and the copy of the last corpse. What goes wrong with
@@ -174,18 +182,18 @@ impl Files {
 
     /// None if there is no such file.
     pub fn guilds(&self, file: guilds::File) -> io::Result<Option<Vec<u8>>> {
-        there(fs::read(self.place_of_guilds(file).name))
+        there(fs::read(self.lib.join(Self::guild_file(file))))
     }
 
-    pub fn write_guilds(&self, file: guilds::File, bytes: &[u8]) -> io::Result<()> {
-        self.place_of_guilds(file).install(bytes).map(drop)
+    pub fn write_guilds(&self, file: guilds::File, bytes: &[u8]) -> Result<(), String> {
+        self.install_file(Self::guild_file(file), bytes)
     }
 
-    fn place_of_guilds(&self, file: guilds::File) -> Place {
-        self.place_of(match file {
+    fn guild_file(file: guilds::File) -> &'static str {
+        match file {
             guilds::File::Guilds => "guilds.dat",
             guilds::File::Log => "guilds.log",
-        })
+        }
     }
 
     /// The line comes behind all that is written there, unless the file is full.
@@ -222,6 +230,12 @@ impl Files {
             name: self.lib.join(name),
             from: None,
         }
+    }
+
+    fn install_file(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        install(&mut self.place_of(name), bytes)
+            .map(drop)
+            .map_err(|failed| not_written(name, &failed))
     }
 
     /// Those of the boards.

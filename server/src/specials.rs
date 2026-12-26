@@ -287,7 +287,7 @@ impl<P> guilds::Scene for Play<'_, P> {
     fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
         let written = self.game.files.write_guilds(file, bytes);
         if let Err(why) = &written {
-            all_gods_read(self, &format!("The guilds: {why}"));
+            all_gods_read(self, why);
         }
         written.is_ok()
     }
