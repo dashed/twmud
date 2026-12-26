@@ -357,8 +357,10 @@ impl World {
         }
         let pile = self.add_item(make(coins), place);
         let pile = pile.map_err(CannotHeap::Put)?;
-        let paid = self.pay(from, Purse::Pile(pile), coins.get());
-        paid.expect("they have it, and a new pile has room for it");
+        if let Err(why) = self.pay(from, Purse::Pile(pile), coins.get()) {
+            self.remove_item(pile);
+            return Err(CannotHeap::Pay(why));
+        }
         Ok(pile)
     }
 
