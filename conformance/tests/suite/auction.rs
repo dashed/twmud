@@ -10,7 +10,7 @@ use conformance::compile::Build;
 use conformance::playable::{PASSWORD, character};
 use conformance::save::{Object, Save};
 use conformance::server::{Client, Server, World, tail};
-use conformance::session::{self, Game, hex};
+use conformance::session::{self, Game, hex, state};
 use ephyra::Source;
 
 use crate::save_trace::SAVE;
@@ -495,6 +495,110 @@ fn a_price_leaves_room_for_a_bid() {
         let read = game.types(who, &line).text();
         assert!(read.contains(reads), "{line}: {read}");
     }
+    hall.close();
+}
+
+/// So many can be nominated, and only players. Whoever has voted has voted, also after coming back and with
+/// another name.
+#[test]
+fn a_vote_counts_once_per_player() {
+    const NOMINEES: usize = 100;
+    const IN_TIME: &str = "Thank you for your vote";
+    const NEW: &str = "Propanew";
+    let mut game = Game::start(Build::Sanitize);
+    game.start_again(1);
+    let letters = || (b'a'..=b'z').map(char::from);
+    let names = letters().flat_map(|one| letters().map(move |two| format!("propel{one}{two}")));
+    let names: Vec<String> = [GOD.to_owned()]
+        .into_iter()
+        .chain(names)
+        .take(NOMINEES + 1)
+        .collect();
+    let players: Vec<u32> = names.iter().map(|name| game.make(name)).collect();
+    for &player in &players {
+        game.types(player, "1");
+    }
+    game.see(&format!("set {GOD} trust 9"));
+    let god = players[0];
+    let reads = |game: &mut Game, who: u32, line: &str, read: &str| {
+        let text = game.types(who, line).text();
+        assert!(text.contains(read), "{line}: {text}");
+    };
+
+    reads(&mut game, god, "nominate grocer", "not present");
+    // A monster with the name of a player does not stand before them.
+    game.ask(&format!("comes {} {ORC} {TEMPLE}", names[1]));
+    for name in &names[..NOMINEES] {
+        let read = format!("Player {name} added");
+        let text = game.types(god, &format!("nominate {name}")).text();
+        assert!(text.to_lowercase().contains(&read.to_lowercase()), "{text}");
+    }
+    let (last, name) = (players[NOMINEES], &names[NOMINEES]);
+    reads(&mut game, god, &format!("nominate {name}"), "as many");
+
+    reads(&mut game, god, "vote start", "A new vote has started");
+    for &player in &players[1..] {
+        reads(&mut game, player, &format!("vote {GOD}"), IN_TIME);
+    }
+    reads(&mut game, god, &format!("vote {}", names[1]), IN_TIME);
+
+    let twice = "you have already voted once";
+    reads(&mut game, last, "quit", "");
+    let left = game.types(last, "0");
+    assert_eq!(left.state, None, "they are gone: {}", left.text());
+    let back = game.connect("10.0.0.1").0;
+    game.see("pulse");
+    game.types(back, name);
+    let mut comes = game.types(back, session::PASSWORD).state;
+    while comes == Some(state::NEWS) {
+        comes = game.types(back, "").state;
+    }
+    assert_eq!(comes, Some(state::MENU));
+    game.types(back, "1");
+    reads(&mut game, back, &format!("vote {GOD}"), twice);
+    game.types(god, &format!("string char {} name {NEW}", names[2]));
+    reads(&mut game, god, "vote", &format!("votes: {NEW}"));
+    reads(&mut game, players[2], &format!("vote {GOD}"), twice);
+    reads(&mut game, god, "vote", &format!("{NOMINEES} votes: "));
+
+    let reports = game.sanitizer_reports();
+    let mut new = reports
+        .iter()
+        .filter(|r| !KNOWN_UNDEFINED.iter().any(|file| r.starts_with(file)));
+    assert_eq!(new.next(), None);
+    game.end();
+}
+
+/// "Winner chosen by random": each of them wins now and then.
+#[test]
+fn a_tie_is_decided_by_chance() {
+    let mut hall = Hall::open();
+    let (seller, buyer) = (hall.seller, hall.buyer);
+    let god = hall.game.connect("127.0.0.1").0;
+    for line in [GOD, session::PASSWORD, "", "1"] {
+        hall.game.types(god, line);
+    }
+    let mut won = [SELLER, BUYER].map(|_| false);
+    for _ in 0..20 {
+        for name in [SELLER, BUYER] {
+            hall.game.types(god, &format!("nominate {name}"));
+        }
+        hall.game.types(god, "vote start");
+        for (who, name) in [(seller, BUYER), (buyer, SELLER)] {
+            hall.game.types(who, &format!("vote {name}"));
+        }
+        let read = until(&mut hall.game, seller, buyer, "WINNER");
+        assert!(read.contains("We have a TIE!"), "{read}");
+        for (won, name) in won.iter_mut().zip([SELLER, BUYER]) {
+            *won |= read
+                .to_lowercase()
+                .contains(&format!("winner {name} winner"));
+        }
+        if won == [true; 2] {
+            break;
+        }
+    }
+    assert_eq!(won, [true; 2], "who has won");
     hall.close();
 }
 

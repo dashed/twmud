@@ -1,0 +1,202 @@
+Count a vote for a hero once per player, and draw a tie by chance.
+
+Whoever had voted and came back into the game could vote again: the list of
+who has voted had their character, and that is another one then.  It has their
+name now, and follows when a god gives them another.
+
+There is room for every vote now, and for 100 nominees; whoever nominates one
+more is told that there are as many as there can be.
+
+"In case of tie, random winner": the first of them won each time, as only the
+one who was drawn was counted.  Each has the same chance now.
+
+A monster could be nominated, and stood before a player whose name began like
+its own.  Only players can be nominated.
+
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1013,6 +1013,39 @@
+     }
+ }
+ 
++/* The player who is called so, in whatever shape. Monsters are neither
++   nominated nor hide a player who has a name like theirs. */
++static struct char_data* player_called(char* name)
++{
++  struct char_data* who = find_player_in_world(name);
++
++  if (who == NULL)
++    who = get_char(name);
++  return who != NULL && IS_PC(who) ? real_character(who) : NULL;
++}
++
++static struct voter* voter_called(const char* name)
++{
++  struct voter* who;
++
++  for (who = vote->voters; who != NULL; who = who->next)
++    if (!str_cmp(who->name, name))
++      break;
++  return who;
++}
++
++/* Somebody has another name now, and has voted all the same. */
++void rename_voter(const char* old, const char* name)
++{
++  struct voter* who;
++
++  if (vote == NULL) /* while the server starts */
++    return;
++  who = voter_called(old);
++  if (who != NULL)
++    snprintf(who->name, sizeof(who->name), "%s", name);
++}
++
+ // Nominate a player for a heroes point
+ ACMD(do_nominate) {
+   char arg1[MAX_INPUT_LENGTH];
+@@ -1028,7 +1061,7 @@
+     return;
+   } else {
+     // If char is present in the world
+-    if (vict = real_character(get_char(arg1))) {
++    if (vict = player_called(arg1)) {
+ 
+       // Check that char is not already nominated
+       for (i = 0; i < vote->total_nominees; i++) {
+@@ -1038,6 +1071,11 @@
+ 	}
+       }
+ 
++      if (vote->total_nominees == MOST_NOMINEES) {
++	send_to_char_formatted("There are as many nominees as there can be\r\n", ch);
++	return;
++      }
++
+       // Add player
+       CREATE(nomi,NOMINEE_DATA,1);
+       nomi->nominee = vict;
+@@ -1161,20 +1199,17 @@
+ 
+   // Vote for someone
+   int vote_given = 0;
+-  int j;
+   if (vote->vote_start) { /* Vote has started */
+ 
+     // If char has already voted, reject vote
+-    for(j = 0; j < vote->total_votes; j++) {
+-      if (vote->voters[j] == real_character(ch)) {
+-	send_to_char_formatted("Oh no you don't, you have already voted once!\r\n", ch);
+-	return;
+-      }
++    if (voter_called(GET_REAL_NAME(ch)) != NULL) {
++      send_to_char_formatted("Oh no you don't, you have already voted once!\r\n", ch);
++      return;
+     }
+ 
+     // Add vote
+     for (i = 0; i < vote->total_nominees; i++) {
+-      if (real_character(get_char(arg1)) == vote->nominees[i]->nominee) {
++      if (player_called(arg1) == vote->nominees[i]->nominee) {
+ 
+ 	// Make sure you cannot vote for yourself
+ 	if(vote->nominees[i]->nominee == real_character(ch)) {
+@@ -1190,7 +1225,12 @@
+ 
+     // Add voter to list of people who have already voted
+     if (vote_given) {
+-      vote->voters[vote->total_votes] = real_character(ch);
++      struct voter* who;
++
++      CREATE(who, struct voter, 1);
++      snprintf(who->name, sizeof(who->name), "%s", GET_REAL_NAME(ch));
++      who->next = vote->voters;
++      vote->voters = who;
+       vote->total_votes++;
+     }
+ 
+@@ -1202,15 +1242,16 @@
+ }
+ 
+ void clear_voting() {
+-  char buf[MAX_STRING_LENGTH];
++  struct voter* who;
+   int i;
+ 
+   for (i = 0; i < vote->total_nominees; i++) {
+     FREE(vote->nominees[i]);
+   }
+ 
+-  for (i = 0; i < vote->total_votes; i++) {
+-    vote->voters[i] = NULL;
++  while ((who = vote->voters) != NULL) {
++    vote->voters = who->next;
++    FREE(who);
+   }
+ 
+   vote->vote_start = FALSE;
+@@ -1470,10 +1511,6 @@
+       vote->nominees[kept++] = vote->nominees[i];
+   }
+   vote->total_nominees = kept;
+-
+-  for (i = 0; i < vote->total_votes; i++)
+-    if (vote->voters[i] == ch)
+-      vote->voters[i] = NULL; /* the vote still counts */
+ }
+ 
+ /* Whether so much can be bid when this is the price: the last bid, or the
+@@ -1754,8 +1791,8 @@
+ 	    if (vote->nominees[i]->votes == max_votes) {
+ 	      if (rand_number == tie) {
+ 		winner = vote->nominees[i]->nominee;
+-		tie++;
+ 	      }
++	      tie++;
+ 	    }
+ 	  }
+ 
+--- a/src/proto.h
++++ b/src/proto.h
+@@ -26,6 +26,7 @@
+ void end_auction(void);
+ void pay_what_is_owed(void);
+ void forget_char(struct char_data* ch);
++void rename_voter(const char* old, const char* name);
+ 
+ /* act.obj2.c */
+ int IsRestricted(int Mask, int Class);
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -842,6 +842,7 @@
+ 
+     take_name(ch, name);
+     TrackingSystem.RenameChar(old, GET_IDENT(ch));
++    rename_voter(old, GET_IDENT(ch));
+     is_forgotten(old);
+     EACH_OBJECT(iter, obj)
+     {
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1684,10 +1684,19 @@
+ typedef struct  nominee_data   NOMINEE_DATA;
+ extern          NOMINEE_DATA   *nomi;
+ 
++/* Somebody who has voted. It has a name and not a character: whoever leaves the
++   game and comes back is another struct, and has voted all the same. */
++struct voter {
++  struct voter* next;
++  char name[MAX_INPUT_LENGTH];
++};
++
++#define MOST_NOMINEES 100
++
+ struct hero_vote_data {
+   // Could make this into a linked list, would make better sense
+-  NOMINEE_DATA * nominees[100];
+-  CHAR_DATA * voters[100];
++  NOMINEE_DATA * nominees[MOST_NOMINEES];
++  struct voter* voters;
+   int total_votes;
+   int total_nominees;
+   bool vote_start;
