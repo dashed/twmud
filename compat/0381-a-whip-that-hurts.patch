@@ -1,0 +1,17 @@
+Let every whip hurt
+
+Whoever tans a whip below level 18 got one whose dice had no sides, or less than
+none below level 12. It did no damage, and with less than none each blow wrote
+"Dice size less than 0!" into the log. One side is the least now.
+
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2304,7 +2304,7 @@
+     } else {
+       if (item == 6648) {
+ 	obj->obj_flags.value[1] = MAX( (int) (GetMaxLevel(ch)/(number(10,25))), 3);
+-	obj->obj_flags.value[2] = MIN(( (int) (level/2)-2), 6);
++	obj->obj_flags.value[2] = MAX(1, MIN(( (int) (level/2)-2), 6));
+ 
+       }
+     }
