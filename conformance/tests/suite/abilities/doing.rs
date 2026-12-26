@@ -18,14 +18,16 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::stories::two_at_once;
 use crate::{cover, reaches};
 
-/// All that any monster can choose.
-fn chosen() -> Vec<Skill> {
+/// A choice in both lists, even for different monsters, is compared just once.
+fn choices() -> (Vec<Skill>, Vec<Skill>) {
     let tables = ALL.iter().map(|(_, with)| with);
     let sets = tables.flat_map(|with| with.in_fight.iter().chain(with.in_peace));
     let mut all: Vec<Skill> = sets.flat_map(|set| set.iter().copied()).collect();
     all.sort_by_key(|what| what.number());
     all.dedup();
-    all
+    let peaceful = ALL.iter().flat_map(|(_, with)| with.in_peace);
+    all.into_iter()
+        .partition(|what| peaceful.clone().any(|set| set.contains(what)))
 }
 
 /// A monster that can do this, whoever else is around, and for whom it is.
@@ -95,13 +97,45 @@ fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
     (scene, whom, seed)
 }
 
+#[test]
+fn what_a_monster_can_choose_in_peace() {
+    let (peaceful, _) = choices();
+    compare(
+        peaceful,
+        &[
+            "a shield for good",
+            "it vanishes",
+            "it does not vanish",
+            "a shield against spells",
+            "no shield against spells",
+            "it learns by healing",
+        ],
+    );
+}
+
+#[test]
+fn what_a_monster_chooses_only_in_a_fight() {
+    let (_, fighting) = choices();
+    compare(
+        fighting,
+        &[
+            "it names whom it attacks",
+            "it finds a player in a shape by their name",
+            "it goes on with whom it fights",
+            "whom it called guards it",
+            "nobody obeys it",
+            "it dies of it",
+            "whom it is for dies",
+        ],
+    );
+}
+
 /// Each thing that a monster can choose does the same to everybody as in the server, and they read the
 /// same of it: what it says or shows, what comes of the spell or the skill, what it draws, and what it costs
 /// apart from what the engine takes for a spell.
-#[test]
-fn what_a_monster_chooses_does_what_it_does_in_the_server() {
+fn compare(here: Vec<Skill>, expected: &[&str]) {
     const CASES: u64 = 300;
-    let here = chosen();
+    println!("{} choices, {CASES} cases each", here.len());
     let mut outcomes: BTreeMap<&str, u64> = BTreeMap::new();
     let mut differ = Vec::new();
     let compared = two_at_once(&here, |what| {
@@ -122,26 +156,14 @@ fn what_a_monster_chooses_does_what_it_does_in_the_server() {
     }
     println!("{outcomes:#?}");
     assert!(differ.is_empty(), "these are not the server's: {differ:?}");
-    let expected = [
+    let common = [
         "somebody sees it do something",
         "nobody sees it do anything",
-        "a shield for good",
-        "it vanishes",
-        "it does not vanish",
-        "a shield against spells",
-        "no shield against spells",
-        "it names whom it attacks",
-        "it finds a player in a shape by their name",
-        "it goes on with whom it fights",
-        "it learns by healing",
-        "whom it called guards it",
-        "nobody obeys it",
-        "it dies of it",
-        "whom it is for dies",
         "whom it is for is somewhere else",
     ];
-    let rare: Vec<_> = expected
+    let rare: Vec<_> = common
         .into_iter()
+        .chain(expected.iter().copied())
         .filter(|outcome| outcomes.get(outcome).is_none_or(|times| *times < 10))
         .collect();
     assert!(rare.is_empty(), "hardly ever: {rare:?}");
