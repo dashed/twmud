@@ -302,6 +302,8 @@ const SKILLS: &[Uses] = &[
                 "You try to form your skin into armor plating but lose",
             ],
         ),
+        // It takes three pulses until the wolf says it.
+        (DEE, "scan", &[]),
         (DEE, "say I am a wolf", &[]),
     ],
     &[
@@ -3036,7 +3038,13 @@ fn in_a_monster(story: History) -> History {
         ),
         (
             "a god is a monster",
-            &[(GOD, "switch dummy"), (GOD, "say it is me"), (GOD, "look")],
+            &[
+                (GOD, "switch dummy"),
+                // The monster waits for it, and its god does not.
+                (GOD, "scan"),
+                (GOD, "say it is me"),
+                (GOD, "look"),
+            ],
         ),
         // Whom others listen to is the god, and not the monster.
         (

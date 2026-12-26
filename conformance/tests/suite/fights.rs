@@ -258,10 +258,22 @@ fn the_player_waits_who_answers_for_somebody() {
     world.stop_following(servant).unwrap();
     world.charm(servant, borrowed, Charm::ForGood).unwrap();
     world.holds_back(servant, 7);
-    assert_eq!(world.takes_delays(), [(god, 7)]);
+    assert_eq!(world.takes_delays(), [(borrowed, 7)]);
     world.holds_back(borrowed, 7);
     let both = (world.held_back(borrowed), world.takes_delays());
     assert_eq!(both, (7, vec![]));
+
+    // Whoever comes back before the next command waits in their own body.
+    let wolf = world
+        .new_monster(MonsterNumber(1), NOW, &mut Lowest)
+        .unwrap();
+    let shaped = player(&mut world, 2, levels);
+    let _ = world.take_shape(shaped, wolf, NOW).unwrap();
+    world.holds_back(wolf, 7);
+    assert_eq!(world.takes_delays(), [(wolf, 7)]);
+    world.holds_back(wolf, 7);
+    let _ = world.come_back(wolf, NOW).unwrap();
+    assert_eq!(world.takes_delays(), [(shaped, 7)]);
 
     // Nobody waits in the body that they have left, or in the game that they have left.
     world.holds_back(god, 7);

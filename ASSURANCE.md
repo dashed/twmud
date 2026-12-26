@@ -95,6 +95,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `arguments-in-one-place` | Whatever somebody typed behind a command is read by `game::commands`, which has one function for each way in which the C++ server does it. Whether a command takes the right one of them is compared by `stories::names_are_read_the_same` |
 | `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
 | `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
+| `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits::corpse` alone says whether a thing is a corpse, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |

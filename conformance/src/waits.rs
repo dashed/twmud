@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use game::world::live::{CharacterId, World};
 
-/// The connections of a game, as far as somebody waits there.
+/// The connections of a game, as far as somebody waits there, each by the body that acts.
 #[derive(Debug, Default)]
 pub(crate) struct Waits(BTreeMap<CharacterId, u32>);
 
@@ -19,7 +19,7 @@ impl Waits {
     pub(crate) fn of(&self, world: &World, body: CharacterId, is_connected: bool) -> i64 {
         let is = world.character(body).expect("they are there");
         let pulses = match world.player_in(body).filter(|_| is.is_player()) {
-            Some(player) if is_connected => self.0.get(&player).copied().unwrap_or(0),
+            Some(_) if is_connected => self.0.get(&body).copied().unwrap_or(0),
             Some(_) => 0,
             None => world.held_back(body),
         };

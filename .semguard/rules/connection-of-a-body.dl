@@ -1,0 +1,6 @@
+% In the server `Play::connection` alone finds the connection of whoever acts in a body.
+%
+% A player has an own body and maybe another one in which they act, and both are a `CharacterId`. Whoever looked for the
+% connection by the wrong one found none and noticed nothing: nobody in a shape waited after what they did.
+asks(From, File, Line) :- ref(From, "game::session::Sessions::controller", _, File, Line), within(From, "server").
+asks(From, File, Line), runs(From, _), From != "server::play::Play::connection"

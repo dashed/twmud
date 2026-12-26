@@ -98,6 +98,7 @@ impl<P> Play<'_, P> {
         Some(world.character(own)?.login()?.name())
     }
 
+    /// The connection of whoever acts in this body. An own body that waits has none.
     fn connection(&self, body: CharacterId) -> Option<Id> {
         self.sessions.controller(self.player_in(body)?)
     }
@@ -267,13 +268,13 @@ impl<P> Connections for Play<'_, P> {
         if self.arrives(who) {
             return Attention::Reads;
         }
-        let Some(name) = self.player_in(who) else {
+        if self.connection(who).is_none() {
             return Attention::Away;
-        };
-        match self.sessions.controller(name) {
-            None => Attention::Away,
-            Some(_) if self.sessions.is_writing(name) => Attention::Writes,
-            Some(_) => Attention::Reads,
+        }
+        let name = self.player_in(who);
+        match name.is_some_and(|name| self.sessions.is_writing(name)) {
+            true => Attention::Writes,
+            false => Attention::Reads,
         }
     }
 

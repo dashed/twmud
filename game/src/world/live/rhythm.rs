@@ -10,7 +10,8 @@ pub(super) struct Rhythms {
     more_blows: Vec<(CharacterId, i16)>,
     /// So many pulses these monsters only strike, and never 0.
     held_back: Vec<(CharacterId, u32)>,
-    /// So many pulses these players get no command. It is for their connection to count them.
+    /// So many pulses these players, by their own bodies, get no command. It is for their connection to
+    /// count them.
     delays: Vec<(CharacterId, u32)>,
 }
 
@@ -75,11 +76,15 @@ impl World {
         held_back.map_or(0, |(_, pulses)| *pulses)
     }
 
-    /// Which players get no command, and for how many pulses, since this was asked last. They go by
-    /// their own bodies. The loop of the game asks before the next command and tells their connections:
-    /// [`Client::wait`](crate::client::Client::wait). Whoever has none waits for nothing.
+    /// Which players get no command, and for how many pulses, since this was asked last: each by the body
+    /// in which they act now. The loop of the game asks before the next command and tells their
+    /// connections: [`Client::wait`](crate::client::Client::wait). Whoever has none waits for nothing.
     pub fn takes_delays(&mut self) -> Vec<(CharacterId, u32)> {
-        std::mem::take(&mut self.fights.rhythms.delays)
+        let mut delays = std::mem::take(&mut self.fights.rhythms.delays);
+        for (who, _) in &mut delays {
+            *who = self.body_of(*who);
+        }
+        delays
     }
 
     /// A pulse has gone by: [`Phase::MonstersRecover`](crate::pulse::Phase::MonstersRecover).
