@@ -481,6 +481,31 @@ pub fn step(scene: &mut impl Scene, who: CharacterId, direction: Direction) -> b
     true
 }
 
+/// Somebody gets into the room behind an exit by force, alone, and those in both read of it. Nobody asks here
+/// whether it lets them in, and no program greets them. Whether they are still there: a room that kills lets
+/// others see first who comes.
+pub(crate) fn bursts_into(
+    scene: &mut impl Arrives,
+    who: CharacterId,
+    direction: Direction,
+    room: RoomId,
+) -> bool {
+    let Some(from) = scene.world().room_of(who) else {
+        return false;
+    };
+    if come_into(scene, who, room).is_err() {
+        return false;
+    }
+    scene.look(who);
+    show(scene, who, direction, from);
+    let is_a_god = scene.world().rank(who).trust != 0;
+    if ground(scene.world(), room).is_some_and(|ground| ground.deadly) && !is_a_god {
+        scene.die(who);
+        return false;
+    }
+    true
+}
+
 /// `MoveGroup`, but for the programs. `leaders` gets those who went and had followers.
 ///
 /// Whoever goes can end others: a mount and its rider die together. So each follower is looked up
@@ -844,7 +869,7 @@ fn end_what_ends(
 }
 
 /// Those in both rooms read who has gone: `DisplayMove`.
-fn show(scene: &mut impl Scene, who: CharacterId, direction: Direction, from: RoomId) {
+fn show(scene: &mut impl Stage, who: CharacterId, direction: Direction, from: RoomId) {
     let (Some(walker), Some(to)) = (Walker::new(scene, who), scene.world().room_of(who)) else {
         return;
     };

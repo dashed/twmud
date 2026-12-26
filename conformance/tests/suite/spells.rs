@@ -30,7 +30,7 @@ use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, MOST_EFFECTS};
 use rules::position::Position;
 
-mod around;
+pub(super) mod around;
 mod company;
 mod copies;
 mod families;

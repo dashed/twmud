@@ -5,6 +5,7 @@ mod attacks;
 mod chance;
 mod command;
 mod contest;
+mod doorbash;
 pub mod feats;
 mod fighters;
 pub(crate) mod shifter;

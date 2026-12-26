@@ -467,6 +467,12 @@ committed; with the patches applied some of them move by a few lines.
   too** (`bash`, `skills.c`). Those in the room read that somebody was thrown
   down who has gone already. Nothing else comes of it, and one hardly ever
   sees it. The Rust server says nothing of the dead.
+- **`doorbash` asks for mana and takes none, and an open door costs more than a
+  closed one** (`do_doorbash`, `skills.c`). Whoever has less than the 5 mana of
+  the table may not try, but nothing takes them. Running through an open door
+  costs 20 movement, though it asks for 10 and says nothing of more: the end of
+  that way is written twice. A door that bursts costs 20 or 15, and one that
+  holds 10. The Rust server does the same.
 - **What leaves somebody against their will is still in their last save**
   (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
   that breaks (`scrap.c`), and also what they throw. If somebody else takes it

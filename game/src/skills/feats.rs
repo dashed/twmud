@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{attacks, fighters, shifter, shifting};
+use super::{attacks, doorbash, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
@@ -721,11 +721,13 @@ fn choose(
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
-    if skill == Skill::Shift {
-        shifting::shift(stage, call);
-        return Ok(());
+    // These two are for no person.
+    match skill {
+        Skill::DoorBash => doorbash::bash(stage, call),
+        Skill::Shift => shifting::shift(stage, call),
+        _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),
     }
-    goes(stage, skill, call.argument(), |stage| ask(stage, call))
+    Ok(())
 }
 
 /// A monster uses a skill because its special procedure has it so, as if this stood behind the command.

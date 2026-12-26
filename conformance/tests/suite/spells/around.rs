@@ -79,7 +79,7 @@ const NO_ROOM: RoomNumber = RoomNumber(9);
 const NAMES: [&str; 7] = ["", "", "", "door", "gate oak", "secret", "hatch secret"];
 
 /// What somebody types who means a door.
-pub(super) fn door(g: &mut Source) -> String {
+pub(crate) fn door(g: &mut Source) -> String {
     let name = *g.pick(&[
         "door", "gate", "oak", "hatch", "Door", "the door", "secret", "x", "",
     ]);
@@ -94,7 +94,7 @@ pub(super) fn door(g: &mut Source) -> String {
 
 /// Doors on some of the ways, most with a lock, and most of them with another side. And what is in
 /// the room can be locked as well.
-fn locks(g: &mut Source, scene: &mut Scene) {
+pub(crate) fn locks(g: &mut Source, scene: &mut Scene) {
     let key = |g: &mut Source| ItemNumber(*g.pick(&[-1, 0, 3022, 3022, 3022]));
     let lid = |g: &mut Source| {
         let mut flags = DoorFlags::default();

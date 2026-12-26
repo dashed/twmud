@@ -30,6 +30,7 @@ mod clans;
 mod combat;
 mod commands;
 mod compare;
+mod doorbash;
 mod doors;
 mod drinking;
 mod duels;

@@ -1708,6 +1708,7 @@ const TRIPS: &[&str] = &["You trip ", "avoids your foot"];
 const UNTRAINED: &[&str] = &["You lack the training to do it."];
 const DISARMS: &[&str] = &["You try to disarm", "You send "];
 const MONK_KICKS: &[&str] = &["You attempt to kick ", "a swift kick to the face!"];
+const DOORBASHES: &[&str] = &["and it bursts open!", "with no effect"];
 const KICKS: &[&str] = &["You kick ", "You fail your kick."];
 
 /// The same for what throws somebody down. Dee is a warrior, Eve a monk, and both have a sword. Whoever fails
@@ -1719,7 +1720,11 @@ const THROWS: &[Uses] = &[
         (DEE, "trip dummy", UNTRAINED),
         (DEE, "bash", &["What should this be done to?"]),
         (DEE, "mkick dummy", UNTRAINED),
+        (FAY, "doorbash nobody", &["I see no nobody here."]),
+        (FAY, "close hatch", &["Ok."]),
+        (DEE, "doorbash hatch", UNTRAINED),
     ],
+    &[(FAY, "doorbash hatch", DOORBASHES)],
     &[
         (CID, "bash dummy", BASHES),
         (EVE, "mkick nobody", &["Nobody here by that name."]),
@@ -1732,20 +1737,27 @@ const THROWS: &[Uses] = &[
         (DEE, "disarm propeve", DISARMS),
     ],
     &[(EVE, "trip propdee", TRIPS)],
-    &[(EVE, "look", &[]), (DEE, "look", &[]), (CID, "look", &[])],
+    &[
+        (EVE, "look", &[]),
+        (DEE, "look", &[]),
+        (CID, "look", &[]),
+        (FAY, "look", &[]),
+    ],
 ];
 
-/// A city in which players may strike each other in the cafe.
+/// A city in which players may strike each other in the cafe, which has a hatch.
 fn city_with_an_arena(label: &str) -> World {
     let world = city_of_fights(label);
     edit(&world, "tinyworld.wld", CAFE, |room| {
         assert!(room.contains("\n134 8 0\n"), "{room}");
-        room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15))
+        let room = room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15));
+        let rest = room.strip_suffix("S\n").expect("a room ends with S");
+        format!("{rest}D1\n~\nhatch~\n1 -1 {GROCER}\nS\n")
     });
     world
 }
 
-/// Three who throw down a monster that lasts, and each other.
+/// Three who throw down a monster that lasts, and each other. Another one takes a door.
 fn throws(seed: u64) -> History {
     let sword = || Object {
         type_flag: ItemKind::Weapon.number() as u8,
@@ -1768,10 +1780,13 @@ fn throws(seed: u64) -> History {
     );
     eve.objects = vec![sword()];
     let cid = expert(CAFE, CID, Class::Warrior, &[Skill::Bash]);
+    let fay = expert(CAFE, FAY, Class::Warrior, &[Skill::DoorBash]);
     let story = History::new("throws", seed, city_with_an_arena)
+        .player(FAY, fay, false)
         .player(CID, cid, false)
         .player(DEE, dee, false)
         .player(EVE, eve, false)
+        .log_in(FAY)
         .log_in(CID)
         .log_in(DEE)
         .log_in(EVE);

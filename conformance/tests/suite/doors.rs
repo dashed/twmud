@@ -1,5 +1,5 @@
-//! Doors and containers: `game::doors` must do as `do_open`, `do_close`, `do_lock`, `do_unlock` and the
-//! two halves of `doorbash` do (`drive/movement.c`).
+//! Doors and containers: `game::doors` must do as `do_open`, `do_close`, `do_lock` and `do_unlock` do
+//! (`drive/movement.c`). How a door bursts is in `doorbash.rs`.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -76,8 +76,6 @@ fn every_door_and_container_works_as_in_the_server() {
         DoorFlags::PICKPROOF,
     ];
     let commands = WORK.map(|work| format!("{work} gate north"));
-    let deeds = commands.into_iter().chain([format!("burst {NORTH}")]);
-    let deeds: Vec<_> = deeds.collect();
     let holds = [None, Some(ThingIs::CarriedBy(0)), Some(ThingIs::HeldBy(0))];
     for set in 0..1i64 << doors.len() {
         let flags = doors.iter().enumerate();
@@ -101,7 +99,7 @@ fn every_door_and_container_works_as_in_the_server() {
             );
             let key = hold.map(|hold| thing(hold, ItemKind::Key, KEY, "key"));
             land.things.extend(key);
-            for deed in &deeds {
+            for deed in &commands {
                 told.extend(both(&mut server, &land, deed).read);
             }
         }
@@ -198,7 +196,7 @@ fn a_door_has_one_name_on_both_sides() {
         let behind = format!("The {name} is opened from the other side.");
         assert_eq!(
             read(closed, &line("open")),
-            [format!("Body0 opens the {name}."), behind.clone()]
+            [format!("Body0 opens the {name}."), behind]
         );
         assert_eq!(
             read(open, &line("close")),
@@ -214,10 +212,6 @@ fn a_door_has_one_name_on_both_sides() {
         assert_eq!(
             read(locked, &line("unlock")),
             [format!("Body0 unlocks the {name}."), String::new()]
-        );
-        assert_eq!(
-            read(locked, &format!("burst {NORTH}")),
-            [String::new(), behind]
         );
     }
 }
@@ -430,7 +424,7 @@ fn some_scene(g: &mut Source) -> (Land, String) {
     match g.int(0..=99) {
         0..=10 => {
             let nothing = g.pick(&["", " ", "the", "at the"]);
-            return (land, format!("{work} {nothing}"));
+            (land, format!("{work} {nothing}"))
         }
         11..=52 => {
             if fits {
@@ -440,23 +434,17 @@ fn some_scene(g: &mut Source) -> (Land, String) {
                 true => "chest",
                 false => *g.pick(&["bag", "key", "ches"]),
             };
-            return (land, format!("{work} {name}"));
+            (land, format!("{work} {name}"))
         }
-        53..=95 => {
+        _ => {
             let way = g.int(0..=5);
             if fits {
                 fit_door(g, &mut land, way, closed, locked);
             }
             let argument = some_argument(g, &land, way);
-            return (land, format!("{work} {argument}"));
+            (land, format!("{work} {argument}"))
         }
-        _ => {}
     }
-    let way = g.int(0..=5);
-    if fits || land.rooms[0].exits[way].is_none() {
-        fit_door(g, &mut land, way, true, true);
-    }
-    (land, format!("burst {way}"))
 }
 
 /// What is read that is not in [`every_door_and_container_works_as_in_the_server`], by its beginning

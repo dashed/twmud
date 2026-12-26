@@ -124,6 +124,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Disarm => uses_a_skill,
         Handler::Divert => uses_a_skill,
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
+        Handler::Doorbash => uses_a_skill,
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Eat => |play, given| drinking::eat(play, given.who, given.argument),
@@ -455,7 +456,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Create
         | Handler::Debug
         | Handler::Dispel
-        | Handler::Doorbash
         | Handler::DrainMana
         | Handler::Dup
         | Handler::Echo

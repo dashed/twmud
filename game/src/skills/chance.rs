@@ -17,6 +17,19 @@ impl Known {
     pub fn percent(percent: i32) -> Known {
         Known(percent.clamp(0, u8::MAX.into()) as u8)
     }
+
+    /// Nobody knows it so well by their mistakes alone that they know it better.
+    pub(super) const BY_MISTAKES: Known = Known(90);
+
+    /// What it teaches somebody that it has gone badly: `LearnFromMistake` in utility.c. It draws if there
+    /// is something left to learn so.
+    pub(super) fn after_a_mistake(self, random: &mut impl Random) -> Learning {
+        let can_improve = self.0 > 0 && self < Known::BY_MISTAKES;
+        if !can_improve || random.number(1, 101) <= i32::from(self.0 / 2) {
+            return Learning::Nothing;
+        }
+        Learning::Improved(Known(self.0 + 2).min(Known::BY_MISTAKES))
+    }
 }
 
 /// What of somebody counts when they use a skill or learn from it.

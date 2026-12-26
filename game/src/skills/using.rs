@@ -4,7 +4,8 @@
 //!
 //! Each step can only be reached from the one before it, and uses it up. So nobody can write a
 //! skill that forgets to ask whether somebody may use it, that draws twice, or that costs nothing
-//! by mistake. (Nobody learns from using a skill here, as in the server: only spells teach.)
+//! by mistake. (Nobody learns from using a skill here, as in the server: only spells teach, and a door
+//! that somebody runs against in vain.)
 //!
 //! | | From here on | Or it ends here |
 //! |---|---|---|
@@ -46,14 +47,14 @@
 //! let able = Able { skill: Skill::Levitate, argument: b"" };
 //! ```
 
-use super::chance::Known;
+use super::chance::{Known, Learning};
 use super::table::{Skill, Targets, Terms};
 use crate::class::Classes;
 use crate::commands::{Call, first_that_counts};
 use crate::pulse::ROUND;
 use crate::random::{Chances, Random};
 use crate::spells::target::{self, Around, NoTarget, Target};
-use crate::telling::{Connections, Line, Telling};
+use crate::telling::{Connections, Line, Stage, Telling};
 use crate::world::live::CharacterId;
 
 #[cfg(kani)]
@@ -146,12 +147,13 @@ pub struct Trial {
     pub badly: Cost,
 }
 
-/// Of 101 times it goes badly once at least.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Draw {
     /// As often in 101 times as they know it in percent.
     Known,
-    /// Once less, but it always goes well for those with a single class.
+    /// The same of a hundred times, so that it can go well always.
+    KnownOfAHundred,
+    /// Once less than [`Draw::Known`], but it always goes well for those with a single class.
     KnownOrPure,
     /// It never does here: whatever comes of it draws for itself.
     Nothing,
@@ -227,6 +229,19 @@ pub(crate) fn decides<'a, S: Scene>(
     }
 }
 
+/// It has gone badly, and that has taught them something: `LearnFromMistake` in utility.c.
+pub(super) fn learns_by_mistake(stage: &mut impl Stage, who: CharacterId, skill: Skill) {
+    let learned = stage.world().learned_of(who, skill);
+    let Learning::Improved(now) = learned.after_a_mistake(stage.random()) else {
+        return;
+    };
+    stage.tell(who, "You learn from your mistake.\n\r");
+    stage.world_mut().teach(who, skill, now);
+    if now >= Known::BY_MISTAKES {
+        stage.tell(who, "You are now learned in this skill!\n\r");
+    }
+}
+
 impl<'a> Able<'a> {
     pub fn skill(&self) -> Skill {
         self.skill
@@ -284,10 +299,11 @@ impl<'a> Able<'a> {
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
         let known = i32::from(scene.known(self.skill).0);
         let is_pure = scene.user().classes.is_pure();
-        let mut number = || scene.random().number(1, 101);
+        let mut number = |most| scene.random().number(1, most);
         let goes_well = match draw {
-            Draw::Known => number() <= known,
-            Draw::KnownOrPure => number() < known || is_pure,
+            Draw::Known => number(101) <= known,
+            Draw::KnownOfAHundred => number(100) <= known,
+            Draw::KnownOrPure => number(101) < known || is_pure,
             Draw::Nothing => true,
         };
         match goes_well {

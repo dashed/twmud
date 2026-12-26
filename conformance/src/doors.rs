@@ -2,7 +2,6 @@
 //! the C++ server (`drive/movement.c`) and `game::doors`.
 
 use game::doors::{self, Work};
-use game::world::number::Direction;
 
 use crate::movement::{Event, Land, Ours, Server, event};
 
@@ -26,8 +25,7 @@ fn read(events: impl IntoIterator<Item = Event>) -> Vec<(usize, String)> {
 }
 
 impl Server {
-    /// Somebody types `line`; or it is `burst` and the number of a direction, and they break the door
-    /// there open. An error says how the server ended.
+    /// Somebody types `line`. An error says how the server ended.
     pub fn work(&mut self, land: &Land, who: usize, line: &str) -> Result<Worked, String> {
         let mut requests = land.requests();
         requests.push(format!("do {who} {line}"));
@@ -52,20 +50,13 @@ pub fn worked(land: &Land, who: usize, line: &str) -> Worked {
     let who = ours.characters[who];
     let (what, argument) = line.split_once(' ').unwrap_or((line, ""));
     let work = match what {
-        "open" => Some(Work::Open),
-        "close" => Some(Work::Close),
-        "lock" => Some(Work::Lock),
-        "unlock" => Some(Work::Unlock),
-        _ => None,
+        "open" => Work::Open,
+        "close" => Work::Close,
+        "lock" => Work::Lock,
+        "unlock" => Work::Unlock,
+        _ => panic!("{what}: nobody can do that to a door"),
     };
-    match work {
-        Some(work) => doors::command(&mut ours, who, argument.as_bytes(), work),
-        None => {
-            assert_eq!(what, "burst");
-            let way: usize = argument.parse().unwrap();
-            doors::burst(&mut ours, who, Direction::ALL[way]);
-        }
-    }
+    doors::command(&mut ours, who, argument.as_bytes(), work);
     let world = &ours.world;
     let exits = ours.rooms.iter().flat_map(|room| {
         let exits = world.room(*room).unwrap().exits.iter();

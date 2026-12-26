@@ -433,12 +433,17 @@ pub fn open(stage: &mut impl Stage, who: CharacterId, way: Direction) {
 }
 
 /// Somebody breaks a door open, whether it is locked or not, and those behind it read of it. What
-/// those before it read, whoever calls this tells them: `raw_unlock_door` and `raw_open_door`.
+/// those before it read, whoever calls this tells them: `raw_unlock_door` and `raw_open_door`. The gods
+/// read in the log of a door that has no other side.
 pub fn burst(stage: &mut impl Stage, who: CharacterId, way: Direction) {
-    let Some(room) = stage.world().room_of(who) else {
+    let Some((room, exit)) = before(stage.world(), who, way) else {
         return;
     };
-    work(stage.world_mut(), room, way, Work::Unlock);
+    let to = exit.to.0;
+    if work(stage.world_mut(), room, way, Work::Unlock).is_none() {
+        let from = stage.world().room(room).map_or(0, |room| room.number().0);
+        stage.log(format!("Inconsistent door locks in rooms {from}->{to}").as_bytes());
+    }
     if let Some(behind) = work(stage.world_mut(), room, way, Work::Open) {
         read_behind(stage, behind, way, " is opened from the other side.\n\r");
     }

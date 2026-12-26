@@ -502,8 +502,6 @@ void note_peace(struct char_data *ch, int room)
 #include "magic.c"
 #undef do_say
 #undef do_flee
-#undef do_death_trap
-#undef do_look
 #undef dlog
 #undef log_msg
 #undef ban_list_element
@@ -515,6 +513,8 @@ void note_peace(struct char_data *ch, int room)
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
 #include "skills.c"
+#undef do_death_trap
+#undef do_look
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects

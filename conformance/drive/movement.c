@@ -22,9 +22,8 @@
  *   move C NUMBER           do_move, with the number of a command from 1. Answers with everything
  *                           that happened and that is so then, as JSON on a line
  *   retreat C DRAW [ARGUMENT]  do_retreat, which draws this number, with the same answer as `move`
- *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock; or `burst`, with the number of a
- *                           direction from 0: raw_unlock_door and raw_open_door. Answers with what was
- *                           read, and with the state of every exit and of every thing
+ *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock. Answers with what was read, and with
+ *                           the state of every exit and of every thing
  *   mazes                   gmcp_boot, and the rooms that it finds in mazes
  *   sees                    who sees whom, the room that they are in, and there a thing and an
  *                           invisible one; as JSON */
@@ -559,9 +558,6 @@ static void new_thing(void)
     what_is_there[things++] = obj;
 }
 
-void raw_unlock_door(struct char_data *ch, struct room_direction_data *exitp, int door); /* skills.c */
-void raw_open_door(struct char_data *ch, int dir);
-
 static void work(void)
 {
     static const struct { const char *name; void (*command)(struct char_data *, char *, int); } all[] = {
@@ -572,14 +568,6 @@ static void work(void)
 
     events = 0;
     printf("{\"events\":[");
-    if (!strcmp(what, "burst")) {
-        int way = atoi(argument);
-        raw_unlock_door(ch, EXIT(ch, way), way);
-        raw_open_door(ch, way);
-        for (int r = 0; r < rooms; r++)
-            for (struct char_data *one = room_db[FIRST_ROOM + r]->people; one; one = one->next_in_room)
-                read_by(one);
-    }
     for (int i = 0; i < 4; i++)
         if (!strcmp(what, all[i].name)) all[i].command(ch, argument ? argument : nothing, 0);
     printf("],\"doors\":[");
