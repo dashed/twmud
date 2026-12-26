@@ -87,6 +87,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
         Handler::Backstab => uses_a_skill,
         Handler::Ban => |play, given| admission::ban(play, given.who, given.argument),
+        Handler::Bash => uses_a_skill,
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
@@ -119,6 +120,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
         Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
+        Handler::Disarm => uses_a_skill,
         Handler::Divert => uses_a_skill,
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
@@ -191,6 +193,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Invisibility => uses_a_skill,
         Handler::Judge => |play, given| judging::judge(play, given.who, given.argument),
         Handler::Junk => |play, given| carrying::junk(play, given.who, given.argument),
+        Handler::Kick => uses_a_skill,
         Handler::Kil => |play, given| {
             let text = "You have to type kill - no less, to kill!\n\r";
             play.tell(given.who, text);
@@ -207,6 +210,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mask => |play, given| settings::mask(play, given.who),
         Handler::Meditation => uses_a_skill,
         Handler::Melt => uses_a_skill,
+        Handler::Mkick => uses_a_skill,
         Handler::Move => |play, given| {
             let way = i64::from(given.number.0) - 1;
             if let Some(way) = Direction::from_number(way) {
@@ -376,6 +380,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Title => |play, given| oneself::title(play, given.who, given.argument),
         Handler::Tolerance => uses_a_skill,
         Handler::Trans => |play, given| places::transfer(play, given.who, given.argument),
+        Handler::Trip => uses_a_skill,
         Handler::Twstory => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.story);
@@ -423,7 +428,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Auction
         | Handler::Aura
         | Handler::Awe
-        | Handler::Bash
         | Handler::Bet
         | Handler::Bind
         | Handler::Blessing
@@ -437,7 +441,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Contract
         | Handler::Create
         | Handler::Debug
-        | Handler::Disarm
         | Handler::Dispel
         | Handler::Doorbash
         | Handler::DrainMana
@@ -466,12 +469,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ident
         | Handler::InscribeSpellbook
         | Handler::Instazone
-        | Handler::Kick
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Load
         | Handler::Make
-        | Handler::Mkick
         | Handler::Mount
         | Handler::Mysongs
         | Handler::Myspells
@@ -523,7 +524,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Tan
         | Handler::Throw
         | Handler::Track
-        | Handler::Trip
         | Handler::Viewfile
         | Handler::Vote
         | Handler::Vprint

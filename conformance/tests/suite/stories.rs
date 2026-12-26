@@ -1572,19 +1572,86 @@ fn use_all(story: History, all: &[Uses]) -> History {
     })
 }
 
+const BASHES: &[&str] = &["You bash ", "avoids your bash"];
+const TRIPS: &[&str] = &["You trip ", "avoids your foot"];
+const UNTRAINED: &[&str] = &["You lack the training to do it."];
+const DISARMS: &[&str] = &["You try to disarm", "You send "];
+const MONK_KICKS: &[&str] = &["You attempt to kick ", "a swift kick to the face!"];
+const KICKS: &[&str] = &["You kick ", "You fail your kick."];
+
+/// The same for what throws somebody down. Dee is a warrior, Eve a monk, and both have a sword. Whoever fails
+/// may sit there themselves then, and is not asked for anything more.
+const THROWS: &[Uses] = &[
+    &[
+        (EVE, "disarm dummy", UNTRAINED),
+        (DEE, "bash nobody", &["Nobody here"]),
+        (DEE, "trip dummy", UNTRAINED),
+        (DEE, "bash", &["What should this be done to?"]),
+        (DEE, "mkick dummy", UNTRAINED),
+    ],
+    &[
+        (CID, "bash dummy", BASHES),
+        (EVE, "mkick nobody", &["Nobody here by that name."]),
+        (EVE, "kick dummy", KICKS),
+        (DEE, "kick dummy", KICKS),
+    ],
+    &[
+        (EVE, "mkick self", &["It would be very unwise"]),
+        (EVE, "mkick all dummy", MONK_KICKS),
+        (DEE, "disarm propeve", DISARMS),
+    ],
+    &[(EVE, "trip propdee", TRIPS)],
+    &[(EVE, "look", &[]), (DEE, "look", &[]), (CID, "look", &[])],
+];
+
+/// A city in which players may strike each other in the cafe.
+fn city_with_an_arena(label: &str) -> World {
+    let world = city_of_fights(label);
+    edit(&world, "tinyworld.wld", CAFE, |room| {
+        assert!(room.contains("\n134 8 0\n"), "{room}");
+        room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15))
+    });
+    world
+}
+
+/// Three who throw down a monster that lasts, and each other.
+fn throws(seed: u64) -> History {
+    let sword = || Object {
+        type_flag: ItemKind::Weapon.number() as u8,
+        value: [0, 1, 6, 3],
+        name: b"sword".to_vec(),
+        ..item(7, Slot::Wielded as i16)
+    };
+    let mut dee = expert(
+        CAFE,
+        DEE,
+        Class::Warrior,
+        &[Skill::Bash, Skill::Disarm, Skill::Kick],
+    );
+    dee.objects = vec![sword()];
+    let mut eve = expert(
+        CAFE,
+        EVE,
+        Class::Monk,
+        &[Skill::Kick, Skill::MonkKick, Skill::Trip],
+    );
+    eve.objects = vec![sword()];
+    let cid = expert(CAFE, CID, Class::Warrior, &[Skill::Bash]);
+    let story = History::new("throws", seed, city_with_an_arena)
+        .player(CID, cid, false)
+        .player(DEE, dee, false)
+        .player(EVE, eve, false)
+        .log_in(CID)
+        .log_in(DEE)
+        .log_in(EVE);
+    use_all(story, THROWS).step("time passes", &[], 150).stop()
+}
+
 /// Three who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
 /// hang on what is drawn: Ann always throws down whom she wants to, and Bob never saves himself.
 fn attacks(seed: u64) -> History {
     const THROWS_BETTER: u8 = 75;
     const SAVES_WORSE: u8 = 24;
-    let arena = |label: &str| {
-        let world = city_of_fights(label);
-        edit(&world, "tinyworld.wld", CAFE, |room| {
-            assert!(room.contains("\n134 8 0\n"), "{room}");
-            room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15))
-        });
-        world
-    };
     let changed = |location, modifier| Affect {
         kind: Skill::Bless.number() as i16,
         duration: 100,
@@ -1605,7 +1672,7 @@ fn attacks(seed: u64) -> History {
     let mut bob = expert(CAFE, BOB, Class::Warrior, &[Skill::Berserk]);
     bob.affects = vec![changed(SAVES_WORSE, 50)];
     let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
-    let story = History::new("attacks", seed, arena)
+    let story = History::new("attacks", seed, city_with_an_arena)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -3892,6 +3959,7 @@ fn commands_do_the_same() {
     for (told, all) in [
         (tell_all(skills, &not_yet), SKILLS),
         (tell_all(attacks, &not_yet), ATTACKS),
+        (tell_all(throws, &not_yet), THROWS),
     ] {
         wrong.append(&mut unread(&told, all));
         seen.called.extend(told.seen.called);

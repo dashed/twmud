@@ -41,7 +41,7 @@ pub use crate::carrying::Loot;
 pub use blow::{Blow, Power, dodges, hits, sight_of, strike, sure};
 pub use consider::consider;
 pub(crate) use damage::name_of;
-pub use damage::{damage, shot, strikes_back};
+pub use damage::{damage, shot, shows, strikes_back};
 pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};
 pub(crate) use death::{OF_A_PLAYER, is_open};
 pub use killed::{Killing, Moment};

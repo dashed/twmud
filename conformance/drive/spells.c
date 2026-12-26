@@ -249,6 +249,16 @@ static bool said(const char *text, struct char_data *ch)
     return is_there;
 }
 
+/* The same of a text for `act`, with the word for its $T. */
+static bool said(const char *text, struct char_data *ch, const void *word)
+{
+    const char *at = strstr(text, "$T");
+    if (!at) return said(text, ch);
+    char whole[MAX_STRING_LENGTH];
+    snprintf(whole, sizeof whole, "%.*s%s%s", (int)(at - text), text, (const char *)word, at + 2);
+    return said(whole, ch);
+}
+
 void say_to_char(const char *text, struct char_data *ch)
 {
     if (said(text, ch)) send_to_char(text, ch);
@@ -344,6 +354,14 @@ int note_damage(struct char_data *ch, struct char_data *victim, int points, int 
     return FALSE;
 }
 
+/* DamageMessages: they may run away as they read it. */
+void note_messages(struct char_data *ch, struct char_data *victim, int points, int type)
+{
+    told();
+    printf("shown %d %d %d %d\n", number_of(ch), number_of(victim), points, type);
+    runs(victim);
+}
+
 void note_hit(struct char_data *ch, struct char_data *victim, int type)
 {
     told();
@@ -410,8 +428,10 @@ static void fights(struct char_data *ch, struct char_data *victim)
     GET_POS(ch) = POSITION_FIGHTING;
 }
 
+/* Whoever is gone begins no fight there either, and nobody fights them. */
 void note_fight(struct char_data *ch, struct char_data *victim)
 {
+    if (ch->gone || victim->gone) return;
     told();
     printf("attacks %d %d\n", number_of(ch), number_of(victim));
     fights(ch, victim);
@@ -423,6 +443,12 @@ void note_strike(struct char_data *ch, struct char_data *victim)
     told();
     printf("strikes %d %d\n", number_of(victim), number_of(ch));
     if (GET_POS(victim) > POSITION_STUNNED && ch->attackers < 6) fights(victim, ch);
+}
+
+/* SetCharFighting */
+void note_joins(struct char_data *ch, struct char_data *victim)
+{
+    if (GET_POS(ch) > POSITION_STUNNED && !ch->specials.fighting) note_fight(ch, victim);
 }
 
 void note_hate(struct char_data *ch, struct char_data *whom)
@@ -446,12 +472,14 @@ void note_peace(struct char_data *ch, int room)
 #define send_to_char say_to_char
 #define send_to_char_formatted say_to_char_formatted
 #define act(text, hidden, ch, obj, other, to) \
-    (said(text, ch) ? act(text, hidden, ch, obj, other, to) : (void)0)
+    (said(text, ch, other) ? act(text, hidden, ch, obj, other, to) : (void)0)
 #define damage(ch, victim, points, type) note_damage(ch, victim, points, type)
 #define hit(ch, victim, type) note_hit(ch, victim, type)
 #define mprog_spell_trigger(mob, ch, spell) note_program(mob, ch, spell)
 #define set_fighting(ch, victim) note_fight(ch, victim)
 #define SetVictFighting(ch, victim) note_strike(ch, victim)
+#define SetCharFighting(ch, victim) note_joins(ch, victim)
+#define DamageMessages(ch, victim, points, type) note_messages(ch, victim, points, type)
 #define AddHated(ch, whom) note_hate(ch, whom)
 #define stop_opponents(ch, room) note_peace(ch, room)
 #define cprintf(ch, ...) note_printf(ch, __VA_ARGS__)
@@ -547,6 +575,8 @@ void log_msg(const char *text, int level)
 #undef mprog_spell_trigger
 #undef set_fighting
 #undef SetVictFighting
+#undef SetCharFighting
+#undef DamageMessages
 #undef AddHated
 #undef stop_opponents
 #undef cprintf
@@ -728,6 +758,9 @@ static void be(struct person *one)
     else if (is_next("wisdom")) ch->abilities.wis = word();
     else if (is_next("dexterity")) ch->abilities.dex = word();
     else if (is_next("charisma")) ch->abilities.cha = word();
+    else if (is_next("weight")) ch->player.weight = word();
+    else if (is_next("height")) ch->player.height = word();
+    else if (is_next("armor")) ch->points.armor = word();
     else if (is_next("race")) ch->race = word();
     else if (is_next("alignment")) ch->specials.alignment = word();
     else if (is_next("knows")) {

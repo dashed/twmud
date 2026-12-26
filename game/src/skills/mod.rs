@@ -15,7 +15,7 @@ mod using;
 
 pub use chance::{Known, Learner, Learning};
 pub use contest::{
-    Ability, Chance, Contender, Contest, Escape, Stun, dodging, outdoes, reaction, upper_hand,
+    Ability, Chance, Contender, Contest, Escape, Race, Stun, dodging, outdoes, reaction, upper_hand,
 };
 pub use table::{Modifiers, NOBODY, Skill, Targets, Terms};
 pub use user::Played;

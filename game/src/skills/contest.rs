@@ -50,6 +50,16 @@ pub struct Contest {
     pub against: Immunities,
 }
 
+/// Who is quicker of two, once chance has its part.
+#[derive(Clone, Copy, Debug)]
+pub struct Race {
+    /// So much is lost by the levels that the other one has more, or gained by those that they have
+    /// less.
+    pub by_level: fn(i32) -> i32,
+    /// So much is lost for each step that the other one acts more quickly: [`reaction`].
+    pub by_reaction: i32,
+}
+
 /// How likely something is to go well, in percent: from 5 to 100. Even 100 fails one time in a
 /// hundred, and 5 goes well four times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +142,27 @@ impl Contest {
             }
         }
         Chance(chance.clamp(5, 100) as u8)
+    }
+}
+
+impl Race {
+    /// How much is lost of what somebody knows of it before anything is drawn, in percent. It is less
+    /// than 0 against somebody slow or weak.
+    fn lost(&self, who: &Contender, whom: &Contender) -> i32 {
+        let above = i32::from(whom.level) - i32::from(who.level);
+        let quicker = reaction(&whom.abilities) - reaction(&who.abilities);
+        (self.by_level)(above) + i32::from(quicker) * self.by_reaction
+    }
+
+    /// Whether the other one is too quick for somebody who knows it so well, in percent.
+    pub fn is_lost(
+        &self,
+        known: i32,
+        who: &Contender,
+        whom: &Contender,
+        random: &mut impl Random,
+    ) -> bool {
+        random.number(1, 101) + self.lost(who, whom) > known
     }
 }
 

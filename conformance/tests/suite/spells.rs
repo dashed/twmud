@@ -634,6 +634,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
     for step in steps {
         match step {
             Step::Tell(_, text)
+            | Step::Print(_, text)
             | Step::Show(_, text)
             | Step::Feels(_, text)
             | Step::Around { text, .. }
@@ -643,6 +644,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             }
             Step::Becomes(guise) => texts.extend(guise.reads),
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
+            Step::Disarms { seen, mine, theirs } => texts.extend([seen, mine, theirs]),
             Step::When(..)
             | Step::Stop(..)
             | Step::Either(..)
@@ -652,6 +654,10 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Waits(..)
             | Step::Gift(_)
             | Step::Attacks(_)
+            | Step::Shows { .. }
+            | Step::Pays(_)
+            // What is read has a name in it, so whoever compares it asks for how it begins.
+            | Step::Names(..)
             | Step::Free(..)
             | Step::Paralyses(_)
             | Step::Drops
@@ -1075,7 +1081,7 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
-            Event::Attacked { .. } | Event::Handled { .. } => None,
+            Event::Attacked { .. } | Event::Handled { .. } | Event::Shown { .. } => None,
         });
     }
     outcomes.extend(moves::noted(seen, said));

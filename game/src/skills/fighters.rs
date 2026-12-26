@@ -3,37 +3,13 @@
 //! [`feats`](super::feats). Who fights whom afterwards is said in [`fight::aims`](crate::fight::aims).
 
 use super::contest::{Ability, Contest};
-use super::feats::{FEAT, Feat, Whom, between, cost, own};
+use super::feats::{BY_ONE_DRAW, BY_THE_STEPS, FEAT, Feat, Whom, between, openly, own};
 use super::table::Skill;
-use super::using::{Draw, Mana, Trial};
 use crate::slot::Slot;
 use crate::spells::gives::Who::{Actor, Target};
 use crate::spells::gives::{If, Step, tell};
 use crate::telling::To;
 use crate::world::flags::{Immunities, MonsterFlags};
-
-/// Nothing is drawn before the steps, and they say what it costs.
-const BY_THE_STEPS: Trial = Trial {
-    draw: Draw::Nothing,
-    ..BY_ONE_DRAW
-};
-
-/// One draw decides, and the steps say what it costs.
-const BY_ONE_DRAW: Trial = Trial {
-    draw: Draw::Known,
-    well: cost(Mana::Nothing, 0),
-    badly: cost(Mana::Nothing, 0),
-};
-
-/// Also whoever does not see who does it reads this.
-const fn openly(text: &'static str, to: To) -> Step {
-    Step::Between {
-        by: Actor,
-        text,
-        to,
-        hidden: false,
-    }
-}
 
 // ---- Instead of somebody else ----
 

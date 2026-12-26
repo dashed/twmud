@@ -701,6 +701,10 @@ impl<P> Magic for Play<'_, P> {
         fight::damage(self, by, who, points, with)
     }
 
+    fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill) {
+        fight::shows(self, by, who, points, Means::Skill(skill));
+    }
+
     fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
         self.is_missing(Part::Charges);
     }

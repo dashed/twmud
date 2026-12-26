@@ -401,7 +401,14 @@ fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, left: i32, w
     landing.damage(left)
 }
 
-/// What they read of the blow itself: `DamageMessages`.
+/// They read of a blow that does so much, and it hurts nobody: `DamageMessages`. Whoever is struck may
+/// run away as they read it, and may leave the game on the way.
+pub fn shows(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: i32, with: Means) {
+    tell_of(scene, by, who, blow, with, false);
+    tell_how_they_are(scene, who, blow);
+}
+
+/// What they read of the blow itself.
 fn tell_of(
     scene: &mut impl Scene,
     by: CharacterId,

@@ -9,11 +9,12 @@ use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use super::{attacks, fighters, shifter, shifting};
 use crate::class::Class;
-use crate::commands::{Call, whole};
+use crate::commands::{Call, first_that_counts, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
 use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
+use crate::spells::target::{self, Around};
 use crate::spells::working::{Goal, Source, Working};
-use crate::telling::{Telling, To};
+use crate::telling::{Line, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags};
 use crate::world::live::CharacterId;
 
@@ -74,6 +75,9 @@ pub enum Whom {
     Named,
     /// The same by what the table says of another skill.
     NamedAsFor(Skill),
+    /// Whoever they see here by all that they have typed, themselves too. If there is nobody, they read
+    /// this. The word `all` may stand before the name: of all skills only [`attacks::MONK_KICK`] asks so.
+    Seen(&'static str),
 }
 
 /// Nothing here knows what this command does. TODO(#20): when all are here, this goes.
@@ -92,6 +96,29 @@ pub(super) const fn usual(rounds: u8) -> Trial {
         draw: Draw::Known,
         well: cost(Mana::All, rounds),
         badly: cost(Mana::Half, rounds),
+    }
+}
+
+/// Nothing is drawn before the steps, and they say what it costs.
+pub(super) const BY_THE_STEPS: Trial = Trial {
+    draw: Draw::Nothing,
+    ..BY_ONE_DRAW
+};
+
+/// One draw decides, and the steps say what it costs.
+pub(super) const BY_ONE_DRAW: Trial = Trial {
+    draw: Draw::Known,
+    well: cost(Mana::Nothing, 0),
+    badly: cost(Mana::Nothing, 0),
+};
+
+/// Also whoever does not see who does it reads this.
+pub(super) const fn openly(text: &'static str, to: To) -> Step {
+    Step::Between {
+        by: Who::Actor,
+        text,
+        to,
+        hidden: false,
     }
 }
 
@@ -573,6 +600,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
         Skill::Backstab => &fighters::BACKSTAB,
+        Skill::Bash => &attacks::BASH,
         Skill::Berserk => &BERSERK,
         Skill::Blast => &attacks::BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
@@ -581,16 +609,19 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Combustion => &attacks::COMBUSTION,
         Skill::Constrict => &attacks::CONSTRICT,
         Skill::Divert => &fighters::DIVERT,
+        Skill::Disarm => &attacks::DISARM,
         Skill::Form => &shifter::FORM,
         Skill::Gills => &shifter::GILLS,
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::HeroicRescue => &fighters::HEROIC_RESCUE,
         Skill::Hide => &HIDE,
         Skill::IllusionaryShroud => &ILLUSION,
+        Skill::Kick => &attacks::KICK,
         Skill::Levitate => &LEVITATE,
         Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
         Skill::Melt => &shifter::MELT,
+        Skill::MonkKick => &attacks::MONK_KICK,
         Skill::Plate => &shifter::PLATE,
         Skill::Rescue => &fighters::RESCUE,
         Skill::Sneak => &SNEAK,
@@ -599,6 +630,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::ThoughtThrow => &attacks::THOUGHT_THROW,
         Skill::Thrust => &THRUST,
         Skill::Tolerance => &TOLERANCE,
+        Skill::Trip => &attacks::TRIP,
         Skill::Vanish => &VANISH,
         Skill::Wings => &shifter::WINGS,
         _ => return None,
@@ -635,7 +667,7 @@ const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
     }
     let uses_the_drawn = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
     let is_for_a_person = match feat.whom {
-        Whom::Oneself => true,
+        Whom::Oneself | Whom::Seen(_) => true,
         Whom::Named => skill.is_for_a_person(),
         Whom::NamedAsFor(other) => other.is_for_a_person(),
     };
@@ -751,6 +783,16 @@ fn goes<'a, S: Played>(
     }
     let target = match feat.whom {
         Whom::Oneself => me,
+        Whom::Seen(nobody) => {
+            let (first, rest) = first_that_counts(argument);
+            let name = if first == b"all" { whole(rest) } else { &first };
+            let Some(target::Target::Character(target)) = stage.find(name, target::Where::Here)
+            else {
+                stage.tell(me, Line::Colored(nobody.as_bytes()));
+                return Ok(());
+            };
+            target
+        }
         Whom::Named | Whom::NamedAsFor(_) => {
             let by = match feat.whom {
                 Whom::NamedAsFor(other) => other,

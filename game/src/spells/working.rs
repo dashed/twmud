@@ -125,6 +125,9 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
     fn hates(&mut self, who: CharacterId, whom: CharacterId);
     /// Somebody hurts somebody. A fight comes of it, and death may: [`fight::damage`](crate::fight::damage).
     fn hurt(&mut self, by: CharacterId, who: CharacterId, points: i32, with: Means) -> Fate;
+    /// All read of somebody who strikes with this skill as of a blow that does so much, and it hurts
+    /// nobody. Whoever is struck may run away from it: [`fight::shows`](crate::fight::shows).
+    fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill);
     /// Some of the power stays around the caster for a moment, for monks to take.
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 

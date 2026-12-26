@@ -451,6 +451,10 @@ committed; with the patches applied some of them move by a few lines.
   what 34 gives, up to sanctuary and a heal. `MIN` seems to be meant. That
   would make the potion weaker, so it is for the owner to decide. The Rust
   server does the same.
+- **Whoever flees from a bash or a trip and dies on the way is thrown down
+  too** (`bash`, `skills.c`). Those in the room read that somebody was thrown
+  down who has gone already. Nothing else comes of it, and one hardly ever
+  sees it. The Rust server says nothing of the dead.
 - **What leaves somebody against their will is still in their last save**
   (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
   that breaks (`scrap.c`), and also what they throw. If somebody else takes it

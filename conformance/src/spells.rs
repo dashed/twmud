@@ -397,6 +397,13 @@ pub enum Event {
         points: i64,
         with: i64,
     },
+    /// All read of a blow, and nobody is hurt by it.
+    Shown {
+        by: i64,
+        who: i64,
+        points: i64,
+        with: i64,
+    },
     /// Strikes somebody, who may not be hit: with this skill, or with none at -1.
     Struck {
         by: i64,
@@ -889,7 +896,22 @@ impl Person {
         self.classes.levels.0[class as usize] = level;
     }
 
+    /// How much they weigh, how tall they are and what armor they have. All monsters that are made are
+    /// alike in it. The others are the bigger and the easier to hit, the better their constitution is.
+    fn build(&self) -> (i32, i32, i16) {
+        let constitution = i16::from(self.constitution);
+        match self.body {
+            Body::OfKind(_) | Body::ShapeOf(_) => (200, 198, 100),
+            Body::Monster | Body::Player => (
+                i32::from(constitution) * 20,
+                i32::from(constitution) * 10,
+                constitution * 20 - 200,
+            ),
+        }
+    }
+
     fn numbers(&self) -> Numbers {
+        let (weight, height, armor) = self.build();
         let [strength, intelligence, wisdom, dexterity, charisma] = self.abilities;
         Numbers {
             strength: Strength {
@@ -909,6 +931,9 @@ impl Person {
             more_mana: self.most.mana,
             more_movement: self.most.moves,
             sex: Coded::from(self.sex).number(),
+            weight,
+            height,
+            armor,
             ..Numbers::default()
         }
     }
@@ -979,8 +1004,12 @@ impl Scene {
                 immune,
                 susceptible,
             } = person.immunity;
+            let (weight, height, armor) = person.build();
             for (what, value) in [
-                ("constitution", i64::from(person.constitution)),
+                ("weight", i64::from(weight)),
+                ("height", height.into()),
+                ("armor", armor.into()),
+                ("constitution", person.constitution.into()),
                 ("strength", person.abilities[0].into()),
                 ("intelligence", person.abilities[1].into()),
                 ("wisdom", person.abilities[2].into()),
@@ -1404,6 +1433,12 @@ impl Seen {
                 "attacks" => seen.events.push(Event::Attacked {
                     who: number(0),
                     whom: number(1),
+                }),
+                "shown" => seen.events.push(Event::Shown {
+                    by: number(0),
+                    who: number(1),
+                    points: number(2),
+                    with: number(3),
                 }),
                 "strikes" => seen.events.push(Event::StruckBack {
                     who: number(0),
@@ -2458,6 +2493,16 @@ impl Magic for Ours<'_> {
         }
         self.runs(who);
         Fate::Lives
+    }
+
+    fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill) {
+        self.happens(Some(Event::Shown {
+            by: self.number(by),
+            who: self.number(who),
+            points: points.into(),
+            with: skill.number().into(),
+        }));
+        self.runs(who);
     }
 
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill) {

@@ -26,13 +26,18 @@ use crate::spells::{CHARMED, change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
 /// What somebody does in a fight in which others are.
-const IN_A_BRAWL: [Skill; 6] = [
+const IN_A_BRAWL: [Skill; 11] = [
     Skill::Backstab,
+    Skill::Bash,
     Skill::Circle,
+    Skill::Disarm,
     Skill::Divert,
     Skill::HeroicRescue,
+    Skill::Kick,
+    Skill::MonkKick,
     Skill::Rescue,
     Skill::Taunt,
+    Skill::Trip,
 ];
 
 /// All that are in the table, with their commands.
@@ -89,6 +94,9 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     // Whoever circles without that strikes like anybody else.
     if skill == Skill::Circle && !rarely(g, 4) {
         user.knows.push((Skill::Backstab, *g.pick(&[100, 60, 1])));
+    }
+    if [Skill::Bash, Skill::Trip].contains(&skill) && g.bool() {
+        user.knows.push((Skill::Balance, *g.pick(&[95, 60, 1])));
     }
     let full = |g: &mut Source| *g.weighted(&[(12, 20), (2, -1), (1, 0)]);
     let drunk = *g.weighted(&[(6, 0), (2, 7), (1, 8), (1, -1)]);
@@ -216,8 +224,8 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
 }
 
 /// Who of these fights whom, who leads a group, and who is on a horse. The first one uses a skill for the
-/// second one, more often than not.
-fn brawl(g: &mut Source, people: &mut [Person], skill: Skill) {
+/// second one, more often than not. So many of the others attack that one, who fights one of them.
+fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: usize) {
     // Whoever stabs from behind comes before a fight, more often than not.
     let is_unseen = skill == Skill::Backstab && !rarely(g, 4);
     // All attack one of the two, or everybody somebody.
@@ -234,6 +242,12 @@ fn brawl(g: &mut Source, people: &mut [Person], skill: Skill) {
         };
         people[who].fights = (whom != who && whom < people.len()).then_some(whom);
     }
+    if crowd > 0 {
+        people[1].fights = Some(2);
+        for one in &mut people[2..2 + crowd] {
+            one.fights = Some(1);
+        }
+    }
     people[0].fights = match is_unseen || rarely(g, 3) {
         true => None,
         false => Some(g.int(1..people.len())),
@@ -242,7 +256,7 @@ fn brawl(g: &mut Source, people: &mut [Person], skill: Skill) {
     if rarely(g, 3) {
         people[0].falls = Some(Position::Standing);
     }
-    if skill == Skill::HeroicRescue {
+    if skill == Skill::HeroicRescue || skill == Skill::MonkKick && rarely(g, 4) {
         let group = AffectFlags::GROUP;
         for (who, one) in people.iter_mut().enumerate() {
             let is_with_them = who == 0 || rarely(g, 2);
@@ -276,13 +290,24 @@ pub(super) fn scene(
 ) -> (Scene, String, u64) {
     let mut people = vec![user(g, skill)];
     let is_a_brawl = IN_A_BRAWL.contains(&skill);
+    // By chance alone, that many in the same room hardly ever attack the same one. Nobody can be bashed
+    // then, and whoever is stabbed seldom turns around.
+    let crowd = match skill {
+        Skill::Bash | Skill::Trip if rarely(g, 8) => 6,
+        Skill::Backstab | Skill::Circle if rarely(g, 4) => 2,
+        _ => 0,
+    };
     let others = match is_a_brawl {
+        true if crowd > 0 => 1 + crowd,
         true => *g.weighted(&[(1, 1), (2, 2), (3, 4), (3, 7)]),
         false => *g.weighted(&[(1, 0), (3, 1), (2, 3)]),
     };
     for _ in 0..others {
         let mut other = person(g, &people);
         other.hit_points = other.hit_points.max(1);
+        if crowd > 0 {
+            other.place = Place::Here;
+        }
         if rarely(g, 6) {
             other.affected = other.affected.with(AffectFlags::FLYING);
         }
@@ -307,6 +332,14 @@ pub(super) fn scene(
     let held = people.iter_mut().enumerate();
     let things = held.filter_map(|(who, person)| armed(g, who, person));
     let mut things: Vec<Thing> = things.collect();
+    // Somebody has loaded a bow, which falls down together with what is loaded.
+    if skill == Skill::Disarm {
+        for who in 0..people.len() {
+            if rarely(g, 3) {
+                things.push(Thing::new(At::Worn(who, Slot::Loaded), ItemNumber(3022)));
+            }
+        }
+    }
     // Or the user has on, and carries, more than a weapon.
     if !skill.terms().targets.has(Targets::VIOLENT) && g.bool() {
         things.retain(|held| !matches!(held.at, At::Worn(0, _)));
@@ -358,7 +391,7 @@ pub(super) fn scene(
         people[0].follows = Some(1);
     }
     if is_a_brawl {
-        brawl(g, &mut people, skill);
+        brawl(g, &mut people, skill, crowd);
     } else if people.len() > 1 && rarely(g, 2) {
         people[0].fights = Some(g.int(1..people.len()));
     } else if !here.is_empty() && rarely(g, 4) {
@@ -373,6 +406,11 @@ pub(super) fn scene(
     };
     let name = match feat.whom {
         Whom::Named | Whom::NamedAsFor(_) if !rarely(g, 5) => named,
+        Whom::Seen(_) if rarely(g, 4) => format!("all {named}"),
+        Whom::Seen(_) if rarely(g, 8) => format!("the {named}"),
+        Whom::Seen(_) if rarely(g, 8) => format!("{named} now"),
+        Whom::Seen(_) if rarely(g, 12) => "all".to_owned(),
+        Whom::Seen(_) if !rarely(g, 12) => named,
         Whom::Oneself if rarely(g, 8) => named,
         // What can be made of hands, in all ways to write it, and what cannot.
         _ if feat.choice.is_some() => g
@@ -725,11 +763,16 @@ fn skills_do_what_they_do_in_the_server() {
             &[
                 Skill::Adrenalize,
                 Skill::Backstab,
+                Skill::Bash,
                 Skill::Circle,
+                Skill::Disarm,
                 Skill::Divert,
+                Skill::Kick,
                 Skill::Levitate,
+                Skill::MonkKick,
                 Skill::Rescue,
                 Skill::Taunt,
+                Skill::Trip,
                 Skill::Thrust,
                 Skill::Blast,
                 Skill::Combustion,
@@ -774,6 +817,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::IllusionaryShroud,
                 Skill::Levitate,
                 Skill::Limb,
+                Skill::MonkKick,
                 Skill::Plate,
                 Skill::SpellShield,
                 Skill::Taunt,
@@ -792,12 +836,16 @@ fn skills_do_what_they_do_in_the_server() {
         Brings::These(
             &[
                 Skill::Backstab,
+                Skill::Bash,
                 Skill::Berserk,
                 Skill::Circle,
+                Skill::Disarm,
                 Skill::Divert,
                 Skill::HeroicRescue,
+                Skill::Kick,
                 Skill::Rescue,
                 Skill::Thrust,
+                Skill::Trip,
             ],
             &["costs movement"],
         ),
@@ -819,11 +867,38 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Blast,
                 Skill::Combustion,
                 Skill::Constrict,
+                Skill::Kick,
+                Skill::MonkKick,
                 Skill::ThoughtThrow,
             ],
             &["hurts somebody", "misses", "a shield rocks them"],
         ),
-        Brings::These(&[Skill::ThoughtThrow], &["throws somebody down"]),
+        Brings::These(
+            &[Skill::ThoughtThrow, Skill::Bash, Skill::Trip],
+            &["throws somebody down"],
+        ),
+        Brings::These(
+            &[Skill::Bash, Skill::Trip],
+            &["is stunned", "keeps their balance", "runs from the blow"],
+        ),
+        Brings::These(
+            &[Skill::Bash, Skill::Trip, Skill::Disarm],
+            &["falls down themselves"],
+        ),
+        Brings::These(&[Skill::Kick], &["misses them and fights them"]),
+        Brings::These(
+            &[Skill::MonkKick],
+            &["a monk names nobody they may kick", "a monk falls down"],
+        ),
+        Brings::These(
+            &[Skill::Disarm],
+            &[
+                "a weapon falls down",
+                "what was loaded falls with it",
+                "there is no weapon",
+                "a monster turns on them",
+            ],
+        ),
         Brings::These(&[Skill::Thrust], &["is struck back"]),
         Brings::These(&[Skill::Thrust, Skill::Blast], &["dies of it"]),
         Brings::These(
@@ -951,6 +1026,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
     let fights = |pair: &(i64, i64)| seen.fights.contains(pair);
     let is_brawl = IN_A_BRAWL.contains(&skill);
     let is_diverted = skill == Skill::Divert && turns.len() == 2;
+    let says = |start: &str| said.iter().any(|text| text.starts_with(start));
+    let falls = |slot: Slot| {
+        (scene.things.iter().zip(&seen.things)).any(|(was, is)| {
+            matches!(was.at, At::Worn(who, at) if who > 0 && at == slot) && is.at[0] == -2
+        })
+    };
     [
         (
             "the stab goes in",
@@ -987,6 +1068,41 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "one of the two goes on with another fight",
             is_diverted && !turns.iter().all(fights),
+        ),
+        ("is stunned", others.clone().any(is_given)),
+        (
+            "keeps their balance",
+            says("You quickly regain your balance"),
+        ),
+        (
+            "runs from the blow",
+            { seen.events.iter() }.any(|event| match event {
+                Event::Shown { who, .. } => seen.people[*who as usize].room == Some(2),
+                _ => false,
+            }),
+        ),
+        (
+            "falls down themselves",
+            before.position == Position::Standing && after.position == Position::Sitting as i64,
+        ),
+        (
+            "misses them and fights them",
+            says("You fail your kick") && turns.iter().any(|(who, _)| *who == 0),
+        ),
+        (
+            "a monk names nobody they may kick",
+            says("You can't attack that person."),
+        ),
+        ("a monk falls down", says("You attempt to kick ")),
+        ("a weapon falls down", falls(Slot::Wielded)),
+        ("what was loaded falls with it", falls(Slot::Loaded)),
+        (
+            "there is no weapon",
+            says("You try to disarm") && !falls(Slot::Wielded) && turns.is_empty(),
+        ),
+        (
+            "a monster turns on them",
+            skill == Skill::Disarm && on_them == 1,
         ),
         ("refused", is_refused),
         ("for somebody else", others.clone().any(is_given)),

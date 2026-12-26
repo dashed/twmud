@@ -25,11 +25,13 @@ use crate::following::{by_magic, charm as charms};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::shapes::Guise;
-use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
+use crate::skills::{Ability, Contest, Mana, Race, Skill, Stun, outdoes};
 use crate::slot::Slot;
-use crate::telling::{Act, Telling, To};
+use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
-use crate::world::live::{CannotFollow, CharacterId, Condition, Down, Gone, Here, Unbound};
+use crate::world::live::{
+    CannotFollow, CharacterId, Condition, Down, Gone, Here, ItemId, Place, Unbound,
+};
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -112,6 +114,18 @@ pub enum If {
     Tired(Who, i16),
     /// The actor is under water.
     UnderWater,
+    /// So many or more fight them, wherever those are.
+    Crowded(Who, usize),
+    /// They wear or hold something there.
+    Wears(Who, Slot),
+    /// They are a monster, or a player in the shape of one.
+    IsMonster(Who),
+    /// The one whom it is for is too quick for the actor, by what the actor knows of it.
+    TooQuick(Race),
+    /// The actor has learned to keep their balance, and does it now.
+    KeepsBalance,
+    /// The actor may not attack whoever it is for, or the two are of one group.
+    Spared,
     /// Whom they fight is not in this room any more.
     Escaped(Who),
     HasHands(Who),
@@ -121,14 +135,10 @@ pub enum If {
     Drained(Who, i16),
     /// This one of the two fights the other one.
     Faces(Who),
-    /// So many or more fight them, wherever those are.
-    Crowded(Who, usize),
     /// Somebody fights whoever it is for, in the room of the actor.
     Attacked,
     /// Somebody fights in the room of the actor.
     Battle,
-    /// They wear or hold something there.
-    Wears(Who, Slot),
     /// They hold a weapon with which one can stab.
     Stabs(Who),
     /// The actor is not good enough at it for whom they fight.
@@ -170,12 +180,31 @@ pub enum Step {
         blow: Blow,
         then: &'static [Step],
     },
+    /// All read of the actor as of somebody who strikes the other one with this skill, and hits or
+    /// misses. It hurts nobody, but whoever is struck may run away. These follow if neither is gone.
+    Shows {
+        hits: bool,
+        then: &'static [Step],
+    },
+    /// What whoever it is for wields falls into the room, and then what they have loaded. `$p` is the
+    /// first of the two in what the room, the actor and the other one read of it.
+    Disarms {
+        seen: &'static str,
+        mine: &'static str,
+        theirs: &'static str,
+    },
+    /// The actor reads this, with the name of whoever it is for between the two.
+    Names(&'static str, &'static str),
+    /// It takes so much of the mana that the skill asks for.
+    Pays(Mana),
     /// They cannot do anything else for so many rounds. That is the last word on it: a wait that
     /// something before this step gave them is over. Whoever has died of that does not wait.
     Waits(Who, u8),
     /// Nobody is under this spell or skill any more.
     Free(Who, Skill),
     Tell(Who, &'static str),
+    /// The same by `cprintf`: the colors end with it, also if it has none.
+    Print(Who, &'static str),
     /// Told in the way of what somebody does, which nobody reads who sleeps.
     Show(Who, &'static str),
     /// For everybody else in the room. Only whoever sees them reads it if `hidden`.
@@ -1659,15 +1688,20 @@ impl Step {
             | Step::Stop(_, steps)
             | Step::All(steps)
             | Step::RelievesAll(steps)
+            | Step::Shows { then: steps, .. }
             | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
             Step::Either(_, first, second) => [first, second, &[]],
             Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
             Step::Gift(_)
             | Step::Needs(_)
             | Step::Attacks(_)
+            | Step::Disarms { .. }
+            | Step::Names(..)
+            | Step::Pays(_)
             | Step::Waits(..)
             | Step::Free(..)
             | Step::Tell(..)
+            | Step::Print(..)
             | Step::Show(..)
             | Step::Around { .. }
             | Step::Between { .. }
@@ -1709,6 +1743,7 @@ impl Step {
                 | Step::Either(..)
                 | Step::Needs(_)
                 | Step::Tell(..)
+                | Step::Print(..)
                 | Step::Show(..)
                 | Step::Feels(..)
                 | Step::Around { .. }
@@ -1826,6 +1861,29 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             one.is_none_or(|one| one.energy().movement() < least)
         }
         If::UnderWater => is_under_water(stage, both.working.caster),
+        If::Crowded(who, least) => world.attackers(both.who(who)).count() >= least,
+        If::Wears(who, slot) => world.worn(both.who(who), slot).is_some(),
+        If::IsMonster(who) => {
+            let one = world.character(both.who(who));
+            one.is_some_and(|one| one.player().is_none())
+        }
+        If::TooQuick(race) => {
+            let Working { caster, spell, .. } = both.working;
+            let known = world.skill_of(caster, spell).unwrap_or(0);
+            let (one, other) = (world.contender(caster), world.contender(both.target));
+            let (Some(one), Some(other)) = (one, other) else {
+                return true;
+            };
+            race.is_lost(known.into(), &one, &other, stage.random())
+        }
+        If::Spared => {
+            let (one, other) = (both.working.caster, both.target);
+            world.are_grouped(one, other) || world.may_attack(one, other).is_err()
+        }
+        If::KeepsBalance => {
+            let known = world.skill_of(both.working.caster, Skill::Balance);
+            stage.random().percent() < i32::from(known.unwrap_or(0)) * 9 / 10
+        }
         If::Escaped(who) => {
             let other = world.opponent(both.who(who));
             other.is_some_and(|other| world.room_of(other) != world.room_of(both.who(who)))
@@ -1842,13 +1900,11 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             one.is_none_or(|one| one.energy().mana() < least)
         }
         If::Faces(who) => world.opponent(both.who(who)) == Some(both.other(who)),
-        If::Crowded(who, least) => world.attackers(both.who(who)).count() >= least,
         If::Attacked => attacker(world, both.working.caster, both.target).is_some(),
         If::Battle => {
             let mut all = people_around(world, both.working.caster);
             all.any(|one| world.opponent(one).is_some())
         }
-        If::Wears(who, slot) => world.worn(both.who(who), slot).is_some(),
         If::Stabs(who) => can_stab(world, both.who(who)),
         If::LosesToTheEnemy(contest) => {
             let enemy = world.opponent(both.working.caster);
@@ -1926,12 +1982,42 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Gift(gift) => give(stage, both, potion, &gift),
         Step::Attacks(who) => turns_on(stage, both.who(who), both.other(who)),
+        Step::Shows { hits, then } => {
+            stage.shows(caster, both.target, hits.into(), both.working.spell);
+            if are_there(stage, both) {
+                return go_through(stage, both, potion, then);
+            }
+        }
+        Step::Names(before, after) => {
+            if let Some(target) = stage.world().character(both.target) {
+                let name = target.about().short_description.as_bytes();
+                let text = [before.as_bytes(), name, after.as_bytes()].concat();
+                stage.tell(caster, Line::Colored(&text));
+            }
+        }
+        Step::Pays(mana) => {
+            let mana = mana.of(both.working.spell.terms());
+            stage.world_mut().pay_mana(caster, mana);
+        }
+        Step::Disarms { seen, mine, theirs } => {
+            let Some(weapon) = falls_from(stage, both.target, Slot::Wielded) else {
+                return Goes::On;
+            };
+            show(stage, seen, caster, false);
+            let act = |text| Act::new(text, caster).towards(both.target).with(weapon);
+            stage.act(&act(mine), To::Actor);
+            stage.act(&act(theirs), To::Other);
+            falls_from(stage, both.target, Slot::Loaded);
+        }
         Step::Free(who, spell) => {
             if let Some(mut effects) = stage.world_mut().effects_mut(both.who(who)) {
                 effects.end_all_of(spell.number() as i16);
             }
         }
         Step::Tell(who, text) => reads(stage, both.who(who), text),
+        Step::Print(who, text) => {
+            stage.tell(both.who(who), Line::Colored(text.as_bytes()));
+        }
         Step::Show(who, text) => show_actor(stage, text, both.who(who)),
         Step::Feels(who, text) => stage.act(&Act::new(text, both.who(who)).felt(), To::Actor),
         Step::Around { of, text, hidden } => show(stage, text, both.who(of), hidden),
@@ -2010,6 +2096,14 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         Step::Becomes(guise) => forms::becomes(stage, &both.working, guise),
     }
     Goes::On
+}
+
+/// What they have on there lies in the room now. None if there is nothing.
+fn falls_from(stage: &mut impl Magic, who: CharacterId, slot: Slot) -> Option<ItemId> {
+    let world = stage.world_mut();
+    let (item, room) = (world.worn(who, slot)?, world.room_of(who)?);
+    world.put(item, Place::Room(room)).ok()?;
+    Some(item)
 }
 
 /// Whether neither of the two has died, or has left the game in another way.

@@ -176,7 +176,7 @@ pub enum Mana {
 }
 
 impl Mana {
-    fn of(self, terms: &Terms) -> i32 {
+    pub fn of(self, terms: &Terms) -> i32 {
         let all = i32::from(terms.mana);
         match self {
             Mana::Twice => all * 2,
