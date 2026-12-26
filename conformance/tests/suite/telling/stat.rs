@@ -233,6 +233,8 @@ fn some_case(g: &mut Source) -> Case {
         ..somebody("the seer")
     };
     let alia = Character {
+        // ACT_IT. The colors of the reader count for the score.
+        body: 1 << 17,
         sex: *g.pick(&[0, 1, 2, 3, -1]),
         position: *g.pick(&[
             1, 3, 4, 5, 6, FIGHTING, FIGHTING, 8, 8, MOUNTED, MOUNTED, 10, 11,
@@ -382,6 +384,15 @@ fn without_the_pointer(event: Event) -> Event {
     }
 }
 
+/// Every recipient and byte, including the warning to somebody of higher trust.
+fn player(server: &mut Server, ours: &mut Ours, who: usize, asked: &str) -> Vec<Event> {
+    let say = does(who, "player", asked);
+    let theirs = in_one(server.say(&say));
+    let our = in_one(ours.say(&say));
+    assert!(our == theirs, "player {asked} by {who}");
+    our
+}
+
 /// The words and the framing of an inventory change at fixed places. A god also keeps the same
 /// protection in another body. Reach those cases without making any other scene larger.
 fn examining(trust: i64) -> Scene {
@@ -407,21 +418,65 @@ fn examining(trust: i64) -> Scene {
     ]);
     scene.connections = [GOD, PLAYER, WOLF].map(Some).into();
     scene.land.ask_monsters();
-    scene.land.items.clear();
+    let carried = |word: &str, name: &str, kind| Thing {
+        kind,
+        place: Place::Carried(PLAYER),
+        ..thing(word, name)
+    };
+    // What came first is read last. The two identical bags stay closed in the grouped line.
+    let mut items = vec![
+        carried("box", "the old box", CONTAINER),
+        Thing {
+            place: Place::Inside(0),
+            ..thing("key", "a small key")
+        },
+    ];
+    items.extend((0..50).map(|n| carried("coin", &format!("coin {n}"), 12)));
+    items.push(carried("bag", "a bag", CONTAINER));
+    items.push(carried("bag", "a bag", CONTAINER));
+    items.push(carried("box", "the new box", CONTAINER));
+    scene.land.items = items;
     scene
 }
 
 #[test]
 fn gods_read_the_same_of_everything() {
     let mut server = Server::new(program());
-    let scene = examining(8);
-    server.lay_out(&scene);
-    let reads = in_one(server.say(&does(GOD, "player", " list")));
-    let help = matches!(&reads[..], [Event::Read(GOD, text)] if text.as_bytes() ==
-        b"Usage:  player [ list | score | attr | aff | inv | eq | cont | all ] <character>\n\r");
-    let reads = in_one(server.say(&does(GOD, "player", " aff wolf")));
-    let protected = matches!(&reads[..], [Event::Read(GOD, _), Event::Read(WOLF, _)]);
-    assert!(help && protected, "player help {help}, notice {protected}");
+    for trust in [5, 6, 7, 8, 9] {
+        let scene = examining(trust);
+        let mut ours = both(&mut server, &scene, 1);
+        for asked in [
+            "",
+            " list",
+            " list alia",
+            " s",
+            " score absent",
+            " what alia",
+            " aff wolf",
+            " inv alia",
+            " eq alia",
+            " cont alia",
+            " cont alia coin",
+            " cont alia 2.box",
+            " all alia",
+        ] {
+            let reads = player(&mut server, &mut ours, GOD, asked);
+            if trust == 8 && asked == " list" {
+                assert!(
+                    matches!(&reads[..], [Event::Read(GOD, text)] if text.as_bytes() ==
+                    b"Usage:  player [ list | score | attr | aff | inv | eq | cont | all ] <character>\n\r")
+                );
+            }
+            if trust == 8 && asked == " aff wolf" {
+                assert!(matches!(
+                    &reads[..],
+                    [Event::Read(GOD, _), Event::Read(WOLF, _)]
+                ));
+            }
+        }
+        player(&mut server, &mut ours, WOLF, " list");
+        player(&mut server, &mut ours, PLAYER, " wrong seer");
+    }
     let slots = Slot::ALL.map(|slot| format!("worn at {slot:?}"));
     let outcomes: Vec<_> = SEEN
         .iter()
@@ -434,6 +489,25 @@ fn gods_read_the_same_of_everything() {
         let mut ours = both(&mut server, scene, *seed);
         server.shows(scene, more);
         ours.shows(more);
+        // A look at the same person through the commands a player has for themselves.
+        let what = [
+            " s alia",
+            " a alia",
+            " aff alia",
+            " e alia",
+            " i alia",
+            " co alia box",
+            " al alia",
+            " score wolf",
+            " attr wolf",
+            " aff wolf",
+        ];
+        player(
+            &mut server,
+            &mut ours,
+            GOD,
+            what[*seed as usize % what.len()],
+        );
         for asked in ASKED {
             let say = does(GOD, "stat", asked);
             let theirs = server.say(&say).into_iter().map(without_the_pointer);

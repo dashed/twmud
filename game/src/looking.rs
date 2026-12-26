@@ -19,6 +19,7 @@ use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
 use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::{Extra, Room};
 use crate::world::text::Text;
+use crate::world::trust::LORD;
 use crate::zones::Sweeps;
 use rules::position::Position;
 
@@ -26,16 +27,15 @@ mod afar;
 mod far;
 mod items;
 mod people;
+mod player;
 mod rooms;
 mod whereabouts;
 
 pub use afar::{act_from_afar, look_from_afar};
 pub use far::{far_look, scan};
+pub use player::player;
 pub use rooms::exits;
 pub use whereabouts::whereabouts;
-
-/// `TRUST_LORD`
-const TRUST_LORD: i32 = 8;
 
 /// What looking needs to know, besides the world and who is connected.
 pub trait Eyes: Pages + Sweeps + Chances + Clock {
@@ -45,7 +45,7 @@ pub trait Eyes: Pages + Sweeps + Chances + Clock {
 
 /// All that is there, one line for each kind, and nothing if there is nothing: `list_obj_in_heap`.
 pub(crate) fn list(game: &mut impl Pages, who: CharacterId, place: Place) {
-    items::list(game, who, place, false);
+    items::list(game, who, place, items::Detail::Plain);
 }
 
 /// Somebody types `look` and this behind it: `do_look`.
@@ -208,7 +208,7 @@ fn look_behind(game: &mut impl Eyes, who: CharacterId, to: RoomNumber) {
     if is.kind() != Kind::Player {
         return;
     }
-    if room.flags.has(RoomFlags::GOD_RM) && game.world().rank(who).trust < TRUST_LORD {
+    if room.flags.has(RoomFlags::GOD_RM) && game.world().rank(who).trust < LORD {
         let text =
             b"$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text));
@@ -260,10 +260,14 @@ fn look_inside(game: &mut impl Eyes, who: CharacterId, name: &[u8]) {
                 _ => " (here) : \n\r",
             };
             let names = item.name.clone();
-            let with_levels = FOR_GIFTS.contains(&names.as_bytes());
+            let detail = if FOR_GIFTS.contains(&names.as_bytes()) {
+                items::Detail::Levels
+            } else {
+                items::Detail::Plain
+            };
             game.tell(who, first_letters(names.as_bytes()));
             game.tell(who, place);
-            items::list(game, who, Place::Inside(id), with_levels);
+            items::list(game, who, Place::Inside(id), detail);
         }
         _ => game.tell(who, "That is not a container.\n\r"),
     }
@@ -366,7 +370,7 @@ pub fn examine(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
 /// `do_inventory`
 pub fn inventory(game: &mut impl Eyes, who: CharacterId) {
     game.tell(who, "You are carrying:\n\r");
-    items::list(game, who, Place::Carried(who), false);
+    list(game, who, Place::Carried(who));
 }
 
 /// `do_equipment`

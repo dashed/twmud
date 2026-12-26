@@ -320,6 +320,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Pinch => uses_a_skill,
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
+        Handler::Player => |play, given| looking::player(play, given.who, given.argument),
         Handler::Points => |play, given| {
             let now = play.game.heart.now();
             oneself::points(play, given.who, now);
@@ -562,7 +563,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Peek
         | Handler::PhantasmalKiller
         | Handler::Pick
-        | Handler::Player
         | Handler::PulseSkill
         | Handler::Push
         | Handler::Read

@@ -2112,6 +2112,7 @@ gods	model	spec/room_magic.spock	bug_renew_after_end	invariant(Spell::only_a_liv
 gods	model	spec/room_magic.spock	bug_aura_lost_with_room	step_property(Spell::caster_keeps_it)	any
 gods	model	spec/room_magic.spock	waiting_cast	ok	any
 gods	model	spec/room_magic.spock	bug_waits_in_a_new_room	step_property(Spell::stops_on_check)	any
+gods	proof	kani	game::looking::player::proofs::only_a_lord_can_read_what_is_inside	proved	linux
 gods	model	spec/snoop.spock	any_number	proved	any
 gods	model	spec/snoop.spock	three	ok	any
 gods	model	spec/snoop.spock	bug_two_gods_hear_each_other	invariant(Snoop::no_circle)	any

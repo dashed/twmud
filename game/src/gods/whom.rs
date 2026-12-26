@@ -106,6 +106,8 @@ deeds! {
     LogAll to Everybody by Trust;
     /// `allow NAME`
     Allow to Everybody by Trust;
+    /// `player WHAT NAME`
+    Inspect to NotHigher by Trust;
     /// `judge NAME`
     Judge to NotHigher by Trust;
     /// `meteor NAME`

@@ -1061,6 +1061,14 @@ const OF_GODS: &[(&str, Lines)] = &[
         &[(GOD, "page"), (GOD, "page list"), (ANN, "page help")],
     ),
     (
+        "player",
+        &[
+            (GOD, "player list"),
+            (GOD, "player score propann"),
+            (EVE, "player attr propgod"),
+        ],
+    ),
+    (
         "poofin",
         &[
             (GOD, "poofin"),

@@ -18,6 +18,7 @@ use crate::world::trust;
 
 pub use magic::{leeches, songs, spells};
 pub use score::score;
+pub(crate) use score::score_for;
 
 mod magic;
 mod score;
@@ -61,6 +62,10 @@ pub fn gold(game: &mut impl Connections, who: CharacterId) {
 /// The flags that they have, and each spell and skill that lasts, the newest first. One that
 /// changes several things is there several times in a row, and is shown once.
 pub fn affects(game: &mut impl Connections, who: CharacterId) {
+    affects_for(game, who, who);
+}
+
+pub(crate) fn affects_for(game: &mut impl Connections, who: CharacterId, reader: CharacterId) {
     let world = game.world();
     let (Some(flags), Some(they)) = (world.flags_of(who), world.character(who)) else {
         return;
@@ -87,7 +92,7 @@ pub fn affects(game: &mut impl Connections, who: CharacterId) {
             before = effect.of;
         }
     }
-    pieces.tell(game, who);
+    pieces.tell(game, reader);
 }
 
 /// The line for what somebody is under, by its number.
@@ -102,8 +107,17 @@ pub(crate) fn name_of_effect(of: i16) -> String {
 
 /// What they are like. The higher their level, the more they learn.
 pub fn attributes(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
+    attributes_for(game, who, who, now);
+}
+
+pub(crate) fn attributes_for(
+    game: &mut impl Connections,
+    who: CharacterId,
+    reader: CharacterId,
+    now: UnixTime,
+) {
     if let Some(pieces) = describe(game, who, now) {
-        pieces.tell(game, who);
+        pieces.tell(game, reader);
     }
 }
 

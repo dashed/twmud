@@ -22,15 +22,29 @@ const SHORT: [&str; Class::ALL.len()] = [
 
 /// What they are, how they are and what they have.
 pub fn score(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
-    if let Some(pieces) = sheet(game, who, now) {
-        pieces.tell(game, who);
-        does_now(game, who);
+    score_for(game, who, who, now);
+}
+
+pub(crate) fn score_for(
+    game: &mut impl Connections,
+    who: CharacterId,
+    reader: CharacterId,
+    now: UnixTime,
+) {
+    if let Some(pieces) = sheet(game, who, reader, now) {
+        pieces.tell(game, reader);
+        does_now(game, who, reader);
         let courage = courage(game.world(), who);
-        game.tell(who, Line::Colored(courage.as_bytes()));
+        game.tell(reader, Line::Colored(courage.as_bytes()));
     }
 }
 
-fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pieces> {
+fn sheet(
+    game: &impl Connections,
+    who: CharacterId,
+    reader: CharacterId,
+    now: UnixTime,
+) -> Option<Pieces> {
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
     let (life, classes) = (they.life(), world.classes_of(who)?);
@@ -40,7 +54,7 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
     let mut pieces = Pieces::default();
 
     if is_it(world, who) {
-        pieces.plain(match game.world().sees_colors(who) {
+        pieces.plain(match game.world().sees_colors(reader) {
             true => "\x1b[35mYou are IT!\x1b[0m  Tag someone!\n\r",
             false => "You are IT!  Tag someone!\n\r",
         });
@@ -130,7 +144,7 @@ fn with_level(levels: &Levels) -> impl Iterator<Item = (&'static str, u8)> {
 }
 
 /// Their position, in the line that has begun.
-fn does_now(game: &mut impl Connections, who: CharacterId) {
+fn does_now(game: &mut impl Connections, who: CharacterId, reader: CharacterId) {
     let world = game.world();
     let Some(they) = world.character(who) else {
         return;
@@ -145,22 +159,22 @@ fn does_now(game: &mut impl Connections, who: CharacterId) {
         Some(Position::Sitting) => "$Cwsitting down.$CN\n\r",
         Some(Position::Fighting) => match world.opponent(who) {
             Some(other) => {
-                let act = Act::new("$CRfighting$CY $N$Cw!$CN\n\r", who).towards(other);
+                let act = Act::new("$CRfighting$CY $N$Cw!$CN\n\r", reader).towards(other);
                 return game.act(&act, To::Actor);
             }
             None => "$Cwfighting absolutely nothing.$CN\n\r",
         },
         Some(Position::Mounted) if let Some(mount) = world.mount(who) => {
-            let mount = name(game, mount, who).to_owned();
+            let mount = name(game, mount, reader).to_owned();
             for part in [b"$Cwriding on ".as_slice(), &mount, b".$CN\n\r"] {
-                game.tell(who, Line::Colored(part));
+                game.tell(reader, Line::Colored(part));
             }
             return;
         }
         Some(Position::Standing | Position::Mounted) => "$Cwstanding.$CN\n\r",
         None => "$Cwabsolutely nowhere.$CN\n\r",
     };
-    game.tell(who, Line::Colored(text.as_bytes()));
+    game.tell(reader, Line::Colored(text.as_bytes()));
 }
 
 /// When they flee. The choice to do so goes along into another shape, but not at how many hit points:

@@ -217,17 +217,56 @@ pub(super) fn list_on_the_floor(game: &mut impl Eyes, who: CharacterId, room: Ro
     }
 }
 
+/// What is read of an inventory or the contents of something.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Detail {
+    Plain,
+    /// Gifts are listed one by one.
+    Levels,
+    /// `show_all_inventory` in act.wizard.c also looks inside containers, one level down.
+    Contents,
+}
+
 /// What somebody carries, or what is in something: `list_obj_in_heap_info`.
-pub(super) fn list(game: &mut impl Pages, who: CharacterId, place: Place, with_levels: bool) {
+pub(super) fn list(game: &mut impl Pages, who: CharacterId, place: Place, detail: Detail) {
+    let with_levels = detail == Detail::Levels;
     let text: fn(&Item) -> &Text = |item| &item.short_description;
+    // Whoever may read the contents here sees all items.
     let kinds = Kinds::seen(game, who, place, (!with_levels).then_some(text));
     for id in kinds.beyond {
         show_some(game, who, id, Words::Name, 1, with_levels);
+        if detail == Detail::Contents {
+            inside(game, who, id, true);
+        }
     }
     let mut number = 1;
     for (id, count) in kinds.counted {
         game.tell(who, format!("[{number:2}] ").as_bytes());
         show_some(game, who, id, Words::Name, count, with_levels);
+        if detail == Detail::Contents && count == 1 {
+            inside(game, who, id, false);
+        }
         number += count;
     }
+}
+
+/// Beyond the first fifty kinds the heading names the container and the last line has no newline.
+fn inside(game: &mut impl Pages, who: CharacterId, id: ItemId, beyond: bool) {
+    let Some(item) = game.world().item(id) else {
+        return;
+    };
+    if item.kind.known() != Some(ItemKind::Container) {
+        return;
+    }
+    let last = if beyond {
+        let name = item.short_description.as_bytes();
+        let title = [b"-----In ".as_slice(), name, b"-----\n\r"].concat();
+        game.tell(who, &title);
+        "--------"
+    } else {
+        game.tell(who, "-----\n\r");
+        "-----\n\r"
+    };
+    list(game, who, Place::Inside(id), Detail::Plain);
+    game.tell(who, last);
 }
