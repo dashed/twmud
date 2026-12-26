@@ -18,6 +18,12 @@ fn a_better_rider_is_not_refused_more() {
     kani::assume(better.known >= rider.known && better.level >= rider.level);
     kani::assume(better.intelligence >= rider.intelligence && better.wisdom >= rider.wisdom);
     let (before, now) = (difference(&beast, &rider), difference(&beast, &better));
+    // Nobody without hit points can type mount. The rule itself gives
+    // neither the rider nor a dragon any will then.
+    if beast.is_dragon && beast.wounds.0.is_none() && rider.wounds.0.is_none() {
+        kani::cover!(better.known > rider.known, "neither has hit points");
+        assert!(before == 0 && now == 0);
+    }
     let draws: i64 = kani::any();
     kani::assume((-9..=9).contains(&draws));
     let (before, now) = (Temper::of(before + draws), Temper::of(now + draws));
@@ -34,6 +40,9 @@ fn a_tame_beast_lets_its_equals_on() {
     let _ = difference(&beast, &rider);
     kani::assume(!beast.is_dragon && beast.level <= 15 && rider.level >= beast.level);
     kani::assume(rider.intelligence >= 3 && rider.wisdom >= 2);
-    kani::cover!(rider.known == 0, "somebody who cannot ride");
+    kani::cover!(
+        rider.known == 0 && rider.level == 15 && beast.level == 15,
+        "an untrained rider at the last tame level"
+    );
     assert!(Temper::of(difference(&beast, &rider) + 5 - 1) == Temper::StandsStill);
 }
