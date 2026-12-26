@@ -1,0 +1,120 @@
+Mend what is read of auras
+
+Two texts of the fire aura began with "%s", which nobody filled in, and in
+others the verb or the "s" was that of somebody else. All three auras that
+decompose what lies there called themselves the decompose aura. The list
+showed in red what somebody of just the right level can use already.
+
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -6652,9 +6652,9 @@
+ 
+     { 20, "fire",
+       "$CrYou are enveloped in $n's fire aura!$CN",
+-      "$Cr%s's fire aura swirls around you harmlessly!$CN",
++      "$Cr$n's fire aura swirls around you harmlessly!$CN",
+       "$Cr$N is enveloped in $n's fire aura!$CN",
+-      "$Cr%s's fire aura swirls around $N harmlessly!$CN",
++      "$Cr$n's fire aura swirls around $N harmlessly!$CN",
+       "$Cr$N is enveloped in your fire aura!$CN",
+       "$CrYour fire aura swirls around $N harmlessly!$CN",
+       10, 05, SKILL_FIRE_AURA,
+@@ -6663,9 +6663,9 @@
+     { 30, "ice",
+       "$CbYou are chilled by $n's ice aura!$CN",
+       "$Cb$n's ice aura melts away from you harmlessly!$CN",
+-      "$Cb$N are chilled by $n's ice aura!$CN",
++      "$Cb$N is chilled by $n's ice aura!$CN",
+       "$Cb$n's ice aura melts away from $N harmlessly!$CN",
+-      "$Cb$N are chilled by your ice aura!$CN",
++      "$Cb$N is chilled by your ice aura!$CN",
+       "$CbYour ice aura melts away from $N harmlessly!$CN",
+       15, 10, SKILL_ICE_AURA,
+       ice_aura_dam,  (event_func) ice_aura_event },
+@@ -6674,9 +6674,9 @@
+       "$CyYour skin corrodes from $n's acid aura!$CN",
+       "$CyYou are protected from $n's acid aura!$CN",
+       "$Cy$N's skin corrodes from $n's acid aura!$CN",
+-      "$Cy$N's are protected from $n's acid aura!$CN",
++      "$Cy$N is protected from $n's acid aura!$CN",
+       "$Cy$N's skin corrodes from your acid aura!$CN",
+-      "$Cy$N's are protected from your acid aura!$CN",
++      "$Cy$N is protected from your acid aura!$CN",
+       20, 15, SKILL_ACID_AURA,
+       acid_aura_dam, (event_func) acid_aura_event },
+ 
+@@ -6741,7 +6741,7 @@
+     while(choices[cc].level) {
+       tempas = spevent_on_char(ch, choices[cc].snum);
+       sprintf(buf, "%s%-12s %-12s %-7i %-7i %-7i$CN\n\r",
+-	      (GetMaxLevel(ch) > choices[cc].level)?"$Cw":"$Cr",
++	      (GetMaxLevel(ch) >= choices[cc].level)?"$Cw":"$Cr",
+ 	      choices[cc].name,
+ 	      (tempas)?"*Activated*":"", choices[cc].level,
+ 	      choices[cc].init_mana, choices[cc].mana);
+@@ -6828,8 +6828,9 @@
+   strcpy(aspex->miss_caster, choices[cc].miss_caster);
+   strcpy(aspex->hit_caster, choices[cc].hit_caster);
+ 
+-  cprintf(ch, "You create a %s aura around your body.\n\r", choices[cc].name);
+-  sprintf(buf, "%s creates a %s aura around %s body.\n\r", GET_NAME(ch), choices[cc].name, HSHR(ch));
++  const char *an = index("aeiou", *choices[cc].name) ? "an" : "a";
++  cprintf(ch, "You create %s %s aura around your body.\n\r", an, choices[cc].name);
++  sprintf(buf, "%s creates %s %s aura around %s body.\n\r", GET_NAME(ch), an, choices[cc].name, HSHR(ch));
+   send_to_room_except(buf, ch->in_room, ch);
+ 
+   spevent_depend_char(asp, ch);
+@@ -6883,7 +6884,7 @@
+ 	}
+     }
+   } else {
+-    cprintf(as->caster, "Do to the peaceful nature of the area, your %s aura dissipates.\n\r", asex->name);
++    cprintf(as->caster, "Due to the peaceful nature of the area, your %s aura dissipates.\n\r", asex->name);
+     return 0;
+   }
+ 
+@@ -7023,7 +7024,7 @@
+   if(decomp_check(as)) {
+     spevent_renew(as, 20);
+   } else {
+-    cprintf(as->caster, "Your protection aura has ceased it's work.\n\r");
++    cprintf(as->caster, "Your protection aura has ceased its work.\n\r");
+     spevent_destroy(as);
+   }
+   return 0;
+@@ -7033,7 +7034,7 @@
+   if(decomp_check(as)) {
+     spevent_renew(as, 20);
+   } else {
+-    cprintf(as->caster, "Your reflection aura has ceased it's work.\n\r");
++    cprintf(as->caster, "Your reflection aura has ceased its work.\n\r");
+     spevent_destroy(as);
+   }
+   return 0;
+@@ -7043,7 +7044,7 @@
+   if(decomp_check(as)) {
+     spevent_renew(as, 20);
+   } else {
+-    cprintf(as->caster, "Your decomposition aura has ceased it's work.\n\r");
++    cprintf(as->caster, "Your decomposition aura has ceased its work.\n\r");
+     spevent_destroy(as);
+   }
+   return 0;
+@@ -7061,7 +7062,7 @@
+   }
+ 
+   if(GET_MANA(as->caster) < asex->leech) {
+-    cprintf(as->caster, "You no longer have enough mana to upkeep your decompose aura.\n\r");
++    cprintf(as->caster, "You no longer have enough mana to upkeep your %s aura.\n\r", asex->name);
+     return 0;
+   }
+ 
+@@ -7104,7 +7105,7 @@
+   }
+ 
+   if(cleancount) {
+-    cprintf(as->caster, "$CyYour decompose aura breaks down all of the dead matter in the room.\n\r");
++    cprintf(as->caster, "$CyYour %s aura breaks down all of the dead matter in the room.\n\r", asex->name);
+     sprintf(buf, "$CyThe dead matter in the room breaks down because of %s's influence.\n\r", GET_NAME(as->caster));
+     send_to_room_except_formatted(buf, as->caster->in_room, as->caster);
+   }

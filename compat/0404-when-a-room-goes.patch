@@ -169,7 +169,7 @@ diff --git a/src/skills.c b/src/skills.c
      spevent_start(se);
    }
  
-@@ -6806,6 +6821,13 @@
+@@ -6807,6 +6822,13 @@
    send_to_room_except(buf, ch->in_room, ch);
  
    spevent_depend_char(asp, ch);
@@ -183,7 +183,7 @@ diff --git a/src/skills.c b/src/skills.c
    spevent_start(asp);
  }
  
-@@ -6813,28 +6835,28 @@
+@@ -6814,28 +6836,28 @@
    struct char_data *vict=NULL;
    char buf[MAX_INPUT_LENGTH];
    int dam;

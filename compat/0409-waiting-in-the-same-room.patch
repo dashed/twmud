@@ -82,7 +82,7 @@ diff --git a/src/magic.c b/src/magic.c
 diff --git a/src/skills.c b/src/skills.c
 --- a/src/skills.c
 +++ b/src/skills.c
-@@ -6821,13 +6821,8 @@
+@@ -6822,13 +6822,8 @@
    send_to_room_except(buf, ch->in_room, ch);
  
    spevent_depend_char(asp, ch);
@@ -98,7 +98,7 @@ diff --git a/src/skills.c b/src/skills.c
    spevent_start(asp);
  }
  
-@@ -7209,8 +7204,6 @@
+@@ -7210,8 +7205,6 @@
    return 0;
  }
  
@@ -107,7 +107,7 @@ diff --git a/src/skills.c b/src/skills.c
  void probe_info(char_data *ch, char_data *vict) {
    int lvl=GetMaxLevel(ch);
    char buf[MAX_STRING_LENGTH];
-@@ -7389,7 +7382,6 @@
+@@ -7390,7 +7383,6 @@
    se = spevent_new();
  
    se->type = SKILL_PROBE;
@@ -115,7 +115,7 @@ diff --git a/src/skills.c b/src/skills.c
    se->caster = ch;
  
    if(casters) {
-@@ -7403,27 +7395,13 @@
+@@ -7404,27 +7396,13 @@
    }
  
    se->is_pulse = 1;
@@ -144,7 +144,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  ACMD(do_group_attack) {
    char buf[MAX_STRING_LENGTH];
-@@ -7522,24 +7500,10 @@
+@@ -7523,24 +7501,10 @@
    se = spevent_new();
  
    se->type = SKILL_GROUP_ATTACK;

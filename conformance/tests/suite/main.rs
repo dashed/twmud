@@ -20,6 +20,7 @@ mod abilities;
 mod afar;
 mod assurance;
 mod auction;
+mod auras;
 mod blows;
 mod boards;
 mod bodies;
