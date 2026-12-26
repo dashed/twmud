@@ -1912,6 +1912,16 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
             wrong: 0,
         })
         .collect();
+    // Ask the server about the room they actually entered. A closed exit
+    // alone does not keep a storm out.
+    let first = &mut holders[0].client;
+    first.send("weather");
+    let weather = [
+        "You have no feeling about the weather at all.",
+        "The sky is ",
+    ];
+    let reply = first.wait_for(&weather, PATIENCE);
+    assert_eq!(reply.map(|(at, _)| at), Some(0), "the room is outdoors");
     for holder in &mut holders {
         holder.look(&mut god, &mut problems, "with everything");
     }
