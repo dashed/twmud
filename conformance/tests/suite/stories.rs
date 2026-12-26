@@ -6361,11 +6361,34 @@ fn arms_do_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(|seed| slayings(seed, city), &not_yet);
+    told.are_read(&[
+        "The corpse of Propann is lying here.",
+        " from the corpse of ",
+    ]);
+    // The first of three servers says it.
+    told.are_logged(&["Saving player corpse: the corpse of Propann"]);
+}
+
+#[test]
+fn slayings_without_a_corpse_template() {
     fn missing(label: &str) -> World {
         let world = city(label);
         edit(&world, "tinyworld.obj", 21, |_| String::new());
         world
     }
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let without = tell_all(|seed| slayings(seed, missing), &not_yet);
+    without.are_logged(&["Object (V) 21 does not exist in database."]);
+    without.are_read_in(
+        &[("her corpse is there again", GOD, " from the corpse of ")],
+        &[],
+    );
+}
+
+#[test]
+fn slayings_with_a_sounding_corpse_template() {
     // A sounding item 21. The first interval comes from its file despite its becoming a container.
     fn with_sounds(label: &str) -> World {
         let world = city(label);
@@ -6377,24 +6400,11 @@ fn slayings_are_the_same() {
         world
     }
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    let without = tell_all(|seed| slayings(seed, missing), &not_yet);
-    without.are_logged(&["Object (V) 21 does not exist in database."]);
-    without.are_read_in(
-        &[("her corpse is there again", GOD, " from the corpse of ")],
-        &[],
-    );
     let sounding = tell_all(|seed| slayings(seed, with_sounds), &not_yet);
     // The timer draws even if nothing is heard.
     for telling in &sounding.tellings {
         assert!(telling.drawn.contains(&("time passes".to_owned(), (0, 5))));
     }
-    let told = tell_all(|seed| slayings(seed, city), &not_yet);
-    told.are_read(&[
-        "The corpse of Propann is lying here.",
-        " from the corpse of ",
-    ]);
-    // The first of three servers says it.
-    told.are_logged(&["Saving player corpse: the corpse of Propann"]);
 }
 
 #[test]
