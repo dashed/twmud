@@ -101,6 +101,50 @@ structure aims.Aims where
   all : alloc.vec.Vec aims.Aim
   waiting : Std.Usize
 
+/-- [rules::auction::Asked]
+
+    Visibility: public -/
+@[reducible]
+def auction.Asked := Std.U32
+
+/-- [rules::auction::Refused]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive auction.Refused where
+| TooLow : auction.Refused
+| TooPoor : auction.Refused
+
+/-- [rules::auction::Over]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive auction.Over where
+| Struck : auction.Over
+| BidderIsGone : auction.Over
+| SellerIsGone : auction.Over
+| Stopped : auction.Over
+| ThingIsGone : auction.Over
+| GameEnds : auction.Over
+
+/-- [rules::auction::Whose]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive auction.Whose where
+| Seller : auction.Whose
+| Bidder : auction.Whose
+| God : auction.Whose
+| Grocer : auction.Whose
+| Nobodys : auction.Whose
+
+/-- [rules::auction::End]
+
+    Visibility: public -/
+structure auction.End where
+  thing : auction.Whose
+  gold : auction.Whose
+
 /-- [rules::blows::Sight]
 
     Visibility: public -/
