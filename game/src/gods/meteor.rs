@@ -1,7 +1,7 @@
 //! A meteor takes a player out of the game for good: `do_zap` in act.wizard.c.
 
 use super::admission::Doorkeeping;
-use super::whom::{Meteor, right};
+use super::whom::{Meteor, right, trust_of_player};
 use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::fight::{self, Dying, cries};
@@ -70,14 +70,17 @@ pub fn meteor(
     }
     cries(game, victim);
     // That saves them, so it comes before their file goes.
+    let trust = trust_of_player(game.world(), victim);
     let acts_in = game.world().body_of(own);
     game.turns_out(acts_in, b"");
-    let Some(gone) = game.deletes(&login) else {
-        return game.tell(who, "They are still there. The log says why.\n\r");
-    };
-    // They were there a line ago, and it is their file.
-    let _ = leaving::leaves(game, Leaver::Deleted(victim, gone));
-    let end = "You hear an huge explosion and a faint splat!\n\r";
-    game.tell_all(Line::Colored(end.as_bytes()), Audience::EvenWriters);
-    game.tell_all(Line::Colored(&feeling), Audience::EvenWriters);
+    let gone = game.deletes(&login, trust, |game, gone| {
+        // They were there a line ago, and it is their file.
+        let _ = leaving::leaves(game, Leaver::Deleted(victim, gone));
+        let end = "You hear an huge explosion and a faint splat!\n\r";
+        game.tell_all(Line::Colored(end.as_bytes()), Audience::EvenWriters);
+        game.tell_all(Line::Colored(&feeling), Audience::EvenWriters);
+    });
+    if !gone {
+        game.tell(who, "They are still there. The log says why.\n\r");
+    }
 }

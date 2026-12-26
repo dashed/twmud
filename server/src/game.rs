@@ -293,10 +293,17 @@ impl<P> Play<'_, P> {
         Ok(installed)
     }
 
-    /// The files of a player are gone for good. None if not all of them are, and then the log says why.
-    pub fn delete_files(&mut self, player: &Name) -> Option<Deleted> {
-        let name = FileName::of(player.as_bytes())?;
-        let goes = self.game.files.saves_of(&name);
+    /// DelChar reports the files only after everybody has seen the player go.
+    pub fn delete_files(
+        &mut self,
+        player: &Name,
+        trust: i32,
+        leave: impl FnOnce(&mut Self, Deleted),
+    ) -> bool {
+        let Some(name) = FileName::of(player.as_bytes()) else {
+            return false;
+        };
+        let files = self.game.files.saves_of(&name, trust > 0);
         let now = self.game.heart.now();
         let gone = away::delete(
             &mut self.game.world,
@@ -305,10 +312,16 @@ impl<P> Play<'_, P> {
         );
         match gone.map_err(|why| why.to_string()) {
             Ok(gone) => {
-                for file in goes {
-                    log::all_gods_read(self, &format!("Deleting {file}"));
+                leave(self, gone);
+                for (file, existed) in files {
+                    let result = if existed {
+                        "Deleting"
+                    } else {
+                        "Could not delete"
+                    };
+                    log::all_gods_read(self, &format!("{result} {file}"));
                 }
-                Some(gone)
+                true
             }
             Err(why) => {
                 let whose = shown(player);
@@ -316,7 +329,7 @@ impl<P> Play<'_, P> {
                     self,
                     &format!("The save of {whose} cannot be deleted: {why}"),
                 );
-                None
+                false
             }
         }
     }
@@ -428,7 +441,8 @@ impl Outside for Game {
     }
 
     fn delete(&mut self, sessions: &mut Sessions, account: &Account) {
-        let _ = self.play(sessions).delete_files(&account.name);
+        self.play(sessions)
+            .delete_files(&account.name, account.trust, |_, _| {});
     }
 
     fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing> {

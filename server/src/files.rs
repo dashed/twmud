@@ -37,6 +37,10 @@ pub fn player_file(name: &FileName) -> String {
     format!("{PLAYERS}/{}/{}", name.letter(), name.as_str())
 }
 
+fn god_file(name: &FileName) -> String {
+    format!("{GODS}/{}/{}", name.letter(), name.as_str())
+}
+
 pub struct Files {
     lib: PathBuf,
     /// Something is broken, and no save goes over a last one any more.
@@ -121,7 +125,7 @@ impl Files {
             return Ok(());
         }
         let name = god.of();
-        let file = format!("{GODS}/{}/{}", name.letter(), name.as_str());
+        let file = god_file(name);
         // write_copy reads the original while writing the new file.
         let save = fs::read(self.place(name).name).map_err(|why| {
             not_written(
@@ -141,13 +145,16 @@ impl Files {
         OfPlayers { files: self, now }
     }
 
-    /// Where the save of a player is, and the copy that the gods have, as the log names them. Only those that are
-    /// there.
-    pub fn saves_of(&self, name: &FileName) -> Vec<String> {
-        let files =
-            [GODS, PLAYERS].map(|folder| format!("{folder}/{}/{}", name.letter(), name.as_str()));
-        let there = |file: &String| self.lib.join(file).exists();
-        files.into_iter().filter(there).collect()
+    /// DelChar says whether each expected file was there. A missing file counts as removed on disk.
+    pub fn saves_of(&self, name: &FileName, has_copy: bool) -> Vec<(String, bool)> {
+        let copy = has_copy.then(|| god_file(name));
+        copy.into_iter()
+            .chain([player_file(name)])
+            .map(|file| {
+                let exists = self.lib.join(&file).exists();
+                (file, exists)
+            })
+            .collect()
     }
 
     /// Whoever has a save.

@@ -3612,7 +3612,7 @@ fn meteors(seed: u64) -> History {
     let god = |name, trust| Save {
         trust,
         god_info: [1, -1],
-        log_flags: 0,
+        log_flags: if name == EVE { 1 << 3 } else { 0 },
         ..in_room(GUARDS, name)
     };
     let mut ann = knows(in_room(GUARDS, ANN), Class::Mage, &[Skill::PolymorphSelf]);
@@ -5752,9 +5752,11 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
         // It falls where the wolf is, and not where her own body waits.
         ("ann is hit", EVE, crater),
         ("ann is hit", EVE, "won't be seeing Propann again."),
+        ("ann is hit", EVE, "[Deleting players.d/p/propann]"),
         ("bob is hit", EVE, "won't be seeing Propbob again."),
         ("cid is hit", EVE, "won't be seeing Propcid again."),
         ("the god is hit", EVE, "won't be seeing Propgod again."),
+        ("the god is hit", EVE, "[Deleting gods.d/p/propgod]"),
         ("dee is hit", EVE, "won't be seeing Propdee again."),
     ];
     told.are_read_in(&reads, &[]);

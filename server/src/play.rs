@@ -433,10 +433,17 @@ impl<P> Doorkeeping for Play<'_, P> {
         (self.sessions, self.game)
     }
 
-    fn deletes(&mut self, player: &Name) -> Option<Deleted> {
-        let gone = self.delete_files(player)?;
-        self.sessions.was_deleted(player, self.game);
-        Some(gone)
+    fn deletes(
+        &mut self,
+        player: &Name,
+        trust: i32,
+        gone: impl FnOnce(&mut Self, Deleted),
+    ) -> bool {
+        let deleted = self.delete_files(player, trust, gone);
+        if deleted {
+            self.sessions.was_deleted(player, self.game);
+        }
+        deleted
     }
 
     fn bans(&self) -> &Bans {
