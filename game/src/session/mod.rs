@@ -690,12 +690,16 @@ impl Sessions {
     }
 
     /// The command `find`, with what follows it, and what its god reads.
-    pub fn find(&mut self, line: &[u8], outside: &mut impl Outside) -> Vec<u8> {
+    pub fn find(&mut self, line: &[u8], colors: bool, outside: &mut impl Outside) -> Vec<u8> {
         let there = self.bodies().into_iter().map(|(body, _)| body.clone());
         let there: Vec<Name> = there.collect();
         // Looking up a save can speak to those playing, but does not use this list.
         let mut addresses = mem::take(&mut self.addresses);
-        let text = addresses.find(line, &there, self, outside);
+        let mut text = Vec::new();
+        // Each cprintf in trackchar.c ends its own colors, even the one between two pieces of a line.
+        addresses.find(line, &there, self, outside, |piece| {
+            text.extend(colored(piece, colors));
+        });
         self.addresses = addresses;
         self.tells_of_addresses(outside);
         text

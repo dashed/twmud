@@ -155,6 +155,16 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
         Handler::Fiddle => |play, given| tinkering::fiddle(play, given.who, given.argument),
+        Handler::Find => |play, given| {
+            let world = &play.game.world;
+            if world.character(given.who).is_some_and(|is| is.is_player()) {
+                let colors = world.sees_colors(given.who);
+                let text = play.sessions.find(given.argument, colors, play.game);
+                if !text.is_empty() {
+                    play.tell(given.who, &text);
+                }
+            }
+        },
         Handler::Fire => uses_a_skill,
         Handler::Flags => |play, given| settings::flags(play, given.who),
         Handler::Flail => uses_a_skill,
@@ -523,7 +533,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::DrainMana
         | Handler::Edit
         | Handler::Events
-        | Handler::Find
         | Handler::Gateway
         | Handler::GroupAttack
         | Handler::HolyWarcry

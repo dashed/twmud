@@ -391,28 +391,35 @@ impl Addresses {
         there: &[Name],
         sessions: &mut Sessions,
         outside: &mut impl Outside,
-    ) -> Vec<u8> {
+        mut say: impl FnMut(&[u8]),
+    ) {
         if line.iter().all(|byte| *byte == b' ') {
-            return SYNTAX.as_bytes().to_vec();
+            for part in SYNTAX.split_inclusive('\n') {
+                say(part.as_bytes());
+            }
+            return;
         }
         let (what, rest) = first_that_counts(line);
         let is = |command: &str| !what.is_empty() && command.as_bytes().starts_with(&what);
         let (first, rest) = first_that_counts(rest);
         let (second, _) = first_that_counts(rest);
-        match &what[..] {
-            b"all" => self.show(|_| true, there, outside),
+        let answer = match &what[..] {
+            b"all" => return self.show(|_| true, there, outside, say),
             [digit, ..] if digit.is_ascii_digit() => {
                 let fewest = number(&what).map_or(0, |(fewest, _)| fewest);
-                self.show(|group| at_least(group, fewest), there, outside)
+                return self.show(|group| at_least(group, fewest), there, outside, say);
             }
             _ if is("!disconnect") => self.disconnect(first),
             _ if is("!move") => self.moves(first, second),
             _ if is("!ignore") => self.ignore(first, second),
             _ if is("!update") => self.update(first, |name| outside.saved_standing(sessions, name)),
             _ => match self.of(&Name::saved(what.clone())) {
-                Some(id) => self.show(|group| group.id == id, there, outside),
+                Some(id) => return self.show(|group| group.id == id, there, outside, say),
                 None => says("Couldn't find ", &what, "'s group\n"),
             },
+        };
+        if !answer.is_empty() {
+            say(&answer);
         }
     }
 
@@ -530,13 +537,16 @@ impl Addresses {
         which: impl Fn(&Group) -> bool,
         there: &[Name],
         outside: &mut impl Outside,
-    ) -> Vec<u8> {
-        let mut text = Vec::new();
-        for group in self.groups.iter().filter(|group| which(group)) {
-            if text.is_empty() {
-                text.extend(HEAD.as_bytes());
+        mut say: impl FnMut(&[u8]),
+    ) {
+        let groups = self.groups.iter().filter(|group| which(group));
+        for (index, group) in groups.enumerate() {
+            if index == 0 {
+                for part in HEAD.split_inclusive('\n') {
+                    say(part.as_bytes());
+                }
             }
-            text.extend(b"---\n");
+            say(b"---\n");
             for Member { name, standing } in &group.members {
                 let last_on = match standing.last_on {
                     _ if there.contains(name) => b"-connected-".to_vec(),
@@ -544,23 +554,25 @@ impl Addresses {
                     None => b"-unknown-".to_vec(),
                 };
                 let numbers = format!(" {:<5} {:<5} ", standing.level, standing.things);
-                text.extend(wide(name.as_bytes(), 15));
-                text.extend(numbers.as_bytes());
-                text.extend([&wide(&last_on, 25), &b" "[..], &wide(&standing.host, 20)].concat());
-                text.push(b'\n');
+                let mut row = wide(name.as_bytes(), 15);
+                row.extend(numbers.as_bytes());
+                row.extend(wide(&last_on, 25));
+                row.push(b' ');
+                row.extend(wide(&standing.host, 20));
+                row.push(b'\n');
+                say(&row);
             }
             if group.ignores_all {
-                text.extend(b"\nGroup is ignoring everyone.\n");
+                say(b"\nGroup is ignoring everyone.\n");
                 continue;
             }
             for (at, other) in self.ignored_by(group).enumerate() {
                 if at == 0 {
-                    text.extend(b"\nGroup is ignoring:\n");
+                    say(b"\nGroup is ignoring:\n");
                 }
-                text.extend(says("  -", other.name(), "'s group\n"));
+                say(&says("  -", other.name(), "'s group\n"));
             }
         }
-        text
     }
 }
 

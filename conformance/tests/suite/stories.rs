@@ -790,6 +790,19 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "find",
+        &[
+            (GOD, "find"),
+            (GOD, "find nobody"),
+            (GOD, "find all"),
+            (GOD, "find !update"),
+            (GOD, "color"),
+            (GOD, "find"),
+            (GOD, "find 1"),
+            (GOD, "color"),
+        ],
+    ),
+    (
         "force",
         &[
             (GOD, "force"),
@@ -5431,6 +5444,7 @@ fn in_a_drunk(story: History) -> History {
             "dee is a drunk",
             &[
                 (DEE, "switch drunk"),
+                (DEE, "find"),
                 (DEE, "cast 'armor'"),
                 (DEE, "meditate"),
                 (DEE, "wizlock"),
@@ -6957,6 +6971,10 @@ fn commands_of_gods_do_the_same() {
         (finds_dee, GOD, "I don't think so!"),
         (finds_dee, GOD, "might object to that"),
         (finds_dee, GOD, "No, that's violent."),
+        ("find", GOD, "find !disconnect"),
+        ("find", GOD, "Couldn't find nobody's group"),
+        ("find", GOD, "-connected-"),
+        ("find", GOD, "Need to supply a character"),
         ("a drunk is above bob", DEE, "Unfrozen."),
         ("they are no monsters", ANN, "Huh?!?"),
         ("they are no monsters", GOD, "Huh?!?"),
@@ -7010,7 +7028,7 @@ fn commands_of_gods_do_the_same() {
         ("rewiz", GOD, "[Version 33 player files: "),
         ("shutdown", GOD, "in 40000000 minutes."),
     ];
-    told.are_read_in(&reads, &[]);
+    told.are_read_in(&reads, &[("dee is a drunk", DEE, "find !disconnect")]);
     let never = never_done(&told.seen, of_gods().into_iter());
     assert!(
         never.is_empty(),

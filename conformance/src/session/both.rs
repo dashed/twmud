@@ -988,7 +988,10 @@ impl Both {
                 }
             }
             ["find", ..] => {
-                let text = self.sessions.find(&line.as_bytes()[4..], &mut world);
+                let colors = world.reader(by).colors;
+                let text = self
+                    .sessions
+                    .find(&line.as_bytes()[4..], colors, &mut world);
                 self.by_gods.push("asks who comes from the same address");
                 reads(&String::from_utf8_lossy(&text));
             }
