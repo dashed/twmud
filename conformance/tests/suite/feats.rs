@@ -61,6 +61,7 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         follows: None,
         flees: false,
         avenged: false,
+        frail: false,
         gold: 0,
         hit_points: 100_000,
         classes: classes(g),
@@ -330,6 +331,7 @@ pub(super) fn scene(
     }
     for person in &mut people {
         person.shield = *g.weighted(&[(6, Shield::None), (1, Shield::Rocks), (1, Shield::Kills)]);
+        person.frail = rarely(g, 6);
     }
     let held = people.iter_mut().enumerate();
     let things = held.filter_map(|(who, person)| armed(g, who, person));
@@ -910,6 +912,8 @@ fn skills_do_what_they_do_in_the_server() {
                 "it is a blow like any other",
                 "whoever was stabbed turns on them",
                 "whoever was stabbed goes on with another fight",
+                "whoever was stabbed dies of it",
+                "whoever stabs dies of it",
             ],
         ),
         Brings::These(&[Skill::Circle], &["nobody is struck"]),
@@ -1052,6 +1056,14 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             "whoever was stabbed goes on with another fight",
             (struck.iter())
                 .any(|(who, _)| (seen.fights.iter()).any(|(one, whom)| one == who && *whom != 0)),
+        ),
+        (
+            "whoever was stabbed dies of it",
+            (struck.iter()).any(|(who, _)| seen.people[*who as usize].room.is_none()),
+        ),
+        (
+            "whoever stabs dies of it",
+            is_brawl && !struck.is_empty() && after.room.is_none(),
         ),
         ("the enemy turns on whoever helps", on_them == 1),
         ("two at least turn on whoever helps", on_them > 1),

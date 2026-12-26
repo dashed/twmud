@@ -214,6 +214,9 @@ committed; with the patches applied some of them move by a few lines.
     `spell_target` asks only if it has both;
   - `hit` and `kill` by a monster, also one that is told to by a player whom it
     follows: they ask only if both are players, or if everybody may fight;
+  - `rescue`, `taunt` and `hrescue`: whoever helps somebody against a player
+    fights that player from then on, and the other way round. Their rows in
+    `spelltab.c` have no `TAR_VIOLENT`. `assist` does ask;
   - a monster that strikes whom it hates, guards its leader or helps a friend,
     the command `mpkill`, and what the compiled procedures do;
   - spells and skills for all who are around, but only if a god has set

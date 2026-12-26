@@ -188,11 +188,13 @@ pub struct Person {
     pub kills: bool,
     /// To another room, as soon as they are hurt.
     pub flees: bool,
-    /// What befalls whoever hurts them first.
+    /// What befalls whoever hurts or strikes them first.
     pub shield: Shield,
     pub hands: BareHands,
     /// Whoever kills them dies first, of their last wish.
     pub avenged: bool,
+    /// A blow is the end of them.
+    pub frail: bool,
     /// In hand.
     pub gold: u32,
     /// Flags of their own. What charms a player is no such flag, but an effect: see [`Person::under`].
@@ -1031,6 +1033,7 @@ impl Scene {
                 ("sides", person.hands.sides.into()),
                 ("bonus", person.hands.bonus.into()),
                 ("avenged", person.avenged.into()),
+                ("frail", person.frail.into()),
                 ("gold", person.gold.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
@@ -1932,6 +1935,23 @@ impl<'a> Ours<'a> {
         Fate::Died
     }
 
+    /// They lose all that they have, and die of it.
+    fn falls(&mut self, who: CharacterId) -> Fate {
+        let whole = self.world.character(who).unwrap().life().hit_points();
+        self.wounds(who, whole + 11)
+    }
+
+    /// What befalls whoever has hurt or struck somebody who still lives.
+    fn befalls(&mut self, by: CharacterId, who: CharacterId) {
+        let place = self.place(who);
+        match std::mem::replace(&mut self.shields[place], Shield::None) {
+            Shield::None => {}
+            Shield::Rocks => self.world.holds_back(by, 24),
+            Shield::Kills => assert_eq!(self.falls(by), Fate::Died),
+        }
+        self.runs(who);
+    }
+
     /// Who was not there before, from the oldest on, as the driver counts them.
     fn comers(&self) -> Vec<CharacterId> {
         let comers = (self.world.characters())
@@ -2285,12 +2305,18 @@ impl Strikes for Ours<'_> {
             Blow::Backstab => Skill::Backstab.number().into(),
             Blow::OffHand | Blow::Missile => unreachable!("no skill does {blow:?}"),
         };
-        self.happens(Some(Event::Struck {
-            by: self.number(by),
-            who: self.number(who),
-            with,
-        }));
-        self.runs(who);
+        self.world.still_there(by)?;
+        if self.world.character(who).is_some() {
+            self.happens(Some(Event::Struck {
+                by: self.number(by),
+                who: self.number(who),
+                with,
+            }));
+            match self.person(who).frail {
+                true => assert_eq!(self.falls(who), Fate::Died),
+                false => self.befalls(by, who),
+            }
+        }
         self.world.still_there(by)
     }
 }
@@ -2482,16 +2508,7 @@ impl Magic for Ours<'_> {
             self.bury(death);
             return Fate::Died;
         }
-        let place = self.place(who);
-        match std::mem::replace(&mut self.shields[place], Shield::None) {
-            Shield::None => {}
-            Shield::Rocks => self.world.holds_back(by, 24),
-            Shield::Kills => {
-                let whole = self.world.character(by).unwrap().life().hit_points();
-                assert_eq!(self.wounds(by, whole + 11), Fate::Died);
-            }
-        }
-        self.runs(who);
+        self.befalls(by, who);
         Fate::Lives
     }
 

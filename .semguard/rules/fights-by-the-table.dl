@@ -1,0 +1,15 @@
+% Who fights whom after a spell or a skill is said once, in `fight::aims`.
+%
+% `Magic::attacks` is `set_fighting`: whoever fights already goes on with that, and whoever runs the server reads
+% that something is wrong. So nobody calls it but `aims`, where whoever has to stop fighting does so first, and
+% `turns_on`, which asks first. And what rescues, diverts or stabs has no way in but the steps of
+% `spells::gives`: before them the table of `skills::feats` has asked who may, who can and what it costs.
+may_begin(From) :- symbol(From, _, _), within(From, "game::fight::aims").
+may_begin("game::spells::working::turns_on").
+of_the_table("game::fight::aims::faces"). of_the_table("game::fight::aims::relieves").
+of_the_table("game::fight::aims::relieves_all"). of_the_table("game::fight::aims::diverts").
+of_the_table("game::fight::aims::stabs").
+goes_around(From, File, Line) :- rust:method_call(From, "attacks", File, Line), !may_begin(From).
+goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", endsWith(To, "::Magic::attacks"), !may_begin(From).
+goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", of_the_table(To), !within(From, "game::fight::aims"), !within(From, "game::spells::gives").
+goes_around(From, File, Line), runs(From, _)

@@ -1,0 +1,9 @@
+fn planted_stab(scene: &mut impl crate::spells::working::Magic, who: CharacterId, whom: CharacterId) {
+    crate::fight::aims::stabs(scene, who, whom, false); //~ fights-by-the-table
+    scene.attacks(who, whom); //~ fights-by-the-table
+}
+// Whoever asks first, and who only looks at a weapon.
+fn planted_turn(scene: &mut impl crate::spells::working::Magic, who: CharacterId, whom: CharacterId) {
+    crate::spells::working::turns_on(scene, who, whom);
+    let _ = crate::fight::aims::weapon_kind(scene.world(), who);
+}

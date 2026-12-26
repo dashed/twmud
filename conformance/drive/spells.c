@@ -194,6 +194,7 @@ static struct person {
     bool flees; /* to room 2, when they are hurt */
     int shield; /* whoever hurts them first cannot act for two rounds at 1, and dies at 2 */
     bool avenged; /* whoever kills them dies first, of their last wish */
+    bool frail; /* a blow is the end of them */
     /* Somebody who plays a monster has a body of their own. */
     struct char_data behind;
     struct char_data *own; /* of a player who has another shape */
@@ -296,6 +297,7 @@ static void dies(struct char_data *victim)
         SET_BIT(AFF_FLAGS(ch), rage);
     }
     /* As in extract_char. */
+    stop_fighting(victim);
     if (MOUNTED(victim)) Dismount(victim, MOUNTED(victim), POSITION_STANDING);
     if (RIDDEN(victim)) Dismount(RIDDEN(victim), victim, POSITION_STANDING);
     char_from_room(victim);
@@ -334,6 +336,16 @@ static void runs(struct char_data *ch)
     char_to_room(ch, NEAR);
 }
 
+/* What befalls whoever has hurt or struck somebody who still lives. */
+static void befalls(struct char_data *ch, struct char_data *victim)
+{
+    int who = number_of(victim), shield = person[who].shield;
+    person[who].shield = 0;
+    if (shield == 1) WAIT_STATE(ch, PULSE_VIOLENCE * 2);
+    if (shield == 2) wounds(ch, GET_HIT(ch) + 11);
+    runs(victim);
+}
+
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
 {
     int who = number_of(victim);
@@ -346,11 +358,7 @@ int note_damage(struct char_data *ch, struct char_data *victim, int points, int 
     if (ch == victim) return FALSE;
     if (points >= GET_HIT(victim) + 11 && person[who].avenged) wounds(ch, GET_HIT(ch) + 11);
     if (wounds(victim, points)) return TRUE;
-    int shield = person[who].shield;
-    person[who].shield = 0;
-    if (shield == 1) WAIT_STATE(ch, PULSE_VIOLENCE * 2);
-    if (shield == 2) wounds(ch, GET_HIT(ch) + 11);
-    runs(victim);
+    befalls(ch, victim);
     return FALSE;
 }
 
@@ -364,9 +372,11 @@ void note_messages(struct char_data *ch, struct char_data *victim, int points, i
 
 void note_hit(struct char_data *ch, struct char_data *victim, int type)
 {
+    if (ch->gone || victim->gone) return;
     told();
     printf("hits %d %d %d\n", number_of(ch), number_of(victim), type);
-    runs(victim);
+    if (!person[number_of(victim)].frail) befalls(ch, victim);
+    else wounds(victim, GET_HIT(victim) + 11);
 }
 
 void note_look(struct char_data *ch)
@@ -789,6 +799,7 @@ static void be(struct person *one)
     else if (is_next("sides")) ch->specials.damsizedice = word();
     else if (is_next("bonus")) ch->points.damroll = word();
     else if (is_next("avenged")) one->avenged = word();
+    else if (is_next("frail")) one->frail = word();
     else if (is_next("gold")) GET_GOLD(ch) = word();
     else if (is_next("away")) { if (word()) ch->desc = 0; }
     else if (is_next("kills")) { if (word()) ch->specials.flags |= PLR_PKILLER; }
