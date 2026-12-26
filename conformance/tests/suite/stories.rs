@@ -6317,7 +6317,7 @@ fn vote(seed: u64) -> History {
         .step("another tie", &both, 4)
         .step("chance decides", &[], 6 * ROUND)
         .step("and a third time", &nominated, 6)
-        .step("bob leads", &both[..1], 4)
+        .step("bob leads", &[both[0], (BOB, "points")], 4)
         .step("bob goes to the menu", &[(BOB, "quit")], 4)
         .step(
             "bob can still win",
@@ -6325,7 +6325,11 @@ fn vote(seed: u64) -> History {
             3,
         )
         .step("bob wins", &[], 6 * ROUND)
-        .step("bob is back", &[(BOB, "1"), (BOB, "score")], 4)
+        .step(
+            "bob is back",
+            &[(BOB, "1"), (BOB, "points"), (BOB, "score")],
+            4,
+        )
         .step("only bob", &nominated[1..], 6)
         .step("ann votes for bob", &both[..1], 3)
         .hangs_up(BOB, 6 * ROUND)
@@ -7690,6 +7694,18 @@ fn sales_in_any_order_end_the_same() {
 fn a_vote_ends_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(vote, &not_yet);
+    for one in &told.tellings {
+        // The earlier tie may have awarded either player a point already.
+        let points = |step: &str| {
+            let read = &one.read[&(step.to_owned(), BOB.to_owned())];
+            let (before, _) = read
+                .split_once(" hero points")
+                .expect("Bob checks his points");
+            let (_, number) = before.rsplit_once("You have ").unwrap();
+            number.parse::<i32>().unwrap()
+        };
+        assert_eq!(points("bob is back"), points("bob leads") + 1);
+    }
     told.are_read_in(
         &[
             ("nobody is nominated", GOD, "But no candidates"),
