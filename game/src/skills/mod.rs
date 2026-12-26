@@ -1,6 +1,7 @@
 //! What a character can learn, spells and skills alike: which there are and what each takes, how
 //! likely somebody is to succeed, alone or against somebody else, and how they get better.
 
+mod afar;
 mod around;
 mod attacks;
 mod carving;

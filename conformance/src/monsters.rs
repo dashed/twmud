@@ -8,7 +8,7 @@ use std::path::Path;
 use game::calendar::{Clock, UnixTime};
 use game::channels::log::LogLine;
 use game::commands::Command;
-use game::fight::{Blow, Flees, Strikes};
+use game::fight::{Blow, Flees, Missile, Strikes};
 use game::hunt::Tracked;
 use game::monsters::Procedure;
 use game::peace::Peace;
@@ -686,6 +686,10 @@ impl Strikes for Ours<'_> {
         };
         self.lands(who, whom);
         self.does(deed, who, Some(whom))
+    }
+
+    fn reaches(&mut self, _: CharacterId, _: CharacterId, _: Missile) {
+        unreachable!("nobody throws anything");
     }
 }
 

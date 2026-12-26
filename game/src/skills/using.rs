@@ -154,7 +154,9 @@ pub enum Draw {
     Known,
     /// The same of a hundred times, so that it can go well always.
     KnownOfAHundred,
-    /// Once less than [`Draw::Known`], but it always goes well for those with a single class.
+    /// Once less than [`Draw::Known`].
+    OnceLess,
+    /// Once less, but it always goes well for those with a single class.
     KnownOrPure,
     /// It never does here: whatever comes of it draws for itself.
     Nothing,
@@ -203,7 +205,7 @@ pub struct Able<'a> {
     argument: &'a [u8],
 }
 
-/// How it went. It is paid for.
+/// How it went. By the time the skill returns, it is paid for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use = "a skill that goes badly does something else"]
 pub enum Drawn {
@@ -294,8 +296,21 @@ impl<'a> Able<'a> {
 
     /// Whether it goes well. They pay for it either way, and wait.
     pub fn draw<S: Scene>(self, scene: &mut S, trial: &Trial) -> Drawn {
+        self.before_cost(scene, trial, |_, drawn| drawn)
+    }
+
+    /// A throw or a shot reaches its mark before the round of waiting begins. Even when
+    /// the item drops at their feet the cost comes due.
+    pub(super) fn before_cost<S: Scene, T>(
+        self,
+        scene: &mut S,
+        trial: &Trial,
+        act: impl FnOnce(&mut S, Drawn) -> T,
+    ) -> T {
         let drawn = self.number(scene, trial.draw);
-        self.end(scene, trial, drawn)
+        let done = act(scene, drawn);
+        self.pay(scene, trial, drawn);
+        done
     }
 
     /// The same for a skill that draws before it asks what keeps them from it, and asks only if the
@@ -310,7 +325,8 @@ impl<'a> Able<'a> {
             Drawn::Well => asks(scene)?,
             Drawn::Badly => Drawn::Badly,
         };
-        Some(self.end(scene, trial, drawn))
+        self.pay(scene, trial, drawn);
+        Some(drawn)
     }
 
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
@@ -320,6 +336,7 @@ impl<'a> Able<'a> {
         let goes_well = match draw {
             Draw::Known => number(101) <= known,
             Draw::KnownOfAHundred => number(100) <= known,
+            Draw::OnceLess => number(101) < known,
             Draw::KnownOrPure => number(101) < known || is_pure,
             Draw::Nothing => true,
         };
@@ -329,7 +346,7 @@ impl<'a> Able<'a> {
         }
     }
 
-    fn end<S: Scene>(self, scene: &mut S, trial: &Trial, drawn: Drawn) -> Drawn {
+    fn pay<S: Scene>(self, scene: &mut S, trial: &Trial, drawn: Drawn) {
         let cost = match drawn {
             Drawn::Well => trial.well,
             Drawn::Badly => trial.badly,
@@ -338,6 +355,5 @@ impl<'a> Able<'a> {
         if cost.rounds > 0 {
             scene.waits(u32::from(cost.rounds) * ROUND);
         }
-        drawn
     }
 }

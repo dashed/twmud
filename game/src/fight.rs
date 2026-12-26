@@ -22,6 +22,7 @@ use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
 
+mod afar;
 pub(crate) mod aims;
 pub mod attacks;
 mod behind;
@@ -39,6 +40,7 @@ mod whom;
 mod words;
 
 pub use crate::carrying::Loot;
+pub use afar::{Mark, Marksman, Missile, finds};
 pub use behind::{Stab, infuriates};
 pub use blow::{Blow, Power, dodges, hits, sight_of, strike, sure};
 pub(crate) use blow::{whirls, wields};
@@ -82,12 +84,19 @@ pub trait Flees: Stage {
 pub trait Strikes: Stage {
     /// `who` strikes `whom`, and they fight from then on: `hit`. Whether `who` is still there.
     fn strikes(&mut self, who: CharacterId, whom: CharacterId, blow: Blow) -> Result<Here, Gone>;
+    /// What `who` has thrown or fired comes to the room where `whom` is, and hits or misses them:
+    /// `range_hit`.
+    fn reaches(&mut self, who: CharacterId, whom: CharacterId, missile: Missile);
 }
 
 impl<S: Scene> Strikes for S {
     fn strikes(&mut self, who: CharacterId, whom: CharacterId, blow: Blow) -> Result<Here, Gone> {
         strike(self, who, whom, blow);
         self.world().still_there(who)
+    }
+
+    fn reaches(&mut self, who: CharacterId, whom: CharacterId, missile: Missile) {
+        afar::arrives(self, who, whom, missile);
     }
 }
 

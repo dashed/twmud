@@ -1,19 +1,146 @@
-//! Where a thrown item lands in `do_throw` and `throw_weapon`.
+//! `throw`, `fire` and `notch`: whom somebody can reach in the rooms ahead, what everybody on the way reads, and
+//! where the thing is then. `game::skills::afar` and `game::wearing` must do as skills.c and act.obj1.c do
+//! (`drive/spells.c`). What it does to whom it reaches is in `blows::afar`.
 
-use conformance::spells::{At, Door, Event, Person, Place, Thing};
+use conformance::spells::{
+    At, Body, Door, Elsewhere, Event, Kinds, Person, Place, Scene, Seen, Thing,
+};
+use ephyra::Source;
 use game::class::Class;
 use game::skills::Skill;
-use game::world::flags::DoorFlags;
+use game::world::code::Sector;
+use game::world::flags::{AffectFlags, DoorFlags, ItemFlags, RoomFlags, WearFlags};
+use game::world::live::Slot;
 use game::world::number::{Direction, ItemNumber, RoomNumber};
+use rules::position::Position;
 
-use crate::spells::{in_a_field, rig, somebody};
+use crate::feats::user;
+use crate::spells::{SATED, in_a_field, person, rarely, rig, somebody};
+use crate::{cover, reaches};
 
+/// Parts of what whoever types it reads, each of them once.
+const READ: [&str; 29] = [
+    "Throw what at whom?",
+    "You can't throw what you don't have.",
+    "There's nobody around by that name.",
+    "There's noboody around by that name.",
+    "You can only throw into adjacent rooms.",
+    "You cant throw that.",
+    "You can't throw into a peaceful room.",
+    "You throw ",
+    "You try to throw ",
+    "Fire at whom?",
+    "You must be using a projectile weapon to fire.",
+    " is not loaded.",
+    "You can only fire at distant targets.",
+    "You can't fire into a peaceful room.",
+    "You fire ",
+    "You try to fire but clumsily drop ",
+    "Your attempt falls short of your target.",
+    " hits the ground and snaps.",
+    " hits the ground.",
+    "You must wield the projectile weapon you want to load.",
+    "You aren't strong enough to draw such a mighty weapon.",
+    "You first unload ",
+    "Your hands are to full to unload.",
+    "You must specify the projectile to load!",
+    "You don't seem to have that.",
+    " is not a valid missile.",
+    "You can't load ",
+    "You load ",
+    "You are zapped by ",
+];
+
+/// The same for whoever is around, there or on the way.
+const OTHERS_READ: [&str; 10] = [
+    " throws ",
+    " tries to throw ",
+    " fires ",
+    " tries to fire but clumsily drops ",
+    "'s attempt falls short of ",
+    " flies by!",
+    " hits the ground and snaps.",
+    " hits the ground.",
+    " unloads ",
+    " loads ",
+];
+
+const HAPPENS: [&str; 4] = [
+    "it is thrown next door",
+    "it is shot next door",
+    "it is shot two rooms away",
+    "a warrior is refused a throw within the room",
+];
+
+/// The first of its kind that the shipped file has.
+const BOW: ItemNumber = ItemNumber(55);
+const SWORD: ItemNumber = ItemNumber(4);
 const ARROWS: [ItemNumber; 4] = [
     ItemNumber(58),
     ItemNumber(57),
     ItemNumber(59),
     ItemNumber(146),
 ];
+
+/// Which bow and which arrow are for each other.
+const CALIBERS: [i32; 2] = [1, 5];
+
+fn words_for(number: ItemNumber) -> Vec<String> {
+    let kind = Kinds::All.known().items.find(number).unwrap();
+    let name = String::from_utf8(kind.name.as_bytes().to_vec()).unwrap();
+    name.split_whitespace().map(str::to_owned).collect()
+}
+
+/// All that can be thrown of what is in the game here.
+fn thrown() -> Vec<ItemNumber> {
+    let kinds = Kinds::Some.known().items.iter();
+    let thrown = kinds.filter(|kind| kind.wear.has(WearFlags::THROW));
+    thrown.map(|kind| kind.number).collect()
+}
+
+fn arrow(g: &mut Source, at: At) -> Thing {
+    let mut arrow = Thing::new(at, *g.pick(&ARROWS));
+    let breaks = *g.pick(&[0, 1, 50, 99, 100, 101]);
+    arrow.values = [breaks, g.int(0..5), 0, *g.weighted(&[(3, 1), (1, 5)])];
+    for (flag, one_in) in [
+        (ItemFlags::INVISIBLE, 12),
+        // It zaps whoever is so.
+        (ItemFlags::ANTI_GOOD, 8),
+        (ItemFlags::ANTI_NEUTRAL, 8),
+        (ItemFlags::ANTI_EVIL, 8),
+    ] {
+        if rarely(g, one_in) {
+            arrow.flags = arrow.flags.with(flag);
+        }
+    }
+    arrow
+}
+
+/// Three rooms behind each other, and one of another zone at the side.
+fn doors(g: &mut Source, ahead: Direction) -> Vec<Door> {
+    let side = Direction::ALL[(ahead as usize + 1) % 6];
+    let mut doors = Vec::new();
+    for (from, way, to) in [
+        (Place::Here, ahead, Place::Near),
+        (Place::Near, ahead, Place::Beyond),
+        (Place::Here, side, Place::Far),
+    ] {
+        if rarely(g, 12) {
+            continue;
+        }
+        let lid = |g: &mut Source| match g.weighted(&[(10, 0), (2, 1), (1, 2)]) {
+            0 => DoorFlags::default(),
+            1 => DoorFlags::ISDOOR,
+            _ => DoorFlags::ISDOOR.with(DoorFlags::CLOSED),
+        };
+        doors.push(door(from, way, to, lid(g)));
+        // Without a way back nobody sees through.
+        if !rarely(g, 12) {
+            doors.push(door(to, way.opposite(), from, lid(g)));
+        }
+    }
+    doors
+}
 
 fn door(from: Place, way: Direction, to: Place, flags: DoorFlags) -> Door {
     Door {
@@ -23,6 +150,277 @@ fn door(from: Place, way: Direction, to: Place, flags: DoorFlags) -> Door {
         names: "",
         flags,
         key: ItemNumber::NONE,
+    }
+}
+
+/// Nothing keeps the first one from it, but for the odds.
+fn may_shoot(g: &mut Source, scene: &mut Scene, skill: Skill, with: &mut Vec<Thing>) {
+    if skill == Skill::Throw {
+        // A thrown thing goes no further, and a sword is not made for it.
+        scene.people[1].place = Place::Near;
+        let thing = *g.weighted(&[(4, ARROWS[0]), (1, SWORD)]);
+        with.push(Thing::new(At::Carried(0), thing));
+    }
+    let shooter = &mut scene.people[0];
+    shooter.position = Position::Standing;
+    shooter.affected = AffectFlags::default();
+    // Nothing makes a monster of a kind hungry.
+    if !matches!(shooter.body, Body::OfKind(_)) {
+        shooter.conditions = SATED;
+    }
+    shooter.under.clear();
+    shooter.knows = vec![(skill, *g.weighted(&[(3, 100), (1, 50), (1, 1)]))];
+    let other = &mut scene.people[1];
+    other.affected = AffectFlags::default();
+    if other.place == Place::Far {
+        other.place = Place::Beyond;
+    }
+    for door in &mut scene.doors {
+        door.flags = DoorFlags::default();
+    }
+    for thing in with {
+        thing.flags = ItemFlags::default();
+    }
+}
+
+/// A shortbow reaches the second room. A blowgun reaches the first, where someone sees its needle fall.
+fn ready(g: &mut Source, ahead: Direction, command: &str) -> (Scene, String, u64) {
+    let mut ranger = somebody();
+    ranger.is_also(Class::Ranger, g.int(10..126));
+    ranger.knows = vec![(Skill::Archery, 100)];
+    let mut scene = in_a_field(vec![ranger]);
+    let thing = |number, at| {
+        let mut item = Thing::new(at, number);
+        item.values = Kinds::All.known().items.find(number).unwrap().values;
+        item
+    };
+    let blowgun = (ItemNumber(6814), ItemNumber(6815));
+    let (to, pair) = if command == "notch" {
+        (Place::Here, blowgun)
+    } else {
+        *g.weighted(&[
+            (1, (Place::Near, blowgun)),
+            (4, (Place::Beyond, blowgun)),
+            (1, (Place::Beyond, (BOW, ARROWS[1]))),
+        ])
+    };
+    scene.people.push(Person {
+        place: to,
+        ..somebody()
+    });
+    let mut weapon = thing(pair.0, At::Worn(0, Slot::Wielded));
+    let mut missile = thing(pair.1, At::Worn(0, Slot::Loaded));
+    let line = if command == "notch" {
+        missile.at = At::Carried(0);
+        missile.flags = ItemFlags::ANTI_NEUTRAL;
+        "notch needle"
+    } else {
+        // The Hall of Mirrors has two rooms like this. A second sighting can be the same person.
+        let again = to == Place::Near && g.bool();
+        let next = if again { Place::Here } else { Place::Beyond };
+        for (from, to) in [(Place::Here, Place::Near), (Place::Near, next)] {
+            let open = DoorFlags::default();
+            scene.doors.push(door(from, ahead, to, open));
+            scene.doors.push(door(to, ahead.opposite(), from, open));
+        }
+        if to == Place::Beyond && pair == blowgun && rarely(g, 3) {
+            // Saved values can give a weapon zero range. None in the file has it.
+            weapon.values[2] = 0;
+            missile.values[0] = *g.pick(&[0, 101]);
+        } else {
+            scene.people.push(somebody());
+            scene.people.push(Person {
+                place: Place::Near,
+                ..somebody()
+            });
+        }
+        if again {
+            "fire 2.person1"
+        } else {
+            "fire person1"
+        }
+    };
+    scene.things = vec![weapon, missile];
+    (scene, line.to_owned(), g.int(0..u64::MAX))
+}
+
+fn scene(g: &mut Source) -> (Scene, String, u64) {
+    let command = *g.pick(&["throw", "fire", "notch"]);
+    let skill = match command {
+        "throw" => Skill::Throw,
+        _ => Skill::Archery,
+    };
+    let ahead = *g.pick(&Direction::ALL);
+    if command == "throw" && rarely(g, 12) {
+        let mut warrior = somebody();
+        warrior.is_also(Class::Warrior, 50);
+        warrior.knows = vec![(Skill::Throw, 100)];
+        let mut scene = in_a_field(vec![warrior, somebody()]);
+        scene.things.push(Thing::new(At::Carried(0), ARROWS[0]));
+        return (scene, "throw dagger person1".to_owned(), g.int(0..u64::MAX));
+    }
+    if (command == "fire" && rarely(g, 3)) || (command == "notch" && rarely(g, 10)) {
+        return ready(g, ahead, command);
+    }
+    let mut people = vec![user(g, skill)];
+    for _ in 0..g.int(1..5) {
+        let place = *g.weighted(&[
+            (2, Place::Here),
+            (4, Place::Near),
+            (3, Place::Beyond),
+            (1, Place::Far),
+        ]);
+        let other = Person {
+            place,
+            ..person(g, &people)
+        };
+        // Nobody follows somebody into another room before anything has happened.
+        people.push(Person {
+            follows: other
+                .follows
+                .filter(|leader| people[*leader].place == place),
+            hit_points: other.hit_points.max(1),
+            ..other
+        });
+    }
+    let peace = |g: &mut Source| match rarely(g, 5) {
+        true => RoomFlags::PEACEFUL,
+        false => RoomFlags::default(),
+    };
+    let elsewhere = |g: &mut Source, place: Place| Elsewhere {
+        number: place.room(),
+        sector: Sector::Field,
+        flags: peace(g),
+        most: 0,
+    };
+    let mut scene = in_a_field(people);
+    scene.rooms = [Place::Near, Place::Beyond, Place::Far]
+        .map(|place| elsewhere(g, place))
+        .into();
+    scene.doors = doors(g, ahead);
+    scene.is_dark = rarely(g, 12);
+
+    let mut has = Vec::new();
+    if !rarely(g, 8) {
+        let weapon = *g.weighted(&[(6, BOW), (1, SWORD)]);
+        let mut weapon = Thing::new(At::Worn(0, Slot::Wielded), weapon);
+        let caliber = *g.pick(&CALIBERS);
+        weapon.values = [
+            g.int(0..20),
+            0,
+            *g.weighted(&[(1, 0), (3, 1), (4, 2)]),
+            caliber,
+        ];
+        has.push(weapon);
+    }
+    if g.bool() || command == "fire" && !rarely(g, 4) {
+        has.push(arrow(g, At::Worn(0, Slot::Loaded)));
+    }
+    for _ in 0..g.int(0..4) {
+        has.push(match g.weighted(&[(4, 0), (3, 1), (1, 2)]) {
+            0 => arrow(g, At::Carried(0)),
+            1 => Thing::new(At::Carried(0), *g.pick(&thrown())),
+            _ => Thing::new(At::Carried(0), SWORD),
+        });
+    }
+    if command == "notch" && rarely(g, 6) {
+        // So many somebody can carry who is weak and has learned little.
+        let is = &mut scene.people[0];
+        if is.body == Body::Player {
+            is.abilities[3] = 3;
+            for level in &mut is.classes.levels.0 {
+                *level = (*level).min(1);
+            }
+        }
+        let carried = has
+            .iter()
+            .filter(|thing| thing.at == At::Carried(0))
+            .count();
+        has.extend((carried..6).map(|_| arrow(g, At::Carried(0))));
+    }
+    let is_easy = g.bool();
+    if is_easy {
+        may_shoot(g, &mut scene, skill, &mut has);
+        scene.people.push(somebody());
+        scene.people[0].is_away = false;
+        scene.is_dark = false;
+    }
+    let carried = has.iter().filter(|thing| thing.at == At::Carried(0));
+    let mut carried: Vec<_> = carried.map(|thing| thing.number).collect();
+    if is_easy && command == "throw" {
+        carried.drain(..carried.len() - 1);
+    }
+    scene.things = has;
+
+    let what = match carried.is_empty() || rarely(g, 12) {
+        true => "xyzzy".to_owned(),
+        false => {
+            let number = *g.pick(&carried);
+            g.pick(&words_for(number)).clone()
+        }
+    };
+    let whom = match g.weighted(&[(12, 0), (3, 1), (1, 2)]) {
+        0 => "person1".to_owned(),
+        1 => format!("person{}", g.int(0..scene.people.len())),
+        _ => "nobody".to_owned(),
+    };
+    let way = match g.weighted(&[(6, 0), (3, 1), (1, 2), (1, 3), (1, 4)]) {
+        0 => String::new(),
+        1 => ahead.name().to_owned(),
+        2 => ahead.name()[..1].to_owned(),
+        3 => g.pick(&Direction::ALL).name().to_owned(),
+        _ => format!("{} now", ahead.name()),
+    };
+    let mut line = match command {
+        "throw" => format!("throw {what} {whom} {way}"),
+        "fire" => format!("fire {whom} {way}"),
+        _ => format!("notch {what}"),
+    };
+    if rarely(g, 10) {
+        line.truncate(command.len());
+    } else if command == "throw" && rarely(g, 20) {
+        line = format!("throw {what}");
+    }
+    (scene, line.trim_end().to_owned(), g.int(0..u64::MAX))
+}
+
+fn notes(scene: &Scene, line: &str, seen: &Seen) {
+    for event in &seen.events {
+        match event {
+            Event::Reads { who: 0, text } => {
+                for part in READ {
+                    cover(text.contains(part), part);
+                }
+            }
+            Event::Reads { text, .. } => {
+                for part in OTHERS_READ {
+                    cover(text.contains(part), format!("somebody else reads {part}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let is_thrown = line.starts_with("throw");
+    let comes = seen.events.iter().find_map(|event| match event {
+        Event::Reaches { rooms, .. } => Some(*rooms),
+        _ => None,
+    });
+    let own = |part: &str| {
+        let mut all = seen.events.iter();
+        all.any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(part)))
+    };
+    let is_here = { scene.people.iter().enumerate().skip(1) }
+        .any(|(who, one)| one.place == Place::Here && line.contains(&format!("person{who}")));
+    let came = [
+        is_thrown && comes == Some(1),
+        !is_thrown && comes == Some(1),
+        !is_thrown && comes == Some(2),
+        is_here
+            && scene.people[0].classes.set.has(Class::Warrior)
+            && own("You can only throw into adjacent rooms."),
+    ];
+    for (outcome, came) in HAPPENS.into_iter().zip(came) {
+        cover(came, outcome);
     }
 }
 
@@ -78,9 +476,12 @@ fn a_throw_here_or_two_rooms_away() {
                 scene.people[0].is_also(Class::Warrior, 1);
             }
             let (seen, _) = scene.server_reads(&mut server, line, 1);
+            assert_eq!(scene.ours_reads(line, 1), seen, "{scene:#?}");
             let says = |part: &str| {
                 let mut all = seen.events.iter();
-                all.any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(part)))
+                all.any(
+                    |event| matches!(event, Event::Reads { who: 0, text } if text.contains(part)),
+                )
             };
             let far = "You can only throw into adjacent rooms.";
             assert_eq!(says(far), warrior, "{scene:#?}: {:?}", seen.events);
@@ -89,4 +490,18 @@ fn a_throw_here_or_two_rooms_away() {
             assert_eq!(seen.things[0].at, at, "{scene:#?}");
         }
     }
+}
+
+/// Who may do it, with what, whom they find by which words, who reads what, and where the thing is then.
+#[test]
+fn whatever_flies_comes_down_where_it_does_in_the_server() {
+    let others = OTHERS_READ.map(|part| format!("somebody else reads {part}"));
+    let others = others.iter().map(String::as_str);
+    let outcomes: Vec<&str> = { READ.into_iter() }.chain(HAPPENS).chain(others).collect();
+    let mut server = rig();
+    reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
+        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
+        notes(&scene, &line, &theirs);
+        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+    });
 }

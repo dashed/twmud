@@ -1,5 +1,5 @@
 //! Whom somebody means who is not in the same room, but in sight: `clearpath` in act.obj1.c, and
-//! `get_char_linear` in act.info.c.
+//! `get_char_linear`, `get_char_dir` and `can_see_linear` in act.info.c.
 
 use std::iter::successors;
 
@@ -54,12 +54,50 @@ fn room_ahead(world: &World, from: RoomId, way: Direction) -> Option<RoomId> {
 pub fn in_sight(view: &impl View, finder: CharacterId, wanted: Wanted) -> Option<Spotted> {
     let world = view.world();
     let here = world.room_of(finder)?;
-    let ahead = Direction::ALL.into_iter().flat_map(|way| {
-        let rooms = (0..).zip(rooms_ahead(world, here, way));
-        rooms.map(move |(between, room)| (Distance::Ahead { way, between }, room))
-    });
+    let ahead = Direction::ALL.into_iter();
+    let ahead = ahead.flat_map(|way| distances(world, here, way));
     let all = [(Distance::Here, here)].into_iter().chain(ahead);
-    let everybody = all.flat_map(|(there, room)| {
+    first_of(view, finder, wanted, all)
+}
+
+/// The same, but only in this direction, and not in the same room.
+pub fn in_sight_there(
+    view: &impl View,
+    finder: CharacterId,
+    wanted: Wanted,
+    way: Direction,
+) -> Option<Spotted> {
+    let world = view.world();
+    let here = world.room_of(finder)?;
+    first_of(view, finder, wanted, distances(world, here, way))
+}
+
+/// The first direction in which somebody sees this one, who is in another room.
+pub fn seen_ahead(view: &impl View, finder: CharacterId, whom: CharacterId) -> Option<Direction> {
+    let world = view.world();
+    let (here, there) = (world.room_of(finder)?, world.room_of(whom)?);
+    let mut ways = Direction::ALL.into_iter();
+    let way = ways.find(|way| rooms_ahead(world, here, *way).any(|room| room == there))?;
+    can_see(view, finder, whom).then_some(way)
+}
+
+fn distances(
+    world: &World,
+    here: RoomId,
+    way: Direction,
+) -> impl Iterator<Item = (Distance, RoomId)> {
+    let rooms = (0..).zip(rooms_ahead(world, here, way));
+    rooms.map(move |(between, room)| (Distance::Ahead { way, between }, room))
+}
+
+fn first_of(
+    view: &impl View,
+    finder: CharacterId,
+    wanted: Wanted,
+    rooms: impl Iterator<Item = (Distance, RoomId)>,
+) -> Option<Spotted> {
+    let world = view.world();
+    let everybody = rooms.flat_map(|(there, room)| {
         let spotted = move |who| Spotted { who, there };
         world.people(room).map(spotted)
     });

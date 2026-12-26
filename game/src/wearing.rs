@@ -14,7 +14,7 @@ use rules::abilities::heaviest_weapon;
 
 use crate::carrying::{Handling, may_use};
 use crate::class::{Class, ClassSet, Classes};
-use crate::commands::{first_that_counts, number, whole};
+use crate::commands::{first_that_counts, halves, number, whole};
 use crate::effects::numbers::Strength;
 use crate::find::{self, Asked, Each, Things, Wanted, unseen};
 use crate::newcomers::{Making, Parts};
@@ -26,7 +26,7 @@ use crate::skills::Skill;
 use crate::skills::shifter::{FORMED, PLATED, TWO_LIMBS_AT};
 use crate::slot::Slot;
 use crate::spells::working::is_under;
-use crate::telling::{Act, Other, Telling, To, item_name};
+use crate::telling::{Act, Other, Stage, Telling, To, item_name};
 use crate::world::code::ItemKind;
 use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Place, World};
@@ -196,6 +196,14 @@ fn put_on(stage: &mut impl Handling, who: CharacterId, item: ItemId, part: Optio
         };
         stage.act(&act, To::Room);
     }
+    if comes_on(stage, who, item, slot) {
+        stage.handled(who, item, Handled::Worn);
+    }
+}
+
+/// The item goes where they wear it, or falls down if it zaps them: `equip_char` in handler.c. False if
+/// it stays where it is, because something else is there.
+fn comes_on(stage: &mut impl Stage, who: CharacterId, item: ItemId, slot: Slot) -> bool {
     let place = match stage.world().room_of(who) {
         Some(room) if is_zapped(stage, who, item) => {
             let act = |text| Act::new(text, who).with(item);
@@ -207,10 +215,7 @@ fn put_on(stage: &mut impl Handling, who: CharacterId, item: ItemId, part: Optio
         }
         _ => Place::Worn(who, slot),
     };
-    // Both are there, and nothing is in the slot. Otherwise it would stay where it is.
-    if stage.world_mut().put(item, place).is_ok() {
-        stage.handled(who, item, Handled::Worn);
-    }
+    stage.world_mut().put(item, place).is_ok()
 }
 
 /// Why somebody does not put an item on.
@@ -297,7 +302,7 @@ fn wearer(world: &World, who: CharacterId, classes: &Classes) -> Option<Wearer> 
 }
 
 /// Whether the item does not suit their alignment. Only gods in their own body are spared.
-fn is_zapped(stage: &impl Handling, who: CharacterId, item: ItemId) -> bool {
+fn is_zapped(stage: &impl Stage, who: CharacterId, item: ItemId) -> bool {
     let world = stage.world();
     let suits = |is: &Character| {
         let alignment = is.traits().alignment;
@@ -431,6 +436,66 @@ pub fn wield(stage: &mut impl Handling, who: CharacterId, argument: &[u8]) {
     };
     colon(stage, who, called(stage.world(), item).to_vec());
     put_on(stage, who, item, Some(Part::Wielded));
+}
+
+/// `notch`: somebody loads the bow that they wield, or another weapon of the kind. What is on it already
+/// comes off first. `do_load` in act.obj1.c.
+///
+/// Whoever does not see themselves, as in the dark, does not read what they do with the bow.
+///
+/// Whoever is zapped by what they load reads that they have loaded it all the same, as in the server.
+pub fn notch(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let world = stage.world();
+    let is_a = |item: ItemId, kind: ItemKind| {
+        let item = world.item(item);
+        item.filter(|item| item.kind == kind.into())
+    };
+    let wielded = world.worn(who, Slot::Wielded);
+    let Some(bow) = wielded.and_then(|item| is_a(item, ItemKind::FireWeapon)) else {
+        let text = "You must wield the projectile weapon you want to load.\n\r";
+        return stage.tell(who, text);
+    };
+    let (pull, caliber) = (bow.values[0], bow.values[3]);
+    let abilities = world.abilities_of(who);
+    let strength = abilities.map_or(0, |is| {
+        i32::from(is.strength()) + i32::from(is.strength_percent()) / 3
+    });
+    if strength < pull {
+        let text = "You aren't strong enough to draw such a mighty weapon.\n\r";
+        return stage.tell(who, text);
+    }
+    if let Some(loaded) = world.worn(who, Slot::Loaded) {
+        if world.most_things(who) == Some(world.carried_count(who)) {
+            return stage.tell(who, "Your hands are to full to unload.\n\r");
+        }
+        stage.world_mut().take_off(who, &[Slot::Loaded]);
+        let act = |text| Act::new(text, who).with(loaded);
+        stage.act(&act("You first unload $p.").hidden(), To::Actor);
+        stage.act(&act("$n unloads $p."), To::Room);
+    }
+    let (name, _) = halves(argument);
+    if name.is_empty() {
+        let text = "You must specify the projectile to load!\n\r";
+        return stage.tell(who, text);
+    }
+    let Some(item) = find::item(stage, who, Wanted::read(name), Things::Carried) else {
+        return stage.tell(who, "You don't seem to have that.\n\r");
+    };
+    let act = |text| Act::new(text, who).with(item);
+    let missile = stage.world().item(item);
+    let missile = missile.filter(|item| item.kind == ItemKind::Missile.into());
+    match missile.map(|missile| missile.values[3]) {
+        None => return stage.act(&act("$p is not a valid missile.").hidden(), To::Actor),
+        Some(fits) if fits != caliber => {
+            let text = "You can't load $p in that sort of weapon.";
+            return stage.act(&act(text).hidden(), To::Actor);
+        }
+        Some(_) => {}
+    }
+    comes_on(stage, who, item, Slot::Loaded);
+    stage.act(&act("You load $p.").hidden(), To::Actor);
+    stage.act(&act("$n loads $p."), To::Room);
+    stage.world_mut().holds_back(who, ROUND);
 }
 
 /// `grab` and `hold`. They find a light also where they see nothing.

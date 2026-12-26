@@ -7,9 +7,10 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{around, attacks, carving, doorbash, fighters, shifter, shifting};
+use super::{afar, around, attacks, carving, doorbash, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
+use crate::peace::Peace;
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
 use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
 use crate::spells::target::{self, Around};
@@ -736,22 +737,24 @@ fn choose(
 }
 
 /// Somebody has typed a command for a skill, and all that comes of it happens.
-pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
+pub fn use_skill<S: Played + Peace>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
-    // These are for no person.
+    // These look for a door, a corpse or somebody at a distance.
     match skill {
+        Skill::Archery => with_skill(stage, call, afar::fire),
         Skill::DoorBash => doorbash::bash(stage, call),
-        Skill::Ration => on_corpse(stage, call, carving::ration),
-        Skill::Sample => on_corpse(stage, call, carving::sample),
+        Skill::Ration => with_skill(stage, call, carving::ration),
+        Skill::Sample => with_skill(stage, call, carving::sample),
         Skill::Shift => shifting::shift(stage, call),
-        Skill::Tan => on_corpse(stage, call, carving::tan),
+        Skill::Tan => with_skill(stage, call, carving::tan),
+        Skill::Throw => with_skill(stage, call, afar::throw),
         _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),
     }
     Ok(())
 }
 
-/// Ask once for `sample`, `ration` or `tan` before looking for a corpse.
-fn on_corpse<S: Played>(stage: &mut S, call: Call, work: impl FnOnce(&mut S, Able<'_>)) {
+/// Ask once before looking for a corpse or following a line of sight.
+fn with_skill<S: Played>(stage: &mut S, call: Call, work: impl FnOnce(&mut S, Able<'_>)) {
     if let Some(able) = ask(stage, call) {
         work(stage, able);
     }

@@ -66,6 +66,7 @@
  *                          tell WHO TEXT, as they read it
  *                          hurt BY WHO POINTS TYPE
  *                          hits BY WHO TYPE, or misses
+ *                          reaches BY WHO THING WAY ROOMS WAITS, out of the air: it lies there then
  *                          notices WHO CASTER SPELL
  *                          log TEXT, for those who run the server
  *                          attacks WHO WHOM
@@ -665,12 +666,19 @@ void log_msg(const char *text, int level)
 #undef stop_opponents
 #undef cprintf
 
+/* Only things in the scene can be handled or arrive in another room. */
+static int which_thing(struct obj_data *obj)
+{
+    for (int i = 0; i < things; i++)
+        if (thing[i] == obj) return i;
+    exit(6);
+}
+
 /* What the triggers of an item stand for here. */
 static void note_handled(struct obj_data *obj, struct char_data *ch, int how)
 {
     if (obj->gone || ch->gone) return;
-    int which = 0;
-    while (thing[which] != obj) which++;
+    int which = which_thing(obj);
     told();
     printf("handled %d %d %d\n", which, number_of(ch), how);
     if (program[which] == 1) extract_obj(obj);
@@ -695,6 +703,29 @@ static void note_handled(struct obj_data *obj, struct char_data *ch, int how)
 #undef attack_hit_type
 #undef oprog_wear_trigger
 #undef oprog_remove_trigger
+
+/* Whether something that comes out of the air hits is asked elsewhere: `shot` in combat.c. */
+static void note_reach(struct char_data *ch, struct char_data *whom, struct obj_data *obj, int way,
+                       int rooms)
+{
+    int which = which_thing(obj);
+    told();
+    int delay = IS_PC(ch) ? (ch->desc ? (int)ch->desc->wait : 0) : (int)ch->fight_delay;
+    printf("reaches %d %d %d %d %d %d\n", number_of(ch), number_of(whom), which, way, rooms, delay);
+    obj_to_room(obj, whom->in_room);
+}
+
+#define ban_list_element ban_list_element_for_flights
+#define special_affect_type special_affect_type_for_flights
+#define specialaffects specialaffects_for_flights
+#define attack_hit_type attack_hit_type_for_flights
+#define range_hit note_reach
+#include "act.obj1.c"
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
+#undef attack_hit_type
+#undef range_hit
 
 /* A monster strikes in its turn, and what comes of a blow is asked elsewhere. */
 #define ban_list_element ban_list_element_for_procedures

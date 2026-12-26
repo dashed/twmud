@@ -23,7 +23,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
+use game::fight::{Blow, Breaks, Flees, Means, Missile, Power, Strikes};
 use game::following::Obeying;
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, NotHere, goes_off};
@@ -522,6 +522,16 @@ pub enum Event {
         who: i64,
         caster: i64,
         spell: i64,
+    },
+    /// This thing comes to where they are, out of the air: which way it goes, and through so many exits.
+    Reaches {
+        by: i64,
+        who: i64,
+        thing: i64,
+        way: i64,
+        rooms: i64,
+        /// How many pulses they still have to wait at the time of impact.
+        waits: i64,
     },
     /// Turns on somebody.
     Attacked {
@@ -1608,6 +1618,14 @@ impl Seen {
                     who: number(1),
                     with: number(2),
                 }),
+                "reaches" => seen.events.push(Event::Reaches {
+                    by: number(0),
+                    who: number(1),
+                    thing: number(2),
+                    way: number(3),
+                    rooms: number(4),
+                    waits: number(5),
+                }),
                 "notices" => seen.events.push(Event::Noticed {
                     who: number(0),
                     caster: number(1),
@@ -2129,6 +2147,7 @@ impl<'a> Ours<'a> {
                 Handler::QuickDraw => wearing::quick_draw(ours, me, argument),
                 Handler::Remove => wearing::remove(ours, me, argument),
                 Handler::Mount => riding::rides(ours, me, call.command().number(), argument),
+                Handler::Load => wearing::notch(ours, me, argument),
                 _ if use_magic(ours, &call) => {}
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }
@@ -2573,6 +2592,24 @@ impl Strikes for Ours<'_> {
             }
         }
         self.world.still_there(by)
+    }
+
+    fn reaches(&mut self, by: CharacterId, who: CharacterId, missile: Missile) {
+        let thing = self.things.iter().position(|one| *one == missile.item);
+        self.waits.take(&mut self.world);
+        let waits = self.waits.of(&self.world, by, !self.person(by).is_away);
+        self.happens(Some(Event::Reaches {
+            by: self.number(by),
+            who: self.number(who),
+            thing: thing.unwrap().try_into().unwrap(),
+            way: missile.way as i64,
+            rooms: missile.rooms.into(),
+            waits,
+        }));
+        let there = self.world.room_of(who).unwrap();
+        self.world
+            .put(missile.item, ItemPlace::Room(there))
+            .unwrap();
     }
 }
 

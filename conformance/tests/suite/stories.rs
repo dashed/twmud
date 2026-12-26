@@ -52,7 +52,7 @@ use game::pulse::{Heart, PULSES_IN_AN_HOUR};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
-use game::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
+use game::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags, WearFlags};
 use rules::experience;
 use rules::position::Position;
 use server::game::Called;
@@ -2313,6 +2313,44 @@ const HOLDS: &[Uses] = &[
     &[(CID, "stand", &[]), (BOB, "look", &[])],
 ];
 
+const SHOTS: &[&str] = &["You fire ", "You try to fire but clumsily drop "];
+const FLIGHTS: &[&str] = &["You throw ", "You try to throw "];
+
+/// The same for what flies. Bob is a ranger with a bow and Eve a monk with a dagger, and in the park beside
+/// them, where Ann is, a monster lasts.
+const AFAR: &[Uses] = &[
+    &[
+        (BOB, "fire", &["Fire at whom?"]),
+        (EVE, "throw dagger", &["Throw what at whom?"]),
+        (CID, "throw dagger dummy", UNTRAINED),
+        (
+            EVE,
+            "notch arrow",
+            &["You must wield the projectile weapon"],
+        ),
+    ],
+    &[
+        (BOB, "fire dummy", &[" is not loaded."]),
+        (
+            EVE,
+            "throw sword dummy",
+            &["You can't throw what you don't have."],
+        ),
+        (CID, "fire dummy", UNTRAINED),
+    ],
+    &[(BOB, "notch arrow", &["You load "]), (EVE, "look", &[])],
+    // Both at once, before it charges.
+    &[
+        (BOB, "fire dummy east", SHOTS),
+        (EVE, "throw dagger dummy", FLIGHTS),
+    ],
+    &[
+        (BOB, "notch 2.arrow", &["You don't seem to have that."]),
+        (ANN, "look", &[]),
+        (BOB, "look", &[]),
+    ],
+];
+
 /// A city in which players may strike each other in the cafe, which has a hatch. Nobody there is weak: the
 /// server in Rust has no list yet of who has killed whom.
 fn city_with_an_arena(label: &str) -> World {
@@ -2372,6 +2410,38 @@ fn throws(seed: u64) -> History {
         .log_in(DEE)
         .log_in(EVE);
     use_all(story, THROWS).step("time passes", &[], 150).stop()
+}
+
+/// Two who shoot and throw at a monster in the next room, which comes to them for it.
+fn afar(seed: u64) -> History {
+    let thing = |vnum, position, kind: ItemKind, value, name: &str| Object {
+        vnum,
+        type_flag: kind.number() as u8,
+        value,
+        name: name.into(),
+        ..item(7, position)
+    };
+    let mut bob = expert(ROAD, BOB, Class::Ranger, &[Skill::Archery]);
+    let bow = Slot::Wielded as i16;
+    bob.objects = vec![
+        thing(55, bow, ItemKind::FireWeapon, [10, 2, 3, 1], "bow"),
+        thing(57, -1, ItemKind::Missile, [25, 3, 3, 1], "arrow"),
+    ];
+    let mut eve = expert(ROAD, EVE, Class::Monk, &[Skill::Throw]);
+    eve.objects = vec![Object {
+        wear_flags: WearFlags::TAKE.with(WearFlags::THROW).0,
+        ..thing(58, -1, ItemKind::Missile, [0, 3, 3, 1], "dagger")
+    }];
+    let story = History::new("afar", seed, |label| city_with(label, &["M 0 545 2 3112"]))
+        .player(ANN, in_room(PARK, ANN), false)
+        .player(BOB, bob, false)
+        .player(CID, in_room(ROAD, CID), false)
+        .player(EVE, eve, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(EVE);
+    use_all(story, AFAR).step("time passes", &[], 150).stop()
 }
 
 /// Five who hold, blind, stun, shame and confuse a monster that lasts, and then each other.
@@ -6236,11 +6306,18 @@ fn commands_do_the_same() {
         );
     }
     let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
-    let [mut told, by_positions] =
-        tell_each([(commands, &NOT_YET_IN_COMMANDS), (positions, not_yet)]);
+    let [mut told, by_positions, shoots] = tell_each([
+        (commands, &NOT_YET_IN_COMMANDS),
+        (positions, not_yet),
+        (afar, not_yet),
+    ]);
     // From the berry of bob.
     told.are_read(&["You make a face like a fish."]);
     let seen = &mut told.seen;
+    shoots.are_read(&["roars angrily and charges!"]);
+    let wrong = unread(&shoots, AFAR);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    seen.called.extend(shoots.seen.called);
     let told = by_positions;
     seen.called.extend(told.seen.called.clone());
     let floats = None;

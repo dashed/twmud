@@ -12,6 +12,7 @@ use rules::position::Position;
 
 use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
+use crate::find::far::rooms_ahead;
 use crate::find::first_letters;
 use crate::pulse::ROUND;
 use crate::riding;
@@ -36,8 +37,8 @@ mod running;
 pub use indoors::{enter, leave};
 pub use running::run;
 
-/// Where somebody comes from who went this way.
-fn origin(direction: Direction) -> &'static str {
+/// Where somebody or something comes from that went this way: `dir_from`.
+pub(crate) fn origin(direction: Direction) -> &'static str {
     match direction {
         Direction::North => "from the south",
         Direction::East => "from the west",
@@ -474,6 +475,16 @@ pub fn walk(scene: &mut impl Scene, who: CharacterId, direction: Direction) {
     // Programs can move or end anybody, so they wait until everybody has come.
     for leader in leaders {
         arrive(scene, leader);
+    }
+}
+
+/// Somebody runs this way to whom they charge, if they see through: `clearpath` and `do_move` in
+/// `perform_violence`.
+pub fn rushes(scene: &mut impl Scene, who: CharacterId, way: Direction) {
+    let world = scene.world();
+    let here = world.room_of(who);
+    if here.is_some_and(|here| rooms_ahead(world, here, way).next().is_some()) {
+        walk(scene, who, way);
     }
 }
 

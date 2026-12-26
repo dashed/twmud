@@ -110,7 +110,7 @@
  *   blow C OTHER TYPE       hit
  *   missile C OTHER N TYPE  MissileDamage; throw C OTHER TYPE is MissileHit
  *   damage C OTHER N TYPE   damage
- *   shot C OTHER I DIRECTION RANGE   range_hit, with an item that nobody has
+ *   shot C OTHER I DIRECTION RANGE   range_hit, with an item that nobody has, or C
  *   shoot C OTHER           shoot, with the bow that they hold and the arrow that they wield
  *   round                   perform_violence
  *   steps                   from now on, a round answers after each turn too, and does what it is asked
@@ -598,6 +598,7 @@ static int asked_clear(struct char_data *ch, long, int dir)
 static int asked_sight(struct char_data *ch, struct char_data *other, int *range, int *dir)
 {
     int n = character(ch);
+    if (n >= 0 && fate[n].sees < 0) return can_see_linear(ch, other, range, dir);
     about_two("sight", ch, other);
     *range = *dir = 0;
     return n < 0 ? -1 : fate[n].sees - 1;
@@ -1611,7 +1612,13 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "throw")) MissileHit(ch, other, type);
     else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
     else if (!strcmp(kind, "missile")) { answers = true; n = MissileDamage(ch, other, n, type); }
-    else if (!strcmp(kind, "shot")) range_hit(ch, other, thing, n, range);
+    else if (!strcmp(kind, "shot")) {
+        /* do_fire and do_throw have taken it from them. */
+        for (int on = 0; on < MAX_WEAR; on++)
+            if (ch->equipment[on] == thing) unequip_char(ch, on);
+        if (thing->carried_by) obj_from_char(thing);
+        range_hit(ch, other, thing, n, range);
+    }
     else if (!strcmp(kind, "oneself")) hurt_oneself(ch, n, type);
     else if (!strcmp(kind, "shoot")) shoot(ch, other);
     else if (!strcmp(kind, "round")) perform_violence(0);

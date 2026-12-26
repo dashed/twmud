@@ -18,7 +18,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{self, Besides, Blow, Fate, Flees, Means, Most};
+use game::fight::{self, Besides, Blow, Fate, Flees, Means, Missile, Most, Strikes};
 use game::monsters::prey::Prey;
 use game::pulse::Tick;
 use game::random::{Chances, Random};
@@ -218,6 +218,8 @@ pub struct Setting {
     pub sector: Sector,
     /// The ways out of here.
     pub exits: Vec<(Direction, Where, DoorFlags)>,
+    /// The same ways lead back, so that one can see through.
+    pub lead_back: bool,
     /// Whoever is murdered lives on.
     pub is_free_for_all: bool,
     pub is_chaos_night: bool,
@@ -247,6 +249,15 @@ pub enum Step {
     Shoots(Who, Who, i32, Means),
     /// They explode, and it hurts themselves so much.
     Explodes(Who, i32),
+    /// One of the things of the setting, which is somebody's, comes to where somebody else is.
+    Throws {
+        by: Who,
+        whom: Who,
+        thing: usize,
+        way: Direction,
+        /// Through so many exits.
+        rooms: i32,
+    },
     /// Somebody holds whom they fight.
     Holds(Who),
     Hates(Who, Who),
@@ -278,6 +289,19 @@ impl Step {
                 Step::Shoots(other(by), other(who), points, with)
             }
             Step::Explodes(who, points) => Step::Explodes(other(who), points),
+            Step::Throws {
+                by,
+                whom,
+                thing,
+                way,
+                rooms,
+            } => Step::Throws {
+                by: other(by),
+                whom: other(whom),
+                thing,
+                way,
+                rooms,
+            },
             Step::Holds(who) => Step::Holds(other(who)),
             Step::Hates(who, whom) => Step::Hates(other(who), other(whom)),
             Step::Charges(who, whom) => Step::Charges(other(who), other(whom)),
@@ -600,6 +624,17 @@ impl<'a> Ours<'a> {
                 to: to.room(),
             });
         }
+        let back = setting.exits.iter().filter(|_| setting.lead_back);
+        for (way, from, flags) in back {
+            let from = world.find_room(from.room()).unwrap();
+            world.room_mut(from).unwrap().exits[way.opposite()] = Some(Exit {
+                description: Text::default(),
+                keyword: Text::default(),
+                flags: *flags,
+                key: ItemNumber::NONE,
+                to: Where::Here.room(),
+            });
+        }
 
         // What nobody asks about.
         let pattern = world.new_monster(PATTERN, NOW, &mut Lowest).unwrap();
@@ -757,6 +792,14 @@ impl<'a> Ours<'a> {
         for (way, to, flags) in &self.setting.exits {
             let (here, way, to) = (Where::Here as usize, *way as usize, *to as usize);
             server.set(format_args!("exit {here} {way} {to} {}", flags.0));
+        }
+        for (way, from, flags) in { self.setting.exits.iter() }.filter(|_| self.setting.lead_back) {
+            let (from, way, here) = (
+                *from as usize,
+                way.opposite() as usize,
+                Where::Here as usize,
+            );
+            server.set(format_args!("exit {from} {way} {here} {}", flags.0));
         }
         let is = |yes: bool, number: i32| if yes { number } else { 0 };
         server.set(format_args!(
@@ -919,6 +962,8 @@ impl<'a> Ours<'a> {
                 person.habits.rushes_to.map_or(0, |room| 2 + room as i64),
             ),
             ("dozes", person.habits.dozes.into()),
+            // What they see is asked of the server itself.
+            ("sees", -1),
         ] {
             server.set(format_args!("be {who} {what} {value}"));
         }
@@ -978,6 +1023,19 @@ impl<'a> Ours<'a> {
             }
             Step::Explodes(who, points) => {
                 fight::hurts_oneself(self, ids[who], points, SHARDS);
+                None
+            }
+            Step::Throws {
+                by,
+                whom,
+                thing,
+                way,
+                rooms,
+            } => {
+                let item = self.items[thing];
+                let on = self.setting.things[thing].on;
+                self.world.take_off(ids[by], &[on]);
+                self.reaches(ids[by], ids[whom], Missile { item, way, rooms });
                 None
             }
             Step::Holds(who) => {
@@ -1356,6 +1414,16 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
         ),
         Step::Explodes(who, points) => {
             (format!("oneself {who} {points} {}", SHARDS.number()), false)
+        }
+        Step::Throws {
+            by,
+            whom,
+            thing,
+            way,
+            rooms,
+        } => {
+            let way = way as usize;
+            (format!("shot {by} {whom} {thing} {way} {rooms}"), false)
         }
         Step::Holds(who) => {
             let whom = fights(who).expect("whoever holds fights somebody");

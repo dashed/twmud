@@ -44,7 +44,7 @@ pub(super) fn rig() -> Program {
 }
 
 /// Neither hungry nor thirsty nor drunk.
-const SATED: Conditions = Conditions::new(0, 20, 20);
+pub(super) const SATED: Conditions = Conditions::new(0, 20, 20);
 
 /// One time in `many`.
 pub(super) fn rarely(g: &mut Source, many: u32) -> bool {
@@ -1116,6 +1116,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
             Event::Attacked { .. } | Event::Handled { .. } | Event::Shown { .. } => None,
+            // See `afar`.
+            Event::Reaches { .. } => None,
         });
     }
     outcomes.extend(moves::noted(seen, said));

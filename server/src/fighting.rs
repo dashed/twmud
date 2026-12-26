@@ -10,7 +10,7 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Gone, Here, ItemId, Settled};
 use game::world::number::Direction;
 use game::world::template;
-use game::{attacking, following, moment};
+use game::{attacking, following, moment, movement};
 
 use crate::missing::Part;
 use crate::play::Play;
@@ -72,8 +72,8 @@ impl<P> fight::Scene for Play<'_, P> {
         }
     }
 
-    fn rushes(&mut self, _: CharacterId, _: Direction) {
-        self.is_missing(Part::Charging);
+    fn rushes(&mut self, who: CharacterId, way: Direction) {
+        movement::rushes(self, who, way);
     }
 
     fn stops_following(&mut self, who: CharacterId) {

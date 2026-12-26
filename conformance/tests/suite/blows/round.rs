@@ -319,6 +319,7 @@ fn held_in_the_arena(server: &mut conformance::combat::Server) {
         flags: RoomFlags::ARENA,
         sector: game::world::code::Sector::Inside,
         exits: Vec::new(),
+        lead_back: false,
         is_free_for_all: false,
         is_chaos_night: false,
         people: vec![one; 2],

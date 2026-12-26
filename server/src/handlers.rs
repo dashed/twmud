@@ -152,6 +152,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
         Handler::Fiddle => |play, given| tinkering::fiddle(play, given.who, given.argument),
+        Handler::Fire => uses_a_skill,
         Handler::Flags => |play, given| settings::flags(play, given.who),
         Handler::Flail => uses_a_skill,
         Handler::Flee => |play, given| attacking::flee(play, given.who),
@@ -231,6 +232,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Levitate => uses_a_skill,
         Handler::Limb => uses_a_skill,
+        Handler::Load => |play, given| wearing::notch(play, given.who, given.argument),
         Handler::Lock => |play, given| doors::command(play, given.who, given.argument, Work::Lock),
         Handler::Logall => |play, given| admission::logall(play, given.who, given.argument),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
@@ -442,6 +444,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Temple => |play, given| temple::temple(play, given.who),
         Handler::Terrain => |play, given| asking::terrain(play, given.who),
+        Handler::Throw => uses_a_skill,
         Handler::Thrust => uses_a_skill,
         Handler::Time => |play, given| {
             let shown = play.game.calendar.shows();
@@ -516,7 +519,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Edit
         | Handler::Events
         | Handler::Find
-        | Handler::Fire
         | Handler::Gateway
         | Handler::GroupAttack
         | Handler::HolyWarcry
@@ -526,7 +528,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Instazone
         | Handler::Laston
         | Handler::LayOnHands
-        | Handler::Load
         | Handler::Nominate
         | Handler::Palm
         | Handler::Path
@@ -553,7 +554,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::String
         | Handler::Suggestion
         | Handler::Swapzone
-        | Handler::Throw
         | Handler::Track
         | Handler::Vote
         | Handler::Vprint

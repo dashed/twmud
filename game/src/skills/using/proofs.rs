@@ -108,7 +108,7 @@ struct Alone {
 impl Alone {
     fn any(draw: Draw) -> Alone {
         let highest = match draw {
-            Draw::Known | Draw::KnownOrPure => 101,
+            Draw::Known | Draw::KnownOrPure | Draw::OnceLess => 101,
             Draw::KnownOfAHundred => 100,
             Draw::Nothing => 0,
         };
@@ -132,6 +132,7 @@ impl Alone {
         let known = i32::from(self.known.0);
         match draw {
             Draw::Known | Draw::KnownOfAHundred => self.number <= known,
+            Draw::OnceLess => self.number < known,
             Draw::KnownOrPure => self.number < known || self.user.classes.is_pure(),
             Draw::Nothing => true,
         }
@@ -245,6 +246,10 @@ fn is_paid_once(
         may && trial.draw == Draw::KnownOfAHundred && scene.number == 100,
         "one in 100"
     );
+    kani::cover!(
+        may && trial.draw == Draw::OnceLess && scene.number == i32::from(scene.known.0),
+        "a draw equal to what the archer knows"
+    );
     kani::cover!(may && trial.well.rounds == 2 && terms.mana > 0, "as usual");
     // Which one it is only says how well they know it, and that can be anything here.
     let Some(able) = decides_by(&mut scene, Skill::Kick, terms, b"") else {
@@ -275,6 +280,18 @@ fn is_paid_once(
 fn a_skill_is_drawn_and_paid_once() {
     is_paid_once(Some(Drawn::Well), |able, scene, trial| {
         Some(able.draw(scene, trial))
+    });
+}
+
+#[kani::proof]
+fn a_missile_flies_before_the_wait() {
+    is_paid_once(Some(Drawn::Well), |able, scene, trial| {
+        let drawn = able.before_cost(scene, trial, |scene, drawn| {
+            assert!(scene.draws == u32::from(trial.draw != Draw::Nothing));
+            assert!(scene.payments == 0 && scene.waits == 0);
+            drawn
+        });
+        Some(drawn)
     });
 }
 

@@ -17,6 +17,7 @@ use conformance::combat::number::{
 };
 use conformance::combat::{Answer, Event, Server, Who};
 use conformance::compile::{Build, driver};
+use rules::flags::Immunities;
 use rules::position::Position;
 
 /// Memory that is not the server's own any more ends it.
@@ -135,6 +136,24 @@ fn who_leaves_as_one_charges_is_in_no_charge() {
             server.does("round").parts("hunt"),
             <[[i64; 2]; 0]>::default()
         );
+    }
+}
+
+/// At a certain hit, give just one of the two immunity to piercing.
+#[test]
+fn whose_immunity_counts_for_a_missile() {
+    for (immune, comes) in [
+        (0, " narrowly misses you!"),
+        (2, "$p from the west hits you!"),
+    ] {
+        let mut server = two_archers();
+        // They would hit anybody.
+        server.set("be 0 to_hit 100");
+        server.set(format_args!("be {immune} immune {}", Immunities::PIERCE.0));
+        let events = shoot(&mut server, 0, 2).events;
+        let reads =
+            |event: &Event| matches!(event, Event::Act { text, .. } if text.contains(comes));
+        assert!(events.iter().any(reads), "{immune} is immune: {events:?}");
     }
 }
 
