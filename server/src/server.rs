@@ -240,11 +240,7 @@ impl<H: Host> Server<H> {
     }
 
     pub(crate) fn play(&mut self) -> Play<'_> {
-        Play {
-            sessions: &mut self.sessions,
-            game: &mut self.game,
-            by: (),
-        }
+        self.game.play(&mut self.sessions)
     }
 
     /// All that is done four times in a second, once. It begins now.

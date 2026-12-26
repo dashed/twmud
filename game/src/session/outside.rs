@@ -300,7 +300,7 @@ pub trait Outside: Chances {
     fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool);
     /// What somebody has written on a board has ended, in whatever way, and is a message from now on:
     /// [`Boards::add`](crate::boards::Boards::add). They may have to be told something.
-    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>>;
+    fn posted(&mut self, sessions: &mut Sessions, ended: Ended) -> Option<Vec<u8>>;
     /// The same of a text for everybody, which may be empty: [`Ready::of`](crate::notices::Ready::of).
     fn written(&mut self, notice: Notice, text: Vec<u8>);
     /// The message of the day, or that of the gods.

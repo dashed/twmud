@@ -115,6 +115,14 @@ impl Called {
 }
 
 impl Game {
+    pub fn play<'a>(&'a mut self, sessions: &'a mut Sessions) -> Play<'a> {
+        Play {
+            sessions,
+            game: self,
+            by: (),
+        }
+    }
+
     /// The server's own words. Only the file has them.
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);
@@ -432,11 +440,7 @@ impl Outside for Game {
             // Only a client that speaks GMCP shows them to a beginner, and none does yet.
             sees_colors: false,
         };
-        let mut play = Play {
-            sessions,
-            game: self,
-            by: (),
-        };
+        let mut play = self.play(sessions);
         let adjustments = presence::comes(&mut play, coming);
         for adjustment in adjustments {
             let lines = adjustment.lines(&shown(&name));
@@ -462,11 +466,7 @@ impl Outside for Game {
             true => presence::Lost::TakenOver,
             false => presence::Lost::Link,
         };
-        let mut play = Play {
-            sessions,
-            game: self,
-            by: (),
-        };
+        let mut play = self.play(sessions);
         presence::loses_the_link(&mut play, who, why);
     }
 
@@ -478,9 +478,10 @@ impl Outside for Game {
         self.texts.today(for_gods).as_bytes().to_vec()
     }
 
-    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
+    fn posted(&mut self, sessions: &mut Sessions, ended: Ended) -> Option<Vec<u8>> {
         let saved = self.boards.add(ended, &mut self.files.boards());
-        let saved = saved.report(|line| self.all_gods_read(&line));
+        let mut play = self.play(sessions);
+        let saved = saved.report(|line| log::all_gods_read(&mut play, &line));
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
@@ -488,11 +489,7 @@ impl Outside for Game {
         let Some(who) = self.body(seat.body()) else {
             return Back::default();
         };
-        let mut play = Play {
-            sessions,
-            game: self,
-            by: (),
-        };
+        let mut play = self.play(sessions);
         play.game.arrives = Some((Arrival::Reconnects(who), Vec::new()));
         let host = presence::is_back(&mut play, who, from);
         idle::is_back(&mut play, who);
@@ -503,11 +500,7 @@ impl Outside for Game {
     }
 
     fn logs(&mut self, sessions: &mut Sessions, entry: log::Entry<'_>) {
-        let mut play = Play {
-            sessions,
-            game: self,
-            by: (),
-        };
+        let mut play = self.play(sessions);
         play.tells_gods();
         log::logs(&mut play, entry);
     }

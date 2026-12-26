@@ -405,7 +405,7 @@ impl Outside for Rest {
         Vec::new()
     }
 
-    fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
+    fn posted(&mut self, _: &mut Sessions, ended: Ended) -> Option<Vec<u8>> {
         let saved = self.boards.add(ended, &mut self.files);
         let saved = saved.report(|line| self.files.log.push(line));
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())

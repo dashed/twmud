@@ -170,16 +170,16 @@ enum On {
 impl Busy {
     /// They write no more, whatever the reason: `end_text` in comm.c. They may have to be told
     /// something.
-    fn ends(self, outside: &mut impl Outside) -> Option<Vec<u8>> {
-        self.writing?.ends(outside)
+    fn ends(self, sessions: &mut Sessions, outside: &mut impl Outside) -> Option<Vec<u8>> {
+        self.writing?.ends(sessions, outside)
     }
 }
 
 impl Writing {
-    fn ends(self, outside: &mut impl Outside) -> Option<Vec<u8>> {
+    fn ends(self, sessions: &mut Sessions, outside: &mut impl Outside) -> Option<Vec<u8>> {
         match self.on {
             On::Paper => None,
-            On::Board(draft) => outside.posted(draft.ends(self.editor.into_text())),
+            On::Board(draft) => outside.posted(sessions, draft.ends(self.editor.into_text())),
             On::Notice(notice) => {
                 outside.written(notice, self.editor.into_text());
                 None
@@ -527,16 +527,22 @@ impl Sessions {
             };
             self.all.insert(id, session);
         }
-        let sent = answer.finish(closed);
         match heard {
-            None => Heard::Done(sent),
+            None => Heard::Done(answer.finish(closed)),
             Some(During::Command(body)) => Heard::Command(body, line),
             Some(During::Writing { body, text, ends }) => Heard::Written {
                 body,
                 text,
                 ends,
-                sent,
+                sent: answer.finish(closed),
             },
+            Some(During::Finished(writing)) => {
+                // end_text clears the pen before saving. A god who was writing can hear that save.
+                if let Some(told) = writing.ends(self, outside) {
+                    answer.say(told);
+                }
+                Heard::Done(answer.finish(closed))
+            }
         }
     }
 
@@ -569,7 +575,7 @@ impl Sessions {
         match session.stage {
             Stage::Playing(seat, busy) => {
                 // Nobody reads any more what there is to say of it.
-                busy.ends(outside);
+                busy.ends(self, outside);
                 outside.lost_link(self, &seat, taken_over);
                 self.adrift.add(seat);
             }
@@ -715,7 +721,7 @@ impl Sessions {
         let Stage::Playing(seat, busy) = session.stage else {
             return None;
         };
-        let mut text = busy.ends(outside).unwrap_or_default();
+        let mut text = busy.ends(self, outside).unwrap_or_default();
         text.extend(MENU.bytes());
         let stage = Stage::Menu(seat.left(account));
         self.all.insert(to, Session { stage, ..session });
@@ -788,8 +794,10 @@ impl Sessions {
     /// If they are writing something else, because somebody has made them do this, that ends.
     fn begin(&mut self, body: &Name, writing: Writing, outside: &mut impl Outside) -> Option<Sent> {
         let to = self.controller(body)?;
-        let told = self.busy(to)?.writing.replace(writing)?.ends(outside)?;
-        Some(Sent::text(to, told))
+        let last = self.busy(to)?.writing.take();
+        let told = last.and_then(|last| last.ends(self, outside));
+        self.busy(to)?.writing = Some(writing);
+        told.map(|told| Sent::text(to, told))
     }
 
     /// Whether anybody has a text for this board that has not ended.
@@ -829,7 +837,7 @@ impl Sessions {
         let writing = &mut self.busy(to)?.writing;
         let writing = writing.take_if(|writing| matches!(writing.on, On::Board(_)))?;
         let mut told = texts::OTHERS_NEED_THE_PEN.as_bytes().to_vec();
-        told.extend(writing.ends(outside).unwrap_or_default());
+        told.extend(writing.ends(self, outside).unwrap_or_default());
         Some(Sent::text(to, told))
     }
 
@@ -1001,6 +1009,7 @@ impl Sessions {
 /// What a line of somebody in the game was for, if not for what they read.
 enum During {
     Command(Name),
+    Finished(Writing),
     Writing {
         body: Name,
         text: Vec<u8>,
@@ -1031,18 +1040,12 @@ fn playing(
             let text = writing.editor.text().to_vec();
             Some(During::Writing { body, text, ends })
         }
+        On::Board(_) | On::Notice(_) if ends => return (busy, Some(During::Finished(writing))),
         On::Board(_) | On::Notice(_) => None,
     };
-    match written {
-        Written::On(reading) => {
-            busy.reading = reading;
-            busy.writing = Some(writing);
-        }
-        Written::Ends => {
-            if let Some(told) = writing.ends(outside) {
-                answer.say(told);
-            }
-        }
+    if let Written::On(reading) = written {
+        busy.reading = reading;
+        busy.writing = Some(writing);
     }
     (busy, heard)
 }

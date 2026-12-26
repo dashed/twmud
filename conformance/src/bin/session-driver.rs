@@ -265,7 +265,7 @@ impl Outside for Saves {
         Vec::new()
     }
 
-    fn posted(&mut self, _: Ended) -> Option<Vec<u8>> {
+    fn posted(&mut self, _: &mut Sessions, _: Ended) -> Option<Vec<u8>> {
         panic!("nobody writes on a board here")
     }
 
