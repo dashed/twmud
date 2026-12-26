@@ -12,7 +12,7 @@ use rules::flags::Immunities;
 use rules::position::Position;
 
 use super::server;
-use super::whole::{Mark, once, setting};
+use super::whole::{Mark, monster, once, played, setting};
 use crate::{cover, reaches};
 
 const TEXTS: [(&str, &str); 3] = [
@@ -65,6 +65,69 @@ fn throws(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
     if one.position != Position::Mounted {
         one.position = Position::Standing;
     }
+    let mut steps = Vec::new();
+    let other = setting.people.iter().skip(2);
+    let mut other = other.zip(2..).filter(|(one, _)| one.at == Where::Near);
+    if let Some((_, other)) = other.next()
+        && g.bool()
+    {
+        steps.push(Step::Begins(1, other));
+    }
+    arrival(g, setting, way, steps)
+}
+
+/// On an open road a monster can see its attacker. Vary what keeps it from
+/// answering, and who is immune, independently of the chance to hit.
+fn on_a_road(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
+    let way = *g.pick(&Direction::ALL);
+    let mut shooter = monster();
+    let mut player = played(g);
+    player.is_god = false;
+    shooter.played = Some(player.clone());
+    shooter.hit_bonus = 40;
+    let mut other = monster();
+    other.at = Where::Near;
+    other.habits.rushes_to = Some(Where::Here);
+    let mut witness = monster();
+    witness.at = Where::Near;
+    witness.played = Some(player);
+    let mut door = DoorFlags(0);
+    let mut steps = Vec::new();
+    if g.bool() {
+        other.own.immunity.immune = Immunities::PIERCE;
+    } else {
+        shooter.own.immunity.immune = Immunities::PIERCE;
+    }
+    match g.int(0..=4) {
+        0 => door = DoorFlags::ISDOOR.with(DoorFlags::CLOSED),
+        1 => other.position = Position::Sleeping,
+        2 => steps.push(Step::Begins(1, 2)),
+        3 => {
+            shooter.own.immunity.immune = Immunities(0);
+            other.own.immunity.immune = Immunities(0);
+            other.hit_points = 1;
+        }
+        _ => {}
+    }
+    let scene = Setting {
+        flags: Default::default(),
+        sector: game::world::code::Sector::Field,
+        exits: vec![(way, Where::Near, door)],
+        lead_back: true,
+        is_free_for_all: false,
+        is_chaos_night: false,
+        people: vec![shooter, other, witness],
+        things: Vec::new(),
+    };
+    arrival(g, scene, way, steps)
+}
+
+fn arrival(
+    g: &mut Source,
+    mut setting: Setting,
+    way: Direction,
+    mut steps: Vec<Step>,
+) -> (Setting, Vec<Step>, Vec<u32>) {
     let thing = setting.things.len();
     setting.things.push(Thing {
         by: 0,
@@ -80,14 +143,6 @@ fn throws(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
         comes_last: false,
     });
 
-    let mut steps = Vec::new();
-    let other = setting.people.iter().skip(2);
-    let mut other = other.zip(2..).filter(|(one, _)| one.at == Where::Near);
-    if let Some((_, other)) = other.next()
-        && g.bool()
-    {
-        steps.push(Step::Begins(1, other));
-    }
     steps.push(Step::Throws {
         by: 0,
         whom: 1,
@@ -117,47 +172,50 @@ fn what_comes_from_afar_hits_and_angers_as_in_the_server() {
         RUNS,
     ]);
     let mut server = server();
-    reaches(&outcomes, 600, throws, |(setting, steps, choices)| {
-        let mut ours = Ours::new(&setting);
-        ours.enter(&mut server, &choices);
-        let mut is_charging = false;
-        for step in steps {
-            let theirs = theirs(&mut server, step, |_| None);
-            let ours = ours.does(step);
-            assert_eq!(ours, theirs, "{step:?}\nin {setting:#?}");
-            let reads = |text| Mark::Text(text).is_in(&ours.events);
-            if step == Step::Round {
-                cover(is_charging && Mark::Part("move").is_in(&ours.events), RUNS);
+    let encounters = |g: &mut Source| [throws(g), on_a_road(g)];
+    reaches(&outcomes, 600, encounters, |pair| {
+        for (setting, steps, choices) in pair {
+            let mut ours = Ours::new(&setting);
+            ours.enter(&mut server, &choices);
+            let mut is_charging = false;
+            for step in steps {
+                let theirs = theirs(&mut server, step, |_| None);
+                let ours = ours.does(step);
+                assert_eq!(ours, theirs, "{step:?}\nin {setting:#?}");
+                let reads = |text| Mark::Text(text).is_in(&ours.events);
+                if step == Step::Round {
+                    cover(is_charging && Mark::Part("move").is_in(&ours.events), RUNS);
+                }
+                if !matches!(step, Step::Throws { .. }) {
+                    continue;
+                }
+                for (outcome, text) in TEXTS {
+                    cover(reads(text), outcome);
+                }
+                is_charging = ours.then.charging.contains(&1);
+                cover(is_charging, CHARGES);
+                let [by, whom] = [0, 1].map(|who| &setting.people[who]);
+                let is_immune = |who: usize| {
+                    let is = &setting.people[who].own.immunity;
+                    is.immune.has(Immunities::PIERCE)
+                };
+                cover(
+                    is_immune(0) && !is_immune(1) && reads("narrowly misses"),
+                    KEPT_OFF,
+                );
+                cover(
+                    !is_immune(0) && is_immune(1) && by.played.is_some() && reads("hits you!"),
+                    KEPT_OFF_THE_OTHER,
+                );
+                let stays = |position: Position| {
+                    let is = ours.then.people[1].as_ref();
+                    let lies = is.is_some_and(|is| is.position == i64::from(position as i8));
+                    whom.played.is_none() && lies && !is_charging
+                };
+                cover(stays(Position::Standing), UNSEEN);
+                cover(stays(Position::Fighting), BUSY);
+                cover(stays(Position::Sleeping), SLEEPS);
             }
-            if !matches!(step, Step::Throws { .. }) {
-                continue;
-            }
-            for (outcome, text) in TEXTS {
-                cover(reads(text), outcome);
-            }
-            is_charging = ours.then.charging.contains(&1);
-            cover(is_charging, CHARGES);
-            let [by, whom] = [0, 1].map(|who| &setting.people[who]);
-            let is_immune = |who: usize| {
-                let is = &setting.people[who].own.immunity;
-                is.immune.has(Immunities::PIERCE)
-            };
-            cover(
-                is_immune(0) && !is_immune(1) && reads("narrowly misses"),
-                KEPT_OFF,
-            );
-            cover(
-                !is_immune(0) && is_immune(1) && by.played.is_some() && reads("hits you!"),
-                KEPT_OFF_THE_OTHER,
-            );
-            let stays = |position: Position| {
-                let is = ours.then.people[1].as_ref();
-                let lies = is.is_some_and(|is| is.position == i64::from(position as i8));
-                whom.played.is_none() && lies && !is_charging
-            };
-            cover(stays(Position::Standing), UNSEEN);
-            cover(stays(Position::Fighting), BUSY);
-            cover(stays(Position::Sleeping), SLEEPS);
         }
     });
 }

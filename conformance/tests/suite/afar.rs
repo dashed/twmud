@@ -384,6 +384,131 @@ fn scene(g: &mut Source) -> (Scene, String, u64) {
     (scene, line.trim_end().to_owned(), g.int(0..u64::MAX))
 }
 
+/// Alongside a random encounter, try a clear line of sight with a witness. In a crowd
+/// the first refusal usually hides the later checks, especially a full pack or a fumble.
+fn at_the_range(g: &mut Source) -> (Scene, String, u64) {
+    use Place::{Beyond, Here, Near};
+    let mut archer = somebody();
+    archer.is_also(Class::Ranger, g.int(20..100));
+    archer.is_also(Class::Warrior, g.int(20..100));
+    archer.knows = vec![(Skill::Throw, 100), (Skill::Archery, 100)];
+    let mut scene = in_a_field(vec![archer, somebody(), somebody(), somebody()]);
+    let ahead = *g.pick(&Direction::ALL);
+    for (from, to) in [(Here, Near), (Near, Beyond)] {
+        scene
+            .doors
+            .push(door(from, ahead, to, DoorFlags::default()));
+        scene
+            .doors
+            .push(door(to, ahead.opposite(), from, DoorFlags::default()));
+    }
+    scene.people[1].place = Near;
+    scene.people[3].place = Near;
+    let mut bow = Thing::new(At::Worn(0, Slot::Wielded), BOW);
+    bow.values = [0, 0, 2, 1];
+    let mut arrow = Thing::new(At::Worn(0, Slot::Loaded), ARROWS[1]);
+    arrow.values = [50, 1, 0, 1];
+    let pack = At::Carried(0);
+    let skill = &mut scene.people[0];
+    let line = match g.int(0..=3) {
+        0 => {
+            scene.things.push(Thing::new(pack, ARROWS[0]));
+            match g.int(0..=5) {
+                0 => "throw dagger nobody east",
+                1 => {
+                    scene.things.push(Thing::new(pack, SWORD));
+                    "throw sword person1"
+                }
+                2 => {
+                    scene.rooms.push(peaceful_nearby());
+                    "throw dagger person1"
+                }
+                3 => {
+                    skill.knows = vec![(Skill::Throw, 1)];
+                    "throw dagger person1"
+                }
+                4 => {
+                    scene.people[1].place = Here;
+                    "throw dagger person1"
+                }
+                _ => "throw dagger person1",
+            }
+        }
+        1 => {
+            scene.things = vec![bow, arrow];
+            match g.int(0..=3) {
+                0 => {
+                    // With one level and three dexterity, six items fill the pack.
+                    *skill = somebody();
+                    skill.is_also(Class::Ranger, 1);
+                    skill.abilities[3] = 3;
+                    scene
+                        .things
+                        .extend((0..6).map(|_| Thing::new(pack, ARROWS[1])));
+                    "notch arrow"
+                }
+                1 => {
+                    scene.things.push(Thing::new(pack, SWORD));
+                    "notch sword"
+                }
+                2 => {
+                    scene.things[0].values[3] = 5;
+                    "notch arrow"
+                }
+                _ => "notch",
+            }
+        }
+        _ => {
+            let mut loaded = true;
+            let line = match g.int(0..=8) {
+                0 => "fire",
+                1 => {
+                    loaded = false;
+                    "fire person1"
+                }
+                2 => {
+                    scene.people[1].place = Here;
+                    "fire person1"
+                }
+                3 => {
+                    scene.rooms.push(peaceful_nearby());
+                    "fire person1"
+                }
+                4 => {
+                    skill.knows = vec![(Skill::Archery, 1)];
+                    "fire person1"
+                }
+                5 | 6 => {
+                    // A zero range lets both archer and witness see the arrow land.
+                    bow.values[2] = 0;
+                    arrow.values[0] = *g.pick(&[0, 101]);
+                    "fire person1"
+                }
+                7 => {
+                    scene.people[1].place = Beyond;
+                    "fire person1"
+                }
+                _ => "fire person1",
+            };
+            scene.things.push(bow);
+            if loaded {
+                scene.things.push(arrow);
+            }
+            line
+        }
+    };
+    (scene, line.to_owned(), g.int(0..u64::MAX))
+}
+
+fn peaceful_nearby() -> Elsewhere {
+    Elsewhere {
+        number: Place::Near.room(),
+        sector: Sector::Field,
+        flags: RoomFlags::PEACEFUL,
+        most: 0,
+    }
+}
+
 fn notes(scene: &Scene, line: &str, seen: &Seen) {
     for event in &seen.events {
         match event {
@@ -499,9 +624,12 @@ fn whatever_flies_comes_down_where_it_does_in_the_server() {
     let others = others.iter().map(String::as_str);
     let outcomes: Vec<&str> = { READ.into_iter() }.chain(HAPPENS).chain(others).collect();
     let mut server = rig();
-    reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
-        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
-        notes(&scene, &line, &theirs);
-        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+    let encounters = |g: &mut Source| [scene(g), at_the_range(g)];
+    reaches(&outcomes, 5_000, encounters, |pair| {
+        for (scene, line, seed) in pair {
+            let (theirs, _) = scene.server_reads(&mut server, &line, seed);
+            notes(&scene, &line, &theirs);
+            assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+        }
     });
 }
