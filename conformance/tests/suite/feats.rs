@@ -1561,7 +1561,7 @@ fn skills_do_what_they_do_in_the_server() {
     };
     let mut server = rig();
     let mut seldom = Seldom::new(texts, &outcomes);
-    at_the_follower_limit(&mut server, &mut seldom);
+    hypnosis_at_the_limits(&mut server, &mut seldom);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
         let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
@@ -1571,9 +1571,8 @@ fn skills_do_what_they_do_in_the_server() {
     });
 }
 
-/// Everyone who follows counts, even in another room. With fifty already, the refusal
-/// comes from CountFollowers itself, before the first draw, wait or charge.
-fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
+/// Who can be hypnotized, each throw that can turn it, and the limit on followers.
+fn hypnosis_at_the_limits(server: &mut Program, seldom: &mut Seldom) {
     let skill = Skill::Hypnosis;
     let mut psi = somebody();
     psi.is_also(Class::Psionicist, 50);
@@ -1591,23 +1590,37 @@ fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
     assert_eq!(arena.ours_reads(line, 0), theirs);
     seldom.notes(skill, &said, what_came(&arena, skill, &theirs, &said));
 
-    // One point past a perfect skill, or the one save that always fails.
-    for learned in [false, true] {
+    // One point past a perfect skill, the one save that always fails, and both
+    // sides of this monster's save. A warrior of level 20 needs to beat 16.
+    // The 30 extra levels of the psionicist cancel a -6 saving throw on the monster.
+    for (learned, save, roll, obeys) in [
+        (false, -20, 1, false),
+        (true, -20, 1, true),
+        (true, -6, 16, true),
+        (true, -6, 17, false),
+    ] {
         let seed = (0..100_000)
             .find(|&seed| {
                 let mut draws = Seeded::new(seed);
-                (draws.number(1, 101) <= 100) == learned && draws.number(1, 20) == 1
+                (draws.number(1, 101) <= 100) == learned && draws.number(1, 20) == roll
             })
             .unwrap();
-        let scene = in_a_field(vec![psi.clone(), beast.clone()]);
+        let mut target = beast.clone();
+        target.saving_throws = [save; 5];
+        let scene = in_a_field(vec![psi.clone(), target]);
         let (theirs, said) = scene.server_reads(server, line, seed);
         assert_eq!(scene.ours_reads(line, seed), theirs);
         let came = what_came(&scene, skill, &theirs, &said);
-        assert_eq!(came.contains(&"obeys from now on"), learned);
+        assert_eq!(
+            came.contains(&"obeys from now on"),
+            obeys,
+            "save {save}, roll {roll}"
+        );
         seldom.notes(skill, &said, came);
     }
 
-    // Just below the cap, let the monster save twice, once on either side of
+    // Followers count even in another room. At fifty, CountFollowers refuses
+    // before the first draw, wait or charge. At 49, try a save on either side of
     // the roll for anger. The first save gives resistance, the next immunity.
     for (many, courage, resistant) in [
         (49, 20, false),
