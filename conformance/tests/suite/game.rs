@@ -1243,7 +1243,7 @@ fn a_hide_says_what_it_is_of() {
     }
     for (number, of) in RATIONS {
         let seen = works(number, "ration corpse", "You carve up a fat ration.");
-        let ration = format!("A a Ration of {of} is lying on the ground.");
+        let ration = format!("A Ration of {of} is lying on the ground.");
         assert!(seen.contains(&ration), "{number}: {seen}");
     }
     drop(server);
