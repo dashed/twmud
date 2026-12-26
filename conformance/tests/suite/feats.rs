@@ -226,9 +226,14 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
     Some(held)
 }
 
+/// So many attackers of one that nobody can name that one any more: only whoever fights them already means
+/// them still, by naming nobody.
+const A_THRONG: usize = 6;
+
 /// Who of these fights whom, who leads a group, and who is on a horse. The first one uses a skill for the
-/// second one, more often than not. So many of the others attack that one, who fights one of them.
-fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: usize) {
+/// second one, more often than not. In a crowd so many attack the one of that number, who fights one of
+/// them.
+fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: Option<(usize, usize)>) {
     // Whoever stabs from behind comes before a fight, more often than not.
     let is_unseen = skill == Skill::Backstab && !rarely(g, 4);
     // All attack one of the two, or everybody somebody.
@@ -245,13 +250,14 @@ fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: usize) {
         };
         people[who].fights = (whom != who && whom < people.len()).then_some(whom);
     }
-    if crowd > 0 {
-        people[1].fights = Some(2);
-        for one in &mut people[2..2 + crowd] {
-            one.fights = Some(1);
+    if let Some((whom, many)) = crowd {
+        people[whom].fights = Some(2);
+        for one in &mut people[2..2 + many] {
+            one.fights = Some(whom);
         }
     }
     people[0].fights = match is_unseen || rarely(g, 3) {
+        _ if crowd == Some((1, A_THRONG)) => Some(1),
         true => None,
         false => Some(g.int(1..people.len())),
     };
@@ -293,22 +299,24 @@ pub(super) fn scene(
 ) -> (Scene, String, u64) {
     let mut people = vec![user(g, skill)];
     let is_a_brawl = IN_A_BRAWL.contains(&skill);
-    // By chance alone, that many in the same room hardly ever attack the same one. Nobody can be bashed
-    // then, and whoever is stabbed seldom turns around.
+    // By chance alone, that many in the same room hardly ever attack the same one. Nobody can be bashed or
+    // stabbed then, and in a smaller crowd whoever is stabbed seldom turns around.
     let crowd = match skill {
-        Skill::Bash | Skill::Trip if rarely(g, 8) => 6,
-        Skill::Backstab | Skill::Circle if rarely(g, 4) => 2,
-        _ => 0,
+        Skill::Bash | Skill::Trip if rarely(g, 8) => Some((1, A_THRONG)),
+        Skill::Divert if rarely(g, 8) => Some((0, A_THRONG)),
+        Skill::Backstab | Skill::Circle if rarely(g, 8) => Some((1, 4)),
+        Skill::Backstab | Skill::Circle if rarely(g, 4) => Some((1, 2)),
+        _ => None,
     };
-    let others = match is_a_brawl {
-        true if crowd > 0 => 1 + crowd,
-        true => *g.weighted(&[(1, 1), (2, 2), (3, 4), (3, 7)]),
-        false => *g.weighted(&[(1, 0), (3, 1), (2, 3)]),
+    let others = match crowd {
+        Some((_, many)) => 1 + many,
+        None if is_a_brawl => *g.weighted(&[(1, 1), (2, 2), (3, 4), (3, 7)]),
+        None => *g.weighted(&[(1, 0), (3, 1), (2, 3)]),
     };
     for _ in 0..others {
         let mut other = person(g, &people);
         other.hit_points = other.hit_points.max(1);
-        if crowd > 0 {
+        if crowd.is_some() {
             other.place = Place::Here;
         }
         if rarely(g, 6) {
@@ -401,6 +409,25 @@ pub(super) fn scene(
     } else if !here.is_empty() && rarely(g, 4) {
         people[0].rides = Some(*g.pick(&here));
     }
+    // So much keeps somebody from a stab that by chance alone hardly any goes in. Half of them have what it
+    // needs, and stab somebody who is here.
+    let can_stab = [Skill::Backstab, Skill::Circle].contains(&skill) && g.bool();
+    if can_stab {
+        (people[0].mana, people[0].moves) = (200, 100);
+        people[1].place = Place::Here;
+        let is_circled = skill == Skill::Circle;
+        people[0].fights = is_circled.then_some(1);
+        for (who, one) in people.iter_mut().enumerate().skip(1) {
+            // Nobody stabs whom they face, or while somebody attacks them.
+            if one.fights == Some(0) && (who == 1 || !is_circled) {
+                one.fights = None;
+            }
+        }
+        things.retain(|thing| thing.at != At::Worn(0, Slot::Wielded));
+        let mut dagger = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
+        dagger.values = [0, g.int(1..4), g.int(1..9), g.int(5..10)];
+        things.push(dagger);
+    }
     let named = match g.weighted(&[(5, 0), (2, 1), (1, 2), (1, 3), (1, 4)]) {
         0 => format!("person{}", here.first().unwrap_or(&0)),
         1 => "self".to_owned(),
@@ -409,6 +436,8 @@ pub(super) fn scene(
         _ => "nobody".to_owned(),
     };
     let name = match feat.whom {
+        _ if crowd == Some((1, A_THRONG)) => String::new(),
+        _ if can_stab => "person1".to_owned(),
         Whom::Named | Whom::NamedAsFor(_) if !rarely(g, 5) => named,
         Whom::Seen(_) if rarely(g, 4) => format!("all {named}"),
         Whom::Seen(_) if rarely(g, 8) => format!("the {named}"),

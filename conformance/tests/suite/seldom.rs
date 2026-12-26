@@ -137,7 +137,8 @@ impl Seldom {
         let least = LEAST.max(OF_EACH * u64::try_from(all.len()).unwrap());
         let done = Cell::new(0);
         let mut next = (least, all.to_vec());
-        for _ in 0..=20 {
+        // One after another they come up, so it hardly ever needs more than half of these.
+        for _ in 0..=40 {
             let (cases_now, of) = next;
             reaches(&[], cases_now, cases(of), |case| {
                 compare(&mut self, case);
