@@ -15,7 +15,7 @@ use game::recovery;
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::code::Coded;
-use game::world::live::{CharacterId, Condition, Place, RoomId, Settled, Timer, World};
+use game::world::live::{CharacterId, Condition, ItemId, Place, RoomId, Settled, Timer, World};
 use game::world::number::ZoneNumber;
 use rules::flags::{Immunities, Immunity};
 
@@ -134,7 +134,7 @@ impl Server {
 
 /// 300 pulses: what comes back and goes on in the first of an hour, and what decays when it is due. No
 /// effect gets older.
-pub fn an_hour(game: &mut impl recovery::Scene, heart: &mut Heart<Timer>) {
+pub fn an_hour(game: &mut (impl recovery::Scene + decay::Fading), heart: &mut Heart<Timer>) {
     for _ in 0..PULSES_IN_AN_HOUR {
         heart.begin(game.now());
         while let Some(event) = heart.next(game.world_mut()) {
@@ -258,6 +258,7 @@ impl<'a> Ours<'a> {
                     format!("worn {} {}", land.number(who), slot.number())
                 }
                 Some(Place::Inside(around)) => format!("inside {}", land.item_number(around)),
+                Some(Place::Lot(_)) => "for sale".to_string(),
             };
             let there = land.world.place(id).into_iter();
             let mut there = there.flat_map(|place| land.world.items_in(place));
@@ -334,6 +335,13 @@ impl Stage for Ours<'_> {
 impl Clock for Ours<'_> {
     fn now(&self) -> UnixTime {
         NOW
+    }
+}
+
+/// Nobody sells anything here.
+impl decay::Fading for Ours<'_> {
+    fn removed_from_sale(&mut self, _: ItemId) -> bool {
+        false
     }
 }
 

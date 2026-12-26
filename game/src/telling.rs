@@ -70,6 +70,20 @@ pub enum Line<'a> {
     Colored(&'a [u8]),
 }
 
+impl<'a> Line<'a> {
+    pub fn colored<T: AsRef<[u8]> + ?Sized>(text: &'a T) -> Line<'a> {
+        Line::Colored(text.as_ref())
+    }
+
+    /// What is sent to somebody who sees colors, or who does not.
+    pub fn sent(self, sees_colors: bool) -> Vec<u8> {
+        match self {
+            Line::Plain(text) => text.to_vec(),
+            Line::Colored(text) => colored(text, sees_colors),
+        }
+    }
+}
+
 impl<'a, T: AsRef<[u8]> + ?Sized> From<&'a T> for Line<'a> {
     fn from(text: &'a T) -> Line<'a> {
         Line::Plain(text.as_ref())

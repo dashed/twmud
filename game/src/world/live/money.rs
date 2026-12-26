@@ -21,7 +21,7 @@ use rules::gold::{self, Account};
 pub use rules::gold::{CannotPay, MOST};
 
 use super::super::making;
-use super::{CannotPut, CharacterId, Given, Guild, Item, ItemId, Place, World};
+use super::{CannotPut, CharacterId, Given, Guild, Item, ItemId, LotId, Place, World};
 use crate::random::Random;
 
 /// Where gold can be.
@@ -34,6 +34,8 @@ pub enum Purse {
     /// Each has one, whether there is such a guild or not. It can have debts, but only a god makes
     /// some for it: [`World::guild_owes`].
     Guild(Guild),
+    /// What was bid last, or is owed to somebody: see [`sale`](super::sale).
+    Lot(LotId),
     /// Not in the game: whoever takes from there makes gold, and whoever pays there destroys it.
     Outside(Outside),
 }
@@ -50,6 +52,8 @@ pub enum Outside {
     Item,
     /// Somebody has paid for something that nobody gets it for: the elf with the letters has no purse.
     Spent,
+    /// It was a bid of somebody who ran away from the auction, or was owed to a player who is deleted.
+    Forfeit,
 }
 
 /// What somebody has who is not in the game: in a save, say, or before they come.
@@ -108,6 +112,13 @@ pub enum CannotHeap {
     Put(CannotPut),
 }
 
+/// How an auction pays somebody, also at the menu: take_owed in act.obj1.c.
+/// Both amounts were in a single purse before.
+pub(crate) fn hand_or_pile(has: u32, gold: u32) -> (u32, Option<Coins>) {
+    let fits = gold.min(MOST.saturating_sub(has));
+    (fits, Coins::new(gold - fits))
+}
+
 /// What came of [`World::split`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Split {
@@ -120,6 +131,7 @@ pub struct Split {
 const HAND: u8 = 0;
 const BANK: u8 = 1;
 const PILE: u8 = 2;
+const LOT: u8 = 3;
 
 /// The accounts of the guilds stand behind those of the reasons, since only these can owe something in
 /// the core.
@@ -131,6 +143,7 @@ impl From<Purse> for Account {
             Purse::Hand(who) => Account::Purse(HAND, who.birth()),
             Purse::Bank(who) => Account::Purse(BANK, who.birth()),
             Purse::Pile(item) => Account::Purse(PILE, item.birth()),
+            Purse::Lot(lot) => Account::Purse(LOT, lot.birth()),
             Purse::Guild(guild) => Account::Outside(GUILDS + guild.number() as u8),
             Purse::Outside(why) => Account::Outside(why as u8),
         }
@@ -158,6 +171,16 @@ impl Gold {
         paid.expect("this is what is in it");
         self.0.close(purse.into()).expect("it is empty now");
         Some(amount)
+    }
+
+    /// Nothing is in it yet.
+    pub(super) fn opens_a_lot(&mut self, lot: LotId) {
+        self.open(Purse::Lot(lot), 0, Outside::New);
+    }
+
+    /// What is still in it goes there.
+    pub(super) fn closes_a_lot(&mut self, lot: LotId, to: Outside) {
+        self.close(Purse::Lot(lot), to);
     }
 }
 
@@ -433,9 +456,38 @@ impl World {
         }
         let piles = self.things.iter().map(|(id, _)| Purse::Pile(id));
         purses += piles.filter(|pile| self.gold_in(*pile).is_some()).count();
+        purses += self.lots.len();
         if self.gold.0.purses() != purses {
             wrong.push("a purse is there of somebody who is gone".to_owned());
         }
         wrong
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn all_the_coins(split: fn(u32, u32) -> (u32, Option<Coins>)) {
+        let (has, paid): (u32, u32) = (kani::any(), kani::any());
+        kani::assume(has <= MOST && paid <= MOST);
+        let (fits, pile) = split(has, paid);
+        let coins = pile.map_or(0, Coins::get);
+        assert!(fits <= MOST - has);
+        assert!(u64::from(fits) + u64::from(coins) == u64::from(paid));
+        assert!(pile.is_none() || has + fits == MOST);
+        kani::cover!(fits > 0 && coins > 0, "part in each");
+        kani::cover!(coins == MOST, "all in one pile");
+    }
+
+    #[kani::proof]
+    fn what_does_not_fit_is_in_the_pile() {
+        all_the_coins(hand_or_pile);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_missing_pile_is_noticed() {
+        all_the_coins(|has, paid| (hand_or_pile(has, paid).0, None));
     }
 }

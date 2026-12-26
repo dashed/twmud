@@ -45,6 +45,15 @@ impl Blocked {
         self.0 &= !bit(channel);
     }
 
+    /// They have it on, or have blocked it.
+    pub(crate) const fn with(mut self, channel: Channel, on: bool) -> Blocked {
+        match on {
+            true => self.listen(channel),
+            false => self.block(channel),
+        }
+        self
+    }
+
     /// After somebody has typed the name of a channel. Whoever has blocked it listens to it again. Whoever
     /// has not, and says nothing, blocks it.
     pub(super) const fn typed(mut self, channel: Channel, says_something: bool) -> Blocked {

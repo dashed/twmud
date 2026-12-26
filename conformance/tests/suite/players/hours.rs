@@ -78,6 +78,13 @@ impl Clock for Street<'_> {
     }
 }
 
+/// Nobody sells anything here.
+impl game::decay::Fading for Street<'_> {
+    fn removed_from_sale(&mut self, _: ItemId) -> bool {
+        false
+    }
+}
+
 impl recovery::Scene for Street<'_> {
     fn idles(&mut self, _: CharacterId) {}
 }

@@ -55,7 +55,7 @@ fn whereabouts(stage: &impl Magic, caster: CharacterId, item: ItemId) -> Option<
             let room = world.room(room)?;
             [b"in ", room.name.as_bytes()].concat()
         }
-        None => b"in use but uncertain.".to_vec(),
+        Some(Place::Lot(_)) | None => b"in use but uncertain.".to_vec(),
     };
     Some([called(item), b" ", &place, b".\n\r"].concat())
 }

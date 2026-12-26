@@ -1,0 +1,2 @@
+% A read used by the server must settle a previous uncertain payment before any more work on the save.
+ref(From, "game::save::reading::read", _, File, Line), runs(From, _), within(From, "server")
