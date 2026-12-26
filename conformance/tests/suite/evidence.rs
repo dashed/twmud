@@ -391,7 +391,7 @@ fn logs_are_read() {
 
 /// A test that takes more than a minute is named, unless slow.tsv has it: `logins_conform` does in the log
 /// above. What slow.tsv has is a test that must run, so none stays there that is gone, and there are
-/// never more than now.
+/// never others than now.
 #[test]
 fn what_takes_too_long_is_named() {
     const HEAD: &str = "source\tname\twhy\n";
@@ -418,8 +418,21 @@ fn what_takes_too_long_is_named() {
     needs.extend(from_inventory(&needs, &inventory::list()));
     let text = fs::read_to_string(repo().join("conformance/slow.tsv")).unwrap();
     let mut gone = may_be_slow(&text).unwrap();
-    // Make this smaller when a test has gone from the list. One more is one more minute for everybody.
-    assert_eq!(gone.len(), 9);
+    // Take a name away here when it has gone from the list. One more is one more minute for everybody.
+    // Names and no number: two changes that take one away each are right together as well.
+    let now = [
+        "suite character::the_server_does_what_the_spec_says",
+        "suite compare::each_kind_of_difference_is_found_where_it_is",
+        "suite following::no_order_ends_the_server_or_harms_who_gives_it",
+        "suite game::who_joins_a_probe_can_fail",
+        "suite gone::programs_take_people_out_of_a_running_server",
+        "suite install::lists::whatever_happens_the_last_file_or_the_new_one_is_there",
+        "suite save_trace::saves_conform_wherever_the_server_dies",
+        "suite sweep::no_command_overflows_on_the_longest_line",
+        "suite zones::resets::every_shipped_zone_is_reset_as_in_the_original",
+    ];
+    let may: Vec<String> = gone.keys().map(ToString::to_string).collect();
+    assert_eq!(may, now);
     gone.retain(|id, _| !needs.iter().any(|need| need.id == *id));
     assert!(gone.is_empty(), "{gone:?}");
 }
