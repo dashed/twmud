@@ -515,7 +515,7 @@ const SCENES: &[Scene] = &[
         actors: &[],
         play: |god, anna, _, _, _| {
             for (number, _) in [CLUB, DAGGER, CLUB, DAGGER] {
-                shown(god, &format!("load obj {number}"));
+                supply(god, number);
                 shown(god, "drop all");
             }
             anna.send("get all");
@@ -947,9 +947,15 @@ fn give_a_knife(god: &mut Client, name: &str) {
     shown(god, &format!("goto {ARENA}"));
 }
 
+/// Use the items as written. A random power can blind the wearer on putting
+/// on the cap, so even the right cap would show as "Something" on return.
+fn supply(god: &mut Client, number: i32) {
+    shown(god, &format!("load obj full {number}"));
+}
+
 /// The god gives `name` a new one.
 fn receive(god: &mut Client, name: &str, (number, item): Item) {
-    shown(god, &format!("load obj {number}"));
+    supply(god, number);
     shown(god, &format!("give {item} {name}"));
 }
 
