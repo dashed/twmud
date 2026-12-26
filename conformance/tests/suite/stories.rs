@@ -8439,7 +8439,8 @@ fn gods_do_players_a_favor() {
 
 #[test]
 fn a_god_sets_everything_by_hand() {
-    let told = tell_all(by_hand, &["Part(Gmcp)", "Part(Readings)"]);
+    // Like the ordinary command story, this one asks the game to consider a monster.
+    let told = tell_all(by_hand, &NOT_YET_IN_COMMANDS);
     let hurts = "with a freezing storm of ice!";
     let ice = "the surroundings are blasted with ice!";
     let (off, races) = ("the ring is off", "races");
