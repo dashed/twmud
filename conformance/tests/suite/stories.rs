@@ -5568,7 +5568,7 @@ fn the_log(seed: u64) -> History {
         .log_in(CID)
         .step("cid goes", &[(CID, "quit")], 5)
         .step(
-            "cid writes",
+            "cid answers",
             &[
                 (CID, "2"),
                 (CID, "Cid has a relic."),
@@ -6331,8 +6331,12 @@ fn gods_read_of_the_log_what_they_want() {
             "[Propcid(127.0.0.1) has Reconnected.]",
         ),
         ("cid goes", GOD, "[Propcid: Made relic from whole cloth!]"),
-        ("cid writes", GOD, "[Propcid: Made relic from whole cloth!]"),
-        ("cid writes", GOD, "[Losing player: Propcid]"),
+        (
+            "cid answers",
+            GOD,
+            "[Propcid: Made relic from whole cloth!]",
+        ),
+        ("cid answers", GOD, "[Losing player: Propcid]"),
         (
             "propcid answers",
             GOD,
