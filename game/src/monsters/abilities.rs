@@ -35,6 +35,7 @@ pub mod table;
 
 pub use doing::{NotHere, goes_off};
 pub use judging::worth;
+pub use reckoning::{Occasion, Side, Surroundings, Under};
 pub use table::{Abilities, Start};
 
 /// What a monster asks of the rest of the game to do all this.
@@ -143,28 +144,23 @@ fn of_use(
     enemy: Option<CharacterId>,
     set: &[Skill],
 ) -> (Vec<Skill>, Vec<Merit>) {
-    if set.contains(&Skill::Disarm) {
-        begins_to_disarm(scene, who, enemy);
+    let Some(now) = judging::now(scene, who, enemy) else {
+        return Default::default();
+    };
+    if set.contains(&Skill::Disarm) && is_able(scene, who, Skill::Disarm) && now.could_disarm() {
+        // A monster that sees a weapon in the hand of its enemy knows from then on how to strike it away,
+        // whatever its level is, and no better than this: `logic_disarm`.
+        scene.world_mut().is_given(who, Skill::Disarm, Known(90));
     }
     let can = |what: Skill| {
         let worth = if is_able(scene, who, what) {
-            worth(scene, who, enemy, what)
+            now.worth(what)
         } else {
             0
         };
         Some((what, Merit::new(worth, least_level(what))?))
     };
     set.iter().copied().filter_map(can).unzip()
-}
-
-/// A monster that sees a weapon in the hand of its enemy knows from then on how to strike it away,
-/// whatever its level is, and no better than this: `logic_disarm`.
-fn begins_to_disarm(scene: &mut impl Scene, who: CharacterId, enemy: Option<CharacterId>) {
-    let could = is_able(scene, who, Skill::Disarm)
-        && enemy.is_some_and(|enemy| judging::could_disarm(scene.world(), who, enemy));
-    if could {
-        scene.world_mut().is_given(who, Skill::Disarm, Known(90));
-    }
 }
 
 /// Whether nothing keeps it from this here: enough mana, the room, and for a player in this shape what
