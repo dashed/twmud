@@ -2033,7 +2033,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             };
             stage.act(&act, to);
         }
-        Step::Poison => poison(stage, level, caster, both.target),
+        Step::Poison => poison(stage, level, classes_of(stage.world(), caster), both.target),
         Step::Flees => {
             // Nothing comes after it that would be for them.
             let _: Result<Here, Gone> = stage.flees(both.target);

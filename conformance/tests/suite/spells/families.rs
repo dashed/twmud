@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, UNDEAD, against_poison};
+use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, Shield, UNDEAD, against_poison};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
 use game::skills::Skill;
@@ -90,6 +90,15 @@ static FAMILIES: [(&str, Family); 15] = [
                         person.saving_throws = [20; 5];
                         person.immunity = against_poison(0);
                         person.constitution = 3;
+                    }
+                }
+                // The first blow ends the caster, and what they are still counts.
+                if rarely(g, 4) {
+                    let (caster, others) = scene.people.split_first_mut().unwrap();
+                    caster.classes = Classes::default();
+                    caster.is_also(Class::Cleric, *g.pick(&[20, 60, 124]));
+                    for other in others {
+                        other.shield = Shield::Kills;
                     }
                 }
             },

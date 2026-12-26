@@ -9,7 +9,7 @@ use super::working::{
     Around, Fate, Magic, Needs, Source, Working, classes_of, has_gone, is_god, level_of, reads,
     saves, show, show_actor,
 };
-use crate::class::Class;
+use crate::class::{Class, Classes};
 use crate::effects::change::Change;
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::fight::Means;
@@ -771,6 +771,8 @@ fn strike_around(
     } = working;
     show_actor(stage, seen.here, caster);
     show(stage, seen.here, caster, true);
+    // A shield may end the caster here, and whoever has it is poisoned by them all the same.
+    let classes = classes_of(stage.world(), caster);
     let all: Vec<_> = stage.world().characters().map(|(who, _)| who).collect();
     for who in all {
         match how_near(stage.world(), caster, who) {
@@ -785,7 +787,7 @@ fn strike_around(
                     Brings::Nothing => (),
                     Brings::Cold => chill(stage, level, who),
                     Brings::Wind => throw_down(stage, who),
-                    Brings::Poison => poison(stage, level, caster, who),
+                    Brings::Poison => poison(stage, level, classes, who),
                 }
                 stage.notices(who, caster, spell);
             }
@@ -896,7 +898,7 @@ pub(super) fn throw_down(stage: &mut impl Magic, who: CharacterId) {
 }
 
 /// How much poison takes in an hour from somebody who is not immune.
-fn venom(level: u8, classes: crate::class::Classes) -> i32 {
+fn venom(level: u8, classes: Classes) -> i32 {
     let most = i32::from(LAST_MORTAL / 4);
     let by_level = (f64::from(level) / f64::from(LAST_MORTAL)).sqrt();
     let venom = (f64::from(most) * by_level) as i32;
@@ -922,13 +924,14 @@ pub(super) fn as_felt(world: &World, who: CharacterId, points: i32, against: Imm
     }
 }
 
-/// Poison runs through somebody, as strong as this level makes it, if nothing saves them: `poison_effect`.
-pub fn poison(stage: &mut impl Magic, level: u8, caster: CharacterId, who: CharacterId) {
+/// Poison of whoever has these classes runs through somebody, as strong as this level makes it, if nothing
+/// saves them: `poison_effect`.
+pub fn poison(stage: &mut impl Magic, level: u8, classes: Classes, who: CharacterId) {
     if saves(stage, who, Saving::Paralysis, 4) {
         return;
     }
     let flags = stage.world().flags_of(who).unwrap_or_default();
-    let venom = venom(level, classes_of(stage.world(), caster));
+    let venom = venom(level, classes);
     let venom = as_felt(stage.world(), who, venom, Immunities::POISON);
     reads(
         stage,

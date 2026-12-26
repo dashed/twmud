@@ -96,7 +96,8 @@ impl<P> fight::Scene for Play<'_, P> {
     }
 
     fn poisons(&mut self, level: u8, by: CharacterId, who: CharacterId) {
-        spells::poison(self, level, by, who);
+        let classes = self.game.world.classes_of(by).unwrap_or_default();
+        spells::poison(self, level, classes, who);
     }
 }
 
