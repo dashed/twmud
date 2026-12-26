@@ -594,10 +594,8 @@ impl Both {
         let [.., story] = texts(&mut self.game);
         self.facts.listed = listed(&self.their_addresses());
         let mut world = World::new(&mut self.game, &mut self.facts);
-        let addresses = Addresses::read(&self.addresses, |name| {
-            Outside::saved_standing(&mut world, name)
-        });
-        self.sessions = Sessions::new(door, story, addresses);
+        self.sessions = Sessions::new(door, story, Addresses::default());
+        self.sessions.read_addresses(&self.addresses, &mut world);
     }
 
     fn their_addresses(&self) -> Vec<u8> {
