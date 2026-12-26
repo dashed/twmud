@@ -50,6 +50,7 @@ fn whoever_may_use_a_skill_can_pay_for_it() {
     let (mana, asked): (Mana, i32) = (kani::any(), terms.mana.into());
     let price = mana.of(&terms);
     let lacks = if mana == Mana::Twice { asked } else { 0 };
+    assert!((0..=asked + lacks).contains(&price));
 
     let is_violent = terms.targets.has(Targets::VIOLENT);
     let is_free = !user.is_charmed || user.is_a_gods;
@@ -124,6 +125,15 @@ impl Alone {
             waits: 0,
             waited: 0,
             checks: std::cell::Cell::new(0),
+        }
+    }
+
+    fn goes_well(&self, draw: Draw) -> bool {
+        let known = i32::from(self.known.0);
+        match draw {
+            Draw::Known | Draw::KnownOfAHundred => self.number <= known,
+            Draw::KnownOrPure => self.number < known || self.user.classes.is_pure(),
+            Draw::Nothing => true,
         }
     }
 
@@ -243,13 +253,8 @@ fn is_paid_once(
     };
     assert!(may && scene.checks.get() == 0 && scene.has_done_nothing());
 
+    let goes_well = scene.goes_well(trial.draw);
     let drawn = draws(able, &mut scene, &trial);
-    let (known, is_pure) = (scene.known.0.into(), scene.user.classes.is_pure());
-    let goes_well = match trial.draw {
-        Draw::Known | Draw::KnownOfAHundred => scene.number <= known,
-        Draw::KnownOrPure => scene.number < known || is_pure,
-        Draw::Nothing => true,
-    };
     assert!(drawn == if goes_well { asks } else { Some(Drawn::Badly) });
     assert!(scene.draws == u32::from(trial.draw != Draw::Nothing));
     assert!(scene.checks.get() == 0);
@@ -281,11 +286,15 @@ fn a_skill_that_draws_first_is_paid_once() {
         _ => Some(Drawn::Well),
     };
     is_paid_once(answer, |able, scene, trial| {
+        let should_ask = scene.goes_well(trial.draw);
+        let mut asked = false;
         let drawn = able.draw_first(scene, trial, |scene| {
+            asked = true;
             assert!(scene.draws == u32::from(trial.draw != Draw::Nothing));
             assert!(scene.payments == 0 && scene.waits == 0);
             answer
         });
+        assert!(asked == should_ask);
         kani::cover!(drawn.is_none(), "it costs nothing");
         drawn
     });

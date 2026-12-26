@@ -112,7 +112,7 @@ pub use start::Beginner;
 /// }
 /// ```
 ///
-/// Nor is there ever a second one of anybody, whom one could put in the place of the first:
+/// A whole character cannot be cloned.
 ///
 /// ```compile_fail,E0277
 /// use game::world::live::Character;

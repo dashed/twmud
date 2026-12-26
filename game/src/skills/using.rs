@@ -1,17 +1,15 @@
-//! One use of a skill, from the command that somebody types to what it has cost them. All commands
-//! for skills go through here: `can_do`, `set_target` and `charge_mana` in skills.c, and the draw
-//! that each of them makes by itself there.
+//! Who may use a skill and what they pay for one attempt. See `can_do`, `set_target` and
+//! `charge_mana` in skills.c.
 //!
-//! Each step can only be reached from the one before it, and uses it up. So nobody can write a
-//! skill that forgets to ask whether somebody may use it, that draws twice, or that costs nothing
-//! by mistake. (Nobody learns from using a skill here, as in the server: only spells teach, and a door
-//! that somebody runs against in vain.)
+//! A player asks with a [`Call`]. A monster can enter through `decides`. A draw consumes the
+//! [`Able`] it was given. The caller can still stop before drawing, and the skill chooses the
+//! terms of the trial. See B9 in ASSURANCE.md for what each caller does itself.
 //!
 //! | | From here on | Or it ends here |
 //! |---|---|---|
 //! | [`Call`] | they may use the command, in the position that they are in | [refused](crate::commands::Refusal) |
-//! | [`Able`] | they may use the skill, and have the mana for it | [refused](Refusal): nothing has happened |
-//! | [`Drawn`] | it went well or badly, is paid for, and they have to wait | |
+//! | [`Able`] | they may use the skill and have its base price in mana | [refused](Refusal) without a charge |
+//! | [`Drawn`] | the trial charged its price and applied any wait for that outcome | |
 //!
 //! ```
 //! use game::skills::{Able, Drawn, Trial, UserScene};

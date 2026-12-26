@@ -18,7 +18,8 @@ use rules::handles::{Birth, Handles};
 ///
 /// Those of one arena are in the order in which their things came.
 ///
-/// Only the arena makes one, and only from what it was given:
+/// The world makes these from the birth numbers in its tables. A handle carries the type
+/// of what it finds. It only has meaning within the table that gave it out.
 ///
 /// ```
 /// use game::world::live::Arena;

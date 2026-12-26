@@ -51,7 +51,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L4 part | L4 | 6 |
-| B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L5 part | L5 | 6 |
+| B9 | The skill check gives one draw and charges the stated price | `skills::using` | `spells` | - | L5 part | L5 | 6 |
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
 | B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for, unless a program gives it more | `Hunt` in `World` | `hunting` | L3 | L4 part | L4 | 6 |
@@ -96,13 +96,13 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
 | `arguments-in-one-place` | Whatever somebody typed behind a command is read by `game::commands`, which has one function for each way in which the C++ server does it. Whether a command takes the right one of them is compared by `stories::names_are_read_the_same` |
 | `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
-| `skills-through-their-table` | Somebody is asked whether they may use a skill in `skills::feats`, which goes through each entry of the table in the same way, and in the three skills that are for no person (B9). So a new one is an entry there, and cannot forget to draw or to be paid for |
+| `skills-through-their-table` | Only `skills::feats` and the handlers for `doorbash`, `shift` and `retreat` ask to use a skill outside `skills::using` (B9). `feats` asks for `sample`, `ration` and `tan` |
 | `fights-by-the-table` | Who fights whom after a spell or a skill is said in `fight::aims`, which only the steps of `spells::gives` reach. `set_fighting` has no other caller there but `turns_on`, which asks first whether somebody fights already |
 | `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
-| `one-behind-each-handle` | Whoever comes into the world gets a handle of their own, and so does each item: the files that have the tables make no second one, and swap no two (A4, B1, B2) |
+| `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
@@ -246,26 +246,26 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 ### Who goes through it
 
-A proof about code that the game goes around is worth nothing. This says of each of them what makes the game
-go through the code that is proved: a type, so that the way around it does not compile, or a rule of semguard,
-which sees names and is no proof. `proved-is-used` sees besides that what is proved in `rules` has a caller.
+For each L5 and L6 claim, this table shows how the game reaches the code in the proof.
+A private type can rule out a way around it at compile time. A semguard rule can flag a new caller
+for review. `proved-is-used` also looks for callers of public functions in `rules`.
 
 | | What makes the game go through it |
 |---|---|
-| A1 | Clippy refuses the reader and the writer of `savefile` outside of `game::save` and `tw::saves`, and only a `Writable` there, or a `Whole`, has bytes for a file; `whole-saves-in-tw` for `tw` |
-| A2 | `files-in-one-place`: beside `server::files`, only `machine::install` touches files, by the steps that are proved. Types: only they give an `Installed`, without which no player leaves who is not deleted for good. Nothing refuses one that is older than what the player did last |
-| A3 | Types: `rules::things::Things` has the items and their places, both private, and `World` has the only one |
-| A4 | Types: only an `Arena` gives an `Id`, and only for what goes into it; `one-behind-each-handle` for the files that have the tables |
-| A5 | Types: what somebody has is an `Account`, which only `World::pay` changes; `gold-for-a-reason` for whoever makes gold or destroys it. How much a mortal may have in hand and in the bank is for whoever pays them: nothing makes them ask |
-| A7 | Types: the fields of `Progress` are private; `levels-in-one-place`, so that nobody begins a second one |
-| A11 | The same as for A1: there is one reader, and all who read a save come through it |
-| B1 | Types: only `rules::timers` makes a `Timer`, and has what waits; `one-list-of-what-waits`, so that what begins has one |
-| B2 | Types: `World` hands out effects and numbers to look at, and changes them only by the steps of `rules::effects`; clippy for `Effects::of_save` |
-| B4 | Types: the one number of a `Date` is private, and it comes only from a time or from the date before it; `one-clock`, so that a pulse has one time |
-| B5 | `same-every-time`: what runs has one kind of `Random`, and the start of the server makes it |
-| B6 | `commands-through-interpret`: whatever somebody types, orders or writes in a script comes to its command by the one function that asks. For whom a script or an order is carried out is said by whoever does so, and that is only read |
-| B9 | Types: only `skills::using` gives an `Able`, to whoever may, and one draw uses it up; `skills-through-their-table` for the skills, and `magic-through-its-caster` for the spells, which are only compared |
-| B14 | `news-through-channels`: whoever tells something to all who play asks `who_hears`, or has a line there with the reason |
+| A1 | Clippy restricts the readers and writer of `savefile` to `game::save` and `tw::saves`. A `Writable` or `Whole` holds the bytes for a file. `whole-saves-in-tw` checks who installs them in `tw` |
+| A2 | `files-in-one-place` restricts file access to `server::files` and `machine::install`. A player needs an `Installed` to leave unless deleted for good. A reader checks that the save is current |
+| A3 | The world's `AllItems` holds items and places together in the private tables of `rules::things::Things` |
+| A4 | `Arena` and `AllItems` give each new arrival a typed handle. `one-behind-each-handle` checks constructors and swaps where those tables are kept |
+| A5 | Transfers go through `rules::gold::Gold::pay`. `gold-for-a-reason` lists where gold can enter or leave. The caller must check how much a mortal can carry and bank |
+| A7 | The fields of `Progress` are private. `levels-in-one-place` limits who can start a new one |
+| A11 | The readers of saves have the same limits as in A1 |
+| B1 | `rules::timers` owns the timers. `one-list-of-what-waits` checks that the heart schedules them through `Heart::hears` |
+| B2 | `World` changes the effects through `rules::effects`. Clippy restricts calls to `Effects::of_save` |
+| B4 | The number of a `Date` is private. `one-clock` limits clock readings to `server::host::machine` |
+| B5 | `same-every-time` checks that the server starts the one stream of random numbers |
+| B6 | `commands-through-interpret` checks the entry to commands. A reader checks whose authority a script or order uses |
+| B9 | Only `skills::using` gives an `Able` and a draw consumes it. `skills-through-their-table` limits who asks. `magic-through-its-caster` covers the separate spell path, checked by comparison |
+| B14 | `news-through-channels` limits who sends to everyone. `channels::who_hears` decides who hears a channel. Only a log entry supplies a `LogLine` to keep |
 
 ### What is trusted
 
@@ -444,11 +444,12 @@ player who goes on changing, and may promise this and no more:
 
 ### A4 A handle finds what it was made for, or nothing
 
-- **Ways around it:** none from outside: `World` gives a `&mut` to no whole character, item or room. The
-  files in `game/src/world/live/` own the tables, and the theorem would call it a change of the thing if one of
-  them put something else behind an `Id`. For that it needs a second one, and no character and no item can be
-  copied. The rule `one-behind-each-handle` sees that they make none and swap no two. Of rooms, which are made
-  once, when the world begins, that is only read.
+- **Scope.** An `Id` belongs to the table that gave it out. It carries no world identity.
+  Removing a room and creating one with the same room number gives it a fresh handle within that world.
+  `World` lends out no mutable reference to a whole character, item or room. The files that own the
+  tables could still put something else behind a handle. Neither characters nor items can be cloned.
+  `one-behind-each-handle` checks constructors and calls to `std::mem::swap`. A reader checks that
+  nobody assigns a character or item taken out of the world to another handle.
 - **Closed:** writing an `Id` or a `Birth`; putting another character, item or room behind an `Id`:
   whoever changes an item or a room gets all about it but its number; copying `Handles`, and so a
   whole world, after which two things could have the same number. Examples that go these ways do not
@@ -698,9 +699,9 @@ player who goes on changing, and may promise this and no more:
   ends takes its own flags and numbers with it and nothing else; what has ended does nothing; each effect
   of a save counts once; and no order of the changes matters for a number, as long as only one of them is
   about the guild. Two wrong ends are refuted: one that takes a flag away that something else still
-  gives, as the server did, and one that brings back what an attack took away. Nobody can put
-  a whole character with other effects in the place of another: see A4. Missing for the whole: what `World`
-  does with the effects when somebody comes and goes is only compared. In C++ the tests cover what 0062
+  gives, as the server did, and one that brings back what an attack took away. A4 says what keeps a
+  character with other effects from taking another's place. What `World` does with the effects when
+  somebody comes and goes is only compared. In C++ the tests cover what 0062
   and the patches after it mended. Continual light and continual darkness take each other away when somebody
   comes into a room: `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to
   `Telling`, or the build warns, which CI refuses.
@@ -756,29 +757,34 @@ player who goes on changing, and may promise this and no more:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
   it. The start counts nothing that is in saves, in both servers: see
   [compat/README.md](compat/README.md).
-- **B9** Only `interpret` makes a `Call`, which says that the position is right for the command; only
-  `ask` takes it, and gives an `Able`; only the draw takes that, and the user pays and waits. Each can
-  be used once, and examples of the ways around it do not compile.
-  Proved (Kani), on the code, for any skill that there could be, with any price, any user and any draw:
-  whoever may use it can pay for it; whoever may not reads one reason, and nothing has happened; and
-  whoever may draws once at most, pays once, just what the entry says for how it went, and waits once
-  at most. That holds as well for a skill that asks after the draw what comes of it: if it is to cost
-  nothing, nothing was paid. A price that is taken twice is refuted. Both servers are asked the same with
-  generated users. The C++ server has no such entrance: each of its functions asks by itself, and
-  `game` in [conformance/README.md](conformance/README.md) names those that did so wrongly.
-  A skill of `skills::feats` is an entry in a table, with its draw and its price, and one function
-  goes through every entry: ask, whom, draw, steps. An entry that changes anything before the draw
-  does not compile, nor does one that asks for a name though the skill is not for a person. A monster
-  comes there too when its special procedure has it use a skill, and a program does by a line, as a
-  player.
-  Ways around it: whoever asks can drop the answer, and has used nothing up then. The rule
-  `skills-through-their-table` has all who ask, and reports another. Beside the table these are `doorbash`,
-  `shift` and `retreat`, which are for no person: that they do nothing before they ask, and draw before
-  anything comes of it, is only read. One of them does something without a draw, as in the C++ server:
-  whoever runs against a door that stands open runs through it, and pays no mana for that.
-  Not shown by the proof: that an entry asks for the right price. Some have none for the draw and a step
-  that takes the mana, all or half, as their functions do in the C++ server. That is compared
-  (`feats::skills_do_what_they_do_in_the_server`).
+- **B9** A player's command comes through `interpret` and `ask`. A monster's special procedure
+  uses `decides`. Both give an `Able` only if the user may try. A draw consumes it, and examples
+  of making one or spending it twice do not compile.
+  Kani checks the first reason for refusal for any user and base price. A refusal checks the connection once
+  without drawing, taking mana or making the user wait. The comparison checks the text.
+  For any trial the proof checks the bounds and result of the draw, the one call to take
+  the stated mana, even zero, and the wait if any. Where the draw comes first, the caller
+  can still cancel for free. Kani catches a second charge. The user must have the base price.
+  Growing two limbs can take twice that price and leave them below zero, as in `do_limb`.
+  The proof stops at these calls. The tests compare full commands, including what happens
+  before the draw, what the caller does after it and the resulting mana and wait.
+  The table checks at compile time that the steps in `before` change nothing. Damage dice and
+  giving up a form can come before the check. The steps in `begins` can act before the skill roll.
+  A monk's kick puts the price in `Step::Pays` after the contest.
+  `feats::skills_do_what_they_do_in_the_server` compares the entries.
+  A caller can drop an `Able`. The rule `skills-through-their-table` limits who can ask.
+  `feats` asks before `sample`, `ration` or `tan` looks for a corpse. Taking a sample uses up
+  material and tanning takes the corpse before the roll. A corpse loses weight only when
+  the ration is made. All three charge the full price on a good roll and half on a bad one.
+  `Carving::make` starts the wait on success, so a missing item costs full mana and no time.
+  Taking a sample takes three rounds on success and two on failure. A ration takes one
+  round either way and tanning takes four. The comparisons in `carving` cover all three commands
+  with and without the item kinds.
+  Three more ask for themselves. `doorbash` spends movement according to the door and the
+  outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
+  price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up
+  material can end the attempt for free. `retreat` takes no mana. A failed roll costs one
+  round and attempting a permitted move costs three.
 - **B10** Only the file of `Feelings` writes the two lists of a monster, and an example of the way
   around it does not compile. Whoever dies or leaves goes through one function of `World`, for all
   monsters at once, whether or not these can act on it now. Shown: `spec/grudges.spock`, proved for
