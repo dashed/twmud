@@ -3700,6 +3700,25 @@ fn positions(seed: u64) -> History {
             ],
             7,
         )
+        .step(
+            "three follow ann",
+            &[
+                (ANN, "stand"),
+                (ANN, "unlock door"),
+                (ANN, "open door"),
+                (GOD, "switch beardog"),
+                (GOD, "follow propann"),
+                (GOD, "return"),
+                (GOD, "switch 2.beardog"),
+                (GOD, "follow propann"),
+                (GOD, "return"),
+                (GOD, "switch 3.beardog"),
+                (GOD, "follow propann"),
+            ],
+            14,
+        )
+        .step("ann leads them east", &[(ANN, "east")], 4)
+        .step("the third is on its own", &[(GOD, "return")], 3)
         .stop()
 }
 
@@ -7823,6 +7842,9 @@ fn commands_do_the_same() {
         "This beast is already ridden.",
     ]);
     for one in &told.tellings {
+        // Two ordinary beardogs share a line. The one in which the god walks has its own.
+        let left = &one.read[&("ann leads them east".to_owned(), BOB.to_owned())];
+        assert_eq!(left.matches("beardog leaves east.").count(), 2, "{left}");
         for step in ["up", "and wakes"] {
             let read = &one.read[&(step.to_owned(), ANN.to_owned())];
             assert!(
