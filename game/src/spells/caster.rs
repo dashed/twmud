@@ -14,6 +14,7 @@ use crate::telling::{Line, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, ItemTraits, World};
+use crate::world::template::Effect;
 
 /// The book that somebody holds.
 fn book(world: &World, who: CharacterId) -> Option<ItemId> {
@@ -35,12 +36,11 @@ fn pages(book: &ItemTraits) -> impl Iterator<Item = (usize, Skill)> {
 /// it is no book: `can_inscribe` and `inscribe_book`.
 pub(crate) fn writes_a_page(book: &mut ItemTraits, spell: Skill, often: i32) -> bool {
     let is_book = book.kind == ItemKind::SpellBook.into();
-    let free = book.effects.iter().position(|page| page.on == 0);
+    let free = book.effects.iter().position(|page| page.is_on(On::Nothing));
     let Some(page) = free.filter(|page| is_book && *page < book.values.len()) else {
         return false;
     };
-    book.effects[page].on = PAGE;
-    book.effects[page].by = i32::from(spell.number()).into();
+    book.effects[page] = Effect::new(On::Page, spell.number().into());
     book.values[page] = often;
     true
 }
@@ -135,8 +135,7 @@ impl<S: Played> Scene for S {
             Some(Page(left)) => book.values[place] = left,
             None => {
                 book.values[place] = book.values[place].saturating_sub(1);
-                book.effects[place].on = 0;
-                book.effects[place].by = -1;
+                book.effects[place] = Effect::new(On::Nothing, -1);
                 reads(self, me, "The page goes blank.\n\r");
             }
         }

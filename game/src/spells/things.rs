@@ -148,7 +148,9 @@ fn bind(stage: &mut impl Magic, item: ItemId, effect: Effect) -> Result<(), Full
         return Err(Full::IsMagic);
     }
     let mut places = item.effects.iter_mut();
-    let place = places.find(|place| place.on == 0).ok_or(Full::NoPlace)?;
+    let place = places
+        .find(|place| place.is_on(On::Nothing))
+        .ok_or(Full::NoPlace)?;
     *place = effect;
     item.flags = item.flags.with(ItemFlags::MAGIC);
     Ok(())

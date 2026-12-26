@@ -68,7 +68,7 @@ pub fn command(
 fn effects_of(weapons: [&ItemTraits; 2]) -> Vec<Effect> {
     let mut all: Vec<Effect> = Vec::new();
     let both = weapons.into_iter().flat_map(|weapon| weapon.effects);
-    for effect in both.filter(|effect| effect.on != 0) {
+    for effect in both.filter(|effect| !effect.is_on(On::Nothing)) {
         let is_there = all.iter().any(|other| other.by == effect.by);
         if !(is_there && effect.is_on(On::Weapon) && FOR_ALL_HERE.contains(&effect.by)) {
             all.push(effect);

@@ -187,7 +187,11 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
         return;
     };
     // It is drawn also for an item that has no place left for it.
-    let Some(slot) = item.effects.iter_mut().find(|effect| effect.on == 0) else {
+    let Some(slot) = item
+        .effects
+        .iter_mut()
+        .find(|effect| effect.is_on(On::Nothing))
+    else {
         return;
     };
     let by = match property.by {

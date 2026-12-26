@@ -290,7 +290,11 @@ pub(super) fn tan(stage: &mut impl Played, able: Able<'_>) {
 fn gives_something(thing: &mut ItemTraits, level: i32, random: &mut dyn Random) {
     let steps = [5, 10, 15, 20, 30, 40];
     let better = steps.iter().filter(|than| level > **than).count() as i32;
-    let Some(free) = thing.effects.iter_mut().find(|effect| effect.on == 0) else {
+    let Some(free) = thing
+        .effects
+        .iter_mut()
+        .find(|effect| effect.is_on(On::Nothing))
+    else {
         return;
     };
     if random.number(1, 5) != 1 {

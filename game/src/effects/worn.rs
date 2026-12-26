@@ -28,7 +28,10 @@ pub fn worn(item: &Item, place: usize) -> Vec<Change> {
 /// What it changes for good in something that is made out of it: `AddAffects` in magic.c. Nothing behind
 /// the first empty place counts.
 pub fn built_in(item: &Item) -> impl Iterator<Item = Change> {
-    let effects = item.effects.iter().take_while(|effect| effect.on != 0);
+    let effects = item
+        .effects
+        .iter()
+        .take_while(|effect| !effect.is_on(On::Nothing));
     effects.map(|effect| Change {
         on: effect.on as i8,
         by: effect.by,

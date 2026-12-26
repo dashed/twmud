@@ -2,6 +2,7 @@
 
 use std::io::Write as _;
 
+use crate::effects::change::On;
 use crate::skills::Skill;
 use crate::world::code::{ItemKind, name_of_change};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags, Worded as _, names};
@@ -76,7 +77,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         }
         _ => (),
     }
-    let gives = |effect: &&Effect| effect.on != 0 && effect.by != 0;
+    let gives = |effect: &&Effect| !effect.is_on(On::Nothing) && effect.by != 0;
     let mut effects = item.effects.iter().filter(gives).peekable();
     if effects.peek().is_some() {
         line(format_args!("Can affect you as :"));
