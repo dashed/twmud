@@ -5,6 +5,7 @@ use super::harm::LAST_MORTAL;
 use super::identify::describe;
 use super::working::{Magic, Working, classes_of, is_god, reads};
 use crate::class::Class;
+use crate::effects::change::On;
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::slot::Slot;
@@ -108,10 +109,7 @@ pub(super) fn carry_out(stage: &mut impl Magic, working: &Working, item: ItemId,
             reads(stage, caster, text);
         }
         ToThings::Fill(gives, text) => {
-            let gives = Effect {
-                on: GIVES,
-                by: gives.0.cast_signed(),
-            };
+            let gives = Effect::new(On::Affected, gives.0.cast_signed());
             match bind(stage, item, gives) {
                 Ok(()) => show(stage, caster, item, text, true),
                 Err(_) => reads(
@@ -132,10 +130,6 @@ pub(super) fn carry_out(stage: &mut impl Magic, working: &Working, item: ItemId,
         }
     }
 }
-
-/// `APPLY_SPELL` and `APPLY_HITNDAM` in structs.h.
-const GIVES: i16 = 29;
-const HITS_AND_HURTS: i16 = 40;
 
 /// Why there can be no more magic in a thing.
 enum Full {
@@ -168,10 +162,8 @@ fn enchant(stage: &mut impl Magic, working: &Working, item: ItemId) {
         return;
     }
     let above = |least: &&u8| working.level > **least;
-    let effect = Effect {
-        on: HITS_AND_HURTS,
-        by: 1 + [20, 40, 80, 120, LAST_MORTAL].iter().filter(above).count() as i64,
-    };
+    let better = 1 + [20, 40, 80, 120, LAST_MORTAL].iter().filter(above).count() as i64;
+    let effect = Effect::new(On::HitAndDamage, better);
     if let Err(full) = bind(stage, item, effect) {
         let text = match full {
             Full::IsMagic => "This weapon is already enchanted!\n\r",

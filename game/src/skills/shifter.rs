@@ -5,11 +5,12 @@ use super::feats::{Choice, FEAT, Feat, Off, usual};
 use super::table::Skill;
 use super::using::{Cost, Mana, Trial};
 use crate::class::Class;
+use crate::effects::change::On;
 use crate::effects::lasting::{Form, Hands};
 use crate::shapes::{COCOON as A_COCOON, Guise, POOL};
 use crate::slot::Slot;
 use crate::spells::gives::Who::Actor;
-use crate::spells::gives::{By, GIFT, Gift, If, Step, affected, on, seen, tell};
+use crate::spells::gives::{By, GIFT, Gift, If, Step, affected, seen, tell};
 use crate::world::flags::{AffectFlags, MonsterFlags};
 
 /// What hands hold and wear that are weapons: `shifter_form_test` in act.info.c.
@@ -161,7 +162,7 @@ pub(super) const PLATE: Feat = Feat {
     well: &[
         Step::TakesOff(PLATED),
         Step::Gift(Gift {
-            on: on::ARMOR,
+            on: On::Armor,
             by: By::ActorLevel(|level| -25 * tenth(level)),
             mana: 5,
             form: Form::Body,
@@ -346,7 +347,7 @@ pub(super) const FORM: Feat = Feat {
     ..FEAT
 };
 
-const fn weapon(form: Form, on: i8, mana: i32, is_another: bool) -> Step {
+const fn weapon(form: Form, on: On, mana: i32, is_another: bool) -> Step {
     Step::Gift(Gift {
         on,
         by: By::ActorLevel(tenth),
@@ -377,8 +378,8 @@ macro_rules! formed {
             trial: TRIAL,
             well: &[
                 Step::TakesOff(FORMED),
-                weapon(Form::Hands(Hands::$hands), on::DICE_AND_SIDES, 3, false),
-                weapon(Form::Hands(Hands::$hands), on::HIT_AND_DAMAGE, 2, true),
+                weapon(Form::Hands(Hands::$hands), On::DiceAndSides, 3, false),
+                weapon(Form::Hands(Hands::$hands), On::HitAndDamage, 2, true),
                 tell(
                     Actor,
                     concat!(

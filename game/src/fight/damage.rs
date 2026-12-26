@@ -11,6 +11,7 @@ use super::death::is_taken_to;
 use super::killed::killed;
 use super::words::{MISSES, Said, of_a_hit};
 use super::{Fate, Means, Scene, Strike, begin, shields, shown, stop};
+use crate::effects::change::On;
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::riding;
@@ -31,13 +32,6 @@ const MOST_TO_FIGHT_BACK: usize = 5;
 
 /// The rooms in which teams capture flags.
 const FIELD: RangeInclusive<i64> = 33300..=33398;
-
-/// `APPLY_*` in structs.h, as far as a fight asks.
-mod apply {
-    pub const HIT_BONUS: i16 = 18;
-    pub const FLAGS: i16 = 29;
-    pub const HIT_AND_DAMAGE: i16 = 40;
-}
 
 /// Somebody hurts somebody by so many points, before anything protects from it. They fight each other
 /// from then on. If it was their end, that is seen to when this comes back.
@@ -337,8 +331,7 @@ fn strikes_with(world: &World, by: CharacterId, with: Means) -> With {
     match weapon.and_then(|weapon| world.item(weapon)) {
         Some(weapon) if strike != Strike::Hit => {
             let effects = weapon.effects.iter();
-            let better =
-                effects.filter(|it| matches!(it.on, apply::HIT_BONUS | apply::HIT_AND_DAMAGE));
+            let better = effects.filter(|it| it.is_on(On::HitBonus) || it.is_on(On::HitAndDamage));
             let hit_bonus = better.fold(0, |sum: i32, it| sum.wrapping_add(it.by as i32));
             With::Weapon { hit_bonus }
         }
@@ -354,7 +347,7 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     let saves = |item: ItemId| {
         let effects = world.item(item).map(|item| &item.effects);
         effects.is_some_and(|effects| {
-            let flags = effects.iter().filter(|it| it.on == apply::FLAGS);
+            let flags = effects.iter().filter(|it| it.is_on(On::Affected));
             let mut flags = flags.map(|it| AffectFlags(it.by.cast_unsigned()));
             flags.any(|flags| flags.has(AffectFlags::LIFE_PROT))
         })

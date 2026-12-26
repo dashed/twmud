@@ -7,15 +7,13 @@ use rules::position::Position;
 use super::casting::{Art, Caster, Page, Scene, Silence};
 use super::target::Target;
 use super::working::{Fate, Goal, Magic, Source, Working, is_god, reads, reads_the_line, work};
+use crate::effects::change::On;
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
 use crate::telling::{Line, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, ItemTraits, World};
-
-/// What a page is for: `APPLY_BOOK_SPELL` in structs.h.
-const PAGE: i16 = 51;
 
 /// The book that somebody holds.
 fn book(world: &World, who: CharacterId) -> Option<ItemId> {
@@ -29,7 +27,7 @@ fn pages(book: &ItemTraits) -> impl Iterator<Item = (usize, Skill)> {
     let pages = book.effects.iter().take(book.values.len()).enumerate();
     pages.filter_map(|(place, page)| {
         let spell = Skill::from_number(i32::try_from(page.by).ok()?)?;
-        (page.on == PAGE).then_some((place, spell))
+        page.is_on(On::Page).then_some((place, spell))
     })
 }
 

@@ -1,5 +1,7 @@
 //! What the items of a kind have in common: `parse_object` in db.object.c.
 
+use rules::effects::change::On;
+
 use super::super::code::{Coded, ItemKind};
 use super::super::flags::{ItemFlags, WearFlags};
 use super::super::number::ItemNumber;
@@ -57,10 +59,21 @@ pub struct ItemTemplate {
 /// What an item does to who wears it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Effect {
-    /// What it changes, by number: `APPLY_` in structs.h. 0 is nothing.
+    /// What it changes, by its [number](On::number). 0 is nothing.
     pub on: i16,
     /// By how much, or a set of flags, or a spell.
     pub by: i64,
+}
+
+impl Effect {
+    pub const fn new(on: On, by: i64) -> Effect {
+        let on = on.number() as i16;
+        Effect { on, by }
+    }
+
+    pub const fn is_on(&self, what: On) -> bool {
+        self.on == what.number() as i16
+    }
 }
 
 impl Numbered for ItemTemplate {

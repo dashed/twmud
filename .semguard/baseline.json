@@ -204,30 +204,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::effects::cuts::FLAGS"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::effects::worn::ARMOR"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::fight::damage::apply::FLAGS"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::fight::damage::apply::HIT_AND_DAMAGE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::looking::items::MOST_KINDS"
       }
     },
@@ -270,49 +246,7 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::spells::blows::MOVEMENT"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::spells::gives::on::ARMOR"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::spells::gives::on::DICE_AND_SIDES"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::spells::gives::on::HIT_AND_DAMAGE"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::world::live::character::start::NO_ARMOR"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::world::making::property::ARMOR"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::world::making::property::DICE_AND_SIDES"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::world::making::property::MOVEMENT"
       }
     },
     {

@@ -53,6 +53,34 @@ fn any_caster() -> Option<Caster> {
     })
 }
 
+/// Whatever a number is about says that number again, and nothing else has it. For a number that is about
+/// nothing it is 0.
+#[kani::proof]
+fn each_number_is_about_one_thing() {
+    let number = kani::any();
+    let on = On::of(number);
+    // What handler.c applies, and the four places for a weapon, food, a book and poison.
+    let used = matches!(number, 1..=6 | 9..=14 | 17..=44 | 47..=65 | 67..=78);
+    assert_eq!(on.number(), if used { number } else { 0 });
+    kani::cover!(matches!(on, On::Skill(_)), "a skill");
+    kani::cover!(on == On::Nothing && number != 0, "nothing has this number");
+
+    let named: On = kani::any();
+    let code = named.number();
+    if code != 0 {
+        assert_eq!(On::of(code), named);
+    } else {
+        assert!(matches!(
+            named,
+            On::Nothing | On::SavingThrow(5..) | On::Skill(_)
+        ));
+    }
+    kani::cover!(
+        matches!(named, On::Skill(_)) && code == 0,
+        "no item changes this skill"
+    );
+}
+
 /// Each hour takes one from those that are left, and the one after the last ends it. So one of 5
 /// hours ends when the sixth is over, by induction.
 #[kani::proof]

@@ -1,6 +1,7 @@
 //! Saving throws: how somebody escapes a spell, or half of what it does.
 
 use crate::class::{Class, Levels};
+use crate::effects::change::On;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::world::live::{CharacterId, World};
@@ -28,6 +29,11 @@ impl Saving {
         Saving::Breath,
         Saving::Spell,
     ];
+
+    /// What changes how well somebody does it.
+    pub const fn throw(self) -> On {
+        On::SavingThrow(self as usize)
+    }
 }
 
 /// For each class, after how many levels each of its throws gets better by one.

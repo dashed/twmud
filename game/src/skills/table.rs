@@ -5,6 +5,7 @@
 use rules::position::Position;
 
 use crate::class::{Class, Levels};
+use crate::effects::change::On;
 use crate::world::flags::flags;
 
 /// The least level of a class that does not have the skill: above the highest that a player can
@@ -150,6 +151,11 @@ impl Skill {
 
     pub const fn number(self) -> u16 {
         self as u16
+    }
+
+    /// What an item changes when it helps or hinders this skill.
+    pub(crate) const fn effect(self) -> On {
+        On::Skill(self.number() as usize)
     }
 
     /// What has this number, also if nothing has it: `spell_name` in spelltab.c.

@@ -83,7 +83,7 @@ impl Flags {
 /// One thing that an effect or an item changes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Change {
-    /// `APPLY_*` in structs.h. See [`On::of`].
+    /// See [`On::number`].
     pub on: i8,
     /// By how much, or a set of flags.
     pub by: i64,
@@ -93,6 +93,7 @@ pub struct Change {
 
 /// What a [`Change`] is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum On {
     Strength,
     Dexterity,
@@ -134,12 +135,20 @@ pub enum On {
     Susceptible,
     /// Nothing but the flags that come besides, which are then of the second word.
     FlagsOfMore,
-    /// Nothing but the flags that come besides. Either the number is meant for something else, such
-    /// as what a weapon casts, or the server knows no such place and says so in its log.
+    /// Nothing but the flags that come besides, as with all that follow. This one is a spell that a
+    /// weapon lets out when it strikes, or [`Food`](On::Food) when somebody eats it, or that is on a
+    /// [`Page`](On::Page) of a book.
+    Weapon,
+    Food,
+    Page,
+    /// So much life a poison takes.
+    Poison,
+    /// Either there is nothing, or the server knows no such number and says so in its log.
     Nothing,
 }
 
 impl On {
+    /// By its number in the files, the saves and the server: `APPLY_*` in structs.h.
     pub fn of(number: i8) -> On {
         match number {
             1 => On::Strength,
@@ -163,6 +172,8 @@ impl On {
             27 => On::Susceptible,
             28 => On::Immune,
             29 => On::Affected,
+            30 => On::Weapon,
+            31 => On::Food,
             32 => On::Skill(48),  // backstab
             33 => On::Skill(50),  // kick
             34 => On::Skill(45),  // sneak
@@ -180,6 +191,8 @@ impl On {
             48 => On::More,
             49 => On::FlagsOfMore,
             50 => On::Charisma,
+            51 => On::Page,
+            52 => On::Poison,
             53 => On::Skill(135), // throw
             54 => On::Skill(190), // trip
             55 => On::Skill(183), // disarm
@@ -206,6 +219,85 @@ impl On {
             77 => On::Skill(161), // constrict
             78 => On::Skill(146), // blast
             _ => On::Nothing,
+        }
+    }
+
+    /// The number that [`On::of`] knows it by. 0 is nothing, and also a skill or a saving throw that
+    /// nothing can change.
+    pub const fn number(self) -> i8 {
+        match self {
+            On::Nothing => 0,
+            On::Strength => 1,
+            On::Dexterity => 2,
+            On::Intelligence => 3,
+            On::Wisdom => 4,
+            On::Constitution => 5,
+            On::Sex => 6,
+            On::Age => 9,
+            On::Weight => 10,
+            On::Height => 11,
+            On::MostMana => 12,
+            On::MostHitPoints => 13,
+            On::MostMovement => 14,
+            On::Armor => 17,
+            On::HitBonus => 18,
+            On::DamageBonus => 19,
+            On::SavingThrow(which) if which < 5 => 20 + which as i8,
+            On::SavingThrow(_) => 0,
+            On::SavingThrows => 25,
+            On::Resistant => 26,
+            On::Susceptible => 27,
+            On::Immune => 28,
+            On::Affected => 29,
+            On::Weapon => 30,
+            On::Food => 31,
+            On::HitAndDamage => 40,
+            On::DiceAndSides => 41,
+            On::Dice => 42,
+            On::Sides => 43,
+            On::Guild => 44,
+            On::More => 48,
+            On::FlagsOfMore => 49,
+            On::Charisma => 50,
+            On::Page => 51,
+            On::Poison => 52,
+            On::Skill(skill) => match skill {
+                48 => 32,  // backstab
+                50 => 33,  // kick
+                45 => 34,  // sneak
+                46 => 35,  // hide
+                51 => 36,  // bash
+                49 => 37,  // pick
+                47 => 38,  // steal
+                180 => 39, // hunt
+                155 => 47, // ride
+                135 => 53, // throw
+                190 => 54, // trip
+                183 => 55, // disarm
+                333 => 56, // shield block
+                192 => 57, // search
+                148 => 58, // holy war cry
+                131 => 59, // meditate
+                154 => 60, // stun
+                179 => 61, // archery
+                346 => 62, // pinch
+                147 => 63, // lay on hands
+                332 => 64, // shield punch
+                325 => 65, // flail
+                327 => 67, // gouge
+                326 => 68, // divert
+                185 => 69, // push
+                149 => 70, // blessing
+                150 => 71, // heroic rescue
+                151 => 72, // thrust
+                156 => 73, // doorbash
+                130 => 74, // hypnosis
+                160 => 75, // telekinetic thought
+                159 => 76, // combustion
+                161 => 77, // constrict
+                146 => 78, // blast
+                _ => 0,
+            },
         }
     }
 }

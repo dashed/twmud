@@ -285,6 +285,10 @@ inductive effects.change.On where
 | Immune : effects.change.On
 | Susceptible : effects.change.On
 | FlagsOfMore : effects.change.On
+| Weapon : effects.change.On
+| Food : effects.change.On
+| Page : effects.change.On
+| Poison : effects.change.On
 | Nothing : effects.change.On
 
 /-- [rules::effects::change::Change]

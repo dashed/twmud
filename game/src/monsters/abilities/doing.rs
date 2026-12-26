@@ -4,13 +4,13 @@
 //! last while a player has the mana for them it has for good. A skill it uses like a player who has typed
 //! the command.
 
-use crate::effects::change::Flags;
+use crate::effects::change::{Flags, On as Changes};
 use crate::following::{Obeying, order};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::skills::feats::{self, SHIELDED};
 use crate::skills::{Played, Skill};
-use crate::spells::gives::{Both, By, GIFT, Gift, Step, Who, on, seen, sets};
+use crate::spells::gives::{Both, By, GIFT, Gift, Step, Who, seen, sets};
 use crate::spells::working::Fate;
 use crate::spells::{monster_casts, of_a_monster};
 use crate::telling::{Act, Telling, To};
@@ -76,7 +76,7 @@ const SHIELDS_ITSELF: Attempt = Attempt {
             "$n is surounded by a magical globe which is tranparent.",
         ),
         Step::Gift(Gift {
-            on: on::RESISTANT,
+            on: Changes::Resistant,
             by: By::Level(|_| SHIELDED.0 as i32),
             mana: 10,
             is_another: true,

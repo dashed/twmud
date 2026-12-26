@@ -3052,6 +3052,8 @@ def effects.change.On.of (number : Std.I8) : Result effects.change.On := do
   | 27#iscalar => ok effects.change.On.Susceptible
   | 28#iscalar => ok effects.change.On.Immune
   | 29#iscalar => ok effects.change.On.Affected
+  | 30#iscalar => ok effects.change.On.Weapon
+  | 31#iscalar => ok effects.change.On.Food
   | 32#iscalar => ok (effects.change.On.Skill 48#usize)
   | 33#iscalar => ok (effects.change.On.Skill 50#usize)
   | 34#iscalar => ok (effects.change.On.Skill 45#usize)
@@ -3069,6 +3071,8 @@ def effects.change.On.of (number : Std.I8) : Result effects.change.On := do
   | 48#iscalar => ok effects.change.On.More
   | 49#iscalar => ok effects.change.On.FlagsOfMore
   | 50#iscalar => ok effects.change.On.Charisma
+  | 51#iscalar => ok effects.change.On.Page
+  | 52#iscalar => ok effects.change.On.Poison
   | 53#iscalar => ok (effects.change.On.Skill 135#usize)
   | 54#iscalar => ok (effects.change.On.Skill 190#usize)
   | 55#iscalar => ok (effects.change.On.Skill 183#usize)
@@ -3231,6 +3235,18 @@ def effects.change.Change.impl.flags
   | effects.change.On.FlagsOfMore =>
     let i ← lift (IScalar.hcast .U64 self.flags)
     effects.change.Flags.impl.more i
+  | effects.change.On.Weapon =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Food =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Page =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
+  | effects.change.On.Poison =>
+    let i ← lift (IScalar.hcast .U64 self.flags)
+    effects.change.Flags.impl.affected i
   | effects.change.On.Nothing =>
     let i ← lift (IScalar.hcast .U64 self.flags)
     effects.change.Flags.impl.affected i
@@ -3472,6 +3488,10 @@ def effects.change.On.Insts.CoreFmtDebug.fmt
     core.fmt.Formatter.write_str f (toStr "Susceptible")
   | effects.change.On.FlagsOfMore =>
     core.fmt.Formatter.write_str f (toStr "FlagsOfMore")
+  | effects.change.On.Weapon => core.fmt.Formatter.write_str f (toStr "Weapon")
+  | effects.change.On.Food => core.fmt.Formatter.write_str f (toStr "Food")
+  | effects.change.On.Page => core.fmt.Formatter.write_str f (toStr "Page")
+  | effects.change.On.Poison => core.fmt.Formatter.write_str f (toStr "Poison")
   | effects.change.On.Nothing =>
     core.fmt.Formatter.write_str f (toStr "Nothing")
 
@@ -3543,6 +3563,10 @@ def effects.change.On.Insts.CoreCmpPartialEqOn.eq
       | effects.change.On.Immune => ok true
       | effects.change.On.Susceptible => ok true
       | effects.change.On.FlagsOfMore => ok true
+      | effects.change.On.Weapon => ok true
+      | effects.change.On.Food => ok true
+      | effects.change.On.Page => ok true
+      | effects.change.On.Poison => ok true
       | effects.change.On.Nothing => ok true
     | effects.change.On.SavingThrows => ok true
     | effects.change.On.Dice => ok true
@@ -3582,6 +3606,10 @@ def effects.change.On.Insts.CoreCmpPartialEqOn.eq
       | effects.change.On.Immune => ok true
       | effects.change.On.Susceptible => ok true
       | effects.change.On.FlagsOfMore => ok true
+      | effects.change.On.Weapon => ok true
+      | effects.change.On.Food => ok true
+      | effects.change.On.Page => ok true
+      | effects.change.On.Poison => ok true
       | effects.change.On.Nothing => ok true
     | effects.change.On.Affected => ok true
     | effects.change.On.More => ok true
@@ -3589,6 +3617,10 @@ def effects.change.On.Insts.CoreCmpPartialEqOn.eq
     | effects.change.On.Immune => ok true
     | effects.change.On.Susceptible => ok true
     | effects.change.On.FlagsOfMore => ok true
+    | effects.change.On.Weapon => ok true
+    | effects.change.On.Food => ok true
+    | effects.change.On.Page => ok true
+    | effects.change.On.Poison => ok true
     | effects.change.On.Nothing => ok true
   else ok false
 
@@ -3622,6 +3654,87 @@ def effects.change.On.Insts.CoreCmpEq : core.cmp.Eq effects.change.On := {
   assert_fields_are_eq :=
     effects.change.On.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [rules::effects::change::{rules::effects::change::On}::number]:
+
+    Visibility: public -/
+def effects.change.On.number (self : effects.change.On) : Result Std.I8 := do
+  match self with
+  | effects.change.On.Strength => ok 1#i8
+  | effects.change.On.Dexterity => ok 2#i8
+  | effects.change.On.Intelligence => ok 3#i8
+  | effects.change.On.Wisdom => ok 4#i8
+  | effects.change.On.Constitution => ok 5#i8
+  | effects.change.On.Charisma => ok 50#i8
+  | effects.change.On.Sex => ok 6#i8
+  | effects.change.On.Age => ok 9#i8
+  | effects.change.On.Weight => ok 10#i8
+  | effects.change.On.Height => ok 11#i8
+  | effects.change.On.MostMana => ok 12#i8
+  | effects.change.On.MostHitPoints => ok 13#i8
+  | effects.change.On.MostMovement => ok 14#i8
+  | effects.change.On.Armor => ok 17#i8
+  | effects.change.On.HitBonus => ok 18#i8
+  | effects.change.On.DamageBonus => ok 19#i8
+  | effects.change.On.HitAndDamage => ok 40#i8
+  | effects.change.On.SavingThrow which =>
+    if which < 5#usize
+    then let i ← lift (UScalar.hcast .I8 which)
+         20#i8 + i
+    else ok 0#i8
+  | effects.change.On.SavingThrows => ok 25#i8
+  | effects.change.On.Dice => ok 42#i8
+  | effects.change.On.Sides => ok 43#i8
+  | effects.change.On.DiceAndSides => ok 41#i8
+  | effects.change.On.Guild => ok 44#i8
+  | effects.change.On.Skill skill =>
+    match skill.val with
+    | 48 => ok 32#i8
+    | 50 => ok 33#i8
+    | 45 => ok 34#i8
+    | 46 => ok 35#i8
+    | 51 => ok 36#i8
+    | 49 => ok 37#i8
+    | 47 => ok 38#i8
+    | 180 => ok 39#i8
+    | 155 => ok 47#i8
+    | 135 => ok 53#i8
+    | 190 => ok 54#i8
+    | 183 => ok 55#i8
+    | 333 => ok 56#i8
+    | 192 => ok 57#i8
+    | 148 => ok 58#i8
+    | 131 => ok 59#i8
+    | 154 => ok 60#i8
+    | 179 => ok 61#i8
+    | 346 => ok 62#i8
+    | 147 => ok 63#i8
+    | 332 => ok 64#i8
+    | 325 => ok 65#i8
+    | 327 => ok 67#i8
+    | 326 => ok 68#i8
+    | 185 => ok 69#i8
+    | 149 => ok 70#i8
+    | 150 => ok 71#i8
+    | 151 => ok 72#i8
+    | 156 => ok 73#i8
+    | 130 => ok 74#i8
+    | 160 => ok 75#i8
+    | 159 => ok 76#i8
+    | 161 => ok 77#i8
+    | 146 => ok 78#i8
+    | _ => ok 0#i8
+  | effects.change.On.Affected => ok 29#i8
+  | effects.change.On.More => ok 48#i8
+  | effects.change.On.Resistant => ok 26#i8
+  | effects.change.On.Immune => ok 28#i8
+  | effects.change.On.Susceptible => ok 27#i8
+  | effects.change.On.FlagsOfMore => ok 49#i8
+  | effects.change.On.Weapon => ok 30#i8
+  | effects.change.On.Food => ok 31#i8
+  | effects.change.On.Page => ok 51#i8
+  | effects.change.On.Poison => ok 52#i8
+  | effects.change.On.Nothing => ok 0#i8
 
 /-- [rules::effects::lasting::{impl core::clone::Clone for rules::effects::lasting::Effect<W>}::clone]:
 
@@ -6254,6 +6367,10 @@ def effects.numbers.steps
   | effects.change.On.Immune => ok 0#i64
   | effects.change.On.Susceptible => ok 0#i64
   | effects.change.On.FlagsOfMore => ok 0#i64
+  | effects.change.On.Weapon => ok 0#i64
+  | effects.change.On.Food => ok 0#i64
+  | effects.change.On.Page => ok 0#i64
+  | effects.change.On.Poison => ok 0#i64
   | effects.change.On.Nothing => ok 0#i64
 
 /-- [rules::effects::numbers::strength_steps]: loop body 0:
@@ -6347,6 +6464,10 @@ def effects.numbers.turn_loop.body
       | effects.change.On.Immune => ok turned
       | effects.change.On.Susceptible => ok turned
       | effects.change.On.FlagsOfMore => ok turned
+      | effects.change.On.Weapon => ok turned
+      | effects.change.On.Food => ok turned
+      | effects.change.On.Page => ok turned
+      | effects.change.On.Poison => ok turned
       | effects.change.On.Nothing => ok turned
     let at1 ← «at» + 1#usize
     ok (cont (turned1, at1))
@@ -6535,6 +6656,10 @@ def effects.numbers.Numbers.add
   | effects.change.On.Immune => ok self
   | effects.change.On.Susceptible => ok self
   | effects.change.On.FlagsOfMore => ok self
+  | effects.change.On.Weapon => ok self
+  | effects.change.On.Food => ok self
+  | effects.change.On.Page => ok self
+  | effects.change.On.Poison => ok self
   | effects.change.On.Nothing => ok self
 
 /-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::changed]: loop body 0:
@@ -6830,6 +6955,10 @@ def effects.numbers.skill_loop.body
       | effects.change.On.Immune => ok sum
       | effects.change.On.Susceptible => ok sum
       | effects.change.On.FlagsOfMore => ok sum
+      | effects.change.On.Weapon => ok sum
+      | effects.change.On.Food => ok sum
+      | effects.change.On.Page => ok sum
+      | effects.change.On.Poison => ok sum
       | effects.change.On.Nothing => ok sum
     let at1 ← «at» + 1#usize
     ok (cont (sum1, at1))

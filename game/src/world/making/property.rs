@@ -9,7 +9,9 @@ use super::super::flags::{AffectFlags, Immunities, ItemFlags};
 use super::super::live::ItemTraits;
 use super::super::template::Effect;
 use super::super::text::Text;
+use crate::effects::change::On;
 use crate::random::Random;
+use crate::skills::Skill;
 
 use Of::{Groups, Properties};
 
@@ -34,7 +36,7 @@ struct Property {
     level: i64,
     name: &'static str,
     /// What it changes: [`Effect::on`].
-    on: i16,
+    on: On,
     by: By,
 }
 
@@ -188,13 +190,11 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
     let Some(slot) = item.effects.iter_mut().find(|effect| effect.on == 0) else {
         return;
     };
-    *slot = Effect {
-        on: property.on,
-        by: match property.by {
-            By::Always(by) => by,
-            By::Between(from, to) => random.number(from, to).into(),
-        },
+    let by = match property.by {
+        By::Always(by) => by,
+        By::Between(from, to) => random.number(from, to).into(),
     };
+    *slot = Effect::new(property.on, by);
     item.flags = item.flags.with(ItemFlags::NO_LOCATE);
     // One with a long name does not say what it has.
     if item.short_description.as_bytes().len() + property.name.len() < 44 {
@@ -212,40 +212,6 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
 }
 
 // ---- What there is ----
-
-// `APPLY_` in structs.h.
-const STRENGTH: i16 = 1;
-pub(crate) const DEXTERITY: i16 = 2;
-const INTELLIGENCE: i16 = 3;
-const WISDOM: i16 = 4;
-const CONSTITUTION: i16 = 5;
-const AGE: i16 = 9;
-const MANA: i16 = 12;
-const HIT_POINTS: i16 = 13;
-const MOVEMENT: i16 = 14;
-const ARMOR: i16 = 17;
-const HITTING: i16 = 18;
-const DAMAGE: i16 = 19;
-const RESISTANCE: i16 = 26;
-const SUSCEPTIBILITY: i16 = 27;
-const IMMUNITY: i16 = 28;
-const SPELL: i16 = 29;
-/// What a weapon does when it hits.
-pub(crate) const WEAPON_SPELL: i16 = 30;
-const BACKSTAB: i16 = 32;
-const SNEAK: i16 = 34;
-const HIDE: i16 = 35;
-const BASH: i16 = 36;
-const PICK: i16 = 37;
-const STEAL: i16 = 38;
-const TRACK: i16 = 39;
-const HITTING_AND_DAMAGE: i16 = 40;
-const DICE_AND_SIDES: i16 = 41;
-const DICE: i16 = 42;
-const SIDES: i16 = 43;
-const RIDE: i16 = 47;
-const SPELL_OF_THE_SECOND_WORD: i16 = 48;
-const CHARISMA: i16 = 50;
 
 const fn any(weight: i32, of: Of) -> Group {
     from_level(0, weight, of)
@@ -269,7 +235,7 @@ const fn weapons(weight: i32, of: Of) -> Group {
     }
 }
 
-const fn same(weight: i32, name: &'static str, on: i16, by: i64) -> Property {
+const fn same(weight: i32, name: &'static str, on: On, by: i64) -> Property {
     Property {
         weight,
         level: 0,
@@ -279,7 +245,7 @@ const fn same(weight: i32, name: &'static str, on: i16, by: i64) -> Property {
     }
 }
 
-const fn changes(weight: i32, name: &'static str, on: i16, from: i32, to: i32) -> Property {
+const fn changes(weight: i32, name: &'static str, on: On, from: i32, to: i32) -> Property {
     Property {
         weight,
         level: 0,
@@ -291,39 +257,39 @@ const fn changes(weight: i32, name: &'static str, on: i16, from: i32, to: i32) -
 
 /// By [`AffectFlags`].
 const fn flags(weight: i32, name: &'static str, flags: u64) -> Property {
-    same(weight, name, SPELL, flags as i64)
+    same(weight, name, On::Affected, flags as i64)
 }
 
 const fn more_flags(weight: i32, name: &'static str, flags: i64) -> Property {
-    same(weight, name, SPELL_OF_THE_SECOND_WORD, flags)
+    same(weight, name, On::More, flags)
 }
 
 /// By the number of a spell or a skill.
 const fn casts(weight: i32, name: &'static str, spell: i64) -> Property {
-    same(weight, name, WEAPON_SPELL, spell)
+    same(weight, name, On::Weapon, spell)
 }
 
-const fn chaos(weight: i32, on: i16, kind: Immunities) -> Property {
+const fn chaos(weight: i32, on: On, kind: Immunities) -> Property {
     same(weight, "Chaos", on, kind.0 as i64)
 }
 
 const fn suffers(weight: i32, kind: Immunities) -> Property {
-    chaos(weight, SUSCEPTIBILITY, kind)
+    chaos(weight, On::Susceptible, kind)
 }
 
 const fn is_immune(weight: i32, kind: Immunities) -> Property {
-    chaos(weight, IMMUNITY, kind)
+    chaos(weight, On::Immune, kind)
 }
 
 const fn resists(weight: i32, level: i64, kind: Immunities) -> Property {
     Property {
         level,
-        ..chaos(weight, RESISTANCE, kind)
+        ..chaos(weight, On::Resistant, kind)
     }
 }
 
 const fn resists_all(weight: i32, name: &'static str, kinds: i64) -> Property {
-    same(weight, name, RESISTANCE, kinds)
+    same(weight, name, On::Resistant, kinds)
 }
 
 /// The groups and what is in them, in the order of `setup_random_tree`.
@@ -421,12 +387,12 @@ const ALL: &[Group] = &[
                     flags(20, "Allsight", 0x4600_8038),
                     flags(40, "Hiding", 0x18_2002),
                     flags(60, "the Protector", 0x4_0080),
-                    changes(40, "Eternal Health", HIT_POINTS, 150, 200),
-                    changes(40, "Eternal Magic", MANA, 150, 200),
-                    changes(40, "Eternal Life", AGE, 100, 150),
-                    changes(60, "Flawlessness", HITTING, 10, 20),
-                    changes(30, "Slaughter", HITTING_AND_DAMAGE, 7, 10),
-                    changes(20, "Rage", DICE_AND_SIDES, 3, 5),
+                    changes(40, "Eternal Health", On::MostHitPoints, 150, 200),
+                    changes(40, "Eternal Magic", On::MostMana, 150, 200),
+                    changes(40, "Eternal Life", On::Age, 100, 150),
+                    changes(60, "Flawlessness", On::HitBonus, 10, 20),
+                    changes(30, "Slaughter", On::HitAndDamage, 7, 10),
+                    changes(20, "Rage", On::DiceAndSides, 3, 5),
                 ]),
             ),
         ]),
@@ -438,142 +404,142 @@ const ALL: &[Group] = &[
             any(
                 100,
                 Properties(&[
-                    changes(150, "Weakness", STRENGTH, -5, -1),
-                    changes(100, "Might", STRENGTH, 1, 2),
-                    changes(50, "Strength", STRENGTH, 2, 3),
-                    changes(25, "Power", STRENGTH, 3, 4),
+                    changes(150, "Weakness", On::Strength, -5, -1),
+                    changes(100, "Might", On::Strength, 1, 2),
+                    changes(50, "Strength", On::Strength, 2, 3),
+                    changes(25, "Power", On::Strength, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Fools", INTELLIGENCE, -5, -1),
-                    changes(100, "Learning", INTELLIGENCE, 1, 2),
-                    changes(50, "Intelligence", INTELLIGENCE, 2, 3),
-                    changes(25, "Knowledge", INTELLIGENCE, 3, 4),
+                    changes(150, "Fools", On::Intelligence, -5, -1),
+                    changes(100, "Learning", On::Intelligence, 1, 2),
+                    changes(50, "Intelligence", On::Intelligence, 2, 3),
+                    changes(25, "Knowledge", On::Intelligence, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Ignorance", WISDOM, -5, -1),
-                    changes(100, "Discretion", WISDOM, 1, 2),
-                    changes(50, "Wisdom", WISDOM, 2, 3),
-                    changes(25, "Judgement", WISDOM, 3, 4),
+                    changes(150, "Ignorance", On::Wisdom, -5, -1),
+                    changes(100, "Discretion", On::Wisdom, 1, 2),
+                    changes(50, "Wisdom", On::Wisdom, 2, 3),
+                    changes(25, "Judgement", On::Wisdom, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Fumbling", DEXTERITY, -5, -1),
-                    changes(100, "Skill", DEXTERITY, 1, 2),
-                    changes(50, "Dexterity", DEXTERITY, 2, 3),
-                    changes(25, "Agility", DEXTERITY, 3, 4),
+                    changes(150, "Fumbling", On::Dexterity, -5, -1),
+                    changes(100, "Skill", On::Dexterity, 1, 2),
+                    changes(50, "Dexterity", On::Dexterity, 2, 3),
+                    changes(25, "Agility", On::Dexterity, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Illness", CONSTITUTION, -5, -1),
-                    changes(100, "Stamina", CONSTITUTION, 1, 2),
-                    changes(50, "Constitution", CONSTITUTION, 2, 3),
-                    changes(25, "Endurance", CONSTITUTION, 3, 4),
+                    changes(150, "Illness", On::Constitution, -5, -1),
+                    changes(100, "Stamina", On::Constitution, 1, 2),
+                    changes(50, "Constitution", On::Constitution, 2, 3),
+                    changes(25, "Endurance", On::Constitution, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Monstrosity", CHARISMA, -5, -1),
-                    changes(100, "Attraction", CHARISMA, 1, 2),
-                    changes(50, "Charisma", CHARISMA, 2, 3),
-                    changes(25, "Beauty", CHARISMA, 3, 4),
+                    changes(150, "Monstrosity", On::Charisma, -5, -1),
+                    changes(100, "Attraction", On::Charisma, 1, 2),
+                    changes(50, "Charisma", On::Charisma, 2, 3),
+                    changes(25, "Beauty", On::Charisma, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(25, "Eternity", AGE, -40, -20),
-                    changes(50, "Longevity", AGE, -30, -10),
-                    changes(100, "Youth", AGE, -20, -1),
-                    changes(150, "Days", AGE, 1, 20),
-                    changes(100, "Years", AGE, 10, 30),
-                    changes(50, "Centuries", AGE, 20, 40),
-                    changes(25, "Millenia", AGE, 30, 50),
-                    changes(10, "Eons", AGE, 40, 75),
+                    changes(25, "Eternity", On::Age, -40, -20),
+                    changes(50, "Longevity", On::Age, -30, -10),
+                    changes(100, "Youth", On::Age, -20, -1),
+                    changes(150, "Days", On::Age, 1, 20),
+                    changes(100, "Years", On::Age, 10, 30),
+                    changes(50, "Centuries", On::Age, 20, 40),
+                    changes(25, "Millenia", On::Age, 30, 50),
+                    changes(10, "Eons", On::Age, 40, 75),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(125, "Pity", DAMAGE, -5, -1),
-                    changes(100, "Harm", DAMAGE, 1, 2),
-                    changes(50, "Damage", DAMAGE, 2, 3),
-                    changes(25, "Pain", DAMAGE, 3, 4),
+                    changes(125, "Pity", On::DamageBonus, -5, -1),
+                    changes(100, "Harm", On::DamageBonus, 1, 2),
+                    changes(50, "Damage", On::DamageBonus, 2, 3),
+                    changes(25, "Pain", On::DamageBonus, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(125, "Mercy", HITTING, -5, -1),
-                    changes(100, "Aim", HITTING, 1, 2),
-                    changes(50, "Precision", HITTING, 2, 3),
-                    changes(25, "Accuracy", HITTING, 3, 4),
+                    changes(125, "Mercy", On::HitBonus, -5, -1),
+                    changes(100, "Aim", On::HitBonus, 1, 2),
+                    changes(50, "Precision", On::HitBonus, 2, 3),
+                    changes(25, "Accuracy", On::HitBonus, 3, 4),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Guilt", HITTING_AND_DAMAGE, -5, -1),
-                    changes(125, "Death", HITTING_AND_DAMAGE, 1, 2),
-                    changes(100, "Blood", HITTING_AND_DAMAGE, 2, 3),
-                    changes(75, "Trauma", HITTING_AND_DAMAGE, 3, 4),
-                    changes(50, "Gore", HITTING_AND_DAMAGE, 4, 5),
-                    changes(25, "Carnage", HITTING_AND_DAMAGE, 5, 6),
+                    changes(150, "Guilt", On::HitAndDamage, -5, -1),
+                    changes(125, "Death", On::HitAndDamage, 1, 2),
+                    changes(100, "Blood", On::HitAndDamage, 2, 3),
+                    changes(75, "Trauma", On::HitAndDamage, 3, 4),
+                    changes(50, "Gore", On::HitAndDamage, 4, 5),
+                    changes(25, "Carnage", On::HitAndDamage, 5, 6),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(125, "Vulnerability", ARMOR, 1, 40),
-                    changes(100, "Fortification", ARMOR, -20, -1),
-                    changes(75, "Protection", ARMOR, -30, -10),
-                    changes(50, "Defence", ARMOR, -40, -20),
-                    changes(150, "Frailty", ARMOR, -20, -1),
-                    changes(100, "Tolerance", ARMOR, 1, 20),
-                    changes(50, "Resistance", ARMOR, 10, 30),
+                    changes(125, "Vulnerability", On::Armor, 1, 40),
+                    changes(100, "Fortification", On::Armor, -20, -1),
+                    changes(75, "Protection", On::Armor, -30, -10),
+                    changes(50, "Defence", On::Armor, -40, -20),
+                    changes(150, "Frailty", On::Armor, -20, -1),
+                    changes(100, "Tolerance", On::Armor, 1, 20),
+                    changes(50, "Resistance", On::Armor, 10, 30),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Slaves", HIT_POINTS, -50, -20),
-                    changes(125, "Vassals", HIT_POINTS, -30, -1),
-                    changes(100, "Fighters", HIT_POINTS, 1, 25),
-                    changes(75, "Warriors", HIT_POINTS, 20, 50),
-                    changes(50, "Heroes", HIT_POINTS, 45, 75),
-                    changes(25, "Kings", HIT_POINTS, 70, 100),
+                    changes(150, "Slaves", On::MostHitPoints, -50, -20),
+                    changes(125, "Vassals", On::MostHitPoints, -30, -1),
+                    changes(100, "Fighters", On::MostHitPoints, 1, 25),
+                    changes(75, "Warriors", On::MostHitPoints, 20, 50),
+                    changes(50, "Heroes", On::MostHitPoints, 45, 75),
+                    changes(25, "Kings", On::MostHitPoints, 70, 100),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Idiots", MANA, -50, -20),
-                    changes(125, "Cretins", MANA, -30, -1),
-                    changes(100, "Sages", MANA, 1, 25),
-                    changes(75, "Mages", MANA, 20, 50),
-                    changes(50, "Sorcerers", MANA, 45, 75),
-                    changes(25, "Wizards", MANA, 70, 100),
+                    changes(150, "Idiots", On::MostMana, -50, -20),
+                    changes(125, "Cretins", On::MostMana, -30, -1),
+                    changes(100, "Sages", On::MostMana, 1, 25),
+                    changes(75, "Mages", On::MostMana, 20, 50),
+                    changes(50, "Sorcerers", On::MostMana, 45, 75),
+                    changes(25, "Wizards", On::MostMana, 70, 100),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(150, "Sloths", MOVEMENT, -50, -20),
-                    changes(125, "Loiterers", MOVEMENT, -30, -1),
-                    changes(100, "Pilgrims", MOVEMENT, 1, 25),
-                    changes(75, "Nomads", MOVEMENT, 20, 50),
-                    changes(50, "Travelers", MOVEMENT, 45, 75),
-                    changes(25, "Explorers", MOVEMENT, 70, 100),
+                    changes(150, "Sloths", On::MostMovement, -50, -20),
+                    changes(125, "Loiterers", On::MostMovement, -30, -1),
+                    changes(100, "Pilgrims", On::MostMovement, 1, 25),
+                    changes(75, "Nomads", On::MostMovement, 20, 50),
+                    changes(50, "Travelers", On::MostMovement, 45, 75),
+                    changes(25, "Explorers", On::MostMovement, 70, 100),
                 ]),
             ),
         ]),
@@ -585,52 +551,52 @@ const ALL: &[Group] = &[
             any(
                 20,
                 Properties(&[
-                    changes(150, "Bashing", BASH, 1, 20),
-                    changes(100, "Ram", BASH, 10, 30),
-                    changes(50, "Rhino", BASH, 20, 40),
+                    changes(150, "Bashing", Skill::Bash.effect(), 1, 20),
+                    changes(100, "Ram", Skill::Bash.effect(), 10, 30),
+                    changes(50, "Rhino", Skill::Bash.effect(), 20, 40),
                 ]),
             ),
             any(
                 100,
                 Properties(&[
-                    changes(100, "Deceit", HIDE, 1, 20),
-                    changes(50, "Shades", HIDE, 10, 30),
-                    changes(100, "Bandits", PICK, 1, 20),
-                    changes(50, "Robbers", PICK, 10, 30),
-                    changes(100, "Filchers", STEAL, 1, 20),
-                    changes(50, "Outlaws", STEAL, 10, 30),
-                    changes(100, "Brigands", SNEAK, 1, 20),
-                    changes(50, "Stealth", SNEAK, 10, 30),
-                    changes(100, "Piercing", BACKSTAB, 1, 20),
-                    changes(50, "Thieves", BACKSTAB, 10, 30),
+                    changes(100, "Deceit", Skill::Hide.effect(), 1, 20),
+                    changes(50, "Shades", Skill::Hide.effect(), 10, 30),
+                    changes(100, "Bandits", Skill::PickLock.effect(), 1, 20),
+                    changes(50, "Robbers", Skill::PickLock.effect(), 10, 30),
+                    changes(100, "Filchers", Skill::Steal.effect(), 1, 20),
+                    changes(50, "Outlaws", Skill::Steal.effect(), 10, 30),
+                    changes(100, "Brigands", Skill::Sneak.effect(), 1, 20),
+                    changes(50, "Stealth", Skill::Sneak.effect(), 10, 30),
+                    changes(100, "Piercing", Skill::Backstab.effect(), 1, 20),
+                    changes(50, "Thieves", Skill::Backstab.effect(), 10, 30),
                 ]),
             ),
             any(
                 25,
                 Properties(&[
-                    changes(125, "Lost", TRACK, -30, -1),
-                    changes(100, "Scouts", TRACK, 1, 20),
-                    changes(75, "Pursuit", TRACK, 10, 30),
-                    changes(50, "Predators", TRACK, 20, 40),
+                    changes(125, "Lost", Skill::Track.effect(), -30, -1),
+                    changes(100, "Scouts", Skill::Track.effect(), 1, 20),
+                    changes(75, "Pursuit", Skill::Track.effect(), 10, 30),
+                    changes(50, "Predators", Skill::Track.effect(), 20, 40),
                 ]),
             ),
             any(
                 20,
                 Properties(&[
-                    changes(150, "GlassGrip", DICE_AND_SIDES, -3, -1),
-                    changes(130, "Gout", DICE, -3, -1),
-                    changes(110, "Arthritis", SIDES, -3, -1),
-                    changes(90, "Grip", DICE, 1, 2),
-                    changes(70, "Vise", SIDES, 1, 3),
-                    changes(50, "IronFist", DICE_AND_SIDES, 1, 2),
-                    changes(30, "BrassClaw", DICE_AND_SIDES, 2, 3),
+                    changes(150, "GlassGrip", On::DiceAndSides, -3, -1),
+                    changes(130, "Gout", On::Dice, -3, -1),
+                    changes(110, "Arthritis", On::Sides, -3, -1),
+                    changes(90, "Grip", On::Dice, 1, 2),
+                    changes(70, "Vise", On::Sides, 1, 3),
+                    changes(50, "IronFist", On::DiceAndSides, 1, 2),
+                    changes(30, "BrassClaw", On::DiceAndSides, 2, 3),
                 ]),
             ),
             any(
                 10,
                 Properties(&[
-                    changes(100, "Riding", RIDE, 1, 20),
-                    changes(50, "Jousting", RIDE, 10, 30),
+                    changes(100, "Riding", Skill::Ride.effect(), 1, 20),
+                    changes(50, "Jousting", Skill::Ride.effect(), 10, 30),
                 ]),
             ),
         ]),

@@ -9,6 +9,7 @@ use super::damage::{is_affected, name_of};
 use super::means::{backstabs, damage_of_strength};
 use super::{Breaks, Fate, Means, Scene, Strike, begin, damage, shot, stop};
 use crate::class::Class;
+use crate::effects::change::On;
 use crate::effects::lasting::Hands;
 use crate::find::unseen::real_names;
 use crate::random::Random;
@@ -20,7 +21,6 @@ use crate::telling::{Act, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, World};
-use crate::world::making::WEAPON_SPELL;
 
 /// Which blow it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -470,7 +470,7 @@ fn spells_of(world: &World, weapon: ItemId) -> (Vec<u8>, Vec<i64>) {
     let Some(is) = world.item(weapon) else {
         return Default::default();
     };
-    let spells = is.effects.iter().filter(|effect| effect.on == WEAPON_SPELL);
+    let spells = is.effects.iter().filter(|effect| effect.is_on(On::Weapon));
     let name = is.name.as_bytes().to_vec();
     (name, spells.map(|effect| effect.by).collect())
 }

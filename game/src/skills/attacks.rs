@@ -5,15 +5,15 @@ use super::contest::{Ability, Contest, Race, Stun};
 use super::feats::{BY_THE_STEPS, FEAT, Feat, Whom, between, cost, openly, own, usual};
 use super::table::Skill;
 use super::using::{Draw, Mana, Trial};
+use crate::effects::change::On;
 use crate::slot::Slot;
 use crate::spells::gives::Who::{Actor, Target};
 use crate::spells::gives::{
-    By, Dice, GIFT, Gift, HURT, Hurt, If, Pace, Points, Save, Step, on, seen, tell,
+    By, Dice, GIFT, Gift, HURT, Hurt, If, Pace, Points, Save, Step, seen, tell,
 };
 use crate::spells::saving::Saving;
 use crate::telling::To;
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags};
-use crate::world::making::DEXTERITY;
 
 /// Nothing is drawn before the steps, and it takes all the mana whatever comes of it.
 const ALL_OF_IT: Trial = Trial {
@@ -124,13 +124,13 @@ pub(super) const EGO: Feat = Feat {
     trial: usual(2),
     well: &[
         Step::Gift(Gift {
-            on: on::HIT_AND_DAMAGE,
+            on: On::HitAndDamage,
             by: By::ActorLevel(|level| -level / 10),
             mana: 4,
             ..GIFT
         }),
         Step::Gift(Gift {
-            on: DEXTERITY as i8,
+            on: On::Dexterity,
             by: By::ActorLevel(|level| -level / 20),
             mana: 4,
             ..GIFT
@@ -707,7 +707,7 @@ const fn gouges(between_equals: i32) -> Contest {
 const fn blinded(by: fn(i32) -> i32) -> Step {
     Step::Gift(Gift {
         of: Some(Skill::Blindness),
-        on: on::HIT_AND_DAMAGE,
+        on: On::HitAndDamage,
         by: By::ActorLevel(by),
         hours: |_| 10,
         mana: 1,

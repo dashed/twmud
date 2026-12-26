@@ -10,6 +10,7 @@ use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{first_that_counts, halves, whole};
 use crate::decay;
+use crate::effects::change::On;
 use crate::find::{Things, Wanted, item};
 use crate::newcomers::{self, Finish};
 use crate::pulse::ROUND;
@@ -23,8 +24,6 @@ use crate::world::template::Effect;
 
 /// What becomes a ration is an apple, as [`Item::SAMPLE`] is.
 const RATION: ItemNumber = Item::SAMPLE;
-/// `APPLY_SPELL`: what gives a flag to whoever wears it.
-const GIVES_A_FLAG: i16 = 29;
 
 const USED_UP: &str = "There seems to be no more good samples on this corpse.\n\r";
 
@@ -175,10 +174,7 @@ pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
             6 => ration.values[3] = 1,
             // Nobody can wear it, so nothing comes of this.
             7 => {
-                ration.effects[0] = Effect {
-                    on: GIVES_A_FLAG,
-                    by: 103,
-                };
+                ration.effects[0] = Effect::new(On::Affected, 103);
             }
             _ => {}
         }
@@ -205,31 +201,19 @@ const TANNED: [&str; 8] = [
 const FIRST: ItemNumber = ItemNumber(6641);
 
 /// What a hide can give to whoever wears it, and how much at most. The better ones come last.
-const GIFTS: [(i16, UpTo); 12] = [
-    // Hit and damage.
-    (40, UpTo::Three),
-    // Hit points.
-    (13, UpTo::Level),
-    // Tracking.
-    (39, UpTo::Level),
-    // Charisma.
-    (50, UpTo::Three),
-    // Dexterity.
-    (2, UpTo::Three),
-    // Strength.
-    (1, UpTo::Three),
-    // Constitution.
-    (5, UpTo::Three),
-    // Sneaking.
-    (34, UpTo::HalfTheLevel),
-    // All saving throws, where less is better.
-    (25, UpTo::OneLess),
-    // The hit roll.
-    (18, UpTo::Three),
-    // The damage roll.
-    (19, UpTo::Three),
-    // Hiding.
-    (35, UpTo::HalfTheLevel),
+const GIFTS: [(On, UpTo); 12] = [
+    (On::HitAndDamage, UpTo::Three),
+    (On::MostHitPoints, UpTo::Level),
+    (Skill::Track.effect(), UpTo::Level),
+    (On::Charisma, UpTo::Three),
+    (On::Dexterity, UpTo::Three),
+    (On::Strength, UpTo::Three),
+    (On::Constitution, UpTo::Three),
+    (Skill::Sneak.effect(), UpTo::HalfTheLevel),
+    (On::SavingThrows, UpTo::OneLess),
+    (On::HitBonus, UpTo::Three),
+    (On::DamageBonus, UpTo::Three),
+    (Skill::Hide.effect(), UpTo::HalfTheLevel),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -324,7 +308,7 @@ fn gives_something(thing: &mut ItemTraits, level: i32, random: &mut dyn Random) 
         UpTo::HalfTheLevel => random.number(1, level / 2),
         UpTo::OneLess => -1,
     };
-    *free = Effect { on, by: by.into() };
+    *free = Effect::new(on, by.into());
 }
 
 /// Whom a corpse is of, by its short name: "a deer" for "the corpse of a deer". One that does not say it goes

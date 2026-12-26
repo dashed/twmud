@@ -6,12 +6,14 @@
 
 use crate::channels::log::all_gods_read;
 use crate::decay::{self, How};
+use crate::effects::change::On;
 use crate::fight::{Breath, Means, Strike};
 use crate::newcomers::{self, Making};
 use crate::random::Random;
 use crate::skills::Aura;
 use crate::skills::Skill;
 use crate::slot::Slot;
+use crate::spells::saving::Saving;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, RoomFlags};
@@ -142,9 +144,6 @@ fn throw(kind: Coded<ItemKind>, by: Harm) -> i32 {
     }
 }
 
-/// `APPLY_SAVING_SPELL` and `APPLY_SAVE_ALL`: with these an item protects itself as well.
-const PROTECTS: [i16; 2] = [24, 25];
-
 /// Whether a thing stays whole this time: `ItemSave`. One that is brittle never does, and one that was
 /// hardened always, and nothing is drawn for either.
 pub fn withstands(
@@ -166,7 +165,8 @@ pub fn withstands(
     }
     let mut drawn = drawn;
     for effect in effects {
-        if PROTECTS.contains(&effect.on) {
+        // With these an item protects itself as well.
+        if effect.is_on(Saving::Spell.throw()) || effect.is_on(On::SavingThrows) {
             drawn = i64::from(drawn).wrapping_sub(effect.by) as i32;
         }
     }

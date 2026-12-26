@@ -3,10 +3,7 @@
 use crate::world::code::{Coded, ItemKind};
 use crate::world::live::Item;
 
-use super::change::Change;
-
-/// `APPLY_ARMOR` in structs.h.
-const ARMOR: i8 = 17;
+use super::change::{Change, On};
 
 /// All that this item changes while it is worn there: `place` is one of `WEAR_*` in structs.h.
 pub fn worn(item: &Item, place: usize) -> Vec<Change> {
@@ -21,7 +18,7 @@ pub fn worn(item: &Item, place: usize) -> Vec<Change> {
         at += 1;
     }
     changes.push(Change {
-        on: ARMOR,
+        on: On::Armor.number(),
         by: -armor(item.kind, item.values[0], place),
         flags: 0,
     });
@@ -42,7 +39,7 @@ pub fn built_in(item: &Item) -> impl Iterator<Item = Change> {
 /// So much better armor.
 pub fn better_armor(by: i32) -> Change {
     Change {
-        on: ARMOR,
+        on: On::Armor.number(),
         by: -i64::from(by),
         flags: 0,
     }

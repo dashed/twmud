@@ -13,8 +13,9 @@ use super::{
 };
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
+use crate::effects::change::On;
 use crate::peace::Peace;
-use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
+use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who};
 use crate::spells::gives::{affected, change_nothing, more, seen, sets, tell, use_the_drawn};
 use crate::spells::target::{self, Around};
 use crate::spells::working::{Goal, Source, Working};
@@ -212,7 +213,7 @@ const ADRENALIZE: Feat = Feat {
     )],
     well: &[
         Step::Gift(Gift {
-            on: on::HIT_AND_DAMAGE,
+            on: On::HitAndDamage,
             by: By::ActorLevel(|level| level / 10),
             mana: 4,
             ..GIFT
@@ -421,7 +422,7 @@ const SPELL_SHIELD: Feat = Feat {
             "$n is surounded by a magical globe which is tranparent.",
         ),
         Step::Gift(Gift {
-            on: on::RESISTANT,
+            on: On::Resistant,
             by: By::Level(|_| SHIELDED.0 as i32),
             mana: 5,
             ..GIFT

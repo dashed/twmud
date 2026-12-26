@@ -320,6 +320,10 @@ impl Numbers {
             | On::Immune
             | On::Susceptible
             | On::FlagsOfMore
+            | On::Weapon
+            | On::Food
+            | On::Page
+            | On::Poison
             | On::Nothing => {}
         }
     }

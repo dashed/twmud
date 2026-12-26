@@ -10,7 +10,7 @@ use super::working::{
     saves, show, show_actor,
 };
 use crate::class::{Class, Classes};
-use crate::effects::change::Change;
+use crate::effects::change::{Change, On};
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::fight::Means;
 use crate::random::Random;
@@ -846,11 +846,6 @@ fn for_hours(of: Skill, hours: u8, change: Change) -> Effect {
     }
 }
 
-/// `APPLY_*` in structs.h.
-const NOTHING: i8 = 0;
-const STRENGTH: i8 = 1;
-pub(crate) const DRAINS_LIFE: i8 = 52;
-
 /// They are under something from now on. With `joining` it is made one with what they are under
 /// already.
 pub(super) fn begin(
@@ -881,7 +876,7 @@ fn chill(stage: &mut impl Magic, level: u8, who: CharacterId) {
         true,
     );
     let weaker = Change {
-        on: STRENGTH,
+        on: On::Strength.number(),
         by: -3,
         flags: 0,
     };
@@ -950,7 +945,7 @@ pub fn poison(stage: &mut impl Magic, level: u8, classes: Classes, who: Characte
     );
     show(stage, "$Cr$n is poisoned!$CN", who, true);
     let drains = Change {
-        on: DRAINS_LIFE,
+        on: On::Poison.number(),
         by: venom.into(),
         flags: AffectFlags::POISON.0.cast_signed(),
     };
@@ -970,7 +965,7 @@ pub fn poison(stage: &mut impl Magic, level: u8, classes: Classes, who: Characte
     if stage.random().percent() < weakness.max(1) {
         reads(stage, who, "$CRThe poison overcomes you!$CN");
         let stiff = Change {
-            on: NOTHING,
+            on: On::Nothing.number(),
             by: 0,
             flags: AffectFlags::PARALYSIS.0.cast_signed(),
         };

@@ -5,7 +5,7 @@ use super::saving::Saving;
 use super::working::{
     Fate, Magic, Source, Working, is_god, is_undead, level_of, reads, saves, show, turns_on,
 };
-use crate::effects::change::Change;
+use crate::effects::change::{Change, On};
 use crate::effects::lasting::{Effect, Form, Lasts};
 use crate::fight::Means;
 use crate::pulse::ROUND;
@@ -15,9 +15,6 @@ use crate::skills::{Ability, Contest, Skill};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::Immunities;
 use crate::world::live::CharacterId;
-
-/// `APPLY_MOVE` in structs.h.
-const MOVEMENT: i8 = 14;
 
 /// `spell_turn`. Everybody turns on the caster for it, and only the undead are hurt: the more, the
 /// further the two are apart in how good they are.
@@ -135,7 +132,7 @@ pub(super) fn web(stage: &mut impl Magic, working: &Working, target: CharacterId
         of: spell.number() as i16,
         left: if is_cast { 0 } else { level.into() },
         change: Change {
-            on: MOVEMENT,
+            on: On::MostMovement.number(),
             by: by.into(),
             flags: 0,
         },

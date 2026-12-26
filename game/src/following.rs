@@ -1,7 +1,7 @@
 //! What people read when somebody goes with somebody else, or no longer does. Who follows whom is
 //! the world's: [`World::follow`](crate::world::live::World::follow).
 
-use crate::effects::change::Change;
+use crate::effects::change::{Change, On};
 use crate::effects::lasting::{Effect, Form, Lasts};
 use crate::skills::Skill;
 use crate::telling::{Act, Stage, Telling, To};
@@ -158,9 +158,6 @@ pub fn part(game: &mut impl Stage, who: CharacterId) {
     }
 }
 
-/// `APPLY_NONE` in structs.h.
-const NOTHING: i8 = 0;
-
 /// How a spell or a skill holds somebody whom it has charmed: for as long as the leader has the mana
 /// that it costs each hour, and is near: `MakeCharmed` in magic.c. `bonus` is what helps the other one
 /// to shake it off.
@@ -177,7 +174,7 @@ pub fn by_magic(
         of: with.number() as i16,
         left: ((level(leader)? - mind) / 2).max(2) as i16,
         change: Change {
-            on: NOTHING,
+            on: On::Nothing.number(),
             by: 0,
             flags: 0,
         },

@@ -6,7 +6,7 @@
 use crate::world::flags::{AffectFlags, MoreAffectFlags};
 use crate::world::template::{Effect as Magic, MOST_EFFECTS};
 
-use super::change::Flags;
+use super::change::{Flags, On};
 use super::texts::{self, NoText};
 use super::{Besides, EffectId, Effects};
 
@@ -257,9 +257,6 @@ pub fn meet<W: Copy>(people: impl IntoIterator<Item = (W, AffectFlags)>) -> Vec<
     lose
 }
 
-/// `APPLY_SPELL` in structs.h
-const FLAGS: i16 = 29;
-
 /// An item that is worn gives this flag no more, for good: `KillAffectObjOnChar` in db.relate.c.
 /// How many times its magic fades, which is more than once if it gave the flag more than once.
 pub fn fade(magic: &mut [Magic; MOST_EFFECTS], flag: AffectFlags) -> usize {
@@ -267,7 +264,7 @@ pub fn fade(magic: &mut [Magic; MOST_EFFECTS], flag: AffectFlags) -> usize {
     let (mut times, mut at) = (0, 0);
     while at < MOST_EFFECTS {
         let one = &mut magic[at];
-        if one.on != FLAGS || one.by & flag == 0 {
+        if !one.is_on(On::Affected) || one.by & flag == 0 {
             at += 1;
             continue;
         }

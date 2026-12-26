@@ -11,7 +11,7 @@ use rules::experience;
 use crate::color::colored;
 use crate::commands::{CommandNumber, first_that_counts, whole};
 use crate::drinks::{self, Cup, Drink};
-use crate::effects::change::Change;
+use crate::effects::change::{Change, On};
 use crate::effects::lasting::{Effect, Joining, Lasts};
 use crate::find::{self, Among, Found, Things, Wanted};
 use crate::gods::Field;
@@ -21,7 +21,6 @@ use crate::newcomers::Making;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
-use crate::spells::harm::DRAINS_LIFE;
 use crate::spells::{LetsOut, within};
 use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::{ItemKind, Liquid};
@@ -40,10 +39,6 @@ const MARKS: usize = 3;
 const POISONED: i32 = 1 << 0;
 const NEVER_EMPTY: i32 = 1 << 1;
 const FOOD: usize = 0;
-
-/// `APPLY_*` in structs.h.
-const NOTHING: i8 = 0;
-const EAT_SPELL: i16 = 31;
 
 const FILL: CommandNumber = CommandNumber::of("fill");
 const DRINK: CommandNumber = CommandNumber::of("drink");
@@ -205,7 +200,7 @@ pub fn eat(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if feels(game, who, Condition::Full) > 20 {
         reads(game, who, "You are full.");
     }
-    for effect in effects.iter().filter(|effect| effect.on == EAT_SPELL) {
+    for effect in effects.iter().filter(|effect| effect.is_on(On::Food)) {
         if game.world().character(who).is_none() {
             break;
         }
@@ -526,15 +521,15 @@ fn is_poisoned(world: &World, who: CharacterId) -> bool {
 
 fn poisons(game: &mut impl Scene, who: CharacterId, hours: i32, joins: Joins) {
     let (on, by) = match joins {
-        Joins::Drains(by) => (DRAINS_LIFE, by),
-        Joins::Not | Joins::Longer => (NOTHING, 0),
+        Joins::Drains(by) => (On::Poison, by),
+        Joins::Not | Joins::Longer => (On::Nothing, 0),
     };
     let poison = Effect {
         of: Skill::Poison.number() as i16,
         // As much as the server has room for.
         left: hours as i16,
         change: Change {
-            on,
+            on: on.number(),
             by,
             flags: AffectFlags::POISON.0.cast_signed(),
         },

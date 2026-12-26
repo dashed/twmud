@@ -15,7 +15,7 @@ use super::working::{
     reads, saves, show, show_actor, turns_on,
 };
 use crate::class::Class;
-use crate::effects::change::{Change, Flags};
+use crate::effects::change::{Change, Flags, On};
 use crate::effects::lasting::{Effect, Form, Joining, Lasts};
 use crate::fight::aims::{
     attacker, can_stab, diverts, faces, is_infuriated, people_around, provokes, relieves,
@@ -414,8 +414,7 @@ pub struct Gift {
     pub to: Who,
     /// The skill whose name it has, if it is not the spell itself.
     pub of: Option<Skill>,
-    /// `APPLY_*` in structs.h.
-    pub on: i8,
+    pub on: On,
     pub by: By,
     /// Of the first word of flags, or of the second if `on` says so.
     pub flags: i64,
@@ -448,30 +447,12 @@ pub enum By {
     ActorLevel(fn(i32) -> i32),
 }
 
-/// `APPLY_*` in structs.h.
-pub(crate) mod on {
-    pub const NOTHING: i8 = 0;
-    pub const STRENGTH: i8 = 1;
-    pub const ARMOR: i8 = 17;
-    pub const SAVING_PARALYSIS: i8 = 20;
-    pub const SAVING_ROD: i8 = 21;
-    pub const SAVING_PETRIFICATION: i8 = 22;
-    pub const SAVING_BREATH: i8 = 23;
-    pub const SAVING_SPELL: i8 = 24;
-    pub const ALL_SAVING: i8 = 25;
-    pub const RESISTANT: i8 = 26;
-    pub const IMMUNE: i8 = 28;
-    pub const HIT_AND_DAMAGE: i8 = 40;
-    pub const DICE_AND_SIDES: i8 = 41;
-    pub const MORE_FLAGS: i8 = 49;
-}
-
 const NOBODY_ELSE: By = By::Level(|_| 0);
 
 pub(crate) const GIFT: Gift = Gift {
     to: Who::Target,
     of: None,
-    on: on::NOTHING,
+    on: On::Nothing,
     by: NOBODY_ELSE,
     flags: 0,
     hours: |_| 0,
@@ -546,7 +527,7 @@ pub(crate) const fn affected(flags: AffectFlags) -> Gift {
 
 pub(crate) const fn more(flags: MoreAffectFlags) -> Gift {
     Gift {
-        on: on::MORE_FLAGS,
+        on: On::FlagsOfMore,
         flags: flags.0 as i64,
         ..GIFT
     }
@@ -685,7 +666,7 @@ const ARMOR: Gives = Gives {
     steps: &[
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
-            on: on::ARMOR,
+            on: On::Armor,
             by: By::Level(|level| -10 - level),
             hours: |level| (level + 4) / 5,
             mana: 2,
@@ -784,7 +765,7 @@ const MOVE_SHIELD: Gives = more_shield!(
 
 /// Armor of the level and ten more, and from level 76 on they resist what pierces, too.
 const HARD_SKIN: Gift = Gift {
-    on: on::ARMOR,
+    on: On::Armor,
     by: By::Level(|level| -10 - level),
     hours: |_| 6,
     mana: 1,
@@ -792,7 +773,7 @@ const HARD_SKIN: Gift = Gift {
     ..GIFT
 };
 const NOT_PIERCED: Gift = Gift {
-    on: on::RESISTANT,
+    on: On::Resistant,
     by: By::Level(|_| Immunities::PIERCE.0 as i32),
     mana: 3,
     ..HARD_SKIN
@@ -832,7 +813,7 @@ const SHIELD: Gives = Gives {
     steps: &[
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
-            on: on::ARMOR,
+            on: On::Armor,
             by: By::Class {
                 pure: |level| -20 - level,
                 others: |level| -10 - level,
@@ -869,7 +850,7 @@ const POISON_SHIELD: Gives = Gives {
     ],
 };
 
-const fn blessing(on: i8) -> Step {
+const fn blessing(on: On) -> Step {
     Step::Gift(Gift {
         on,
         by: By::Level(|level| -(level / 10).max(1)),
@@ -884,13 +865,13 @@ const BLESS: Gives = Gives {
     steps: &[
         Step::Stop(If::Fights(Target), &[]),
         Step::Stop(If::UnderIt(Target), &[]),
-        blessing(on::SAVING_SPELL),
+        blessing(Saving::Spell.throw()),
         tell(Target, "You feel truly blessed against magical energy.\n\r"),
         seen(Target, "$n is truly blessed against magical energy."),
         Step::When(
             If::ActorLevel(50),
             &[
-                blessing(on::SAVING_PARALYSIS),
+                blessing(Saving::Paralysis.throw()),
                 tell(Target, "You feel truly blessed by movement.\n\r"),
                 seen(Target, "$n is truly blessed with a new gracefulness."),
             ],
@@ -898,7 +879,7 @@ const BLESS: Gives = Gives {
         Step::When(
             If::ActorLevel(75),
             &[
-                blessing(on::SAVING_PETRIFICATION),
+                blessing(Saving::Petrification.throw()),
                 tell(Target, "You feel truly blessed and less fearful.\n\r"),
                 seen(Target, "$n is truly blessed with courage."),
             ],
@@ -906,7 +887,7 @@ const BLESS: Gives = Gives {
         Step::When(
             If::ActorLevel(100),
             &[
-                blessing(on::SAVING_ROD),
+                blessing(Saving::Rod.throw()),
                 tell(
                     Target,
                     "You feel truly blessed and protected against instilled magiks.\n\r",
@@ -920,7 +901,7 @@ const BLESS: Gives = Gives {
         Step::When(
             If::ActorLevel(115),
             &[
-                blessing(on::SAVING_BREATH),
+                blessing(Saving::Breath.throw()),
                 tell(
                     Target,
                     "You feel truly blessed and are protected from engulfing affects.\n\r",
@@ -939,7 +920,7 @@ const GREATER_STRENGTH: Gives = Gives {
     steps: &[
         Step::Stop(If::UnderIt(Target), NOTHING_SEEMS),
         Step::Gift(Gift {
-            on: on::STRENGTH,
+            on: On::Strength,
             by: By::Fighter {
                 fighters: |level| (level / 6).max(1),
                 others: |level| (level / 11).max(1),
@@ -958,7 +939,7 @@ const STONE_FIST: Gives = Gives {
     steps: &[
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Gift(Gift {
-            on: on::DICE_AND_SIDES,
+            on: On::DiceAndSides,
             by: By::Level(|level| level / 10 - 1),
             hours: |_| 3,
             mana: 10,
@@ -1053,7 +1034,7 @@ const BLINDS: &[Step] = &[
     ),
     Step::Gift(Gift {
         of: Some(Skill::Blindness),
-        on: on::HIT_AND_DAMAGE,
+        on: On::HitAndDamage,
         by: By::Level(|level| -(level / 15).max(1)),
         hours: |_| 10,
         mana: 1,
@@ -1099,7 +1080,7 @@ const CURSE: Gives = Gives {
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
-            on: on::ALL_SAVING,
+            on: On::SavingThrows,
             by: By::Level(|level| (level / 10).max(1)),
             hours: |_| 10,
             mana: 1,
@@ -1118,7 +1099,7 @@ const FAERIE_FIRE: Gives = Gives {
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
-            on: on::ARMOR,
+            on: On::Armor,
             by: By::Level(|level| 10 + level),
             hours: |_| 0,
             mana: 1,
@@ -1136,7 +1117,7 @@ const WEAKNESS: Gives = Gives {
         Step::Stop(If::UnderIt(Target), &[]),
         Step::Stop(If::Saved(Saving::Spell, 0), &[]),
         Step::Gift(Gift {
-            on: on::STRENGTH,
+            on: On::Strength,
             by: By::Level(|level| -(level / 10).max(1)),
             hours: |_| 1,
             mana: 1,
@@ -1492,7 +1473,7 @@ const INSPIRE: Gives = Gives {
         ),
         Step::Gift(Gift {
             of: Some(Skill::Adrenalize),
-            on: on::HIT_AND_DAMAGE,
+            on: On::HitAndDamage,
             by: By::ActorLevel(|level| level / 10),
             mana: 4,
             ..GIFT
@@ -2412,7 +2393,7 @@ fn give(stage: &mut impl Magic, both: &Both, potion: Potion, gift: &Gift) {
         _ => (gift.hours)(both.level),
     };
     let change = Change {
-        on: gift.on,
+        on: gift.on.number(),
         by: by.into(),
         flags: gift.flags,
     };
@@ -2468,12 +2449,12 @@ pub(super) fn put_ward(stage: &mut impl Magic, working: Working, target: Charact
         }
         let is_own = caster == target && classes_of(stage.world(), caster).is_pure();
         let (own, others) = ward.mana;
-        (on::IMMUNE, if is_own { own } else { others })
+        (On::Immune, if is_own { own } else { others })
     } else {
-        (on::RESISTANT, 10)
+        (On::Resistant, 10)
     };
     let change = Change {
-        on,
+        on: on.number(),
         by: ward.against.0.into(),
         flags: 0,
     };

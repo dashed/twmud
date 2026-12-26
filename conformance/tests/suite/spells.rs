@@ -244,7 +244,7 @@ fn gifts(spell: Skill) -> Vec<(Skill, Change)> {
             match step {
                 Step::Gift(gift) => {
                     let change = Change {
-                        on: gift.on,
+                        on: gift.on.number(),
                         by: 0,
                         flags: gift.flags,
                     };

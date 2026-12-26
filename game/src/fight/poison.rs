@@ -4,9 +4,9 @@ use rules::flags::AffectFlags;
 
 use super::damage::arrives_at;
 use super::{Means, Scene};
+use crate::effects::change::On;
 use crate::pulse::PulseOfTheHour;
 use crate::skills::Skill;
-use crate::spells::harm::DRAINS_LIFE;
 use crate::telling::{Line, Telling};
 use crate::world::live::{CharacterId, World};
 
@@ -41,6 +41,6 @@ fn doses(world: &World, who: CharacterId) -> Vec<i32> {
     let poison = Skill::Poison.number() as i16;
     let drains = effects
         .map(|(_, effect)| effect)
-        .filter(|effect| effect.of == poison && effect.change.on == DRAINS_LIFE);
+        .filter(|effect| effect.of == poison && effect.change.on == On::Poison.number());
     drains.map(|effect| effect.change.by as i32).collect()
 }

@@ -3,6 +3,7 @@
 use super::{LIST, named, pays, tell_others};
 use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, first_that_counts};
+use crate::effects::change::On;
 use crate::find::{self, Things, Wanted};
 use crate::newcomers::{self, Finish, Making, Parts};
 use crate::random::Random;
@@ -11,7 +12,7 @@ use crate::telling::{Line, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
 use crate::world::live::{CharacterId, Edge, ItemId, ItemTraits, Place};
-use crate::world::making::{WEAPON_SPELL, add_property};
+use crate::world::making::add_property;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, MOST_EFFECTS};
 
@@ -69,7 +70,7 @@ fn effects_of(weapons: [&ItemTraits; 2]) -> Vec<Effect> {
     let both = weapons.into_iter().flat_map(|weapon| weapon.effects);
     for effect in both.filter(|effect| effect.on != 0) {
         let is_there = all.iter().any(|other| other.by == effect.by);
-        if !(is_there && effect.on == WEAPON_SPELL && FOR_ALL_HERE.contains(&effect.by)) {
+        if !(is_there && effect.is_on(On::Weapon) && FOR_ALL_HERE.contains(&effect.by)) {
             all.push(effect);
         }
     }
