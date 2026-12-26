@@ -190,6 +190,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | `player list` left out `aff` and could show color codes. `player` did not always use the usual ranks. | The list includes effects, the colors follow the reader’s settings and the usual ranks apply. | [0418](compat/0418-player-list-and-ranks.patch) |
 | `world` could count a room twice and count the pattern of a monster as a living one. It counted players at startup and always printed MDT. | It counts rooms and monsters in the game and the names of current saves. Each time has its own time zone. | [0419](compat/0419-world-totals.patch) |
 | The lists of players, heroes and gods could show a change even when a save failed. | The lists follow the file the game can read, including when it has just been replaced. | [0420](compat/0420-lists-follow-saves.patch) |
+| Strength changed again when a spell wore off. A new race took effect at the next login. `@set delete` sometimes acted without a flag and `@set age` counted 17 extra years when checking the limit. | Strength is set before other effects. Changing race updates its flags at once and keeps what spells and equipment give. `@set delete` asks for the flag and `@set age` agrees with `attribute`. | [0393](compat/0393-what-a-god-sets.patch) |
 
 ## Characters and items that could be lost
 

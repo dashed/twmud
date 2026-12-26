@@ -667,7 +667,7 @@ static void fields(struct char_data *ch)
     FIELD("bank", GET_BANK(ch));
     FIELD("gold", GET_GOLD(ch));
     FIELD("practice", ch->specials.spells_to_learn);
-    FIELD("age", (now - ch->player.time.birth) / SECS_PER_MUD_YEAR + 17);
+    FIELD("age", (now - ch->player.time.birth) / SECS_PER_MUD_YEAR);
     FIELD("str", ch->abilities.str);
     FIELD("stradd", ch->abilities.str_add);
     FIELD("int", ch->abilities.intel);
