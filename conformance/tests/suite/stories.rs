@@ -6103,13 +6103,12 @@ fn auction(seed: u64) -> History {
         .hangs_up(ANN, 5)
         .step("the seller is gone", &[(BOB, "gold")], 2)
         .log_in(ANN)
-        .step("cid melts", &[(CID, "melt"), (CID, "melt")], 60)
+        // A pool cannot bid. The sale follows the player through the change of body
+        // and through death, when they have only their save and a place at the menu.
         .step("a sale to a pool", &[(ANN, "auction thing 7")], 2)
-        .step(
-            "a pool bids",
-            &[(CID, "auction bid 500"), (CID, "gold"), (GOD, "kill pool")],
-            5,
-        )
+        .step("cid bids", &[(CID, "auction bid 500"), (CID, "gold")], 3)
+        .step("cid melts", &[(CID, "melt"), (CID, "melt")], 60)
+        .step("a pool is slain", &[(GOD, "kill pool")], 2)
         .step("a pool has died", &[(GOD, "look")], 4 * ROUND)
         .step(
             "what the dead have bought",
@@ -7481,8 +7480,17 @@ fn an_auction_ends_the_same() {
             ("a god stops it", BOB, "Your money has been returned."),
             ("propbob loses the link", ANN, "to return thing 6 to you"),
             ("propann loses the link", BOB, "Someone stole the seller!"),
+            (
+                "cid bids",
+                ANN,
+                "A bid of 500 gold has been received on thing 5.",
+            ),
+            ("cid melts", CID, "melts into a formless pool!"),
+            ("a pool is slain", GOD, "You chop"),
+            ("a pool is slain", CID, "Pick one: "),
+            ("a pool has died", ANN, "thing 5 sold to Propcid for 500"),
             ("a pool has died", ANN, "Auction Concluded."),
-            ("what the dead have bought", CID, "thing "),
+            ("what the dead have bought", CID, "thing 5"),
             (
                 "the auctioneer has it",
                 GOD,
@@ -7497,7 +7505,11 @@ fn an_auction_ends_the_same() {
             ("a monster removes it", BOB, "The item has vanished!"),
             ("a monster removes it", BOB, "Your money has been returned."),
         ],
-        &[("nothing is for sale", BOB, "[AUCTION]")],
+        &[
+            ("nothing is for sale", BOB, "[AUCTION]"),
+            ("a pool has died", GOD, "acting in non-existent room"),
+            ("what the dead have bought", CID, "thing 8"),
+        ],
     );
 }
 
