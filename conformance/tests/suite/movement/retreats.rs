@@ -56,7 +56,35 @@ fn one_reader_after_the_other(mut walked: Walked) -> Walked {
     walked
 }
 
+/// Two opponents strike. If the way is open, a greeting takes one into the house while the
+/// other stays in the street. Only the one in the street should stop fighting the newcomer.
+fn from_the_street(g: &mut Source) -> Retreat {
+    let mut land = super::street_and_house();
+    land.characters = vec![Character::new(0); 3];
+    land.characters[0].level = 3;
+    land.characters[0].retreats = 100;
+    land.fights = vec![(0, 1), (1, 0), (2, 0)];
+    if g.bool() {
+        let mut rider = Character::new(0);
+        rider.fate.rides = true;
+        land.characters.push(rider);
+        land.mount.push((3, 0));
+    }
+    // Only the north exit exists. Odd numbers put the opponent in the house (room 1).
+    let behind = if g.bool_with(0.3) { " south" } else { " north" };
+    Retreat {
+        land,
+        who: 0,
+        draws: g.int(1..=100),
+        behind: behind.to_owned(),
+        then: Some((2 * g.int(0..=1) + 1, g.int(1..=2), false)),
+    }
+}
+
 fn some_retreat(g: &mut Source) -> Retreat {
+    if g.bool_with(0.12) {
+        return from_the_street(g);
+    }
     let (mut land, who, way) = some_land(g);
     let room = land.characters[who].room;
     if land.characters.len() == 1 {
