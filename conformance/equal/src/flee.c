@@ -26,6 +26,7 @@ int AddFeared(struct char_data *ch, struct char_data *feared) { return 0; }
 void SetHunting(struct char_data *ch, struct char_data *tch) {}
 void stop_opponents(struct char_data *ch, int room) {}
 void stop_fighting(struct char_data *ch) {}
+void gets_up(struct char_data *ch) {}
 struct char_data *charm_master(struct char_data *ch) { return ch; }
 bool mob_wait_state(struct char_data *ch, int cycle) { return true; }
 
