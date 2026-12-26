@@ -180,6 +180,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Reading the lists of gods and heroes could report a player missing from a room. | The game reads each file without trying to move its owner. | [0403](compat/0403-reading-the-lists.patch) |
 | A full list of spells or songs could end abruptly. | Both lists keep their last line break, with the same room for entries. | [0402](compat/0402-the-end-of-a-spell-list.patch) |
 | A runner who died could still read about stopping to rest after reaching the menu. | The run ends when the runner leaves the game. | [0408](compat/0408-run-ends-with-the-runner.patch) |
+| A monster could charge itself when a shot came back to the same room. | It keeps the charge it had, if any. | [0413](compat/0413-nobody-charges-themselves.patch) |
 
 ## Characters and items that could be lost
 

@@ -1,0 +1,15 @@
+A monster that sees itself still charges whoever shot at it.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -726,6 +726,9 @@
+   if (is_gone(ch, "charge") || is_gone(victim, "be charged"))
+     return;
+ 
++  if (ch == victim)
++    return;
++
+   if (!ch->specials.charging) {
+     ch->next_charging = charging_list;
+     charging_list = ch;

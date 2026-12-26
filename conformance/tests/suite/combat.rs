@@ -64,6 +64,21 @@ fn a_monster_charges_the_last_who_shot_at_it() {
     let both = shoot(&mut server, 1, 2).seen;
     assert_eq!(both.charging, [Some(2)]);
     assert_eq!(both.body(2).charges, Some(1));
+
+    // East twice leads back to the same room. The monster sees its own arrow come back,
+    // but it still charges the archer.
+    server.set("exit 1 1 0 0");
+    server.set("exit 0 3 1 0");
+    server.set("be 2 sees -1");
+    server.set(format_args!("be 2 immune {}", Immunities::PIERCE.0));
+    server.set(format_args!("item {ITEM_WEAPON} 0 1 4 12 0 1 1"));
+    let arrow = both.items.len();
+    let back = server.does(format_args!("shot 2 2 {arrow} {EAST} 2"));
+    let roars = |event: &Event| matches!(event, Event::Act { text, .. } if text.contains("roars"));
+    assert!(back.events.iter().any(roars));
+    assert_eq!(back.seen.charging, [Some(2)]);
+    assert_eq!(back.seen.body(2).charges, Some(1));
+
     // The archer is in the other room: nothing is in the way, but nobody moves here.
     let round = server.does("round");
     assert_eq!(round.parts("hunt"), [[2, 1]]);
