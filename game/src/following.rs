@@ -59,15 +59,13 @@ pub fn begin(
     manner: Manner,
 ) -> Result<(), CannotFollow> {
     game.world().may_follow(who, leader)?;
-    stop(game, who);
-    lead_nobody(game, who);
-    game.world_mut().follow(who, leader)?;
-    tell_of(game, who, leader, manner);
-    Ok(())
+    goes_with(game, who, leader, manner, |world| {
+        world.follow(who, leader).map(|_| ())
+    })
 }
 
-/// They follow this leader from now on and do what that one says, as after a spell or a skill. If
-/// that cannot be, nobody reads anything, and all stays as it was.
+/// They follow this leader from now on and do what that one says, as after a spell or a skill, which
+/// tames a monster as well. If that cannot be, nobody reads anything, and all stays as it was.
 pub fn charm(
     game: &mut impl Stage,
     who: CharacterId,
@@ -75,12 +73,37 @@ pub fn charm(
     charm: Charm,
 ) -> Result<(), CannotFollow> {
     game.world().may_charm(who, leader)?;
+    goes_with(game, who, leader, Manner::Openly, |world| {
+        world.charm(who, leader, charm)?;
+        world.becomes_tame(who);
+        Ok(())
+    })
+}
+
+/// The same for a monster that somebody has paid for. It is as wild as it was.
+pub fn is_sold(
+    game: &mut impl Stage,
+    who: CharacterId,
+    leader: CharacterId,
+) -> Result<(), CannotFollow> {
+    game.world().may_charm(who, leader)?;
+    goes_with(game, who, leader, Manner::Openly, |world| {
+        world.charm(who, leader, Charm::ForGood).map(|_| ())
+    })
+}
+
+/// `binds` has them follow this leader, and before that they leave whoever is with them now.
+fn goes_with(
+    game: &mut impl Stage,
+    who: CharacterId,
+    leader: CharacterId,
+    manner: Manner,
+    binds: impl FnOnce(&mut World) -> Result<(), CannotFollow>,
+) -> Result<(), CannotFollow> {
     stop(game, who);
     lead_nobody(game, who);
-    let world = game.world_mut();
-    world.charm(who, leader, charm)?;
-    world.becomes_tame(who);
-    tell_of(game, who, leader, Manner::Openly);
+    binds(game.world_mut())?;
+    tell_of(game, who, leader, manner);
     Ok(())
 }
 

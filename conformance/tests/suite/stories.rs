@@ -3558,6 +3558,108 @@ fn ways_to_other_rooms(seed: u64) -> History {
         .stop()
 }
 
+const PET_SHOP: i32 = 2631;
+const MERCENARIES: i32 = 13530;
+const BEAGLE: i32 = 3092;
+const WOLF: i32 = 3094;
+
+/// Three animals wait behind the pet shop, of which the beagle does not stay where it is, and one mercenary
+/// behind the other shop.
+fn pets_for_sale(label: &str) -> World {
+    let waits = |kind, shop| format!("M 0 {kind} 1 {}", shop + 1);
+    let animals = [BEAGLE, 3093, WOLF].map(|animal| waits(animal, PET_SHOP));
+    let mercenary = waits(3664, MERCENARIES);
+    let resets = [&*animals[0], &animals[1], &animals[2], &mercenary];
+    let world = world_with(label, &resets);
+    edit(&world, "tinyworld.mob", BEAGLE, |beagle| {
+        assert!(beagle.contains("\n2 0 100 A 1"), "{beagle}");
+        beagle.replace("\n2 0 100 A 1", "\n0 0 100 A 1")
+    });
+    edit(&world, "tinyworld.wld", PET_SHOP, |room| {
+        with_ways(room, "0", &[('1', ROAD)])
+    });
+    edit(&world, "tinyworld.wld", MERCENARIES, |room| {
+        with_ways(room, "01", &[])
+    });
+    world
+}
+
+/// Ann buys pets until there may be no more, and Hal, who is behind the shop, is none. Bob has no gold for
+/// one, kills one, and learns nothing from that. Cid has work for the mercenary.
+fn pets(seed: u64) -> History {
+    let mut ann = in_room(PET_SHOP, ANN);
+    ann.points.gold = 100_000;
+    ann.objects = vec![key()];
+    let mut cid = in_room(MERCENARIES, CID);
+    cid.points.gold = 200_000;
+    let mut bob = in_room(PET_SHOP, BOB);
+    bob.points.gold = 0;
+    (bob.level, bob.max_level) = ([20; 16], [20; 16]);
+    // With the name of the wolf these are 49 letters, and 50.
+    let fits = format!("buy wolf {}", "a".repeat(44));
+    let too_long = format!("buy wolf {}", "b".repeat(45));
+    History::new("pets", seed, pets_for_sale)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(CID, cid, false)
+        .player(HAL, in_room(PET_SHOP + 1, HAL), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(HAL)
+        .step(
+            "none of these",
+            &[
+                (ANN, "list"),
+                (ANN, "buy"),
+                (ANN, "buy crown"),
+                (ANN, "buy prophal"),
+                (ANN, &too_long),
+                (ANN, "sell key"),
+                (BOB, "buy wolf"),
+            ],
+            9,
+        )
+        .step(
+            "three pets",
+            &[
+                (ANN, &fits),
+                (ANN, "buy the rottweiler Rex"),
+                (ANN, "look rex"),
+                (ANN, "buy wolf"),
+                (ANN, "buy beagle"),
+                (ANN, "buy beagle"),
+                (ANN, "look"),
+            ],
+            9,
+        )
+        .step(
+            "they obey",
+            &[
+                (ANN, "group"),
+                (ANN, "order rex say hello"),
+                (ANN, "order followers say yes"),
+            ],
+            6,
+        )
+        .step("one is dead", &[(BOB, "score"), (BOB, "kill rex")], 60)
+        .step(
+            "a mercenary",
+            &[
+                (BOB, "score"),
+                (CID, "list"),
+                (CID, "buy mercenary"),
+                (CID, "buy mercenary"),
+                (CID, "look mercenary"),
+                (CID, "lose mercenary"),
+            ],
+            8,
+        )
+        .step("time passes", &[], 320)
+        .step("who is left", &[(ANN, "look"), (CID, "look")], 3)
+        .stop()
+}
+
 /// Something breaks in the server. Everybody in the game has a new save beside their last one: whoever
 /// plays, whoever has lost their link, and a god. Whoever is at the menu has none.
 fn crash(seed: u64) -> History {
@@ -4645,9 +4747,11 @@ fn procedures_do_the_same() {
     let told = tell_all(trade, &not_yet);
     let mut seen = told.seen.clone();
     let gateways = tell_all(ways_to_other_rooms, &not_yet);
+    let bought = tell_all(pets, &not_yet);
     seen.called.extend(gateways.seen.called);
     let bodies = tell_all(in_other_bodies, &not_yet);
     seen.called.extend(bodies.seen.called);
+    seen.called.extend(bought.seen.called.clone());
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(
@@ -4672,4 +4776,15 @@ fn procedures_do_the_same() {
         ],
         &[("the forest is gone", HAL, is_over)],
     );
+    bought.are_read(&[
+        " - a beagle",
+        " - a mercenary",
+        "There is no such pet!",
+        "There is no room for that name on the sign.",
+        "You don't have enough gold!",
+        "May you enjoy your pet.",
+        "bought a rottweiler as a pet.",
+        "'My Name is Rex'",
+        "SPCA rules",
+    ]);
 }

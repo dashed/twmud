@@ -1,11 +1,12 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
 //! commands before the game looks what these do for everybody. A keeper sells, a receptionist has rooms, the
 //! bank keeps gold, a board has messages, a fountain has water, nobody gets all that is donated at once, a
-//! room buys anything, sells corpses or clears its floor, and a portal leads to another room.
+//! room buys anything, sells corpses or pets or clears its floor, and a portal leads to another room.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
 
+use game::behind::{self, Sells};
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
@@ -13,8 +14,9 @@ use game::gateways::{self, Gateway};
 use game::monsters::procedures::{self, Compiled};
 use game::morgue::MORGUE;
 use game::movement::come_into;
-use game::newcomers;
+use game::newcomers::{self, Making};
 use game::pawnshop::PAWNSHOP;
+use game::pets::PET_SHOPS;
 use game::player::saving::Kept;
 use game::shapes::Still;
 use game::telling::{Act, Telling, To};
@@ -22,7 +24,7 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
 use game::world::number::RoomNumber;
 use game::{
-    bank, carrying, clans, drinking, dump, guilds, inn, morgue, pawnshop, presence, shops, socials,
+    bank, carrying, clans, drinking, dump, guilds, inn, pawnshop, presence, shops, socials,
 };
 
 use crate::acting::Owner;
@@ -84,6 +86,8 @@ procedures! {
     Morgue,
     /// The room gives a little for anything.
     Pawnshop,
+    /// The room has pets for sale behind it.
+    PetShop,
     /// The monster has rooms for whoever leaves.
     Receptionist,
     /// Here somebody gives a thing other words.
@@ -138,6 +142,7 @@ pub fn of_room(number: RoomNumber) -> Option<Procedure> {
         (Procedure::GuildBank, &[VAULT]),
         (Procedure::Morgue, &[MORGUE]),
         (Procedure::Pawnshop, &[PAWNSHOP]),
+        (Procedure::PetShop, &PET_SHOPS),
         (Procedure::Renamer, &RENAMERS),
     ];
     let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
@@ -200,8 +205,9 @@ pub fn takes<P>(
             Procedure::Forger => clans::forge::command(play, who, command, argument),
             Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
             Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
-            Procedure::Morgue => morgue::command(play, who, command, argument),
+            Procedure::Morgue => behind::command(play, Sells::Corpses, who, command, argument),
             Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
+            Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
             Procedure::Renamer => clans::renames(play, who, command, argument),
             Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist | Procedure::Still => {
                 false
@@ -242,12 +248,10 @@ impl<P> bank::Scene for Play<'_, P> {
         let Some(kind) = bank::hunter(level) else {
             return;
         };
-        let game = &mut *self.game;
-        let Some(hall) = game.world.find_room(GUARD_HALL) else {
+        let Some(hall) = self.game.world.find_room(GUARD_HALL) else {
             return self.game.log(b"No guard hall for bounty hunters");
         };
-        let made = newcomers::monster(kind, &mut game.parts());
-        let Ok(hunter) = made else {
+        let Ok(hunter) = newcomers::monster(kind, &mut self.parts()) else {
             let text = format!("Problem loading bounty hunter: {kind}");
             return self.game.log(text.as_bytes());
         };

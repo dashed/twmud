@@ -88,7 +88,7 @@ fn rooms_and_items_have_the_procedures_of_the_server() {
         ("guild_bank", Some(GuildBank)),
         ("morgue_shops", Some(Morgue)),
         ("pawnshop", Some(Pawnshop)),
-        ("pet_shops", None),
+        ("pet_shops", Some(PetShop)),
         ("pray_for_items", None),
         // This one stays out: see game/README.md.
         ("storeroom", None),

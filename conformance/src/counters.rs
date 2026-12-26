@@ -1,9 +1,10 @@
 //! The pawnshop, the morgue and the dump in a small land: what the C++ server does (`drive/counters.h`), and
 //! the same in the world of `game`.
 
+use game::behind::{self, Sells};
 use game::commands::CommandNumber;
 use game::sight::View;
-use game::{dump, morgue, pawnshop};
+use game::{dump, pawnshop};
 
 use crate::commands::hex;
 use crate::telling::{Event, Ours, Server};
@@ -52,7 +53,7 @@ impl Ours<'_> {
         let argument = visit.argument.as_bytes();
         let took = match visit.counter {
             Counter::Pawnshop => pawnshop::command(self, who, command, argument),
-            Counter::Morgue => morgue::command(self, who, command, argument),
+            Counter::Morgue => behind::command(self, Sells::Corpses, who, command, argument),
             Counter::Dump => dump::command(self, who, command, argument),
         };
         (self.happened(), took)

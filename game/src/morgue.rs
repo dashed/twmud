@@ -1,13 +1,13 @@
 //! The morgue: `SPECIAL(morgue_shops)` in spec_rooms.c. The corpses of players wait in the room behind it,
 //! which no exit leads to, and whoever was in one can buy it back.
 
-use crate::commands::{CommandNumber, first_that_counts};
+use crate::behind::room_behind;
+use crate::commands::first_that_counts;
 use crate::fight::OF_A_PLAYER;
 use crate::find::{Wanted, is_named, unseen};
-use crate::shops::{BUY, LIST};
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::money::{Outside, Purse};
-use crate::world::live::{CharacterId, Place, RoomId, World};
+use crate::world::live::{CharacterId, Place};
 use crate::world::number::RoomNumber;
 
 /// Where it is.
@@ -18,28 +18,7 @@ pub const MORGUE: RoomNumber = RoomNumber(3031);
 /// bought this is as with others.
 pub(crate) const PRICE: usize = 3;
 
-/// Somebody has typed a command in the morgue, and this behind it. Whether that was for its keeper.
-pub fn command(
-    scene: &mut impl Stage,
-    who: CharacterId,
-    command: CommandNumber,
-    argument: &[u8],
-) -> bool {
-    match command {
-        LIST => lists(scene, who),
-        BUY => sells(scene, who, argument),
-        _ => return false,
-    }
-    true
-}
-
-/// The next room by number: where a shop has what it sells.
-fn room_behind(world: &World, who: CharacterId) -> Option<RoomId> {
-    let here = world.room(world.room_of(who)?)?.number();
-    world.find_room(RoomNumber(here.0 + 1))
-}
-
-fn lists(scene: &mut impl Stage, who: CharacterId) {
+pub(crate) fn lists(scene: &mut impl Stage, who: CharacterId) {
     let text = "The Morgue Keeper says \"I am currently storing the following corpses:\"\n\r";
     scene.tell(who, text);
     let world = scene.world();
@@ -56,7 +35,7 @@ fn lists(scene: &mut impl Stage, who: CharacterId) {
     }
 }
 
-fn sells(scene: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+pub(crate) fn sells(scene: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let (word, _) = first_that_counts(argument);
     let world = scene.world();
     let behind = room_behind(world, who).map(Place::Room);

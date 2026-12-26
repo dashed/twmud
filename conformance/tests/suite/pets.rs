@@ -5,7 +5,7 @@ use conformance::session::Game;
 
 use crate::sweep::KNOWN_UNDEFINED;
 
-/// The pet shop of the old tower, and behind it the room where the animals wait. No exit leads there.
+/// The pet shop of the old tower, and behind it the room where the animals wait.
 const SHOP: i64 = 2631;
 const BEHIND: i64 = 2632;
 
@@ -22,13 +22,13 @@ fn nobody_buys_somebody_who_plays() {
         who
     });
     game.see("set zorbane trust 9");
-    let listed = game.types(buyer, "list").text();
-    assert!(!listed.contains("Zorbane"), "{listed}");
     let read = game.types(buyer, "buy zorbane").text();
     let around = game.types(buyer, "look").text();
     assert!(read.contains("There is no such pet!"), "{read}\n{around}");
     let has = game.ask("fields mirabel");
     assert!(has.contains(&"gold 1000000".to_owned()), "{has:?}");
+    let listed = game.types(buyer, "list").text();
+    assert!(!listed.contains("Zorbane"), "{listed}");
     // The next one has what they ask for, and pays for it.
     game.types(god, "load mob 3092");
     let read = game.types(buyer, "buy beagle Rex").text();
