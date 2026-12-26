@@ -196,6 +196,7 @@ that no pair is missing here.
 | `skill` | how well somebody can do something | two changes, up to a quarter of a `long` each | that more are added one by one is read |
 | `stabs` | what comes of a stab from behind, and whether they turn around | all | who escapes a skill: `feats::as_many_are_safe_as_in_the_server` |
 | `strength` | steps of strength, and what it lets a monster wield | up to 12 steps, from every strength | that more only repeat the step is read; a loop around them: `effects::armed` |
+| `suggestion` | which commands a bard can suggest | command numbers 1 through 9,999, excluding the padding and end marker | `suggesting::the_same_commands_can_be_suggested` checks the number and result for every name in the command table |
 | `worth` | what a monster is worth to whoever kills it | any monster below level 10; at any level, one that has nothing but attacks | the two together above level 9, where the factor is a fraction: each shipped monster at one level, some at every level, `world::the_shipped_world_is_as_in_the_original` |
 
 **One loop is compared and not proved**: how often armor and a weapon are tried when they are harmed, up to
