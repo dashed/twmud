@@ -6190,6 +6190,28 @@ fn any_sales(seed: u64) -> History {
     for name in THREE {
         story = story.log_in(name);
     }
+    // Reach each ending in both histories, then let all three take their
+    // chances. The winner of the first sale puts the purchase up again.
+    let [first, second, third] = if seed == SEEDS[0] {
+        THREE
+    } else {
+        [CID, ANN, BOB]
+    };
+    story = story
+        .step("first offer", &[(first, "auction thing 100")], 2)
+        .step("first purchase", &[(second, "auction bid 200")], 4 * ROUND)
+        .step("no takers", &[(second, "auction thing 100")], 4 * ROUND)
+        .step("third offers", &[(third, "auction thing 100")], 2)
+        .step("first bids", &[(first, "auction bid 300")], 2)
+        .hangs_up(first, 5)
+        .log_in(first)
+        .step("third offers again", &[(third, "auction thing 100")], 2)
+        .step("second bids", &[(second, "auction bid 400")], 2)
+        .hangs_up(third, 5)
+        .log_in(third)
+        .step("second offers", &[(second, "auction thing 100")], 2)
+        .step("third bids", &[(third, "auction bid 500")], 2)
+        .step("confiscated", &[(GOD, "auction stop")], 3);
     let mut has_link = [true; 3];
     for step in 0..70 {
         let n: usize = g.int(0..3);
@@ -7562,20 +7584,14 @@ fn an_auction_ends_the_same() {
 fn sales_in_any_order_end_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(any_sales, &not_yet);
-    let reads = |text: &str| {
-        let mut all = told.tellings.iter().flat_map(|one| one.read.values());
-        all.any(|read| read.contains(text))
-    };
-    for text in [
+    told.are_read(&[
         "sold to Prop",
         "Item Kept by Auction Inc.",
         "disappearance of the buyer",
         "Someone stole the seller!",
         "Your money has been returned.",
         "has been stopped by God.",
-    ] {
-        assert!(reads(text), "nobody reads {text}");
-    }
+    ]);
 }
 
 #[test]
