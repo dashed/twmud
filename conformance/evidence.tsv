@@ -797,6 +797,7 @@ effects	proof	kani	rules::effects::proofs::what_is_set_is_what_is_seen	proved	li
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	linux
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	linux
+effects	proof	kani	game::world::live::character::energy::proofs::upkeep_stops_at_zero	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::a_drain_takes_what_is_there	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::what_comes_back_takes_nothing	proved	linux
 effects	proof	kani	equal::armor::armor_counts_as_much	proved	linux
@@ -2108,6 +2109,7 @@ gods	model	spec/snoop.spock	bug_two_listen_to_one	invariant(Snoop::by_one_at_mos
 gods	live	suite	listeners::four_never_listen_in_a_circle	ok	any
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_missile_flies_before_the_wait	proved	linux
+spells	proof	kani	game::world::live::rites::proofs::each_third_beat_costs_one_upkeep	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_is_drawn_and_paid_once	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_that_draws_first_is_paid_once	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed	refuted	linux

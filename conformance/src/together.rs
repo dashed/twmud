@@ -83,7 +83,8 @@ impl<'a> Together<'a> {
                 ..
             } = due
             {
-                together::goes_on(&mut self.ours, rite);
+                let aura = together::goes_on(&mut self.ours, rite);
+                assert!(aura.is_none(), "nobody has one here");
             }
         }
     }

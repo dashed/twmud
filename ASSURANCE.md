@@ -96,8 +96,8 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
 | `arguments-in-one-place` | Whatever somebody typed behind a command is read by `game::commands`, which has one function for each way in which the C++ server does it. Whether a command takes the right one of them is compared by `stories::names_are_read_the_same` |
 | `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
-| `skills-through-their-table` | Only `skills::feats` and the handlers for `doorbash`, `shift` and `retreat` ask to use a skill outside `skills::using` (B9). `feats` asks for `sample`, `ration`, `tan`, `throw` and `fire` |
-| `fights-by-the-table` | Who fights whom after a spell or a skill is said in `fight::aims`, which only the steps of `spells::gives` reach. `set_fighting` has no other caller there but `turns_on`, which asks first whether somebody fights already |
+| `skills-through-their-table` | Only `skills::feats` and the handlers for `doorbash`, `shift` and `retreat` ask to use a skill outside `skills::using` (B9). `feats` asks for `sample`, `ration`, `tan`, `throw`, `fire` and `aura` |
+| `fights-by-the-table` | Who fights whom after a spell or a skill is said in `fight::aims`, which only the steps of `spells::gives` reach. `set_fighting` has no other caller there but `turns_on`, which asks first whether somebody fights already. Only `skills::auras` asks `feels_aura` |
 | `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
@@ -785,6 +785,11 @@ player who goes on changing, and may promise this and no more:
   roll below the skill out of 101. Kani checks that the result reaches the caller before
   it pays. A shot or throw takes no mana and costs one round even when the item drops.
   The `afar` comparison observes the wait at impact and again when the command ends.
+  `feats` also asks before `aura`. Listing auras and ending one cost nothing. Starting one
+  spends its own price, which can differ from the price in the list. The trial draws no
+  number and costs no mana. Kani checks the upkeep on each third continuing beat and the
+  floor of zero after payment. The comparisons in `auras`, `stories` and `blows` cover
+  the request before the words and the blow after them.
   Three more ask for themselves. `doorbash` spends movement according to the door and the
   outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
   price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up

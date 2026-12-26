@@ -40,7 +40,7 @@ use game::save::{InFile, Installed, Writable};
 use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
 use game::shapes;
 use game::sight::View;
-use game::skills::{Played, Skill};
+use game::skills::{Played, Skill, auras};
 use game::spells::working::Magic;
 use game::spells::{due, together};
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
@@ -223,7 +223,11 @@ impl<P> Play<'_, P> {
             }
             Timer::Decay(item) => game::decay::due(item, self),
             Timer::Effect(timer) => due::goes_off(self, timer),
-            Timer::Rite(rite) => together::goes_on(self, rite),
+            Timer::Rite(rite) => {
+                if let Some(beat) = together::goes_on(self, rite) {
+                    auras::goes_on(self, beat);
+                }
+            }
             Timer::Shutdown(next) => shutdown::is_due(self, next),
         }
     }

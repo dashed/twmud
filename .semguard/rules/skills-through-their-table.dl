@@ -1,8 +1,8 @@
 % Only the table and the named exceptions ask whether somebody may use a skill (B9).
 %
 % `skills::feats` asks for a player in `use_skill`, and for a monster in `uses`. It also asks before
-% handing an `Able` to whoever carves, throws or shoots. The other three callers ask for themselves.
-% A reader still checks where a caller can drop the answer and what it does on its own.
+% it hands an `Able` to a skill that chooses its own target. The remaining callers ask for
+% themselves. A reader still checks where a caller can drop the answer and what it does on its own.
 asks(F, File, Line) :- step(To), ref(F, To, Kind, File, Line), Kind != "use".
 step("game::skills::using::ask"). step("game::skills::using::decides").
 may("game::skills::using"). may("game::skills::feats").

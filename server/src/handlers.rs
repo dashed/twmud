@@ -91,6 +91,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Aura => uses_a_skill,
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
         Handler::Awe => uses_a_skill,
         Handler::Backstab => uses_a_skill,
@@ -503,7 +504,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::AnimalFriendship
         | Handler::Appraise
         | Handler::Auction
-        | Handler::Aura
         | Handler::Bet
         | Handler::Blessing
         | Handler::Breath

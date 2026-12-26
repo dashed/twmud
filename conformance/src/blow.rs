@@ -18,7 +18,7 @@ use game::effects::Effects;
 use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
-use game::fight::{self, Besides, Blow, Fate, Flees, Means, Missile, Most, Strikes};
+use game::fight::{self, Besides, Blow, Fate, FeelsAura, Flees, Means, Missile, Most, Strikes};
 use game::monsters::prey::Prey;
 use game::pulse::Tick;
 use game::random::{Chances, Random};
@@ -1016,6 +1016,10 @@ impl<'a> Ours<'a> {
                 None
             }
             Step::Hurts(by, who, points, with) => {
+                if let Means::Aura(aura) = with {
+                    let hit = self.feels_aura(ids[by], ids[who], points, aura);
+                    self.part("aura", vec![self.number(ids[who]), hit.into()]);
+                }
                 Some(fight::damage(self, ids[by], ids[who], points, with))
             }
             Step::Shoots(by, who, points, with) => {
@@ -1403,6 +1407,9 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
                 Blow::Missile => ("throw", -1),
             };
             (format!("{how} {by} {who} {with}"), false)
+        }
+        Step::Hurts(by, who, points, Means::Aura(aura)) => {
+            (format!("aura {by} {who} {points} {}", aura.number()), true)
         }
         Step::Hurts(by, who, points, with) => (
             format!("damage {by} {who} {points} {}", with.number()),

@@ -13,7 +13,7 @@ looks("sight"). looks("find"). looks("telling").
 known(To) :- table(M), within(To, M).
 table("game::skills::chance"). table("game::recovery::amounts"). table("game::channels::blocked").
 table("game::channels::entry").
-known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_GONE").
+known("game::skills::table::Aura"). known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_GONE").
 % What words mean, as a thing is a corpse only if it is called so.
 known("game::find::name::is_named").
 % What a part gives the world to keep until its time comes: the list of all that waits is one, and in the world.

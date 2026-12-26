@@ -4,6 +4,7 @@
 mod afar;
 mod around;
 mod attacks;
+pub mod auras;
 mod carving;
 mod chance;
 mod command;
@@ -23,7 +24,7 @@ pub use contest::{
     Ability, Chance, Contender, Contest, Escape, Race, Stun, dodging, outdoes, reaction, upper_hand,
 };
 pub use lessons::{Asked, Lesson, NoLesson, lesson};
-pub use table::{Modifiers, NOBODY, Skill, Targets, Terms};
+pub use table::{Aura, Modifiers, NOBODY, Skill, Targets, Terms};
 pub use user::Played;
 pub use using::Scene as UserScene;
 pub(crate) use using::learns_by_mistake;

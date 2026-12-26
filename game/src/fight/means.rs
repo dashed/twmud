@@ -1,6 +1,6 @@
 //! With what somebody is hurt, and how the server numbers it.
 
-use crate::skills::Skill;
+use crate::skills::{Aura, Skill};
 
 /// How somebody strikes, with a weapon or without: `attack_hit_text`, and the numbers `TYPE_HIT` to
 /// `TYPE_RANGEWEAPON` in spells.h.
@@ -100,6 +100,7 @@ pub enum Means {
     /// A spell, or a skill that is no plain blow.
     Skill(Skill),
     Breath(Breath),
+    Aura(Aura),
     /// Hunger, thirst and open wounds: `TYPE_SUFFERING`.
     Suffering,
     /// To get out of a grip: `TYPE_UNDEFINED`. Nothing protects from it, and it has no text.
@@ -115,6 +116,7 @@ impl Means {
             Means::Strike(strike) => FIRST_STRIKE + strike as i32,
             Means::Skill(skill) => i32::from(skill.number()),
             Means::Breath(breath) => FIRST_BREATH + breath as i32,
+            Means::Aura(aura) => aura.number(),
             Means::Suffering => 511,
             Means::Struggle => -1,
         }

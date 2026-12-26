@@ -35,7 +35,7 @@ use game::peace::Peace;
 use game::player::ToWrite;
 use game::player::saving::Saving;
 use game::program::Handled;
-use game::pulse::Heart;
+use game::pulse::{Event as Due, Heart};
 use game::random::{Chances, Random};
 use game::recovery;
 use game::riding;
@@ -46,10 +46,10 @@ use game::session::Name;
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
-use game::skills::{Known, Played, Skill};
+use game::skills::{Aura, Known, Played, Skill, auras};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
-use game::spells::{due, use_magic};
+use game::spells::{due, together, use_magic};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
@@ -64,7 +64,7 @@ use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
     ItemId, Life, Money, Monster, OwnFlags, Remains,
 };
-use game::world::live::{Kind, Place as ItemPlace, Player, RoomId, Things, Unbound, World};
+use game::world::live::{Kind, Place as ItemPlace, Player, RoomId, Things, Timer, Unbound, World};
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{
@@ -516,6 +516,13 @@ pub enum Event {
     },
     /// Those who run the server read it.
     Logged(String),
+    /// The first call to fight.c by an aura, before the words and the blow.
+    Aura {
+        by: i64,
+        who: i64,
+        points: i64,
+        with: i64,
+    },
     Hurt {
         by: i64,
         who: i64,
@@ -798,10 +805,10 @@ pub fn start(program: &Path) -> Program {
 pub const CORPSE: ItemNumber = ItemNumber(6049);
 
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
-const WANTED: [i32; 51] = [
-    20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
-    32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1, 61, 9,
-    112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+const WANTED: [i32; 52] = [
+    15, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314,
+    32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1,
+    61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
     // An apple, which becomes a sample or a ration, and what somebody tans.
     544, 6641, 6642, 6643, 6644, 6645, 6646, 6647, 6648,
 ];
@@ -1461,6 +1468,29 @@ impl Scene {
         seen
     }
 
+    /// The same with `game`.
+    pub fn ours_goes_on(&self, all: &[Next], seed: u64) -> Vec<Seen> {
+        let mut ours = Ours::new(self, seed);
+        let mut heart = Heart::start(NOW);
+        let mut seen = Vec::new();
+        for next in all {
+            match next {
+                Next::Types(line) => ours.reads(line),
+                Next::Pulses(pulses) => (0..*pulses).for_each(|_| ours.pulse(&mut heart)),
+                Next::GoesTo(who, place) => {
+                    let room = ours.world.find_room(place.room()).unwrap();
+                    let _ = ours.world.enter(ours.ids[*who], room).unwrap();
+                    continue;
+                }
+            }
+            seen.push(ours.seen());
+            if is_over(&seen) {
+                break;
+            }
+        }
+        seen
+    }
+
     /// The same with `game::commands` and what they are for.
     pub fn ours_reads_all(&self, lines: &[String]) -> Vec<Seen> {
         let mut ours = Ours::new(self, 0);
@@ -1646,6 +1676,12 @@ impl Seen {
                     (_, who, text) => seen.events.push(Event::Reads { who, text }),
                 },
                 "log" => (seen.events).push(Event::Logged(text(words[0]))),
+                "aura" => seen.events.push(Event::Aura {
+                    by: number(0),
+                    who: number(1),
+                    points: number(2),
+                    with: number(3),
+                }),
                 "hurt" => seen.events.push(Event::Hurt {
                     by: number(0),
                     who: number(1),
@@ -2152,6 +2188,9 @@ impl<'a> Ours<'a> {
     }
 
     fn bury(&mut self, death: Death) {
+        if death.who() == self.ids[0] {
+            self.charges.clear();
+        }
         let corpse = blank(ItemNumber::NONE);
         let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
         // The server makes no corpse here, and so no pile of their gold.
@@ -2192,6 +2231,21 @@ impl<'a> Ours<'a> {
             }
         });
         self.comes_home(0);
+    }
+
+    /// Only what goes on by itself: nobody in such a scene may be under an effect that ends in it.
+    fn pulse(&mut self, heart: &mut Heart<Timer>) {
+        heart.begin(NOW);
+        while let Some(due) = heart.next(&mut self.world) {
+            if let Due::Timer {
+                what: Timer::Rite(rite),
+                ..
+            } = due
+                && let Some(beat) = together::goes_on(self, rite)
+            {
+                auras::goes_on(self, beat);
+            }
+        }
     }
 
     /// Whoever has left their shape is in their own body.
@@ -2420,6 +2474,9 @@ impl<'a> Ours<'a> {
         let takes_part = |spell: &Skill| self.world.takes_part(self.ids[0], *spell).is_some();
         let rites = [Skill::Enforest, Skill::Inferno].into_iter();
         let rites = rites.filter(takes_part).map(|spell| spell.number().into());
+        let auras =
+            { Aura::ALL.into_iter() }.filter(|aura| self.world.has_aura(self.ids[0], *aura));
+        let rites = rites.chain(auras.map(|aura| aura.number().into()));
         let pairs = |whom: &dyn Fn(CharacterId) -> Option<CharacterId>| {
             let who = self.ids.iter().enumerate();
             who.filter_map(|(who, id)| Some((who as i64, self.number(whom(*id)?))))
@@ -2608,6 +2665,26 @@ impl Making for Ours<'_> {
 impl Breaks for Ours<'_> {
     fn breaks(&mut self, who: CharacterId, item: ItemId) {
         scraps::breaks(self, who, item, Harm::Blow);
+    }
+}
+
+impl game::fight::FeelsAura for Ours<'_> {
+    fn feels_aura(&mut self, by: CharacterId, who: CharacterId, points: i32, aura: Aura) -> bool {
+        self.happens(Some(Event::Aura {
+            by: self.number(by),
+            who: self.number(who),
+            points: points.into(),
+            with: aura.number().into(),
+        }));
+        // As in note_aura, combat itself is outside this comparison.
+        let immunity = self.world.flags_of(who).unwrap_or_default().immunity;
+        let here = self
+            .world
+            .room_of(who)
+            .and_then(|room| self.world.room(room));
+        let wet = here.is_some_and(|room| room.sector == Sector::Underwater.into());
+        let harm = rules::blows::Harm::of(aura.number());
+        rules::blows::arrives(points, harm, wet, &immunity) > 0
     }
 }
 
@@ -2883,6 +2960,9 @@ impl Magic for Ours<'_> {
     }
 
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill) {
+        if self.world.character(caster).is_none() {
+            return;
+        }
         assert_eq!(caster, self.ids[0]);
         let of = i64::from(spell.number());
         // What is there already stays as it is.

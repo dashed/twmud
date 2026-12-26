@@ -1,6 +1,6 @@
 //! What Kani proves for every number: `conformance/prove.sh`.
 
-use super::{after_some_time, come_back, paid, taken};
+use super::{after_some_time, after_upkeep, come_back, paid, taken};
 
 /// Whatever somebody has and whatever something costs: nobody has more after they paid, and
 /// they have paid all of it or are at the least that there is.
@@ -14,6 +14,17 @@ fn nobody_gets_anything_by_paying() {
     kani::cover!(left < 0 && had > 0, "they had less than it costs");
     kani::cover!(left == i16::MIN && had > left, "there is no less");
     kani::cover!(left == had, "it costs nothing, or they are at the least");
+}
+
+/// If something else spent the mana during a blow, upkeep still leaves at least zero.
+#[kani::proof]
+fn upkeep_stops_at_zero() {
+    let (had, cost): (i16, u8) = (kani::any(), kani::any());
+    let left = after_upkeep(had, cost);
+    assert!(i32::from(left) == (i32::from(had) - i32::from(cost)).max(0));
+    kani::cover!(had < 0 && left == 0);
+    kani::cover!(had > 0 && had < i16::from(cost));
+    kani::cover!(left > 0 && left < had);
 }
 
 /// Whatever is left to somebody and however strong a drain is, it leaves nobody more than they had, and

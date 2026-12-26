@@ -1115,6 +1115,7 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
+            Event::Aura { .. } => None,
             Event::Attacked { .. } | Event::Handled { .. } | Event::Shown { .. } => None,
             // See `afar`.
             Event::Reaches { .. } => None,

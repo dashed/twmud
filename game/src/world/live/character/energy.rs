@@ -32,6 +32,11 @@ fn paid(left: i16, cost: i32) -> i16 {
     left.clamp(i16::MIN.into(), i16::MAX.into()) as i16
 }
 
+/// An aura checks the price before acting. The payment after it acts stops at zero.
+fn after_upkeep(left: i16, cost: u8) -> i16 {
+    paid(left, cost.into()).max(0)
+}
+
 /// What a drain of this strength takes from somebody who has so much left: no more than there is,
 /// and nothing of less than nothing.
 fn taken(left: i16, strength: i32) -> u16 {
@@ -67,6 +72,10 @@ impl Energy {
 impl World {
     pub fn pay_mana(&mut self, who: CharacterId, cost: i32) {
         self.change(who, |left| left.mana = paid(left.mana, cost));
+    }
+
+    pub(in super::super) fn pay_upkeep(&mut self, who: CharacterId, cost: u8) {
+        self.change(who, |left| left.mana = after_upkeep(left.mana, cost));
     }
 
     /// Somebody takes mana from somebody else, and gets half of it, up to `most`, which is what they

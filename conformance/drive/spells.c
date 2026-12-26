@@ -64,6 +64,7 @@
  *                          said TEXT, as it stands in magic.c
  *                          late TEXT, the same, but for somebody dead, or about them
  *                          tell WHO TEXT, as they read it
+ *                          aura BY WHO POINTS TYPE, before the aura chooses its words
  *                          hurt BY WHO POINTS TYPE
  *                          hits BY WHO TYPE, or misses
  *                          reaches BY WHO THING WAY ROOMS WAITS, out of the air: it lies there then
@@ -407,6 +408,15 @@ static void befalls(struct char_data *ch, struct char_data *victim)
     runs(victim);
 }
 
+/* The spells driver records both requests to fight.c. Here only the damage after
+ * resistance and surroundings decides the words. Whole fights exercise DamageTrivia. */
+int note_aura(struct char_data *ch, struct char_data *victim, int points, int type)
+{
+    told();
+    printf("aura %d %d %d %d\n", number_of(ch), number_of(victim), points, type);
+    return PreProcDam(victim, type, points) > 0;
+}
+
 int note_damage(struct char_data *ch, struct char_data *victim, int points, int type)
 {
     int who = number_of(victim);
@@ -588,6 +598,7 @@ void note_peace(struct char_data *ch, int room)
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
 #define hurt_oneself note_own_hurt
+#define DamageTrivia note_aura
 /* The driver checks every table lookup made by skills.c. */
 static struct checked_items {
     struct index_data &operator[](int which) const
@@ -599,6 +610,7 @@ static struct checked_items {
 #define obj_index checked_items
 #include "skills.c"
 #undef obj_index
+#undef DamageTrivia
 #undef hurt_oneself
 #undef do_death_trap
 #undef do_look

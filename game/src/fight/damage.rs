@@ -15,7 +15,7 @@ use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::riding;
 use crate::sight::is_immortal;
-use crate::skills::Skill;
+use crate::skills::{Aura, Skill};
 use crate::slot::Slot;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::Sector;
@@ -221,6 +221,18 @@ fn reaches(with: Means) -> bool {
         with,
         Means::Strike(Strike::Impale) | Means::Skill(Skill::Pulse)
     )
+}
+
+/// An aura checks the target before choosing its words. In a fight this already has effects,
+/// including wear on equipment and a check for a rider. It does not take hit points.
+pub trait FeelsAura: Stage {
+    fn feels_aura(&mut self, by: CharacterId, who: CharacterId, points: i32, aura: Aura) -> bool;
+}
+
+impl<S: Scene> FeelsAura for S {
+    fn feels_aura(&mut self, by: CharacterId, who: CharacterId, points: i32, aura: Aura) -> bool {
+        arrives_at(self, by, who, points, Means::Aura(aura)) > 0
+    }
 }
 
 /// What is left of it when it gets to them: `DamageTrivia`.

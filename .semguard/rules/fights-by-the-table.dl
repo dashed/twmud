@@ -12,4 +12,7 @@ of_the_table("game::fight::aims::stabs").
 goes_around(From, File, Line) :- rust:method_call(From, "attacks", File, Line), !may_begin(From).
 goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", endsWith(To, "::Magic::attacks"), !may_begin(From).
 goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", of_the_table(To), !within(From, "game::fight::aims"), !within(From, "game::spells::gives").
+% Only an aura can ask what a blow would do before delivering it.
+goes_around(From, File, Line) :- rust:method_call(From, "feels_aura", File, Line), !within(From, "game::skills::auras").
+goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", endsWith(To, "::FeelsAura::feels_aura"), !within(From, "game::skills::auras").
 goes_around(From, File, Line), runs(From, _)

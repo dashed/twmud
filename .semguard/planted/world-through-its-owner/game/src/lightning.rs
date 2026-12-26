@@ -14,6 +14,10 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.builds(who, planted()); //~ world-through-its-owner
     world.comes_to_life(who); //~ world-through-its-owner
     world.calms_down(who); //~ world-through-its-owner
+    world.takes_aura(who, planted(), planted(), 1); //~ world-through-its-owner
+    world.drops_aura(who, planted()); //~ world-through-its-owner
+    world.aura_goes_on(planted(), 1, 0); //~ world-through-its-owner
+    world.aura_is_over(planted()); //~ world-through-its-owner
 }
 fn planted_tinkering(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, room: RoomId) {
     world.resembles(who, planted()); //~ world-through-its-owner

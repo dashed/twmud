@@ -81,7 +81,8 @@ pub use places::{
     CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Given, Gone, Here,
     Left, Light, Place,
 };
-pub use rites::{Over, Performing, Rite, RiteId};
+pub(crate) use rites::ActiveAura;
+pub use rites::{Beat, Over, Performing, Rite, RiteId};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;

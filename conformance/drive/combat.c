@@ -1579,7 +1579,7 @@ static bool plays(const char *kind)
     /* All that it takes is read before anything is written. */
     if (!strcmp(kind, "blow")) { ch = somebody(); other = somebody(); type = given(); }
     else if (!strcmp(kind, "throw")) { ch = somebody(); other = somebody(); type = given(); }
-    else if (!strcmp(kind, "damage") || !strcmp(kind, "missile")) {
+    else if (!strcmp(kind, "damage") || !strcmp(kind, "missile") || !strcmp(kind, "aura")) {
         ch = somebody(); other = somebody(); n = given(); type = given();
     } else if (!strcmp(kind, "shot")) {
         ch = somebody(); other = somebody(); thing = something(); n = given(); range = given();
@@ -1610,6 +1610,11 @@ static bool plays(const char *kind)
     printf("{\"events\":[");
     if (!strcmp(kind, "blow")) hit(ch, other, type);
     else if (!strcmp(kind, "throw")) MissileHit(ch, other, type);
+    else if (!strcmp(kind, "aura")) {
+        answers = true;
+        about_number("aura", other, DamageTrivia(ch, other, n, type) > 0);
+        n = damage(ch, other, n, type);
+    }
     else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
     else if (!strcmp(kind, "missile")) { answers = true; n = MissileDamage(ch, other, n, type); }
     else if (!strcmp(kind, "shot")) {

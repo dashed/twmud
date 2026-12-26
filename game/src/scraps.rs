@@ -9,6 +9,7 @@ use crate::decay::{self, How};
 use crate::fight::{Breath, Means, Strike};
 use crate::newcomers::{self, Making};
 use crate::random::Random;
+use crate::skills::Aura;
 use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
@@ -39,6 +40,8 @@ impl Harm {
             Means::Breath(Breath::Fire) => Some(Harm::Fire),
             Means::Breath(Breath::Lightning) => Some(Harm::Lightning),
             Means::Breath(Breath::Acid) => Some(Harm::Acid),
+            Means::Aura(Aura::Fire) => Some(Harm::Fire),
+            Means::Aura(Aura::Acid) => Some(Harm::Acid),
             Means::Skill(skill) => match skill {
                 Skill::BurningHands
                 | Skill::FireWind
@@ -51,7 +54,6 @@ impl Harm {
                 | Skill::ElectricFire
                 | Skill::ChainElectrocution => Some(Harm::Lightning),
                 Skill::AcidBlast | Skill::AcidRain => Some(Harm::Acid),
-                // TODO(#20): the auras of fire and acid, which are no skills here yet.
                 _ => None,
             },
             _ => None,

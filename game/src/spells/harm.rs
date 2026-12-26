@@ -825,7 +825,7 @@ pub(super) fn how_near(world: &World, caster: CharacterId, who: CharacterId) -> 
 
 /// Whether a storm of this caster hurts somebody: `can_hurt` in utility.c. A god reads that it was
 /// tried.
-fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bool {
+pub(crate) fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) -> bool {
     if is_god(stage, who) {
         reads(stage, who, "Some puny mortal tries to hurt you.\n\r");
         return false;

@@ -72,7 +72,7 @@ pub trait Dying: Making + Saving + Sweeps {
 /// In these rooms, a shape goes on after a death, if they are an arena now.
 const SHAPES_GO_ON: std::ops::RangeInclusive<i64> = 33300..=33399;
 
-const HEAD: ItemNumber = ItemNumber(15);
+pub(crate) const HEAD: ItemNumber = ItemNumber(15);
 
 /// The third value of a corpse and of a piece of one: `NPC_CORPSE` and `PC_CORPSE`.
 pub(super) const OF_A_MONSTER: i32 = 1;

@@ -1,4 +1,4 @@
-//! Magic that goes on by itself, pulse by pulse, while it has time and whoever cast it is here:
+//! Magic that goes on by itself, from time to time, while it has time and whoever cast it is here:
 //! `spevent_type` in the server. What others read of it is in [`together`](crate::spells::together).
 //!
 //! | What | It begins when | It ends when |
@@ -6,6 +6,7 @@
 //! | somebody waits for others who cast the same | they cast it alone | they are elsewhere, or somebody joins them |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
+//! | an aura is around somebody | they want it | they want it no longer, or whoever has the [`Beat`] says so |
 //!
 //! All that is somebody's ends with them, whichever way they go: [`Left`](super::Left) has the rooms.
 
@@ -13,9 +14,12 @@ use std::collections::BTreeMap;
 
 use super::arena::Id;
 use super::{CharacterId, RoomId, Timer, World};
-use crate::skills::Skill;
+use crate::skills::{Aura, Known, Skill};
 use crate::world::code::{Coded, Sector};
 use crate::world::flags::RoomFlags;
+
+#[cfg(kani)]
+mod proofs;
 
 #[derive(Clone, Debug)]
 pub struct Rite {
@@ -35,6 +39,37 @@ enum Does {
     Spreads { left: i32 },
     /// The same for a room.
     Grows { room: RoomId, left: i32 },
+    Surrounds {
+        aura: Aura,
+        /// Where they were when it began.
+        began: RoomId,
+        /// How well they knew it then.
+        known: Known,
+        /// How often it has done something since they paid.
+        unpaid: Unpaid,
+    },
+}
+
+/// How many beats have passed since the previous payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+enum Unpaid {
+    None,
+    One,
+    Two,
+}
+
+impl Unpaid {
+    /// Each third beat costs as much as starting the aura.
+    fn charge(&mut self, cost: u8) -> u8 {
+        let (next, due) = match self {
+            Self::None => (Self::One, 0),
+            Self::One => (Self::Two, 0),
+            Self::Two => (Self::None, cost),
+        };
+        *self = next;
+        due
+    }
 }
 
 /// What of a room is not its own while it is a forest.
@@ -66,12 +101,53 @@ pub struct Performing {
 pub type RiteId = Id<Rite>;
 
 /// Its time is over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "somebody reads of it, or an aura does something"]
 pub enum Over {
     /// They make no more forests.
     For(CharacterId),
     /// This room is what it was.
     In(RoomId),
+    /// Only until the next time, if whoever has this wants that.
+    Until(Beat),
+}
+
+/// An aura does something now. It goes on with [`World::aura_goes_on`] and is over with
+/// [`World::aura_is_over`], and nobody can do both.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "the aura would neither go on nor end"]
+pub struct Beat {
+    timer: Performing,
+}
+
+/// The world supplies this at the moment the aura acts.
+pub(crate) struct ActiveAura {
+    pub who: CharacterId,
+    pub aura: Aura,
+    /// How well they knew it when it began.
+    pub known: Known,
+    /// Whether they are in another zone than when it began.
+    pub is_abroad: bool,
+}
+
+impl Beat {
+    /// An aura may have ended since its timer came due.
+    pub(crate) fn active(&self, world: &World) -> Option<ActiveAura> {
+        let rite = world.rites.get(self.timer.rite)?;
+        let Does::Surrounds {
+            aura, began, known, ..
+        } = rite.does
+        else {
+            return None;
+        };
+        let zone = |room| world.room(room).map(|room| room.zone);
+        Some(ActiveAura {
+            who: rite.of,
+            aura,
+            known,
+            is_abroad: world.room_of(rite.of).and_then(zone) != zone(began),
+        })
+    }
 }
 
 impl Performing {
@@ -94,7 +170,7 @@ impl World {
                 spell: of, place, ..
             } => (of == spell).then_some((id, place)),
             Does::Spreads { .. } => (spell == Skill::Enforest).then_some((id, 0)),
-            Does::Grows { .. } => None,
+            Does::Grows { .. } | Does::Surrounds { .. } => None,
         });
         parts.next()
     }
@@ -117,18 +193,71 @@ impl World {
             self.rites.remove(before);
         }
         if self.character(who).is_some() {
-            let _ = self.rite_begins(Rite { of: who, does });
+            let _ = self.rite_begins(Rite { of: who, does }, 1);
         }
     }
 
-    fn rite_begins(&mut self, rite: Rite) -> Option<RiteId> {
+    fn rite_begins(&mut self, rite: Rite, pulses: i32) -> Option<RiteId> {
         // After 2^64 of them there are no more.
         let rite = self.rites.insert(rite).ok()?;
-        self.waits(1, Timer::Rite(Performing { rite }));
+        self.waits(pulses, Timer::Rite(Performing { rite }));
         Some(rite)
     }
 
-    /// A pulse of it is over. What it says if that was the last one. Nobody reads of it when whoever waited
+    fn own_aura(&self, who: CharacterId, which: Aura) -> Option<RiteId> {
+        let mut rites = self.rites.iter();
+        let is_it = |does: &Does| matches!(does, Does::Surrounds { aura, .. } if *aura == which);
+        let own = rites.find(|(_, rite)| rite.of == who && is_it(&rite.does));
+        own.map(|(id, _)| id)
+    }
+
+    /// Whether this one is around them.
+    pub fn has_aura(&self, who: CharacterId, aura: Aura) -> bool {
+        self.own_aura(who, aura).is_some()
+    }
+
+    /// It is around them from now on, once, and does something for the first time after so many pulses.
+    pub fn takes_aura(&mut self, who: CharacterId, aura: Aura, known: Known, pulses: i32) {
+        let Some(began) = self.room_of(who) else {
+            return;
+        };
+        self.drops_aura(who, aura);
+        let does = Does::Surrounds {
+            aura,
+            began,
+            known,
+            unpaid: Unpaid::None,
+        };
+        let _ = self.rite_begins(Rite { of: who, does }, pulses);
+    }
+
+    pub fn drops_aura(&mut self, who: CharacterId, aura: Aura) {
+        if let Some(own) = self.own_aura(who, aura) {
+            self.rites.remove(own);
+        }
+    }
+
+    /// Pay for each third beat and schedule the next. Neither happens if a blow ended the aura.
+    pub fn aura_goes_on(&mut self, beat: Beat, pulses: i32, cost: u8) {
+        let Some(rite) = self.rites.get_mut(beat.timer.rite) else {
+            return;
+        };
+        let Does::Surrounds { unpaid, .. } = &mut rite.does else {
+            return;
+        };
+        let who = rite.of;
+        let due = unpaid.charge(cost);
+        if due > 0 {
+            self.pay_upkeep(who, due);
+        }
+        self.waits(pulses, Timer::Rite(beat.timer));
+    }
+
+    pub fn aura_is_over(&mut self, beat: Beat) {
+        self.rites.remove(beat.timer.rite);
+    }
+
+    /// The time until now is over for it. What it says if that was the last one. Nobody reads of it when whoever waited
     /// has gone elsewhere.
     pub fn rite_goes_on(&mut self, timer: Performing) -> Option<Over> {
         let rite = self.rites.get(timer.rite)?;
@@ -149,6 +278,7 @@ impl World {
                 (Some(Does::Grows { room, left }), None)
             }
             Does::Grows { room, .. } => (None, Some(Over::In(room))),
+            Does::Surrounds { .. } => return Some(Over::Until(Beat { timer })),
         };
         match (next, self.rites.get_mut(timer.rite)) {
             (Some(next), Some(rite)) => {
@@ -168,7 +298,7 @@ impl World {
             return;
         }
         let does = Does::Grows { room, left };
-        let Some(rite) = self.rite_begins(Rite { of, does }) else {
+        let Some(rite) = self.rite_begins(Rite { of, does }, 1) else {
             return;
         };
         let Some(is) = self.room_mut(room) else {

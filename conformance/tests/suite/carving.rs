@@ -17,7 +17,7 @@ const BAG: ItemNumber = ItemNumber(3032);
 /// The corpse of a frost giant, from a file of the world. It was nobody's.
 const OF_NOBODY: ItemNumber = ItemNumber(9490);
 
-fn corpse(g: &mut Source, at: At) -> Thing {
+pub(super) fn corpse(g: &mut Source, at: At) -> Thing {
     let mut corpse = Thing::new(at, CORPSE);
     // How often somebody took a sample, and one.
     let taken = *g.weighted(&[(6, 1), (2, 2), (2, 3), (2, 4), (2, 5), (1, 0)]);

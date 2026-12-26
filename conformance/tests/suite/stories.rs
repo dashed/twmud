@@ -542,6 +542,17 @@ const SKILLS: &[Uses] = &[
             ],
         ),
     ],
+    // What dies in the fight falls apart then.
+    &[(
+        EVE,
+        "aura decompose",
+        &["You create a decompose aura around your body."],
+    )],
+    &[(
+        EVE,
+        "aura fire",
+        &["You may not have multiple auras on yourself."],
+    )],
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
@@ -2136,6 +2147,12 @@ const ATTACKS: &[Uses] = &[
     &[(FAY, "explode", &["You are hurt from the effort"])],
 ];
 
+/// The paladin joins the fight only after Fay has used the skills that hurt everybody.
+const FIRE_AURA: &[Uses] = &[&[
+    (GUS, "aura fire", &["You create a fire aura"]),
+    (ANN, "look", &["suddenly fades into existence."]),
+]];
+
 /// A temple where the gods give back players up to level 100: `res_altar_rooms`.
 const ALTAR: i32 = 1083;
 
@@ -2516,16 +2533,28 @@ fn attacks(seed: u64) -> History {
         name: b"sword".to_vec(),
         ..item(7, -1)
     }];
+    let mut gus = expert(CAFE, GUS, Class::Paladin, &[Skill::Aura]);
+    gus.affects = vec![Affect {
+        kind: Skill::Invisibility.number() as i16,
+        duration: 100,
+        modifier: 0,
+        location: 0,
+        bitvector: AffectFlags::INVISIBLE.0 as i32,
+    }];
     let story = History::new("attacks", seed, city_with_an_arena)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .player(FAY, fay, false)
+        .player(GUS, gus, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
         .log_in(FAY);
-    use_all(story, ATTACKS).step("time passes", &[], 150).stop()
+    let story = use_all(story, ATTACKS)
+        .step("time passes", &[], 150)
+        .log_in(GUS);
+    use_all(story, FIRE_AURA).stop()
 }
 
 /// Five who use all skills that the server in Rust can do, and stay for four hours of the game.
@@ -2548,7 +2577,12 @@ fn skills(seed: u64) -> History {
         Skill::Hide,
         Skill::Sneak,
     ];
-    let eve = [Skill::HeroicRescue, Skill::Rescue, Skill::Taunt];
+    let eve = [
+        Skill::Aura,
+        Skill::HeroicRescue,
+        Skill::Rescue,
+        Skill::Taunt,
+    ];
     let cid = [
         Skill::ChameleonSkin,
         Skill::Cocoon,
@@ -6287,7 +6321,8 @@ fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
 
 #[test]
 fn skills_do_the_same() {
-    uses_do_the_same([(skills, SKILLS), (attacks, ATTACKS)]);
+    let combat = [ATTACKS, FIRE_AURA].concat();
+    uses_do_the_same([(skills, SKILLS), (attacks, &combat)]);
 }
 
 #[test]
@@ -6350,7 +6385,7 @@ fn commands_do_the_same() {
     let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     // Of these the two tests above ask it.
-    let elsewhere = typed(&[SKILLS, ATTACKS, THROWS, HOLDS]);
+    let elsewhere = typed(&[SKILLS, ATTACKS, FIRE_AURA, THROWS, HOLDS]);
     let of_players = |what: &Called| {
         is_command(what)
             && !is_for_programs(what)

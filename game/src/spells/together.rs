@@ -7,7 +7,7 @@ use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::skills::Skill;
 use crate::telling::{Line, Stage, Telling, pronoun};
-use crate::world::live::{CharacterId, Over, Performing, RoomId};
+use crate::world::live::{Beat, CharacterId, Over, Performing, RoomId};
 
 /// `spell_enforest`
 pub fn enforest(stage: &mut impl Stage, caster: CharacterId) {
@@ -151,16 +151,20 @@ pub fn call_fire(stage: &mut impl Stage, caster: CharacterId) {
     all_gods_read(stage, &started);
 }
 
-/// A pulse is over for magic that goes on by itself.
-pub fn goes_on(stage: &mut impl Stage, timer: Performing) {
+/// The time is over that magic waited which goes on by itself. If it is an aura, what it does is for
+/// [`auras`](crate::skills::auras::goes_on).
+#[must_use = "an aura would neither go on nor end"]
+pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Beat> {
     match stage.world_mut().rite_goes_on(timer) {
         Some(Over::For(who)) => {
             let text = "Your enforest spell has run out.\n\r";
             stage.tell(who, Line::Colored(text.as_bytes()));
         }
         Some(Over::In(room)) => is_itself_again(stage, room),
+        Some(Over::Until(beat)) => return Some(beat),
         None => (),
     }
+    None
 }
 
 /// All that goes on by somebody ends while they are still there and read of it: whoever has died, or is saved

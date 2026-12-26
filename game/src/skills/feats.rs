@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{afar, around, attacks, carving, doorbash, fighters, shifter, shifting};
+use super::{afar, around, attacks, auras, carving, doorbash, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
 use crate::peace::Peace;
@@ -739,9 +739,10 @@ fn choose(
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played + Peace>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
-    // These look for a door, a corpse or somebody at a distance.
+    // Each of these checks its own target or needs none.
     match skill {
         Skill::Archery => with_skill(stage, call, afar::fire),
+        Skill::Aura => with_skill(stage, call, auras::aura),
         Skill::DoorBash => doorbash::bash(stage, call),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
@@ -753,7 +754,7 @@ pub fn use_skill<S: Played + Peace>(stage: &mut S, call: Call) -> Result<(), Not
     Ok(())
 }
 
-/// Ask once before looking for a corpse or following a line of sight.
+/// Ask once before a skill that chooses its own target or needs none.
 fn with_skill<S: Played>(stage: &mut S, call: Call, work: impl FnOnce(&mut S, Able<'_>)) {
     if let Some(able) = ask(stage, call) {
         work(stage, able);

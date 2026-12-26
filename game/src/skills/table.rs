@@ -461,3 +461,45 @@ skills! {
     AcidBreath           364 "acid breath"            24 Standing  30 [CHAR_ROOM SELF_ONLY] [INT]  20 cast [],
     LightningBreath      365 "lightning breath"       24 Standing  30 [CHAR_ROOM SELF_ONLY] [INT]  20 cast [],
 }
+
+/// `SKILL_FIRE_AURA` to `SKILL_NOVA_AURA`. None of them is a skill of its own: whoever knows
+/// [`Skill::Aura`] can have each for which they have the level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Aura {
+    Fire,
+    Ice,
+    Acid,
+    Decompose,
+    Protection,
+    Lightning,
+    Reflection,
+    Nova,
+}
+
+impl Aura {
+    /// In the order of the list.
+    pub const ALL: [Aura; 8] = [
+        Aura::Fire,
+        Aura::Ice,
+        Aura::Acid,
+        Aura::Decompose,
+        Aura::Protection,
+        Aura::Lightning,
+        Aura::Reflection,
+        Aura::Nova,
+    ];
+
+    /// In spells.h.
+    pub fn number(self) -> i32 {
+        match self {
+            Aura::Fire => 339,
+            Aura::Ice => 340,
+            Aura::Acid => 341,
+            Aura::Decompose => 348,
+            Aura::Protection => 357,
+            Aura::Lightning => 358,
+            Aura::Reflection => 359,
+            Aura::Nova => 360,
+        }
+    }
+}

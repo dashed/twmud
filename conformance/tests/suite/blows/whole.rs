@@ -10,7 +10,7 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::Hands;
 use game::effects::numbers::Strength;
 use game::fight::{Blow, Breath, Means, Strike};
-use game::skills::Skill;
+use game::skills::{Aura, Skill};
 use game::slot::Slot;
 use game::world::code::{ItemKind, Sector};
 use game::world::flags::{
@@ -882,6 +882,46 @@ fn a_whole_blow_is_as_in_the_server() {
     println!("{all} steps, {of_the_gone} of the gone, {of_the_fallen} of the fallen");
     assert!(of_the_gone * 10 < all, "{of_the_gone} of {all}");
     assert!(of_the_fallen * 10 < all, "{of_the_fallen} of {all}");
+    // A rider protected by sanctuary. DamageTrivia runs for the words and again for the
+    // blow. A rider who fell the first time is on the ground the second time.
+    for skill in [0, 100] {
+        let mut people = vec![monster(); 3];
+        let rider = &mut people[1];
+        rider.rides = Some(2);
+        rider.position = Position::Mounted;
+        rider.played = Some(Played {
+            is_god: false,
+            flags: PlayerFlags(0),
+            wimpy: 0,
+            home: 0,
+            learned: vec![(Skill::Ride, skill)],
+        });
+        rider.own.affected = AffectFlags::SANCTUARY;
+        let setting = Setting {
+            flags: RoomFlags(0),
+            sector: Sector::Inside,
+            exits: Vec::new(),
+            lead_back: false,
+            is_free_for_all: false,
+            is_chaos_night: false,
+            people,
+            things: Vec::new(),
+        };
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[0; 80]);
+        let step = Step::Hurts(0, 1, 18, Means::Aura(Aura::Fire));
+        let theirs = theirs(&mut server, step, |_| None);
+        let ours = ours.does(step);
+        assert_eq!(ours, theirs, "riding skill {skill}");
+        let wear = ours
+            .events
+            .iter()
+            .filter(|event| matches!(event, Event::Part(name, _) if name == "wear"));
+        assert_eq!(wear.count(), 2);
+        let hit = ours.then.people[1].as_ref().expect("they live");
+        assert_eq!(hit.mount, (skill > 0).then_some(2));
+        assert_eq!(hit.hit_points, 288);
+    }
 }
 
 /// Whoever avoids a blow fights back, unless as many as can be fight the one who struck already. That is
