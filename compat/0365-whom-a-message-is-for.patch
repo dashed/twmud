@@ -1,0 +1,235 @@
+Leave a message with the god whom it is for
+
+`page` leaves a message for one god or for any of them. They read it when they
+come, and take it away. Whom a message is for was asked in several ways:
+
+- Somebody who was no god could take away what others had left. Only a god can
+  do that now.
+- What is left for a god is shown to them at once if they are in the game.
+  Now that is asked for. Otherwise they read it when they come in.
+- Whoever had left one for any god could leave none for a certain one: "You
+  already have a page waiting for that person", also of a name that nobody
+  has, and `page cancel` with a name took the wrong one away. A name means
+  that name now, and `any` the one for all.
+- A god who was in a monster was taken for a mortal, "No pages for mortals...",
+  and one in another shape could not read what waits, nor when they came back
+  into it. The player who is in a body counts now, as in the commands of gods,
+  and what somebody types there has the rights of the player.
+- The time had "(EDT)" behind it, whatever the time of the server is. It has
+  no zone, as every other time in the game.
+
+diff --git a/src/act.h b/src/act.h
+--- a/src/act.h
++++ b/src/act.h
+@@ -418,4 +418,5 @@
+ void do_probe(struct char_data *ch, char *arg, int cmd);
+ 
+ void do_forge(struct char_data *ch, char *arg, int cmd);
++int trust_of_player(struct char_data *ch);
+ #endif
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -163,7 +163,7 @@
+ /* The trust of the player who is in this body, whatever body it is. It is asked
+    for before a god does something to somebody: whoever is in a monster or
+    has another shape is trusted with no less for it. */
+-static int trust_of_player(struct char_data *ch)
++int trust_of_player(struct char_data *ch)
+ {
+   return TRUST(real_character(ch));
+ }
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -919,8 +919,7 @@
+ 	    slog(buf);
+ 	    WriteToImmort(buf, d->character->invis_level, LOG_CONNECT);
+ 
+-	    if(IS_IMMORTAL(d->character))
+-	      list_pages(d->character, 0);
++	    list_pages(d->character, 0);
+ 
+ 	    update_hostname(d, d->character);
+ 
+@@ -2081,8 +2080,7 @@
+   do_look(ch, "",15);
+ 
+   send_to_char("\n\r", ch);
+-  if(IS_IMMORTAL(ch))
+-    list_pages(ch, 0);
++  list_pages(ch, 0);
+   do_mail_check(ch, "", 0);
+   d->prompt_mode = 1;
+ 
+diff --git a/src/page.c b/src/page.c
+--- a/src/page.c
++++ b/src/page.c
+@@ -18,9 +18,17 @@
+ #include "utility.h"
+ #include "multiclass.h"
+ #include "db.h"
++#include "act.h"
++#include "interpreter.h"
+ #include "recept.h"
+ #include "util_str.h"
+ 
++/* What whoever does this now may do. */
++static int trust_of_reader(struct char_data* ch)
++{
++    return TRUST(whose_rights(ch));
++}
++
+ /* internal data structures */
+ struct page
+ {
+@@ -45,6 +53,7 @@
+ void insert_page(struct page* page);
+ void remove_page(struct page* page);
+ struct page* find_page(char* pager, char* pagee);
++struct page* find_page_for(char* pager, char* god);
+ struct page* create_page(char* pager, char* pagee, char* message);
+ void delete_page(struct page* page);
+ 
+@@ -91,13 +100,13 @@
+     send_to_char("page <god> <message> - send a message to a specific god\n\r",
+ 		 to);
+     send_to_char("page cancel <to> - cancel a message you sent\n\r", to);
+-    if(IS_IMMORTAL(to))
++    if(trust_of_reader(to))
+ 	send_to_char("page answer <from> - cancel a message to you\n\r", to);
+     send_to_char("  omitting <to> or <from> will cancel the oldest page\n\r",
+ 		 to);
+-    if(IS_IMMORTAL(to))
++    if(trust_of_reader(to))
+ 	send_to_char("page list - show messages waiting for you\n\r", to);
+-    if(TRUST(to) >= TRUST_IMP)
++    if(trust_of_reader(to) >= TRUST_IMP)
+ 	send_to_char("page all - show all messages in the system\n\r", to);
+ }
+ 
+@@ -140,13 +149,15 @@
+ {
+     struct show_info	info;
+ 
+-    if(!IS_IMMORTAL(to))
++    /* whoever comes back to another body is the player who left it */
++    if(!(byCommand ? trust_of_reader(to) : trust_of_player(to)))
+     {
+-	send_to_char("No messages for mortals...\n\r", to);
++	if(byCommand)
++	    send_to_char("No messages for mortals...\n\r", to);
+ 	return;
+     }
+ 
+-    info.name = GET_IDENT(to);
++    info.name = GET_REAL_NAME(to);
+     info.ch = to;
+     info.found = 0;
+     
+@@ -160,7 +171,13 @@
+ {
+     struct page*	page;
+ 
+-    if(!(page = find_page(from, GET_REAL_NAME(to))))
++    if(!trust_of_reader(to))
++    {
++	send_to_char("No messages for mortals...\n\r", to);
++	return;
++    }
++
++    if(!(page = find_page_for(from, GET_REAL_NAME(to))))
+     {
+ 	send_to_char("No appropriate pages.\n\r", to);
+ 	return;
+@@ -199,7 +216,7 @@
+ 	/* check for an active player first */
+ 	EACH_DESCRIPTOR(d_iter, desc)
+ 	{
+-	    if((play = desc->character)
++	    if((play = desc->character) && STATE(desc) == CON_PLYNG
+ 	       && !str_cmp(to, GET_REAL_NAME(play)))
+ 		break;
+ 	    play = 0;
+@@ -209,7 +226,7 @@
+ 	/* found an active player, see if they're a god... */
+ 	if(play)
+ 	{
+-	    if(!IS_GOD(play))
++	    if(!trust_of_player(play))
+ 	    {
+ 		send_to_char("No pages for mortals...\n\r", from);
+ 		return;
+@@ -250,7 +267,7 @@
+ {
+     struct show_info info;
+     
+-    if(TRUST(ch) < TRUST_IMP)
++    if(trust_of_reader(ch) < TRUST_IMP)
+     {
+ 	send_to_char("Only imps are allowed to be nosy\n\r", ch);
+ 	return;
+@@ -279,41 +296,54 @@
+ {
+     char* pager;
+     char* pagee;
++    int or_any;	/* one for any god will do as well */
+ };
+ 
+ static int find_page_func(struct page* page, struct find_page_info* in)
+ {
+-    if ((!in->pager || !page->pager || !str_cmp(page->pager, in->pager)) &&
+-	(!in->pagee || !page->pagee || !str_cmp(page->pagee, in->pagee)))
++    if(in->pager && page->pager && str_cmp(page->pager, in->pager))
++	return 1;
++    if(!in->pagee || (in->or_any && !page->pagee))
+ 	return 0;
+-    return 1;
++    return str_cmp(page->pagee ? page->pagee : "any", in->pagee) != 0;
+ }
+ 
+-struct page* find_page(char* pager, char* pagee)
++static struct page* look_for_page(char* pager, char* pagee, int or_any)
+ {
+     struct find_page_info info;
+ 
+     info.pager = (pager && *pager) ? pager : 0;
+     info.pagee = (pagee && *pagee) ? pagee : 0;
++    info.or_any = or_any;
+     
+     return (struct page*) list_find(&gPageList,
+ 				    (list_find_func) find_page_func, &info);
+ }
+ 
++/* The oldest one that is for exactly this one, or for anybody without a
++   name. */
++struct page* find_page(char* pager, char* pagee)
++{
++    return look_for_page(pager, pagee, FALSE);
++}
++
++/* The oldest one that this god may read. */
++struct page* find_page_for(char* pager, char* god)
++{
++    return look_for_page(pager, god, TRUE);
++}
++
+ struct page* create_page(char* pager, char* pagee, char* message)
+ {
+     struct page* page;
+     static char buffer[100], buf[MAX_STRING_LENGTH];
+     long ct;
+     char *tmstr;
+-    struct tm* tm;
+-    char* tz;
+ 
+-    tz = "EDT";
+     ct = time(0);
+-    tmstr = asctime(tm = localtime(&ct));
++    tmstr = asctime(localtime(&ct));
+     *(tmstr + strlen(tmstr) - 1) = '\0';
+-    sprintf(buffer, "%s (%s)\n\r ", tmstr, tz);
++    sprintf(buffer, "%s\n\r ", tmstr);
+     
+     CREATE(page, struct page, 1);
+ 
