@@ -1,7 +1,7 @@
 //! Somebody runs: `game::movement::run` and `do_run` in act.move.c, each with all of the way that comes of it.
 
 use conformance::movement::flag::*;
-use conformance::movement::{Event, Land, Leads, Server, Then, Walked, Way, ran};
+use conformance::movement::{Character, Event, Land, Leads, Server, Then, Walked, Way, ran};
 use ephyra::Source;
 use game::world::number::Direction;
 use rules::position::Position;
@@ -39,9 +39,34 @@ fn straight(to: usize) -> Option<Way> {
     })
 }
 
+/// A short run, with a closed door at the far end. Sometimes there is a trap on the first step.
+/// When triggered again it takes the runner into the house or kills them.
+fn to_a_door(g: &mut Source) -> Run {
+    let mut land = super::street_and_house();
+    let mut runner = Character::new(0);
+    runner.fate.trap = g.bool();
+    let then = runner.fate.trap.then(|| g.int(1..=2));
+    land.characters.push(runner);
+    let way = super::NORTH;
+    land.rooms[1].exits[way] = Some(Way {
+        flags: EX_ISDOOR | EX_CLOSED,
+        ..Way::new(Leads::To(0))
+    });
+    Run {
+        land,
+        who: 0,
+        way,
+        behind: " north".to_owned(),
+        then,
+    }
+}
+
 /// Rooms in a row, and somebody who runs through them. The row ends somewhere, at a door for instance, or
 /// it is a ring.
 fn some_run(g: &mut Source) -> Run {
+    if g.bool_with(0.14) {
+        return to_a_door(g);
+    }
     let (mut land, who, way) = some_land(g);
     let from = land.characters[who].room;
     let rooms = g.int(land.rooms.len().max(3)..=6);
