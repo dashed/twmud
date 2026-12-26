@@ -9,8 +9,14 @@ use crate::world::live::{CharacterId, Item, Place};
 use crate::world::number::RoomNumber;
 use crate::{carrying, find, learning, sight};
 
-/// Limbo, where whoever has lost their connection waits, and the dump of the dwarves.
-pub const DUMPS: [RoomNumber; 2] = [RoomNumber(1), RoomNumber(13547)];
+/// Limbo, where whoever has lost their connection waits, the room for the bodies of those in another one, and
+/// the dumps of Sanctuary and of the dwarves.
+pub const DUMPS: [RoomNumber; 4] = [
+    RoomNumber(1),
+    RoomNumber::STORAGE,
+    RoomNumber(3030),
+    RoomNumber(13547),
+];
 const DROP: CommandNumber = CommandNumber::of("drop");
 /// Below this level somebody learns by it. All others are paid.
 const PAID_FROM: u8 = 3;

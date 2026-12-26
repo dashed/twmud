@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 
 use conformance::compile::Build;
-use conformance::inventory::{Row, list};
+use conformance::inventory::list;
 use conformance::world::{NOW, Seeded, beginners};
-use game::carrying::DONATIONS;
-use game::drinking::FOUNTAINS;
 use game::monsters::procedures::{Compiled, of};
 use game::world::live::World;
-use game::world::number::{MonsterNumber, RoomNumber};
+use game::world::making::saved_item;
+use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
+use server::specials::{self, Procedure};
 
 use super::world::{copy_of_shipped, delete, load, run};
 
@@ -52,6 +52,14 @@ fn each_kind_has_the_procedure_of_the_server() {
         };
         let own = of(&world, who);
         let name = own.map(|own| format!("{own:?}").to_lowercase());
+        // Of all these, three take commands so far.
+        let takes = match name.as_deref() {
+            Some("shopkeeper") => Some(Procedure::Keeper),
+            Some("receptionist") => Some(Procedure::Receptionist),
+            Some("astralpool") => Some(Procedure::Gateway),
+            _ => None,
+        };
+        assert_eq!(specials::of_monster(&world, who), takes, "{kind}");
         assert_eq!(name, theirs.remove(&kind.0), "{kind}");
         have += u32::from(own.is_some());
         keep += u32::from(own == Some(Compiled::ShopKeeper));
@@ -61,18 +69,61 @@ fn each_kind_has_the_procedure_of_the_server() {
     assert_eq!((have, keep), (1503, 65));
 }
 
-/// So has each room with a fountain, and the one with the chests.
+/// So has each room and each kind of item, and no other one has any. Whoever ports a procedure says here
+/// which one of the Rust server it is.
 #[test]
-fn fountains_and_chests_are_in_the_rooms_of_the_server() {
-    let rooms = |name: &str| -> Vec<i64> {
-        let rows = list();
-        let of_it = |row: &&Row| row.kind == "room special" && row.name == name;
-        let row = rows.iter().find(of_it).expect(name);
-        kinds(row.place()).map(i64::from).collect()
+fn rooms_and_items_have_the_procedures_of_the_server() {
+    use Procedure::*;
+    const ALL: [(&str, Option<Procedure>); 21] = [
+        // Rooms.
+        ("Donation", Some(Chests)),
+        ("Fountain", Some(Fountain)),
+        ("bank", Some(Bank)),
+        ("clan_altar", Some(Altar)),
+        ("clan_donation_shop", None),
+        ("clan_forger", Some(Forger)),
+        ("clan_restring_shop", Some(Renamer)),
+        ("dump", Some(Dump)),
+        ("guild_bank", Some(GuildBank)),
+        ("morgue_shops", Some(Morgue)),
+        ("pawnshop", Some(Pawnshop)),
+        ("pet_shops", None),
+        ("pray_for_items", None),
+        // This one stays out: see game/README.md.
+        ("storeroom", None),
+        // Items.
+        ("astral_berry", None),
+        ("board", Some(Board)),
+        ("genie_lamp", None),
+        ("mirror", Some(Gateway)),
+        ("obj_hero_ring", None),
+        ("portal", Some(Gateway)),
+        ("stones", Some(Gateway)),
+    ];
+    /// The highest number of a room or an item that the files have is far below.
+    const LAST: i32 = 60_000;
+
+    let theirs = |what: &str| -> BTreeMap<i32, Procedure> {
+        let rows = list().into_iter().filter(|row| row.kind == what);
+        let each = rows.flat_map(|row| {
+            let own = ALL.iter().find(|(name, _)| *name == row.name);
+            let (_, own) = own.unwrap_or_else(|| panic!("{} is not in the list here", row.name));
+            let kinds: Vec<_> = kinds(row.place()).collect();
+            kinds.into_iter().filter_map(|kind| Some((kind, (*own)?)))
+        });
+        each.collect()
     };
-    let ours = |rooms: &[RoomNumber]| rooms.iter().map(|room| room.0).collect::<Vec<_>>();
-    assert_eq!(ours(&FOUNTAINS), rooms("Fountain"));
-    assert_eq!(ours(&[DONATIONS]), rooms("Donation"));
+    let ours = |of: fn(i32) -> Option<Procedure>| -> BTreeMap<i32, Procedure> {
+        (0..LAST)
+            .filter_map(|kind| Some((kind, of(kind)?)))
+            .collect()
+    };
+    let rooms = ours(|number| specials::of_room(RoomNumber(number.into())));
+    assert_eq!(rooms, theirs("room special"));
+    let items = ours(|number| {
+        specials::of_item(&saved_item(ItemNumber(number), None, &mut Seeded::new(1)))
+    });
+    assert_eq!(items, theirs("object special"));
 }
 
 /// One of each kind of the shipped world: its classes and levels, mana and movement, what it knows, and

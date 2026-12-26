@@ -17,7 +17,7 @@ use game::pawnshop::PAWNSHOP;
 use game::player::saving::Kept;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
-use game::world::live::{CharacterId, ItemId, Place};
+use game::world::live::{CharacterId, Item, ItemId, Place, World};
 use game::world::number::{ItemNumber, RoomNumber};
 use game::{
     bank, carrying, clans, drinking, dump, guilds, inn, morgue, newcomers, pawnshop, presence,
@@ -98,42 +98,71 @@ enum Found {
     Receptionist(CharacterId),
 }
 
+impl Found {
+    fn procedure(&self) -> Procedure {
+        match self {
+            Found::Of(procedure) => *procedure,
+            Found::Gateway(_) => Procedure::Gateway,
+            Found::Keeper(_) => Procedure::Keeper,
+            Found::Receptionist(_) => Procedure::Receptionist,
+        }
+    }
+}
+
 /// What this one has.
 fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
     let world = &play.game.world;
     match owner {
-        Owner::Room(room) => {
-            let number = world.room(room)?.number();
-            let all = [
-                (Procedure::Altar, &ALTARS[..]),
-                (Procedure::Bank, &BANKS),
-                (Procedure::Chests, &[carrying::DONATIONS]),
-                (Procedure::Dump, &DUMPS),
-                (Procedure::Forger, &[FORGER]),
-                (Procedure::Fountain, &drinking::FOUNTAINS),
-                (Procedure::GuildBank, &[VAULT]),
-                (Procedure::Morgue, &[MORGUE]),
-                (Procedure::Pawnshop, &[PAWNSHOP]),
-                (Procedure::Renamer, &RENAMERS),
-            ];
-            let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
-            let (procedure, _) = all.into_iter().find(is_here)?;
-            Some(Found::Of(procedure))
-        }
+        Owner::Room(room) => of_room(world.room(room)?.number()).map(Found::Of),
         // Without this flag a monster has no procedure, whatever its kind has.
         Owner::Character(who) if !play.has_flag(who, MonsterFlags::SPEC) => None,
-        Owner::Character(who) => match procedures::of(world, who)? {
-            Compiled::ShopKeeper => Some(Found::Keeper(who)),
-            Compiled::Receptionist => Some(Found::Receptionist(who)),
-            _ => Gateway::of_monster(world, who).map(Found::Gateway),
-        },
-        Owner::Item(item) => {
-            let item = world.item(item)?;
-            match BoardNumber::of(item.number()) {
-                Some(_) => Some(Found::Of(Procedure::Board)),
-                None => Gateway::of_item(item).map(Found::Gateway),
-            }
-        }
+        Owner::Character(who) => in_monster(world, who),
+        Owner::Item(item) => in_item(world.item(item)?),
+    }
+}
+
+/// What the room with this number has.
+pub fn of_room(number: RoomNumber) -> Option<Procedure> {
+    let all = [
+        (Procedure::Altar, &ALTARS[..]),
+        (Procedure::Bank, &BANKS),
+        (Procedure::Chests, &[carrying::DONATIONS]),
+        (Procedure::Dump, &DUMPS),
+        (Procedure::Forger, &[FORGER]),
+        (Procedure::Fountain, &drinking::FOUNTAINS),
+        (Procedure::GuildBank, &[VAULT]),
+        (Procedure::Morgue, &[MORGUE]),
+        (Procedure::Pawnshop, &[PAWNSHOP]),
+        (Procedure::Renamer, &RENAMERS),
+    ];
+    let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
+    all.into_iter()
+        .find(is_here)
+        .map(|(procedure, _)| procedure)
+}
+
+/// What a monster has by its kind.
+pub fn of_monster(world: &World, who: CharacterId) -> Option<Procedure> {
+    in_monster(world, who).map(|found| found.procedure())
+}
+
+/// What an item has by its kind.
+pub fn of_item(item: &Item) -> Option<Procedure> {
+    in_item(item).map(|found| found.procedure())
+}
+
+fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
+    match procedures::of(world, who)? {
+        Compiled::ShopKeeper => Some(Found::Keeper(who)),
+        Compiled::Receptionist => Some(Found::Receptionist(who)),
+        _ => Gateway::of_monster(world, who).map(Found::Gateway),
+    }
+}
+
+fn in_item(item: &Item) -> Option<Found> {
+    match BoardNumber::of(item.number()) {
+        Some(_) => Some(Found::Of(Procedure::Board)),
+        None => Gateway::of_item(item).map(Found::Gateway),
     }
 }
 
@@ -146,37 +175,28 @@ pub fn takes<P>(
     command: CommandNumber,
     argument: &[u8],
 ) -> bool {
-    let (procedure, takes) = match found(play, owner) {
-        None => return false,
-        Some(Found::Keeper(keeper)) => (
-            Procedure::Keeper,
-            shops::command(play, keeper, who, command, argument),
-        ),
-        Some(Found::Receptionist(receptionist)) => (
-            Procedure::Receptionist,
-            inn::command(play, receptionist, who, command),
-        ),
-        Some(Found::Gateway(gateway)) => (
-            Procedure::Gateway,
-            gateways::hears(play, gateway, who, command, argument),
-        ),
-        Some(Found::Of(procedure)) => {
-            let takes = match procedure {
-                Procedure::Altar => clans::altar(play, who, command, argument),
-                Procedure::Bank => bank::command(play, who, command, argument),
-                Procedure::Board => boards::hears(play, who, command, argument),
-                Procedure::Chests => carrying::is_too_much(play, who, command, argument),
-                Procedure::Dump => dump::command(play, who, command, argument),
-                Procedure::Forger => clans::forge::command(play, who, command, argument),
-                Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
-                Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
-                Procedure::Morgue => morgue::command(play, who, command, argument),
-                Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
-                Procedure::Renamer => clans::renames(play, who, command, argument),
-                Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist => false,
-            };
-            (procedure, takes)
-        }
+    let Some(found) = found(play, owner) else {
+        return false;
+    };
+    let procedure = found.procedure();
+    let takes = match found {
+        Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
+        Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
+        Found::Gateway(gateway) => gateways::hears(play, gateway, who, command, argument),
+        Found::Of(procedure) => match procedure {
+            Procedure::Altar => clans::altar(play, who, command, argument),
+            Procedure::Bank => bank::command(play, who, command, argument),
+            Procedure::Board => boards::hears(play, who, command, argument),
+            Procedure::Chests => carrying::is_too_much(play, who, command, argument),
+            Procedure::Dump => dump::command(play, who, command, argument),
+            Procedure::Forger => clans::forge::command(play, who, command, argument),
+            Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
+            Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
+            Procedure::Morgue => morgue::command(play, who, command, argument),
+            Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
+            Procedure::Renamer => clans::renames(play, who, command, argument),
+            Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist => false,
+        },
     };
     if takes {
         play.game.called.insert(Called::Procedure(procedure));
