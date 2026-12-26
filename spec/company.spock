@@ -498,11 +498,9 @@ model bug_joins_in_a_circle {
     expect = invariant(Company::no_circle);
 }
 
-// do_mount looks only at the two, whether the one rides and whether the other is ridden, and not for
-// this. It needs no more there, since nobody can do both. Only a monster can be ridden, or a player in the
-// shape of one, and a monster that has learned nothing always falls (RideCheck). Three shapes are steeds, a
-// gorgon, a shark and a unicorn, and they are not built to ride (IsHumanoid). Whoever shifts into a corpse
-// is no steed, whatever it was. World::ride refuses it all the same.
+// World::ride refuses the whole circle. In the C++ driver the caller asks first
+// (makes_sense). The ordinary command asks for a humanoid and a steed. A player
+// may have the shape of one. A mount made by a spell is new, so it rides nobody.
 model bug_ride_each_other {
     ..riding;
     const MISTAKE = JoinsInACircle;

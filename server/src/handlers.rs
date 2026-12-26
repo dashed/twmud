@@ -26,8 +26,8 @@ use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
     aliases, asking, attacking, carrying, drinking, fame, fight, giving, guilds, idle, looking,
-    mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings, shapes, tag,
-    tells, wearing, who,
+    mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings, shapes,
+    tag, tells, wearing, who,
 };
 
 use crate::missing::Part;

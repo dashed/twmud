@@ -510,7 +510,7 @@ impl World {
 
     /// The same for two who are about to leave the game: nobody lands, and a rider who sleeps does not
     /// notice.
-    pub fn parts_with_the_mount(&mut self, rider: CharacterId) -> Option<CharacterId> {
+    pub(crate) fn parts_with_the_mount(&mut self, rider: CharacterId) -> Option<CharacterId> {
         self.places.riders.take(rider)
     }
 }

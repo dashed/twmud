@@ -56,7 +56,7 @@ const HEAD: (&str, usize, usize) = ("head", 0, 6);
 
 const ITEMS: [&str; 3] = ["bag", "box", "coin"];
 
-/// Whoever is a steed and not built to ride, which `mount` asks before all else.
+/// In the four-body saddle fixture only the mule and the pony can be ridden.
 const STEEDS: [&str; 2] = ["mule", "pony"];
 
 const MOUNTED: i64 = Position::Mounted as i64;
@@ -503,8 +503,10 @@ impl Driver {
                     match action.split_once("::").unwrap().1 {
                         "all_there" if self.away => return End::AllThere,
                         "sets_out" if !self.away => {
-                            if let End::Anew = self.travels(requests) {
-                                self.reset();
+                            match self.travels(requests) {
+                                End::AllThere => {}
+                                End::Anew => self.reset(),
+                                End::Over => return End::Over,
                             }
                             true
                         }

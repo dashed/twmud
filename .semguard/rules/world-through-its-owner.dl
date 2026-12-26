@@ -12,6 +12,8 @@ owner("sets_out", "game::movement::together"). owner("has_come", "game::movement
 % Who rides whom: all sides read how somebody gets on, off or falls, and only a mount that lets them is ridden.
 owner("ride", "game::riding"). owner("ride", "game::spells::company").
 owner("dismount", "game::riding"). owner("dismount", "game::spells::company"). owner("dismount", "game::fight::death").
+% A death trap parts the pair before taking both out of the game.
+owner("parts_with_the_mount", "game::fight::death::dies_in_a_trap").
 % Who follows whom, and is in which group (B11): all sides read of it, and a group without its leader ends.
 owner("follow", "game::following"). owner("stop_following", "game::following").
 owner("take_in", "game::following"). owner("put_out", "game::following").

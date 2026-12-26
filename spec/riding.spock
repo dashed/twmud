@@ -24,9 +24,10 @@ type Body;
 
 type Room;
 
-// Whoever can be ridden cannot ride: do_mount asks the one whether they are a steed, and the other whether
-// they are built like a human.
-const STEEDS: Set<Body>;
+// Pairs allowed to try. The positions must hold even when somebody could take either role.
+// The ordinary command asks for a humanoid and a steed. A summoned mount comes by another rule.
+// company.spock covers the links, including the refusal of circles.
+const PAIRS: Set<(Body, Body)>;
 
 type Mistake =
     | NoMistake
@@ -100,7 +101,7 @@ impl Riding {
     action mounts(self, b: Body, m: Body) -> Riding {
         require b in self.feet || MISTAKE == HasTwo && b in self.saddle;
         require m in self.there;
-        require !(b in STEEDS) && m in STEEDS;
+        require b != m && (b, m) in PAIRS;
         require self.beside(b, m);
         require all x: Body {
             !((x, m) in self.rides)
@@ -295,11 +296,10 @@ impl Riding {
         }
     }
 
-    // Those who ride and those who are ridden are never the same.
-    fn no_steed_rides(self) -> Bool {
+    fn only_allowed_pairs(self) -> Bool {
         all b: Body,
         m: Body {
-            (b, m) in self.rides ==> !(b in STEEDS) && m in STEEDS
+            (b, m) in self.rides ==> b != m && (b, m) in PAIRS
         }
     }
 
@@ -349,7 +349,7 @@ impl Riding {
     }
 }
 
-// Any number of characters, steeds and rooms.
+// Any number of characters and rooms, with any set of possible pairs.
 model any_riding {
     const MISTAKE = NoMistake;
     init = Riding::init;
@@ -360,7 +360,7 @@ model any_riding {
         Riding::one_mount_and_one_rider,
         Riding::only_those_there,
         Riding::nobody_rides_from_afar,
-        Riding::no_steed_rides,
+        Riding::only_allowed_pairs,
     ];
     step_properties = [
         Riding::the_pointer_is_whole,
@@ -373,7 +373,7 @@ model any_riding {
 model riding {
     type Body = {ann, ben, mule, pony};
     type Room = {yard, hall};
-    const STEEDS = {mule, pony};
+    const PAIRS = {(ann, mule), (ann, pony), (ben, mule), (ben, pony)};
     const MISTAKE = NoMistake;
     init = Riding::init;
     next = Riding::next;
@@ -383,7 +383,7 @@ model riding {
         Riding::one_mount_and_one_rider,
         Riding::only_those_there,
         Riding::nobody_rides_from_afar,
-        Riding::no_steed_rides,
+        Riding::only_allowed_pairs,
     ];
     step_properties = [
         Riding::the_pointer_is_whole,

@@ -20,15 +20,10 @@ fn a_better_rider_is_not_refused_more() {
     let (before, now) = (difference(&beast, &rider), difference(&beast, &better));
     let draws: i64 = kani::any();
     kani::assume((-9..=9).contains(&draws));
-    assert!(Temper::of(now + draws) <= Temper::of(before + draws));
-    kani::cover!(
-        Temper::of(now) < Temper::of(before) && beast.is_dragon,
-        "a dragon gives in"
-    );
-    kani::cover!(
-        Temper::of(now) == Temper::Attacks,
-        "it attacks all the same"
-    );
+    let (before, now) = (Temper::of(before + draws), Temper::of(now + draws));
+    kani::cover!(now < before && beast.is_dragon, "a dragon gives in");
+    kani::cover!(now == Temper::Attacks, "it attacks all the same");
+    assert!(now <= before);
 }
 
 /// No wound, no level and no alignment is too much for the numbers here, and a beast that is no dragon and
@@ -39,6 +34,6 @@ fn a_tame_beast_lets_its_equals_on() {
     let _ = difference(&beast, &rider);
     kani::assume(!beast.is_dragon && beast.level <= 15 && rider.level >= beast.level);
     kani::assume(rider.intelligence >= 3 && rider.wisdom >= 2);
-    assert!(Temper::of(difference(&beast, &rider) + 5 - 1) == Temper::StandsStill);
     kani::cover!(rider.known == 0, "somebody who cannot ride");
+    assert!(Temper::of(difference(&beast, &rider) + 5 - 1) == Temper::StandsStill);
 }
