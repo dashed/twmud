@@ -254,13 +254,9 @@ committed; with the patches applied some of them move by a few lines.
   out of is not flushed. After another name there would be both, each with all
   that they had. The same holds for the copy of the last corpse, which goes when
   something is taken out of it (`corpse_has_changed`, `db.player.c`): it could be
-  back with all that was in it. Known from reading the code only, and the same in
-  the Rust server.
-- **Of a damaged copy of the last corpse comes what is before the damage**
-  (`getcorpse`, `db.player.c`), and that corpse belongs to nobody. A new copy takes
-  the place of the last one only when it is whole (0280), so only the disk or
-  somebody by hand can damage it. The Rust server takes nothing of such a file, and
-  leaves it where it is.
+  back with all that was in it. If the disk refuses to remove that copy, nobody
+  asks it again. Known from reading the code only. The Rust server flushes the
+  folder each time that it removes a file, and asks again with the next save.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.
@@ -292,7 +288,7 @@ committed; with the patches applied some of them move by a few lines.
   server in between has it on both sides. It is in two files as well if the
   second save fails, until the next one: the log says so (patches 0351 and
   0362). After a loss of power letters that were deleted can be back, since
-  nothing flushes that folder then. Only one file can change at a time, so one
+  nothing flushes that folder then; the Rust server does. Only one file can change at a time, so one
   of the two has to come first. When whoever gets it cannot be saved, it is in
   the last save of whoever gave it, until that one changes. An item that is
   put on the floor because the receiver cannot carry it is lost if the server

@@ -1,0 +1,62 @@
+A corpse comes back whole or not at all
+
+After a crash the server lays the last corpse of a player down again out of its
+copy. If the copy was damaged, getcorpse took what was before the damage. And
+what the copy did not have in the corpse, because the number of what it was in
+was damaged, lay beside the corpse on the floor. Whoever took it there left the
+copy as it was, since nothing had left the corpse. So all of it came again with
+the next crash, also what somebody had been saved with by then.
+
+The server itself writes a copy before the corpse lies anywhere, and all of it
+is in the corpse. So getcorpse now takes a copy of which that is true and which
+ends where it should, and nothing of any other. The log says so, and the file
+stays for whoever can mend it, until the next player dies.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1218,6 +1218,8 @@
+     remove("corpsedata.dat");
+ }
+ 
++/* All of it, or nothing. What was not in the corpse would lie beside it, and
++   whoever took it there would leave the copy as it is. */
+ int getcorpse(FILE* fp)
+ {
+     object_map*	map;
+@@ -1241,14 +1243,23 @@
+     for(i = 0 ; i < count ; ++i)
+     {
+ 	if(getobject(&obj, 0, map, 0, fp, file_version, roomn))
+-	    return 1;
++	    break;
+ 	if(!corpse) {		/* it comes before all that is in it */
+-	    corpse = saved_corpse = obj;
++	    corpse = obj;
+ 	    corpse->obj_flags.cost_per_day = -1;
++	} else if(!obj->in_obj) {
++	    extract_obj(obj);
++	    break;
+ 	}
+     }
+-    if(!corpse)
++    kill_object_map(map);
++
++    if(!corpse || i < count || getc(fp) != EOF) {
++	if(corpse)
++	    extract_obj(corpse);
++	ss_free(cname);
+ 	return 1;
++    }
+ 
+     if(corpse->char_name != cname) {
+ 	ss_free(corpse->char_name);
+@@ -1256,7 +1267,7 @@
+     } else
+ 	ss_free(cname);
+ 
+-    kill_object_map(map);
++    saved_corpse = corpse;
+ 
+     return 0;
+ }

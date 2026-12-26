@@ -239,22 +239,8 @@ fn the_copy_goes_with_the_first_thing_out_of_its_corpse() {
     }
 }
 
-/// The corpse of Korbath is in this room. Somebody takes it, and it is not in their save (compat/0364).
-fn takes_and_does_not_keep(game: &mut Game, room: u32) {
-    let taker = plays(game, "zorbane");
-    game.see(&format!("place zorbane {room}"));
-    game.see(&format!("give zorbane {SWORD}"));
-    // As much strength as there can be, to carry it: APPLY_STR.
-    game.see("under zorbane 39 1 25");
-    let told = game.types(taker, "get korbath").text();
-    assert!(told.contains("You get the corpse of Korbath"), "{told}");
-    game.types(taker, "save");
-    let save = fs::read(game.lib().join("players.d/z/zorbane")).unwrap();
-    assert!(holds(&save, "a long sword"), "it is their save");
-    assert!(!holds(&save, "corpse of korbath"), "it is kept");
-}
-
-/// With more than 8 KB of things in the corpse the server notices in the middle that the disk is full.
+/// With more than 8 KB of things in the corpse the server notices in the middle that the disk is full. Whoever
+/// takes the corpse then does not have it in their save (compat/0364).
 #[test]
 fn nobody_keeps_a_corpse_without_a_copy() {
     /// A pair of pixie wings, which weighs nothing.
@@ -280,21 +266,63 @@ fn nobody_keeps_a_corpse_without_a_copy() {
 
     let (mut game, copy) = dies(Fault::Fails(opened.try_into().unwrap()));
     assert!(copy.is_empty(), "the disk is full");
-    takes_and_does_not_keep(&mut game, MORGUE);
+    let taker = plays(&mut game, "zorbane");
+    game.see(&format!("place zorbane {MORGUE}"));
+    game.see(&format!("give zorbane {SWORD}"));
+    // As much strength as there can be, to carry it: APPLY_STR.
+    game.see("under zorbane 39 1 25");
+    let told = game.types(taker, "get korbath").text();
+    assert!(told.contains("You get the corpse of Korbath"), "{told}");
+    game.types(taker, "save");
+    let save = fs::read(game.lib().join("players.d/z/zorbane")).unwrap();
+    assert!(holds(&save, "a long sword"), "it is their save");
+    assert!(!holds(&save, "corpse of korbath"), "it is kept");
     game.end();
 }
 
-/// What is before the damage is there after the next start, and so is the copy.
+/// Where the last thing in a copy says in which other one it is: behind that are its own number, and what it
+/// changes, five times a word and a long one.
+const IS_IN: usize = 2 + 2 + 5 * (2 + 4);
+
+/// A corpse comes back whole or not at all (compat/0368). What was damaged so that it was not in the corpse any
+/// more lay beside it. Whoever took it there left the copy as it was, and all of it came again with the next
+/// crash, also what they had been saved with.
 #[test]
-fn nobody_keeps_a_corpse_of_a_damaged_copy() {
+fn of_a_damaged_copy_nothing_comes_back() {
     let list = &LISTS[2];
-    let mut game = list.game(Fault::None);
-    (list.first)(&mut game);
-    let file = game.lib().join(list.file);
-    let copy = fs::read(&file).unwrap();
-    fs::write(&file, &copy[..copy.len() - 1]).unwrap();
-    game.crash();
-    takes_and_does_not_keep(&mut game, ROOM);
-    assert!(file.exists(), "nothing has been taken out of the corpse");
-    game.end();
+    let damages: [(fn(&mut Vec<u8>), &str); 4] = [
+        (|_| {}, "nothing is damaged"),
+        (|copy| copy.truncate(copy.len() - 1), "a byte is missing"),
+        (|copy| copy.push(0), "a byte too many"),
+        (
+            |copy| {
+                let at = copy.len() - IS_IN;
+                assert_eq!(copy[at..at + 2], [1, 0], "it is in the first one");
+                copy[at] = 0;
+            },
+            "the sword is in nothing",
+        ),
+    ];
+    for (nth, (damage, name)) in damages.into_iter().enumerate() {
+        let mut game = list.game(Fault::None);
+        (list.first)(&mut game);
+        let file = game.lib().join(list.file);
+        let mut copy = fs::read(&file).unwrap();
+        damage(&mut copy);
+        fs::write(&file, &copy).unwrap();
+        game.crash();
+
+        let taker = plays(&mut game, "zorbane");
+        game.see(&format!("place zorbane {ROOM}"));
+        let gets = |game: &mut Game, what: &str| {
+            let told = game.types(taker, &format!("get {what}")).text();
+            told.contains("You get")
+        };
+        let has_it = gets(&mut game, "sword") || gets(&mut game, "sword korbath");
+        assert_eq!(has_it, nth == 0, "{name}");
+        // It goes with the first thing that is taken, and else waits for whoever can mend it.
+        let there = fs::read(&file).ok();
+        assert_eq!(there, (nth > 0).then_some(copy), "{name}");
+        game.end();
+    }
 }
