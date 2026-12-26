@@ -520,6 +520,36 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
         let steps = steps(g, zones.len());
         (zones, steps, g.int(0..1_i64 << 40) as u64)
     };
+    let lib = small::write(&small::driven());
+    // Blank rooms, a name beginning with a different number, and one last blank.
+    let rooms = lib.join("tinyworld.wld");
+    let text = std::fs::read_to_string(&rooms).unwrap();
+    let text = text
+        .replace("#0\nA room~", "#0\n0~")
+        .replace("#1\nA room~", "#1\n1st room~")
+        .replace("#2\nA room~", "#2\n26 letters~")
+        .replace("#12\nA room~", "#12\n12~");
+    std::fs::write(&rooms, text).unwrap();
+    {
+        let mut both = Both::new(&lib, 1);
+        both.does(Step::Start);
+        let mut reads = |what: &str| {
+            let lines = both.cpp.lines(&format!("show 5 {what}"));
+            let bytes = lines
+                .first()
+                .map(|one| conformance::session::unhex(one))
+                .unwrap_or_default();
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        let range = reads("rooms 0").contains("rooms 0-1 are blank\n\r");
+        let usage = reads("").contains("death|nomagic");
+        let bad_zone = reads("objects 9999") == "That is not a valid zone_number\n\r";
+        assert!(
+            range && usage && bad_zone,
+            "show: range {range}, usage {usage}, bad zone {bad_zone}"
+        );
+    }
+    std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
     reaches(&SEEN, 300, inputs, |(zones, steps, seed)| {
         let lib = small::write(&zones);
         let mut both = Both::new(&lib, seed);

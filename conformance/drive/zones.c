@@ -29,6 +29,7 @@
  *                           somebody new is there: SHAPE is 0 for a player, 1 for a monster, and 2 for
  *                           a player in the shape of one. SILENCED is AFF_SILENCE
  *   zreset N WHICH          this player types it, and is a god
+ *   show TRUST WHAT         all that a god reads in one piece, in hexadecimal
  *   idle N                  the player loses the connection, and stays in the room
  *   gone ROOM N             whoever is the Nth in this room, from 0, goes for good with all they
  *                           have, if it is a monster
@@ -572,6 +573,31 @@ static void zreset(void)
     do_zreset(ch, strtok(0, " "), 0);
 }
 
+/* No player joins the zone or wakes it by reading a list. */
+static void show(void)
+{
+    struct descriptor_data d = {};
+    struct char_data ch = {};
+    char *text, *rest;
+    int size;
+
+    d.character = &ch;
+    ch.desc = &d;
+    ch.player.trust = argument();
+    SET_BIT(ch.specials.flags, PLR_CONTINUOUS);
+    rest = strtok(0, "\n");
+    do_show(&ch, rest ? rest : (char *)"", 0);
+
+    size = d.output.waiting + 1;
+    CREATE(text, char, size);
+    while (get_from_q(&d.output, text, size)) {
+        for (const unsigned char *p = (const unsigned char *)text; *p; p++)
+            printf("%02x", *p);
+        putchar('\n');
+    }
+    FREE(text);
+}
+
 static void idle(void)
 {
     struct descriptor_data *d = players[argument()];
@@ -641,6 +667,7 @@ static bool obey(char *request)
     else if (!strcmp(request, "listener")) listener();
     else if (!strcmp(request, "idle")) idle();
     else if (!strcmp(request, "zreset")) zreset();
+    else if (!strcmp(request, "show")) show();
     else if (!strcmp(request, "gone")) gone();
     else if (!strcmp(request, "used")) used();
     else if (!strcmp(request, "door")) door();

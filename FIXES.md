@@ -186,6 +186,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A runner who died could still read about stopping to rest after reaching the menu. | The run ends when the runner leaves the game. | [0408](compat/0408-run-ends-with-the-runner.patch) |
 | A monster could charge itself when a shot came back to the same room. | It keeps the charge it had, if any. | [0413](compat/0413-nobody-charges-themselves.patch) |
 | When a god used `stat` in the wild, a druid or ranger could hear about healing that never happened. The report could list worn equipment as unworn, miss `armor` on a scroll or potion, and give no name to a loaded arrow, a missing door or a mounted rider. | Only healing tells the player about the wild. The report names those things correctly and starts the short description on its own line at every trust level. | [0388](compat/0388-what-a-god-reads-of-somebody.patch) |
+| `show rooms` could count too many blank rooms if the next name began with a different number. Its help listed a filter that did not work. The lists of objects and mobiles gave no answer for a bad zone. | The range ends at the last blank room. The help names `nomagic`. A bad zone gets an explanation and an unused list is released. | [0417](compat/0417-show-room-ranges.patch) |
 
 ## Characters and items that could be lost
 
