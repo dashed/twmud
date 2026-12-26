@@ -21,3 +21,13 @@ static void planted_field(struct char_data* ch, struct char_data* other)
     node->item = other;
     set_fighting(ch, other);
 }
+
+static void do_dup(struct char_data *copy, struct char_data *other)
+{
+    copy->player.short_descr = ss_share(other->player.short_descr); //~ fields-have-owners
+    copy->player.level[0] = 4;
+}
+static void clone_mobile(struct char_data *copy)
+{
+    copy->player.name = 0; //~ fields-have-owners
+}

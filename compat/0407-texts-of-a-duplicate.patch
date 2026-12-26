@@ -1,0 +1,73 @@
+Give a duplicate the name and descriptions of the living monster
+and let go of any it already had from the prototype.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -6057,11 +6057,7 @@
+       char_to_room(clone, ch->in_room);
+ 
+       /* start copying the info over */
+-      clone->player.name = ss_share(mob->player.name);
+-      clone->player.short_descr = ss_share(mob->player.short_descr);
+-      clone->player.long_descr = ss_share(mob->player.long_descr);
+-      clone->player.description = ss_share(mob->player.description);
+-      clone->player.title = 0;
++      copy_mobile_texts(clone->player, mob->player);
+ 
+       for(int j=0; j<=MAX_LEVEL_IND; j++)
+          clone->player.level[j] = mob->player.level[j];
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -168,6 +168,7 @@
+ void advance_level(struct char_data* ch, int clss);
+ 
+ struct char_data* make_mobile(int nr, int type);
++void copy_mobile_texts(char_player_data& to, const char_player_data& from);
+ void becomes_a_shape(struct char_data *mob);
+ 
+ int write_player(struct char_data* ch, FILE* fp, FILE* eqfp);
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -221,6 +221,26 @@
+ 	}
+ }
+ 
++static void share_mobile_text(sstring_t*& to, sstring_t* from)
++{
++    if(to == from)
++        return;
++    sstring_t* old = to;
++    to = ss_share(from);
++    ss_free(old);
++}
++
++/* A new monster starts empty. A duplicate already has its kind's texts,
++   and takes those of the living monster, which can have changed. */
++void copy_mobile_texts(char_player_data& to, const char_player_data& from)
++{
++    share_mobile_text(to.name, from.name);
++    share_mobile_text(to.short_descr, from.short_descr);
++    share_mobile_text(to.long_descr, from.long_descr);
++    share_mobile_text(to.description, from.description);
++    share_mobile_text(to.title, 0);
++}
++
+ /* read a mobile from a file, starting where we're pointing right now */
+ struct char_data* clone_mobile(struct char_data *mob)
+ {
+@@ -232,11 +252,7 @@
+   
+   /***** String data *** */
+   
+-  clone->player.name = ss_share(mob->player.name);
+-  clone->player.short_descr = ss_share(mob->player.short_descr);
+-  clone->player.long_descr = ss_share(mob->player.long_descr);
+-  clone->player.description = ss_share(mob->player.description);
+-  clone->player.title = 0;
++  copy_mobile_texts(clone->player, mob->player);
+   
+   /* *** Numeric data *** */
+   

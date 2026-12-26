@@ -468,6 +468,7 @@ Each of these made the server grow a little for as long as it ran.
 | A label each time that an inferno, a probe, an enforested room and other spells and skills with a timer went on, for some of them four times in a second | [0092](compat/0092-spell-timer-labels.patch) |
 | What `zonehelp` read from the file for a zone, and one text of every zone for each list by level | [0183](compat/0183-numbers-of-zonehelp.patch) |
 | The name of whoever told somebody something, for `reply`, with each `tell`. | [0201](compat/0201-what-a-group-is-told.patch) |
+| Extra references to a monster’s name and descriptions each time a god duplicated it. Each copy now holds and releases each text once. | [0407](compat/0407-texts-of-a-duplicate.patch) |
 
 ## Changes only to run on a modern machine
 

@@ -111,6 +111,9 @@
  *   items                  what does not fit together about the items in the game, see items() below
  *   bounds                 each field of @set, with the least and the most that goes there
  *   fields NAME            what each of them is now, in the body in which they act: see fields() below
+ *   fields NAME newest     as above, for the first of that name in the same room
+ *   owners NAME            owners of the prototype name, then of this monster's name, short
+ *                          and long descriptions, and description
  *   kinds                  the same for one monster of each kind, each after a line `kind NUMBER`
  *   casino COINS           the bank of the casino has so many more
  *
@@ -157,6 +160,7 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "recept.h"
 #include "modify.h"
 #include "act.h"
+#include "find.h"
 #include "multiclass.h"
 #include "guilds.h"
 #include "util_str.h"
@@ -1080,8 +1084,22 @@ static void answer(char *request)
     } else if (IS("items", 0)) {
         items();
         return;
-    } else if (IS("fields", 1)) {
-        fields(curr_character(body(word[1])));
+    } else if (IS("fields", 1) || (IS("fields", 2) && !strcmp(word[2], "newest"))) {
+        struct char_data *who = curr_character(body(word[1]));
+        if (n == 3)
+            who = real_roomp(who->in_room) ? get_char_room(word[1], who->in_room) : NULL;
+        if (who)
+            fields(who);
+        return;
+    } else if (IS("owners", 1)) {
+        struct char_data *mob = body(word[1]);
+        if (!IS_NPC(mob) || mob->nr < 0 || mob->nr > top_of_mobt || !mob_index[mob->nr].proto)
+            return;
+        const struct char_data *kind = (struct char_data *)mob_index[mob->nr].proto;
+        sstring_t *texts[] = {kind->player.name, mob->player.name, mob->player.short_descr,
+                              mob->player.long_descr, mob->player.description};
+        for (size_t i = 0; i < sizeof(texts) / sizeof(*texts); i++)
+            fprintf(answers, "%u\n", texts[i] ? (unsigned)texts[i]->ref_count : 0U);
         return;
     } else if (IS("kinds", 0)) {
         each_kind();

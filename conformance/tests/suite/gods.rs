@@ -450,20 +450,35 @@ fn a_program_does_not_divide_by_nothing() {
 fn a_monster_like_another_has_its_levels() {
     let mut game = Game::start(Build::Sanitize);
     let god = god(&mut game);
-    sailor(&mut game);
-    game.types(god, "@set level sailor 37 all");
+    // A name different from that of the prototype. The descriptions are shared.
+    game.see(&format!("comes shipmate 3007 {ROOM}"));
+    game.types(god, "@set level shipmate 37 all");
     let strong = |game: &mut Game| {
-        let has = fields(game, "sailor");
+        // Inspect the next copy that purge will take, not the original.
+        let has = fields(game, "shipmate newest");
         ["level", "mhitpts"].map(|field| has[field])
     };
+    let owners = |game: &mut Game| {
+        let counts: [String; 5] = game.ask("owners shipmate").try_into().unwrap();
+        counts.map(|count| count.parse::<u32>().unwrap())
+    };
+    let before = owners(&mut game);
+    assert!(before.iter().all(|count| *count > 0));
     let one = strong(&mut game);
     assert_eq!(one[0], 37);
-    let read = game.types(god, "duplicate sailor 20").text();
+    let read = game.types(god, "duplicate shipmate 20").text();
     assert!(read.contains("Copies made."), "{read:?}");
+    let copied = owners(&mut game);
     for _ in 0..20 {
         assert_eq!(strong(&mut game), one);
-        game.types(god, "purge sailor");
+        game.types(god, "purge shipmate");
     }
+    let mut during = before;
+    // The prototype keeps its own name. Each new monster owns the four live texts once.
+    for count in &mut during[1..] {
+        *count += 20;
+    }
+    assert_eq!([copied, owners(&mut game)], [during, before]);
     assert_eq!(found(&game), Vec::<String>::new());
     game.end();
 }

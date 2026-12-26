@@ -56,4 +56,10 @@ allowed(W) :- of_event(W).
 % The nodes of an area spell have an `item` too.
 allowed(W) :- write(W, P, "item", _, _), root(P, V), !cpp:text(V, "auction").
 found(Field, In, Line) :- write(W, _, Field, _, Line), owned(Field), !allowed(W), in(W, In).
+% Both ways of duplicating a monster share its name and descriptions together (0407).
+% Even clone_mobile, which begins empty, must use copy_mobile_texts.
+copies("clone_mobile"). copies("do_dup").
+text_of_copy("name"). text_of_copy("short_descr"). text_of_copy("long_descr").
+text_of_copy("description"). text_of_copy("title").
+found(Field, In, Line) :- write(W, _, Field, _, Line), text_of_copy(Field), in(W, In), copies(In).
 found(Field, In, Line), cpp:file(File)
