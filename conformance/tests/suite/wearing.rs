@@ -6,9 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use conformance::asked::Asked;
 use conformance::compile::{self, Build};
-use conformance::spells::{
-    At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing, ThingAfter,
-};
+use conformance::spells::{At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
 use game::class::{Class, ClassSet};
 use game::skills::Skill;
@@ -57,8 +55,32 @@ fn field(people: Vec<Person>, things: Vec<Thing>) -> Scene {
     }
 }
 
+/// A club in hand, a sword in the pack. Taking the club off may run a program.
+fn a_draw(learned: u8, program: Option<Does>) -> Scene {
+    let who = Person {
+        is_god: true,
+        abilities: [18; 5],
+        knows: vec![(Skill::QuickDraw, learned)],
+        ..somebody()
+    };
+    let club = Thing {
+        program,
+        ..Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3023))
+    };
+    let sword = Thing {
+        flags: ItemFlags::default(),
+        ..Thing::new(At::Carried(0), ItemNumber(3022))
+    };
+    field(vec![who, somebody()], vec![club, sword])
+}
+
+const DRAW: &str = "quickdraw sword";
+
 /// Somebody with some things and an onlooker, and what they type.
 fn history(g: &mut Source) -> (Scene, Vec<String>) {
+    if rarely(g, 9) {
+        return (a_draw(g.int(60..=100), None), vec![DRAW.to_owned()]);
+    }
     let mut who = Person {
         // Some become a monster below, or go into the shape of one.
         body: Body::Player,
@@ -87,7 +109,7 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
         who.grown = grown(g, skill);
     }
     who.knows = vec![(Skill::QuickDraw, *g.weighted(&[(1, 0), (2, 100), (2, 60)]))];
-    if rarely(g, 5) {
+    if rarely(g, 3) {
         let (kind, ..) = *g.pick(&KINDS);
         who = match g.bool() {
             true => who.of_kind(kind),
@@ -407,21 +429,6 @@ fn seldom() -> Vec<(Scene, Vec<String>)> {
         field(vec![clumsy], vec![carried(ring, plain); 7]),
         vec![wears.clone(), wears, removes.clone(), removes],
     ));
-    // Whoever is so quick never fumbles. The program of the old one lays the new one on the floor.
-    let mut quick = strong();
-    quick.knows = vec![(Skill::QuickDraw, 120)];
-    // Nobody draws a stick, which can be wielded and is no weapon.
-    let blade = lightest(&|kind| {
-        kind.wear.has(WearFlags::WIELD) && kind.kind.known() == Some(ItemKind::Weapon)
-    });
-    let old = Thing {
-        program: Some(Does::DropAll),
-        ..is_worn(Slot::Wielded, blade, plain)
-    };
-    all.push((
-        field(vec![quick], vec![old, carried(blade, plain)]),
-        vec![format!("quickdraw {}", name(blade))],
-    ));
     all
 }
 
@@ -482,8 +489,8 @@ fn both_servers_dress_everybody_alike() {
     let mut server = rig();
     let mut read: BTreeMap<String, u32> = texts().into_iter().map(|text| (text, 0)).collect();
     assert!(read.len() > 60, "{read:#?}");
-    let mut alike = |scene: &Scene, lines: &[String]| {
-        let theirs = scene.server_reads_all(&mut server, lines);
+    let mut alike = |scene: &Scene, lines: &[String], seed| {
+        let theirs = scene.server_reads_all(&mut server, lines, seed);
         for seen in &theirs {
             for event in &seen.events {
                 if let Event::Reads { text, .. } = event {
@@ -493,21 +500,36 @@ fn both_servers_dress_everybody_alike() {
                 }
             }
         }
-        for ((ours, theirs), line) in scene.ours_reads_all(lines).iter().zip(&theirs).zip(lines) {
+        for ((ours, theirs), line) in scene
+            .ours_reads_all(lines, seed)
+            .iter()
+            .zip(&theirs)
+            .zip(lines)
+        {
             assert_eq!(ours, theirs, "{line}");
         }
         theirs
     };
-    let mut taken_from_them = 0;
     for (scene, lines) in seldom() {
-        let theirs = alike(&scene, &lines);
-        let lies = |thing: &ThingAfter| thing.at[0] == -2;
-        let is_quick = lines[0].starts_with("quickdraw");
-        taken_from_them += u32::from(is_quick && theirs[0].things.iter().all(lies));
+        alike(&scene, &lines, 0);
     }
-    assert_eq!(taken_from_them, 1, "both weapons lie on the floor");
-    reaches(&outcomes, 1_000, history, |(scene, lines)| {
-        for seen in &alike(&scene, &lines) {
+    // Both servers must finish each of these three ways, on every run. At
+    // dexterity 18, a skill of 120 beats even 101, and zero always fumbles.
+    let carried = [-1, 0];
+    for (skill, sword) in [(0, carried), (120, [Slot::Wielded.number() as i64, 0])] {
+        let seen = alike(&a_draw(skill, None), &[DRAW.to_owned()], 0);
+        assert_eq!(seen[0].things[0].at, carried, "the club");
+        assert_eq!(seen[0].things[1].at, sword, "the sword");
+    }
+    let taken = alike(&a_draw(120, Some(Does::DropAll)), &[DRAW.to_owned()], 0);
+    assert_eq!(taken[0].things.len(), 2);
+    assert!(
+        taken[0].things.iter().all(|thing| thing.at[0] == -2),
+        "both weapons lie on the floor"
+    );
+    let inputs = |g: &mut Source| (history(g), g.int(0..u64::MAX));
+    reaches(&outcomes, 1_000, inputs, |((scene, lines), seed)| {
+        for seen in &alike(&scene, &lines, seed) {
             notes(&scene, seen);
         }
     });
@@ -568,8 +590,12 @@ fn everything_goes_by_its_name_where_wear_all_puts_it() {
             };
             let scene = field(vec![who], vec![Thing::new(At::Carried(0), *number)]);
             let lines = [format!("wear {what}")];
-            let theirs = scene.server_reads_all(&mut server, &lines);
-            assert_eq!(scene.ours_reads_all(&lines), theirs, "{lines:?} {number:?}");
+            let theirs = scene.server_reads_all(&mut server, &lines, 0);
+            assert_eq!(
+                scene.ours_reads_all(&lines, 0),
+                theirs,
+                "{lines:?} {number:?}"
+            );
             theirs[0].things[0].at[0]
         });
         worn += u32::from(by_name >= 0);

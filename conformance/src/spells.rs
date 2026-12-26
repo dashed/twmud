@@ -1565,9 +1565,9 @@ impl Scene {
 
     /// The first one types one line after the other in the C++ server. What came of each, in the
     /// scene as the one before has left it.
-    pub fn server_reads_all(&self, server: &mut Program, lines: &[String]) -> Vec<Seen> {
+    pub fn server_reads_all(&self, server: &mut Program, lines: &[String], seed: u64) -> Vec<Seen> {
         self.enter(server);
-        server.tell("seed 0");
+        server.tell(&format!("seed {seed}"));
         let read = |line| Seen::read(&server.lines(&format!("types {line}"))).0;
         lines.iter().map(read).collect()
     }
@@ -1652,8 +1652,8 @@ impl Scene {
     }
 
     /// The same with `game::commands` and what they are for.
-    pub fn ours_reads_all(&self, lines: &[String]) -> Vec<Seen> {
-        let mut ours = Ours::new(self, 0);
+    pub fn ours_reads_all(&self, lines: &[String], seed: u64) -> Vec<Seen> {
+        let mut ours = Ours::new(self, seed);
         let read = |line: &String| {
             ours.reads(line);
             ours.seen()
