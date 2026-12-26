@@ -47,8 +47,9 @@ fn hit_points() -> impl Iterator<Item = i32> {
     (-12..=2).chain([i32::MIN, i32::MAX])
 }
 
-/// Whoever the table of commands lets through has a row for what comes of it, and nobody else has one: all
-/// fifty pairs of a position and a command, and the five for whoever floats, as the table lets them.
+/// Whoever the table of commands lets through has a row for what comes of it, and nobody else has one, but
+/// for a monster whose procedure wakes it when it is stunned: all fifty pairs of a position and a command,
+/// and the five for whoever floats, as the table lets them.
 #[test]
 fn whoever_may_ask_has_an_answer() {
     let commands = [
@@ -66,7 +67,8 @@ fn whoever_may_ask_has_an_answer() {
             .position;
         for from in Position::ALL {
             let row = change(Some(*from), does);
-            assert_eq!(row.is_some(), *from >= least, "{name} {from:?}");
+            let is_woken = (*from, does) == (Position::Stunned, Posture::Wake);
+            assert_eq!(row.is_some(), *from >= least || is_woken, "{name} {from:?}");
             // A fight and a ride do not end by it.
             if [Position::Fighting, Position::Mounted].contains(from) {
                 assert_eq!(row.unwrap().leads, None, "{name} {from:?}");

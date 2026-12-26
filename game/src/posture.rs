@@ -101,9 +101,9 @@ const fn yes(own: Own, others: Others, leads: Leads) -> Change {
 /// stand up before they are awake, and whom their wounds hold down does not get up by a command. The end of
 /// the game has everybody stand up, and does nothing to these either.
 ///
-/// The procedures of the elf 1495 and the wraith 3207 are not ported yet. In C++ they call `do_wake` and
-/// `do_stand` themselves, also when they lie stunned, and `do_wake` has them sit then: whoever ports them
-/// needs a row for that.
+/// Whoever is stunned cannot type `wake`, but there is a row for it: the procedure of the wraith 3207 takes it,
+/// and so will that of the elf 1495, which is not ported yet. So a stun holds them until their next turn, and
+/// everybody else as long as it lasts. That is so on purpose, as in C++, until the owner decides about it.
 pub const fn change(from: Option<Position>, does: Posture) -> Option<Change> {
     use Others::{Noticed, Seen};
     use Own::{Act, Told};
@@ -115,6 +115,11 @@ pub const fn change(from: Option<Position>, does: Posture) -> Option<Change> {
         return Some(floats(does));
     };
     Some(match (does, from) {
+        (Posture::Wake, Sleeping | Stunned) => yes(
+            Told("You wake, and sit up.\n\r"),
+            Seen("$n awakens."),
+            Leads::To(Down::Sitting),
+        ),
         (_, Dead | MortallyWounded | Incapacitated | Stunned)
         | (Posture::Stand | Posture::Sit | Posture::Rest, Sleeping) => return None,
 
@@ -167,11 +172,6 @@ pub const fn change(from: Option<Position>, does: Posture) -> Option<Change> {
 
         (Posture::Stand | Posture::Sit | Posture::Rest | Posture::Sleep, Mounted) => RIDES,
 
-        (Posture::Wake, Sleeping) => yes(
-            Told("You wake, and sit up.\n\r"),
-            Seen("$n awakens."),
-            Leads::To(Down::Sitting),
-        ),
         (Posture::Wake, Resting | Sitting | Fighting | Standing | Mounted) => IS_AWAKE,
     })
 }

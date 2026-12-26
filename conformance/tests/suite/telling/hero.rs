@@ -13,6 +13,7 @@ use conformance::shops::Goods;
 use conformance::world::NOW;
 use game::effects::numbers::Numbers;
 use game::fame::is_the_first_hero;
+use game::world::live::ItemId;
 
 use super::fame::lay_out;
 use super::*;
@@ -284,6 +285,7 @@ const WRAITH: usize = 4;
 /// Of a room.
 const SILENCE: i64 = 1 << 10;
 const AFF_SILENCE: i64 = 1 << 21;
+const STUNNED: i64 = 3;
 const SITTING: i64 = 6;
 
 /// The wraith has a turn, or somebody does something to a ring in between, or there are other heroes.
@@ -325,7 +327,12 @@ fn some_hunting(g: &mut Source) -> Hunting {
         who.room = Some(g.int(0..ROOMS));
         who.position = *g.weighted(&[(6, STANDING), (1, SITTING), (2, SLEEPING)]);
     }
-    characters[WRAITH].position = *g.weighted(&[(8, STANDING), (1, SITTING), (1, SLEEPING)]);
+    let positions = [(7, STANDING), (1, SITTING), (1, SLEEPING), (1, STUNNED)];
+    characters[WRAITH].position = *g.weighted(&positions);
+    // Whoever is in another shape has their own body wait there.
+    if g.bool_with(0.15) {
+        characters[BEN].room = None;
+    }
     let mut scene = scene(characters);
     // The wraith is not somebody who reads.
     scene.connections = (0..WRAITH).map(Some).collect();
@@ -406,6 +413,8 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
         "the hero keeps it",
         "it gets up",
         "the one who has it is the hero now",
+        "it gets up from a stun",
+        "it seeks a ring that is nowhere",
     ];
     reaches(
         &[&seen[..], &others].concat(),
@@ -438,6 +447,7 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
                     Step::Typed(Visit {
                         emperor: Some(_), ..
                     }) => continue,
+                    Step::Typed(visit) if before[visit.who][0] < 0 => continue,
                     Step::Typed(visit) => (
                         server.asks_for_the_ring(visit),
                         ours.asks_for_the_ring(visit),
@@ -466,6 +476,18 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
                 cover(
                     is_turn && position(&before) < position(&after),
                     "it gets up",
+                );
+                let was_stunned = position(&before) == STUNNED as i32;
+                cover(is_turn && was_stunned, "it gets up from a stun");
+                let is_nowhere = |item: &ItemId| {
+                    let world = &ours.land.world;
+                    let is_ring = world.item(*item).is_some_and(|is| is.number().0 == RING);
+                    is_ring && world.room_around(*item).is_none()
+                };
+                let is_one_nowhere = ours.land.items.iter().any(is_nowhere);
+                cover(
+                    does_nothing && sought.is_some() && is_one_nowhere,
+                    "it seeks a ring that is nowhere",
                 );
                 let gives_up = sought.is_some() && ours.land.world.search_of(wraith).is_none();
                 cover(

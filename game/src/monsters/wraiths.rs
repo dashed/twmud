@@ -42,7 +42,8 @@ fn is_on_its_feet(world: &World, who: CharacterId) -> bool {
     is.is_some_and(|is| is.life().position().number() >= Position::Standing as i8)
 }
 
-/// Its turn when it does not fight: it gets up, or goes on with its search.
+/// Its turn when it does not fight: it gets up, also if it is stunned, or goes on with its search. In C++ it
+/// gets up from its wounds, too. Here nobody does.
 pub fn in_peace(
     scene: &mut (impl Stage + Sweeps + Clock),
     who: CharacterId,
@@ -50,8 +51,11 @@ pub fn in_peace(
     let world = scene.world();
     let here = world.still_there(who)?;
     if !is_on_its_feet(world, who) {
-        posture::takes(scene, who, Posture::Wake);
-        posture::takes(scene, who, Posture::Stand);
+        let is = world.character(who);
+        if is.is_some_and(|is| is.life().hit_points() > 0) {
+            posture::takes(scene, who, Posture::Wake);
+            posture::takes(scene, who, Posture::Stand);
+        }
         return Ok(Procedure::Everything(here));
     }
     let does = hunts(scene, who);
