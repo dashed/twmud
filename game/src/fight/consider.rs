@@ -97,6 +97,7 @@ pub fn consider(
     };
     let [level, more_level] = [mine, theirs].map(|is| i32::from(is.life().level()));
     let [left, more_left] = [mine, theirs].map(|is| is.life().hit_points());
+    let lies_dead = theirs.life().lies_dead();
     let is_special = theirs.traits().flags.has(MonsterFlags::SPEC)
         && matches!(theirs.kind(), Kind::Monster(kind) if has_procedure(kind));
 
@@ -105,6 +106,8 @@ pub fn consider(
         suffered = suffered.wrapping_add(their_blow.draw(game.random()));
         done = done.wrapping_add(my_blow.draw(game.random()));
     }
+    // A god can leave a monster lying dead. GetWeaponDam still draws each blow.
+    let done = if lies_dead { 0 } else { done };
     let texts = [
         "Level comparison:  ",
         of(&LEVELS, more_level - level),
