@@ -256,6 +256,16 @@ fn monsters_are_told_of_by_one_who_lives() {
     let walked = walk_sanitized(&land);
     assert_eq!(walked.after.people, [vec![], vec![3, 2, 0, 4]]);
     assert_eq!(told(&walked), ["Body0", "Body2", "Body3"]);
+
+    // Two players in the same shape and an ordinary monster of that kind.
+    // The three bodies have the same keywords and three different real names.
+    land.then.clear();
+    land.characters[3] = land.characters[1].clone();
+    for shape in &mut land.characters[1..3] {
+        shape.body |= ACT_POLYSELF;
+    }
+    let shapes = walk_sanitized(&land);
+    assert_eq!(told(&shapes), ["Body0", "Body1", "Body2", "Body3"]);
 }
 
 /// The whole game, with its own death trap: east of room 373 is one that kills.

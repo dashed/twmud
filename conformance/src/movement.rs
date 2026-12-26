@@ -235,7 +235,7 @@ pub struct Character {
     pub moves: i64,
     pub drunk: i64,
     pub attackers: i64,
-    /// Monsters of the same kind also have the same flags, level and position here, as the file of
+    /// Monsters of the same kind have the same initial flags, level and position, as the file of
     /// their kind says: [`Land::kinds`].
     pub kind: i64,
     /// The keywords.
@@ -370,6 +370,8 @@ impl Land {
             if body & ACT_ISNPC == 0 {
                 return -1;
             }
+            // A player taking the shape leaves the kind of monster unchanged.
+            let body = body & !ACT_POLYSELF;
             let next = kinds.len() as i64 + 1;
             *kinds.entry((kind, body, level, position)).or_insert(next)
         });
@@ -436,7 +438,14 @@ impl Land {
             be("drunk", who.drunk);
             be("attackers", who.attackers);
             be("kind", kinds[n]);
-            be("name", who.name as i64);
+            // The C++ driver has only the one body. Give each shape the distinct
+            // real name of its player, as one_with_record_in does in Rust.
+            let name = if kinds[n] != -1 && who.body & ACT_POLYSELF != 0 {
+                -(n as i64) - 1
+            } else {
+                who.name as i64
+            };
+            be("name", name);
             be("hunting", who.hunting.into());
             be("connected", who.connected.into());
             be("retreating", who.retreats);
