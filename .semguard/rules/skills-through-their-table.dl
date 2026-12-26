@@ -1,0 +1,13 @@
+% Whoever uses a skill is asked first whether they may, draws once and pays: in one place, for each skill of the table.
+%
+% `skills::using` has the three steps, and each can only follow the one before it, which is proved (B9). Yet somebody
+% could ask and drop the answer, or do something before they ask. So `skills::feats` asks: it goes through each entry
+% of the table in the same way, and an entry that changes anything before the draw does not compile. A player comes
+% there by a command (`use_skill`), and a monster by what its special procedure decides (`uses`). Make a new skill an
+% entry there. One that is for no person, as those below, has to ask by itself, and a reader makes sure of the rest.
+asks(F, File, Line) :- step(To), ref(F, To, Kind, File, Line), Kind != "use".
+step("game::skills::using::ask"). step("game::skills::using::decides").
+may("game::skills::using"). may("game::skills::feats").
+may("game::skills::doorbash"). may("game::skills::shifting"). may("game::attacking::retreating").
+allowed(F) :- may(M), within(F, M).
+asks(F, File, Line), runs(F, _), !allowed(F)

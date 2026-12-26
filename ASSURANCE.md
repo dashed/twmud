@@ -51,7 +51,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
 | B7 | A reset never brings more of a monster or an item than the limit in the zone's file allows, never comes twice for one timer or while somebody plays there who should be left alone, and no zone is forgotten | `Zones` | `zones` | L3 | L4 part | L5 | 6 |
 | B8 | A zone brings what the world lacks: each thing counts once, there or in a save | `World` | `counts` | L3 | L4 part | L4 | 6 |
-| B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L4 part | L5 | 6 |
+| B9 | Who uses a skill may do so, draws once for it, and has paid for it | `skills::using` | `spells` | - | L5 part | L5 | 6 |
 | B10 | A monster remembers whom it hates and fears until it forgives them, a player also while they are away, and forgets nobody else with them | `World` | `feelings` | L3 | L4 | L4 | done |
 | B11 | Whoever is under a charm obeys whom they follow, and nobody else; a group is the same for each who is in it; and both end with the leader | `World`, `game::following` | `followers` | L3 | L3 | L4 | 6 |
 | B12 | A monster hunts nobody who has left the game, and every hunt ends, after as many turns as it has patience for, unless a program gives it more | `Hunt` in `World` | `hunting` | L3 | L4 part | L4 | 6 |
@@ -96,6 +96,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
 | `arguments-in-one-place` | Whatever somebody typed behind a command is read by `game::commands`, which has one function for each way in which the C++ server does it. Whether a command takes the right one of them is compared by `stories::names_are_read_the_same` |
 | `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
+| `skills-through-their-table` | Somebody is asked whether they may use a skill in `skills::feats`, which goes through each entry of the table in the same way, and in the three skills that are for no person (B9). So a new one is an entry there, and cannot forget to draw or to be paid for |
 | `fights-by-the-table` | Who fights whom after a spell or a skill is said in `fight::aims`, which only the steps of `spells::gives` reach. `set_fighting` has no other caller there but `turns_on`, which asks first whether somebody fights already |
 | `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
@@ -239,6 +240,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::an_hour_later_is_the_next_date`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_draws_24_bits`, `game::random::generators::proofs::the_second_generator_finds_each_number` | `game::random::generators::proofs::one_too_many_is_noticed`, `game::random::generators::proofs::a_number_that_never_comes_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
+| B9 | `game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it`, `game::skills::using::proofs::a_skill_is_drawn_and_paid_once`, `game::skills::using::proofs::a_skill_that_draws_first_is_paid_once` | `game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed` | `skills::using - compile fail #1`, `skills::using - compile fail #2`, `skills::using - compile fail #3`, `skills::using - compile fail #4` |
 | B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself`, `game::channels::log::proofs::it_is_read_as_in_the_server`, `game::channels::entry::proofs::a_switch_is_for_one_subject` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said. A line for the log without which gods may read it: `channels::entry::Entry - compile fail #1`. A line for its file from anywhere else: `channels::entry::LogLine - compile fail #1` |
 
 ### What is trusted
@@ -730,16 +732,27 @@ player who goes on changing, and may promise this and no more:
   [compat/README.md](compat/README.md).
 - **B9** Only `interpret` makes a `Call`, which says that the position is right for the command; only
   `ask` takes it, and gives an `Able`; only the draw takes that, and the user pays and waits. Each can
-  be used once, and examples of the ways around it do not compile. Kani proves on the code, for any
-  skill and any user, that whoever may use it can pay for it. Both servers are asked the same with
+  be used once, and examples of the ways around it do not compile.
+  Proved (Kani), on the code, for any skill that there could be, with any price, any user and any draw:
+  whoever may use it can pay for it; whoever may not reads one reason, and nothing has happened; and
+  whoever may draws once at most, pays once, just what the entry says for how it went, and waits once
+  at most. That holds as well for a skill that asks after the draw what comes of it: if it is to cost
+  nothing, nothing was paid. A price that is taken twice is refuted. Both servers are asked the same with
   generated users. The C++ server has no such entrance: each of its functions asks by itself, and
   `game` in [conformance/README.md](conformance/README.md) names those that did so wrongly.
   A skill of `skills::feats` is an entry in a table, with its draw and its price, and one function
   goes through every entry: ask, whom, draw, steps. An entry that changes anything before the draw
-  does not compile, nor does one that asks for a name though the skill is not for a person.
-  Ways around it: a skill that is no entry could still change the world before it asks, or after an
-  `ask` that it drops; and the special procedures of monsters, which call the functions of skills by
-  themselves in C++, are not here yet. A program uses a skill by a line, as a player does.
+  does not compile, nor does one that asks for a name though the skill is not for a person. A monster
+  comes there too when its special procedure has it use a skill, and a program does by a line, as a
+  player.
+  Ways around it: whoever asks can drop the answer, and has used nothing up then. The rule
+  `skills-through-their-table` has all who ask, and reports another. Beside the table these are `doorbash`,
+  `shift` and `retreat`, which are for no person: that they do nothing before they ask, and draw before
+  anything comes of it, is only read. One of them does something without a draw, as in the C++ server:
+  whoever runs against a door that stands open runs through it, and pays no mana for that.
+  Not shown by the proof: that an entry asks for the right price. Some have none for the draw and a step
+  that takes the mana, all or half, as their functions do in the C++ server. That is compared
+  (`feats::skills_do_what_they_do_in_the_server`).
 - **B10** Only the file of `Feelings` writes the two lists of a monster, and an example of the way
   around it does not compile. Whoever dies or leaves goes through one function of `World`, for all
   monsters at once, whether or not these can act on it now. Shown: `spec/grudges.spock`, proved for

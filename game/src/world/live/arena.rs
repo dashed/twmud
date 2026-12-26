@@ -160,3 +160,16 @@ impl<T> Arena<T> {
         self.things.before(id.birth).map(Id::new)
     }
 }
+
+/// A proof about somebody needs no arena with them in it.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    impl<T> kani::Arbitrary for Id<T> {
+        fn any() -> Id<T> {
+            let first = Handles::new().insert(());
+            Id::new(first.unwrap_or_else(|()| unreachable!()))
+        }
+    }
+}

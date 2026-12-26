@@ -44,7 +44,8 @@
 //! or draws without having asked.
 //! ```compile_fail,E0451
 //! use game::skills::{Able, Skill};
-//! let able = Able { skill: Skill::Levitate, argument: b"" };
+//! let skill = Skill::Levitate;
+//! let able = Able { skill, terms: skill.terms(), argument: b"" };
 //! ```
 
 use super::chance::{Known, Learning};
@@ -141,6 +142,7 @@ impl User {
 
 /// How a skill is tried and what that costs. Every skill has to say all of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Trial {
     pub draw: Draw,
     pub well: Cost,
@@ -148,6 +150,7 @@ pub struct Trial {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Draw {
     /// As often in 101 times as they know it in percent.
     Known,
@@ -160,6 +163,7 @@ pub enum Draw {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Cost {
     pub mana: Mana,
     /// For how many rounds of a fight there is no other command.
@@ -195,6 +199,8 @@ impl Mana {
 #[must_use = "whoever may try has not tried yet"]
 pub struct Able<'a> {
     skill: Skill,
+    /// By these they were asked, and by these they pay.
+    terms: &'static Terms,
     /// What they typed behind the command.
     argument: &'a [u8],
 }
@@ -220,8 +226,21 @@ pub(crate) fn decides<'a, S: Scene>(
     skill: Skill,
     argument: &'a [u8],
 ) -> Option<Able<'a>> {
-    match scene.user().may_use(skill.terms(), scene.known(skill)) {
-        Ok(()) => Some(Able { skill, argument }),
+    decides_by(scene, skill, skill.terms(), argument)
+}
+
+fn decides_by<'a, S: Scene>(
+    scene: &mut S,
+    skill: Skill,
+    terms: &'static Terms,
+    argument: &'a [u8],
+) -> Option<Able<'a>> {
+    match scene.user().may_use(terms, scene.known(skill)) {
+        Ok(()) => Some(Able {
+            skill,
+            terms,
+            argument,
+        }),
         Err(refusal) => {
             scene.tell(scene.myself(), refusal.text());
             None
@@ -317,7 +336,7 @@ impl<'a> Able<'a> {
             Drawn::Well => trial.well,
             Drawn::Badly => trial.badly,
         };
-        scene.takes_mana(cost.mana.of(self.skill.terms()));
+        scene.takes_mana(cost.mana.of(self.terms));
         if cost.rounds > 0 {
             scene.waits(u32::from(cost.rounds) * ROUND);
         }
