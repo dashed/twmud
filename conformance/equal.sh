@@ -11,6 +11,8 @@
 #
 # Prints a line for each proof, as evidence.tsv has them. Each `// WRONG name: SED` in NAME.c is a fault
 # that sed puts into the C++ text, and that a proof has to notice: one that passes without it.
+# For an expensive group, `// WRONG name proof: SED` names the proof that must notice this fault.
+# It has to be among those that just passed on the unchanged code.
 #
 # PROVE_PART="2 3" does the second of three parts, so that several machines can share the work. How long
 # each pair takes is in equal/seconds.tsv. This says at the end of each how long it took.
@@ -166,12 +168,21 @@ EOF
   # the last one in the file, and the first that fails says enough: so what takes long stands first.
   ((${#sound[@]})) || { echo "$name: no proof in it is meant to hold" >&2; bad=1; continue; }
   while IFS= read -r wrong; do
-    fault=${wrong%%:*}
+    read -r fault only <<< "${wrong%%:*}"
+    check=("${sound[@]}")
+    if [[ -n "$only" ]]; then
+      if ! printf '%s\n' "${sound[@]}" | grep -Fxq -- "$name::$only"; then
+        echo "$name: $only is not a proof of the unchanged code" >&2
+        bad=1
+        continue
+      fi
+      check=(--harness "$name::$only")
+    fi
     sed -E "${wrong#*: }" "$out/$name.c" > "$out/$fault.c"
     if cmp -s "$out/$name.c" "$out/$fault.c"; then
       echo "$name: $fault changes nothing in the C++ text" >&2
       bad=1
-    elif prove "$name" "$out/$fault.c" --fail-fast --exact "${sound[@]}" > /dev/null 2> "$out/$fault.log" ||
+    elif prove "$name" "$out/$fault.c" --fail-fast --exact "${check[@]}" > /dev/null 2> "$out/$fault.log" ||
       ! grep -q '^Failed Checks: assertion failed' "$out/$fault.log"; then
       cat "$out/$fault.log" >&2
       echo "$name: $fault is not noticed" >&2

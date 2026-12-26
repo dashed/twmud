@@ -1,9 +1,9 @@
 // PART spells.part: spelltab.c /spello("acid rain"/,/^}/
 // PART skills.part: spelltab.c /spello("sneak"/,/^}/
 // PART victim.part: engine.c /^struct char_data .*get_a_victim /,/^}/
-// WRONG a_kick_against_worse_armor_there_is_noticed: /^int logic_kick\(/,/^}/s/\/ ?10\)/\/ 11)/
-// WRONG another_function_for_vines_there_is_noticed: s/logic_vine ?\(ch/logic_geyser(ch/
-// WRONG a_saving_throw_of_nineteen_there_is_noticed: /^int logic_saves/,/^}/s/save ?>= ?20/save >= 19/
+// WRONG a_kick_against_worse_armor_there_is_noticed the_second_part_is_worth_as_much: /^int logic_kick ?\(/,/^}/s/\/ ?10\)/\/ 11)/
+// WRONG another_function_for_vines_there_is_noticed the_third_part_is_worth_as_much: s/logic_vine ?\(ch/logic_geyser(ch/
+// WRONG a_saving_throw_of_nineteen_there_is_noticed the_first_part_is_worth_as_much: /^int logic_saves/,/^}/s/save ?>= ?20/save >= 19/
 /* These are answered here. */
 #define Find_Att_by_Race attributes_from_the_table
 #define has_place_for_more has_place_for_more_by_the_list
