@@ -1,0 +1,18 @@
+Ask for a reagent even if its kind is missing.
+
+An object without a kind is still something the player owns.
+If there is no such reagent in the world, keep what the
+player was carrying.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1932,7 +1932,7 @@
+ 
+   // Check if user has reagent
+   compnum = real_object(ptr->reagent);
+-  reagent = get_obj_in_list_num(compnum, ch->carrying);
++  reagent = compnum < 0 ? NULL : get_obj_in_list_num(compnum, ch->carrying);
+   if (!reagent)
+     {
+       send_to_char("You lack the proper reagent to brew.\n\r",ch);

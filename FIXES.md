@@ -260,6 +260,7 @@ so whether there were any is not known.
 | A container for drinks got heavier each time that somebody drank from it and filled it again, by as much as they had drunk, since only one that holds more than 20 got lighter by drinking. What was poured from one into another stayed where it was in weight, and a barrel that a spell makes was as heavy as a full one. | The weight follows from what is in it. A cup in an old save that has got heavy is light again when its owner comes. Nobody carries more by it than what they carry weighs. | [0316](compat/0316-what-a-cup-weighs.patch) |
 | A god could send away a player whose last save had failed. | A player leaves only after one certain save. On failure they stay connected if they were connected, and the god is told. | [0406](compat/0406-save-before-leaving.patch) |
 | When a throw fell short, a missing room could leave the item nowhere. | If there is no room to receive the item, it lands at the thrower’s feet. | [0411](compat/0411-a-throw-falls-to-the-floor.patch) |
+| If the world lacked the definition of a reagent, brewing could take an unrelated item from the druid. | The druid keeps it and reads that the reagent is missing. | [0414](compat/0414-no-reagent.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 
