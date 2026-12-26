@@ -413,8 +413,13 @@ impl Record {
     /// What `who` read in a step, to check that a history did what it is there for.
     pub fn text_of(&self, who: &str, step: usize) -> String {
         let mut all = Vec::new();
-        for (at, value) in &self.observed {
-            if let (true, true, Ok(Value::Text(text))) = (at.who == who, at.step == step, value) {
+        // Each player asks once per step. Only read the pulses of that step.
+        let start = self.observed.partition_point(|(at, _)| at.step < step);
+        for (at, value) in &self.observed[start..] {
+            if at.step != step {
+                break;
+            }
+            if let (true, Ok(Value::Text(text))) = (at.who == who, value) {
                 all.extend(text);
             }
         }
@@ -643,6 +648,8 @@ pub fn record(history: &History, side: &Side) -> Record {
     for build in BTreeSet::from([side.build, side.then]) {
         name_places(build, &mut r);
     }
+    // text_of relies on the recorder appending each step after the last.
+    assert!(r.observed.iter().map(|(at, _)| at.step).is_sorted());
     Record {
         bound,
         observed: r.observed,
