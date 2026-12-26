@@ -58,6 +58,9 @@ fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
     if what == Skill::LayHands {
         // The kind gave it a neutral alignment and all its hit points.
         own.alignment = scene.people[0].alignment;
+        // An unattended monster names itself. With a god behind it, GET_REAL_NAME
+        // supplies the god's name and the lookup fails. Exercise both cases.
+        own.is_away = !rarely(g, 4);
         own.hit_points = own.most.hit_points / 2;
     }
     scene.people[0] = own;
@@ -151,7 +154,11 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
     let expected: &[_] = match what {
         // Whatever is read of a stab belongs to the blow.
         Skill::Backstab => &["it names whom it attacks"],
-        Skill::LayHands => &["somebody sees it do something", "it heals itself"],
+        Skill::LayHands => &[
+            "somebody sees it do something",
+            "it heals itself",
+            "the god behind it is not in the room",
+        ],
         // The damage of a cry is what makes it known, unless it also paralyses somebody.
         Skill::WarCry => &["it names whom it attacks"],
         _ if is_silent => &[],
@@ -261,7 +268,13 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
         ("it names whom it attacks", begins),
         (
             "it heals itself",
-            what == Skill::LayHands && after.hit_points > before.hit_points.into(),
+            what == Skill::LayHands
+                && before.is_away
+                && after.hit_points > before.hit_points.into(),
+        ),
+        (
+            "the god behind it is not in the room",
+            what == Skill::LayHands && !before.is_away && reads("Nobody here by that name."),
         ),
         (
             "it finds a player in a shape by their name",
