@@ -10,7 +10,7 @@ use conformance::places::Place;
 use conformance::spock::{agrees, differs};
 use conformance::telling::Scene;
 use ephyra::Source;
-use game::monsters::abilities::Abilities;
+use game::monsters::abilities::{Abilities, stuns_by_level};
 use game::skills::Skill;
 use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, RoomFlags};
 use rules::position::Position;
@@ -604,11 +604,23 @@ fn stuns_at_every_level(server: &mut Server) {
         };
         server.lay_out(&scene);
         let mut ours = Ours::new(&scene);
+        let ready = Before::Able(Happens::Left {
+            who: 0,
+            lost: 0,
+            mana: 100,
+            movement: 30,
+        });
         let fight = Before::Other(monsters::Happens::Fights(0, Some(1)));
+        ready.happens(&scene, server, &mut ours);
         fight.happens(&scene, server, &mut ours);
         let theirs = server.worth(0);
+        let expected = i64::from(stuns_by_level(difference as i32));
         for (number, worth) in ours.worth(0, &moves) {
-            assert!(theirs.contains(&(number, worth)), "{difference}: {number}");
+            assert!(
+                theirs.contains(&(number, expected)),
+                "{difference}: {number}"
+            );
+            assert_eq!(worth, expected, "{difference}: {number}");
             seen[usize::try_from(worth).unwrap()] = true;
         }
     }

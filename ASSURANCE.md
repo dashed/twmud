@@ -975,7 +975,9 @@ player who goes on changing, and may promise this and no more:
   bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
   decides and `judging` looks up the numbers and the place. That both servers find the same there is
   compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun
-  or pinch the server takes a power of e. Both games judge each skill at all 511 level differences.
+  or pinch the server takes a power of e. Both games judge each skill at all 511 level differences
+  with exactly enough movement. Kani uses the resulting scores wherever the C++ judge reaches the
+  exponential and checks the whole decision, including who is able to stun.
   Ways around it: a skill takes its own price, as for a player, and a procedure that is no
   table has to ask by itself.
 - **B20** The dead are saved without what they had, and that is in a file as well, once. In the C++ server
