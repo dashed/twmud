@@ -1,0 +1,15 @@
+When a run ends at the menu, the runner is no longer in the game.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -885,6 +885,9 @@
+     was_in=ch->in_room;
+   }
+ 
++  if (ch->gone)
++    return;
++
+   if (GET_MOVE(ch) > 25) {
+     act("$n slows down to a screeching halt, exhausted from their run.",
+         FALSE,ch,0,0,TO_ROOM);

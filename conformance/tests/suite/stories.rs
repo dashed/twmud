@@ -3637,12 +3637,22 @@ const BESIDE_THE_TRAP: i32 = 373;
 
 /// Whoever dies is at the menu, and comes back as they were, but for what they carried.
 fn deaths(seed: u64) -> History {
+    // A run only begins where there is a way back.
+    fn with_a_way_back(label: &str) -> World {
+        let world = city(label);
+        edit(&world, "tinyworld.wld", 374, |room| {
+            with_ways(room, "3", &[('3', BESIDE_THE_TRAP)])
+        });
+        world
+    }
+    let mut bob = in_room(BESIDE_THE_TRAP, BOB);
+    (bob.points.moves, bob.points.max_move) = (100, 100);
     let mut ann = in_room(BESIDE_THE_TRAP, ANN);
     ann.objects = vec![item(1, -1), key()];
     ann.points.gold = 1000;
-    History::new("deaths", seed, city)
+    History::new("deaths", seed, with_a_way_back)
         .player(ANN, ann, false)
-        .player(BOB, in_room(BESIDE_THE_TRAP, BOB), false)
+        .player(BOB, bob, false)
         .log_in(ANN)
         .log_in(BOB)
         .step(
@@ -3655,7 +3665,7 @@ fn deaths(seed: u64) -> History {
             &[(ANN, "1"), (ANN, "inventory"), (ANN, "score")],
             6,
         )
-        .step("bob goes there, too", &[(BOB, "east")], 3)
+        .step("bob runs there", &[(BOB, "run east")], 3)
         .step("time passes", &[], 320)
         .stop()
 }
@@ -6236,7 +6246,14 @@ fn commands_do_the_same() {
 #[test]
 fn deaths_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    tell_all(deaths, &not_yet);
+    let run = "bob runs there";
+    tell_all(deaths, &not_yet).are_read_in(
+        &[(run, BOB, "You take off, running"), (run, BOB, "Pick one: ")],
+        &[
+            (run, BOB, "you can not run in this direction"),
+            (run, BOB, "too tired to run any further"),
+        ],
+    );
 }
 
 #[test]
