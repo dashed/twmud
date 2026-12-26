@@ -11,7 +11,7 @@ use game::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
 use rules::position::Position;
 
 use crate::feats::user;
-use crate::spells::{person, rarely, rig};
+use crate::spells::{in_a_field, person, rarely, rig, somebody};
 use crate::{cover, reaches};
 
 const DRAGON: i16 = 24;
@@ -101,8 +101,53 @@ fn steed(g: &mut Source, others: &[Person]) -> Person {
     steed
 }
 
+/// In daylight, with somebody there to see it, a wounded monster tries a dragon. Give each
+/// refusal a turn, then let beginners try a small one and practiced riders a close match.
+fn at_the_saddle(g: &mut Source) -> (Scene, String, u64) {
+    let mut rider = somebody().into_monster();
+    rider.classes.levels = Levels::one(Class::Warrior, 50);
+    rider.hit_points = 60_000;
+    rider.affected = AffectFlags::SNEAK;
+    let mut dragon = somebody().into_monster();
+    dragon.race = DRAGON;
+    dragon.nature = MonsterFlags::STEED;
+    dragon.classes.levels = Levels::one(Class::Warrior, 5);
+    let mut other = somebody();
+    let mut line = "mount person1";
+    match g.int(0..15) {
+        0 => rider.race = BEAST,
+        1 => dragon.nature = MonsterFlags::default(),
+        2 => dragon.position = Position::Resting,
+        3 => {
+            other.rides = Some(1);
+            other.position = Position::Mounted;
+        }
+        4 => {
+            other = dragon.clone();
+            rider.rides = Some(2);
+            rider.position = Position::Mounted;
+        }
+        5 => {
+            rider.rides = Some(1);
+            rider.position = Position::Mounted;
+            line = "dismount";
+        }
+        6 | 7 => {} // Nobody taught them anything.
+        8..=10 => rider.knows.push((Skill::Ride, 1)),
+        _ => {
+            rider.knows.push((Skill::Ride, 100));
+            dragon.classes.levels = Levels::one(Class::Warrior, g.int(26..=28));
+        }
+    }
+    let scene = in_a_field(vec![rider, dragon, other]);
+    (scene, line.to_owned(), g.int(0..u64::MAX))
+}
+
 /// Who is in a room, and what the first of them types there.
 fn scene(g: &mut Source) -> (Scene, String, u64) {
+    if !rarely(g, 4) {
+        return at_the_saddle(g);
+    }
     let mut people = vec![rider(g)];
     let steed = steed(g, &people);
     people.push(steed);
