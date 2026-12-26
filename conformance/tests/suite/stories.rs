@@ -3355,13 +3355,20 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "wizset position propcid damned"),
                 (GOD, "wizset position propcid builder"),
                 (GOD, "wizcomm propcid"),
-                (CID, "wizset all propcid"),
                 (GOD, "wizset al propcid"),
-                (CID, "freeze propbob"),
-                (GOD, "wizset off propcid"),
-                (CID, "freeze propann"),
             ],
         ),
+        // Commands from two different players in one step run side by side.
+        (
+            "cid has the commands",
+            &[
+                (CID, "wizset all propcid"),
+                (CID, "freeze propbob"),
+                (CID, "freeze propbob"),
+            ],
+        ),
+        ("cid loses the commands", &[(GOD, "wizset off propcid")]),
+        ("cid tries again", &[(CID, "freeze propann")]),
         (
             "others begin as gods",
             &[
@@ -3372,6 +3379,11 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "wizcomm propbob"),
                 (GOD, "wizset init propcid project"),
                 (GOD, "wizcomm propcid"),
+            ],
+        ),
+        (
+            "they see their new rank",
+            &[
                 (BOB, "attribute"),
                 (CID, "save"),
                 (EVE, "return"),
@@ -3380,7 +3392,15 @@ fn by_hand(seed: u64) -> History {
             ],
         ),
     ];
-    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    let story = steps.iter().fold(story, |story, (name, lines)| {
+        if lines.contains(&ICE) {
+            // All three casts must finish before the god changes the rules for the room.
+            let wait = usize::from(Skill::IceStorm.terms().wait);
+            story.step(name, lines, 3 * wait + 3)
+        } else {
+            told(story, name, lines)
+        }
+    });
     let who = [ANN, BOB, CID, EVE, GUS];
     let quits = who.map(|who| (who, "quit"));
     let story = who
@@ -7492,6 +7512,7 @@ fn gods_do_players_a_favor() {
 fn a_god_sets_everything_by_hand() {
     let told = tell_all(by_hand, &["Part(Gmcp)", "Part(Readings)"]);
     let hurts = "with a freezing storm of ice!";
+    let ice = "the surroundings are blasted with ice!";
     let (off, races) = ("the ring is off", "races");
     let peace = "Impolite magic is banned here.";
     let reads = [
@@ -7503,7 +7524,10 @@ fn a_god_sets_everything_by_hand() {
         ("a storm that spares", GOD, "Area FX: Safe"),
         ("a deadly storm", GOD, "Area FX: Deadly"),
         ("another that spares", GOD, "Area FX: Safe"),
+        ("a storm that spares", IDA, ice),
+        ("a deadly storm", IDA, ice),
         ("a deadly storm", IDA, hurts),
+        ("another that spares", IDA, ice),
         ("peace in the bank", GOD, peace),
         ("peace is lifted", GOD, "Nobody here by that name."),
         ("peace is back", GOD, peace),
@@ -7533,8 +7557,14 @@ fn a_god_sets_everything_by_hand() {
             GOD,
             "Only a player in their own body can be",
         ),
-        ("cid is a god", CID, "Pft!"),
-        ("cid is a god", CID, "Huh?!?"),
+        ("cid has the commands", CID, "Pft!"),
+        (
+            "cid has the commands",
+            CID,
+            "Frozen. (freeze again to unfreeze)",
+        ),
+        ("cid has the commands", CID, "Unfrozen."),
+        ("cid tries again", CID, "Wanna try typing that again?"),
         ("others begin as gods", BOB, "You eat Ambrosia that"),
         ("others begin as gods", GOD, "You restore them."),
         (off, ANN, "thing"),
