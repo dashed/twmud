@@ -879,6 +879,16 @@ auction	live	suite	auction::what_waits_is_for_whoever_was_owed_it	ok	any
 auction	live	suite	auction::a_price_leaves_room_for_a_bid	ok	any
 auction	live	suite	auction::a_vote_counts_once_per_player	ok	any
 auction	live	suite	auction::a_tie_is_decided_by_chance	ok	any
+auction	proof	kani	rules::auction::proofs::whoever_has_bid_has_the_thing_or_the_gold	proved	linux
+auction	proof	kani	rules::auction::proofs::a_bid_that_is_safe_from_running_away_is_noticed	refuted	linux
+auction	proof	kani	rules::auction::proofs::a_lost_item_at_shutdown_is_noticed	refuted	linux
+auction	proof	kani	rules::auction::proofs::whatever_is_typed_makes_no_gold	proved	linux
+auction	proof	kani	rules::auction::proofs::a_sum_without_room_is_noticed	refuted	linux
+auction	proof	kani	rules::auction::proofs::all_gold_of_a_sale_is_somebodys	proved	linux
+auction	proof	kani	equal::bids::a_bid_counts_in_both	proved	linux
+auction	proof	kani	equal::bids::a_price_may_be_asked_in_both	proved	linux
+auction	proof	kani	equal::bids::a_coin_too_few_here_is_noticed	refuted	linux
+auction	proof	kani	equal::bids::a_coin_too_few_there_is_noticed	refuted	linux
 auction	live	suite	auction::everybody_has_back_what_is_on_sale_when_the_game_ends	ok	any
 combat	live	suite	combat::a_monster_charges_the_last_who_shot_at_it	ok	any
 combat	live	suite	combat::whose_immunity_counts_for_a_missile	ok	any
