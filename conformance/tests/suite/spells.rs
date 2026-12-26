@@ -651,6 +651,10 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             }
             Step::Becomes(guise) => texts.extend(guise.reads),
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
+            Step::Bursts(burst) => {
+                texts.push(burst.near);
+                texts.extend(burst.recoils);
+            }
             Step::Disarms { seen, mine, theirs } => texts.extend([seen, mine, theirs]),
             Step::When(..)
             | Step::Stop(..)

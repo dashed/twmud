@@ -715,6 +715,10 @@ impl<P> Magic for Play<'_, P> {
         fight::damage(self, by, who, points, with)
     }
 
+    fn hurts_oneself(&mut self, who: CharacterId, points: i32, with: Means) {
+        fight::hurts_oneself(self, who, points, with);
+    }
+
     fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill) {
         fight::shows(self, by, who, points, Means::Skill(skill));
     }

@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{attacks, doorbash, fighters, shifter, shifting};
+use super::{around, attacks, doorbash, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
@@ -607,6 +607,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Berserk => &BERSERK,
         Skill::Bind => &attacks::BIND,
         Skill::Blast => &attacks::BLAST,
+        Skill::Brainstorm => &around::BRAINSTORM,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
         Skill::Circle => &fighters::CIRCLE,
         Skill::Cocoon => &shifter::COCOON,
@@ -616,7 +617,9 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Divert => &fighters::DIVERT,
         Skill::Disarm => &attacks::DISARM,
         Skill::Ego => &attacks::EGO,
+        Skill::Explode => &around::EXPLODE,
         Skill::Feint => &attacks::FEINT,
+        Skill::Flail => &around::FLAIL,
         Skill::Form => &shifter::FORM,
         Skill::Fury => &attacks::FURY,
         Skill::Gills => &shifter::GILLS,

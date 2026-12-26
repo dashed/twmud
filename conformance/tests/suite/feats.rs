@@ -110,6 +110,9 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         Skill::Taunt => 20,
         _ => i16::try_from(terms.mana).unwrap(),
     };
+    if skill == Skill::Explode && rarely(g, 3) {
+        user.hit_points = g.int(1..=100);
+    }
     let steps = match skill {
         Skill::Circle => 15,
         Skill::Fury => 155,
@@ -1159,8 +1162,10 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Wings,
                 Skill::Awe,
                 Skill::Bind,
+                Skill::Brainstorm,
                 Skill::Contract,
                 Skill::Ego,
+                Skill::Explode,
             ],
             &["costs mana"],
         ),
@@ -1182,12 +1187,14 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Rescue,
                 Skill::Thrust,
                 Skill::Trip,
+                Skill::Explode,
+                Skill::Feint,
+                Skill::Flail,
+                Skill::Fury,
                 Skill::Gouge,
                 Skill::Pinch,
-                Skill::Stun,
-                Skill::Feint,
-                Skill::Fury,
                 Skill::ShieldPunch,
+                Skill::Stun,
             ],
             &["costs movement"],
         ),
@@ -1212,7 +1219,10 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Kick,
                 Skill::MonkKick,
                 Skill::ThoughtThrow,
+                Skill::Brainstorm,
                 Skill::Contract,
+                Skill::Explode,
+                Skill::Flail,
             ],
             &["misses"],
         ),
@@ -1268,13 +1278,30 @@ fn skills_do_what_they_do_in_the_server() {
                 "there is no weapon",
             ],
         ),
+        Brings::These(
+            &[Skill::Brainstorm, Skill::Explode, Skill::Flail],
+            &["hurts two at least", "nobody is there to be hurt"],
+        ),
+        Brings::These(&[Skill::Brainstorm], &["hurts one half as much"]),
+        Brings::These(
+            &[Skill::Explode],
+            &["is hurt as well", "dies of their own shards"],
+        ),
         Brings::These(&[Skill::Thrust], &["a weapon breaks"]),
         Brings::These(
             &[Skill::Thrust, Skill::Pinch, Skill::Stun],
             &["is struck back"],
         ),
         Brings::These(
-            &[Skill::Thrust, Skill::Blast, Skill::Pinch, Skill::Stun],
+            &[
+                Skill::Thrust,
+                Skill::Blast,
+                Skill::Pinch,
+                Skill::Stun,
+                Skill::Brainstorm,
+                Skill::Explode,
+                Skill::Flail,
+            ],
             &["dies of it"],
         ),
         Brings::These(
@@ -1422,6 +1449,14 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         })
     };
     let hurts = hurt(&|by, _, points| by == 0 && points > 0);
+    let hurts_themselves = hurt(&|by, who, _| by == 0 && who == 0);
+    let hit = seen.events.iter().filter_map(|event| match event {
+        Event::Hurt {
+            by: 0, who, points, ..
+        } if *who > 0 => Some(*points),
+        _ => None,
+    });
+    let hit: Vec<_> = hit.collect();
     let is_new = !seen.built.is_empty();
     let is_left = |who: &Person| who.follows == Some(0);
     let on_the_floor = (scene.things.iter().zip(&seen.things))
@@ -1617,6 +1652,24 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         ("nothing drawn", seen.drawn == 0),
         ("hurts somebody", hurts),
         ("misses", hurt(&|by, _, points| by == 0 && points == 0)),
+        (
+            "hurts two at least",
+            hit.len() > 1 && hit.iter().all(|points| *points > 0),
+        ),
+        (
+            "hurts one half as much",
+            hit.iter()
+                .any(|points| *points > 0 && hit.contains(&(points / 2))),
+        ),
+        (
+            "nobody is there to be hurt",
+            seen.drawn > 0 && hit.is_empty(),
+        ),
+        ("is hurt as well", hurts_themselves && after.room.is_some()),
+        (
+            "dies of their own shards",
+            hurts_themselves && after.room.is_none(),
+        ),
         (
             "throws somebody down",
             others.clone().any(|who| {

@@ -2708,6 +2708,22 @@ impl Magic for Ours<'_> {
         Fate::Lives
     }
 
+    fn hurts_oneself(&mut self, who: CharacterId, points: i32, with: Means) {
+        self.happens(Some(Event::Hurt {
+            by: self.number(who),
+            who: self.number(who),
+            points: points.into(),
+            with: with.number().into(),
+        }));
+        let death = match points > self.world.character(who).unwrap().life().hit_points() {
+            true => self.world.kill(who),
+            false => self.world.hurt(who, points),
+        };
+        if let Some(death) = death {
+            self.bury(death);
+        }
+    }
+
     fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill) {
         self.happens(Some(Event::Shown {
             by: self.number(by),

@@ -5,7 +5,7 @@
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
 use super::forms;
-use super::harm::{begin, is_under_water, poison};
+use super::harm::{begin, for_all_around, is_under_water, poison};
 use super::moods;
 use super::saving::Saving;
 use super::songs::has_instrument;
@@ -21,7 +21,7 @@ use crate::fight::aims::{
     attacker, can_stab, diverts, faces, is_infuriated, people_around, provokes, relieves,
     relieves_all, stabs,
 };
-use crate::fight::{Blow, Fate, Means, shown, stop, sure};
+use crate::fight::{Blow, Fate, Means, shown, stop, sure, whirls, wields};
 use crate::following::{by_magic, charm as charms};
 use crate::pulse::ROUND;
 use crate::random::Random;
@@ -157,6 +157,8 @@ pub enum If {
     Battle,
     /// They hold a weapon with which one can stab.
     Stabs(Who),
+    /// They wield a weapon, and not something else.
+    Armed(Who),
     /// The actor is not good enough at it for whom they fight.
     LosesToTheEnemy(Contest),
     /// Whoever it is for has noticed who struck them from behind, and can turn on them.
@@ -190,6 +192,8 @@ pub enum Step {
     /// One of the two turns on the other. If they fight already, they go on with that.
     Attacks(Who),
     Hurts(&'static Hurt),
+    /// Everybody around whom the actor may hurt is hurt: [`bursts`].
+    Bursts(&'static Burst),
     /// One of the two strikes the other, if they can, and may miss. These follow if neither is gone.
     Strikes {
         by: Who,
@@ -348,6 +352,10 @@ pub enum Points {
     Weapon {
         times: i32,
     },
+    /// What the weapon that they wield does to each, if they do not miss, as they whirl around with it.
+    Whirl {
+        hits: bool,
+    },
     /// What was drawn before anything was asked: [`Feat::draws`](crate::skills::feats::Feat::draws).
     Drawn,
     /// Half as many dice as the actor has levels. They have more sides the heavier their shield is, and
@@ -369,6 +377,20 @@ pub enum Pace {
 /// So many dice with so many sides, by the highest level of the actor.
 #[derive(Clone, Copy, Debug)]
 pub struct Dice(pub fn(i32) -> (i32, i32));
+
+/// How somebody hurts all around at once.
+#[derive(Clone, Copy, Debug)]
+pub struct Burst {
+    pub points: Points,
+    /// These happen before each who is hurt.
+    pub each: &'static [Step],
+    /// Those elsewhere in the same zone read this.
+    pub near: &'static str,
+    pub save: Option<Save>,
+    /// If it has hurt anybody, whoever did it reads this and is hurt as well: 50 points for each of their
+    /// own levels that those had together.
+    pub recoils: Option<&'static str>,
+}
 
 /// Whoever saves themselves is hurt half as much.
 #[derive(Clone, Copy, Debug)]
@@ -1748,6 +1770,7 @@ impl Step {
             | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
             Step::Either(_, first, second) => [first, second, &[]],
             Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
+            Step::Bursts(burst) => [burst.each, &[], &[]],
             Step::Gift(_)
             | Step::Needs(_)
             | Step::Attacks(_)
@@ -1837,7 +1860,9 @@ pub(crate) const fn use_the_drawn(steps: &[Step]) -> bool {
     let mut place = 0;
     while place < steps.len() {
         let is_one = match &steps[place] {
-            Step::Hurts(hurt) => matches!(hurt.points, Points::Drawn),
+            Step::Hurts(Hurt { points, .. }) | Step::Bursts(Burst { points, .. }) => {
+                matches!(points, Points::Drawn)
+            }
             _ => false,
         };
         let [first, second, third] = steps[place].inside();
@@ -1990,6 +2015,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             all.any(|one| world.opponent(one).is_some())
         }
         If::Stabs(who) => can_stab(world, both.who(who)),
+        If::Armed(who) => wields(world, both.who(who)).is_some(),
         If::LosesToTheEnemy(contest) => {
             let enemy = world.opponent(both.working.caster);
             enemy.is_none_or(|enemy| loses(stage, both, enemy, contest))
@@ -2049,6 +2075,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             return go_through(stage, both, potion, steps);
         }
         Step::Hurts(hurt) => return hurts(stage, both, potion, hurt),
+        Step::Bursts(burst) => bursts(stage, both, potion, burst),
         Step::Strikes { by, blow, then } => {
             let struck = stage.strikes(both.who(by), both.other(by), blow);
             if struck.is_ok() && are_there(stage, both) {
@@ -2238,19 +2265,63 @@ fn drawn_for_a_shield(stage: &mut impl Magic, by: CharacterId, who: CharacterId)
     Some(stage.random().dice(dice, sides))
 }
 
+/// How much it does to whoever is struck, and with what. None if whoever strikes is gone, or if it hangs on
+/// the one who is struck and there is not one alone.
+fn points(
+    stage: &mut impl Magic,
+    both: &Both,
+    by: CharacterId,
+    who: Option<CharacterId>,
+    points: Points,
+) -> Option<(i32, Means)> {
+    let with = Means::Skill(both.working.spell);
+    Some(match points {
+        Points::Nothing => (0, with),
+        Points::Drawn => (both.drawn, with),
+        Points::Shield => (drawn_for_a_shield(stage, by, who?)?, with),
+        Points::Dice(dice) => (dice.draw(stage, both.working.caster), with),
+        Points::Weapon { times } => {
+            let (points, strike) = sure(stage, by)?;
+            (points.wrapping_mul(times), Means::Strike(strike))
+        }
+        Points::Whirl { hits } => {
+            let (weapon, strike) = wields(stage.world(), by)?;
+            let points = match hits {
+                true => whirls(stage, by, weapon)?,
+                false => 0,
+            };
+            (points, Means::Strike(strike))
+        }
+    })
+}
+
+/// The actor hurts all around. What it does is drawn once, and is the same for each who does not save
+/// themselves.
+fn bursts<S: Magic>(stage: &mut S, both: &Both, potion: Potion, burst: &Burst) {
+    let caster = both.working.caster;
+    let Some((points, with)) = points(stage, both, caster, None, burst.points) else {
+        return;
+    };
+    let mut levels = 0;
+    for_all_around(stage, caster, burst.near, |stage: &mut S, who| {
+        let _: Goes = go_through(stage, both, potion, burst.each);
+        let is_saved = { burst.save }.is_some_and(|by| saves(stage, who, by.against, by.bonus));
+        let points = if is_saved { points / 2 } else { points };
+        levels += i32::from(level_of(stage.world(), who));
+        let _: Fate = stage.hurt(caster, who, points, with);
+    });
+    if let Some(text) = burst.recoils.filter(|_| levels > 0)
+        && stage.world().character(caster).is_some()
+    {
+        stage.tell(caster, text);
+        let level = i32::from(level_of(stage.world(), caster)).max(1);
+        stage.hurts_oneself(caster, levels * 50 / level, with);
+    }
+}
+
 fn hurts(stage: &mut impl Magic, both: &Both, potion: Potion, hurt: &Hurt) -> Goes {
     let (by, who) = (both.who(hurt.by), both.other(hurt.by));
-    let with = Means::Skill(both.working.spell);
-    let drawn = match hurt.points {
-        Points::Nothing => Some((0, with)),
-        Points::Shield => drawn_for_a_shield(stage, by, who).map(|points| (points, with)),
-        Points::Drawn => Some((both.drawn, with)),
-        Points::Dice(dice) => Some((dice.draw(stage, both.working.caster), with)),
-        Points::Weapon { times } => {
-            let blow = sure(stage, by);
-            blow.map(|(points, strike)| (points.wrapping_mul(times), Means::Strike(strike)))
-        }
-    };
+    let drawn = points(stage, both, by, Some(who), hurt.points);
     let meanwhile = Both {
         drawn: drawn.map_or(0, |(points, _)| points),
         ..*both

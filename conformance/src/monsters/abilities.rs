@@ -286,6 +286,10 @@ impl Magic for Ours<'_> {
         unreachable!("nothing goes off");
     }
 
+    fn hurts_oneself(&mut self, _: CharacterId, _: i32, _: Means) {
+        unreachable!("nothing goes off");
+    }
+
     fn shows(&mut self, _: CharacterId, _: CharacterId, _: i32, _: Skill) {
         unreachable!("nothing goes off");
     }

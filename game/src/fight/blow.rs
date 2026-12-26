@@ -171,22 +171,38 @@ fn weapon(scene: &mut impl Stage, by: CharacterId, blow: Blow) -> Option<Weapon>
         Blow::OffHand => Slot::Held,
         _ => Slot::Wielded,
     };
-    let held = world.worn(by, slot);
-    let is = held.and_then(|item| world.item(item));
-    let weapon = is.filter(|is| is.kind == ItemKind::Weapon.into());
-    let strike = match weapon {
-        Some(is) => Strike::of_weapon(is.values[3]),
-        None if blow == Blow::OffHand && is.is_some() => {
+    let (item, strike) = match weapon_in(world, by, slot) {
+        Some((item, strike)) => (Some(item), strike),
+        None if blow == Blow::OffHand && world.worn(by, slot).is_some() => {
             let mut text = real_names(world, by).to_vec();
             text.extend(b": using dual wield without a weapon...");
             scene.log(&text);
             return None;
         }
-        None if blow == Blow::OffHand => Strike::Hit,
-        None => bare_hands(world, by),
+        None if blow == Blow::OffHand => (None, Strike::Hit),
+        None => (None, bare_hands(world, by)),
     };
-    let item = held.filter(|_| weapon.is_some());
     Some(Weapon { item, strike })
+}
+
+fn weapon_in(world: &World, who: CharacterId, slot: Slot) -> Option<(ItemId, Strike)> {
+    let item = world.worn(who, slot)?;
+    let is = world.item(item)?;
+    (is.kind == ItemKind::Weapon.into()).then(|| (item, Strike::of_weapon(is.values[3])))
+}
+
+/// The weapon that somebody wields, and how it strikes. None if it is something else.
+pub(crate) fn wields(world: &World, who: CharacterId) -> Option<(ItemId, Strike)> {
+    weapon_in(world, who, Slot::Wielded)
+}
+
+/// How much somebody does to each around them as they whirl around with this weapon: `do_flail`. It never
+/// snaps. None if they are gone.
+pub(crate) fn whirls(scene: &mut impl Stage, who: CharacterId, weapon: ItemId) -> Option<i32> {
+    let world = scene.world();
+    let power = Power::of(world, who, Some(weapon))?;
+    let wisdom = world.abilities_of(who)?.wisdom();
+    Some(power.whirls(wisdom, scene.random()))
 }
 
 /// `HitOrMiss`
@@ -370,6 +386,18 @@ impl Power {
             (f64::from(points) * (f64::from(level) / 100.0)) as i32
         });
         points.wrapping_add(more).max(1)
+    }
+
+    /// Whoever is berserk hits harder the less wise they are, and that is more than in [`Power::draw`].
+    fn whirls(&self, wisdom: u8, random: &mut impl Random) -> i32 {
+        let drawn = random.dice(self.dice, self.sides);
+        let points = self.bonus.wrapping_add(drawn);
+        let more = self.rage.map_or(0, |level| {
+            let wild = 1.0 - f64::from(wisdom) / 25.0;
+            (f64::from(points) * (f64::from(level) / 100.0 + wild)) as i32
+        });
+        let luck = random.number(1, 101) * 5;
+        points.wrapping_add(more).wrapping_add(luck).max(1)
     }
 }
 

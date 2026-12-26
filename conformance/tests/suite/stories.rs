@@ -1744,8 +1744,8 @@ const THRUST: &[&str] = &[
     "You've botched the thrust, and run past your target!",
 ];
 
-/// The same for the skills of a fight. Ann is a psionicist, Bob a warrior and Cid a ranger. Whoever names
-/// nobody does it to the one whom they fight.
+/// The same for the skills of a fight. Ann is a psionicist, Bob a warrior, Cid a ranger, and Fay has learned
+/// to hurt all around. Whoever names nobody does it to the one whom they fight.
 const ATTACKS: &[Uses] = &[
     &[
         (
@@ -1779,6 +1779,15 @@ const ATTACKS: &[Uses] = &[
             &["Goodbye, friend.. Come back soon!\n\rYou come to your senses."],
         ),
     ],
+    // From here on everybody fights everybody.
+    &[
+        (CID, "flail", UNTRAINED),
+        (FAY, "flail", &["tickle, tickle"]),
+        (FAY, "wield sword", &[" and wield it."]),
+    ],
+    &[(FAY, "flail about", &["You stretch out your arms"])],
+    &[(FAY, "brainstorm", &["You close your eyes and muster"])],
+    &[(FAY, "explode", &["You are hurt from the effort"])],
 ];
 
 /// A temple where the gods give back players up to level 100: `res_altar_rooms`.
@@ -1958,9 +1967,13 @@ const HOLDS: &[Uses] = &[
     &[(CID, "stand", &[]), (BOB, "look", &[])],
 ];
 
-/// A city in which players may strike each other in the cafe, which has a hatch.
+/// A city in which players may strike each other in the cafe, which has a hatch. Nobody there is weak: the
+/// server in Rust has no list yet of who has killed whom.
 fn city_with_an_arena(label: &str) -> World {
     let world = city_of_fights(label);
+    edit(&world, "tinyworld.mob", HUNTER, |monster| {
+        monster.replace("2 20 20 20 1d4+0", "50 20 -30 30000 1d1+0")
+    });
     edit(&world, "tinyworld.wld", CAFE, |room| {
         assert!(room.contains("\n134 8 0\n"), "{room}");
         let room = room.replace("\n134 8 0\n", &format!("\n134 {} 0\n", 8 | 1 << 15));
@@ -2051,7 +2064,7 @@ fn holds(seed: u64) -> History {
     use_all(story, HOLDS).step("time passes", &[], 150).stop()
 }
 
-/// Three who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
+/// Four who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
 /// hang on what is drawn: Ann always throws down whom she wants to, and Bob never saves himself.
 fn attacks(seed: u64) -> History {
     const THROWS_BETTER: u8 = 75;
@@ -2076,13 +2089,26 @@ fn attacks(seed: u64) -> History {
     let mut bob = expert(CAFE, BOB, Class::Warrior, &[Skill::Berserk]);
     bob.affects = vec![changed(SAVES_WORSE, 50)];
     let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
+    let around = [Skill::Brainstorm, Skill::Explode, Skill::Flail];
+    let mut fay = expert(CAFE, FAY, Class::Warrior, &around);
+    // Nobody whirls around below level 75.
+    (fay.level, fay.max_level) = ([80; 16], [80; 16]);
+    fay.class |= 1 << Class::Psionicist as i32 | 1 << Class::Shifter as i32;
+    fay.objects = vec![Object {
+        type_flag: ItemKind::Weapon.number() as u8,
+        value: [0, 1, 6, 3],
+        name: b"sword".to_vec(),
+        ..item(7, -1)
+    }];
     let story = History::new("attacks", seed, city_with_an_arena)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
+        .player(FAY, fay, false)
         .log_in(ANN)
         .log_in(BOB)
-        .log_in(CID);
+        .log_in(CID)
+        .log_in(FAY);
     use_all(story, ATTACKS).step("time passes", &[], 150).stop()
 }
 

@@ -773,26 +773,36 @@ fn strike_around(
     show(stage, seen.here, caster, true);
     // A shield may end the caster here, and whoever has it is poisoned by them all the same.
     let classes = classes_of(stage.world(), caster);
+    for_all_around(stage, caster, seen.near, |stage, who| {
+        if saves(stage, who, Saving::Breath, -2)
+            || stage.hurt(caster, who, points, Means::Skill(spell)) == Fate::Died
+        {
+            return;
+        }
+        match brings {
+            Brings::Nothing => (),
+            Brings::Cold => chill(stage, level, who),
+            Brings::Wind => throw_down(stage, who),
+            Brings::Poison => poison(stage, level, classes, who),
+        }
+        stage.notices(who, caster, spell);
+    });
+}
+
+/// This happens to each in the room whom somebody may hurt, one after the other as they came into the
+/// game. Those elsewhere in the same zone read the text. Whoever is gone meanwhile is left out.
+pub(super) fn for_all_around<S: Magic>(
+    stage: &mut S,
+    by: CharacterId,
+    near: &'static str,
+    mut happens: impl FnMut(&mut S, CharacterId),
+) {
     let all: Vec<_> = stage.world().characters().map(|(who, _)| who).collect();
     for who in all {
-        match how_near(stage.world(), caster, who) {
-            Some(Near::Here) => {
-                if !may_hurt(stage, caster, who) || saves(stage, who, Saving::Breath, -2) {
-                    continue;
-                }
-                if stage.hurt(caster, who, points, Means::Skill(spell)) == Fate::Died {
-                    continue;
-                }
-                match brings {
-                    Brings::Nothing => (),
-                    Brings::Cold => chill(stage, level, who),
-                    Brings::Wind => throw_down(stage, who),
-                    Brings::Poison => poison(stage, level, classes, who),
-                }
-                stage.notices(who, caster, spell);
-            }
-            Some(Near::InTheZone) => show_actor(stage, seen.near, who),
-            None => (),
+        match how_near(stage.world(), by, who) {
+            Some(Near::Here) if may_hurt(stage, by, who) => happens(stage, who),
+            Some(Near::InTheZone) => show_actor(stage, near, who),
+            Some(Near::Here) | None => (),
         }
     }
 }

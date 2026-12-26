@@ -94,6 +94,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
         Handler::Bind => uses_a_skill,
+        Handler::Brainstorm => uses_a_skill,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
@@ -139,10 +140,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
+        Handler::Explode => uses_a_skill,
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
         Handler::Flags => |play, given| settings::flags(play, given.who),
+        Handler::Flail => uses_a_skill,
         Handler::Flee => |play, given| attacking::flee(play, given.who),
         Handler::Follow => |play, given| {
             let manner = match given.number {
@@ -466,7 +469,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Aura
         | Handler::Bet
         | Handler::Blessing
-        | Handler::Brainstorm
         | Handler::Breath
         | Handler::Brew
         | Handler::Calculate
@@ -480,12 +482,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Dup
         | Handler::Edit
         | Handler::Events
-        | Handler::Explode
         | Handler::Expset
         | Handler::Fiddle
         | Handler::Find
         | Handler::Fire
-        | Handler::Flail
         | Handler::Gateway
         | Handler::Generate
         | Handler::GroupAttack

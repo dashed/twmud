@@ -487,6 +487,11 @@ committed; with the patches applied some of them move by a few lines.
   by `IS_AFFECTED`, which wants a flag and gets the number of the skill: 346
   or 154. So nobody strikes back who sees what is invisible, for instance. The
   Rust server does the same.
+- **`explode` costs what `brainstorm` costs** (`do_explode`, `skills.c`): 50
+  mana, though it asks for the 20 of its own. Whoever is left with exactly 0
+  hit points by their own shards still stands in the C++ server, until
+  something else happens to them. In the Rust server they lie there, as with
+  any other wound.
 - **What leaves somebody against their will is still in their last save**
   (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
   that breaks (`scrap.c`), and also what they throw. If somebody else takes it
