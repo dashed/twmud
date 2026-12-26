@@ -1678,6 +1678,8 @@ int main(void)
     CREATE(obj_index, struct index_data, 2);
     top_of_mobt = 99;
     top_of_objt = 1;
+    /* No item of a file is of these kinds: there is no file to read them from. */
+    for (int i = 0; i < 2; i++) obj_index[i].virt = 65536 + i;
     CREATE(zone_table, struct zone_data, 1);
     zone_table[0].name = strdup("A zone");
     for (int i = 0; i < 100; i++) {

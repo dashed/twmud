@@ -105,7 +105,9 @@ impl Server {
     fn last_words(&self) -> String {
         let log = self.log();
         let lines: Vec<&str> = log.lines().collect();
-        let report = lines.iter().position(|line| line.contains("ERROR: "));
+        let report = lines
+            .iter()
+            .position(|line| line.contains("ERROR: AddressSanitizer"));
         let from = report.unwrap_or(lines.len().saturating_sub(5));
         lines[from..]
             .iter()
