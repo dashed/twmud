@@ -37,6 +37,7 @@ use super::super::number::{Direction, MonsterNumber};
 use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, Money, World};
+use crate::calendar::UnixTime;
 use crate::class::{Class, ClassSet, Classes};
 use crate::effects::change::Flags;
 use crate::save::record::Skills;
@@ -186,12 +187,29 @@ pub(super) enum Who {
     Shape(Monster),
 }
 
+/// Time in the game and the start of the current session, independent of age.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayTime {
+    pub since: UnixTime,
+    /// Seconds in earlier sessions, in the signed field of the save.
+    pub earlier: i32,
+}
+
+impl PlayTime {
+    pub fn seconds(self, now: UnixTime) -> i64 {
+        now.0
+            .wrapping_sub(self.since.0)
+            .wrapping_add(self.earlier.into())
+    }
+}
+
 /// What only a monster has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monster {
     pub number: MonsterNumber,
     /// The words that mean it.
     pub name: Text,
+    plays: PlayTime,
     /// Its file says nothing of these two: see [`World::takes_up`] and [`World::is_given`].
     classes: ClassSet,
     skills: Skills,
@@ -199,10 +217,22 @@ pub struct Monster {
 }
 
 impl Monster {
-    pub fn new(number: MonsterNumber, name: Text) -> Monster {
+    pub fn new(number: MonsterNumber, name: Text, now: UnixTime) -> Monster {
+        Self::since(
+            number,
+            name,
+            PlayTime {
+                since: now,
+                earlier: 0,
+            },
+        )
+    }
+
+    fn since(number: MonsterNumber, name: Text, plays: PlayTime) -> Monster {
         Monster {
             number,
             name,
+            plays,
             classes: ClassSet::default(),
             skills: Skills::default(),
             chosen: Chosen::default(),
@@ -333,6 +363,18 @@ impl Character {
         }
     }
 
+    /// Since when they play, in seconds, and for how many they did before that. A monster starts when
+    /// it is made. A pool or cocoon takes its player's time along.
+    pub fn plays(&self) -> PlayTime {
+        match &self.who {
+            Who::Player(_, player) => PlayTime {
+                since: UnixTime(player.account.logon),
+                earlier: player.account.played,
+            },
+            Who::Monster(is) | Who::Shape(is) => is.plays,
+        }
+    }
+
     /// The body of a player, also in the shape of a monster: `IS_PC`. A monster that a god has
     /// borrowed is a monster.
     pub fn is_player(&self) -> bool {
@@ -355,9 +397,15 @@ impl Character {
 
     /// A monster is the shape of the player with this name from now on, and both names mean it.
     pub(super) fn becomes_a_shape_of(&mut self, player: &[u8]) {
-        if let Who::Monster(Monster { number, name, .. }) = &self.who {
+        if let Who::Monster(Monster {
+            number,
+            name,
+            plays,
+            ..
+        }) = &self.who
+        {
             let name = [name.as_bytes(), player].join(&b' ');
-            self.who = Who::Shape(Monster::new(*number, Text::from(name)));
+            self.who = Who::Shape(Monster::since(*number, Text::from(name), *plays));
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
         }
     }

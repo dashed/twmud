@@ -2250,7 +2250,7 @@ impl<'a> Ours<'a> {
                         true => nature.with(MonsterFlags::IMMORTAL),
                         false => nature,
                     };
-                    let monster = Monster::new(MONSTER, name.as_str().into());
+                    let monster = Monster::new(MONSTER, name.as_str().into(), NOW);
                     world.enter_monster(monster, newcomer).unwrap()
                 }
                 Body::Player => player(&mut world, &name, newcomer),

@@ -208,7 +208,10 @@ impl World {
 
     /// A new shape has this of its own.
     pub(in super::super) fn is_built(&mut self, shape: CharacterId, built: &Built) {
-        if let Some(shape) = self.characters.get_mut(shape).filter(|it| it.is_shape()) {
+        if let Some(shape) = self.characters.get_mut(shape)
+            && let super::Who::Shape(monster) = &mut shape.who
+        {
+            monster.plays = built.plays;
             shape.causes.own = built.numbers;
             shape.traits.race = built.race;
             shape.traits.flags = built.flags.with(MonsterFlags::POLYSELF);

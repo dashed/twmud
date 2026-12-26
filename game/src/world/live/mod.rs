@@ -59,8 +59,8 @@ pub(crate) use character::MORGUE;
 pub use character::{
     About, Aliases, Asked, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm,
     Condition, Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels,
-    Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Poof, Reward,
-    Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
+    Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, PlayTime, Player, Poof,
+    Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
 pub use copied::Stale;

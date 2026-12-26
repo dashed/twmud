@@ -374,7 +374,7 @@ impl Own {
             race: is.traits().race,
             immunity: flags.immunity,
             gold: [money.in_hand(), money.in_bank()].map(u32::cast_signed),
-            since: numbers.born,
+            since: is.plays().since.0,
             mana: is.energy().mana(),
             movement: is.energy().movement(),
             feels: FEELS.map(|which| is.conditions().of(which)),

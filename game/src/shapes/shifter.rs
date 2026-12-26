@@ -50,7 +50,7 @@ pub(crate) fn becomes(
     if guise.drops_all {
         drops_all(game, shape);
     }
-    let built = built(game, own, shape, now, |is, it, numbers| {
+    let built = built(game, own, shape, now, |is, it, body| {
         let has = is.causes().own();
         let numbers = Numbers {
             strength: has.strength,
@@ -58,10 +58,16 @@ pub(crate) fn becomes(
             intelligence: has.intelligence,
             wisdom: has.wisdom,
             constitution: has.constitution,
-            ..numbers
+            ..body.numbers
         };
         let flags = it.traits().flags.with(MonsterFlags::SHIFTER);
-        (numbers, is.traits().race, flags)
+        Built {
+            numbers,
+            race: is.traits().race,
+            flags,
+            plays: is.plays(),
+            ..body
+        }
     });
     begins(game, shape, taking, built);
     Ok(())
@@ -85,10 +91,10 @@ pub(crate) fn shifts_into(
     game.world_mut().remove_item(remains);
 
     let taking = game.world_mut().steps_in(own, shape, store, now)?;
-    let built = built(game, own, shape, now, |_, it, numbers| {
+    let built = built(game, own, shape, now, |_, it, body| {
         let numbers = Numbers {
             saving_throws: [0; 5],
-            ..numbers
+            ..body.numbers
         };
         let numbers = match it.is_humanoid() {
             true => Numbers {
@@ -102,7 +108,11 @@ pub(crate) fn shifts_into(
             false => numbers,
         };
         let flags = MonsterFlags::ISNPC.with(MonsterFlags::SHIFTER);
-        (numbers, it.traits().race, flags)
+        Built {
+            numbers,
+            flags,
+            ..body
+        }
     });
     game.world_mut().get_up(shape);
     begins(game, shape, taking, built);
@@ -144,7 +154,7 @@ fn built(
     own: CharacterId,
     shape: CharacterId,
     now: UnixTime,
-    of: impl FnOnce(&Character, &Character, Numbers) -> (Numbers, i16, MonsterFlags),
+    of: impl FnOnce(&Character, &Character, Built) -> Built,
 ) -> Option<Built> {
     let world = game.world();
     let (is, it) = (world.character(own)?, world.character(shape)?);
@@ -157,13 +167,14 @@ fn built(
         most_hit_points: world.most_hit_points(own, now),
         ..*it.causes().own()
     };
-    let (numbers, race, flags) = of(is, it, numbers);
-    Some(Built {
+    let body = Built {
         numbers,
-        race,
-        flags,
+        plays: it.plays(),
+        race: it.traits().race,
+        flags: it.traits().flags,
         attacks: it.traits().attacks,
         hit_points: is.life().hit_points(),
         energy: *is.energy(),
-    })
+    };
+    Some(of(is, it, body))
 }

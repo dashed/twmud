@@ -118,6 +118,8 @@ pub(crate) struct Taking {
 pub(crate) struct Built {
     /// Of its own: whatever is upon it comes on top, and goes again when it ends.
     pub numbers: Numbers,
+    /// When play began and how long they played before that. Independent of their age.
+    pub plays: super::PlayTime,
     pub race: i16,
     pub flags: MonsterFlags,
     pub attacks: i16,

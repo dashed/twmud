@@ -108,12 +108,7 @@ fn describe(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Pieces>
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
     let (levels, level) = (they.life().levels(), they.life().level());
 
-    // A monster plays since it was made.
-    let (since, before) = match they.player() {
-        Some(player) => (player.account.logon, player.account.played),
-        None => (they.causes().own().born, 0),
-    };
-    let played = Played::seconds(now.0.wrapping_sub(since).wrapping_add(before.into()));
+    let played = Played::seconds(they.plays().seconds(now));
     let age = Span::between(UnixTime(numbers.born), now);
     let mut pieces = Pieces::default();
     pieces.colored(format!(
@@ -222,10 +217,7 @@ fn hero_points(game: &impl View, who: CharacterId, now: UnixTime) -> Option<i32>
     let money = world.money(who)?;
     let given = they.player().map_or(0, |player| player.learned.hero);
     let behind = world.character(world.who_is(who))?;
-    let since = match behind.player() {
-        Some(player) => player.account.logon,
-        None => behind.causes().own().born,
-    };
+    let since = behind.plays().since.0;
     let merits = Merits {
         level: they.life().level(),
         alignment: they.traits().alignment,

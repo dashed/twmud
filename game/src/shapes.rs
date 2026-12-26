@@ -176,6 +176,7 @@ fn better_of_both(
     let energy = it.energy();
     Some(Built {
         numbers,
+        plays: it.plays(),
         race: it.traits().race,
         flags: it.traits().flags,
         attacks,
