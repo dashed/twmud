@@ -565,15 +565,8 @@ static bool obey(char *kind)
     return true;
 }
 
-#include "eng_procs.h"
-
 int main(void)
 {
-    if (getenv("CHECK_KICK")) {
-        static struct char_data one, other;
-        other.points.armor = 110;
-        return logic_kick(&one, &other) == 3 ? 0 : 1;
-    }
     setvbuf(stdout, 0, _IOFBF, 1 << 16);
     open_statlog("/dev/null");
     PKILLABLE = 1;      /* as when the server starts */

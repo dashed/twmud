@@ -5,6 +5,8 @@
 //! For each there is a file NAME.c, which calls the function, and one NAME.rs, which compares.
 
 #[cfg(all(kani, feature = "game"))]
+mod ability;
+#[cfg(all(kani, feature = "game"))]
 mod afar;
 #[cfg(kani)]
 mod alignment;
@@ -38,6 +40,8 @@ mod left;
 mod lesson;
 #[cfg(kani)]
 mod level;
+#[cfg(all(kani, feature = "game"))]
+mod mistake;
 #[cfg(kani)]
 mod position;
 #[cfg(all(kani, feature = "game"))]
