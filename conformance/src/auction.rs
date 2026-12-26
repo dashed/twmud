@@ -5,7 +5,7 @@ use game::auction::{self, Auctioning};
 use game::decay;
 use game::player::away;
 use game::save::Writable;
-use game::session::{MenuReader, Name};
+use game::session::{Name, Rank, Reader};
 
 use crate::mail::save_of;
 use crate::telling::Ours;
@@ -28,7 +28,7 @@ impl Auctioning for Ours<'_> {
         Some(reading.accept_losses().0)
     }
 
-    fn tells_at_the_menu(&mut self, _: &Name, _: impl FnOnce(MenuReader) -> Option<Vec<u8>>) {}
+    fn tells_at_the_menu(&mut self, _: &Name, _: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>) {}
 }
 
 impl Ours<'_> {

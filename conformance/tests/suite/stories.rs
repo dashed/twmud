@@ -6015,7 +6015,8 @@ fn auction(seed: u64) -> History {
         log_flags: 0,
         ..with_gold(DEE, 1_000)
     };
-    // A god can still see the auctioneer at the menu, unless writing.
+    // A description uses sstr. IS_WRITING checks str, so a god still sees
+    // the auctioneer while editing it.
     let (begin, end): (Lines, Lines) = if seed == SEEDS[0] {
         (&[], &[])
     } else {
@@ -7489,10 +7490,6 @@ fn an_auction_ends_the_same() {
         let writing = one.seed != SEEDS[0];
         let read = |step: &str| &one.read[&(step.to_owned(), DEE.to_owned())];
         assert_eq!(read("a description").contains("Terminate with"), writing);
-        assert_eq!(
-            read("sold at the menu").contains("hands you thing 3."),
-            !writing
-        );
     }
     told.are_read_in(
         &[
@@ -7544,6 +7541,7 @@ fn an_auction_ends_the_same() {
             ("the coins remain", BOB, "300 gold"),
             ("a god is slain", DEE, "Pick one: "),
             ("sold at the menu", ANN, "sold to Propdee for 500"),
+            ("sold at the menu", DEE, "hands you thing 3."),
             ("what a god receives", DEE, "thing 3"),
             ("the game ends", ANN, "A bid of 200 gold"),
         ],

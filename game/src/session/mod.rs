@@ -141,14 +141,6 @@ pub struct Rank {
     pub unseen_below: i32,
 }
 
-/// What matters to a message at the menu, including while editing a description.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MenuReader {
-    pub colors: bool,
-    pub rank: Rank,
-    pub writing: bool,
-}
-
 /// What somebody in the game reads or writes. As long as they do, their lines are no commands.
 ///
 /// A text for a board is nowhere else, so whoever has one of these that is not wanted any more gives it
@@ -627,18 +619,13 @@ impl Sessions {
     pub fn tells_at_the_menu(
         &self,
         player: &Name,
-        text: impl FnOnce(MenuReader) -> Option<Vec<u8>>,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
     ) -> Option<Sent> {
         let (to, stage, reader) = self.all.iter().find_map(|(id, session)| {
             let at_menu = session.stage.at_menu()?;
             (at_menu.name() == player).then(|| (*id, &session.stage, at_menu.account().reader))
         })?;
-        let reader = MenuReader {
-            colors: reader.colors,
-            rank: stage.rank()?,
-            writing: matches!(stage, Stage::Describing(..)),
-        };
-        Some(Sent::text(to, text(reader)?))
+        Some(Sent::text(to, text(reader, stage.rank()?)?))
     }
 
     /// Whether a god may bring this character into the world, without its player: `load player`.
