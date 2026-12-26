@@ -1036,6 +1036,16 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
     with_rooms(more, &kinds, &goods)
 }
 
+fn abilities(numbers: &Numbers) -> [i8; 5] {
+    [
+        numbers.strength.points,
+        numbers.intelligence,
+        numbers.wisdom,
+        numbers.dexterity,
+        numbers.charisma,
+    ]
+}
+
 impl Person {
     /// The same, but as a monster of this kind.
     pub fn of_kind(self, kind: MonsterNumber) -> Person {
@@ -1054,13 +1064,7 @@ impl Person {
             is_god: false,
             classes,
             constitution: numbers.constitution,
-            abilities: [
-                numbers.strength.points,
-                numbers.intelligence,
-                numbers.wisdom,
-                numbers.dexterity,
-                numbers.charisma,
-            ],
+            abilities: abilities(&numbers),
             race: traits.race,
             alignment: traits.alignment,
             immunity: flags.immunity,
@@ -2230,6 +2234,15 @@ impl<'a> Ours<'a> {
                 player.learned.death = person.last_death.map(Took::death);
                 world.enter_player(login(name), newcomer, player)
             };
+            // The C++ driver takes the numbers from the scene. The Rust game makes the
+            // monster from its template. Catch stale overrides before comparing the skill.
+            let of_kind = |world: &mut World, kind| {
+                let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
+                let numbers = world.numbers_of(id).unwrap();
+                assert_eq!(person.abilities, abilities(&numbers), "{kind:?}");
+                assert_eq!(person.constitution, numbers.constitution, "{kind:?}");
+                id
+            };
             let id = match person.body {
                 Body::Monster => {
                     let nature = person.nature.with(MonsterFlags::ISNPC);
@@ -2246,7 +2259,7 @@ impl<'a> Ours<'a> {
                     let behind = format!("behind{}", ids.len());
                     let own = player(&mut world, &behind, newcomer);
                     world.about_mut(own).unwrap().short_description = behind.as_str().into();
-                    let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
+                    let id = of_kind(&mut world, kind);
                     *world.about_mut(id).unwrap() = about;
                     in_shape(&mut world, own, id);
                     let all = format!("beast {name} {behind}");
@@ -2255,7 +2268,7 @@ impl<'a> Ours<'a> {
                     id
                 }
                 Body::OfKind(kind) => {
-                    let id = world.new_monster(kind, NOW, &mut Lowest).unwrap();
+                    let id = of_kind(&mut world, kind);
                     *world.about_mut(id).unwrap() = newcomer.about;
                     assert!(world.name_monster(id, name.as_str().into()));
                     let made = *world.character(id).unwrap().energy();

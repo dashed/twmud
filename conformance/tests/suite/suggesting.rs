@@ -2,7 +2,7 @@
 //! does then is told here, and not done: it is whatever command there is.
 
 use conformance::drive::Program;
-use conformance::spells::{At, Event, Person, Scene, Seen, Thing};
+use conformance::spells::{At, Body, Event, Person, Scene, Seen, Thing};
 use ephyra::Source;
 use game::class::Class;
 use game::commands::{Command, says_nothing};
@@ -46,7 +46,8 @@ fn some_case(g: &mut Source) -> (Scene, String, u64) {
     scene
         .things
         .extend(held.map(|held| Thing::new(At::Worn(0, Slot::Held), held)));
-    if !rarely(g, 4) {
+    // A monster of a named kind, or somebody in its shape, has that kind's abilities.
+    if !rarely(g, 4) && matches!(scene.people[0].body, Body::Player | Body::Monster) {
         scene.people[0].abilities = [18; 5];
     }
     let commands: Vec<Command> = Command::all().collect();
