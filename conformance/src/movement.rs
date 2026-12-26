@@ -37,7 +37,7 @@ use rules::position::Position;
 use serde_json::{Map, Value, json};
 
 use crate::land::{choose, levels};
-use crate::places::{Lowest, bind, blank, give};
+use crate::places::{Lowest, bind, blank, give, seat};
 use crate::random::Prepared;
 use crate::session::login;
 use crate::shapes::one_with_record_in;
@@ -913,7 +913,7 @@ impl<'a> Ours<'a> {
         }
         for (rider, mount) in &land.mount {
             let (rider, mount) = (characters[*rider], characters[*mount]);
-            world.ride(rider, mount).unwrap();
+            seat(&mut world, rider, mount);
         }
         for (who, whom) in &land.fights {
             let (who, whom) = (characters[*who], characters[*whom]);

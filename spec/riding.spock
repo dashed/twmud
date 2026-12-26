@@ -1,0 +1,469 @@
+// How somebody sits who has a mount, and what becomes of a rider and the mount when one of them dies,
+// leaves, falls or is sent on. Who can be with whom is in company.spock.
+//
+// Source: do_mount and Dismount in src/act.other.c, gets_up in src/fight.c, extract_char in src/handler.c,
+// and gets_off_if_apart, char_to_room and Together in src/db.relate.c, of the patched source; in Rust
+// `game::riding`, `World::{ride, dismount, get_up, goes_down}` and `movement::together`.
+//
+// The server knows a rider by two things, the pointer to the mount and the position, and asks now for the
+// one and now for the other. `dismount` asks for the position and `mount` for the pointer: whoever has a
+// mount and stands on their feet can do neither.
+//
+// Writers of each field:
+//   there           comes and leaves
+//   at              comes, goes and leaves
+//   mounted, rides  mounts, gets_off, falls, goes, all_there and leaves
+//   saddle, feet    these, goes_down and gets_up
+//   away            sets_out and all_there
+//
+// Left out: chance and skill, which decide between `mounts` and a fall before it; in which of the other
+// positions somebody is; and journeys that are a part of another one, which change nothing.
+
+// A proof leaves open how many there are.
+type Body;
+
+type Room;
+
+// Whoever can be ridden cannot ride: do_mount asks the one whether they are a steed, and the other whether
+// they are built like a human.
+const STEEDS: Set<Body>;
+
+type Mistake =
+    | NoMistake
+    // Whoever gets up stands on their feet, also on a mount: before patch 0356.
+    | StandsInTheSaddle
+    // Whoever is taken away from their mount goes on sitting in a saddle.
+    | StaysInTheSaddle
+    // Whoever has a mount gets on another one.
+    | HasTwo
+    // Nobody waits for the second of two who go together.
+    | PartsOnTheWay
+    // Nobody looks where they are when all have come.
+    | ForgetsAtTheEnd
+    // A mount dies, and its rider goes on sitting.
+    | SitsOnTheDead
+
+const MISTAKE: Mistake;
+
+struct Riding {
+    there: Set<Body>,
+    at: Set<(Body, Room)>,
+    // Those whose pointer to a mount is not empty, and where it points.
+    mounted: Set<Body>,
+    rides: Set<(Body, Body)>,
+    // POSITION_MOUNTED.
+    saddle: Set<Body>,
+    // POSITION_STANDING. In neither of the two are those who sit, rest, sleep, fight or are hurt.
+    feet: Set<Body>,
+    // Some are on their way together, and come one after the other.
+    away: Bool,
+}
+
+impl Riding {
+    action init() -> Riding {
+        Riding { there: {}, at: {}, mounted: {}, rides: {}, saddle: {}, feet: {}, away: false }
+    }
+
+    fn beside(self, b: Body, m: Body) -> Bool {
+        all r: Room {
+            ((b, r) in self.at) == ((m, r) in self.at)
+        }
+    }
+
+    // gets_off_if_apart, for all of these: whoever sat in the saddle stands, and whoever slept sleeps on.
+    fn off(self, apart: Set<Body>) -> Riding {
+        Riding {
+            ..self,
+            mounted: self.mounted - apart,
+            rides: {(b, m) for b: Body, m: Body if (b, m) in self.rides && !(b in apart)},
+            saddle: if MISTAKE == StaysInTheSaddle { self.saddle } else { self.saddle - apart },
+            feet:
+                if MISTAKE == StaysInTheSaddle {
+                    self.feet
+                } else {
+                    self.feet | (self.saddle & apart)
+                },
+        }
+    }
+
+    action comes(self, b: Body, r: Room) -> Riding {
+        require !(b in self.there);
+        Riding {
+            ..self,
+            there: self.there | {b},
+            at: self.at | {(b, r)},
+            feet: self.feet | {b},
+        }
+    }
+
+    // do_mount when all is well, and the end of spell_mount.
+    action mounts(self, b: Body, m: Body) -> Riding {
+        require b in self.feet || MISTAKE == HasTwo && b in self.saddle;
+        require m in self.there;
+        require !(b in STEEDS) && m in STEEDS;
+        require self.beside(b, m);
+        require all x: Body {
+            !((x, m) in self.rides)
+        };
+        Riding {
+            ..self,
+            mounted: self.mounted | {b},
+            rides: self.rides | {(b, m)},
+            saddle: self.saddle | {b},
+            feet: self.feet - {b},
+        }
+    }
+
+    // `dismount`.
+    action gets_off(self, b: Body) -> Riding {
+        require b in self.saddle;
+        Riding {
+            ..self,
+            mounted: self.mounted - {b},
+            rides: {(x, m) for x: Body, m: Body if (x, m) in self.rides && x != b},
+            saddle: self.saddle - {b},
+            feet: self.feet | {b},
+        }
+    }
+
+    // FallOffMount and Dismount: by a blow, a bash, or a mount that goes its own way.
+    action falls(self, b: Body, m: Body) -> Riding {
+        require (b, m) in self.rides;
+        Riding {
+            ..self,
+            mounted: self.mounted - {b},
+            rides: self.rides - {(b, m)},
+            saddle: self.saddle - {b},
+            feet: self.feet - {b},
+        }
+    }
+
+    // They sit down, sleep by a spell, are hurt, or begin to fight. A mount does not notice.
+    action goes_down(self, b: Body) -> Riding {
+        require b in self.saddle || b in self.feet;
+        Riding {
+            ..self,
+            saddle: self.saddle - {b},
+            feet: self.feet - {b},
+        }
+    }
+
+    // gets_up.
+    action gets_up(self, b: Body) -> Riding {
+        require b in self.there;
+        require !(b in self.saddle) && !(b in self.feet);
+        let is_up = b in self.mounted && MISTAKE != StandsInTheSaddle;
+        Riding {
+            ..self,
+            saddle: if is_up { self.saddle | {b} } else { self.saddle },
+            feet: if is_up { self.feet } else { self.feet | {b} },
+        }
+    }
+
+    // char_to_room, on foot, on a mount or without a rider.
+    action goes(self, b: Body, r: Room) -> Riding {
+        require b in self.there;
+        require !((b, r) in self.at);
+        let gone = Riding {
+            ..self,
+            at: {(x, y) for x: Body, y: Room if (x, y) in self.at && x != b} | {(b, r)},
+        };
+        // They were beside one another, so now both who is ridden and who rides are apart.
+        if self.away && MISTAKE != PartsOnTheWay {
+            gone
+        } else {
+            gone.off({x for x: Body if x == b && b in self.mounted || (x, b) in self.rides})
+        }
+    }
+
+    // Together.
+    action sets_out(self) -> Riding {
+        require !self.away;
+        Riding {
+            ..self,
+            away: true,
+        }
+    }
+
+    action all_there(self) -> Riding {
+        require self.away;
+        let there = Riding {
+            ..self,
+            away: false,
+        };
+        let apart = one_of(self.mounted.subsets());
+        require all b: Body,
+        m: Body {
+            (b, m) in self.rides ==> (b in apart) != self.beside(b, m)
+        };
+        if MISTAKE == ForgetsAtTheEnd { there } else { there.off(apart) }
+    }
+
+    // extract_char. The rider of whoever is gone stands there.
+    action leaves(self, b: Body) -> Riding {
+        require b in self.there;
+        let left = {x for x: Body if (x, b) in self.rides};
+        let up = MISTAKE == SitsOnTheDead;
+        Riding {
+            ..self,
+            there: self.there - {b},
+            at: {(x, y) for x: Body, y: Room if (x, y) in self.at && x != b},
+            mounted: self.mounted - {b} - left,
+            rides: {(x, m) for x: Body, m: Body if (x, m) in self.rides && x != b && m != b},
+            saddle: if up { self.saddle - {b} } else { self.saddle - {b} - left },
+            feet: if up { self.feet - {b} } else { (self.feet | left) - {b} },
+        }
+    }
+
+    action next(self) -> Riding {
+        any {
+            self.sets_out(),
+            self.all_there(),
+            any b: Body {
+                self.gets_off(b),
+                self.goes_down(b),
+                self.gets_up(b),
+                self.leaves(b),
+                any r: Room { self.comes(b, r), self.goes(b, r) },
+                any m: Body { self.mounts(b, m), self.falls(b, m) },
+            },
+        }
+    }
+
+    // ---- What must hold ----
+
+    // `dismount` never finds nobody under them.
+    fn in_the_saddle_is_on_a_mount(self) -> Bool {
+        all b: Body {
+            b in self.saddle ==> b in self.mounted
+        }
+    }
+
+    // Nobody stands there with a mount that they cannot get off, nor do they block it for others.
+    fn on_foot_is_without_a_mount(self) -> Bool {
+        all b: Body {
+            !(b in self.feet && b in self.mounted)
+        }
+    }
+
+    fn one_mount_and_one_rider(self) -> Bool {
+        (
+            all b: Body,
+            m: Body,
+            n: Body {
+                (b, m) in self.rides && (b, n) in self.rides ==> m == n
+            }
+        )
+        && (
+            all a: Body,
+            b: Body,
+            m: Body {
+                (a, m) in self.rides && (b, m) in self.rides ==> a == b
+            }
+        )
+    }
+
+    fn only_those_there(self) -> Bool {
+        (
+            all b: Body,
+            m: Body {
+                (b, m) in self.rides ==> b in self.there && m in self.there && b in self.mounted
+            }
+        )
+        && (
+            all b: Body {
+                b in self.saddle || b in self.feet || b in self.mounted ==> b in self.there
+            }
+        )
+        && (
+            all b: Body {
+                !(b in self.saddle && b in self.feet)
+            }
+        )
+        && (
+            all b: Body,
+            r: Room {
+                (b, r) in self.at ==> b in self.there
+            }
+        )
+    }
+
+    fn nobody_rides_from_afar(self) -> Bool {
+        all b: Body,
+        m: Body {
+            (b, m) in self.rides && !self.away ==> self.beside(b, m)
+        }
+    }
+
+    // Those who ride and those who are ridden are never the same.
+    fn no_steed_rides(self) -> Bool {
+        all b: Body,
+        m: Body {
+            (b, m) in self.rides ==> !(b in STEEDS) && m in STEEDS
+        }
+    }
+
+    // On the way nobody loses their mount because one of the two has not come yet.
+    fn who_goes_together_stays_together(self, after: Riding) -> Bool {
+        all b: Body,
+        m: Body {
+            self.away
+            && after.away
+            && self.at != after.at
+            && (b, m) in self.rides
+            && b in after.there
+            && m in after.there
+            ==> (b, m) in after.rides
+        }
+    }
+
+    // The pointer is empty or it points to a mount that can be named, and to no other one than before.
+    fn the_pointer_is_whole(self, after: Riding) -> Bool {
+        (
+            all b: Body {
+                b in after.mounted
+                && !(b in self.mounted)
+                ==> (
+                    exists m: Body {
+                        (b, m) in after.rides
+                    }
+                )
+            }
+        )
+        && (
+            all b: Body,
+            m: Body {
+                (b, m) in self.rides && b in after.mounted ==> (b, m) in after.rides
+            }
+        )
+    }
+
+    // Nobody who sleeps, sits or fights is on their feet again because the mount has gone somewhere, and
+    // whoever is parted from it by the way alone is not brought down.
+    fn the_way_changes_no_position(self, after: Riding) -> Bool {
+        all b: Body {
+            self.at != after.at
+            && self.there == after.there
+            ==> ((b in self.saddle || b in self.feet) == (b in after.saddle || b in after.feet))
+        }
+    }
+}
+
+// Any number of characters, steeds and rooms.
+model any_riding {
+    const MISTAKE = NoMistake;
+    init = Riding::init;
+    next = Riding::next;
+    inductive = [
+        Riding::in_the_saddle_is_on_a_mount,
+        Riding::on_foot_is_without_a_mount,
+        Riding::one_mount_and_one_rider,
+        Riding::only_those_there,
+        Riding::nobody_rides_from_afar,
+        Riding::no_steed_rides,
+    ];
+    step_properties = [
+        Riding::the_pointer_is_whole,
+        Riding::who_goes_together_stays_together,
+        Riding::the_way_changes_no_position,
+    ];
+    deadlock = false;
+}
+
+model riding {
+    type Body = {ann, ben, mule, pony};
+    type Room = {yard, hall};
+    const STEEDS = {mule, pony};
+    const MISTAKE = NoMistake;
+    init = Riding::init;
+    next = Riding::next;
+    invariants = [
+        Riding::in_the_saddle_is_on_a_mount,
+        Riding::on_foot_is_without_a_mount,
+        Riding::one_mount_and_one_rider,
+        Riding::only_those_there,
+        Riding::nobody_rides_from_afar,
+        Riding::no_steed_rides,
+    ];
+    step_properties = [
+        Riding::the_pointer_is_whole,
+        Riding::who_goes_together_stays_together,
+        Riding::the_way_changes_no_position,
+    ];
+    deadlock = false;
+}
+
+// ---- The servers ----
+
+test riding_cpp {
+    model = riding;
+    mode = drive;
+    runtime = exec;
+    entry = "places-driver";
+    args = ["--cpp", "--saddle"];
+    seeds = 100;
+    steps = 40;
+    disabled_every = 5;
+}
+
+test riding_rust {
+    ..riding_cpp;
+    args = ["--rust", "--saddle"];
+}
+
+// The Rust one, in which each of those who go together goes alone.
+test riding_one_by_one {
+    ..riding_cpp;
+    args = ["--one-by-one", "--saddle"];
+    expect = diverges;
+}
+
+// ---- Deliberate mistakes ----
+
+model original_stands_in_the_saddle {
+    ..riding;
+    const MISTAKE = StandsInTheSaddle;
+    invariants = [Riding::on_foot_is_without_a_mount];
+    step_properties = [];
+    expect = invariant(Riding::on_foot_is_without_a_mount);
+}
+
+model bug_stays_in_the_saddle {
+    ..riding;
+    const MISTAKE = StaysInTheSaddle;
+    invariants = [Riding::in_the_saddle_is_on_a_mount];
+    step_properties = [];
+    expect = invariant(Riding::in_the_saddle_is_on_a_mount);
+}
+
+model bug_has_two {
+    ..riding;
+    const MISTAKE = HasTwo;
+    invariants = [Riding::one_mount_and_one_rider];
+    step_properties = [];
+    expect = invariant(Riding::one_mount_and_one_rider);
+}
+
+model bug_parts_on_the_way {
+    ..riding;
+    const MISTAKE = PartsOnTheWay;
+    invariants = [];
+    step_properties = [Riding::who_goes_together_stays_together];
+    expect = step_property(Riding::who_goes_together_stays_together);
+}
+
+model bug_forgets_at_the_end {
+    ..riding;
+    const MISTAKE = ForgetsAtTheEnd;
+    invariants = [Riding::nobody_rides_from_afar];
+    step_properties = [];
+    expect = invariant(Riding::nobody_rides_from_afar);
+}
+
+model bug_sits_on_the_dead {
+    ..riding;
+    const MISTAKE = SitsOnTheDead;
+    invariants = [Riding::in_the_saddle_is_on_a_mount];
+    step_properties = [];
+    expect = invariant(Riding::in_the_saddle_is_on_a_mount);
+}

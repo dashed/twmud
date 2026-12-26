@@ -1446,6 +1446,14 @@ places	model	spec/places.spock	bug_turns_the_list	step_property(Things::others_k
 places	model	spec/places.spock	bug_forgets	invariant(Things::nothing_is_lost)	any
 places	model	spec/places.spock	bug_gets_lost	step_property(Things::nothing_gets_lost)	any
 places	model	spec/places.spock	bug_comes_nowhere	invariant(Things::no_item_is_nowhere)	any
+places	model	spec/riding.spock	riding	ok	any
+places	model	spec/riding.spock	any_riding	proved	any
+places	model	spec/riding.spock	original_stands_in_the_saddle	invariant(Riding::on_foot_is_without_a_mount)	any
+places	model	spec/riding.spock	bug_stays_in_the_saddle	invariant(Riding::in_the_saddle_is_on_a_mount)	any
+places	model	spec/riding.spock	bug_has_two	invariant(Riding::one_mount_and_one_rider)	any
+places	model	spec/riding.spock	bug_parts_on_the_way	step_property(Riding::who_goes_together_stays_together)	any
+places	model	spec/riding.spock	bug_forgets_at_the_end	invariant(Riding::nobody_rides_from_afar)	any
+places	model	spec/riding.spock	bug_sits_on_the_dead	invariant(Riding::in_the_saddle_is_on_a_mount)	any
 places	model	spec/company.spock	following	ok	any
 places	model	spec/company.spock	riding	ok	any
 places	model	spec/company.spock	any_company	proved	any

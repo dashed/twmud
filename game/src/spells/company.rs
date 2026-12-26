@@ -393,10 +393,8 @@ pub(super) fn mount(stage: &mut impl Magic, working: &Working) {
     reads(stage, caster, "You hop on your mount's back.\n\r");
     // They ride only one at a time.
     stage.world_mut().dismount(caster, Position::Standing);
-    let sits: Result<(), CannotMount> = stage.world_mut().ride(caster, who);
-    if sits.is_ok() {
-        stage.world_mut().get_up(caster);
-    }
+    // The mount has just come to them, and nobody else has seen it.
+    let _: Result<(), CannotMount> = stage.world_mut().ride(caster, who);
 }
 
 /// A new monster of this kind, which is nowhere yet.

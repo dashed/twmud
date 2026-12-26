@@ -32,7 +32,7 @@ use game::world::text::Text;
 
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
-use crate::places::{Place, blank, give, set_flags, unbound};
+use crate::places::{Place, blank, give, seat, set_flags, unbound};
 use crate::session::login;
 use crate::shapes::in_shape;
 use crate::shops::Goods;
@@ -867,7 +867,7 @@ impl<'a> Ours<'a> {
         for (n, is) in land.characters.iter().enumerate() {
             if let Some(mount) = is.mount {
                 let [rider, mount] = [n, mount].map(|n| ours.characters[n]);
-                ours.world.ride(rider, mount).unwrap();
+                seat(&mut ours.world, rider, mount);
             }
             if let Some(opponent) = is.opponent {
                 let [who, whom] = [n, opponent].map(|n| ours.characters[n]);

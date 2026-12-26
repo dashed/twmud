@@ -691,7 +691,8 @@ fn pair_up(g: &mut Source, characters: &mut [Character]) {
             who.opponent = Some(other);
         }
         // Earlier ones ride later ones, so that nobody rides in a circle, and nobody rides from afar.
-        let rides = who.position == 9 || g.bool_with(0.05);
+        // Whoever has got on a mount is in a position that they chose, or that a fight has put them in.
+        let rides = who.position == 9 || (4..9).contains(&who.position) && g.bool_with(0.05);
         if rides && other > n && !ridden[other] && rooms[n] == rooms[other] {
             who.mount = Some(other);
             ridden[other] = true;

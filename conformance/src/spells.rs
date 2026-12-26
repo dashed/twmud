@@ -79,7 +79,7 @@ use crate::effects::rust::timer_of;
 use crate::following;
 use crate::land::strike;
 use crate::mail::whose;
-use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
+use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank, seat};
 use crate::playable::plain_character;
 use crate::repo;
 use crate::session::login;
@@ -1950,7 +1950,7 @@ impl<'a> Ours<'a> {
                 world.borrow(god, *who).unwrap();
             }
             if let Some(mount) = person.rides {
-                world.ride(*who, ids[mount]).unwrap();
+                seat(&mut world, *who, ids[mount]);
             }
             if let Some(whom) = person.fights {
                 let _ = world.start_fight(*who, ids[whom]);

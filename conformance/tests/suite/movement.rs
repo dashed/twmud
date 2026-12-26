@@ -649,6 +649,12 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
         mount.retain(|(rider, mount)| room(rider) == room(mount));
         land.mount = mount;
     }
+    // Whoever has got on a mount is in a position that they chose, or that a fight has put them in.
+    for (rider, _) in &land.mount {
+        let is = &mut land.characters[*rider];
+        let chosen = Position::Sleeping as i64..=Position::Mounted as i64;
+        is.position = is.position.clamp(*chosen.start(), *chosen.end());
+    }
     (land, who, way)
 }
 

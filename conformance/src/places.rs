@@ -15,7 +15,7 @@ use game::world::code::{Coded, ItemKind};
 use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
 use game::world::live::money::{CannotHeap, CannotPay, Coins, Money, Outside, Purse};
 use game::world::live::player::Player;
-use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Slot, World};
+use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Down, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things, Unbound};
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, ZoneNumber};
@@ -75,6 +75,15 @@ pub enum Step {
     Stop(usize),
     Mount(usize, usize),
     Dismount(usize),
+    /// Off the mount, and they sit there.
+    Falls(usize),
+    /// They sit where they are, in the saddle or not.
+    Down(usize),
+    Up(usize),
+    /// Some go together from now on, one after the other, until all have come. Only the C++ server does
+    /// this in two steps: in Rust it is one function, `game::movement::together`.
+    SetOut,
+    HaveCome,
     /// Somebody gets so much gold from a program, or loses it.
     Gold(usize, i32),
     /// The first gives so many coins to the second, who may be the same.
@@ -143,6 +152,11 @@ impl fmt::Display for Step {
             Step::Stop(who) => write!(f, "stop {who}"),
             Step::Mount(who, mount) => write!(f, "mount {who} {mount}"),
             Step::Dismount(who) => write!(f, "dismount {who}"),
+            Step::Falls(who) => write!(f, "falls {who}"),
+            Step::Down(who) => write!(f, "down {who}"),
+            Step::Up(who) => write!(f, "up {who}"),
+            Step::SetOut => write!(f, "out"),
+            Step::HaveCome => write!(f, "come"),
             Step::Gold(who, by) => write!(f, "gold {who} {by}"),
             Step::Gives(who, whom, coins) => write!(f, "gives {who} {whom} {coins}"),
             Step::Drops(who, coins) => write!(f, "drops {who} {coins}"),
@@ -532,6 +546,17 @@ pub(crate) fn unbound(flags: Flags) -> Unbound {
     flags
 }
 
+/// They ride as a scene begins, in the position that it gives them, which need not be the saddle.
+pub(crate) fn seat(world: &mut World, rider: CharacterId, mount: CharacterId) {
+    let position = |world: &World| world.character(rider).expect("a rider").life().position();
+    let before = position(world);
+    world.ride(rider, mount).unwrap();
+    if let Some(known) = before.known() {
+        world.take_position(rider, known);
+    }
+    assert_eq!(position(world), before, "nobody gets on a mount like that");
+}
+
 /// They are charmed or in a group if these flags say so, whomever they follow: the second half of
 /// [`Unbound::split`]. The C++ server can have anybody like that, so an effect of
 /// [no skill](NO_SKILL) does it here.
@@ -710,11 +735,16 @@ impl Ours {
             Step::Mount(one, mount) => {
                 let (one, mount) = (who(one), who(mount));
                 self.world.ride(one, mount).map_err(Refused::Mount)?;
-                assert!(self.world.take_position(one, Position::Mounted));
             }
             Step::Dismount(one) => {
                 self.world.dismount(who(one), Position::Standing);
             }
+            Step::Falls(one) => {
+                self.world.dismount(who(one), Position::Sitting);
+            }
+            Step::Down(one) => assert!(self.world.goes_down(who(one), Down::Sitting)),
+            Step::Up(one) => self.world.get_up(who(one)),
+            Step::SetOut | Step::HaveCome => panic!("game::movement::together is for this"),
             Step::Gold(one, by) => {
                 let (hand, outside) = (Purse::Hand(who(one)), Purse::Outside(Outside::New));
                 let (from, to) = if by < 0 {

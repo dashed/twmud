@@ -45,7 +45,7 @@ use rules::position::Position;
 
 use crate::combat::{Answer, Event, Server};
 use crate::land::strike;
-use crate::places::{Lowest, blank};
+use crate::places::{Lowest, blank, seat};
 use crate::repo;
 use crate::session::login;
 use crate::waits::Waits;
@@ -684,7 +684,7 @@ impl<'a> Ours<'a> {
                 }
             }
             if let Some(mount) = setting.mount_of(who) {
-                world.ride(*id, ids[mount]).unwrap();
+                seat(&mut world, *id, ids[mount]);
             }
             let mut effects = world.effects_mut(*id).unwrap();
             let (own, bonds) = Unbound::split(person.own);

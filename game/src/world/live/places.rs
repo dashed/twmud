@@ -479,10 +479,8 @@ impl World {
         self.places.riders.first(mount)
     }
 
-    /// Their position stays as it is.
-    ///
-    /// TODO: whoever ports `mount` has them take [`Position::Mounted`] here, so that nobody rides in
-    /// another one: `do_mount` in act.other.c.
+    /// They sit in the saddle of this mount from now on: `do_mount` in act.other.c, when all is well.
+    /// `spec/riding.spock` says what becomes of the two after this.
     pub fn ride(&mut self, rider: CharacterId, mount: CharacterId) -> Result<(), CannotMount> {
         if self.character(rider).is_none() || self.character(mount).is_none() {
             return Err(CannotMount::Gone);
@@ -497,7 +495,9 @@ impl World {
             return Err(CannotMount::Apart);
         }
         let put = self.places.riders.put(rider, mount);
-        put.map(|_| ()).map_err(|Circle| CannotMount::Circle)
+        put.map_err(|Circle| CannotMount::Circle)?;
+        self.take_position(rider, Position::Mounted);
+        Ok(())
     }
 
     /// They get off or fall off, and land in this position: `Dismount` in act.other.c. Whoever has
@@ -788,7 +788,8 @@ impl World {
             riders,
             travels,
         } = &self.places;
-        // One who is in no room is on the way to one, as the C++ server has it.
+        // One who is in no room is on the way to one, as the C++ server has it. So is one of two who go
+        // together, and at the end [`World::has_come`] sees to them.
         let is_beside = |(rider, mount)| match (self.room_of(rider), self.room_of(mount)) {
             (Some(one), Some(other)) => one == other,
             _ => true,
@@ -797,7 +798,7 @@ impl World {
             ("people", people.check(character, room)),
             ("followers", followers.check(character, character)),
             ("riders", riders.check(character, character)),
-            ("riders and mounts", !travels && riders.all().all(is_beside)),
+            ("riders and mounts", *travels || riders.all().all(is_beside)),
             ("items", self.items().all(is_somewhere)),
         ];
         let wrong = checked.into_iter().filter(|(_, right)| !right);

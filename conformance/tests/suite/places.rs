@@ -1,5 +1,5 @@
 //! Who and what is where: the `World` of `game` must do as the server's own functions do
-//! (`drive/places.c`), and as spec/places.spock and spec/company.spock say.
+//! (`drive/places.c`), and as spec/places.spock, spec/company.spock and spec/riding.spock say.
 
 // ephyra passes a reference to the generated type, which is a Vec here.
 #![allow(clippy::ptr_arg)]
@@ -275,6 +275,15 @@ fn both_do_what_the_specs_say() {
         agrees("riding_cpp"),
         agrees("riding_rust"),
         differs("following_at_the_end", "Company::join", &["before"]),
+    ]);
+    test("spec/riding.spock").gives(&[
+        agrees("riding_cpp"),
+        agrees("riding_rust"),
+        differs(
+            "riding_one_by_one",
+            "Riding::goes",
+            &["feet", "mounted", "rides", "saddle"],
+        ),
     ]);
 }
 

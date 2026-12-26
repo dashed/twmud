@@ -1,5 +1,5 @@
 //! Lets `spock test` have everybody and everything move: the driver for the tests in
-//! spec/places.spock and spec/company.spock.
+//! spec/places.spock, spec/company.spock and spec/riding.spock.
 //!
 //! With `--cpp` it asks the C++ server, through the program that `PLACES` names
 //! (`drive/places.c`), and with `--rust` the `World` of `game`. Whether a step can be done at all, as
@@ -8,12 +8,19 @@
 //! slot, or whether somebody would follow themselves. The C++ functions leave that to their
 //! callers, whose place this program takes.
 //!
-//! `--weighs-on` and `--at-the-end` are the Rust one with a mistake that spock must notice.
+//! `--weighs-on`, `--at-the-end` and `--one-by-one` are the Rust one with a mistake that spock must
+//! notice.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
-use conformance::places::{Item, Ours, Place, Seen, Server, Step, WORN, makes_sense};
+use conformance::places::{Item, Lowest, Ours, Place, Seen, Server, Step, WORN, makes_sense};
+use game::movement::together;
+use game::random::{Chances, Random};
+use game::sight::View;
+use game::telling::{Attention, Connections, Noticed, Stage};
+use game::world::live::{CharacterId, RoomId, World};
+use rules::position::Position;
 use serde_json::{Value, json};
 
 enum Table {
@@ -26,6 +33,8 @@ enum Mistake {
     None,
     WeighsOn,
     AtTheEnd,
+    /// Whoever goes with others goes as if they were alone.
+    OneByOne,
 }
 
 /// What the names of the model are here.
@@ -36,6 +45,8 @@ enum About {
     People,
     Following,
     Riding,
+    /// Riding, and how somebody sits.
+    Saddle,
 }
 
 /// The rooms, characters and slots of the models.
@@ -45,6 +56,12 @@ const HEAD: (&str, usize, usize) = ("head", 0, 6);
 
 const ITEMS: [&str; 3] = ["bag", "box", "coin"];
 
+/// Whoever is a steed and not built to ride, which `mount` asks before all else.
+const STEEDS: [&str; 2] = ["mule", "pony"];
+
+const MOUNTED: i64 = Position::Mounted as i64;
+const STANDING: i64 = Position::Standing as i64;
+
 struct Driver {
     table: Table,
     about: About,
@@ -53,6 +70,8 @@ struct Driver {
     /// How many ever came.
     came: usize,
     seen: Seen,
+    /// Some are on their way together.
+    away: bool,
     /// What went on weighing, by mistake.
     stale: Vec<(String, String)>,
 }
@@ -159,10 +178,14 @@ impl Driver {
         true
     }
 
+    fn is_about_riders(&self) -> bool {
+        matches!(self.about, About::Riding | About::Saddle)
+    }
+
     /// Whom somebody is with: the leader or the mount.
     fn with(&self, who: usize) -> Option<usize> {
         let who = &self.seen.characters[&who];
-        if self.about == About::Riding {
+        if self.is_about_riders() {
             who.mount
         } else {
             who.leader
@@ -172,7 +195,7 @@ impl Driver {
     /// Whom somebody has with them, first to last.
     fn has(&self, who: usize) -> Vec<usize> {
         let who = &self.seen.characters[&who];
-        if self.about == About::Riding {
+        if self.is_about_riders() {
             who.rider.into_iter().collect()
         } else {
             who.followers.clone()
@@ -184,7 +207,10 @@ impl Driver {
         let name = |n: usize| args[n].as_str().unwrap().to_owned();
         let known = |driver: &Driver, n: usize| driver.known.get(&name(n)).copied();
         let someone = known(self, 0);
-        if matches!(action, "make" | "come" | "make_in" | "make_inside") {
+        if matches!(
+            action,
+            "make" | "come" | "comes" | "make_in" | "make_inside"
+        ) {
             let place = args.get(1).map(|_| self.there(&name(1)));
             return match place {
                 _ if someone.is_some() => false,
@@ -200,7 +226,23 @@ impl Driver {
         } else {
             Step::Gone(one)
         };
+        // How they sit, for whoever is asked about that.
+        let sits = self.seen.characters.get(&one).map_or(0, |is| is.position);
+        let is_up = sits == MOUNTED || sits == STANDING;
         let done = match action {
+            "mounts" => match known(self, 1) {
+                Some(mount) if !STEEDS.contains(&&*name(0)) && STEEDS.contains(&&*name(1)) => {
+                    is_up && self.does(&Step::Mount(one, mount))
+                }
+                _ => false,
+            },
+            "gets_off" => sits == MOUNTED && self.does(&Step::Dismount(one)),
+            "falls" => {
+                let other = known(self, 1);
+                other.is_some() && self.with(one) == other && self.does(&Step::Falls(one))
+            }
+            "goes_down" => is_up && self.does(&Step::Down(one)),
+            "gets_up" => !is_up && self.does(&Step::Up(one)),
             "put_in" | "put_inside" => match self.there(&name(1)) {
                 // What is there already would only become the first, and the model leaves that out.
                 to if to == self.place(one) => false,
@@ -245,7 +287,7 @@ impl Driver {
                 }
                 _ => false,
             },
-            "go" => self.does(&ends),
+            "go" | "leaves" => self.does(&ends),
             _ => panic!("no such step: {action}"),
         };
         let there = |n: &usize| match self.about {
@@ -278,6 +320,7 @@ impl Driver {
             About::Items => self.items(),
             About::People => self.people(),
             About::Following | About::Riding => self.company(),
+            About::Saddle => self.riders(),
         }
     }
 
@@ -391,10 +434,6 @@ impl Driver {
             lists.iter_mut().for_each(|list| list.reverse());
         }
         let with = |n: &usize| self.with(*n);
-        let pointers = self
-            .known
-            .iter()
-            .filter_map(|(name, n)| Some((name.as_str(), self.name(with(n)?))));
         let has = self.known.iter().flat_map(|(name, n)| {
             let list = self.has(*n).into_iter();
             list.map(move |other| (name.as_str(), self.name(other)))
@@ -405,16 +444,170 @@ impl Driver {
             let up = up.take(self.known.len());
             up.map(move |other| (name.as_str(), self.name(other)))
         });
-        let joined = self.known.iter().filter(|(_, n)| with(n).is_some());
         json!({
             "there": self.known.keys().collect::<Vec<_>>(),
             "at": self.at(),
-            "joined": joined.map(|(name, _)| name).collect::<Vec<_>>(),
-            "with": pointers.collect::<Vec<_>>(),
+            "joined": self.those(|n| with(&n).is_some()),
+            "with": self.pointers(),
             "has": has.collect::<Vec<_>>(),
             "before": self.before(&lists),
             "under": under.collect::<Vec<_>>(),
         })
+    }
+}
+
+/// Those who go together do so while [`together`] runs, so the requests of that time are read in there.
+impl Driver {
+    /// Whom each is with, for those who are with somebody.
+    fn pointers(&self) -> Vec<(&str, &str)> {
+        let known = self.known.iter();
+        let with = known.filter_map(|(name, n)| Some((name.as_str(), self.name(self.with(*n)?))));
+        with.collect()
+    }
+
+    /// The names of all of whom this is true.
+    fn those(&self, is_so: impl Fn(usize) -> bool) -> Vec<&str> {
+        let known = self.known.iter().filter(|(_, n)| is_so(**n));
+        known.map(|(name, _)| name.as_str()).collect()
+    }
+
+    fn riders(&self) -> Value {
+        let sits = |n: usize| self.seen.characters[&n].position;
+        json!({
+            "there": self.those(|_| true),
+            "at": self.at(),
+            "mounted": self.those(|n| self.with(n).is_some()),
+            "rides": self.pointers(),
+            "saddle": self.those(|n| sits(n) == MOUNTED),
+            "feet": self.those(|n| sits(n) == STANDING),
+            "away": self.away,
+        })
+    }
+
+    fn answer(&self, outcome: &str) {
+        println!("{}", json!({"outcome": outcome, "state": self.state()}));
+        std::io::stdout().flush().unwrap();
+    }
+
+    /// Does what is asked for, one after the other, and stops where a journey does.
+    fn serve(&mut self, requests: &mut impl Iterator<Item = Value>) -> End {
+        while let Some(request) = requests.next() {
+            let done = match request["op"].as_str() {
+                Some("reset") if self.away => return End::Anew,
+                Some("reset") => {
+                    self.reset();
+                    true
+                }
+                Some("step") => {
+                    let action = request["action"].as_str().unwrap();
+                    match action.split_once("::").unwrap().1 {
+                        "all_there" if self.away => return End::AllThere,
+                        "sets_out" if !self.away => {
+                            if let End::Anew = self.travels(requests) {
+                                self.reset();
+                            }
+                            true
+                        }
+                        "all_there" | "sets_out" => false,
+                        action => self.step(action, &request["args"]),
+                    }
+                }
+                Some("quit") => break,
+                _ => panic!("no such request: {request}"),
+            };
+            self.answer(if done { "took" } else { "refused" });
+        }
+        End::Over
+    }
+
+    fn travels(&mut self, requests: &mut impl Iterator<Item = Value>) -> End {
+        self.away = true;
+        let end = match &mut self.table {
+            Table::Cpp(server) => {
+                self.seen = server.step(&Step::SetOut);
+                self.answer("took");
+                self.serve(requests)
+            }
+            Table::Rust(_, mistake) => {
+                let is_one_by_one = *mistake == Mistake::OneByOne;
+                self.answer("took");
+                match is_one_by_one {
+                    true => self.serve(requests),
+                    false => together(self, |driver| driver.serve(requests)),
+                }
+            }
+        };
+        self.away = false;
+        self.seen = match &mut self.table {
+            Table::Cpp(server) => server.step(&Step::HaveCome),
+            Table::Rust(ours, _) => ours.seen(),
+        };
+        end
+    }
+}
+
+/// Why a journey is over: all have come, the next history begins, or there is no other one.
+enum End {
+    AllThere,
+    Anew,
+    Over,
+}
+
+impl View for Driver {
+    fn world(&self) -> &World {
+        match &self.table {
+            Table::Rust(ours, _) => &ours.world,
+            Table::Cpp(_) => panic!("the C++ server has its own world"),
+        }
+    }
+
+    fn night(&self, _: RoomId) -> bool {
+        false
+    }
+}
+
+/// Nobody is connected, and nothing is told or drawn.
+impl Connections for Driver {
+    fn attention(&self, _: CharacterId) -> Attention {
+        Attention::Away
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        Vec::new()
+    }
+
+    fn send(&mut self, _: CharacterId, text: &[u8]) {
+        panic!("nobody reads {}", String::from_utf8_lossy(text));
+    }
+
+    fn watches(&self, _: CharacterId) -> bool {
+        false
+    }
+
+    fn noticed(&mut self, _: CharacterId, what: Noticed) {
+        panic!("nobody watches, and yet {what:?}");
+    }
+
+    fn log(&mut self, text: &[u8]) {
+        panic!("{} is in the log", String::from_utf8_lossy(text));
+    }
+}
+
+impl Chances for Driver {
+    fn random(&mut self) -> &mut impl Random {
+        fn none<'a>() -> &'a mut Lowest {
+            panic!("nothing is drawn")
+        }
+        none()
+    }
+}
+
+impl Stage for Driver {
+    fn world_mut(&mut self) -> &mut World {
+        match &mut self.table {
+            Table::Rust(ours, _) => &mut ours.world,
+            Table::Cpp(_) => panic!("the C++ server has its own world"),
+        }
     }
 }
 
@@ -429,6 +622,7 @@ fn main() {
         "--rust" => rust(Mistake::None),
         "--weighs-on" => rust(Mistake::WeighsOn),
         "--at-the-end" => rust(Mistake::AtTheEnd),
+        "--one-by-one" => rust(Mistake::OneByOne),
         mode => panic!("no such table: {mode}"),
     };
     let mut driver = Driver {
@@ -438,29 +632,16 @@ fn main() {
             Some("--people") => About::People,
             Some("--following") => About::Following,
             Some("--riding") => About::Riding,
+            Some("--saddle") => About::Saddle,
             Some(mode) => panic!("no such model: {mode}"),
         },
         known: BTreeMap::new(),
         came: 0,
         seen: Seen::default(),
+        away: false,
         stale: Vec::new(),
     };
-    for request in std::io::stdin().lock().lines() {
-        let request: Value = serde_json::from_str(&request.unwrap()).expect("a JSON line");
-        let mut outcome = "took";
-        match request["op"].as_str() {
-            Some("reset") => driver.reset(),
-            Some("step") => {
-                let action = request["action"].as_str().unwrap();
-                let (_, action) = action.split_once("::").unwrap();
-                if !driver.step(action, &request["args"]) {
-                    outcome = "refused";
-                }
-            }
-            Some("quit") => break,
-            _ => panic!("no such request: {request}"),
-        }
-        println!("{}", json!({"outcome": outcome, "state": driver.state()}));
-        std::io::stdout().flush().unwrap();
-    }
+    let lines = std::io::stdin().lock().lines();
+    let mut requests = lines.map(|line| serde_json::from_str(&line.unwrap()).expect("a JSON line"));
+    driver.serve(&mut requests);
 }

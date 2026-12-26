@@ -26,7 +26,12 @@
  *   follow C LEADER         add_follower
  *   stop C                  stop_follower
  *   mount C MOUNT           what do_mount does when it works
- *   dismount C              Dismount
+ *   dismount C              Dismount, and they stand
+ *   falls C                 Dismount, and they sit
+ *   down C                  they sit where they are, as do_sit, a spell or a fight has it
+ *   up C                    gets_up
+ *   out                     some go together from now on: a Together begins
+ *   come                    all have come: it ends
  *   god C                   they may have more gold than a mortal, and their bank holds 360,000,000
  *   astral C ROOM           spell_astral_group, which leads to this room and has ten seconds
  *   gold C BY               do_mpgold, as the program of a monster gives gold; or somebody drops
@@ -449,6 +454,8 @@ static void names(struct char_data *ch)
     free_the_gone();
 }
 
+static Together *journey;
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "new")) begin_again();
@@ -490,6 +497,15 @@ static bool obey(char *kind)
     } else if (!strcmp(kind, "dismount")) {
         struct char_data *ch = who[number()];
         Dismount(ch, MOUNTED(ch), POSITION_STANDING);
+    } else if (!strcmp(kind, "falls")) {
+        struct char_data *ch = who[number()];
+        Dismount(ch, MOUNTED(ch), POSITION_SITTING);
+    } else if (!strcmp(kind, "down")) GET_POS(who[number()]) = POSITION_SITTING;
+    else if (!strcmp(kind, "up")) gets_up(who[number()]);
+    else if (!strcmp(kind, "out")) journey = new Together;
+    else if (!strcmp(kind, "come")) {
+        delete journey;
+        journey = 0;
     } else if (!strcmp(kind, "astral")) {
         struct char_data *ch = who[number()];
         astral(ch, FIRST_ROOM + number());
