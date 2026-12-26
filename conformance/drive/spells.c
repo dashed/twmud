@@ -101,6 +101,8 @@
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
+ *   pulses N             so many pulses pass for what goes on by itself. The answer is the same
+ *   goes_to WHO ROOM     they are in another room from now on. The answer is "done"
  *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
  *                        monster. The answer is the same
  *   suffers WHO TYPE DAMAGE PKILLABLE
@@ -301,6 +303,8 @@ static void dies(struct char_data *victim)
 {
     /* Whom they led is on their own. What is read about that belongs to the death. */
     die_follower(victim);
+    /* As in raw_kill. */
+    spevent_remove_all_char(victim);
     char text[MAX_STRING_LENGTH];
     for (int i = 0; i < persons; i++)
         while (get_from_q(&person[i].line.output, text, sizeof text));
@@ -584,7 +588,17 @@ void note_peace(struct char_data *ch, int room)
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
 #define hurt_oneself note_own_hurt
+/* The driver checks every table lookup made by skills.c. */
+static struct checked_items {
+    struct index_data &operator[](int which) const
+    {
+        if (which < 0 || which > top_of_objt) abort();
+        return obj_index[which];
+    }
+} checked_items;
+#define obj_index checked_items
 #include "skills.c"
+#undef obj_index
 #undef hurt_oneself
 #undef do_death_trap
 #undef do_look
@@ -1215,7 +1229,8 @@ static void state(void)
         if (place == CARRIED)
             for (struct obj_data *one = owner->carrying; one != obj; one = one->next_content)
                 behind++;
-        printf("thing %d %d %d %d %d %lu", place, where, behind, obj_index[obj->item_number].virt,
+        printf("thing %d %d %d %d %d %lu", place, where, behind,
+               obj->item_number < 0 ? -1 : obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
         printf(" %d %d %d %ld", obj->obj_flags.tick, (int)obj->obj_flags.timer, how_it_rots(obj),
@@ -1256,12 +1271,13 @@ static void state(void)
             if (exit) printf("door %d %d %d\n", places[i], way, exit->exit_info);
         }
     printf("sky %d\n", weather_info.sky);
-    for (struct spevent_list *all = person[0].ch->sp_list; all; all = all->next) {
+    /* All of it has ended with whoever is dead. A spell can leave them another charge after that. */
+    struct spevent_list *all = person[0].ch->in_room == NOWHERE ? 0 : person[0].ch->sp_list;
+    for (; all; all = all->next) {
         int spell = all->sp_event->type;
-        if (spell == SPELL_ENFOREST || spell == SPELL_INFERNO) {
-            /* It ends with whoever dies, which belongs to the death. */
-            if (person[0].ch->in_room != NOWHERE) printf("rite %d\n", spell);
-        } else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
+        /* What goes on by itself is an aura, or waits for others. */
+        if (all->sp_event->is_pulse) printf("rite %d\n", spell);
+        else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
     }
     for (int i = 0; i < persons; i++) {
         if (person[i].ch->in_room == NOWHERE || IS_NPC(person[i].ch)) continue;
@@ -1328,6 +1344,26 @@ static void types(void)
     goes_off = false;
     told();
     state();
+}
+
+static void pulses(void)
+{
+    drawn = 0;
+    goes_off = true;
+    for (int n = word(); n > 0; n--) {
+        pulse = (pulse + 1) % PULSE_PER_MUD_HOUR;
+        event_process(pulse);
+    }
+    goes_off = false;
+    told();
+    state();
+}
+
+static void goes_to(void)
+{
+    struct char_data *ch = person[word()].ch;
+    char_from_room(ch);
+    char_to_room(ch, word());
 }
 
 static void returns(void)
@@ -1482,6 +1518,7 @@ int main(int, char **file)
         rest = request;
         if (is_next("spell")) spell();
         else if (is_next("types")) types();
+        else if (is_next("pulses")) pulses();
         else if (is_next("returns")) returns();
         else if (is_next("passes")) passes();
         else if (is_next("suffers")) suffers();
@@ -1495,6 +1532,7 @@ int main(int, char **file)
             if (is_next("scene")) scene();
             else if (is_next("room")) set_room();
             else if (is_next("gone")) room_db[word()] = 0;
+            else if (is_next("goes_to")) goes_to();
             else if (is_next("door")) new_door();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();

@@ -456,6 +456,7 @@ them could have caused odd behaviour or a crash.
 | When nothing in the help begins with what somebody asked for, as with `help zzz`, or when the last topic does, the server looked for more behind the end of its list. It mostly found nothing there, and stops at the last topic now. | [0181](compat/0181-every-help-topic.patch) |
 | When a program let a monster load an item, the server looked for the limit of that item far behind the end of the list of kinds, so what lay there decided. Two of these are in the game: Peter Gabriel gets the key of gee for whoever solves his puzzle while there are fewer than 5, and Captain Aye-Gophlan a piece of paper while there are fewer than 99. An item that no zone brings is refused, as before. | [0198](compat/0198-mpload-asks-for-the-limit-of-its-item.patch) |
 | `mpjunk key` in a program took all that the monster carried, not only the key: any word of three letters did. A longer word took nothing that it carried, and each thing of that name that it wore. In the shipped programs only the Barbarian Leader does this, once he has the key of King Thorn: whatever players had given him was gone, too. | The key is gone, and he keeps the rest, which is in his corpse. In a program `all` is everything that a monster has, and `all.key` each key. | [0311](compat/0311-junk-only-what-is-named.patch) |
+| An aura clearing dead matter could mistake an object without a known type for a head. | It identifies heads only among known types. | [0412](compat/0412-a-head-of-a-known-kind.patch) |
 
 ## Memory that was never given back
 

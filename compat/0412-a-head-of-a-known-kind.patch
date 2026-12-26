@@ -1,0 +1,17 @@
+Look up a head only when the item has a kind.
+
+Some items that lie in the room have no entry in the list of
+items. An aura can still tell whether they are trash or a corpse.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -7073,7 +7073,7 @@
+       toclean[cleancount] = obj;
+       typeclean[cleancount] = 2;
+       cleancount++;
+-    } else if(obj_index[obj->item_number].virt == 15) {
++    } else if(obj->item_number >= 0 && obj_index[obj->item_number].virt == 15) {
+       toclean[cleancount] = obj;
+       typeclean[cleancount] = 2;
+       cleancount++;

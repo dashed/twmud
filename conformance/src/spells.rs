@@ -420,6 +420,23 @@ impl Thing {
     }
 }
 
+/// What happens in a scene after all that was before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The first one types this.
+    Types(String),
+    /// So many pulses pass for what goes on by itself.
+    Pulses(u32),
+    /// Somebody is in another room from now on.
+    GoesTo(usize, Place),
+}
+
+/// Whether the first one is gone by now.
+fn is_over(seen: &[Seen]) -> bool {
+    seen.last()
+        .is_some_and(|seen| seen.people[0].room.is_none())
+}
+
 /// Which kinds of items the game knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kinds {
@@ -1420,6 +1437,28 @@ impl Scene {
         server.tell("seed 0");
         let read = |line| Seen::read(&server.lines(&format!("types {line}"))).0;
         lines.iter().map(read).collect()
+    }
+
+    /// One thing after the other in the C++ server, and what came of each, as long as the first one is there.
+    pub fn server_goes_on(&self, server: &mut Program, all: &[Next], seed: u64) -> Vec<Seen> {
+        self.enter(server);
+        server.tell(&format!("seed {seed}"));
+        let mut seen = Vec::new();
+        for next in all {
+            let request = match next {
+                Next::Types(line) => format!("types {line}"),
+                Next::Pulses(pulses) => format!("pulses {pulses}"),
+                Next::GoesTo(who, place) => {
+                    server.tell(&format!("goes_to {who} {}", place.room().0));
+                    continue;
+                }
+            };
+            seen.push(Seen::read(&server.lines(&request)).0);
+            if is_over(&seen) {
+                break;
+            }
+        }
+        seen
     }
 
     /// The same with `game::commands` and what they are for.
