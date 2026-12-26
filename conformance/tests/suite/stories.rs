@@ -5494,6 +5494,7 @@ fn the_log(seed: u64) -> History {
                 (BOB, "page Any you do"),
             ],
         ),
+        ("a parcel", &[(ANN, "post ribbon propbob")]),
         // The newest connection goes first. The first knock comes before either switch, the next after both.
         (
             "the bell",
@@ -5520,6 +5521,17 @@ fn the_log(seed: u64) -> History {
         ),
     ];
     let mut people = people([GUARDS, PARK, GUARDS, GUARDS]);
+    people[0].points.gold = 5000;
+    people[0].objects.push(Object {
+        name: b"ribbon".to_vec(),
+        ..item(7, -1)
+    });
+    people[2].objects.push(Object {
+        vnum: 32060,
+        name: b"relic".to_vec(),
+        cost_per_day: 0,
+        ..item(8, -1)
+    });
     // No log yet, unlike in the other stories.
     people[3].log_flags = 0;
     let story = History::new("the log", seed, world);
@@ -6241,12 +6253,23 @@ fn gods_read_of_the_log_what_they_want() {
         ("for any god", DEE, any),
         ("with the channel", EVE, "Turning log channel on."),
         ("with the channel", EVE, "[Page: Propbob any you do]"),
+        ("a parcel", ANN, "She smiles and vanishes."),
         ("the bell", GOD, bell),
         ("the bell", EVE, bell),
         ("it rings again", DEE, bell),
         ("in a monster", DEE, "[Page: Propann any or you]"),
         ("in a monster", GOD, "PLAYER ERROR \n"),
         ("propcid answers", GOD, cid),
+        (
+            "propcid answers",
+            GOD,
+            "[Object (V) 32060 does not exist in database.]",
+        ),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid: Made relic from whole cloth!]",
+        ),
         ("propcid answers", DEE, cid),
         ("propcid answers", EVE, cid),
         ("propfay answers", DEE, fay),
@@ -6299,6 +6322,7 @@ fn gods_read_of_the_log_what_they_want() {
     ];
     let reads_not = [
         ("of nothing yet", GOD, "[Page"),
+        ("a parcel", GOD, " SENDS "),
         ("a mortal asks", BOB, "log"),
         ("for any god", EVE, any),
         ("in a monster", GOD, "[Page"),

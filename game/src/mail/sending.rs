@@ -69,7 +69,8 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
         game.tell(who, why.text());
         if why == Refused::Valuable {
             let sender = real_names(game.world(), who);
-            let line = [sender, b" tried to mail ", &thing, b" to ", &name, b"."];
+            let recipient = there.map_or(&name[..], |to| real_names(game.world(), to));
+            let line = [sender, b" tried to mail ", &thing, b" to ", recipient, b"."];
             let line = line.concat();
             the_file_has(game, &line);
         }
@@ -208,8 +209,21 @@ fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: 
         has_come
     });
     if has_come {
-        let to = real_names(game.world(), to).to_vec();
-        logs(game, who, &name, &to);
+        let world = game.world();
+        let sender = real_names(world, who);
+        let level = format!("({}) SENDS ", world.level_of(who));
+        let recipient = real_names(world, to);
+        let mut line = [
+            sender,
+            level.as_bytes(),
+            &name,
+            b" to ",
+            recipient,
+            b" ONLINE.",
+        ]
+        .concat();
+        line.truncate(4095); // mail.c's MAX_STRING_LENGTH, less a zero
+        the_file_has(game, &line);
     }
 }
 
@@ -272,6 +286,11 @@ fn stores(
         write_both(game, &who, &letter).is_ok()
     });
     if !posted {
+        let world = game.world();
+        let sender = real_names(world, who);
+        let last = format!("({}) to {}", world.level_of(who), to.as_str());
+        let line = [b"ERROR UNABLE TO write_mail from ", sender, last.as_bytes()].concat();
+        the_file_has(game, &line);
         game.tell(who, "Sorry, I am unable to store mail at this time.\n\r");
         // Whoever gets something back has it before all others.
         let _is_there = game.world_mut().put(item, Place::Carried(who));
@@ -286,7 +305,7 @@ fn stores(
     if let Some(there) = there {
         game.tell(there, "You have a package waiting in storage.\n\r");
     }
-    logs(game, who, &name, to.as_str().as_bytes());
+    // Only stat_log reports a stored letter, and statistics are off.
 }
 
 /// The letters of somebody, which get one more with what somebody else has now.
@@ -373,13 +392,4 @@ fn pays(game: &mut impl Mailing, who: CharacterId) {
     let (from, to) = (Purse::Hand(who), Purse::Outside(Outside::Spent));
     // They had it when they asked her, and nothing has happened since.
     let _paid = game.world_mut().pay(from, to, PRICE);
-}
-
-fn logs(game: &mut impl Mailing, who: CharacterId, thing: &[u8], to: &[u8]) {
-    let world = game.world();
-    let level = world.character(who).map_or(0, |is| is.life().level());
-    let level = format!("({level}) sends ");
-    let sender = real_names(world, who);
-    let line = [sender, level.as_bytes(), thing, b" to ", to, b"."].concat();
-    the_file_has(game, &line);
 }

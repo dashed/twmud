@@ -388,21 +388,15 @@ static struct char_data *told_load(struct char_data *, const char *name, int)
     return 0;
 }
 static void told_free(struct char_data *ch) { free(ch); }
-/* Gods read of a damaged file at once. Nobody has ported that. */
-static void told_to_gods(const char *, int, int = 0) {}
 #define ban_list_element ban_list_element_for_mail
 #define special_affect_type special_affect_type_for_mail
 #define specialaffects specialaffects_for_mail
 #define slog logged
-#define stat_log(text, flag) logged(text)
-#define WriteToImmort told_to_gods
 #define LoadChar told_load
 #define free_char told_free
 #include "mail.c"
 #undef free_char
 #undef LoadChar
-#undef WriteToImmort
-#undef stat_log
 #undef slog
 #undef ban_list_element
 #undef special_affect_type

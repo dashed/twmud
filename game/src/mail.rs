@@ -15,12 +15,10 @@
 //!   that is to save whoever has it now, and then the other one.
 //!
 //! What is in letters counts for the limits of the zones.
-//!
-//! Not here: that gods read of a damaged file at once. It is in the log.
 
 use std::fmt;
 
-use crate::channels::log::{Entry, Gods, Subject, all_gods_read, logs, the_file_has};
+use crate::channels::log::{Entry, Gods, Subject, all_gods_read, failure, logs, the_file_has};
 use crate::find::unseen::real_names;
 use crate::last_corpse::Apart;
 use crate::newcomers::{self, Making};
@@ -267,8 +265,9 @@ fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Result<Installed, I
     let gone = game.letters().delete(Done(to.clone()));
     if let Err(why) = &gone {
         let line = format!(
-            "ERROR - Unable to delete the letters for {}: {why}",
-            to.as_str()
+            "ERROR - Unable to delete {}: {}",
+            file_name(to),
+            failure(why)
         );
         the_file_has(game, &line);
     }
@@ -285,6 +284,15 @@ fn hands_out(
     let mut dropped = false;
     for (n, (from, item)) in brought.iter().enumerate() {
         let Some(item) = *item else {
+            let name = real_names(game.world(), who);
+            let line = [
+                b"MAIL - a damaged item from ",
+                &from[..],
+                b" for ",
+                name,
+                b" is lost",
+            ];
+            the_file_has(game, &line.concat());
             let text = "Suddenly the elf frowns, realizes theres been a mistake and goes on.\n\r";
             game.tell(who, text);
             continue;

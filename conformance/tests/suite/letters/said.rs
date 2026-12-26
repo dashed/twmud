@@ -381,10 +381,24 @@ fn set_disk(folder: &Path, is_full: bool) {
     }
 }
 
-/// What the log says is said in other words.
-fn but_the_log(events: Vec<Event>) -> Vec<Event> {
-    let mut events = events;
-    events.retain(|event| !matches!(event, Event::Log(_)));
+/// Compare the reports of mail.c in order with what the players read. The two
+/// fake disks fail with different system messages when installing saves.
+fn mail_events(mut events: Vec<Event>) -> Vec<Event> {
+    events.retain(|event| {
+        let Event::Log(text) = event else { return true };
+        let text = text.to_string();
+        let mail = [
+            " SENDS ",
+            " sends ",
+            " just mailed ",
+            " tried to mail ",
+            "ERROR UNABLE TO write_mail",
+            "Invalid Magic Numero",
+            "half a letter",
+            " is lost",
+        ];
+        mail.iter().any(|key| text.contains(key))
+    });
     events
 }
 
@@ -456,7 +470,7 @@ fn everybody_reads_the_same_of_letters() {
                         is_refused && may_not_last,
                         "the save of who receives may not last",
                     );
-                    assert_eq!(but_the_log(we), but_the_log(they), "{deed:?}");
+                    assert_eq!(mail_events(we), mail_events(they), "{deed:?}");
                 }
                 Deed::Disk(is_full) => {
                     ours.mail.files.is_full = *is_full;
