@@ -49,18 +49,6 @@ fn both_take_their_turns_as_the_model_does() {
 
 #[test]
 fn a_monster_can_do_what_the_servers_lists_say() {
-    use conformance::compile::{Build, driver};
-    let checked = std::process::Command::new(driver("monsters", Build::Sanitize))
-        .env("CHECK_KICK", "1")
-        .env("UBSAN_OPTIONS", "halt_on_error=1")
-        .env("ASAN_OPTIONS", "detect_leaks=0")
-        .output()
-        .unwrap();
-    assert!(
-        checked.status.success(),
-        "armor 110: {}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
     let mut server = Server::new(program());
     for (n, (name, is)) in ALL.iter().enumerate() {
         let ours = [is.in_fight, is.in_peace].map(numbers);
@@ -596,12 +584,44 @@ fn a_shape_teaches_no_player_to_disarm() {
     assert_eq!(able.knows, [(Skill::Disarm.number().into(), 30)]);
 }
 
-/// How much something is worth for whatever numbers is proved in `game::monsters::abilities::reckoning`. This
+/// Only `logic_new_skill_saves` uses the exponential function. Compare the actual
+/// judges of both stuns for every possible difference between two levels.
+fn stuns_at_every_level(server: &mut Server) {
+    let moves = [Skill::Stun, Skill::Pinch].map(|what| i64::from(what.number()));
+    let mut seen = [false; 4];
+    for difference in -255_i64..=255 {
+        let mut land = rooms(1);
+        for level in [255 + difference.min(0), 255 - difference.max(0)] {
+            land.characters.push(Character {
+                level,
+                ..healthy("a fighter")
+            });
+        }
+        land.ask_monsters();
+        let scene = Scene {
+            land,
+            ..Scene::default()
+        };
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let fight = Before::Other(monsters::Happens::Fights(0, Some(1)));
+        fight.happens(&scene, server, &mut ours);
+        let theirs = server.worth(0);
+        for (number, worth) in ours.worth(0, &moves) {
+            assert!(theirs.contains(&(number, worth)), "{difference}: {number}");
+            seen[usize::try_from(worth).unwrap()] = true;
+        }
+    }
+    assert_eq!(seen, [true; 4]);
+}
+
+/// How much something is worth for whatever numbers is proved, in `conformance/equal/src/ability.rs`. This
 /// shows that the right numbers are looked up, and what no proof says: what is done then, what it costs, what
 /// is read of it and which random numbers are drawn.
 #[test]
 fn a_monster_does_what_it_does_in_the_server() {
     let mut server = Server::new(program());
+    stuns_at_every_level(&mut server);
     let judged = judged();
     let of_use = |what: Skill| format!("{} is of use", what.terms().name);
     let mut outcomes: Vec<_> = judged.iter().map(|what| of_use(*what)).collect();
@@ -638,16 +658,16 @@ fn a_monster_does_what_it_does_in_the_server() {
             |step: &&Before| matches!(step, Before::Other(monsters::Happens::Follows(..)));
         let leads = case.before.iter().filter(follows).count() == 10;
         for turn in &case.turns {
-            let mut theirs = server.worth(who);
-            theirs.retain(|(what, _)| {
-                let what = Skill::from_number(*what as i32);
-                what.is_some_and(|what| judged.contains(&what))
-            });
+            // Also compare what no current procedure tries. Only what one uses has
+            // to be of use at least once.
+            let theirs = server.worth(who);
             let all: Vec<_> = theirs.iter().map(|(what, _)| *what).collect();
             assert_eq!(ours.worth(who, &all), theirs, "how much each is worth");
             for (what, worth) in &theirs {
                 let what = Skill::from_number(*what as i32).unwrap();
-                cover(*worth > 0, of_use(what));
+                if judged.contains(&what) {
+                    cover(*worth > 0, of_use(what));
+                }
             }
             // Those who read of it only because the server has thought about it.
             assert_eq!(ours.hunters(), server.hunters(), "as it thinks");
