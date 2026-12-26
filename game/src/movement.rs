@@ -31,8 +31,10 @@ use crate::zones::{Sweeps, wake_for};
 mod indoors;
 #[cfg(kani)]
 mod proofs;
+mod running;
 
 pub use indoors::{enter, leave};
+pub use running::run;
 
 /// Where somebody comes from who went this way.
 fn origin(direction: Direction) -> &'static str {

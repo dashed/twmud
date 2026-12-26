@@ -1893,13 +1893,19 @@ fn commands(seed: u64) -> History {
         )
         .step(
             "bob is behind it",
-            &[(BOB, "east"), (ANN, "farlook propbob")],
-            4,
+            &[
+                (BOB, "east"),
+                (ANN, "farlook propbob"),
+                (BOB, "run"),
+                (BOB, "run about"),
+                (BOB, "run up"),
+            ],
+            6,
         )
         .step(
             "they lock it",
             &[
-                (BOB, "west"),
+                (BOB, "run west"),
                 (ANN, "look"),
                 (ANN, "close door"),
                 (ANN, "lock door"),

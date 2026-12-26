@@ -23,6 +23,7 @@
  *   move C NUMBER           do_move, with the number of a command from 1. Answers with everything
  *                           that happened and that is so then, as JSON on a line
  *   retreat C DRAW [ARGUMENT]  do_retreat, which draws this number, with the same answer as `move`
+ *   run C [ARGUMENT]        do_run, with the same answer
  *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock. Answers with what was read, and with
  *                           the state of every exit and of every thing
  *   mazes                   gmcp_boot, and the rooms that it finds in mazes
@@ -258,7 +259,10 @@ static void told_in_color(const char *text, struct char_data *ch)
 static void read_by_all(struct char_data *ch)
 {
     read_by(ch);
-    for (ch = real_roomp(ch->in_room)->people; ch; ch = ch->next_in_room) read_by(ch);
+    struct room_data *room = real_roomp(ch->in_room);
+    /* Whoever has died on the way is nowhere, and gods read in the log that they act there. */
+    if (!room) return nobody_reads_it();
+    for (ch = room->people; ch; ch = ch->next_in_room) read_by(ch);
 }
 
 /* The server's own. The others read of it first, then the mount and then the rider. */
@@ -702,16 +706,17 @@ static bool obey(char *kind)
         effect[effects].who = number();
         effect[effects].room = effect[effects].gone ? 0 : number();
         effects++;
-    } else if (!strcmp(kind, "move") || !strcmp(kind, "retreat")) {
-        bool walks = !strcmp(kind, "move");
+    } else if (!strcmp(kind, "move") || !strcmp(kind, "retreat") || !strcmp(kind, "run")) {
+        bool walks = !strcmp(kind, "move"), runs = !strcmp(kind, "run");
         mover = who[number()];
-        int command = number();
+        int command = runs ? 334 : number();
         char nothing[] = "", *argument = strtok(0, "\n");
-        draw = walks ? 0 : command;
+        draw = walks || runs ? 0 : command;
         for (int i = 0; i < characters; i++) began[i] = who[i] ? who[i]->in_room : NOWHERE;
         events = 0;
         printf("{\"events\":[");
         if (walks) do_move(mover, "", command);
+        else if (runs) do_run(mover, argument ? argument : nothing, command);
         else do_retreat(mover, argument ? argument : nothing, 367);
         printf("],");
         everything();

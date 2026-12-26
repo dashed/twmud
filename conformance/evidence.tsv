@@ -718,6 +718,7 @@ spells	live	suite	carving::a_shifter_takes_the_same_samples_as_in_the_server	ok	
 spells	live	suite	carving::a_ranger_carves_the_same_rations_as_in_the_server	ok	any
 spells	live	suite	carving::a_hide_is_tanned_as_in_the_server	ok	any
 places	live	suite	riding::a_mount_lets_them_on_as_in_the_server	ok	any
+movement	live	suite	movement::running::somebody_runs_as_in_the_server	ok	any
 spells	live	suite	feats::what_a_shifter_has_made_needs_mana	ok	any
 items	live	suite	wearing::both_servers_dress_everybody_alike	ok	any
 items	live	suite	wearing::everything_goes_by_its_name_where_wear_all_puts_it	ok	any

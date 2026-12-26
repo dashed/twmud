@@ -15,7 +15,7 @@ use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::fight;
 use game::map::{mazes, shown};
-use game::movement::{Arrives, Scene, walk};
+use game::movement::{Arrives, Scene, run, walk};
 use game::random::{Chances, Random};
 use game::sight::{View, can_see, can_see_item, can_see_room};
 use game::skills::{Known, Skill, User, UserScene};
@@ -515,27 +515,27 @@ impl Server {
 
     /// `do_move`. An error says how the server ended.
     pub fn walk(&mut self, land: &Land, who: usize, way: usize) -> Result<Walked, String> {
-        let mut requests = land.requests();
-        if land.mazes {
-            requests.push("mazes".to_string());
-        }
-        requests.push(format!("move {who} {}", way + 1));
-        self.goes(land, &requests)
+        self.goes(land, format!("move {who} {}", way + 1))
     }
 
     /// `do_retreat`, behind which somebody types this. It draws this number, from 1 to 101.
     pub fn retreat(&mut self, land: &Land, who: usize, typed: Typed) -> Result<Walked, String> {
+        let Typed { draws, behind } = typed;
+        self.goes(land, format!("retreat {who} {draws}{behind}"))
+    }
+
+    /// `do_run`, behind which somebody types this.
+    pub fn run(&mut self, land: &Land, who: usize, behind: &str) -> Result<Walked, String> {
+        self.goes(land, format!("run {who}{behind}"))
+    }
+
+    fn goes(&mut self, land: &Land, request: String) -> Result<Walked, String> {
         let mut requests = land.requests();
         if land.mazes {
             requests.push("mazes".to_string());
         }
-        let Typed { draws, behind } = typed;
-        requests.push(format!("retreat {who} {draws}{behind}"));
-        self.goes(land, &requests)
-    }
-
-    fn goes(&mut self, land: &Land, requests: &[String]) -> Result<Walked, String> {
-        self.ask(requests)?;
+        requests.push(request);
+        self.ask(&requests)?;
         if land.mazes {
             self.answer()?;
         }
@@ -1275,6 +1275,17 @@ pub fn retreated(land: &Land, who: usize, typed: Typed) -> Walked {
     let actor = somebody(Position::Fighting, 1, 0);
     let me = ours.characters[who];
     types(&mut ours, actor, me, &line, |_| {}, retreat);
+    Walked {
+        after: ours.after(),
+        events: ours.events,
+    }
+}
+
+/// `game::movement::run`.
+pub fn ran(land: &Land, who: usize, behind: &str) -> Walked {
+    let mut ours = Ours::new(land, who);
+    let me = ours.characters[who];
+    run(&mut ours, me, behind.as_bytes());
     Walked {
         after: ours.after(),
         events: ours.events,

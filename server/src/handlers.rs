@@ -373,6 +373,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             }
         },
         Handler::Retreat => |play, given| attacking::retreat(play, given.call),
+        Handler::Run => |play, given| movement::run(play, given.who, given.argument),
         Handler::Return => |play, given| {
             let now = play.game.heart.now();
             shapes::come_back(play, given.who, now);
@@ -539,7 +540,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave
-        | Handler::Run
         | Handler::Scry
         | Handler::Search
         | Handler::Set
