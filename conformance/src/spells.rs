@@ -338,7 +338,20 @@ pub struct Thing {
     pub rots: Option<How>,
     /// It is somebody's corpse.
     pub died: Option<Dead>,
+    pub left: Option<Left>,
     pub program: Option<Does>,
+}
+
+/// What somebody has left who is dead, as the game calls it: `corpse goblin`, and the corpse of goblin. Without
+/// [`Thing::died`] they were a player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// A corpse, a carcass or remains.
+    pub what: &'static str,
+    /// A single word.
+    pub name: &'static str,
+    pub level: u8,
+    pub weight: i32,
 }
 
 /// What a program of a thing does when somebody puts it on or takes it off.
@@ -363,6 +376,7 @@ impl Thing {
             hours: 0,
             rots: None,
             died: None,
+            left: None,
         };
         let is_there = Kinds::All.known().items.find(number).is_some();
         assert!(is_there || number == ItemNumber::NONE, "no {number:?}");
@@ -741,10 +755,12 @@ pub fn start(program: &Path) -> Program {
 pub const CORPSE: ItemNumber = ItemNumber(6049);
 
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
-const WANTED: [i32; 42] = [
+const WANTED: [i32; 51] = [
     20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314, 32315,
     32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1, 61, 9,
     112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+    // An apple, which becomes a sample or a ration, and what somebody tans.
+    544, 6641, 6642, 6643, 6644, 6645, 6646, 6647, 6648,
 ];
 
 /// The kinds of monsters that a spell calls, and what shifters become by themselves.
@@ -1233,6 +1249,15 @@ impl Scene {
                     }));
                 }
             }
+            if let Some(left) = thing.left {
+                let Left {
+                    what,
+                    name,
+                    level,
+                    weight,
+                } = left;
+                all.push(format!("left {which} {level} {weight} {what} {name}"));
+            }
             if let At::Worn(who, slot) = thing.at
                 && self.people[who].is_monster()
             {
@@ -1694,6 +1719,7 @@ struct Ours<'a> {
     random: Seeded,
     events: Vec<Event>,
     charges: Vec<(i64, i64)>,
+    waits: Waits,
     sky: Sky,
     /// Nothing has been missing so far of what a monster has chosen.
     can_all: bool,
@@ -1951,6 +1977,20 @@ impl<'a> Ours<'a> {
                     level: 0,
                 }
             });
+            if let Some(left) = thing.left {
+                item.name = format!("{} {}", left.what, left.name).as_str().into();
+                let called = format!("the {} of {}", left.what, left.name);
+                item.short_description = called.as_str().into();
+                item.weight = left.weight.into();
+                item.remains = Some(Remains {
+                    name: Some(left.name.into()),
+                    kind: match thing.died {
+                        Some(Dead::Monster(kind)) => Some(kind),
+                        Some(Dead::Player(_) | Dead::Away(_)) | None => None,
+                    },
+                    level: left.level,
+                });
+            }
             item.has_hours(thing.hours);
             let id = world.add_item(item, place).unwrap();
             if let Some(how) = thing.rots {
@@ -1972,6 +2012,7 @@ impl<'a> Ours<'a> {
             random: Seeded::new(seed),
             events: Vec::new(),
             charges: Vec::new(),
+            waits: Waits::default(),
             sky: SKIES[usize::from(scene.sky)],
             can_all: true,
         }
@@ -2120,8 +2161,7 @@ impl<'a> Ours<'a> {
     /// What has happened since the last time, and how it all is now.
     fn seen(&mut self) -> Seen {
         self.happens(None);
-        let mut waits = Waits::default();
-        waits.take(&mut self.world);
+        self.waits.take(&mut self.world);
         let comers = self.comers();
         let all: Vec<_> = self.ids.iter().chain(&comers).copied().collect();
         let find = |who: CharacterId| all.iter().position(|id| *id == who);
@@ -2184,7 +2224,7 @@ impl<'a> Ours<'a> {
                 resistant: flags.immunity.resistant,
                 immune: flags.immunity.immune,
                 mana: character.energy().mana().into(),
-                waits: waits.of(&self.world, *id, is_connected),
+                waits: self.waits.of(&self.world, *id, is_connected),
                 moves: character.energy().movement().into(),
                 hit_points: character.life().hit_points().into(),
                 experience: character.life().experience(),

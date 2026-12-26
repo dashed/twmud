@@ -3,6 +3,7 @@
 
 mod around;
 mod attacks;
+mod carving;
 mod chance;
 mod command;
 mod contest;

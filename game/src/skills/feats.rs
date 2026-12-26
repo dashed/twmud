@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{around, attacks, doorbash, fighters, shifter, shifting};
+use super::{around, attacks, carving, doorbash, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
@@ -738,10 +738,13 @@ fn choose(
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
-    // These two are for no person.
+    // These are for no person.
     match skill {
         Skill::DoorBash => doorbash::bash(stage, call),
+        Skill::Ration => carving::ration(stage, call),
+        Skill::Sample => carving::sample(stage, call),
         Skill::Shift => shifting::shift(stage, call),
+        Skill::Tan => carving::tan(stage, call),
         _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),
     }
     Ok(())

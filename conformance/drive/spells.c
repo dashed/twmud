@@ -50,6 +50,8 @@
  *   away LEVEL CONSTITUTION EXPERIENCE CLASS LEVEL EXPERIENCE REFUSED
  *                        that one has a save, with what their last death took behind their own, or a CLASS
  *                        of -1. If it is REFUSED, no other one can take its place
+ *   left THING LEVEL WEIGHT WHAT NAME
+ *                        it is what somebody of this name and level left: a corpse, a carcass or remains
  *   limit NUMBER MOST    the zones allow so many things of this kind, and there is none yet
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
@@ -1096,6 +1098,24 @@ static void is_away(void)
     away.is_refused = word();
 }
 
+/* As make_corpse calls it. */
+static void left(void)
+{
+    struct obj_data *obj = thing[word()];
+    char what[20], name[80], text[120];
+    int length;
+
+    obj->obj_flags.sample_level = word();
+    weight_change_object(obj, word() - obj->obj_flags.weight);
+    if (sscanf(rest, "%19s %79s%n", what, name, &length) != 2) exit(3);
+    rest += length;
+    obj->char_name = ss_make(name);
+    sprintf(text, "%s %s", what, name);
+    obj->name = ss_make(text);
+    sprintf(text, "the %s of %s", what, name);
+    obj->short_description = ss_make(text);
+}
+
 static void limit(void)
 {
     struct index_data *kind = &obj_index[real_object(word())];
@@ -1461,6 +1481,7 @@ int main(int, char **file)
             else if (is_next("died")) died();
             else if (is_next("owner")) owner();
             else if (is_next("away")) is_away();
+            else if (is_next("left")) left();
             else if (is_next("limit")) limit();
             else if (is_next("arms")) arms();
             else if (is_next("program")) {
