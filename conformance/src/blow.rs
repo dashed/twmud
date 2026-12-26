@@ -138,8 +138,6 @@ pub struct Habits {
     /// whom they kill, and of two for their own death, in the order of [`fight::Moment`]. In those the
     /// other one is the one of the two who is not theirs.
     pub does: [Flight; 8],
-    /// Whether they get out of a grip, each time that it is asked.
-    pub struggles_free: bool,
     /// Where they come to who charge, if the way is clear.
     pub rushes_to: Option<Where>,
     /// On that way they fall asleep.
@@ -906,7 +904,6 @@ impl<'a> Ours<'a> {
             ("flees", person.flight.number()),
             ("attacks", is.traits().attacks.into()),
             ("bonus", person.habits.more_blows.into()),
-            ("saves", person.habits.struggles_free.into()),
             (
                 "clear",
                 person.habits.rushes_to.map_or(0, |room| 2 + room as i64),
@@ -1257,12 +1254,6 @@ impl fight::Scene for Ours<'_> {
         let who = self.place(rider);
         self.part("ride", vec![self.number(rider), by.into()]);
         self.setting.people[who].stays_mounted
-    }
-
-    fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool {
-        let bind = Skill::Bind.number().into();
-        self.part("save", vec![self.number(captor), self.number(who), bind, 0]);
-        self.setting.people[self.place(who)].habits.struggles_free
     }
 
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId) {

@@ -215,7 +215,7 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
 
 // `APPLY_` in structs.h.
 const STRENGTH: i16 = 1;
-const DEXTERITY: i16 = 2;
+pub(crate) const DEXTERITY: i16 = 2;
 const INTELLIGENCE: i16 = 3;
 const WISDOM: i16 = 4;
 const CONSTITUTION: i16 = 5;

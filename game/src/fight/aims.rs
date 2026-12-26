@@ -52,6 +52,12 @@ pub(crate) fn faces(stage: &mut impl Magic, who: CharacterId, whom: CharacterId)
     stage.attacks(who, whom);
 }
 
+/// Somebody is to fight somebody. Whoever fights already goes on with that, as if they had not been
+/// asked: whoever runs the server reads that something is wrong, as in the server in C++.
+pub(crate) fn provokes(stage: &mut impl Magic, whom: CharacterId, by: CharacterId) {
+    stage.attacks(whom, by);
+}
+
 /// Who fights nobody is not told to stop: whoever sits or sleeps would get up by that.
 fn out_of_it(stage: &mut impl Magic, who: CharacterId) {
     if stage.world().opponent(who).is_some() {

@@ -10,9 +10,9 @@
 //! there is a corpse, and at who went to another room: until their next turn, which ends such a
 //! fight ([`Turn::Apart`]).
 //!
-//! Somebody can hold whom they fight, as a shifter does with `bind`. That is a part of the two fights
-//! and nothing of its own: whoever is held fights back, has nobody in their own grip, and is free as
-//! soon as one of the two stops. The server keeps it in both of them, and each can be wrong.
+//! Somebody can hold whom they fight, as a shifter does with `bind`. That is a part of their fight and
+//! nothing of its own: only one holds somebody, whoever is held has nobody in their own grip, and is free
+//! as soon as one of the two stops. The server keeps it in both of them, and each can be wrong.
 //!
 //! `spec/fights.spock` says what must hold, and conformance/ plays its steps in this world and in the
 //! C++ server.
@@ -166,15 +166,14 @@ impl World {
         self.fights.aggressors.retain(|one| *one != who);
     }
 
-    /// Somebody holds whom they fight from now on. False, and nothing has changed, if the other one
-    /// does not fight back, or if one of the two holds somebody already.
+    /// Somebody holds whom they fight from now on, who may be too badly hurt to fight back. False, and
+    /// nothing has changed, if they fight nobody, or if one of the two holds somebody already or is held.
     pub fn hold(&mut self, who: CharacterId) -> bool {
         let Some(whom) = self.opponent(who) else {
             return false;
         };
-        let can = self.opponent(whom) == Some(who)
-            && !self.fights.holders.contains(&who)
-            && !self.fights.holders.contains(&whom);
+        let is_free = |one| !self.fights.holders.contains(&one) && self.captor(one).is_none();
+        let can = is_free(who) && is_free(whom);
         if can {
             self.fights.holders.push(who);
         }
@@ -189,9 +188,8 @@ impl World {
 
     /// Who holds somebody.
     pub fn captor(&self, whom: CharacterId) -> Option<CharacterId> {
-        let who = self.opponent(whom)?;
-        // Others may fight who holds somebody.
-        (self.captive(who) == Some(whom)).then_some(who)
+        let mut holders = self.fights.holders.iter().copied();
+        holders.find(|who| self.opponent(*who) == Some(whom))
     }
 
     /// Whoever holds somebody lets them go, and whoever holds them does. They fight on.
@@ -334,9 +332,9 @@ impl World {
             wrong.push("somebody goes somewhere and charges nobody".to_owned());
         }
         for who in &self.fights.holders {
-            let whom = self.opponent(*who);
-            let fights_back = whom.and_then(|whom| self.opponent(whom)) == Some(*who);
-            if !fights_back || self.captor(*who).is_some() {
+            let whom = self.captive(*who);
+            let is_the_only_one = whom.and_then(|whom| self.captor(whom)) == Some(*who);
+            if !is_the_only_one || self.captor(*who).is_some() {
                 wrong.push(format!("{who:?} holds {whom:?}"));
             }
         }

@@ -53,11 +53,15 @@ pub struct Contest {
 /// Who is quicker of two, once chance has its part.
 #[derive(Clone, Copy, Debug)]
 pub struct Race {
+    /// So much is lost against anybody.
+    pub harder: i32,
     /// So much is lost by the levels that the other one has more, or gained by those that they have
     /// less.
     pub by_level: fn(i32) -> i32,
     /// So much is lost for each step that the other one acts more quickly: [`reaction`].
     pub by_reaction: i32,
+    /// In which abilities one can be quicker. The server has the same steps for each.
+    pub quick: &'static [Ability],
 }
 
 /// How likely something is to go well, in percent: from 5 to 100. Even 100 fails one time in a
@@ -95,20 +99,27 @@ const REACTION: [i8; 26] = [
 
 /// How quickly somebody acts, by their dexterity. More is better.
 pub fn reaction(abilities: &CutAbilities) -> i8 {
-    REACTION[usize::from(abilities.dexterity().min(25))]
+    Ability::Dexterity.quickness(abilities)
 }
 
 impl Ability {
+    fn quickness(self, abilities: &CutAbilities) -> i8 {
+        REACTION[usize::from(self.points(abilities).min(25))]
+    }
+
     fn of(self, who: &Contender) -> i32 {
-        let abilities = &who.abilities;
-        i32::from(match self {
+        self.points(&who.abilities).into()
+    }
+
+    fn points(self, abilities: &CutAbilities) -> u8 {
+        match self {
             Ability::Strength => abilities.strength(),
             Ability::Dexterity => abilities.dexterity(),
             Ability::Intelligence => abilities.intelligence(),
             Ability::Wisdom => abilities.wisdom(),
             Ability::Constitution => abilities.constitution(),
             Ability::Charisma => abilities.charisma(),
-        })
+        }
     }
 }
 
@@ -150,8 +161,11 @@ impl Race {
     /// than 0 against somebody slow or weak.
     fn lost(&self, who: &Contender, whom: &Contender) -> i32 {
         let above = i32::from(whom.level) - i32::from(who.level);
-        let quicker = reaction(&whom.abilities) - reaction(&who.abilities);
-        (self.by_level)(above) + i32::from(quicker) * self.by_reaction
+        let quicker = self.quick.iter().fold(0, |all, ability| {
+            let [one, other] = [who, whom].map(|one| ability.quickness(&one.abilities));
+            all + i32::from(other) - i32::from(one)
+        });
+        self.harder + (self.by_level)(above) + quicker * self.by_reaction
     }
 
     /// Whether the other one is too quick for somebody who knows it so well, in percent.

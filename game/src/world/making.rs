@@ -22,8 +22,8 @@ mod property;
 
 pub(super) use level::raised;
 pub use level::{GivenLevel, Worth};
-pub(crate) use property::WEAPON_SPELL;
 pub use property::add_property;
+pub(crate) use property::{DEXTERITY, WEAPON_SPELL};
 
 /// What every monster has.
 const MANA: i16 = 10;

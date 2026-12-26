@@ -1844,8 +1844,13 @@ fn expert(room: i32, name: &str, class: Class, known: &[Skill]) -> Save {
     save
 }
 
-/// Each entry is a step. Nobody waits longer than two rounds.
+/// Each entry is a step, with the name of its first line. Nobody waits longer than two rounds.
 fn use_all(story: History, all: &[Uses]) -> History {
+    let names: BTreeSet<_> = all.iter().map(|uses| uses[0].1).collect();
+    assert!(
+        names.len() == all.len(),
+        "two steps begin with the same line"
+    );
     all.iter().fold(story, |story, uses| {
         let lines: Vec<_> = uses.iter().map(|(who, line, _)| (*who, *line)).collect();
         story.step(lines[0].1, &lines, 27)
@@ -1894,6 +1899,61 @@ const THROWS: &[Uses] = &[
     ],
 ];
 
+const NOBODY_HERE: &[&str] = &["Nobody here"];
+const EGO: &[&str] = &["You demoralize ", "You try to whip "];
+const AWES: &[&str] = &["You subdue ", "You try to subdue "];
+const GOUGES: &[&str] = &["You gouge ", "You tried to gouge ", "have any eyes"];
+const STUNS: &[&str] = &["You stun ", "You fail to stun "];
+const BINDS: &[&str] = &["You pounce on ", "You try to bind ", "You release "];
+const CONTRACTS: &[&str] = &["You contract...", "You need to be binding"];
+const FEINTS: &[&str] = &["You try to make a feinting", "You make a feinting"];
+const FURIES: &[&str] = &["You enter the state of fury"];
+const PUNCHES: &[&str] = &["What a ", "You tried to punch "];
+
+/// The same for what holds somebody, or takes from them what they fight with. Cid is a shifter, Bob a thief
+/// with a dagger, Dee a ranger with the shield of a paladin and Eve a monk without a weapon.
+const HOLDS: &[Uses] = &[
+    &[
+        (CID, "contract", &["You need to be binding"]),
+        (ANN, "awe dummy", &["You must be fighting someone!"]),
+        (BOB, "gouge nobody", NOBODY_HERE),
+        (DEE, "stun nobody", NOBODY_HERE),
+        // Nobody gets away through it.
+        (EVE, "close hatch", &["Ok."]),
+        (EVE, "pinch nobody", NOBODY_HERE),
+    ],
+    &[
+        (BOB, "feint nobody", NOBODY_HERE),
+        (DEE, "spunch nobody", NOBODY_HERE),
+        (EVE, "fury nobody", NOBODY_HERE),
+    ],
+    &[
+        (CID, "bind dummy", BINDS),
+        (ANN, "ego dummy", EGO),
+        (BOB, "gouge dummy", GOUGES),
+    ],
+    &[
+        (DEE, "stun dummy", STUNS),
+        (EVE, "pinch dummy", STUNS),
+        // Whoever is thrown off sits there. Whoever holds somebody lets go of them by the same word.
+        (CID, "stand", &[]),
+        (CID, "contract", CONTRACTS),
+        (ANN, "awe", AWES),
+    ],
+    &[(BOB, "feint dummy", FEINTS)],
+    &[(DEE, "spunch dummy", PUNCHES), (EVE, "fury dummy", FURIES)],
+    &[(CID, "bind propeve", BINDS), (DEE, "look", &[])],
+    &[
+        (EVE, "flee", &[]),
+        (CID, "stand", &[]),
+        (CID, "contract", CONTRACTS),
+    ],
+    &[(BOB, "gouge propann", GOUGES)],
+    &[(ANN, "look", &[]), (CID, "bind propeve", BINDS)],
+    &[(DEE, "stun propbob", STUNS), (EVE, "look", &[])],
+    &[(CID, "stand", &[]), (BOB, "look", &[])],
+];
+
 /// A city in which players may strike each other in the cafe, which has a hatch.
 fn city_with_an_arena(label: &str) -> World {
     let world = city_of_fights(label);
@@ -1904,6 +1964,15 @@ fn city_with_an_arena(label: &str) -> World {
         format!("{rest}D1\n~\nhatch~\n1 -1 {GROCER}\nS\n")
     });
     world
+}
+
+fn dagger() -> Object {
+    Object {
+        type_flag: ItemKind::Weapon.number() as u8,
+        value: [0, 1, 6, 8],
+        name: b"dagger".to_vec(),
+        ..item(7, Slot::Wielded as i16)
+    }
 }
 
 /// Three who throw down a monster that lasts, and each other. Another one takes a door.
@@ -1940,6 +2009,42 @@ fn throws(seed: u64) -> History {
         .log_in(DEE)
         .log_in(EVE);
     use_all(story, THROWS).step("time passes", &[], 150).stop()
+}
+
+/// Five who hold, blind, stun, shame and confuse a monster that lasts, and then each other.
+fn holds(seed: u64) -> History {
+    let mut ann = expert(CAFE, ANN, Class::Psionicist, &[Skill::Awe, Skill::Ego]);
+    let mut bob = expert(CAFE, BOB, Class::Thief, &[Skill::Feint, Skill::Gouge]);
+    // Nobody learns to awe below level 80, or to gouge below level 70.
+    for one in [&mut ann, &mut bob] {
+        (one.level, one.max_level) = ([85; 16], [85; 16]);
+    }
+    bob.objects = vec![dagger()];
+    let cid = [Skill::Bind, Skill::Contract];
+    let mut dee = expert(CAFE, DEE, Class::Ranger, &[Skill::Stun, Skill::ShieldPunch]);
+    dee.class |= 1 << Class::Paladin as i32;
+    dee.objects = vec![Object {
+        type_flag: ItemKind::Armor.number() as u8,
+        weight: 7,
+        name: b"shield".to_vec(),
+        ..item(8, Slot::Shield as i16)
+    }];
+    let story = History::new("holds", seed, city_with_an_arena)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(CID, expert(CAFE, CID, Class::Shifter, &cid), false)
+        .player(DEE, dee, false)
+        .player(
+            EVE,
+            expert(CAFE, EVE, Class::Monk, &[Skill::Fury, Skill::Pinch]),
+            false,
+        )
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(DEE)
+        .log_in(EVE);
+    use_all(story, HOLDS).step("time passes", &[], 150).stop()
 }
 
 /// Three who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
@@ -2017,12 +2122,7 @@ fn skills(seed: u64) -> History {
     let mut thief = someone(BOB, Class::Thief, &bob);
     // Nobody diverts a fight below level 73.
     (thief.level, thief.max_level) = ([80; 16], [80; 16]);
-    thief.objects = vec![Object {
-        type_flag: ItemKind::Weapon.number() as u8,
-        value: [0, 1, 6, 8],
-        name: b"dagger".to_vec(),
-        ..item(7, Slot::Wielded as i16)
-    }];
+    thief.objects = vec![dagger()];
     // No single class has all of what she does.
     let mut fighter = someone(EVE, Class::Warrior, &eve);
     fighter.class |= 1 << Class::Paladin as i32 | 1 << Class::Monk as i32;
@@ -4907,6 +5007,7 @@ fn commands_do_the_same() {
         (tell_all(skills, &not_yet), SKILLS),
         (tell_all(attacks, &not_yet), ATTACKS),
         (tell_all(throws, &not_yet), THROWS),
+        (tell_all(holds, &not_yet), HOLDS),
     ] {
         wrong.append(&mut unread(&told, all));
         seen.called.extend(told.seen.called);

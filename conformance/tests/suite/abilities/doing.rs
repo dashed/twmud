@@ -20,13 +20,12 @@ use crate::{cover, reaches};
 
 /// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
 /// for nothing then.
-const MISSING: [Skill; 8] = [
+const MISSING: [Skill; 7] = [
     Skill::Bash,
     Skill::Disarm,
     Skill::Kick,
     Skill::LayHands,
     Skill::PhantasmalKiller,
-    Skill::Stun,
     Skill::Trip,
     Skill::WarCry,
 ];

@@ -16,7 +16,7 @@ use crate::find::unseen::real_names;
 use crate::spells::{LetsOut, together};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId};
+use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId, World};
 use crate::world::number::Direction;
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -98,9 +98,6 @@ pub trait Breaks: Stage {
 pub trait Scene: Breaks + Flees + Killing + LetsOut {
     /// What is read of spells and skills: [`Deeds`](crate::world::template::Deeds).
     fn texts(&self) -> &[Text];
-    /// Whether somebody gets out of the grip of another one: `NewSkillSave` with `SKILL_BIND`.
-    /// TODO(#20): this comes with the skill.
-    fn struggles_free(&mut self, who: CharacterId, captor: CharacterId) -> bool;
     /// What somebody does in their turn besides blows, if they have anything of the kind.
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId);
 
@@ -245,12 +242,12 @@ fn falls(scene: &mut impl Scene, rider: CharacterId) {
 }
 
 /// A text for whoever strikes, with the number behind it if they want to know: `show_dam_check`.
-fn shown(scene: &impl Scene, striker: CharacterId, text: Phrase, damage: i32) -> Phrase {
-    if !scene.world().has_chosen(striker, PlayerFlags::SHOW_DAM) {
+pub(crate) fn shown(world: &World, striker: CharacterId, text: Phrase, damage: i32) -> Phrase {
+    if !world.has_chosen(striker, PlayerFlags::SHOW_DAM) {
         return text;
     }
     let number = damage.to_string();
-    if !scene.world().sees_colors(striker) {
+    if !world.sees_colors(striker) {
         return text.then(" -=").words(number.as_bytes()).then("=-");
     }
     let color = match damage {

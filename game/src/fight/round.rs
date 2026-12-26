@@ -17,7 +17,7 @@ use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
-use crate::world::flags::RoomFlags;
+use crate::world::flags::{Immunities, RoomFlags};
 use crate::world::live::{CharacterId, Down, Feeling, Turn, World};
 
 /// Nobody turns to somebody whom so many attack already.
@@ -76,11 +76,11 @@ pub fn round(scene: &mut impl Scene) {
             if is_apart || !world.is_awake(who) {
                 scene.world_mut().releases(who);
             }
-        } else if world.captor(who).is_some() {
-            if is_apart {
+        } else if let Some(captor) = world.captor(who) {
+            if is_apart || whom != captor {
                 scene.world_mut().releases(who);
             } else {
-                struggles(scene, who, whom);
+                struggles(scene, who, captor);
             }
         } else {
             fights(scene, who, whom, is_apart);
@@ -99,7 +99,9 @@ fn struggles(scene: &mut impl Scene, who: CharacterId, captor: CharacterId) {
         return scene.act(&act.hidden(), To::Room);
     }
     let act = |text| Act::new(text, captor).towards(who);
-    if scene.struggles_free(who, captor) {
+    let hold = Immunities::HOLD;
+    let escape = (scene.world()).escape(who, captor, Skill::Bind, 0, hold);
+    if escape.comes(scene.random()) {
         for (text, to) in [
             (
                 "You are thrown to the ground as $N struggles free!",

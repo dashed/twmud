@@ -242,7 +242,7 @@ static struct obj_data *what[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What somebody is told to do, or has done to them. */
 static struct {
-    long rides, saves, flees, clear, dozes, sees, dies, survives, wears, unsaved, loots;
+    long rides, flees, clear, dozes, sees, dies, survives, wears, unsaved, loots;
     /* In a turn: with a special procedure, with one of three programs of a monster, and with the
      * programs of items. Then as they kill, and with two programs as they die. */
     long does[8];
@@ -517,15 +517,6 @@ static void told_poison(ubyte level, struct char_data *ch, struct char_data *vic
     event("poison");
     printf(",%d,%d,%d", level, character(ch), character(victim));
     done();
-}
-
-static int asked_save(struct char_data *by, struct char_data *ch, int skill, int modifier, long)
-{
-    int n = character(ch);
-    event("save");
-    printf(",%d,%d,%d,%d", character(by), n, skill, modifier);
-    done();
-    return n < 0 ? 0 : fate[n].saves;
 }
 
 static void go_to(struct char_data *ch, long to)
@@ -898,7 +889,6 @@ static void pass_hour(void)
 #define DamageStuff told_wear
 #define MakeScrap told_scrap
 #define poison_effect told_poison
-#define NewSkillSave asked_save
 #define do_flee told_flee
 #define do_look told_look
 #define do_move told_move
@@ -1358,7 +1348,6 @@ static void be(void)
     }
     else if (!strcmp(of, "flees")) fate[n].flees = value;
     else if (!strcmp(of, "rides")) fate[n].rides = value;
-    else if (!strcmp(of, "saves")) fate[n].saves = value;
     else if (!strncmp(of, "does_", 5)) fate[n].does[atoi(of + 5)] = value;
     else if (!strcmp(of, "clear")) fate[n].clear = value;
     else if (!strcmp(of, "dozes")) fate[n].dozes = value;

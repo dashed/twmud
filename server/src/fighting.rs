@@ -56,12 +56,6 @@ impl<P> fight::Scene for Play<'_, P> {
         &self.game.texts.deeds.blows
     }
 
-    /// Nobody can hold somebody yet: `bind` is not here.
-    fn struggles_free(&mut self, _: CharacterId, _: CharacterId) -> bool {
-        self.is_missing(Part::Holding);
-        true
-    }
-
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId) {
         let programs = self.programs();
         let begins = &mut moment::Moment::begins();

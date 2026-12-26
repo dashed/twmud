@@ -29,6 +29,8 @@
  *                        is how they strike with them by it, a TYPE_*, or 0
  *   follows WHO WHOM     they follow somebody already
  *   fights WHO WHOM      they fight somebody already
+ *   holds WHO            they hold whom they fight
+ *   blows WHO MORE       they have so many blows more in their next turn
  *   rides WHO WHOM       they ride somebody
  *   hunts WHO WHOM       they hunt somebody in another room
  *   falls WHO POSITION   they lie like this, also in a fight
@@ -88,6 +90,7 @@
  *                          on and 1 for taken off
  *                          door ROOM WAY FLAGS, of the first room, its neighbor and the far one
  *                          fights WHO WHOM, of all who fight, new monsters aside
+ *                          blows WHO MORE, of all who have more or fewer in their next turn
  *                          sky SKY
  *                          charge SPELL WHOM
  *                          player WHO LEVELx11 CLASS LEVEL EXPERIENCE, and what their last death took
@@ -1120,6 +1123,15 @@ static void state(void)
         /* Whom the dead fought is not asked. */
         if (whom && !person[i].ch->gone) printf("fights %d %d\n", i, number_of(whom));
     }
+    for (int i = 0; i < persons; i++) {
+        struct char_data *whom = person[i].ch->specials.binding;
+        if (!whom) continue;
+        if (whom->specials.binded_by != person[i].ch) exit(6);
+        printf("holds %d %d\n", i, number_of(whom));
+    }
+    for (int i = 0; i < persons; i++)
+        if (person[i].ch->specials.bonus_attks && !person[i].ch->gone)
+            printf("blows %d %d\n", i, person[i].ch->specials.bonus_attks);
     struct obj_data *obj;
     AITER_F(each, obj, struct obj_data *, &object_list) {
         struct char_data *owner = obj->carried_by ? obj->carried_by : obj->equipped_by;
@@ -1444,6 +1456,13 @@ int main(int, char **file)
             } else if (is_next("fights")) {
                 struct char_data *ch = person[word()].ch;
                 fights(ch, person[word()].ch);
+            } else if (is_next("blows")) {
+                struct char_data *ch = person[word()].ch;
+                ch->specials.bonus_attks = word();
+            } else if (is_next("holds")) {
+                struct char_data *ch = person[word()].ch, *whom = ch->specials.fighting;
+                ch->specials.binding = whom;
+                whom->specials.binded_by = ch;
             } else if (is_next("rides")) {
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;

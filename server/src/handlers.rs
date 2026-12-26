@@ -87,11 +87,13 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::attributes(play, given.who, now);
         },
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
+        Handler::Awe => uses_a_skill,
         Handler::Backstab => uses_a_skill,
         Handler::Ban => |play, given| admission::ban(play, given.who, given.argument),
         Handler::Bash => uses_a_skill,
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
+        Handler::Bind => uses_a_skill,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
@@ -115,6 +117,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.is_missing(Part::SpecialProcedures);
             fight::consider(play, given.who, given.argument, |_| false);
         },
+        Handler::Contract => uses_a_skill,
         Handler::Credits => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.credits);
@@ -130,6 +133,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Eat => |play, given| drinking::eat(play, given.who, given.argument),
         Handler::Echo => |play, given| speech::echo(play, given.who, given.argument),
+        Handler::EgoWhip => uses_a_skill,
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
@@ -137,6 +141,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
+        Handler::Feint => uses_a_skill,
         Handler::Flags => |play, given| settings::flags(play, given.who),
         Handler::Flee => |play, given| attacking::flee(play, given.who),
         Handler::Follow => |play, given| {
@@ -151,6 +156,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Form => uses_a_skill,
         Handler::Freeze => |play, given| admission::freeze(play, given.who, given.argument),
         Handler::Fsave => |play, given| notices::saves(play, given.who),
+        Handler::Fury => uses_a_skill,
         // Nothing is left of it in the C++ server either.
         Handler::Gain => |_, _| {},
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
@@ -158,6 +164,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Goto => |play, given| places::goto(play, given.who, given.argument),
+        Handler::Gouge => uses_a_skill,
         Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
         Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
@@ -273,6 +280,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             messages::page(play, given.who, given.argument, given.call.whose());
         },
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
+        Handler::Pinch => uses_a_skill,
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
         Handler::Points => |play, given| {
@@ -356,6 +364,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             oneself::score(play, given.who, now);
         },
         Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
+        Handler::ShieldPunch => uses_a_skill,
         Handler::Shift => uses_a_skill,
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
@@ -383,6 +392,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
+        Handler::Stun => uses_a_skill,
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Taste => |play, given| drinking::taste(play, given.who, given.argument),
@@ -454,9 +464,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Appraise
         | Handler::Auction
         | Handler::Aura
-        | Handler::Awe
         | Handler::Bet
-        | Handler::Bind
         | Handler::Blessing
         | Handler::Brainstorm
         | Handler::Breath
@@ -465,26 +473,21 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Canibalize
         | Handler::ChargeElements
         | Handler::Compare
-        | Handler::Contract
         | Handler::Create
         | Handler::Debug
         | Handler::Dispel
         | Handler::DrainMana
         | Handler::Dup
         | Handler::Edit
-        | Handler::EgoWhip
         | Handler::Events
         | Handler::Explode
         | Handler::Expset
-        | Handler::Feint
         | Handler::Fiddle
         | Handler::Find
         | Handler::Fire
         | Handler::Flail
-        | Handler::Fury
         | Handler::Gateway
         | Handler::Generate
-        | Handler::Gouge
         | Handler::GroupAttack
         | Handler::HolyWarcry
         | Handler::Hunt
@@ -505,7 +508,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Peek
         | Handler::PhantasmalKiller
         | Handler::Pick
-        | Handler::Pinch
         | Handler::Player
         | Handler::Practice
         | Handler::Probe
@@ -528,7 +530,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Search
         | Handler::Set
         | Handler::SetTrap
-        | Handler::ShieldPunch
         | Handler::Show
         | Handler::Slownames
         | Handler::Stat
@@ -536,7 +537,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stay
         | Handler::Steal
         | Handler::String
-        | Handler::Stun
         | Handler::Suggestion
         | Handler::Swapzone
         | Handler::Tan

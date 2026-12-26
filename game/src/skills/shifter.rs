@@ -268,7 +268,7 @@ pub(super) const LIMB: Feat = Feat {
             Step::Free(Actor, Skill::Limb),
         ],
     }),
-    instead: Some((If::LevelIn(Actor, Class::Shifter, TWO_LIMBS_AT), &TWO_LIMBS)),
+    instead: &[(If::LevelIn(Actor, Class::Shifter, TWO_LIMBS_AT), &TWO_LIMBS)],
     trial: Trial {
         well: Cost {
             mana: Mana::All,

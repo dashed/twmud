@@ -125,7 +125,7 @@ const fn way(what: Skill) -> Option<Way> {
         | Skill::Berserk
         | Skill::IllusionaryShroud
         | Skill::Tolerance => Way::Uses(Named::Nobody),
-        Skill::Blast | Skill::Thrust => Way::Uses(Named::Target),
+        Skill::Blast | Skill::Stun | Skill::Thrust => Way::Uses(Named::Target),
         Skill::Backstab => Way::Uses(Named::TargetInAnyCase),
         Skill::AnimalSummoning => {
             Way::Calls("$n conjures assistance from the wilds with an utterance of 'ansum'.")

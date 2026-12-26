@@ -253,7 +253,7 @@ impl Shield {
             _ => Some(power),
         };
         let mine = match number {
-            Some(number) => shown(scene, by, said.actor.into(), number),
+            Some(number) => shown(scene.world(), by, said.actor.into(), number),
             None => said.actor.into(),
         };
         scene.act(&act(mine), To::Actor);

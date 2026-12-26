@@ -1,44 +1,65 @@
 //! Skills that somebody uses: the line that they type, whether they may, the draw, what it costs
 //! and all that comes of it, with the server's own functions beside `game::skills::feats`.
 
+use std::collections::BTreeMap;
+
 use conformance::places::Lowest;
 use conformance::spells::{
     At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Person, Place, Scene, Seen,
     Shield, Thing,
 };
-use conformance::world::NOW;
+use conformance::world::{NOW, Seeded};
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::effects::change::Change;
 use game::effects::lasting::Hands;
+use game::random::Random;
 use game::skills::feats::{Feat, Whom, feat};
 use game::skills::{Known, NOBODY, Refusal, Skill, Targets};
 use game::telling::Line;
 use game::world::code::Sector;
-use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, RoomFlags};
+use game::world::flags::{
+    AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+};
 use game::world::live::{Conditions, Slot, World};
 use game::world::number::ItemNumber;
 use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::seldom::{Brings, Seldom};
-use crate::spells::{CHARMED, change, classes, person, rarely, read_in, rig};
+use crate::spells::{CHARMED, change, classes, in_a_field, person, rarely, read_in, rig, somebody};
 use crate::{cover, reaches};
 
 /// What somebody does in a fight in which others are.
-const IN_A_BRAWL: [Skill; 11] = [
+const IN_A_BRAWL: [Skill; 18] = [
+    Skill::Awe,
     Skill::Backstab,
     Skill::Bash,
+    Skill::Bind,
     Skill::Circle,
+    Skill::Contract,
     Skill::Disarm,
     Skill::Divert,
+    Skill::Feint,
+    Skill::Fury,
+    Skill::Gouge,
     Skill::HeroicRescue,
     Skill::Kick,
     Skill::MonkKick,
     Skill::Rescue,
+    Skill::ShieldPunch,
     Skill::Taunt,
     Skill::Trip,
 ];
+
+/// `APPLY_DEX`
+const DEXTERITY: i8 = 2;
+
+/// `APPLY_CHAR_WEIGHT`
+const WEIGHT: i8 = 10;
+
+/// What somebody can also do to those who are too badly hurt to fight back.
+const LEAVES_THEM_DOWN: [Skill; 4] = [Skill::Bind, Skill::Contract, Skill::Pinch, Skill::Stun];
 
 /// All that are in the table, with their commands.
 fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
@@ -89,9 +110,13 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         Skill::Taunt => 20,
         _ => i16::try_from(terms.mana).unwrap(),
     };
-    let steps = if skill == Skill::Circle { 15 } else { 10 };
-    user.mana = *g.weighted(&[(10, 200), (2, price), (1, price - 1)]);
-    user.moves = *g.weighted(&[(6, 100), (1, steps), (1, steps - 1), (1, 0)]);
+    let steps = match skill {
+        Skill::Circle => 15,
+        Skill::Fury => 155,
+        _ => 10,
+    };
+    user.mana = *g.weighted(&[(10, 200), (2, price), (2, price - 1)]);
+    user.moves = *g.weighted(&[(6, 300), (1, steps), (1, steps - 1), (1, 0)]);
     // Whoever circles without that strikes like anybody else.
     if skill == Skill::Circle && !rarely(g, 4) {
         user.knows.push((Skill::Backstab, *g.pick(&[100, 60, 1])));
@@ -231,8 +256,8 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
 const A_THRONG: usize = 6;
 
 /// Who of these fights whom, who leads a group, and who is on a horse. The first one uses a skill for the
-/// second one, more often than not. In a crowd so many attack the one of that number, who fights one of
-/// them.
+/// second one, more often than not. If there is a crowd, so many of the others attack the one it is about,
+/// who fights one of them.
 fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: Option<(usize, usize)>) {
     // Whoever stabs from behind comes before a fight, more often than not.
     let is_unseen = skill == Skill::Backstab && !rarely(g, 4);
@@ -261,6 +286,9 @@ fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: Option<(usi
         true => None,
         false => Some(g.int(1..people.len())),
     };
+    for one in &mut *people {
+        one.fights = one.fights.filter(|_| one.hit_points > 0);
+    }
     // Whoever has stood up in a fight goes on with it.
     if rarely(g, 3) {
         people[0].falls = Some(Position::Standing);
@@ -290,6 +318,23 @@ fn brawl(g: &mut Source, people: &mut [Person], skill: Skill, crowd: Option<(usi
     }
 }
 
+/// Some hold whom they fight. Nobody is held twice, or holds somebody and is held. It comes last, as nobody
+/// holds one whom they do not fight.
+fn grapple(g: &mut Source, people: &mut [Person], skill: Skill) {
+    let mut is_bound = vec![false; people.len()];
+    for who in 0..people.len() {
+        let is_meant = who == 0 && skill == Skill::Contract && !rarely(g, 4);
+        if let Some(whom) = people[who].fights
+            && !is_bound[who]
+            && !is_bound[whom]
+            && (is_meant || rarely(g, 5))
+        {
+            (is_bound[who], is_bound[whom]) = (true, true);
+            people[who].holds = true;
+        }
+    }
+}
+
 /// Whoever uses the skill, who else is there, and what they type.
 pub(super) fn scene(
     g: &mut Source,
@@ -300,12 +345,14 @@ pub(super) fn scene(
     let mut people = vec![user(g, skill)];
     let is_a_brawl = IN_A_BRAWL.contains(&skill);
     // By chance alone, that many in the same room hardly ever attack the same one. Nobody can be bashed or
-    // stabbed then, and in a smaller crowd whoever is stabbed seldom turns around.
+    // stabbed then, in a smaller crowd whoever is stabbed seldom turns around, and nobody hears what whoever is
+    // attacked by many says.
     let crowd = match skill {
         Skill::Bash | Skill::Trip if rarely(g, 8) => Some((1, A_THRONG)),
         Skill::Divert if rarely(g, 8) => Some((0, A_THRONG)),
         Skill::Backstab | Skill::Circle if rarely(g, 8) => Some((1, 4)),
         Skill::Backstab | Skill::Circle if rarely(g, 4) => Some((1, 2)),
+        Skill::Rescue | Skill::Taunt if g.bool() => Some((1, 1)),
         _ => None,
     };
     let others = match crowd {
@@ -315,7 +362,12 @@ pub(super) fn scene(
     };
     for _ in 0..others {
         let mut other = person(g, &people);
-        other.hit_points = other.hit_points.max(1);
+        // Some lie there with their wounds.
+        let is_down = LEAVES_THEM_DOWN.contains(&skill) && rarely(g, 6);
+        other.hit_points = match is_down {
+            true => -g.int(0..4),
+            false => other.hit_points.max(1),
+        };
         if crowd.is_some() {
             other.place = Place::Here;
         }
@@ -331,6 +383,18 @@ pub(super) fn scene(
             // The procedures of some give them a class, and with it other saving throws.
             if rarely(g, 3) {
                 other.takes_up(*g.pick(&Class::ALL));
+            } else if skill == Skill::Feint && g.bool() {
+                // These have more than one blow in a turn.
+                other = other.of_kind(g.pick(&KINDS).0);
+            }
+        }
+        // Some have no eyes to gouge out any more, or have learned to fight without.
+        if skill == Skill::Gouge {
+            if rarely(g, 8) {
+                other.affected = other.affected.with(AffectFlags::BLIND);
+            }
+            if g.bool() {
+                other.knows = vec![(Skill::BlindFighting, *g.pick(&[100, 50]))];
             }
         }
         // No monster has power over a god.
@@ -344,6 +408,34 @@ pub(super) fn scene(
     let held = people.iter_mut().enumerate();
     let things = held.filter_map(|(who, person)| armed(g, who, person));
     let mut things: Vec<Thing> = things.collect();
+    // Few have by chance what they need to stab somebody.
+    if [Skill::Backstab, Skill::Circle].contains(&skill) && !rarely(g, 4) {
+        things.retain(|held| !matches!(held.at, At::Worn(0, Slot::Wielded)));
+        let mut knife = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
+        knife.values = [0, g.int(1..4), g.int(1..9), g.int(5..10)];
+        things.push(knife);
+    }
+    for person in &mut people {
+        if [Skill::Feint, Skill::Fury].contains(&skill) && rarely(g, 3) {
+            person.blows = *g.pick(&[1, 3, 9, -2]);
+        }
+    }
+    if skill == Skill::ShieldPunch {
+        // The heavier whoever strikes is and what they hold in front of them, the harder it is.
+        if !rarely(g, 8) {
+            let shield = ItemNumber(*g.pick(&[3042, 3032]));
+            things.push(Thing::new(At::Worn(0, Slot::Shield), shield));
+        }
+        for person in &mut people {
+            let more = *g.weighted(&[(3, 0), (1, 120), (1, -120)]);
+            person
+                .under
+                .push((Skill::Bless, 9, change(WEIGHT, more, 0)));
+        }
+        if people[0].body == Body::Player && g.bool() {
+            people[0].chosen = PlayerFlags::SHOW_DAM;
+        }
+    }
     // Somebody has loaded a bow, which falls down together with what is loaded.
     if skill == Skill::Disarm {
         for who in 0..people.len() {
@@ -374,6 +466,7 @@ pub(super) fn scene(
         (Skill::GreatSight, change(0, 0, AffectFlags::GREAT_SIGHT.0)),
         (Skill::Wings, change(0, 0, AffectFlags::FLYING.0)),
         (Skill::Gills, change(0, 0, AffectFlags::WATERBREATH.0)),
+        (Skill::Ego, change(DEXTERITY, -3, 0)),
     ];
     for person in &mut people {
         let own = given.iter().filter(|(of, _)| *of == skill);
@@ -406,6 +499,10 @@ pub(super) fn scene(
         brawl(g, &mut people, skill, crowd);
     } else if people.len() > 1 && rarely(g, 2) {
         people[0].fights = Some(g.int(1..people.len()));
+        // Whoever has stood up in a fight goes on with it.
+        if skill == Skill::Ego {
+            people[0].falls = Some(Position::Standing);
+        }
     } else if !here.is_empty() && rarely(g, 4) {
         people[0].rides = Some(*g.pick(&here));
     }
@@ -427,6 +524,9 @@ pub(super) fn scene(
         let mut dagger = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
         dagger.values = [0, g.int(1..4), g.int(1..9), g.int(5..10)];
         things.push(dagger);
+    }
+    if is_a_brawl {
+        grapple(g, &mut people, skill);
     }
     let named = match g.weighted(&[(5, 0), (2, 1), (1, 2), (1, 3), (1, 4)]) {
         0 => format!("person{}", here.first().unwrap_or(&0)),
@@ -754,6 +854,196 @@ fn what_a_shifter_has_made_needs_mana() {
     });
 }
 
+/// Something that one draw decides between two people.
+struct Odds {
+    /// What counts for it here.
+    when: &'static str,
+    skill: Skill,
+    /// How the three stand: whoever does it, whom they mean, and another one.
+    stand: fn(&mut Scene),
+    /// The draw that decides, from 1 to 100. None for a seed with which another one has decided before.
+    draw: fn(&mut Seeded) -> Option<i32>,
+    /// What comes of it for the draws on one side.
+    then: &'static str,
+}
+
+const ODDS: [Odds; 12] = [
+    Odds {
+        when: "somebody sees the thief",
+        skill: Skill::Backstab,
+        stand: |_| {},
+        draw: first,
+        then: "the stab goes in",
+    },
+    Odds {
+        when: "somebody does not see the thief",
+        skill: Skill::Backstab,
+        stand: |scene| scene.people[0].affected = AffectFlags::INVISIBLE,
+        draw: first,
+        then: "the stab goes in",
+    },
+    Odds {
+        when: "somebody sees the thief, and fights another one",
+        skill: Skill::Backstab,
+        stand: |scene| scene.people[1].fights = Some(2),
+        draw: first,
+        then: "the stab goes in",
+    },
+    Odds {
+        when: "a thief gets around somebody",
+        skill: Skill::Circle,
+        stand: |scene| scene.people[0].fights = Some(1),
+        draw: first,
+        then: "nobody is struck",
+    },
+    Odds {
+        when: "a thief gets around somebody whom two attack",
+        skill: Skill::Circle,
+        stand: |scene| {
+            scene.people[0].fights = Some(1);
+            scene.people[2].fights = Some(1);
+        },
+        draw: first,
+        then: "nobody is struck",
+    },
+    Odds {
+        when: "a thief is behind somebody in a fight",
+        skill: Skill::Circle,
+        stand: |scene| scene.people[0].fights = Some(1),
+        draw: second,
+        then: "the stab goes in",
+    },
+    Odds {
+        when: "somebody gets out of a grip",
+        skill: Skill::Bind,
+        stand: |_| {},
+        draw: first,
+        then: "holds somebody from now on",
+    },
+    Odds {
+        when: "cold does not harm the eyes",
+        skill: Skill::Gouge,
+        stand: |scene| resists(scene, Immunities::COLD),
+        draw: percent,
+        then: "is blind",
+    },
+    Odds {
+        when: "energy does not harm the eyes",
+        skill: Skill::Gouge,
+        stand: |scene| resists(scene, Immunities::ENERGY),
+        draw: percent,
+        then: "is blind",
+    },
+    Odds {
+        when: "a shield is something blunt",
+        skill: Skill::ShieldPunch,
+        stand: |scene| {
+            let shield = Thing::new(At::Worn(0, Slot::Shield), ItemNumber(3042));
+            scene.things.push(shield);
+            resists(scene, Immunities::BLUNT);
+        },
+        draw: percent,
+        then: "hurts somebody",
+    },
+    Odds {
+        when: "awe is energy",
+        skill: Skill::Awe,
+        stand: |scene| {
+            scene.people[0].fights = Some(1);
+            scene.people[1].fights = Some(0);
+            resists(scene, Immunities::ENERGY);
+        },
+        draw: percent,
+        then: "fights nobody any more",
+    },
+    Odds {
+        when: "an enemy falls for it",
+        skill: Skill::Divert,
+        stand: |scene| {
+            scene.people[0].fights = Some(2);
+            scene.people[2].fights = Some(0);
+        },
+        draw: percent,
+        then: "the two fight each other",
+    },
+];
+
+fn resists(scene: &mut Scene, kinds: Immunities) {
+    scene.people[1].immunity.resistant = kinds;
+}
+
+fn first(random: &mut Seeded) -> Option<i32> {
+    Some(random.number(1, 100))
+}
+
+/// Behind one so high that nobody is safe by it.
+fn second(random: &mut Seeded) -> Option<i32> {
+    (first(random) > Some(95)).then(|| random.number(1, 100))
+}
+
+fn percent(random: &mut Seeded) -> Option<i32> {
+    Some(random.percent())
+}
+
+/// A seed for each number that this draw can be.
+fn seeds_for_each(draw: fn(&mut Seeded) -> Option<i32>) -> BTreeMap<i32, u64> {
+    let mut seeds = BTreeMap::new();
+    for seed in 0..1_000_000 {
+        if let Some(number) = draw(&mut Seeded::new(seed)) {
+            seeds.entry(number).or_insert(seed);
+        }
+        if seeds.len() == 100 {
+            return seeds;
+        }
+    }
+    panic!("only {} numbers come up", seeds.len());
+}
+
+/// Where one draw decides between two people, it is the same number on which that turns. By chance a
+/// number that is wrong by a few shows in one of a hundred cases, so here the draw takes each value.
+#[test]
+fn a_contest_turns_on_the_same_number_as_in_the_server() {
+    let feats = feats();
+    let mut server = rig();
+    for odds in ODDS {
+        let skill = odds.skill;
+        let (.., command) = { feats.iter() }
+            .find(|(one, ..)| *one == skill)
+            .expect("it is in the table");
+        let line = format!("{command} person1");
+        let mut user = Person {
+            knows: vec![(skill, 60), (Skill::Backstab, 60)],
+            ..somebody()
+        };
+        // The two are of one level.
+        let least = |class: &Class| skill.terms().levels.of(*class);
+        let class = { Class::ALL.into_iter() }.min_by_key(least);
+        let class = class.expect("there are some");
+        let level = least(&class).max(50);
+        user.is_also(class, level);
+        let mut other = somebody();
+        other.is_also(Class::Warrior, level);
+        let other = other.into_monster();
+        let mut scene = in_a_field(vec![user, other.clone(), other]);
+        if [Skill::Backstab, Skill::Circle].contains(&skill) {
+            let mut knife = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
+            knife.values = [0, 1, 4, 5];
+            scene.things.push(knife);
+        }
+        (odds.stand)(&mut scene);
+
+        let seeds = seeds_for_each(odds.draw);
+        let came = seeds.values().map(|seed| {
+            let (theirs, said) = scene.server_reads(&mut server, &line, *seed);
+            assert_eq!(scene.ours_reads(&line, *seed), theirs, "{}", odds.when);
+            what_came(&scene, skill, &theirs, &said).contains(&odds.then)
+        });
+        let came: Vec<bool> = came.collect();
+        let turns = came.windows(2).filter(|two| two[0] != two[1]).count();
+        assert_eq!(turns, 1, "{}: {came:?}", odds.when);
+    }
+}
+
 /// All that somebody can read of a feat.
 fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
     let mut texts = Vec::new();
@@ -764,7 +1054,7 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
     read_in(feat.begins, &mut texts);
     read_in(feat.well, &mut texts);
     read_in(feat.badly, &mut texts);
-    if let Some((_, other)) = feat.instead {
+    for (_, other) in feat.instead {
         texts.append(&mut texts_of(other));
     }
     if let Some(choice) = feat.choice {
@@ -811,11 +1101,20 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Combustion,
                 Skill::Constrict,
                 Skill::ThoughtThrow,
+                Skill::Awe,
+                Skill::Bind,
+                Skill::Ego,
+                Skill::Gouge,
+                Skill::Pinch,
+                Skill::Stun,
+                Skill::Feint,
+                Skill::Fury,
+                Skill::ShieldPunch,
             ],
             &["nobody is meant"],
         ),
         Brings::These(
-            &[Skill::Adrenalize, Skill::Levitate],
+            &[Skill::Adrenalize, Skill::Levitate, Skill::Ego],
             &["for somebody else"],
         ),
         Brings::These(
@@ -858,6 +1157,10 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Tolerance,
                 Skill::Vanish,
                 Skill::Wings,
+                Skill::Awe,
+                Skill::Bind,
+                Skill::Contract,
+                Skill::Ego,
             ],
             &["costs mana"],
         ),
@@ -879,6 +1182,12 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Rescue,
                 Skill::Thrust,
                 Skill::Trip,
+                Skill::Gouge,
+                Skill::Pinch,
+                Skill::Stun,
+                Skill::Feint,
+                Skill::Fury,
+                Skill::ShieldPunch,
             ],
             &["costs movement"],
         ),
@@ -903,8 +1212,36 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Kick,
                 Skill::MonkKick,
                 Skill::ThoughtThrow,
+                Skill::Contract,
             ],
-            &["hurts somebody", "misses", "a shield rocks them"],
+            &["misses"],
+        ),
+        Brings::These(
+            &[
+                Skill::Thrust,
+                Skill::Blast,
+                Skill::Combustion,
+                Skill::Constrict,
+                Skill::Kick,
+                Skill::MonkKick,
+                Skill::ThoughtThrow,
+                Skill::Contract,
+                Skill::ShieldPunch,
+            ],
+            &["hurts somebody", "a shield rocks them"],
+        ),
+        Brings::These(&[Skill::ShieldPunch], &["reads how much it hurts"]),
+        Brings::These(
+            &[Skill::Feint],
+            &[
+                "the other one has more blows",
+                "the other one has fewer blows",
+            ],
+        ),
+        Brings::These(&[Skill::Fury], &["has more blows"]),
+        Brings::These(
+            &[Skill::Disarm, Skill::Feint, Skill::Fury],
+            &["a monster turns on them"],
         ),
         Brings::These(
             &[Skill::ThoughtThrow, Skill::Bash, Skill::Trip],
@@ -912,10 +1249,10 @@ fn skills_do_what_they_do_in_the_server() {
         ),
         Brings::These(
             &[Skill::Bash, Skill::Trip],
-            &["is stunned", "keeps their balance", "runs from the blow"],
+            &["keeps their balance", "runs from the blow"],
         ),
         Brings::These(
-            &[Skill::Bash, Skill::Trip, Skill::Disarm],
+            &[Skill::Bash, Skill::Trip, Skill::Disarm, Skill::Bind],
             &["falls down themselves"],
         ),
         Brings::These(&[Skill::Kick], &["misses them and fights them"]),
@@ -929,11 +1266,17 @@ fn skills_do_what_they_do_in_the_server() {
                 "a weapon falls down",
                 "what was loaded falls with it",
                 "there is no weapon",
-                "a monster turns on them",
             ],
         ),
-        Brings::These(&[Skill::Thrust], &["is struck back", "a weapon breaks"]),
-        Brings::These(&[Skill::Thrust, Skill::Blast], &["dies of it"]),
+        Brings::These(&[Skill::Thrust], &["a weapon breaks"]),
+        Brings::These(
+            &[Skill::Thrust, Skill::Pinch, Skill::Stun],
+            &["is struck back"],
+        ),
+        Brings::These(
+            &[Skill::Thrust, Skill::Blast, Skill::Pinch, Skill::Stun],
+            &["dies of it"],
+        ),
         Brings::These(
             &[Skill::Backstab, Skill::Circle],
             &[
@@ -945,7 +1288,35 @@ fn skills_do_what_they_do_in_the_server() {
                 "whoever stabs dies of it",
             ],
         ),
+        Brings::These(
+            &[Skill::Backstab, Skill::Circle],
+            &["whoever was stabbed is held"],
+        ),
         Brings::These(&[Skill::Circle], &["nobody is struck"]),
+        Brings::These(
+            &[Skill::Awe],
+            &[
+                "fights nobody any more",
+                "is told to fight, and does already",
+            ],
+        ),
+        Brings::These(
+            &[Skill::Bind],
+            &[
+                "holds somebody from now on",
+                "holds one who cannot fight back",
+                "whoever is held has held another one",
+            ],
+        ),
+        Brings::These(&[Skill::Gouge], &["is blind"]),
+        Brings::These(
+            &[Skill::Bash, Skill::Pinch, Skill::Trip, Skill::Stun],
+            &["is stunned"],
+        ),
+        Brings::These(
+            &[Skill::Pinch, Skill::Stun],
+            &["whoever lies there does not strike back"],
+        ),
         Brings::These(
             &[Skill::Rescue, Skill::Taunt],
             &["the enemy turns on whoever helps"],
@@ -1021,8 +1392,7 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         said.iter().any(|said| said.as_bytes() == text)
     });
     let (before, after) = (&scene.people[0], &seen.people[0]);
-    let of = i64::from(skill.number());
-    let is_given = |who: usize| {
+    let gets = |who: usize, skill: Skill| {
         let was = scene.people[who]
             .under
             .iter()
@@ -1030,9 +1400,21 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         !was && seen.people[who]
             .effects
             .iter()
-            .any(|effect| effect[0] == of)
+            .any(|effect| effect[0] == i64::from(skill.number()))
+    };
+    let is_given = |who: usize| gets(who, skill);
+    // Whom the user holds by it.
+    let held = { seen.holds.iter() }.find(|(who, _)| *who == 0 && !before.holds);
+    let held = held.map(|(_, whom)| *whom as usize);
+    let was_held = |whom: i64| {
+        let mut all = scene.people.iter();
+        all.any(|one| one.holds && one.fights.map(|whom| whom as i64) == Some(whom))
     };
     let others = 1..scene.people.len();
+    let more_blows = |who: usize| {
+        let now = seen.blows.iter().find(|(one, _)| *one == who as i64);
+        now.map_or(0, |(_, more)| *more) - i64::from(scene.people[who].blows)
+    };
     let by_hand = [AffectFlags::HIDE, AffectFlags::SNEAK, AffectFlags::BERSERK];
     let hurt = |is_so: &dyn Fn(i64, i64, i64) -> bool| {
         (seen.events.iter()).any(|event| {
@@ -1076,7 +1458,10 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             "it is a blow like any other",
             is_brawl && struck.iter().any(|(_, with)| *with == -1),
         ),
-        ("nobody is struck", turns.len() == 1 && struck.is_empty()),
+        (
+            "nobody is struck",
+            skill == Skill::Circle && !turns.is_empty() && struck.is_empty(),
+        ),
         (
             "whoever was stabbed turns on them",
             struck.iter().any(|(who, _)| turns.contains(&(*who, 0))),
@@ -1093,6 +1478,52 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "whoever stabs dies of it",
             is_brawl && !struck.is_empty() && after.room.is_none(),
+        ),
+        (
+            "whoever was stabbed is held",
+            struck.iter().any(|(who, _)| was_held(*who)),
+        ),
+        (
+            "fights nobody any more",
+            others.clone().any(|who| {
+                let fought = scene.people[who].fights.is_some();
+                fought && !seen.fights.iter().any(|(one, _)| *one == who as i64)
+            }),
+        ),
+        (
+            "is told to fight, and does already",
+            (turns.iter()).any(|(who, _)| scene.people[*who as usize].fights.is_some()),
+        ),
+        ("holds somebody from now on", held.is_some()),
+        (
+            "holds one who cannot fight back",
+            held.is_some_and(|whom| scene.people[whom].hit_points < 1),
+        ),
+        (
+            "whoever is held has held another one",
+            held.is_some_and(|whom| scene.people[whom].holds),
+        ),
+        (
+            "is blind",
+            (others.clone()).any(|who| gets(who, Skill::Blindness)),
+        ),
+        (
+            "whoever lies there does not strike back",
+            says("You fail to stun") && !hurt(&|_, who, _| who == 0),
+        ),
+        ("has more blows", more_blows(0) > 0),
+        (
+            "the other one has more blows",
+            others.clone().any(|who| more_blows(who) > 0),
+        ),
+        (
+            "the other one has fewer blows",
+            others.clone().any(|who| more_blows(who) < 0),
+        ),
+        (
+            "reads how much it hurts",
+            (seen.events.iter())
+                .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains("-="))),
         ),
         ("the enemy turns on whoever helps", on_them == 1),
         ("two at least turn on whoever helps", on_them > 1),
@@ -1145,7 +1576,7 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         ),
         (
             "a monster turns on them",
-            skill == Skill::Disarm && on_them == 1,
+            [Skill::Disarm, Skill::Feint, Skill::Fury].contains(&skill) && on_them == 1,
         ),
         ("refused", is_refused),
         ("for somebody else", others.clone().any(is_given)),

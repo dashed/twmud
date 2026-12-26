@@ -36,7 +36,6 @@ parts! {
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
     GodsLog "gods read more of what the log says than of connections and errors at a login",
-    Holding "somebody holds another one, who struggles to get free",
     ListOfKillings "the file of who has killed whom",
     Loading "a god loads rooms or texts from their files, a player, or an item with a property that they pick (`load`)",
     Pirates "the pirates land and leave",

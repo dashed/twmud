@@ -639,6 +639,7 @@ blows	proof	kani	equal::scraps::one_wrong_throw_there_is_noticed	refuted	linux
 blows	proof	kani	equal::scraps::a_slash_too_weak_there_is_noticed	refuted	linux
 blows	proof	kani	equal::scraps::another_die_there_is_noticed	refuted	linux
 skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
+skills	live	suite	feats::a_contest_turns_on_the_same_number_as_in_the_server	ok	any
 skills	live	suite	skills::a_word_means_the_same_spell	ok	any
 skills	live	suite	skills::every_spell_and_skill_is_the_servers	ok	any
 skills	live	suite	skills::one_spell_is_cast_by_nobody_and_nothing	ok	any

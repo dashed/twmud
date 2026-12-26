@@ -155,6 +155,8 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         follows: someone(g).filter(|_| rarely(g, 4)),
         rides: None,
         fights: None,
+        holds: false,
+        blows: 0,
         hunts: None,
         falls: None,
         grown: Vec::new(),
@@ -643,7 +645,8 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Feels(_, text)
             | Step::Around { text, .. }
             | Step::Between { text, .. }
-            | Step::TellsTheEnemy(text) => {
+            | Step::TellsTheEnemy(text)
+            | Step::Counts { text, .. } => {
                 texts.push(text);
             }
             Step::Becomes(guise) => texts.extend(guise.reads),
@@ -682,6 +685,11 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Tires(_)
             | Step::Drains(_)
             | Step::Faces(_)
+            | Step::Provokes(_)
+            | Step::Paces(..)
+            | Step::StopsFighting(_)
+            | Step::Holds
+            | Step::LetsGo
             | Step::Relieves
             | Step::RelievesAll(_)
             | Step::Diverts
@@ -995,6 +1003,8 @@ pub(super) fn somebody() -> Person {
         follows: None,
         rides: None,
         fights: None,
+        holds: false,
+        blows: 0,
         hunts: None,
         falls: None,
         under: Vec::new(),

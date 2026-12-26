@@ -30,8 +30,8 @@ pub struct Feat {
     /// something: an entry in which they change anything does not compile.
     pub before: &'static [Step],
     pub off: Option<Off>,
-    /// If it is so, the other one comes in the place of this one, once they may use the skill.
-    pub instead: Option<(If, &'static Feat)>,
+    /// The first of these that is so comes in the place of this one, once they may use the skill.
+    pub instead: &'static [(If, &'static Feat)],
     /// What can be typed behind the command, if there is more than one thing that it can do.
     pub choice: Option<Choice>,
     /// The draw comes even before that. If it goes badly, nothing else is asked.
@@ -78,6 +78,8 @@ pub enum Whom {
     /// Whoever they see here by all that they have typed, themselves too. If there is nobody, they read
     /// this. The word `all` may stand before the name: of all skills only [`attacks::MONK_KICK`] asks so.
     Seen(&'static str),
+    /// Whoever they hold, whatever they type. If that is nobody they read this.
+    Held(&'static str),
 }
 
 /// Nothing here knows what this command does. TODO(#20): when all are here, this goes.
@@ -144,7 +146,7 @@ pub(super) const FEAT: Feat = Feat {
     whom: Whom::Oneself,
     before: &[],
     off: None,
-    instead: None,
+    instead: &[],
     choice: None,
     draws_first: false,
     begins: &[],
@@ -599,19 +601,26 @@ const THRUST: Feat = Feat {
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,
+        Skill::Awe => &attacks::AWE,
         Skill::Backstab => &fighters::BACKSTAB,
         Skill::Bash => &attacks::BASH,
         Skill::Berserk => &BERSERK,
+        Skill::Bind => &attacks::BIND,
         Skill::Blast => &attacks::BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
         Skill::Circle => &fighters::CIRCLE,
         Skill::Cocoon => &shifter::COCOON,
         Skill::Combustion => &attacks::COMBUSTION,
         Skill::Constrict => &attacks::CONSTRICT,
+        Skill::Contract => &attacks::CONTRACT,
         Skill::Divert => &fighters::DIVERT,
         Skill::Disarm => &attacks::DISARM,
+        Skill::Ego => &attacks::EGO,
+        Skill::Feint => &attacks::FEINT,
         Skill::Form => &shifter::FORM,
+        Skill::Fury => &attacks::FURY,
         Skill::Gills => &shifter::GILLS,
+        Skill::Gouge => &attacks::GOUGE,
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::HeroicRescue => &fighters::HEROIC_RESCUE,
         Skill::Hide => &HIDE,
@@ -622,10 +631,13 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Meditate => &MEDITATE,
         Skill::Melt => &shifter::MELT,
         Skill::MonkKick => &attacks::MONK_KICK,
+        Skill::Pinch => &attacks::PINCH,
         Skill::Plate => &shifter::PLATE,
         Skill::Rescue => &fighters::RESCUE,
+        Skill::ShieldPunch => &attacks::SHIELD_PUNCH,
         Skill::Sneak => &SNEAK,
         Skill::SpellShield => &SPELL_SHIELD,
+        Skill::Stun => &attacks::STUN,
         Skill::Taunt => &fighters::TAUNT,
         Skill::ThoughtThrow => &attacks::THOUGHT_THROW,
         Skill::Thrust => &THRUST,
@@ -651,10 +663,12 @@ const _: () = {
 };
 
 const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
-    if let Some((_, other)) = feat.instead
-        && !can_come_instead(feat, other, skill)
-    {
-        return false;
+    let mut place = 0;
+    while place < feat.instead.len() {
+        if !can_come_instead(feat, feat.instead[place].1, skill) {
+            return false;
+        }
+        place += 1;
     }
     if let Some(choice) = feat.choice {
         let mut place = 0;
@@ -667,7 +681,7 @@ const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
     }
     let uses_the_drawn = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
     let is_for_a_person = match feat.whom {
-        Whom::Oneself | Whom::Seen(_) => true,
+        Whom::Oneself | Whom::Seen(_) | Whom::Held(_) => true,
         Whom::Named => skill.is_for_a_person(),
         Whom::NamedAsFor(other) => other.is_for_a_person(),
     };
@@ -689,7 +703,7 @@ const fn can_come_instead(first: &Feat, other: &Feat, skill: Skill) -> bool {
         && !other.for_players
         && other.off.is_none()
         && other.draws.is_none()
-        && other.instead.is_none()
+        && other.instead.is_empty()
         && other.choice.is_none()
         && is_in_order(other, skill)
 }
@@ -778,9 +792,8 @@ fn goes<'a, S: Played>(
             None => return Ok(()),
         }
     }
-    if let Some((is_so, other)) = feat.instead
-        && alone.is_so(stage, is_so)
-    {
+    let mut instead = feat.instead.iter();
+    if let Some((_, other)) = instead.find(|(is_so, _)| alone.is_so(stage, *is_so)) {
         feat = other;
     }
     let target = match feat.whom {
@@ -795,6 +808,13 @@ fn goes<'a, S: Played>(
             };
             target
         }
+        Whom::Held(nobody) => match stage.world().captive(me) {
+            Some(target) => target,
+            None => {
+                stage.tell(me, nobody);
+                return Ok(());
+            }
+        },
         Whom::Named | Whom::NamedAsFor(_) => {
             let by = match feat.whom {
                 Whom::NamedAsFor(other) => other,

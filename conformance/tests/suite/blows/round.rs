@@ -54,7 +54,6 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
         more_blows: *g.pick(&[0, 0, 0, 0, 1, 4, -2]),
         held_back: *g.pick(&[0, 0, 0, 7]),
         does,
-        struggles_free: once(g, 3),
         rushes_to: *g.pick(&[
             None,
             Some(Where::Here),
@@ -87,8 +86,10 @@ fn gets_habits(g: &mut Source, one: &mut Person) {
     let learned = *g.pick(&[0, 0, 40, 100]);
     let melee = MELEE.map(|skill| (skill, learned));
     played.learned.extend(melee);
-    let learned = *g.pick(&[0, 40, 90, 100]);
-    played.learned.push((Skill::DualWield, learned));
+    for skill in [Skill::DualWield, Skill::Bind] {
+        let learned = *g.pick(&[0, 40, 90, 100]);
+        played.learned.push((skill, learned));
+    }
     if once(g, 4) {
         played.learned.push((Skill::Limb, *g.pick(&[0, 60, 100])));
         let level = *g.pick(&[1, 49, 50, 99, 100, 110]);
@@ -132,7 +133,9 @@ pub(super) fn beginning(g: &mut Source, setting: &Setting) -> Vec<Step> {
         let Some(whom) = fights[who] else {
             continue;
         };
-        if fights[whom] == Some(who) && !is_bound[who] && !is_bound[whom] && once(g, 3) {
+        // Whoever is held may lie there too badly hurt to fight back, or fight somebody else since.
+        let one_in = if fights[whom] == Some(who) { 3 } else { 6 };
+        if !is_bound[who] && !is_bound[whom] && once(g, one_in) {
             is_bound[who] = true;
             is_bound[whom] = true;
             steps.push(Step::Holds(who));
@@ -211,6 +214,8 @@ const WITHOUT_END: &str = "a missed last blow of the other hand gives more of th
 const TURNS: &str = "somebody turns to another one";
 const PARTS: &str = "two who fight are apart";
 const LETS_GO: &str = "somebody lets go whom they held";
+const HOLDS_THE_DYING: &str = "somebody holds one who cannot fight back";
+const TURNS_AWAY: &str = "whoever is held fights somebody else";
 const SHAPE: &str = "somebody fights in another shape";
 const POISONED: &str = "poison takes hit points";
 const TO_THE_LAST: &str = "poison leaves somebody the last hit point";
@@ -221,6 +226,7 @@ const KEEPS: &str = "poison leaves a life saver whole";
 fn a_whole_round_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([OFF_HAND, WITHOUT_END, TURNS, PARTS, LETS_GO, SHAPE]);
+    outcomes.extend([HOLDS_THE_DYING, TURNS_AWAY]);
     outcomes.extend([POISONED, TO_THE_LAST, LIES, KEEPS]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
@@ -270,8 +276,7 @@ fn a_whole_round_is_as_in_the_server() {
             // Not everybody has begun, and nobody holds whom they do not fight. Whoever is in another
             // shape now may be asked twice.
             if let Step::Holds(who) = step {
-                let whom = fights(who).filter(|whom| fights(*whom) == Some(who));
-                match whom {
+                match fights(who) {
                     Some(whom) if !is_bound[who] && !is_bound[whom] => {
                         (is_bound[who], is_bound[whom]) = (true, true);
                     }
@@ -316,7 +321,15 @@ fn poisons(before: &[Option<Body>], came: &Came) {
 
 /// What only shows in how all were before and are now.
 fn sees(setting: &Setting, before: &[Option<Body>], now: &[Option<Body>], came: &Came) {
-    cover(draws(came, [1, 100]) > 0, OFF_HAND);
+    // Whoever struggles to get free draws the same.
+    let is_held = before.iter().flatten().any(|one| one.holds.is_some());
+    cover(!is_held && draws(came, [1, 100]) > 0, OFF_HAND);
+    let turns_away = |(who, one): (usize, &Option<Body>)| {
+        let held = before[one.as_ref()?.holds?].as_ref()?;
+        Some(held.fights? != who)
+    };
+    let mut turned = before.iter().enumerate().filter_map(turns_away);
+    cover(turned.any(|is_so| is_so), TURNS_AWAY);
     for (who, (before, now)) in before.iter().zip(now).enumerate() {
         let (Some(before), Some(now)) = (before, now) else {
             continue;
@@ -330,12 +343,21 @@ fn sees(setting: &Setting, before: &[Option<Body>], now: &[Option<Body>], came: 
             PARTS,
         );
         cover(before.holds.is_some() && now.holds.is_none(), LETS_GO);
+        let held = before
+            .holds
+            .and_then(|whom| came.then.people[whom].as_ref());
+        if let Some(held) = held {
+            cover(
+                now.holds.is_some() && held.fights.is_none(),
+                HOLDS_THE_DYING,
+            );
+        }
         let has_a_shape = setting.people[who].shape_of.is_some();
         cover(has_a_shape && before.fights.is_some(), SHAPE);
         // Whoever is of two classes has one or two of these.
         let is_mixed = setting.people[who].thief > 0;
         cover(
-            is_mixed && draws(came, [1, 100]) > 2 * setting.people.len(),
+            !is_held && is_mixed && draws(came, [1, 100]) > 2 * setting.people.len(),
             WITHOUT_END,
         );
     }
@@ -475,6 +497,12 @@ fn whoever_cannot_run_forgets_the_charge() {
             setting.people.push(holder);
             let holder = setting.people.len() - 1;
             setting.people[holder].at = Where::Here;
+            // Few get out of the grip of somebody so good at it, and only shifters are.
+            let holds = &mut setting.people[holder];
+            holds.others.push((Class::Shifter, 110));
+            if let Some(played) = &mut holds.played {
+                played.learned.push((Skill::Bind, 100));
+            }
             let holds = [
                 Step::Begins(0, holder),
                 Step::Begins(holder, 0),
@@ -502,11 +530,14 @@ fn whoever_cannot_run_forgets_the_charge() {
         let runs = Mark::Part("move").is_in(&came.events);
         let strikes = Mark::Text("sees you, and attacks!").is_in(&came.events);
         let hunts = then.people[0].as_ref().unwrap().roams;
-        let can_run = [Now::Stands, Now::Sits, Now::Dozes].contains(&now);
+        // Whoever has struggled free first can run like anybody else.
+        let is_free =
+            now == Now::Held && then.people.iter().flatten().all(|one| one.holds.is_none());
+        let can_run = is_free || [Now::Stands, Now::Sits, Now::Dozes].contains(&now);
         assert_eq!(runs, can_run, "{now:?}");
         assert_eq!(strikes || hunts, can_run && now != Now::Dozes, "{now:?}");
         assert!(then.charging.is_empty(), "all charges are over");
         let outcome = CHARGERS.iter().find(|(one, _)| *one == now);
-        cover(true, outcome.unwrap().1);
+        cover(!is_free, outcome.unwrap().1);
     });
 }

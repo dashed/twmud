@@ -158,7 +158,7 @@ const NOBODY_TO_DIVERT: Feat = Feat {
 
 /// `do_divert`
 pub(super) const DIVERT: Feat = Feat {
-    instead: Some((If::Not(&If::Fights(Actor)), &NOBODY_TO_DIVERT)),
+    instead: &[(If::Not(&If::Fights(Actor)), &NOBODY_TO_DIVERT)],
     whom: Whom::Named,
     before: &[
         Step::Stop(

@@ -473,6 +473,20 @@ committed; with the patches applied some of them move by a few lines.
   costs 20 movement, though it asks for 10 and says nothing of more: the end of
   that way is written twice. A door that bursts costs 20 or 15, and one that
   holds 10. The Rust server does the same.
+- **The better somebody can gouge, the less often it goes well** (`do_gouge`,
+  `skills.c`). The two ways that it can end stand the wrong way round behind
+  `SkillChance`, so whoever wins the contest has failed. What helps against it
+  is given as the number 10, which is what helps against cold and energy. And
+  sneaking counts for it only as an effect, which nobody has by sneaking.
+  Mended, thieves of level 70 would blind nearly everybody, so it is for the
+  owner to decide. The Rust server does the same.
+- **When the blows of a fury are spent** (`do_fury`, `skills.c`) is a matter of
+  balance, so it is for the owner to decide. The Rust server does the same.
+- **Some whom somebody fails to pinch or stun do not strike back** (`do_pinch`
+  and `do_stun`, `skills.c`). They are asked whether they are under the skill
+  by `IS_AFFECTED`, which wants a flag and gets the number of the skill: 346
+  or 154. So nobody strikes back who sees what is invisible, for instance. The
+  Rust server does the same.
 - **What leaves somebody against their will is still in their last save**
   (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
   that breaks (`scrap.c`), and also what they throw. If somebody else takes it

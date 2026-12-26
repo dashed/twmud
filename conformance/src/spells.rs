@@ -218,6 +218,10 @@ pub struct Person {
     pub rides: Option<usize>,
     /// Whom they fight already.
     pub fights: Option<usize>,
+    /// They hold whom they fight.
+    pub holds: bool,
+    /// So many blows more they have in their next turn.
+    pub blows: i16,
     /// Whom in another room they hunt already.
     pub hunts: Option<usize>,
     /// How they sit or rest since then.
@@ -561,6 +565,10 @@ pub struct Seen {
     pub drawn: u32,
     /// Who fights whom, new monsters aside.
     pub fights: Vec<(i64, i64)>,
+    /// Who holds whom.
+    pub holds: Vec<(i64, i64)>,
+    /// Who has more blows in their next turn, or fewer, and how many.
+    pub blows: Vec<(i64, i64)>,
 }
 
 /// Somebody afterwards.
@@ -1176,6 +1184,11 @@ impl Scene {
             let limit = if self.kinds == Kinds::Some { limit } else { -1 };
             all.push(format!("limit {} {limit}", kind.0));
         }
+        // Once all fights have begun.
+        let holders = { self.people.iter().enumerate() }.filter(|(_, person)| person.holds);
+        all.extend(holders.map(|(who, _)| format!("holds {who}")));
+        let hasty = { self.people.iter().enumerate() }.filter(|(_, person)| person.blows != 0);
+        all.extend(hasty.map(|(who, person)| format!("blows {who} {}", person.blows)));
         for (which, thing) in self.things.iter().enumerate() {
             let (place, whose) = match thing.at {
                 At::Worn(who, slot) => (slot.number() as i64, who as i64),
@@ -1495,6 +1508,8 @@ impl Seen {
             known: Vec::new(),
             drawn: 0,
             fights: Vec::new(),
+            holds: Vec::new(),
+            blows: Vec::new(),
         };
         let text = |hex: &str| {
             let two = |two: &[u8]| u8::from_str_radix(std::str::from_utf8(two).unwrap(), 16);
@@ -1646,6 +1661,8 @@ impl Seen {
                     looks: text(words[23]),
                 }),
                 "fights" => seen.fights.push((number(0), number(1))),
+                "holds" => seen.holds.push((number(0), number(1))),
+                "blows" => seen.blows.push((number(0), number(1))),
                 "drawn" => seen.drawn = number(0).try_into().unwrap(),
                 _ => panic!("what is {line}?"),
             }
@@ -1891,6 +1908,10 @@ impl<'a> Ours<'a> {
             if let Some(position) = person.falls {
                 let _ = world.take_position(*who, position);
             }
+        }
+        for (who, person) in ids.iter().zip(&scene.people) {
+            assert!(!person.holds || world.hold(*who), "{who:?} cannot");
+            world.gains_blows(*who, person.blows);
         }
         let mut things = Vec::new();
         for thing in &scene.things {
@@ -2261,11 +2282,16 @@ impl<'a> Ours<'a> {
         let takes_part = |spell: &Skill| self.world.takes_part(self.ids[0], *spell).is_some();
         let rites = [Skill::Enforest, Skill::Inferno].into_iter();
         let rites = rites.filter(takes_part).map(|spell| spell.number().into());
-        let fights = |(who, id): (usize, &CharacterId)| {
-            let whom = self.world.opponent(*id)?;
-            Some((who as i64, self.number(whom)))
+        let pairs = |whom: &dyn Fn(CharacterId) -> Option<CharacterId>| {
+            let who = self.ids.iter().enumerate();
+            who.filter_map(|(who, id)| Some((who as i64, self.number(whom(*id)?))))
+                .collect()
         };
-        let fights = self.ids.iter().enumerate().filter_map(fights).collect();
+        let fights = pairs(&|who| self.world.opponent(who));
+        let holds = pairs(&|who| self.world.captive(who));
+        let blows = self.ids.iter().enumerate();
+        let blows = blows.map(|(who, id)| (who as i64, self.world.more_blows(*id).into()));
+        let blows = blows.filter(|(_, more)| *more != 0).collect();
         Seen {
             doors: doors.collect(),
             sky: SKIES.iter().position(|sky| *sky == self.sky).unwrap() as i64,
@@ -2281,6 +2307,8 @@ impl<'a> Ours<'a> {
             known,
             drawn: std::mem::take(&mut self.random.drawn),
             fights,
+            holds,
+            blows,
         }
     }
 }

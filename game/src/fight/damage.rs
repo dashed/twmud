@@ -431,9 +431,9 @@ fn tell_of(
             _ => of_a_hit(blow),
         };
         scene.act(&act(with_words(said.room, strike)), To::Room);
-        let mine = shown(scene, by, with_words(said.actor, strike), blow);
+        let mine = shown(scene.world(), by, with_words(said.actor, strike), blow);
         scene.act(&act(mine), To::Actor);
-        let theirs = shown(scene, by, with_words(said.other, strike), blow);
+        let theirs = shown(scene.world(), by, with_words(said.other, strike), blow);
         scene.act(&act(theirs).felt(), To::Other);
         if weapon.is_some() && blow > 0 {
             breaks_what_is_brittle(scene, by);
@@ -458,9 +458,9 @@ fn tell_of(
         // Of each kind there is one text. The server draws among them all the same.
         scene.random().dice(1, 1);
         let read = |text: &WithCodes| Phrase::from(text);
-        let mine = shown(scene, by, read(&deed.actor), blow);
+        let mine = shown(scene.world(), by, read(&deed.actor), blow);
         scene.act(&act(mine), To::Actor);
-        let theirs = shown(scene, by, read(&deed.other), blow);
+        let theirs = shown(scene.world(), by, read(&deed.other), blow);
         scene.act(&act(theirs).felt(), To::Other);
         scene.act(&act(read(&deed.room)), To::Room);
     }
