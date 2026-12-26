@@ -1575,9 +1575,47 @@ fn skills_do_what_they_do_in_the_server() {
 /// comes from CountFollowers itself, before the first draw, wait or charge.
 fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
     let skill = Skill::Hypnosis;
-    // Just below the cap, let a monster save and either turn on the psionicist
-    // or stand down. The last draw is against the monster's level.
-    for (many, courage) in [(49, 20), (49, 21), (50, 21)] {
+    let mut psi = somebody();
+    psi.is_also(Class::Psionicist, 50);
+    psi.knows.push((skill, 100));
+    let mut beast = somebody();
+    beast.is_also(Class::Warrior, 20);
+    beast.saving_throws = [-20; 5];
+    beast.is_away = true;
+    let beast = beast.into_monster();
+    let line = "hypnotize person1";
+    // A player in the arena can be attacked, but cannot be hypnotized.
+    let mut arena = in_a_field(vec![psi.clone(), somebody()]);
+    arena.flags = RoomFlags::ARENA;
+    let (theirs, said) = arena.server_reads(server, line, 0);
+    assert_eq!(arena.ours_reads(line, 0), theirs);
+    seldom.notes(skill, &said, what_came(&arena, skill, &theirs, &said));
+
+    // One point past a perfect skill, or the one save that always fails.
+    for learned in [false, true] {
+        let seed = (0..100_000)
+            .find(|&seed| {
+                let mut draws = Seeded::new(seed);
+                (draws.number(1, 101) <= 100) == learned && draws.number(1, 20) == 1
+            })
+            .unwrap();
+        let scene = in_a_field(vec![psi.clone(), beast.clone()]);
+        let (theirs, said) = scene.server_reads(server, line, seed);
+        assert_eq!(scene.ours_reads(line, seed), theirs);
+        let came = what_came(&scene, skill, &theirs, &said);
+        assert_eq!(came.contains(&"obeys from now on"), learned);
+        seldom.notes(skill, &said, came);
+    }
+
+    // Just below the cap, let the monster save twice, once on either side of
+    // the roll for anger. The first save gives resistance, the next immunity.
+    for (many, courage, resistant) in [
+        (49, 20, false),
+        (49, 21, false),
+        (49, 20, true),
+        (49, 21, true),
+        (50, 21, false),
+    ] {
         let seed = (0..100_000)
             .find(|&seed| {
                 let mut draws = Seeded::new(seed);
@@ -1586,23 +1624,17 @@ fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
                     && draws.number(1, 50) == courage
             })
             .unwrap();
-        let mut user = somebody();
-        user.is_also(Class::Psionicist, 50);
-        user.knows.push((skill, 100));
-        let mut beast = somebody();
-        beast.is_also(Class::Warrior, 20);
-        beast.saving_throws = [-20; 5];
-        beast.is_away = true;
-        let beast = beast.into_monster();
-        let mut people = vec![user, beast.clone()];
+        let mut people = vec![psi.clone(), beast.clone()];
+        if resistant {
+            people[1].immunity.resistant = Immunities::CHARM;
+        }
         let follower = Person {
             place: Place::Near,
             follows: Some(0),
-            ..beast
+            ..beast.clone()
         };
         people.extend(std::iter::repeat_n(follower, many));
         let scene = in_a_field(people);
-        let line = "hypnotize person1";
         let (theirs, said) = scene.server_reads(server, line, seed);
         assert_eq!(
             scene.ours_reads(line, seed),
@@ -1621,7 +1653,12 @@ fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
             seldom.notes(skill, std::slice::from_ref(text), Vec::new());
         } else {
             let came = what_came(&scene, skill, &theirs, &said);
-            assert!(came.contains(&"resists such charms from now on"));
+            let learned = if resistant {
+                "is immune against such charms from now on"
+            } else {
+                "resists such charms from now on"
+            };
+            assert!(came.contains(&learned));
             assert_eq!(came.contains(&"turns on whoever tried it"), courage == 20);
             seldom.notes(skill, &said, came);
         }
