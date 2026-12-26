@@ -11,6 +11,7 @@ use game::bans::Banned;
 use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
+use game::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
 use game::gods::messages::Messages;
@@ -21,9 +22,7 @@ use game::program::{Memory, Programs};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
-use game::session::{
-    Addresses, At, Door, Heard, Id, Name, Newcomers, Outside, Prompt, Sessions, Site,
-};
+use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Outside, Prompt, Sessions, Site};
 use game::telling::Telling;
 use game::world::live::World;
 use game::world::number::RoomNumber;
@@ -186,6 +185,7 @@ impl<H: Host> Server<H> {
             cannot_write_addresses: false,
             cannot_let_in: false,
         };
+        server.sessions.tells_of_addresses(&mut server.game);
         if HAS_GUILDS {
             server.game.opens_guilds().map_err(|why| failed(&why))?;
         }
@@ -324,7 +324,10 @@ impl<H: Host> Server<H> {
         let from = String::from_utf8_lossy(&host).into_owned();
         if self.game.bans.of(&host) == Banned::Everybody {
             let text = format!("Connection attempt denied from [{from}]");
-            return self.game.log(text.as_bytes());
+            return logs(
+                &mut self.play(),
+                Entry::new(Subject::Connections, Gods::All, &text),
+            );
         }
         self.game
             .log(format!("New connection from [{from}]").as_bytes());
@@ -534,13 +537,6 @@ impl<H: Host> Server<H> {
 
     /// The client is gone. Their body stays in the world.
     fn loses(&mut self, id: Id) {
-        match self.sessions.at(id) {
-            None | Some(At::Playing) => {}
-            Some(at) => {
-                let text = format!("Losing a connection at the login: {at:?}");
-                self.game.log(text.as_bytes());
-            }
-        }
         self.sessions.lost(id, &mut self.game);
         self.forgets(id);
     }
@@ -573,7 +569,7 @@ impl<H: Host> Server<H> {
             match plant {
                 Ok(grown) => {
                     self.play().tell_room(grown.room, &grown.line(), &[]);
-                    self.game.log(&grown.logged());
+                    all_gods_read(&mut self.play(), &grown.logged());
                 }
                 Err((number, why)) => {
                     let line = format!("Plant {number} does not grow: {why:?}");

@@ -82,6 +82,8 @@ pub struct Addresses {
     /// How often something has changed, and how much of that is in the file.
     changes: u64,
     written: u64,
+    /// What the log says of the changes: `dlog` in trackchar.c.
+    said: Vec<Vec<u8>>,
 }
 
 /// `trackchar.list` as it is to be written. It is asked for again until it comes back by
@@ -126,8 +128,12 @@ impl Addresses {
             }
         }
         for (id, name) in ignored {
-            let other = name.and_then(|name| all.of(&Name::saved(name.to_vec())));
-            if let (Some(group), Some(other)) = (all.group(id), other) {
+            let name = name.unwrap_or_default();
+            let Some(other) = all.of(&Name::saved(name.to_vec())) else {
+                all.logs("Couldn't find a group for ", name, " to ignore!!");
+                continue;
+            };
+            if let Some(group) = all.group(id) {
                 group.ignores.insert(0, other);
             }
         }
@@ -135,6 +141,7 @@ impl Addresses {
         for name in all.names() {
             let standing = all.standing(&name);
             if standing.is_some_and(|it| it.last_on.is_none() || it.host.is_empty()) {
+                all.logs("*TRACKCHAR* ", name.as_bytes(), " has no info! Updating!");
                 all.looks_up(&name, saved(&name));
             }
         }
@@ -173,19 +180,39 @@ impl Addresses {
         file
     }
 
+    /// What the log is to say of the changes since this was asked last.
+    pub(super) fn said(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.said)
+    }
+
+    fn logs(&mut self, before: &str, name: &[u8], after: &str) {
+        self.said.push(says(before, name, after));
+    }
+
     // ---- What the sessions tell of ----
 
     /// This player has entered the game, where these play from the same address: `CheckChar`. The
     /// server goes through them from the newest body in the world to the oldest.
     pub(super) fn comes(&mut self, player: &Name, others: &[Name], outside: &mut impl Outside) {
+        let name = player.as_bytes();
         for other in others {
             let theirs = self.listed(other, outside);
+            let both = |between: &str| [name, between.as_bytes(), other.as_bytes()].concat();
             match self.of(player) {
-                None => self.joins(player, theirs),
-                Some(group) if group != theirs && !self.are_apart(group, theirs) => {
+                None => {
+                    self.logs("Adding ", &both(" to "), "'s group");
+                    self.joins(player, theirs);
+                }
+                Some(group) if group == theirs => {}
+                Some(group) if self.are_apart(group, theirs) => {
+                    self.logs("", &both(" and "), "'s groups are ignoring each other.");
+                }
+                Some(group) => {
+                    let both = both("'s group and ");
+                    self.logs("Merging ", &both, "'s group together.");
+                    self.logs("Deleting ", name, "'s old group");
                     self.ends(group, Some(theirs));
                 }
-                Some(_) => {}
             }
         }
         self.listed(player, outside);
@@ -196,6 +223,7 @@ impl Addresses {
     /// a player whom a god has brought into the world and who came back to that body.
     fn listed(&mut self, player: &Name, outside: &mut impl Outside) -> GroupId {
         self.of(player).unwrap_or_else(|| {
+            self.logs("Adding Character ", player.as_bytes(), " to database");
             self.begins(Member {
                 name: player.clone(),
                 standing: outside.standing(player),
@@ -212,6 +240,12 @@ impl Addresses {
     }
 
     pub(super) fn deleted(&mut self, player: &Name) {
+        let name = player.as_bytes();
+        if self.of(player).is_none() {
+            let after = " in any groups to delete!";
+            return self.logs("Error in CharTracker! Couldn't find ", name, after);
+        }
+        self.logs("Deleting character from CharTracker list: ", name, "");
         self.leaves(player);
     }
 
@@ -220,8 +254,8 @@ impl Addresses {
         if self.of(old).is_none() {
             return;
         }
-        if old != new {
-            self.leaves(new);
+        if old != new && self.of(new).is_some() {
+            self.deleted(new);
         }
         if let Some(member) = self.member(old) {
             member.name = new.clone();
@@ -308,6 +342,7 @@ impl Addresses {
         let at = group.members.iter().position(|one| one.name == *player)?;
         let member = group.members.remove(at);
         if group.members.is_empty() {
+            self.logs(NO_GROUP, member.name.as_bytes(), "");
             self.ends(of, None);
         }
         self.changes += 1;
@@ -385,10 +420,11 @@ impl Addresses {
         let Some(group) = self.of(&name).and_then(|id| self.group(id)) else {
             return says("Couldn't find ", name.as_bytes(), "'s group\n");
         };
-        if group.members.len() > 1
-            && let Some(member) = self.leaves(&name)
-        {
-            self.begins(member);
+        if group.members.len() > 1 {
+            self.logs("Creating a new group for ", name.as_bytes(), "");
+            if let Some(member) = self.leaves(&name) {
+                self.begins(member);
+            }
         }
         Vec::new()
     }
@@ -401,10 +437,11 @@ impl Addresses {
         if from == into {
             return b"They're in the same group!\n".to_vec();
         }
-        if self
-            .group(from)
-            .is_some_and(|group| group.members.len() == 1)
-        {
+        let both = [name.as_bytes(), b" over to ", other.as_bytes()].concat();
+        self.logs("Moving ", &both, "'s group");
+        let alone = self.group(from).filter(|group| group.members.len() == 1);
+        if let Some(alone) = alone.map(|group| group.name().to_vec()) {
+            self.logs(NO_GROUP, &alone, "");
             self.ends(from, Some(into));
         } else if let Some(member) = self.leaves(&name)
             && let Some(group) = self.group(into)
@@ -520,6 +557,8 @@ impl Addresses {
         text
     }
 }
+
+const NO_GROUP: &str = "Deleting character group from CharTracker list: ";
 
 const SYNTAX: &str = "Syntax: \n\
     \tfind !disconnect <n1>        - forms a new group for n1.\n\

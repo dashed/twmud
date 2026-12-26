@@ -8,14 +8,15 @@ use std::collections::{BTreeMap, VecDeque};
 
 use game::boards::Ended;
 use game::calendar::UnixTime;
+use game::channels::log;
 use game::commands::{Typed, TypedLine, Typing};
 use game::player;
 use game::random::{Chances, Random};
 use game::save::{self, InFile, Writable};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
-    Name, Newcomer, Newcomers, NotRenamed, Outside, Password, Prompt, Reader, Room, Salt, Seat,
-    Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
+    Name, Newcomer, Newcomers, NotRenamed, Outside, Password, Prompt, Reader, Returning, Room,
+    Salt, Seat, Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
 };
 use game::world::flags::PlayerFlags;
 use game::world::live;
@@ -306,13 +307,16 @@ impl Outside for World<'_> {
         panic!("nobody writes on a board here")
     }
 
-    fn back(&mut self, _: &mut Sessions, seat: &Seat, host: &[u8]) -> Back {
+    // `stories::gods_read_of_the_log_what_they_want` compares it.
+    fn logs(&mut self, _: &mut Sessions, _: log::Entry<'_>) {}
+
+    fn back(&mut self, _: &mut Sessions, seat: &Seat, from: Returning<'_>) -> Back {
         let body = self.facts.bodies.get_mut(seat.body()).unwrap();
         // A god may have pages waiting.
         let told = if body.account.trust > 0 { WORLD } else { b"" };
         Back {
             told: told.to_vec(),
-            host: body.account.host.replace(host.to_vec()),
+            host: body.account.host.replace(from.host.to_vec()),
         }
     }
 

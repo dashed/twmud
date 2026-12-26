@@ -2,7 +2,9 @@
 
 use super::admission::Doorkeeping;
 use super::whom::{CloseSocket, may, trust, trust_of_player};
+use crate::channels::log::all_gods_read;
 use crate::commands::{number, whole};
+use crate::fight::name_of;
 use crate::session::{Rank, Seen};
 use crate::telling::{Pages, Telling, padded};
 use crate::world::live::{CharacterId, World};
@@ -51,10 +53,15 @@ pub fn users(game: &mut (impl Doorkeeping + Pages), who: CharacterId, argument: 
 /// A connection ends, by its number: `do_csocket`. If somebody plays there, their body stays.
 pub fn csocket(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     let world = game.world();
-    let Some(is) = world.character(who).filter(|is| is.player().is_some()) else {
+    if world.character(who).is_none_or(|is| is.player().is_none()) {
         return;
-    };
-    let log = [b"CSOCKET - a socket was closed by ", is.name(), b"."].concat();
+    }
+    let log = [
+        &b"CSOCKET - a socket was closed by "[..],
+        &name_of(world, who),
+        b".",
+    ]
+    .concat();
     let Some(wanted) = number(argument) else {
         let text = "You must supply a number that's in the users list.\n\r";
         return game.tell(who, text);
@@ -70,6 +77,6 @@ pub fn csocket(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     if !may::<CloseSocket>(world, who, rank(world, &seen).trust) {
         return game.tell(who, "No, that's violent.\n\r");
     }
-    game.log(&log);
+    all_gods_read(game, &log);
     game.closes(seen.id);
 }

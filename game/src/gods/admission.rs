@@ -4,7 +4,9 @@
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
 use crate::bans::{Ban, Banned, Bans, IsBanned};
 use crate::calendar::{Dates, UnixTime};
+use crate::channels::log::all_gods_read;
 use crate::commands::{Whose, begins, first_that_counts, halves, whole};
+use crate::fight::name_of;
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
 use crate::player::away::Deleted;
@@ -137,12 +139,12 @@ fn others_read(game: &mut impl Telling, who: CharacterId, name: &[u8], verdict: 
 pub fn wizlock(game: &mut impl Doorkeeping, who: CharacterId) {
     let locked = !game.sessions().door().locked;
     game.sessions().lock(locked);
-    let (text, logged): (_, &[u8]) = match locked {
-        true => ("WizLock is now on\n\r", b"WizLock is now on."),
-        false => ("WizLock is now off\n\r", b"Wizlock is now off."),
+    let (text, logged) = match locked {
+        true => ("WizLock is now on\n\r", "WizLock is now on."),
+        false => ("WizLock is now off\n\r", "Wizlock is now off."),
     };
     game.tell(who, text);
-    game.log(logged);
+    all_gods_read(game, logged);
 }
 
 /// Nobody comes from a site any more, or nobody new: `do_ban`. Without a word it shows them all.
@@ -171,9 +173,10 @@ pub fn ban(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     if !game.keeps(bans) {
         return game.tell(who, NOT_WRITTEN);
     }
-    let name = game.world().name_of(who).unwrap_or_default();
+    let name = name_of(game.world(), who);
     let kind = format!(" for {} players.", kind.name());
-    game.log(&[name, b" has banned ", &site, kind.as_bytes()].concat());
+    let line = [&name[..], b" has banned ", &site, kind.as_bytes()].concat();
+    all_gods_read(game, &line);
     game.tell(who, "Site banned.\r\n");
 }
 
@@ -218,9 +221,10 @@ pub fn unban(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
         return game.tell(who, NOT_WRITTEN);
     }
     game.tell(who, "Site unbanned.\r\n");
-    let name = game.world().name_of(who).unwrap_or_default();
+    let name = name_of(game.world(), who);
     let kind = format!(" removed the {}-player ban on ", ban.kind.name());
-    game.log(&[name, kind.as_bytes(), ban.site(), b"."].concat());
+    let line = [&name[..], kind.as_bytes(), ban.site(), b"."].concat();
+    all_gods_read(game, &line);
 }
 
 const NOT_WRITTEN: &str = "The list of bans cannot be written, so nothing has changed.\r\n";

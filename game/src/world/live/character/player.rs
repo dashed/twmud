@@ -6,6 +6,7 @@ use rules::abilities::Limit;
 use super::super::{CharacterId, World};
 use super::{Aliases, Who};
 use crate::channels::Blocked;
+use crate::channels::entry::Wanted;
 use crate::class::Class;
 use crate::effects::numbers::Numbers;
 use crate::save::record::{Death, God, GuildPapers, Kills, Poofs, Tongues, Youth};
@@ -150,8 +151,8 @@ pub struct Rank {
     /// The level from which others see them.
     pub invisible: i8,
     pub god: God,
-    /// The kinds of messages that they read.
-    pub log: i64,
+    /// Of what they read in the log.
+    pub log: Wanted,
     pub poofs: Poofs,
 }
 

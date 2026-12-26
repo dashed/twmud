@@ -2,6 +2,7 @@
 //! all, and which items nobody may loot. [`World::may_attack`](crate::world::live::World::may_attack)
 //! has the rules.
 
+use crate::channels::log::all_gods_read;
 use crate::commands::{begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
@@ -115,7 +116,7 @@ pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         if begins(all, setting.word) && trust.may(Right::Set(setting.duels)) {
             game.world_mut().allow_duels(setting.duels);
             game.tell(who, setting.read);
-            game.log(setting.logged.as_bytes());
+            all_gods_read(game, setting.logged);
             tell_everybody(game, who, setting.told);
             is_done = true;
         }

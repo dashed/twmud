@@ -17,12 +17,13 @@ use std::io::{BufRead, Write};
 use conformance::session::{Game, PASSWORD, state, unhex};
 use game::boards::Ended;
 use game::calendar::UnixTime;
+use game::channels::log;
 use game::random::{Chances, Random};
 use game::save::InFile;
 use game::session::{
     Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
-    Newcomers, NotRenamed, Outside, Password, Reader, Room, Salt, Seat, Sessions, Site, Standing,
-    Unreadable,
+    Newcomers, NotRenamed, Outside, Password, Reader, Returning, Room, Salt, Seat, Sessions, Site,
+    Standing, Unreadable,
 };
 use game::world::template::Notice;
 use serde_json::{Value, json};
@@ -268,7 +269,9 @@ impl Outside for Saves {
         panic!("nobody writes on a board here")
     }
 
-    fn back(&mut self, _: &mut Sessions, _: &Seat, _: &[u8]) -> Back {
+    fn logs(&mut self, _: &mut Sessions, _: log::Entry<'_>) {}
+
+    fn back(&mut self, _: &mut Sessions, _: &Seat, _: Returning<'_>) -> Back {
         Back::default()
     }
 

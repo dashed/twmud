@@ -7,6 +7,7 @@
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::channels::Blocked;
+use crate::channels::entry::Wanted;
 use crate::save::record::Poofs;
 use crate::world::flags::PlayerFlags;
 
@@ -15,6 +16,7 @@ use crate::world::flags::PlayerFlags;
 pub(super) struct Chosen {
     flags: PlayerFlags,
     blocked: Blocked,
+    wanted: Wanted,
     unseen_below: i8,
     pub(super) poofs: Poofs,
 }
@@ -25,6 +27,7 @@ impl Default for Chosen {
         Chosen {
             flags: PlayerFlags::ECHO,
             blocked: Blocked::default(),
+            wanted: Wanted::default(),
             unseen_below: 0,
             poofs: Poofs::default(),
         }
@@ -88,6 +91,26 @@ impl World {
             Who::Monster(monster) | Who::Shape(monster) => monster.chosen.blocked = blocked,
         }
         true
+    }
+
+    /// Of what whoever is in this body wants to read in the log: `log_flags`. As with the channels, a player
+    /// who takes a shape has not chosen anything there.
+    pub fn wants_of_the_log(&self, body: CharacterId) -> Wanted {
+        let who = self.character(body).map(|is| &is.who);
+        who.map_or(Wanted::default(), |who| match who {
+            Who::Player(_, player) => player.rank.log,
+            Who::Monster(monster) | Who::Shape(monster) => monster.chosen.wanted,
+        })
+    }
+
+    /// Whoever is in this body wants to read of this from now on. Nothing happens if it is gone.
+    pub fn wants_to_read(&mut self, body: CharacterId, wanted: Wanted) {
+        let who = self.characters.get_mut(body).map(|is| &mut is.who);
+        match who {
+            Some(Who::Player(_, player)) => player.rank.log = wanted,
+            Some(Who::Monster(monster) | Who::Shape(monster)) => monster.chosen.wanted = wanted,
+            None => {}
+        }
     }
 
     /// Only a trust from here on sees this body: `invis_level`. A god sets it for the one in which

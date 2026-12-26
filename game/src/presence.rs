@@ -11,6 +11,7 @@
 use rules::position::Position;
 
 use crate::calendar::UnixTime;
+use crate::channels::log::{Entry, Gods, Subject, logs};
 use crate::following;
 use crate::gods::snoop;
 use crate::leaving::{self, Leaver};
@@ -21,7 +22,7 @@ use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep, save};
 use crate::player::{self, Adjustment};
 use crate::recovery;
 use crate::save::{InFile, Writable};
-use crate::session::{self, Account, Arrival, Name, Standing};
+use crate::session::{self, Account, Arrival, Name, Returning, Standing, has_come};
 use crate::sight;
 use crate::telling::{Act, Attention, Telling, To};
 use crate::world::code::Coded;
@@ -89,13 +90,16 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
         sees_colors,
     } = coming;
     let name = arrival.body().as_bytes().to_vec();
-    game.log(&[b"Loading ", &name[..], b"'s equipment"].concat());
+    // A god whom others do not see comes without their knowledge.
+    let hidden = Gods::From(save.save().character.invisible.into());
+    let loading = [b"Loading ", &name[..], b"'s equipment"].concat();
+    logs(game, Entry::new(Subject::Players, hidden, &loading));
     let now = game.now();
     // It has all that is in their file, also if they lose some of it now.
     player::away::found(game.world_mut(), save.save());
     let bill = rent::charge(&mut save, from, now);
-    for line in &bill.log {
-        game.log(line.as_bytes());
+    for (subject, line) in &bill.log {
+        logs(game, Entry::new(*subject, hidden, line));
     }
     let left = UnixTime(save.save().character.times.logon.into());
     save.is_back();
@@ -238,7 +242,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
         game.act(&act, To::Room);
         let name = game.world().name_of(game.world().who_is(who));
         let text = [b"Closing link to: ", name.unwrap_or_default(), b"."].concat();
-        game.log(&text);
+        logs(game, Entry::new(Subject::Players, Gods::All, &text));
     }
     game.stops_writing(who);
     following::part(game, who);
@@ -260,7 +264,7 @@ fn trust_of(game: &impl Scene, who: CharacterId) -> i8 {
 
 /// Somebody controls a body again that has waited for them. They read in [`Attention::Reads`] by
 /// now. From where they played before, for them to read.
-pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<Vec<u8>> {
+pub fn is_back(game: &mut impl Scene, who: CharacterId, from: Returning<'_>) -> Option<Vec<u8>> {
     if !is_god(game, who) {
         game.world_mut().hides_below(who, 0);
     }
@@ -269,8 +273,13 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<V
         let act = Act::new("$n has reconnected.", who).hidden();
         game.act(&act, To::Room);
     }
+    let world = game.world();
+    let name = world.name_of(world.who_is(who)).unwrap_or_default();
+    let line = has_come(name, from, true);
+    let hidden = Gods::From(world.unseen_below(who).into());
+    logs(game, Entry::new(Subject::Connections, hidden, &line));
     game.reads_messages(who);
     let before = game.world().player_of(who)?.account.host.0.clone();
-    game.world_mut().plays_from(who, host);
+    game.world_mut().plays_from(who, from.host);
     Some(before.as_bytes().to_vec()).filter(|host| !host.is_empty())
 }

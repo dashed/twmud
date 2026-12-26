@@ -276,6 +276,7 @@ gods	live	suite	stories::gods_in_what_goes_come_back_first	ok	any
 gods	live	suite	stories::whoever_is_hit_by_a_meteor_is_gone	ok	any
 gods	live	suite	stories::a_ban_that_cannot_be_written_is_none	ok	any
 gods	live	suite	stories::a_message_is_for_whom_it_names	ok	any
+gods	live	suite	stories::gods_read_of_the_log_what_they_want	ok	any
 bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 programs	live	suite	stories::programs_of_fights_do_the_same	ok	any
@@ -1552,6 +1553,9 @@ channels	proof	kani	game::channels::blocked::proofs::deafen_is_for_all_or_none	p
 channels	proof	kani	game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is	proved	linux
 channels	proof	kani	game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed	refuted	linux
 channels	proof	kani	game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed	refuted	linux
+channels	proof	kani	game::channels::log::proofs::it_is_read_as_in_the_server	proved	linux
+channels	proof	kani	game::channels::entry::proofs::a_switch_is_for_one_subject	proved	linux
+channels	refused	doc-tests of game	channels::entry::Entry - compile fail #1	ok	any
 channels	live	suite	speech::everybody_hears_the_same_as_in_the_server	ok	any
 channels	live	suite	speech::a_name_of_any_length_is_heard	ok	any
 channels	live	suite	speech::everybody_reads_the_words	ok	any

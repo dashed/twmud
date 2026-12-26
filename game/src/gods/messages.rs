@@ -11,13 +11,14 @@
 
 use super::whom::{trust, trust_of_player};
 use crate::calendar::Dates;
+use crate::channels::log::{Entry, Gods, Subject, logs};
 use crate::commands::{Whose, first_that_counts, whole};
 use crate::find::unseen::{self, real_names};
 use crate::session::Name;
 use crate::sight::is_player;
 use crate::telling::{Attention, Telling, padded};
 use crate::world::live::{CharacterId, World};
-use crate::world::trust::{IMPLEMENTOR, Trust};
+use crate::world::trust::{GRUNT, IMPLEMENTOR, Trust};
 
 /// Whom a message is for.
 #[derive(Clone, Debug)]
@@ -288,12 +289,17 @@ fn leaves(game: &mut impl Paging, who: CharacterId, name: &[u8], text: &[u8]) {
     if game.messages().has_one(&from, &to) {
         return game.tell(who, WAITS);
     }
-    // TODO(#22): the gods in the game read one for any of them, once they read what goes to them from the
-    // log: `WriteToImmort`.
-    if let For::One(name) = &to
-        && let Err(why) = reaches(game, &from, name, text)
-    {
-        return game.tell(who, why);
+    match &to {
+        For::Any => {
+            let line = [b"Page: ", &from[..], b" ", name, b" ", text].concat();
+            let entry = Entry::new(Subject::Errors, Gods::From(GRUNT), &line);
+            logs(game, entry.unwritten());
+        }
+        For::One(name) => {
+            if let Err(why) = reaches(game, &from, name, text) {
+                return game.tell(who, why);
+            }
+        }
     }
     let message = Message {
         from,

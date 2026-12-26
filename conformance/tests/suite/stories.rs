@@ -6,8 +6,9 @@
 //! every file.
 //!
 //! What is left out: that the C++ server offers GMCP to each client, for these clients take no notice of
-//! it (`Part::Gmcp`); what gods read of the log (`Part::GodsLog`); the files in [`KNOWN`]; and the
-//! bounds where the C++ server names none, as in `random() % 3`. What else a story came to and is not
+//! it (`Part::Gmcp`); what gods read of the log where no [`Entry`](game::channels::log::Entry) says yet of
+//! what it is (`Part::GodsLog`); the files in [`KNOWN`]; and the bounds where the C++ server names none, as
+//! in `random() % 3`. What else a story came to and is not
 //! ported is in the list beside it.
 //!
 //! A command that the server in Rust does now gets an entry in [`COMMANDS`], where its name stands in the
@@ -865,6 +866,15 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "scatter propann"),
             (GOD, "transfer propann"),
             (GOD, "at 2638 scatter board"),
+        ],
+    ),
+    (
+        "setlog",
+        &[
+            (GOD, "setlog"),
+            (GOD, "setlog mprog"),
+            (GOD, "setlog show"),
+            (GOD, "setlog none"),
         ],
     ),
     (
@@ -2298,7 +2308,7 @@ struct Told {
 struct Telling {
     seed: u64,
     log: String,
-    /// What somebody read in a step, by its name.
+    /// What somebody read in the steps of a name.
     read: BTreeMap<(String, String), String>,
 }
 
@@ -2397,15 +2407,14 @@ fn tell(history: &History) -> (Seen, Telling) {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }
-    let steps = history.steps.iter().enumerate();
-    let read = steps.flat_map(|(place, step)| {
-        let here = &here;
-        history.players.iter().map(move |player| {
+    // All that they read in the steps of one name.
+    let mut read: BTreeMap<_, String> = BTreeMap::new();
+    for (place, step) in history.steps.iter().enumerate() {
+        for player in &history.players {
             let at = (step.name.clone(), player.name.clone());
-            (at, here.text_of(&player.name, place))
-        })
-    });
-    let read = read.collect();
+            *read.entry(at).or_default() += &here.text_of(&player.name, place);
+        }
+    }
     there.world.delete();
     here.world.delete();
     let telling = Telling {
@@ -4290,6 +4299,8 @@ fn a_quest(story: History) -> History {
 /// What becomes of those about whom a god decides at the door.
 fn who_may_play(story: History) -> History {
     let decides = |story, lines: Lines| told(story, "a god decides", lines);
+    let of_all: Lines = &[(GOD, "setlog all"), (GOD, "setlog mprog")];
+    let story = told(story, "a god reads the log", of_all);
     // Six play, so the next connection has number 46. One is asked for a password there, and then somebody
     // for that of Ann, who plays.
     let story = story.connects(CID, &[CID]);
@@ -4501,6 +4512,116 @@ fn messages(seed: u64) -> History {
         ],
     )
     .stop()
+}
+
+/// What gods read of the log: one of some things and one of others, one who listens to no log, and one in a
+/// monster. Whom others do not see comes without the knowledge of those below.
+fn the_log(seed: u64) -> History {
+    let god = |name, trust, invis_level| Save {
+        trust,
+        invis_level,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let steps: &[(&str, Lines)] = &[
+        (
+            "of nothing yet",
+            &[(GOD, "setlog show"), (ANN, "page any nobody reads")],
+        ),
+        (
+            "of some things",
+            &[
+                (GOD, "setlog"),
+                (GOD, "setlog nothing"),
+                (GOD, "setlog playerx"),
+                (GOD, "setlog p"),
+                (GOD, "setlog show"),
+                (GOD, "setlog Player"),
+                (GOD, "setlog pLAY"),
+                (GOD, "setlog error"),
+                (GOD, "setlog  show"),
+            ],
+        ),
+        (
+            "of all",
+            &[
+                (DEE, "setlog all"),
+                (DEE, "setlog show"),
+                (DEE, "setlog mprog"),
+                (DEE, "setlog quilan"),
+                (DEE, "setlog immort"),
+                (DEE, "setlog connect"),
+                (DEE, "setlog show"),
+            ],
+        ),
+        (
+            "on a channel",
+            &[
+                (EVE, "setlog all"),
+                (EVE, "setlog none"),
+                (EVE, "setlog error"),
+                (EVE, "log"),
+                (EVE, "setlog show"),
+            ],
+        ),
+        (
+            "a mortal asks",
+            &[(BOB, "setlog all"), (BOB, "setlog show")],
+        ),
+        (
+            "for any god",
+            &[(ANN, "page cancel any"), (ANN, "page any who reads $n")],
+        ),
+        (
+            "with the channel",
+            &[
+                (EVE, "setlog all"),
+                (EVE, "setlog connect"),
+                (EVE, "channels"),
+                (BOB, "page Any you do"),
+            ],
+        ),
+        (
+            "in a monster",
+            &[
+                (GOD, "switch dummy"),
+                (ANN, "page cancel any"),
+                (ANN, "page any is it you"),
+                (GOD, "setlog show"),
+                (GOD, "setlog all"),
+                (GOD, "setlog show"),
+                (ANN, "page cancel any"),
+                (ANN, "page any or you"),
+                (GOD, "return"),
+                (GOD, "setlog show"),
+            ],
+        ),
+    ];
+    let story = History::new("the log", seed, city_of_gods);
+    let story = with(story, people([GUARDS, PARK, GUARDS, GUARDS]))
+        .player(DEE, god(DEE, 10, 0), false)
+        .player(EVE, god(EVE, 3, 0), false)
+        .player(FAY, god(FAY, 10, 10), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .log_in(EVE)
+        .log_in(DEE);
+    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    let lines: Lines = &[(GOD, "setlog connect"), (DEE, "setlog connect")];
+    told(story, "of connections", lines)
+        .log_in(CID)
+        .log_in(FAY)
+        .hangs_up(CID, 5)
+        .log_in(CID)
+        // One at the password, one with a wrong one, and one that takes both over.
+        .connects(CID, &[CID])
+        .connects(CID, &[CID, "Another.1"])
+        .log_in(CID)
+        .step("cid goes", &[(CID, "quit"), (CID, "0")], 5)
+        .connects(CID, &[CID, "a", "b", "c", "d"])
+        .stop()
 }
 
 /// Somebody who slept in this room, and is not hungry.
@@ -5034,6 +5155,86 @@ fn a_message_is_for_whom_it_names() {
         ("for one", DEE, "Page"),
     ];
     tell_all(messages, &not_yet).are_read_in(&reads, &reads_not);
+}
+
+/// Which god reads what of the log.
+#[test]
+fn gods_read_of_the_log_what_they_want() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let any = "[Page: Propann any who reads $n]";
+    let (cid, fay) = (
+        "[Loading Propcid's equipment]",
+        "[Loading Propfay's equipment]",
+    );
+    let reads = [
+        ("of nothing yet", GOD, "All logs are off."),
+        ("of some things", GOD, "setlog quilan:\ttoggles"),
+        ("of some things", GOD, "Player logs turned off"),
+        ("of some things", GOD, "PLAYER ERROR \n"),
+        ("of all", DEE, "All logs are on."),
+        ("of all", DEE, "PLAYER ERROR \n"),
+        ("on a channel", EVE, "Your log channel is off."),
+        ("for any god", GOD, any),
+        ("for any god", DEE, any),
+        ("with the channel", EVE, "Turning log channel on."),
+        ("with the channel", EVE, "[Page: Propbob any you do]"),
+        ("in a monster", DEE, "[Page: Propann any or you]"),
+        ("in a monster", GOD, "PLAYER ERROR \n"),
+        ("propcid answers", GOD, cid),
+        ("propcid answers", DEE, cid),
+        ("propcid answers", EVE, cid),
+        ("propfay answers", DEE, fay),
+        ("propcid loses the link", GOD, "[Closing link to: Propcid.]"),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid(127.0.0.1) has connected.]",
+        ),
+        ("propcid answers", GOD, "[Rent 0 for "),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid(127.0.0.1) has reconnected.]",
+        ),
+        (
+            "propcid answers",
+            GOD,
+            "[(127.0.0.1) failed to CSOCKET  Propcid.]",
+        ),
+        ("propcid answers", GOD, "[Losing player: Propcid]"),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid closing non-playing socket.]",
+        ),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid was CSOCKETED by (127.0.0.1).]",
+        ),
+        (
+            "propcid answers",
+            GOD,
+            "[Propcid(127.0.0.1) has Reconnected.]",
+        ),
+        ("cid goes", GOD, "[Losing player: Propcid]"),
+        (
+            "propcid answers",
+            GOD,
+            "[Too many attempts: Propcid (127.0.0.1)]",
+        ),
+        ("propfay answers", FAY, "Last connected from"),
+    ];
+    let reads_not = [
+        ("of nothing yet", GOD, "[Page"),
+        ("a mortal asks", BOB, "log"),
+        ("for any god", EVE, any),
+        ("in a monster", GOD, "[Page"),
+        ("propfay answers", GOD, fay),
+        ("propfay answers", EVE, fay),
+        ("propfay answers", GOD, "[Propfay"),
+    ];
+    tell_all(the_log, &not_yet).are_read_in(&reads, &reads_not);
 }
 
 #[test]

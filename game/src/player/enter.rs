@@ -7,6 +7,7 @@ use rules::abilities::{CutAbilities, Limit};
 use rules::position::Position;
 
 use crate::channels::Blocked;
+use crate::channels::entry::Wanted;
 use crate::class::{Class, Levels};
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
@@ -286,7 +287,7 @@ fn player(save: &Save) -> Player {
             trust: c.trust,
             invisible: c.invisible,
             god: c.god.clone(),
-            log: c.log.into(),
+            log: Wanted::from_bits(c.log.into()),
             poofs: c.poofs.clone(),
         },
     }

@@ -8,6 +8,7 @@ use super::password::{Hash, Password, Salt};
 use super::player::{Arrival, Seat};
 use crate::boards::Ended;
 use crate::calendar::UnixTime;
+use crate::channels::entry;
 use crate::random::Chances;
 use crate::save::InFile;
 use crate::world::number::RoomNumber;
@@ -210,6 +211,26 @@ pub struct Entry<'a> {
     pub host: &'a [u8],
 }
 
+/// Somebody comes back to a body that is still in the world.
+#[derive(Clone, Copy, Debug)]
+pub struct Returning<'a> {
+    pub host: &'a [u8],
+    /// They have taken the character from another connection just now.
+    pub took_over: bool,
+}
+
+/// What the log says when somebody comes, and `again` if their character was still in the world. It has a
+/// capital letter for whoever took the character from another connection.
+pub fn has_come(name: &[u8], from: Returning<'_>, again: bool) -> Vec<u8> {
+    let how = match (again, from.took_over) {
+        (false, false) => "connected",
+        (false, true) => "Connected",
+        (true, false) => "reconnected",
+        (true, true) => "Reconnected",
+    };
+    [name, b"(", from.host, b") has ", how.as_bytes(), b"."].concat()
+}
+
 /// What somebody reads who comes back to a body that is still in the world.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Back {
@@ -284,8 +305,10 @@ pub trait Outside: Chances {
     fn written(&mut self, notice: Notice, text: Vec<u8>);
     /// The message of the day, or that of the gods.
     fn today(&mut self, for_gods: bool) -> Vec<u8>;
-    /// Somebody from this host controls it again.
-    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back;
+    /// Somebody controls it again.
+    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, from: Returning<'_>) -> Back;
+    /// The log says this of a connection, and gods who play may read it.
+    fn logs(&mut self, sessions: &mut Sessions, entry: entry::Entry<'_>);
     /// What `find` says of the player of this body, as it is now.
     fn standing(&mut self, body: &Name) -> Standing;
     /// These play. The one whose body came last into the world comes first, and the body of

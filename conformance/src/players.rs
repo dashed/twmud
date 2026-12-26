@@ -184,7 +184,7 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("in guild", world.guild_of(who).map_or(0, Guild::number));
     l.number("god position", p.rank.god.position);
     l.number("god commands", p.rank.god.commands);
-    l.number("log", p.rank.log);
+    l.number("log", p.rank.log.bits());
     l.number("pkill flags", p.kills.flags);
     l.number("pkill count", p.kills.count);
     l.number("pkill killed", p.kills.killed);

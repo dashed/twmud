@@ -15,6 +15,7 @@ use conformance::telling::seeded;
 use conformance::world::NOW;
 use game::boards::{self, BoardNumber, Boarding, Boards, Draft, Ended, NotSaved, Shelf};
 use game::calendar::UnixTime;
+use game::channels::log;
 use game::class::{Class, Levels};
 use game::commands::CommandNumber;
 use game::random::generators::Generators;
@@ -22,8 +23,8 @@ use game::random::{Chances, Random};
 use game::save::InFile;
 use game::session::{
     Account, Addresses, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
-    Newcomers, Outside, Pager, Password, Prompt, Reader, Room, Salt, Seat, Sent, Sessions, Site,
-    Standing, Then, Unreadable,
+    Newcomers, Outside, Pager, Password, Prompt, Reader, Returning, Room, Salt, Seat, Sent,
+    Sessions, Site, Standing, Then, Unreadable,
 };
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Pages, Stage};
@@ -409,7 +410,9 @@ impl Outside for Rest {
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
-    fn back(&mut self, _: &mut Sessions, _: &Seat, _: &[u8]) -> Back {
+    fn logs(&mut self, _: &mut Sessions, _: log::Entry<'_>) {}
+
+    fn back(&mut self, _: &mut Sessions, _: &Seat, _: Returning<'_>) -> Back {
         Back::default()
     }
 

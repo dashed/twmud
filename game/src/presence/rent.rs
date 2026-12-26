@@ -1,6 +1,7 @@
 //! What the time away has cost: `ChargeRent` in recept.c.
 
 use crate::calendar::UnixTime;
+use crate::channels::log::Subject;
 use crate::save::Writable;
 use crate::session::Room;
 use crate::world::live::player::HOUSED;
@@ -13,8 +14,8 @@ const RICH: i64 = 10_000_000;
 pub struct Bill {
     /// What they read.
     pub text: Vec<u8>,
-    /// The lines for the log.
-    pub log: Vec<String>,
+    /// What the log says of it.
+    pub log: Vec<(Subject, String)>,
 }
 
 /// Takes it from their gold, and then from the bank. Whoever cannot pay loses all of both, and all
@@ -35,13 +36,14 @@ pub fn charge(save: &mut Writable, from: Room, now: UnixTime) -> Bill {
         (rent, format!("Rent {rent} for {hours:.1} hours"))
     };
     let mut text = format!("{first}\n\r");
-    let mut log = vec![first];
+    let mut log = vec![(Subject::Connections, first)];
     if has > RICH {
-        log.push(format!("Char has more than 10 mil coins ({has})"));
+        let line = format!("Char has more than 10 mil coins ({has})");
+        log.push((Subject::Players, line));
     }
     if rent > has {
         text += "You dead beat!  You stiffed me on my rent!\n\r";
-        log.push("Char ran out of money in rent".to_owned());
+        log.push((Subject::Players, "Char ran out of money in rent".to_owned()));
         let _sold = save.take_items();
         save.has_money(0, 0);
     } else if rent > gold {

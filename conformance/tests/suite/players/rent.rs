@@ -98,7 +98,7 @@ fn the_time_away_costs_the_same() {
         let text = String::from_utf8(bill.text).unwrap();
         let read = text.split_inclusive("\n\r");
         here.extend(read.map(|line| format!("read\t{}\\x0a\\x0d", line.trim_end())));
-        here.extend(bill.log.iter().map(|line| format!("log\t{line}")));
+        here.extend(bill.log.iter().map(|(_, line)| format!("log\t{line}")));
         assert_eq!(there, here, "{stay:?}");
 
         let all = i64::from(stay.gold) + i64::from(stay.bank);

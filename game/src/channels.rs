@@ -13,7 +13,9 @@ use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 
 mod blocked;
+pub mod entry;
 mod hearing;
+pub mod log;
 
 pub use blocked::Blocked;
 use hearing::Hearing;

@@ -3,6 +3,7 @@
 
 use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
+use crate::channels::log::all_gods_read;
 use crate::commands::{Whose, begins, first_that_counts, halves, number, whole};
 use crate::fight;
 use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
@@ -127,7 +128,7 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
     if let Some(other) = find::person(game, who, wanted, People::World) {
         let room = game.world().room_of(other);
         if room.is_none() {
-            game.log(b"Massive error in do_goto. Everyone Off NOW.");
+            all_gods_read(game, "Massive error in do_goto. Everyone Off NOW.");
         }
         return room;
     }

@@ -1,5 +1,7 @@
 //! How much a god is trusted: `TRUST_*` in structs.h. The order counts, and whoever has 0 is no god.
 
+/// The least of them.
+pub(crate) const GRUNT: i32 = 1;
 pub(crate) const CREATOR: i32 = 2;
 pub(crate) const SAINT: i32 = 3;
 pub(crate) const DEMIGOD: i32 = 4;

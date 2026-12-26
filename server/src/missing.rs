@@ -35,7 +35,7 @@ parts! {
     CharmHolds "a throw to break a charm",
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
-    GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",
+    GodsLog "gods read more of what the log says than of connections and errors at a login",
     Holding "somebody holds another one, who struggles to get free",
     ListOfKillings "the file of who has killed whom",
     Loading "a god loads rooms or texts from their files, a player, or an item with a property that they pick (`load`)",

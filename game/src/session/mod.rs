@@ -49,13 +49,15 @@ pub use addresses::{Addresses, Standing, Unsaved};
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
 pub use outside::{
-    Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Room, Unreadable,
+    Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Returning, Room,
+    Unreadable, has_come,
 };
 pub use pager::Pager;
 pub use password::{Hash, NoPassword, Password, Salt, give as give_password};
 pub use player::{Arrival, NewName, Seat};
 
 use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
+use crate::channels::entry::{self, Gods, Subject};
 use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
 use player::{Adrift, Player};
@@ -494,6 +496,7 @@ impl Sessions {
             stage,
         } = session;
         let mut answer = login::Answer::new(id);
+        let who = stage.loses();
         let (stage, heard) = match stage {
             Stage::Playing(seat, busy) => {
                 let (busy, heard) = playing(&seat, busy, line, &mut answer, outside);
@@ -512,6 +515,9 @@ impl Sessions {
             }
         };
         let closed = stage.is_none();
+        if closed {
+            self.logs_who_is_lost(who, outside);
+        }
         if let Some(stage) = stage {
             let session = Session {
                 host,
@@ -559,12 +565,27 @@ impl Sessions {
         let Some(session) = self.all.remove(&id) else {
             return;
         };
-        if let Stage::Playing(seat, busy) = session.stage {
-            // Nobody reads any more what there is to say of it.
-            busy.ends(outside);
-            outside.lost_link(self, &seat, taken_over);
-            self.adrift.add(seat);
+        let who = session.stage.loses();
+        match session.stage {
+            Stage::Playing(seat, busy) => {
+                // Nobody reads any more what there is to say of it.
+                busy.ends(outside);
+                outside.lost_link(self, &seat, taken_over);
+                self.adrift.add(seat);
+            }
+            _ => self.logs_who_is_lost(who, outside),
         }
+    }
+
+    /// A connection ends before anybody plays, or after they have left the game.
+    fn logs_who_is_lost(&mut self, who: Option<(Name, i32)>, outside: &mut impl Outside) {
+        let Some((name, unseen_below)) = who else {
+            let nobody = "Losing descriptor without char.";
+            return outside.logs(self, entry::Entry::of_the_file(nobody));
+        };
+        let line = [b"Losing player: ", name.as_bytes()].concat();
+        let hidden = Gods::From(unseen_below);
+        outside.logs(self, entry::Entry::new(Subject::Connections, hidden, &line));
     }
 
     /// Whether a god may bring this character into the world, without its player: `load player`.
@@ -585,7 +606,8 @@ impl Sessions {
     /// that. It comes before any change here, so if it fails nothing has changed anywhere. It is not
     /// asked if only capital letters change.
     ///
-    /// Use [`World::rename_player`](crate::world::live::World::rename_player), which does this too.
+    /// Use [`World::rename_player`](crate::world::live::World::rename_player), which does this too, and
+    /// then [`Sessions::tells_of_addresses`].
     pub fn rename<E>(
         &mut self,
         body: &Name,
@@ -631,6 +653,14 @@ impl Sessions {
             .collect();
         outside.newest_first(&mut others);
         self.addresses.comes(player, &others, outside);
+        self.tells_of_addresses(outside);
+    }
+
+    /// The log says how the list of those who come from the same address has changed.
+    pub fn tells_of_addresses(&mut self, outside: &mut impl Outside) {
+        for line in self.addresses.said() {
+            outside.logs(self, entry::Entry::new(Subject::Errors, Gods::All, &line));
+        }
     }
 
     /// Somebody in the game was saved, and `find` says this of them from now on.
@@ -640,16 +670,19 @@ impl Sessions {
 
     /// The save of a player is gone for good, by a god or because they wanted it so. If they have a body,
     /// nobody controls it, and it leaves the world with this.
-    pub fn was_deleted(&mut self, player: &Name) {
+    pub fn was_deleted(&mut self, player: &Name, outside: &mut impl Outside) {
         self.adrift.gone(player);
         self.addresses.deleted(player);
+        self.tells_of_addresses(outside);
     }
 
     /// The command `find`, with what follows it, and what its god reads.
     pub fn find(&mut self, line: &[u8], outside: &mut impl Outside) -> Vec<u8> {
         let there = self.bodies().into_iter().map(|(body, _)| body.clone());
         let there: Vec<Name> = there.collect();
-        self.addresses.find(line, &there, outside)
+        let text = self.addresses.find(line, &there, outside);
+        self.tells_of_addresses(outside);
+        text
     }
 
     /// `trackchar.list` as it is to be written, if something is not in it.
@@ -1105,6 +1138,12 @@ impl Stage {
             Stage::Playing(seat, _) => Some(seat.body()),
             Stage::Refused(name, _) => name.as_ref(),
         }
+    }
+
+    /// Whom the log names if the connection ends now, and from which trust on gods see them.
+    fn loses(&self) -> Option<(Name, i32)> {
+        let unseen_below = self.rank().map_or(0, |rank| rank.unseen_below);
+        Some((self.name()?.clone(), unseen_below))
     }
 
     /// Let in, with a character that is not in the world.

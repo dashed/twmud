@@ -236,7 +236,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
         youth: player.youth.clone(),
         guild_papers: player.guild.papers.clone(),
         god: rank.god.clone(),
-        log: rank.log as i32,
+        log: rank.log.bits() as i32,
         kills: player.kills.clone(),
         hit_point_rule: learned.hit_point_rule,
         dropped: account.dropped as u16,

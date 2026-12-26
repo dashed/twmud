@@ -2,7 +2,10 @@
 
 use super::editor::{Edited, Editor};
 use super::making::{self, BEHAVIOR, Choice, Classes, Race, STRENGTH, Scores};
-use super::outside::{Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Room, is_there};
+use super::outside::{
+    Account, Change, Entry, Help, Load, Name, Newcomer, Outside, Returning, Room, has_come,
+    is_there,
+};
 use super::password::{self, Hash, Password};
 use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
@@ -10,6 +13,7 @@ use super::{
     Busy, Id, Newcomers, Pager, Reader, Refusal, Sent, Sessions, Site, Stage, Then, decide,
 };
 use crate::calendar::{SECONDS_IN_A_YEAR, UnixTime};
+use crate::channels::entry::{self, Gods, Subject};
 use crate::color::colored;
 use crate::commands::only_a_number;
 use crate::random::Random;
@@ -193,7 +197,7 @@ impl<O: Outside> Step<'_, O> {
             Stage::Deleting(player) => match first(line) {
                 b'y' => {
                     self.outside.delete(player.account());
-                    self.sessions.was_deleted(player.name());
+                    self.sessions.was_deleted(player.name(), self.outside);
                     None
                 }
                 b'n' => {
@@ -229,6 +233,7 @@ impl<O: Outside> Step<'_, O> {
         let in_use = self.sessions.users(&name).next().is_some();
         match self.load(&name) {
             Load::Unreadable => {
+                self.logs(&[b"Cannot read the player file of ", name.as_bytes()].concat());
                 self.answer.say(texts::UNREADABLE);
                 Some(Stage::Refused(None, Refusal::Closed))
             }
@@ -260,8 +265,8 @@ impl<O: Outside> Step<'_, O> {
     fn known(&mut self, account: Account, in_use: bool) -> Option<Stage> {
         let account = match Player::by_name(account, in_use, &self.sessions.door) {
             Shown::Player(player) => {
-                self.close_others(player.name());
-                return self.let_in(player);
+                self.close_others(player.account());
+                return self.let_in(player, in_use);
             }
             Shown::Stranger(account) => account,
         };
@@ -289,10 +294,12 @@ impl<O: Outside> Step<'_, O> {
             return Some(Stage::Password { account, wrong });
         }
         let account = match Player::by_password(account, |salt| self.outside.crypt(line, salt)) {
-            Shown::Player(player) => return self.let_in(player),
+            Shown::Player(player) => return self.let_in(player, false),
             Shown::Stranger(account) => account,
         };
         let Some(wrong) = decide::one_more_wrong(wrong) else {
+            let name = account.name.as_bytes();
+            self.logs(&[b"Too many attempts: ", name, b" (", self.host, b")"].concat());
             self.answer.say("Too many attempts.\n\r");
             return Some(Stage::Refused(Some(account.name), Refusal::Locked));
         };
@@ -314,25 +321,36 @@ impl<O: Outside> Step<'_, O> {
         if account.password == Password::Missing {
             return self.answer.turn_away(texts::NO_PASSWORD);
         }
-        let shown = Player::by_password(account, |salt| self.outside.crypt(line, salt));
-        let Shown::Player(player) = shown else {
-            return None;
+        let player = match Player::by_password(account, |salt| self.outside.crypt(line, salt)) {
+            Shown::Player(player) => player,
+            Shown::Stranger(account) => {
+                let name = account.name.as_bytes();
+                let line = [b"(", self.host, b") failed to CSOCKET  ", name, b"."].concat();
+                self.logs_of(&account, Subject::Players, &line);
+                return None;
+            }
         };
-        self.close_others(player.name());
-        self.let_in(player)
+        self.close_others(player.account());
+        self.let_in(player, true)
     }
 
     /// Whoever uses this name gives way, the newest first.
-    fn close_others(&mut self, name: &Name) {
+    fn close_others(&mut self, account: &Account) {
+        let name = &account.name;
         let users: Vec<Id> = self.sessions.users(name).collect();
         let player = self.sessions.controller(name);
         let plays: Vec<bool> = users.iter().map(|id| player == Some(*id)).collect();
         for id in users.into_iter().take(decide::how_many_end(&plays)) {
-            if player == Some(id) {
+            let name = name.as_bytes();
+            let line = if player == Some(id) {
                 self.answer.say("Csocketed.\n\r");
-            }
+                [name, b" was CSOCKETED by (", self.host, b")."].concat()
+            } else {
+                [name, b" closing non-playing socket."].concat()
+            };
             self.sessions.leave(id, true, self.outside);
             self.answer.others.push(Sent::end(id, ""));
+            self.logs_of(account, Subject::Players, &line);
         }
     }
 
@@ -361,8 +379,24 @@ impl<O: Outside> Step<'_, O> {
         }
     }
 
+    /// The gods read this as an error, as whatever nobody has given another subject.
+    fn logs(&mut self, line: &[u8]) {
+        let entry = entry::Entry::new(Subject::Errors, Gods::All, line);
+        self.outside.logs(self.sessions, entry);
+    }
+
+    /// Only those gods read it who may see this player.
+    fn logs_of(&mut self, account: &Account, subject: Subject, line: &[u8]) {
+        let entry = entry::Entry::new(subject, Gods::From(account.unseen_below), line);
+        self.outside.logs(self.sessions, entry);
+    }
+
     /// To the body, if there is one in the world that nobody controls, or else to the news.
-    fn let_in(&mut self, player: Player) -> Option<Stage> {
+    fn let_in(&mut self, player: Player, took_over: bool) -> Option<Stage> {
+        let from = Returning {
+            host: self.host,
+            took_over,
+        };
         let adrift = self.sessions.adrift.has(player.name());
         if adrift && self.outside.is_denied(player.name()) {
             return self.answer.turn_away(texts::DENIED);
@@ -371,7 +405,7 @@ impl<O: Outside> Step<'_, O> {
             Found::Seat(seat) => {
                 self.answer.echo.extend(ECHO_ON);
                 self.answer.say("Reconnecting.\n\r");
-                let back = self.outside.back(self.sessions, &seat, self.host);
+                let back = self.outside.back(self.sessions, &seat, from);
                 self.answer.say(back.told);
                 self.last_host(back.host);
                 return Some(Stage::Playing(seat, Busy::default()));
@@ -379,6 +413,8 @@ impl<O: Outside> Step<'_, O> {
             Found::NoBody(player) => player,
         };
         let account = player.account();
+        let line = has_come(account.name.as_bytes(), from, false);
+        self.logs_of(account, Subject::Connections, &line);
         let is_god = account.trust > 0 && account.name.as_bytes() != b"Lansing";
         self.news(is_god, account.reader.colors);
         self.last_host(account.host.clone());
@@ -405,6 +441,8 @@ impl<O: Outside> Step<'_, O> {
             b'y' => {
                 self.answer.say("New character.\n\r");
                 if self.site == Site::NoNewcomers {
+                    let line = [b"Request for new char ", name.as_bytes(), b" denied from ["];
+                    self.logs(&[&line.concat()[..], self.host, b"] (siteban)"].concat());
                     self.answer.say(texts::NOT_FROM_HERE);
                     return Some(Stage::Refused(Some(name), Refusal::Closed));
                 }
@@ -634,6 +672,9 @@ impl<O: Outside> Step<'_, O> {
             self.answer.say(texts::PRESS_RETURN);
             return Some(Stage::News(Player::who_made(newcomer)));
         };
+        let name = newcomer.name.as_bytes();
+        self.logs(&[name, b" (", self.host, b") new player."].concat());
+        self.logs(&[b"type Auth(orize) ", name, b" yes, to allow into game."].concat());
         self.answer.say(texts::ATTENTION);
         self.answer
             .say(format!("You have {left} requests remaining.\n\r"));

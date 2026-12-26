@@ -9,6 +9,7 @@ use game::bans::Bans;
 use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
+use game::channels::log;
 use game::client::Client;
 use game::commands::{Command, Handler};
 use game::gods::messages::Messages;
@@ -25,8 +26,8 @@ use game::random::{Chances, Random};
 use game::reading::Answer;
 use game::save::{self, FileName, InFile, Installed, Writable};
 use game::session::{
-    Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Room, Salt,
-    Seat, Sent, Sessions, Standing, Unreadable,
+    Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Returning,
+    Room, Salt, Seat, Sent, Sessions, Standing, Unreadable,
 };
 use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, ItemId, Known, RoomId, Timer, World};
@@ -410,7 +411,7 @@ impl Outside for Game {
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
-    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, host: &[u8]) -> Back {
+    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, from: Returning<'_>) -> Back {
         let Some(who) = self.body(seat.body()) else {
             return Back::default();
         };
@@ -420,12 +421,21 @@ impl Outside for Game {
             by: (),
         };
         play.game.arrives = Some((who, Vec::new()));
-        let host = presence::is_back(&mut play, who, host);
+        let host = presence::is_back(&mut play, who, from);
         idle::is_back(&mut play, who);
         Back {
             told: self.has_read(),
             host,
         }
+    }
+
+    fn logs(&mut self, sessions: &mut Sessions, entry: log::Entry<'_>) {
+        let mut play = Play {
+            sessions,
+            game: self,
+            by: (),
+        };
+        log::logs(&mut play, entry);
     }
 
     fn standing(&mut self, body: &Name) -> Standing {

@@ -452,7 +452,7 @@ impl<P> Doorkeeping for Play<'_, P> {
 
     fn deletes(&mut self, player: &Name) -> Option<Deleted> {
         let gone = self.game.deletes(player)?;
-        self.sessions.was_deleted(player);
+        self.sessions.was_deleted(player, self.game);
         Some(gone)
     }
 

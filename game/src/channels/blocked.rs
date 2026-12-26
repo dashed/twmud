@@ -41,7 +41,7 @@ impl Blocked {
         self.0 |= bit(channel);
     }
 
-    const fn listen(&mut self, channel: Channel) {
+    pub(super) const fn listen(&mut self, channel: Channel) {
         self.0 &= !bit(channel);
     }
 

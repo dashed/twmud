@@ -1,6 +1,6 @@
 //! Which part of the game does what a command says.
 
-use game::channels::{self, Channel};
+use game::channels::{self, Channel, log};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
@@ -352,6 +352,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::score(play, given.who, now);
         },
+        Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
         Handler::Shift => uses_a_skill,
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
@@ -517,7 +518,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Search
         | Handler::Set
         | Handler::SetTrap
-        | Handler::Setlog
         | Handler::ShieldPunch
         | Handler::Show
         | Handler::Shutdow
