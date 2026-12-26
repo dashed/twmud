@@ -268,6 +268,8 @@ notices	live	suite	port::gods_write_the_news	ok	any
 saves	live	suite	port::a_request_to_end_saves_everybody	ok	any
 login	live	suite	stories::comings_and_goings_are_the_same	ok	any
 telling	live	suite	stories::commands_do_the_same	ok	any
+telling	live	suite	stories::skills_do_the_same	ok	any
+telling	live	suite	stories::throws_and_holds_do_the_same	ok	any
 telling	live	suite	stories::names_are_read_the_same	ok	any
 telling	live	suite	stories::a_name_that_finds_nobody_is_refused	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
@@ -676,6 +678,7 @@ spells	live	suite	spells::every_gift_can_be_kept	ok	any
 spells	live	suite	spells::families::harm	ok	any
 spells	live	suite	spells::families::curses	ok	any
 spells	live	suite	spells::families::gifts	ok	any
+spells	live	suite	spells::families::gifts_to_a_group	ok	any
 spells	live	suite	spells::families::storms	ok	any
 spells	live	suite	spells::families::things	ok	any
 spells	live	suite	spells::families::makes	ok	any

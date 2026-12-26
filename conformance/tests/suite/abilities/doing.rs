@@ -16,6 +16,7 @@ use game::spells::working::{Doing, doing};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
+use crate::stories::two_at_once;
 use crate::{cover, reaches};
 
 /// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
@@ -116,12 +117,22 @@ fn what_a_monster_chooses_does_what_it_does_in_the_server() {
     }
     let mut outcomes: BTreeMap<&str, u64> = BTreeMap::new();
     let mut differ = Vec::new();
-    for what in all.into_iter().filter(|what| !MISSING.contains(what)) {
+    let here: Vec<Skill> = { all.into_iter() }
+        .filter(|what| !MISSING.contains(what))
+        .collect();
+    let compared = two_at_once(&here, |what| {
+        let mut outcomes = BTreeMap::new();
         // What is wrong with one does not hide the next one.
         let same = catch_unwind(AssertUnwindSafe(|| {
-            both_do_the_same(what, CASES, &mut outcomes);
+            both_do_the_same(*what, CASES, &mut outcomes);
         }));
-        if same.is_err() {
+        (outcomes, same.is_ok())
+    });
+    for (what, (came, is_same)) in here.into_iter().zip(compared) {
+        for (outcome, times) in came {
+            *outcomes.entry(outcome).or_default() += times;
+        }
+        if !is_same {
             differ.push(what);
         }
     }

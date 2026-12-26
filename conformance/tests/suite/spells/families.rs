@@ -42,12 +42,16 @@ fn gives_somebody(doing: Doing) -> bool {
     )
 }
 
+fn is_for_a_group(doing: Doing) -> bool {
+    matches!(doing, Doing::ForTheGroup(_))
+}
+
 fn is_violent(spell: Skill) -> bool {
     spell.terms().targets.has(Targets::VIOLENT)
 }
 
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 16] = [
+static FAMILIES: [(&str, Family); 17] = [
     (
         "harm",
         Family {
@@ -59,13 +63,18 @@ static FAMILIES: [(&str, Family); 16] = [
     (
         "gifts",
         Family {
-            has: |spell, doing| gives_somebody(doing) && !is_violent(spell),
-            // Some of what a group is given is sung.
-            likely: |g, scene| {
-                if rarely(g, 2) {
-                    a_song(g, scene);
-                }
+            has: |spell, doing| {
+                gives_somebody(doing) && !is_for_a_group(doing) && !is_violent(spell)
             },
+            likely: some_songs,
+            leads_to: &[Brings::Each(&["given", "nothing read"])],
+        },
+    ),
+    (
+        "gifts_to_a_group",
+        Family {
+            has: |spell, doing| is_for_a_group(doing) && !is_violent(spell),
+            likely: some_songs,
             leads_to: &[Brings::Each(&["given", "nothing read"])],
         },
     ),
@@ -598,10 +607,15 @@ fn harm() {
     compare("harm");
 }
 
-/// What stays on somebody for a while, on one or on a group.
+/// What stays on somebody for a while.
 #[test]
 fn gifts() {
     compare("gifts");
+}
+
+#[test]
+fn gifts_to_a_group() {
+    compare("gifts_to_a_group");
 }
 
 #[test]
@@ -689,6 +703,13 @@ fn forms() {
 #[test]
 fn copies() {
     compare("copies");
+}
+
+/// Some of what somebody or a group is given is sung.
+fn some_songs(g: &mut Source, scene: &mut Scene) {
+    if rarely(g, 2) {
+        a_song(g, scene);
+    }
 }
 
 /// With something that they can play, most of the time, and some whom no song charms.

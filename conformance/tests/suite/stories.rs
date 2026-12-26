@@ -2941,7 +2941,7 @@ fn tell(history: &History) -> (Seen, Telling) {
 
 /// What comes of each, in the same order. Most of the time a telling waits for its server in C++, and more
 /// than two of them would take the processors from the other tests.
-fn two_at_once<T: Sync, R: Send>(all: &[T], does: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub fn two_at_once<T: Sync, R: Send>(all: &[T], does: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let left = Mutex::new(all.iter().enumerate());
     let works = || {
         let mut done = Vec::new();
@@ -5510,6 +5510,44 @@ fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
     wrong
 }
 
+/// The commands that the server in Rust does and that somebody types in these.
+fn typed(all: &[&[Uses]]) -> Vec<Called> {
+    let lines = all.iter().copied().flatten().copied().flatten();
+    let words = lines.filter_map(|(_, line, _)| line.split(' ').next());
+    let typed: BTreeSet<_> = words
+        .filter_map(|word| Command::find(word.as_bytes()))
+        .map(|command| Called::Command(command.handler()))
+        .collect();
+    Called::all().filter(|what| typed.contains(what)).collect()
+}
+
+/// Tells the stories of these uses. Everybody reads one of the texts, and the server in Rust does every
+/// command in them: so [`commands_do_the_same`] need not.
+fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
+    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+    let all = tell_each(stories.map(|(story, _)| (story, not_yet)));
+    let mut called = Seen::default();
+    let mut wrong = Vec::new();
+    for (told, (_, uses)) in all.into_iter().zip(stories) {
+        wrong.append(&mut unread(&told, uses));
+        called.called.extend(told.seen.called);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let typed = typed(&stories.map(|(_, uses)| uses));
+    let never = never_done(&called, typed.into_iter());
+    assert!(never.is_empty(), "were refused each time: {never:?}");
+}
+
+#[test]
+fn skills_do_the_same() {
+    uses_do_the_same([(skills, SKILLS), (attacks, ATTACKS)]);
+}
+
+#[test]
+fn throws_and_holds_do_the_same() {
+    uses_do_the_same([(throws, THROWS), (holds, HOLDS)]);
+}
+
 /// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
 /// [`SKILLS`] or [`ATTACKS`].
 #[test]
@@ -5521,35 +5559,11 @@ fn commands_do_the_same() {
         );
     }
     let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
-    let [
-        mut told,
-        by_skills,
-        by_attacks,
-        by_throws,
-        by_holds,
-        by_positions,
-    ] = tell_each([
-        (commands, &NOT_YET_IN_COMMANDS),
-        (skills, not_yet),
-        (attacks, not_yet),
-        (throws, not_yet),
-        (holds, not_yet),
-        (positions, not_yet),
-    ]);
+    let [mut told, by_positions] =
+        tell_each([(commands, &NOT_YET_IN_COMMANDS), (positions, not_yet)]);
     // From the berry of bob.
     told.are_read(&["You make a face like a fish."]);
     let seen = &mut told.seen;
-    let mut wrong = Vec::new();
-    for (told, all) in [
-        (by_skills, SKILLS),
-        (by_attacks, ATTACKS),
-        (by_throws, THROWS),
-        (by_holds, HOLDS),
-    ] {
-        wrong.append(&mut unread(&told, all));
-        seen.called.extend(told.seen.called);
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     let told = by_positions;
     seen.called.extend(told.seen.called.clone());
     let floats = None;
@@ -5573,8 +5587,14 @@ fn commands_do_the_same() {
     }
     let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
-    let of_players =
-        |what: &Called| is_command(what) && !is_for_programs(what) && !of_gods.contains(what);
+    // Of these the two tests above ask it.
+    let elsewhere = typed(&[SKILLS, ATTACKS, THROWS, HOLDS]);
+    let of_players = |what: &Called| {
+        is_command(what)
+            && !is_for_programs(what)
+            && !of_gods.contains(what)
+            && !elsewhere.contains(what)
+    };
     let never = never_done(seen, Called::all().filter(of_players));
     assert!(
         never.is_empty(),

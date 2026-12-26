@@ -1081,11 +1081,16 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
     if said.iter().any(|text| text.contains("knocked to")) && outcomes.contains(&"lies dying") {
         outcomes.push("thrown down, dying");
     }
-    let of = i64::from(cast.spell.number());
+    // A group is given what one of them would be.
+    let gives = match working::doing(cast.spell) {
+        Some(Doing::ForTheGroup(one)) => one,
+        _ => cast.spell,
+    };
+    let of = [cast.spell, gives].map(|spell| i64::from(spell.number()));
     if seen
         .people
         .iter()
-        .any(|person| person.effects.iter().any(|effect| effect[0] == of))
+        .any(|person| person.effects.iter().any(|effect| of.contains(&effect[0])))
     {
         outcomes.push("given");
     }
