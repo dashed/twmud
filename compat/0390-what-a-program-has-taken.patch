@@ -1,0 +1,39 @@
+Go on only with what a program has left there
+
+A program of a thing runs when somebody takes it off, and can do anything:
+lay what they carry on the floor, or make away with it. Two pieces of code
+went on with a thing that they had looked up before that. quickdraw put a
+new weapon in the hand that lay on the floor by then, and whoever killed a
+player took a thing out of hands in which it no longer was. In both cases
+the server found the thing in two places and stopped.
+
+No program that comes with the game does that, but one that a god writes
+can. Whoever draws has an empty hand then, and whoever kills gets nothing.
+
+--- a/src/act.obj2.c
++++ b/src/act.obj2.c
+@@ -1158,7 +1158,8 @@
+     else
+     {
+ 	remove_equip(ch, WIELD, TRUE);
+-	if(!ch->equipment[WIELD])
++	/* a program of the old one can have done anything with the new one */
++	if(!ch->equipment[WIELD] && obj->carried_by == ch)
+ 	    wear(ch, obj, WIELD);
+     }
+ }
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2611,8 +2611,10 @@
+                     send_to_char("You seem to have your hands full.\n\r", ch);
+                     break;
+                 } else if (!obj->obj_flags.no_loot) {
+-		    /* a cursed one stays with them */
+-		    if (!remove_equip(victim, pos, FALSE))
++		    /* a cursed one stays with them, and a program can have done
++		       anything with it */
++		    if (!remove_equip(victim, pos, FALSE) ||
++			obj->carried_by != victim)
+ 			continue;
+ 	            obj_from_char(obj);
+ 		    obj_to_char(obj, ch);

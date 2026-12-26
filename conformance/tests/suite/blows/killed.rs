@@ -69,6 +69,7 @@ fn is_a_murder(g: &mut Source, setting: &mut Setting, (killer, dead): Two) {
             weight: 1,
             flags: ItemFlags(flags),
             is_kept: if is_archer { !is_bow } else { once(g, 6) },
+            falls: !is_bow && once(g, 6),
             rent: 0,
             effects: Vec::new(),
             comes_last: false,
@@ -305,6 +306,7 @@ const OUTLAW: &str = "somebody is an outlaw now";
 const ABSOLVED: &str = "somebody has paid for what they did";
 const TAKEN: &str = "somebody has a thing of the dead";
 const TWO: &str = "a player takes two things";
+const FALLS: &str = "a program lays it on the floor before they have it";
 const COUNTS: &str = "a killing in another shape counts";
 const COUNTED: &str = "somebody is killed in another shape, and it is counted";
 
@@ -326,6 +328,8 @@ fn sees(setting: &Setting, before: &[Option<Body>], came: &Came, (killer, dead):
         _ => 0,
     };
     cover(came.events.iter().map(takes).sum::<usize>() == 2, TWO);
+    let is_fall = |event: &Event| matches!(event, Event::Part(name, _) if name == "falls");
+    cover(came.events.iter().any(is_fall), FALLS);
     // Nothing is known of how they were if the blow is the first that anybody does.
     let was = |who: usize| before.get(who).and_then(Option::as_ref);
     let was_dead = was(dead);
@@ -360,6 +364,7 @@ fn whoever_kills_gets_what_they_get_in_the_server() {
         ABSOLVED,
         TAKEN,
         TWO,
+        FALLS,
         COUNTS,
         COUNTED,
     ];

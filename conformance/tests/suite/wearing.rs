@@ -6,7 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use conformance::asked::Asked;
 use conformance::compile::{self, Build};
-use conformance::spells::{At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{
+    At, Body, Does, Event, KINDS, Kinds, Person, Place, Scene, Seen, Thing, ThingAfter,
+};
 use ephyra::Source;
 use game::class::{Class, ClassSet};
 use game::skills::Skill;
@@ -164,13 +166,6 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
     }
     let more = (0..g.int(1..12 - lines.len())).map(|_| line(g, &carried));
     lines.extend(more.collect::<Vec<_>>());
-    if lines.iter().any(|line| line.starts_with("quickdraw")) {
-        // The C++ server then goes on with a weapon that a program has taken from them. No shipped program
-        // does that.
-        for thing in &mut things {
-            thing.program = thing.program.filter(|does| *does != Does::DropAll);
-        }
-    }
     let mut scene = field(vec![who, onlooker], things);
     scene.is_dark = rarely(g, 5);
     (scene, lines)
@@ -412,6 +407,21 @@ fn seldom() -> Vec<(Scene, Vec<String>)> {
         field(vec![clumsy], vec![carried(ring, plain); 7]),
         vec![wears.clone(), wears, removes.clone(), removes],
     ));
+    // Whoever is so quick never fumbles. The program of the old one lays the new one on the floor.
+    let mut quick = strong();
+    quick.knows = vec![(Skill::QuickDraw, 120)];
+    // Nobody draws a stick, which can be wielded and is no weapon.
+    let blade = lightest(&|kind| {
+        kind.wear.has(WearFlags::WIELD) && kind.kind.known() == Some(ItemKind::Weapon)
+    });
+    let old = Thing {
+        program: Some(Does::DropAll),
+        ..is_worn(Slot::Wielded, blade, plain)
+    };
+    all.push((
+        field(vec![quick], vec![old, carried(blade, plain)]),
+        vec![format!("quickdraw {}", name(blade))],
+    ));
     all
 }
 
@@ -488,9 +498,14 @@ fn both_servers_dress_everybody_alike() {
         }
         theirs
     };
+    let mut taken_from_them = 0;
     for (scene, lines) in seldom() {
-        alike(&scene, &lines);
+        let theirs = alike(&scene, &lines);
+        let lies = |thing: &ThingAfter| thing.at[0] == -2;
+        let is_quick = lines[0].starts_with("quickdraw");
+        taken_from_them += u32::from(is_quick && theirs[0].things.iter().all(lies));
     }
+    assert_eq!(taken_from_them, 1, "both weapons lie on the floor");
     reaches(&outcomes, 1_000, history, |(scene, lines)| {
         for seen in &alike(&scene, &lines) {
             notes(&scene, seen);
