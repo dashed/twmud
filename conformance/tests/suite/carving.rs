@@ -10,7 +10,7 @@ use game::world::flags::AffectFlags;
 use game::world::number::{ItemNumber, MonsterNumber};
 use rules::position::Position;
 
-use crate::spells::{rarely, rig};
+use crate::spells::{in_a_field, rarely, rig, somebody};
 use crate::{cover, feats, reaches};
 
 const BAG: ItemNumber = ItemNumber(3032);
@@ -121,6 +121,38 @@ fn alike(
         };
         notes(&scene, &theirs, &reads);
     });
+
+    // A good roll costs the full price, but if make_object fails the command returns
+    // before WAIT_STATE. A bad roll never asks for the missing kind and still waits.
+    let (typed, price, on_failure) = match skill {
+        Skill::Ration => ("ration corpse", 10, 1),
+        Skill::Sample => ("sample corpse", 100, 2),
+        Skill::Tan => ("tan helm", 15, 4),
+        _ => unreachable!(),
+    };
+    let mut one = somebody();
+    one.is_also(Class::Ranger, 50);
+    one.is_also(Class::Shifter, 50);
+    let mut scene = in_a_field(vec![one]);
+    let mut left = Thing::new(At::OnTheFloor(Place::Here), CORPSE);
+    left.values = [35, 0, 1, 0];
+    left.died = Some(Dead::Monster(MonsterNumber(50)));
+    left.left = Some(Left {
+        what: "corpse",
+        name: "deer",
+        level: 10,
+        weight: 120,
+    });
+    scene.things.push(left);
+    scene.kinds = conformance::spells::Kinds::None;
+    for (known, cost, rounds) in [(100, price, 0), (1, price / 2, on_failure)] {
+        scene.people[0].knows = vec![(skill, known)];
+        // Seed 4 gives 8 in 101.
+        let (theirs, _) = scene.server_reads(&mut server, typed, 4);
+        let who = &theirs.people[0];
+        assert_eq!((who.mana, who.waits), (100 - cost, rounds * 12), "{typed}");
+        assert_eq!(scene.ours_reads(typed, 4), theirs, "{typed}");
+    }
 }
 
 #[test]

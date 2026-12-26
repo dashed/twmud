@@ -2,9 +2,10 @@
 //! wear. `do_sample`, `do_ration` and `do_tan` in skills.c. They need something that lies there, so they are
 //! not in the table of feats.
 
+use super::feats::cost;
 use super::table::Skill;
 use super::user::Played;
-use super::using::{Able, Cost, Draw, Drawn, Mana, Scene, Trial};
+use super::using::{Able, Draw, Drawn, Mana, Scene, Trial};
 use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{first_that_counts, halves, whole};
@@ -30,18 +31,8 @@ const USED_UP: &str = "There seems to be no more good samples on this corpse.\n\
 /// Somebody types `sample`, and what comes of it happens. A corpse has less of it each time, also if it goes
 /// badly.
 pub(super) fn sample(stage: &mut impl Played, able: Able<'_>) {
-    const TRIAL: Trial = Trial {
-        // It is drawn below: more counts than how well they know it.
-        draw: Draw::Nothing,
-        well: Cost {
-            mana: Mana::All,
-            rounds: 3,
-        },
-        badly: Cost {
-            mana: Mana::Half,
-            rounds: 2,
-        },
-    };
+    // The sample roll below also depends on intelligence.
+    const CARVE: Carving = Carving::new(Draw::Nothing, 3, 2);
     let me = stage.player();
     let (name, _) = first_that_counts(able.argument());
     let Some(corpse) = item(stage, me, Wanted::read(&name), Things::OnTheFloor) else {
@@ -83,7 +74,7 @@ pub(super) fn sample(stage: &mut impl Played, able: Able<'_>) {
         corpse.values[2] += 1;
     }
 
-    let drawn = able.draw_first(stage, &TRIAL, |stage| {
+    let drawn = able.draw_first(stage, &CARVE.trial, |stage| {
         let chance = chance_to_sample(stage.known(Skill::Sample).0, cleverness(stage));
         Some(match stage.random().number(1, 101) <= chance {
             true => Drawn::Well,
@@ -101,7 +92,7 @@ pub(super) fn sample(stage: &mut impl Played, able: Able<'_>) {
     stage.tell(me, "and cut out a clean wafer.\n\r");
     let act = Act::new("$n deftly cuts out a sample from the corpse.", me);
     stage.act(&act, To::Room);
-    let made = make(stage, Item::SAMPLE, Place::Carried(me), |sample, _| {
+    let made = CARVE.make(stage, Item::SAMPLE, Place::Carried(me), |sample, _| {
         sample.name = name.into();
         sample.short_description = called.into();
         sample.description = "A small wafer of a dried hide lies here.".into();
@@ -141,17 +132,7 @@ pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
     /// Each takes so much of a corpse, and of less than that nobody makes one.
     const TAKES: i32 = 50;
     const LEAST: i32 = 70;
-    const TRIAL: Trial = Trial {
-        draw: Draw::Known,
-        well: Cost {
-            mana: Mana::All,
-            rounds: 1,
-        },
-        badly: Cost {
-            mana: Mana::Half,
-            rounds: 1,
-        },
-    };
+    const CARVE: Carving = Carving::new(Draw::Known, 1, 1);
     let me = stage.player();
     let (name, _) = halves(able.argument());
     let Some(corpse) = item(stage, me, Wanted::read(name), Things::OnTheFloor) else {
@@ -169,7 +150,7 @@ pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
         return stage.tell(me, "There is no good meat left on it.\n\r");
     }
     let of = whom(is).to_vec();
-    if able.draw(stage, &TRIAL) == Drawn::Badly {
+    if able.draw(stage, &CARVE.trial) == Drawn::Badly {
         let own = "You can't seem to locate the choicest parts of the corpse.\n\r";
         return stage.tell(me, own);
     }
@@ -180,7 +161,7 @@ pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
         return;
     };
     let called = |before: &str, behind: &str| [before.as_bytes(), &of, behind.as_bytes()].concat();
-    let made = make(stage, RATION, floor, |ration, random| {
+    let made = CARVE.make(stage, RATION, floor, |ration, random| {
         ration.name = "ration slice filet".into();
         ration.short_description = called("a Ration of ", "").into();
         ration.action_description = called("a Ration of ", "").into();
@@ -263,17 +244,7 @@ enum UpTo {
 
 /// Somebody types `tan`. The first corpse is gone then, also if it goes badly, and what was in it lies there.
 pub(super) fn tan(stage: &mut impl Played, able: Able<'_>) {
-    const TRIAL: Trial = Trial {
-        draw: Draw::Known,
-        well: Cost {
-            mana: Mana::All,
-            rounds: 4,
-        },
-        badly: Cost {
-            mana: Mana::Half,
-            rounds: 4,
-        },
-    };
+    const CARVE: Carving = Carving::new(Draw::Known, 4, 4);
     let me = stage.player();
     let typed = whole(able.argument());
     let Some(which) = { TANNED.iter() }.position(|name| name.as_bytes() == typed) else {
@@ -290,14 +261,14 @@ pub(super) fn tan(stage: &mut impl Played, able: Able<'_>) {
     let of = stage.world().item(corpse).map(|is| whom(is).to_vec());
     let of = of.unwrap_or_default();
     decay::leaves_what_is_inside(stage.world_mut(), corpse);
-    if able.draw(stage, &TRIAL) == Drawn::Badly {
+    if able.draw(stage, &CARVE.trial) == Drawn::Badly {
         return stage.tell(me, "You botch the effort miserably.\n\r");
     }
     let mine = i32::from(stage.world().level_of(me));
     let level = (mine / 3).max(1);
     let name = TANNED[which];
     let number = ItemNumber(FIRST.0 + which as i32);
-    let made = make(stage, number, Place::Carried(me), |thing, random| {
+    let made = CARVE.make(stage, number, Place::Carried(me), |thing, random| {
         thing.rent = (level * 100).into();
         thing.level = (mine / 4).into();
         if name == "whip" {
@@ -373,17 +344,39 @@ fn of_flesh(thing: &mut ItemTraits) {
     thing.effects = Default::default();
 }
 
-/// A new thing as its file has it, and then what this makes of it. None if it can't be, and the log says why.
-fn make(
-    stage: &mut impl Played,
-    number: ItemNumber,
-    place: Place,
-    becomes: impl FnOnce(&mut ItemTraits, &mut dyn Random),
-) -> Option<ItemId> {
-    let new = newcomers::item_or_log(stage, number, place, Finish::Exact).ok()?;
-    let parts = stage.parts();
-    if let Some(item) = parts.world.item_mut(new) {
-        becomes(item, parts.random);
+/// A bad roll costs half and makes them wait. On a good roll they pay the full price
+/// before trying to make the item, and wait only if it exists.
+struct Carving {
+    trial: Trial,
+    when_made: u8,
+}
+
+impl Carving {
+    const fn new(draw: Draw, when_made: u8, when_failed: u8) -> Self {
+        Self {
+            trial: Trial {
+                draw,
+                well: cost(Mana::All, 0),
+                badly: cost(Mana::Half, when_failed),
+            },
+            when_made,
+        }
     }
-    Some(new)
+
+    /// Start with the item as its file describes it. A missing kind is logged by `item_or_log`.
+    fn make(
+        &self,
+        stage: &mut impl Played,
+        number: ItemNumber,
+        place: Place,
+        becomes: impl FnOnce(&mut ItemTraits, &mut dyn Random),
+    ) -> Option<ItemId> {
+        let new = newcomers::item_or_log(stage, number, place, Finish::Exact).ok()?;
+        let parts = stage.parts();
+        if let Some(item) = parts.world.item_mut(new) {
+            becomes(item, parts.random);
+        }
+        stage.waits(u32::from(self.when_made) * ROUND);
+        Some(new)
+    }
 }
