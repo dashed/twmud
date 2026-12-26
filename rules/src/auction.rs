@@ -14,7 +14,7 @@ pub const ROUNDS: u8 = 3;
 
 /// Whether so much can be bid when this is the price: the last bid, or the least that the seller wants.
 #[must_use]
-pub fn is_high_enough(bid: u32, price: u32) -> bool {
+fn is_high_enough(bid: u32, price: u32) -> bool {
     bid as u64 >= price as u64 + STEP as u64
 }
 

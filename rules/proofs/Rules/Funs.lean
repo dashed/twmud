@@ -1026,8 +1026,7 @@ def aims.Aims.Insts.CoreDefaultDefault : core.default.Default aims.Aims := {
 @[global_simps, irreducible] def auction.ROUNDS : Std.U8 := 3#u8
 
 /-- [rules::auction::is_high_enough]:
-
-    Visibility: public -/
+ -/
 def auction.is_high_enough
   (bid : Std.U32) (price : Std.U32) : Result Bool := do
   let i ← lift (UScalar.cast .U64 bid)
