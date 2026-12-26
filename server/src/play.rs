@@ -39,7 +39,7 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
-use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
+use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing};
 use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill, auras};
@@ -823,8 +823,11 @@ impl<P> Auctioning for Play<'_, P> {
         Play::whole_save(self, player).ok()?
     }
 
-    fn tells_at_the_menu(&mut self, player: &Name, line: telling::Line<'_>) {
-        let text = |reader: Reader| line.sent(reader.colors);
+    fn tells_at_the_menu(
+        &mut self,
+        player: &Name,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
+    ) {
         let sent = self.sessions.tells_at_the_menu(player, text);
         self.game.sends(sent);
     }
