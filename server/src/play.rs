@@ -64,8 +64,7 @@ use rules::install::Disk;
 
 use crate::acting::Acting;
 use crate::game::Game;
-use crate::handlers::MISSING;
-use crate::missing::{Missing, Part};
+use crate::missing::Part;
 use crate::texts::Texts;
 
 /// Both halves of what there is. Whoever has them makes one of these for as long as something is
@@ -741,11 +740,6 @@ impl<P> Magic for Play<'_, P> {
         programs
             .old()
             .spell(self, moment, monster, caster, spell.number().into());
-    }
-
-    fn lacks(&mut self, caster: CharacterId, _: Skill) {
-        self.game.missing.asks(Missing::Spells);
-        self.tell(caster, MISSING);
     }
 }
 

@@ -35,7 +35,7 @@ pub enum ToThings {
 }
 
 /// None if the spell does nothing to things, or nothing here knows it yet.
-pub fn of(spell: Skill) -> Option<ToThings> {
+pub const fn of(spell: Skill) -> Option<ToThings> {
     Some(match spell {
         Skill::Curse => ToThings::Curse,
         Skill::RemoveCurse => ToThings::LiftCurse,

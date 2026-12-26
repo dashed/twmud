@@ -8,10 +8,11 @@ use conformance::monsters::abilities::ALL;
 use conformance::spells::{At, Body, Event, KINDS, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
+use game::monsters::abilities::NotHere;
 use game::skills::feats::feat;
 use game::skills::{Skill, Targets};
 use game::slot::Slot;
-use game::spells::working::{Doing, NotHere, doing};
+use game::spells::working::{Doing, doing};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 
 use crate::spells::{gives_each_flag_once, rarely, rig};

@@ -170,9 +170,9 @@ impl Skill {
         targets & persons != 0 && targets & others == 0
     }
 
-    pub fn terms(self) -> &'static Terms {
+    pub const fn terms(self) -> &'static Terms {
         static TABLE: [Terms; Skill::ALL.len()] = TERMS;
-        &TABLE[usize::from(PLACES[self as usize].expect("each has its place"))]
+        &TABLE[PLACES[self as usize].expect("each has its place") as usize]
     }
 
     /// The skill that somebody means: of those whose name begins like this, the one with the

@@ -26,7 +26,7 @@ use game::effects::texts;
 use game::fight::{Blow, Breaks, Flees, Means, Power, Strikes};
 use game::following::Obeying;
 use game::monsters::Procedure;
-use game::monsters::abilities::{self, goes_off};
+use game::monsters::abilities::{self, NotHere, goes_off};
 use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
@@ -48,7 +48,7 @@ use game::skills::feats::use_skill;
 use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::use_magic;
-use game::spells::working::{Fate, Goal, Magic, NotHere, Source, Working, work};
+use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::telling::{Attention, Connections, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
@@ -1441,7 +1441,7 @@ impl Scene {
                 On::Words(words) => Goal::Words(words.as_bytes()),
             }),
         };
-        let fate = work(&mut ours, working).unwrap_or_else(|missing| panic!("{missing:?}"));
+        let fate = work(&mut ours, working);
         let is_there = match working.on {
             Some(Goal::Somebody(who)) => ours.world.character(who).is_some(),
             Some(Goal::Something(_) | Goal::Words(_)) | None => true,
@@ -2715,10 +2715,6 @@ impl Magic for Ours<'_> {
             caster: self.number(caster),
             spell: spell.number().into(),
         }));
-    }
-
-    fn lacks(&mut self, _: CharacterId, spell: Skill) {
-        panic!("{spell:?} is not here yet");
     }
 }
 

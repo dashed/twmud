@@ -178,19 +178,18 @@ fn best_of(Spells(first, others): &Spells, level: u8) -> Skill {
     })
 }
 
-/// It has a turn, or a round of its fight. None if nothing here can cast its spell yet.
+/// It has a turn, or a round of its fight.
 pub(super) fn turn(
     scene: &mut impl Magic,
     who: CharacterId,
     habit: Habit,
-) -> Option<Result<Procedure, Gone>> {
-    let (enemy, spell) = match prepares(scene, who, habit) {
-        Ok(Prepared::Casts(spell, enemy)) => (enemy, spell),
-        Ok(Prepared::Ends(turn)) => return Some(Ok(turn)),
-        Err(gone) => return Some(Err(gone)),
+) -> Result<Procedure, Gone> {
+    let (enemy, spell) = match prepares(scene, who, habit)? {
+        Prepared::Casts(spell, enemy) => (enemy, spell),
+        Prepared::Ends(turn) => return Ok(turn),
     };
-    let _: Fate = monster_casts(scene, who, spell, enemy).ok()?;
-    Some(scene.world().still_there(who).map(Procedure::Everything))
+    let _: Fate = monster_casts(scene, who, spell, enemy);
+    scene.world().still_there(who).map(Procedure::Everything)
 }
 
 enum Prepared {

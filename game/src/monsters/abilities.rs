@@ -32,7 +32,7 @@ mod judging;
 mod reckoning;
 pub mod table;
 
-pub use doing::goes_off;
+pub use doing::{NotHere, goes_off};
 pub use judging::worth;
 pub use table::{Abilities, Start};
 

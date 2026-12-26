@@ -1526,7 +1526,7 @@ const ACID_WARD: Ward = Ward {
 };
 
 /// What a spell gives to people, if that is all that it does to them.
-pub fn of(spell: Skill) -> Option<&'static Gives> {
+pub const fn of(spell: Skill) -> Option<&'static Gives> {
     Some(match spell {
         Skill::Infravision => &INFRAVISION,
         Skill::DetectInvisibility => &DETECT_INVISIBILITY,
@@ -1592,7 +1592,7 @@ pub fn of(spell: Skill) -> Option<&'static Gives> {
     })
 }
 
-pub fn ward(spell: Skill) -> Option<&'static Ward> {
+pub const fn ward(spell: Skill) -> Option<&'static Ward> {
     Some(match spell {
         Skill::FireWard => &FIRE_WARD,
         Skill::ColdWard => &COLD_WARD,

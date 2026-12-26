@@ -20,15 +20,9 @@ use rules::position::Position;
 use crate::spells::{CHARMED, rarely, rig};
 use crate::{cover, feats, reaches, spells};
 
-/// Those that both servers can do.
-// TODO(#20): when all spells are here, these are all.
-fn is_here(spell: Skill) -> bool {
-    spell.terms().is_cast && working::doing(spell).is_some()
-}
-
 fn those(is_one: impl Fn(&Skill) -> bool) -> Vec<Skill> {
     let all = Skill::ALL.iter().copied();
-    all.filter(|spell| is_here(*spell) && is_one(spell))
+    all.filter(|spell| spell.terms().is_cast && is_one(spell))
         .collect()
 }
 
@@ -246,17 +240,6 @@ fn a_use(g: &mut Source) -> (Scene, String, u64) {
         scene.people[0].is_also(Class::Thief, 50);
     }
     let all_kinds = &Kinds::Some.known().items;
-    for other in &mut scene.things {
-        // TODO(#20): with a spell that is not here yet, they have none.
-        let kind = all_kinds
-            .find(other.number)
-            .and_then(|one| one.kind.known());
-        for number in &mut other.values[kind.map_or(0..0, spells_in)] {
-            if Skill::from_number(*number).is_some_and(|spell| !is_here(spell)) {
-                *number = 0;
-            }
-        }
-    }
     let kinds = all_kinds.iter();
     let kinds: Vec<&ItemTemplate> = kinds.filter(|one| one.kind == kind.into()).collect();
     let is_held = matches!(kind, ItemKind::Wand | ItemKind::Staff) || rarely(g, 2);
@@ -488,8 +471,7 @@ fn magic_comes_out_of_things_as_in_the_server() {
     });
 }
 
-/// Every potion, scroll, wand and staff of the shipped world, just as it is, but for those with a
-/// spell that is not here yet.
+/// Every potion, scroll, wand and staff of the shipped world, just as it is.
 #[test]
 fn every_shipped_thing_works_as_in_the_server() {
     let mut server = rig();
@@ -503,12 +485,8 @@ fn every_shipped_thing_works_as_in_the_server() {
             .iter()
             .copied()
             .filter_map(Skill::from_number);
-        let spells: Vec<Skill> = spells.filter(|spell| spell.terms().is_cast).collect();
-        let is_named = spells.iter().any(|spell| asks_for_words(*spell));
-        assert!(!is_named, "{}", kind.number);
-        if spells.iter().any(|spell| !is_here(*spell)) {
-            continue;
-        }
+        let mut spells = spells.filter(|spell| spell.terms().is_cast);
+        assert!(!spells.any(asks_for_words), "{}", kind.number);
         used += 1;
         for (target, seed) in [("", 1), ("self", 2), ("person1", 3), ("person1", 4)] {
             let mut scene = spells::in_a_field(vec![spells::somebody(), spells::somebody()]);

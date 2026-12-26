@@ -313,10 +313,6 @@ impl Magic for Ours<'_> {
     fn notices(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
         unreachable!("nothing goes off");
     }
-
-    fn lacks(&mut self, _: CharacterId, _: Skill) {
-        unreachable!("nothing goes off");
-    }
 }
 
 impl Listening for Ours<'_> {

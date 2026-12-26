@@ -5,8 +5,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use game::commands::{Command, Handler};
-use game::skills::Skill;
-use game::spells::working::doing;
 
 use crate::handlers;
 
@@ -58,8 +56,6 @@ parts! {
 pub enum Missing {
     /// All commands that this one serves.
     Commands(Handler),
-    /// All spells that nothing does yet: [`NotHere`](game::spells::working::NotHere).
-    Spells,
     Part(Part),
 }
 
@@ -71,22 +67,9 @@ impl fmt::Display for Missing {
                 let names: Vec<&str> = served.map(Command::name).collect();
                 write!(f, "command {}", names.join(", "))
             }
-            Missing::Spells => {
-                let names: Vec<&str> = spells().map(|spell| spell.terms().name).collect();
-                write!(f, "spells {}", names.join(", "))
-            }
             Missing::Part(part) => write!(f, "{}", part.what()),
         }
     }
-}
-
-/// All that can be cast, and do nothing yet.
-fn spells() -> impl Iterator<Item = Skill> {
-    let all = Skill::ALL
-        .iter()
-        .copied()
-        .filter(|spell| spell.terms().is_cast);
-    all.filter(|spell| doing(*spell).is_none())
 }
 
 /// How often the game came to each since the server started.
@@ -113,7 +96,6 @@ pub fn all() -> impl Iterator<Item = Missing> {
         handlers::doing(*handler).is_none() && !handlers::LEFT_OUT.contains(handler)
     });
     let commands = commands.map(Missing::Commands);
-    let spells = spells().next().map(|_| Missing::Spells);
     let parts = Part::ALL.iter().copied().map(Missing::Part);
-    commands.chain(spells).chain(parts)
+    commands.chain(parts)
 }

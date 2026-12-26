@@ -6,9 +6,7 @@ use rules::position::Position;
 
 use super::casting::{Art, Caster, Page, Scene, Silence};
 use super::target::Target;
-use super::working::{
-    Fate, Goal, Magic, NotHere, Source, Working, is_god, reads, reads_the_line, work,
-};
+use super::working::{Fate, Goal, Magic, Source, Working, is_god, reads, reads_the_line, work};
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
 use crate::telling::{Line, Telling};
@@ -170,7 +168,7 @@ pub(crate) fn monster_casts(
     monster: CharacterId,
     spell: Skill,
     on: CharacterId,
-) -> Result<Fate, NotHere> {
+) -> Fate {
     let working = of_a_monster(stage.world(), monster, spell, on);
     work(stage, working)
 }
@@ -190,14 +188,6 @@ pub(super) fn goes_off(
         caster: stage.player(),
         on,
     };
-    comes_out(stage, working);
-}
-
-/// The spell does what it does. Anybody and anything can be gone after it.
-pub(super) fn comes_out(stage: &mut impl Magic, working: Working) {
-    let caster = working.caster;
-    // TODO(#20): when all spells are here, this goes.
-    if let Err(NotHere(spell)) = work(stage, working) {
-        stage.lacks(caster, spell);
-    }
+    // Whoever asks looks whether those are still there whom they need after it.
+    let _: Fate = work(stage, working);
 }

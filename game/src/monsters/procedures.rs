@@ -82,7 +82,7 @@ pub fn turn(
         return Some(abilities::turn(scene, who, table));
     }
     if let Some(habit) = habits::of(procedure) {
-        return habits::turn(scene, who, habit);
+        return Some(habits::turn(scene, who, habit));
     }
     if let Some(guard) = guards::of(procedure) {
         return guards::turn(scene, who, &guard);

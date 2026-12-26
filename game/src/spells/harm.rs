@@ -552,7 +552,7 @@ const CREEPING_DOOM: Harm = Harm::Storm(Storm {
 });
 
 /// How this spell hurts. None if it does something else.
-pub fn of(spell: Skill) -> Option<&'static Harm> {
+pub const fn of(spell: Skill) -> Option<&'static Harm> {
     Some(match spell {
         Skill::ShockingGrasp => &SHOCKING_GRASP,
         Skill::Electrocute => &ELECTROCUTE,

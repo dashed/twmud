@@ -11,11 +11,15 @@ use crate::random::Random;
 use crate::skills::feats::{self, SHIELDED};
 use crate::skills::{Played, Skill};
 use crate::spells::gives::{Both, By, GIFT, Gift, Step, Who, on, seen, sets};
-use crate::spells::working::{Fate, NotHere, doing};
+use crate::spells::working::Fate;
 use crate::spells::{monster_casts, of_a_monster};
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::{AffectFlags, MoreAffectFlags};
 use crate::world::live::{CharacterId, Unbound};
+
+/// Nothing here knows yet how a monster does this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotHere(pub Skill);
 
 enum Way {
     /// The others see this if they see it at all, and then the spell works.
@@ -282,10 +286,10 @@ pub fn goes_off(
 ) -> Result<(), NotHere> {
     let who = stage.player();
     match way(what).ok_or(NotHere(what))? {
-        Way::Casts(says, On::Target) => lets_out(stage, what, says, target)?,
-        Way::Casts(says, On::Itself) => lets_out(stage, what, says, who)?,
+        Way::Casts(says, On::Target) => lets_out(stage, what, says, target),
+        Way::Casts(says, On::Itself) => lets_out(stage, what, says, who),
         Way::Calls(says) => {
-            lets_out(stage, what, Some(says), target)?;
+            lets_out(stage, what, Some(says), target);
             // semguard: -commands-through-interpret -- nobody typed it: the server calls `do_order` here as well
             order(stage, who, b"followers guard on");
         }
@@ -314,20 +318,13 @@ pub fn goes_off(
 }
 
 /// The spell works on that one.
-fn lets_out(
-    stage: &mut impl Played,
-    what: Skill,
-    says: Option<&'static str>,
-    on: CharacterId,
-) -> Result<(), NotHere> {
-    doing(what).ok_or(NotHere(what))?;
+fn lets_out(stage: &mut impl Played, what: Skill, says: Option<&'static str>, on: CharacterId) {
     let who = stage.player();
     if let Some(says) = says {
         stage.act(&Act::new(says, who).hidden(), To::Room);
     }
     // Whoever dies of it is gone, and there is nothing else to do to them here.
-    let _: Fate = monster_casts(stage, who, what, on)?;
-    Ok(())
+    let _: Fate = monster_casts(stage, who, what, on);
 }
 
 fn tries(stage: &mut impl Played, what: Skill, attempt: &Attempt) {

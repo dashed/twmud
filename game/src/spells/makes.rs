@@ -81,7 +81,7 @@ const SCROLL: Makes = Makes {
 };
 
 /// None if the spell makes nothing, or nothing that is always the same.
-pub fn of(spell: Skill) -> Option<&'static Makes> {
+pub const fn of(spell: Skill) -> Option<&'static Makes> {
     Some(match spell {
         Skill::CreateLight => &LIGHT,
         Skill::CreateFood => &MEAL,

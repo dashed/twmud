@@ -151,14 +151,7 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
 
     /// A monster may have one for this spell.
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill);
-
-    /// Somebody lets out a spell that is [`NotHere`]. TODO(#20): when all are here, this goes.
-    fn lacks(&mut self, caster: CharacterId, spell: Skill);
 }
-
-/// Nothing here knows what this spell does. TODO(#20): when all are here, this goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NotHere(pub Skill);
 
 /// What a spell does, by what it is.
 #[derive(Clone, Copy, Debug)]
@@ -225,67 +218,90 @@ pub enum Doing {
     OnlyForThings,
 }
 
-/// None if nothing here knows it yet.
-pub fn doing(spell: Skill) -> Option<Doing> {
-    let group = |spell| Some(Doing::ForTheGroup(spell));
-    match spell {
-        Skill::GroupArmor => group(Skill::Armor),
-        Skill::GroupInvisible => group(Skill::Invisibility),
-        Skill::GroupDetectInvisible => group(Skill::DetectInvisibility),
-        Skill::GroupSight => group(Skill::TrueSight),
-        Skill::GroupWaterBreath => group(Skill::WaterBreath),
-        Skill::GroupFly => group(Skill::Fly),
-        Skill::DispelMagic => Some(Doing::Dispels),
-        Skill::Unweave => Some(Doing::Unweaves),
-        Skill::FaerieFog => Some(Doing::Reveals),
-        Skill::Turn => Some(Doing::Turns),
-        Skill::Gust => Some(Doing::Gusts),
-        Skill::Web => Some(Doing::Webs),
-        Skill::GroupCureLight => group(Skill::CureLight),
-        Skill::GroupHeal => group(Skill::Heal),
-        Skill::Refresh => Some(Doing::Refreshes),
-        Skill::Mana => Some(Doing::GivesMana),
-        Skill::EmpathicHeal => Some(Doing::TakesWounds),
-        Skill::VampyricTouch => Some(Doing::Drains),
-        Skill::HeroesFeast => Some(Doing::Feasts),
-        Skill::Blessing => Some(Doing::Blesses),
-        Skill::MinorCreation => Some(Doing::Creates),
-        Skill::LocateObject => Some(Doing::Locates),
-        Skill::Teleport => Some(Doing::Moves(Move::Anywhere)),
-        Skill::WordOfRecall => Some(Doing::Moves(Move::Home)),
-        Skill::GroupRecall => Some(Doing::Moves(Move::AllHome)),
-        Skill::AstralWalk => Some(Doing::Moves(Move::ToTheStars)),
-        Skill::GroupAstral => Some(Doing::Moves(Move::AllToTheStars)),
-        Skill::NatureWalk => Some(Doing::Moves(Move::ThroughTheWilds)),
-        Skill::Summon => Some(Doing::Moves(Move::Here)),
-        Skill::Knock => Some(Doing::Unlocks),
-        Skill::ControlWeather => Some(Doing::ChangesTheSky),
-        Skill::AnimateDead => Some(Doing::Raises(&company::ANIMATE)),
-        Skill::Possession => Some(Doing::Raises(&company::POSSESS)),
-        Skill::ConjureElemental => Some(Doing::Conjures),
-        Skill::MonsterSummoning => Some(Doing::Summons(&company::MONSTERS)),
-        Skill::AnimalSummoning => Some(Doing::Summons(&company::ANIMALS)),
-        Skill::Golem => Some(Doing::Assembles),
-        Skill::Mount => Some(Doing::Mounts),
-        Skill::PolymorphSelf => Some(Doing::Polymorphs),
-        Skill::Tree => Some(Doing::BecomesATree),
-        Skill::Clone => Some(Doing::Copies),
-        Skill::Resurrection => Some(Doing::BringsBack),
-        Skill::Enforest => Some(Doing::Enforests),
-        Skill::Inferno => Some(Doing::CallsFire),
-        _ => (harm::of(spell).map(Doing::Harms))
-            .or_else(|| gives::of(spell).map(Doing::Gives))
-            .or_else(|| gives::ward(spell).map(Doing::Wards))
-            .or_else(|| heals::of(spell).map(Doing::Heals))
-            .or_else(|| makes::of(spell).map(Doing::Makes))
-            .or_else(|| things::of(spell).map(|_| Doing::OnlyForThings)),
-    }
+/// None for a skill that is no spell.
+pub const fn doing(spell: Skill) -> Option<Doing> {
+    Some(match spell {
+        Skill::GroupArmor => Doing::ForTheGroup(Skill::Armor),
+        Skill::GroupInvisible => Doing::ForTheGroup(Skill::Invisibility),
+        Skill::GroupDetectInvisible => Doing::ForTheGroup(Skill::DetectInvisibility),
+        Skill::GroupSight => Doing::ForTheGroup(Skill::TrueSight),
+        Skill::GroupWaterBreath => Doing::ForTheGroup(Skill::WaterBreath),
+        Skill::GroupFly => Doing::ForTheGroup(Skill::Fly),
+        Skill::DispelMagic => Doing::Dispels,
+        Skill::Unweave => Doing::Unweaves,
+        Skill::FaerieFog => Doing::Reveals,
+        Skill::Turn => Doing::Turns,
+        Skill::Gust => Doing::Gusts,
+        Skill::Web => Doing::Webs,
+        Skill::GroupCureLight => Doing::ForTheGroup(Skill::CureLight),
+        Skill::GroupHeal => Doing::ForTheGroup(Skill::Heal),
+        Skill::Refresh => Doing::Refreshes,
+        Skill::Mana => Doing::GivesMana,
+        Skill::EmpathicHeal => Doing::TakesWounds,
+        Skill::VampyricTouch => Doing::Drains,
+        Skill::HeroesFeast => Doing::Feasts,
+        Skill::Blessing => Doing::Blesses,
+        Skill::MinorCreation => Doing::Creates,
+        Skill::LocateObject => Doing::Locates,
+        Skill::Teleport => Doing::Moves(Move::Anywhere),
+        Skill::WordOfRecall => Doing::Moves(Move::Home),
+        Skill::GroupRecall => Doing::Moves(Move::AllHome),
+        Skill::AstralWalk => Doing::Moves(Move::ToTheStars),
+        Skill::GroupAstral => Doing::Moves(Move::AllToTheStars),
+        Skill::NatureWalk => Doing::Moves(Move::ThroughTheWilds),
+        Skill::Summon => Doing::Moves(Move::Here),
+        Skill::Knock => Doing::Unlocks,
+        Skill::ControlWeather => Doing::ChangesTheSky,
+        Skill::AnimateDead => Doing::Raises(&company::ANIMATE),
+        Skill::Possession => Doing::Raises(&company::POSSESS),
+        Skill::ConjureElemental => Doing::Conjures,
+        Skill::MonsterSummoning => Doing::Summons(&company::MONSTERS),
+        Skill::AnimalSummoning => Doing::Summons(&company::ANIMALS),
+        Skill::Golem => Doing::Assembles,
+        Skill::Mount => Doing::Mounts,
+        Skill::PolymorphSelf => Doing::Polymorphs,
+        Skill::Tree => Doing::BecomesATree,
+        Skill::Clone => Doing::Copies,
+        Skill::Resurrection => Doing::BringsBack,
+        Skill::Enforest => Doing::Enforests,
+        Skill::Inferno => Doing::CallsFire,
+        _ => {
+            if let Some(harm) = harm::of(spell) {
+                Doing::Harms(harm)
+            } else if let Some(gives) = gives::of(spell) {
+                Doing::Gives(gives)
+            } else if let Some(ward) = gives::ward(spell) {
+                Doing::Wards(ward)
+            } else if let Some(heals) = heals::of(spell) {
+                Doing::Heals(heals)
+            } else if let Some(makes) = makes::of(spell) {
+                Doing::Makes(makes)
+            } else if things::of(spell).is_some() {
+                Doing::OnlyForThings
+            } else {
+                return None;
+            }
+        }
+    })
 }
 
+/// No spell that somebody can cast is without what it does.
+const _: () = {
+    let mut place = 0;
+    while place < Skill::ALL.len() {
+        let spell = Skill::ALL[place];
+        assert!(!spell.terms().is_cast || doing(spell).is_some());
+        place += 1;
+    }
+};
+
 /// Does all that a spell does: `do_spell` in spells.c, and the function of the spell in magic.c.
-/// Whoever it was for may have died of it, and is not in the world any more then.
-pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
-    let doing = doing(working.spell).ok_or(NotHere(working.spell))?;
+/// Whoever it was for may have died of it, and is not in the world any more then. A skill that is no spell
+/// does nothing.
+pub fn work(stage: &mut impl Magic, working: Working) -> Fate {
+    let Some(doing) = doing(working.spell) else {
+        return Fate::Lives;
+    };
     let Working {
         spell, caster, on, ..
     } = working;
@@ -347,10 +363,10 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Result<Fate, NotHere> {
         Goal::Somebody(who) => stage.world().character(who).is_none(),
         Goal::Something(_) | Goal::Words(_) => false,
     };
-    Ok(match on.is_some_and(is_dead) {
+    match on.is_some_and(is_dead) {
         true => Fate::Died,
         false => Fate::Lives,
-    })
+    }
 }
 
 /// Whether a spell reads for itself what stands behind its name, though it is for nobody.

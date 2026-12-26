@@ -1,8 +1,7 @@
 //! Spells that are in a thing which is made for something else: in a weapon that strikes, and in food.
 //! What is in a potion, a scroll, a wand or a staff is in [`items`](super::items).
 
-use super::caster::comes_out;
-use super::working::{Goal, Magic, Source, Working, is_god};
+use super::working::{Fate, Goal, Magic, Source, Working, is_god, work};
 use crate::skills::Skill;
 use crate::telling::{Stage, Telling as _};
 use crate::world::flags::RoomFlags;
@@ -30,7 +29,7 @@ impl Unleashed {
 
     /// It does what it does. Anybody and anything can be gone after it.
     pub fn goes_off(self, stage: &mut impl Magic) {
-        comes_out(stage, self.0);
+        let _: Fate = work(stage, self.0);
     }
 }
 

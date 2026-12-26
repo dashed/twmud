@@ -100,7 +100,7 @@ impl Heals {
     }
 }
 
-pub(super) fn of(spell: Skill) -> Option<&'static Heals> {
+pub(super) const fn of(spell: Skill) -> Option<&'static Heals> {
     Some(match spell {
         Skill::CureLight => &CURE_LIGHT,
         Skill::CureSerious => &CURE_SERIOUS,
