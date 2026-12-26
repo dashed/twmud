@@ -11,6 +11,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::Calendar;
 use game::client::Client;
 use game::commands::{Command, Handler};
+use game::gods::messages::Messages;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::newcomers::{self, Parts};
@@ -63,6 +64,7 @@ pub struct Game {
     /// them until that is over: [`Outside::enter`] and [`Outside::back`].
     pub arrives: Option<(CharacterId, Vec<u8>)>,
     pub absent: Absent,
+    pub messages: Messages,
     /// `questinfo`
     pub has_quests: bool,
     pub missing: Asked,
@@ -135,7 +137,7 @@ impl Game {
     }
 
     /// Their file, as far as it can be read.
-    fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
+    pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
         let file = self.files.load(name).map_err(|why| {
             self.log(format!("The save of {} cannot be read: {why}", shown(name)).as_bytes());
             Unreadable

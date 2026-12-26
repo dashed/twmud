@@ -273,6 +273,7 @@ gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
 gods	live	suite	stories::gods_read_names_the_same	ok	any
 gods	live	suite	stories::gods_in_what_goes_come_back_first	ok	any
 gods	live	suite	stories::a_ban_that_cannot_be_written_is_none	ok	any
+gods	live	suite	stories::a_message_is_for_whom_it_names	ok	any
 bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 programs	live	suite	stories::programs_of_fights_do_the_same	ok	any
@@ -2021,6 +2022,7 @@ gods	live	suite	gods::a_god_of_level_0_explodes	ok	any
 gods	live	suite	gods::a_program_does_not_divide_by_nothing	ok	any
 gods	live	suite	gods::only_these_are_done_to_everybody	ok	any
 gods	refused	doc-tests of game	gods - compile fail #1	ok	any
+gods	refused	doc-tests of game	gods::messages - compile fail #1	ok	any
 players	live	suite	players::levels::a_level_brings_the_same_in_both_servers	ok	any
 players	live	suite	players::rent::the_time_away_costs_the_same	ok	any
 players	live	suite	players::nobody_comes_with_more_hit_points_than_a_god_can_set	ok	any

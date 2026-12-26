@@ -7,7 +7,7 @@ use std::rc::Rc;
 use game::bans::Bans;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
 use game::calendar::weather::{Sky, it_rains};
-use game::calendar::{Clock, Sunlight, UnixTime};
+use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::commands::{CommandNumber, Whose, ask_specials};
@@ -15,6 +15,7 @@ use game::effects::lasting::Due;
 use game::effects::texts;
 use game::fight::{self, Fate, Means};
 use game::gods::admission::Doorkeeping;
+use game::gods::messages::{self, Messages, Paging};
 use game::idle::{self, Absent};
 use game::leaving::Leaver;
 use game::looking::{self, Eyes};
@@ -49,6 +50,7 @@ use game::world::live::{
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
+use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
     carrying, drinking, feelings, following, hunt, inn, leaving, lightning, monsters, movement,
@@ -374,6 +376,12 @@ impl<P> Clock for Play<'_, P> {
     }
 }
 
+impl<P> Dates for Play<'_, P> {
+    fn ctime(&self, time: UnixTime) -> Vec<u8> {
+        machine::ctime(time.0)
+    }
+}
+
 impl<P> Eyes for Play<'_, P> {
     fn follow_trail(&mut self, who: CharacterId) {
         hunt::look_for_the_trail(self, who);
@@ -453,14 +461,6 @@ impl<P> Doorkeeping for Play<'_, P> {
         }
         self.game.bans = bans;
         true
-    }
-
-    fn now(&self) -> UnixTime {
-        self.game.heart.now()
-    }
-
-    fn ctime(&self, time: UnixTime) -> Vec<u8> {
-        machine::ctime(time.0)
     }
 }
 
@@ -798,6 +798,17 @@ impl<P> Mailing for Play<'_, P> {
     }
 }
 
+impl<P> Paging for Play<'_, P> {
+    fn messages(&mut self) -> &mut Messages {
+        &mut self.game.messages
+    }
+
+    fn trust_in_save(&mut self, who: &Name) -> Option<Trust> {
+        let save = self.game.save_of(who).ok()??;
+        Some(Trust::from_number(save.save().character.trust))
+    }
+}
+
 impl<P> presence::Scene for Play<'_, P> {
     fn begins_to_read(&mut self, who: CharacterId) {
         self.game.arrives = Some((who, Vec::new()));
@@ -841,8 +852,8 @@ impl<P> presence::Scene for Play<'_, P> {
         mail::checks(self, who, false);
     }
 
-    fn reads_messages(&mut self, _: CharacterId) {
-        self.is_missing(Part::Messages);
+    fn reads_messages(&mut self, who: CharacterId) {
+        messages::comes(self, who);
     }
 
     fn dies(&mut self, who: CharacterId) {

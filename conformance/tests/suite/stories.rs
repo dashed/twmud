@@ -118,6 +118,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("positions", "wake propbob"),
 ];
 
+/// A line that begins with this finds somebody in its own way. Its story says who reads what of it.
+const FINDS_BY_ITSELF: &str = "page ";
+
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 1] = ["do_insult"];
 
@@ -696,6 +699,11 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "opstat 4"),
             (GOD, ENOUGH),
         ],
+    ),
+    // Whom they are for is in the story [`messages`].
+    (
+        "page",
+        &[(GOD, "page"), (GOD, "page list"), (ANN, "page help")],
     ),
     (
         "poofin",
@@ -1856,7 +1864,9 @@ fn finds_whom_it_names(history: &History, there: &Record) {
     }
     let players = history.players.iter().map(|player| player.name.as_str());
     let players: Vec<_> = players.collect();
-    let mut wrong = finds_nobody(&players, history.commands(), &there.log);
+    let lines = history.commands();
+    let lines = lines.filter(|line| !line.starts_with(FINDS_BY_ITSELF));
+    let mut wrong = finds_nobody(&players, lines, &there.log);
     let name = history.name;
     let of_it = NOBODY_THERE.iter().filter(|(story, _)| *story == name);
     let not_needed: Vec<_> = of_it
@@ -3475,6 +3485,135 @@ fn whoever_listens(story: History) -> History {
     listens(story, &[(GOD, "quit"), (EVE, "snoop propann")])
 }
 
+/// What is left for the gods: for any of them, for one, and for nobody. One is in a monster for a while,
+/// one is in another shape, one comes while it waits, and one is not in the game yet.
+fn messages(seed: u64) -> History {
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let steps: &[(&str, Lines)] = &[
+        (
+            "for any god",
+            &[
+                (ANN, "page any is anybody there"),
+                (ANN, "page any it is me again"),
+                (BOB, "page Any"),
+            ],
+        ),
+        (
+            "for one",
+            &[
+                (ANN, "page propgod hello"),
+                (ANN, "page PropGod hello again"),
+                (ANN, "page propfay come  here"),
+                (ANN, "page propdee come in"),
+                (GOD, "page propeve this is $n"),
+            ],
+        ),
+        (
+            "for no god",
+            &[
+                (ANN, "page propbob hello"),
+                (ANN, "page propcid hello"),
+                (ANN, "page nobody hello"),
+                (ANN, "page 1 hello"),
+            ],
+        ),
+        (
+            "a mortal asks",
+            &[
+                (BOB, "page"),
+                (BOB, "page list"),
+                (BOB, "page answer"),
+                (BOB, "page answer propann"),
+                (BOB, "page all"),
+            ],
+        ),
+        (
+            "gods ask",
+            &[
+                (GOD, "page"),
+                (GOD, "page list"),
+                (GOD, "page all"),
+                (EVE, "page"),
+                (EVE, "page list"),
+                (EVE, "page all"),
+            ],
+        ),
+        ("a god is a monster", &[(GOD, "switch dummy")]),
+        (
+            "for a god in a monster",
+            &[
+                (ANN, "page cancel propgod"),
+                (ANN, "page propgod is it you"),
+                (GOD, "page list"),
+            ],
+        ),
+        ("a god is back", &[(GOD, "return")]),
+        (
+            "it is answered",
+            &[
+                (GOD, "page answer propbob"),
+                (GOD, "page answer propbob"),
+                (EVE, "page answer propann"),
+                (EVE, "page list"),
+                (GOD, "page all"),
+            ],
+        ),
+        (
+            "it is taken back",
+            &[
+                (ANN, "page cancel any"),
+                (ANN, "page cancel propbob"),
+                (ANN, "page cancel"),
+                (ANN, "page cancel propgod"),
+                (BOB, "page cancel"),
+                (ANN, "page any last"),
+                (GOD, "page all"),
+            ],
+        ),
+    ];
+    // She can take another shape.
+    let eve = Save {
+        trust: 3,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
+    };
+    let story = History::new("messages", seed, city_of_gods);
+    let story = with(story, people([GUARDS, PARK, GUARDS, GUARDS]))
+        .player(DEE, god(DEE, 10), false)
+        .player(EVE, eve, false)
+        .player(FAY, god(FAY, 10), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .log_in(EVE)
+        .connects(DEE, &[DEE]);
+    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    let story = story.step("eve is a wolf", &[(EVE, "cast 'polymorph self' wolf")], 27);
+    let lines: Lines = &[
+        (ANN, "page propeve are you a wolf"),
+        (EVE, "page list"),
+        (EVE, "look"),
+    ];
+    let story = told(story, "for a god in a shape", lines);
+    let story = story.log_in(FAY).hangs_up(EVE, 5).log_in(EVE);
+    told(
+        story,
+        "all is answered",
+        &[
+            (FAY, "page answer"),
+            (FAY, "page answer"),
+            (FAY, "page list"),
+        ],
+    )
+    .stop()
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -3499,18 +3638,13 @@ fn comings_and_goings_are_the_same() {
 
 #[test]
 fn a_crash_leaves_the_same_saves() {
-    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(crash, &not_yet);
 }
 
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
-    let not_yet = [
-        "Part(Casino)",
-        "Part(Gmcp)",
-        "Part(Messages)",
-        "Part(Readings)",
-    ];
+    let not_yet = ["Part(Casino)", "Part(Gmcp)", "Part(Readings)"];
     tell_all(waiting, &not_yet);
 }
 
@@ -3521,13 +3655,8 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
 }
 
 /// What the stories [`commands`] and [`gods`] come to that is not ported yet.
-const NOT_YET_IN_COMMANDS: [&str; 4] = [
-    "Part(Gmcp)",
-    "Part(Messages)",
-    "Part(Readings)",
-    "Part(SpecialProcedures)",
-];
-const NOT_YET_IN_GODS: [&str; 3] = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+const NOT_YET_IN_COMMANDS: [&str; 3] = ["Part(Gmcp)", "Part(Readings)", "Part(SpecialProcedures)"];
+const NOT_YET_IN_GODS: [&str; 2] = ["Part(Gmcp)", "Part(Readings)"];
 
 /// Who has read none of the texts that a use of a skill can have.
 fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
@@ -3566,10 +3695,7 @@ fn commands_do_the_same() {
         seen.called.extend(told.seen.called);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let told = tell_all(
-        positions,
-        &["Part(Gmcp)", "Part(Messages)", "Part(Readings)"],
-    );
+    let told = tell_all(positions, &not_yet);
     seen.called.extend(told.seen.called.clone());
     let floats = None;
     let rows = (Position::ALL.iter().copied().map(Some).chain([floats]))
@@ -3625,7 +3751,7 @@ fn fights_are_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(slayings, &not_yet);
     told.are_read(&[
         "The corpse of Propann is lying here.",
@@ -3761,7 +3887,7 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn gods_in_what_goes_come_back_first() {
-    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let back = "You return to your original form.";
     // The follower has followed the monster, and not them.
     let (free, of_them) = ("no longer follows", "no longer follows you");
@@ -3862,9 +3988,58 @@ fn commands_of_gods_do_the_same() {
     );
 }
 
+/// Who reads what is left for the gods, and who can take it away.
+#[test]
+fn a_message_is_for_whom_it_names() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let (left, comes) = ("Your message has been left", "propfay answers");
+    let reads = [
+        ("for any god", ANN, left),
+        ("for any god", ANN, "You already have a page waiting"),
+        ("for any god", BOB, left),
+        ("for one", ANN, left),
+        ("for one", ANN, "You already have a page waiting"),
+        ("for one", GOD, "[Page: Propann propgod hello]"),
+        ("for one", EVE, "[Page: Propgod propeve this is $n]"),
+        ("for no god", ANN, "No pages for mortals...\n"),
+        ("for no god", ANN, "No pages for mortals\n"),
+        ("for no god", ANN, "No such player"),
+        ("a mortal asks", BOB, "No messages for mortals..."),
+        ("a mortal asks", BOB, "Only imps are allowed"),
+        ("gods ask", GOD, "propfay"),
+        ("gods ask", EVE, "    is anybody there"),
+        ("gods ask", EVE, "    No Message..."),
+        ("gods ask", EVE, "    this is $n"),
+        (
+            "for a god in a monster",
+            GOD,
+            "[Page: Propann propgod is it you]",
+        ),
+        ("for a god in a monster", GOD, "What would a mob care"),
+        ("it is answered", GOD, "No appropriate pages."),
+        ("it is taken back", ANN, "No appropriate pages."),
+        (
+            "for a god in a shape",
+            EVE,
+            "[Page: Propann propeve are you a wolf]",
+        ),
+        ("for a god in a shape", EVE, "    are you a wolf"),
+        ("propeve answers", EVE, "    are you a wolf"),
+        (comes, FAY, "    last"),
+    ];
+    let reads_not = [
+        ("for no god", ANN, left),
+        ("a mortal asks", BOB, "No appropriate pages."),
+        ("gods ask", EVE, "propfay"),
+        ("propfay connects", DEE, "Page"),
+        ("for one", DEE, "Page"),
+    ];
+    tell_all(messages, &not_yet).are_read_in(&reads, &reads_not);
+}
+
 #[test]
 fn a_ban_that_cannot_be_written_is_none() {
-    let not_yet = ["Part(Gmcp)", "Part(Messages)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(banning, &not_yet);
 }
 

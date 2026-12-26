@@ -55,7 +55,8 @@ pub trait Scene: movement::Scene + Eyes + Making + Saving {
     fn leaves_the_auction(&mut self, who: CharacterId);
     /// They are told how many things wait for them: `do_mail_check`.
     fn asks_for_mail(&mut self, who: CharacterId);
-    /// A god reads what others have left for them: `list_pages`.
+    /// If they are a god, they read what others have left for them:
+    /// [`messages::comes`](crate::gods::messages::comes).
     fn reads_messages(&mut self, who: CharacterId);
     /// They give up with wounds that they die of: `die`.
     fn dies(&mut self, who: CharacterId);
@@ -129,9 +130,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     }
     looking::look(game, who, b"");
     game.tell(who, "\n\r");
-    if is_god(game, who) {
-        game.reads_messages(who);
-    }
+    game.reads_messages(who);
     game.asks_for_mail(who);
     let dropped = game.world().player_of(who).map(|is| is.account.dropped);
     if let Some(text) = dropped.and_then(warning) {
@@ -262,8 +261,7 @@ fn trust_of(game: &impl Scene, who: CharacterId) -> i8 {
 /// Somebody controls a body again that has waited for them. They read in [`Attention::Reads`] by
 /// now. From where they played before, for them to read.
 pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<Vec<u8>> {
-    let is_god = is_god(game, who);
-    if !is_god {
+    if !is_god(game, who) {
         game.world_mut().hides_below(who, 0);
     }
     // Whoever has more power than a lord comes back without a word to the others.
@@ -271,9 +269,7 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId, host: &[u8]) -> Option<V
         let act = Act::new("$n has reconnected.", who).hidden();
         game.act(&act, To::Room);
     }
-    if is_god {
-        game.reads_messages(who);
-    }
+    game.reads_messages(who);
     let before = game.world().player_of(who)?.account.host.0.clone();
     game.world_mut().plays_from(who, host);
     Some(before.as_bytes().to_vec()).filter(|host| !host.is_empty())

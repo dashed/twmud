@@ -4,7 +4,9 @@ use game::channels::{self, Channel};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
-use game::gods::{admission, judging, links, listings, places, raising, seen, snoop, through};
+use game::gods::{
+    admission, judging, links, listings, messages, places, raising, seen, snoop, through,
+};
 use game::hunt::Tracked;
 use game::monsters::guard;
 use game::notes::{self, Note};
@@ -249,6 +251,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
         Handler::Opstat => |play, given| lists(play, given, listings::Of::Items),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
+        Handler::Page => |play, given| {
+            messages::page(play, given.who, given.argument, given.call.whose());
+        },
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
@@ -469,7 +474,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Myspells
         | Handler::Nominate
         | Handler::OngoingMana
-        | Handler::Page
         | Handler::Palm
         | Handler::Path
         | Handler::Peek

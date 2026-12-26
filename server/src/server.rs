@@ -13,6 +13,7 @@ use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour, Pirates};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
+use game::gods::messages::Messages;
 use game::gods::snoop;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
@@ -139,6 +140,7 @@ impl<H: Host> Server<H> {
             clients: BTreeMap::new(),
             arrives: None,
             absent: Absent::default(),
+            messages: Messages::default(),
             has_quests: false,
             missing: Asked::default(),
             called: BTreeSet::new(),

@@ -3,7 +3,7 @@
 
 use super::whom::{Allow, Deny, Freeze, LogAll, Right, right, trust};
 use crate::bans::{Ban, Banned, Bans, IsBanned};
-use crate::calendar::UnixTime;
+use crate::calendar::{Dates, UnixTime};
 use crate::commands::{Whose, begins, first_that_counts, halves, whole};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
@@ -16,7 +16,7 @@ use crate::world::live::{CharacterId, World};
 use crate::world::trust::GOD;
 
 /// What a god can do to the connections of others.
-pub trait Doorkeeping: Obeying + Stage {
+pub trait Doorkeeping: Obeying + Stage + Dates {
     fn sessions(&mut self) -> &mut Sessions;
     /// They wait for their clients from now on.
     fn sends(&mut self, sent: Vec<Sent>);
@@ -31,9 +31,6 @@ pub trait Doorkeeping: Obeying + Stage {
     /// then the others still count.
     #[must_use]
     fn keeps(&mut self, bans: Bans) -> bool;
-    fn now(&self) -> UnixTime;
-    /// A time as `ctime` writes it where the server is.
-    fn ctime(&self, time: UnixTime) -> Vec<u8>;
 }
 
 /// A god decides about newcomers who wait to be let in: `do_auth`.

@@ -32,6 +32,12 @@ pub trait Clock {
     fn now(&self) -> UnixTime;
 }
 
+/// Whoever knows where the server is as well, and so what a time is called there.
+pub trait Dates: Clock {
+    /// As `ctime` writes it, without the end of the line.
+    fn ctime(&self, time: UnixTime) -> Vec<u8>;
+}
+
 /// When the first hour of the year 0 began: `beginning_of_time` in db.c.
 pub const EPOCH: UnixTime = UnixTime(650_336_715);
 
