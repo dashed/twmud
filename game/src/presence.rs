@@ -88,11 +88,8 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
         host,
         sees_colors,
     } = coming;
-    let name = arrival.body().as_bytes().to_vec();
     // A god whom others do not see comes without their knowledge.
     let hidden = Gods::From(save.save().character.invisible.into());
-    let loading = [b"Loading ", &name[..], b"'s equipment"].concat();
-    logs(game, Entry::new(Subject::Players, hidden, &loading));
     let now = game.now();
     // It has all that is in their file, also if they lose some of it now.
     player::away::found(game.world_mut(), save.save());

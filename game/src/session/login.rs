@@ -233,7 +233,9 @@ impl<O: Outside> Step<'_, O> {
         let in_use = self.sessions.users(&name).next().is_some();
         match self.load(&name) {
             Load::Unreadable => {
-                self.logs(&[b"Cannot read the player file of ", name.as_bytes()].concat());
+                if !in_use {
+                    self.cannot_read(&name);
+                }
                 self.answer.say(texts::UNREADABLE);
                 Some(Stage::Refused(None, Refusal::Closed))
             }
@@ -375,8 +377,15 @@ impl<O: Outside> Step<'_, O> {
         }
         match self.load(&account.name) {
             Load::Found(account) => Some(account),
-            Load::Nobody | Load::Unreadable => self.answer.turn_away(texts::UNREADABLE),
+            Load::Nobody | Load::Unreadable => {
+                self.cannot_read(&account.name);
+                self.answer.turn_away(texts::UNREADABLE)
+            }
         }
+    }
+
+    fn cannot_read(&mut self, name: &Name) {
+        self.logs(&[b"Cannot read the player file of ", name.as_bytes()].concat());
     }
 
     /// The gods read this as an error, as whatever nobody has given another subject.
@@ -767,9 +776,13 @@ impl<O: Outside> Step<'_, O> {
     }
 
     fn enter(&mut self, player: Player, room: Room) -> Option<Stage> {
+        // enter_game says this with the name and invisibility at the menu, before read_or_close.
+        let line = [b"Loading ", player.name().as_bytes(), b"'s equipment"].concat();
+        self.logs_of(player.account(), Subject::Players, &line);
         // Only what is in the save now comes in, but for where they were.
         let from = player.account().room;
         let Load::Found(account) = self.load(player.name()) else {
+            self.cannot_read(player.name());
             return self.answer.turn_away(texts::UNREADABLE);
         };
         if account.denied {
