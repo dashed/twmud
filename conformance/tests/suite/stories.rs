@@ -107,6 +107,8 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // It is not for them: Ann is no god, and Eve may load no players.
     ("gods", "force propbob smile"),
     ("gods", "load player propann"),
+    // A lower god is turned away before the server looks up the name.
+    ("gods", "wizset all propeve"),
     // Cid cannot give himself the commands, or freeze anyone after losing them.
     ("by-hand", "wizset all propcid"),
     ("by-hand", "freeze propann"),
@@ -3153,6 +3155,8 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "@set glevel wolf 4"),
                 (GOD, "@set gnumber wolf 7"),
                 (GOD, "stat wolf"),
+                (GOD, "0"),
+                (GOD, "stat grocer"),
                 (GOD, "0"),
             ],
         ),
@@ -7539,6 +7543,8 @@ fn a_god_sets_everything_by_hand() {
         ("guilds of a monster and a shape", GOD, "GuildLevel[3]"),
         ("guilds of a monster and a shape", GOD, "Guild: [7]"),
         ("guilds of a monster and a shape", GOD, "GuildLevel[4]"),
+        ("guilds of a monster and a shape", GOD, "Action pointer: 0"),
+        ("guilds of a monster and a shape", GOD, "Action pointer: 1"),
         ("laid low", GOD, "50000("),
         ("down without dying", CID, "-11("),
         ("down without dying", CID, "umm, dead."),
@@ -7616,6 +7622,7 @@ fn commands_of_gods_do_the_same() {
         (finds_dee, GOD, "I don't think so!"),
         (finds_dee, GOD, "might object to that"),
         (finds_dee, GOD, "No, that's violent."),
+        ("wizset", EVE, "Pft!"),
         ("find", GOD, "find !disconnect"),
         ("find", GOD, "Couldn't find nobody's group"),
         ("find", GOD, "-connected-"),

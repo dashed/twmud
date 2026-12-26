@@ -54,6 +54,15 @@ fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> Option<Compi
     }
 }
 
+/// The number that `stat` reports as `act_ptr`. A keeper begins with 1. For a search
+/// the old field holds the address of a record instead. No address goes on the sheet.
+pub(crate) fn action_number(world: &World, who: CharacterId) -> Option<i32> {
+    if world.search_of(who).is_some() {
+        return None;
+    }
+    Some(i32::from(of(world, who) == Some(ShopKeeper)))
+}
+
 /// A new monster gets what its procedure gives it: `SPEC_INIT`. What a keeper sells is not here but in
 /// [`opens`](crate::newcomers::opens).
 pub fn start(world: &mut World, who: CharacterId) {

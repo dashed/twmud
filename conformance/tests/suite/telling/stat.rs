@@ -368,22 +368,6 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-/// Where the program has something in memory is nothing to compare, and the Rust server does not show it.
-fn without_the_pointer(event: Event) -> Event {
-    match event {
-        Event::Read(who, text) => {
-            let text = text.as_bytes();
-            let words = b"  Action pointer: 0\n\r";
-            let at = text.windows(words.len()).position(|part| part == words);
-            let text = at.map_or(text.to_vec(), |at| {
-                [&text[..at], b"\n\r", &text[at + words.len()..]].concat()
-            });
-            Event::Read(who, text.into())
-        }
-        other => other,
-    }
-}
-
 /// Every recipient and byte, including the warning to somebody of higher trust.
 fn player(server: &mut Server, ours: &mut Ours, who: usize, asked: &str) -> Vec<Event> {
     let say = does(who, "player", asked);
@@ -521,8 +505,7 @@ fn gods_read_the_same_of_everything() {
         );
         for asked in ASKED {
             let say = does(GOD, "stat", asked);
-            let theirs = server.say(&say).into_iter().map(without_the_pointer);
-            let theirs = in_one(theirs.collect());
+            let theirs = in_one(server.say(&say));
             let our = in_one(ours.say(&say));
             assert_eq!(our, theirs, "{asked}");
             let [Event::Read(GOD, read)] = &our[..] else {

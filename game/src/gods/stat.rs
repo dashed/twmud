@@ -351,7 +351,11 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
     sheet.line(format_args!("Immune to:{}", kinds.immune.names()));
     sheet.line(format_args!("Resistant to:{}", kinds.resistant.names()));
     sheet.line(format_args!("Susceptible to:{}", kinds.susceptible.names()));
-    sheet.line(format_args!("Race: {}", race::name(is.traits().race)));
+    sheet.form(format_args!("Race: {}", race::name(is.traits().race)));
+    if let Some(action) = crate::monsters::procedures::action_number(world, other) {
+        sheet.form(format_args!("  Action pointer: {action}"));
+    }
+    sheet.put("\n\r");
     let (affected, more) = (flags.affected.names(), flags.more.names());
     sheet.line(format_args!("Affected by:\n\r {affected}\n\r And:  {more}"));
     let effects = is.causes().effects().list();
