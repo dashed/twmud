@@ -215,6 +215,9 @@ static void noticed(char *text, struct char_data *mob, struct char_data *ch, str
 #define reset_zone told_reset
 #include "db.relate.c"
 #undef reset_zone
+#undef ban_list_element
+#undef special_affect_type
+#undef specialaffects
 /* What somebody says is for the programs of monsters and of the room. The server has three functions
  * for them, which it calls one after the other. */
 static void spoken(char *text, struct char_data *ch) { new_event("said", text)->actor = ch; }
@@ -1041,3 +1044,17 @@ int main(void)
     assign_max_race_attributes();
     return land_serve(obey);
 }
+
+/* A missing workpiece or loan is reported in make_object itself, before
+ * the caller can tell anybody what went wrong. Hear that line too. */
+#define ban_list_element ban_list_element_for_objects
+#define special_affect_type special_affect_type_for_objects
+#define specialaffects specialaffects_for_objects
+#define attack_hit_type attack_hit_type_for_objects
+#define log_msg logged
+#include "db.object.c"
+#undef log_msg
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
