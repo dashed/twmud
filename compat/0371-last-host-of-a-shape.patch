@@ -1,0 +1,21 @@
+Whoever comes back into another shape reads from where they came
+
+Somebody who had lost their link in another shape, and came back, did not read
+"Last connected from". The server asked the shape, which has never been
+connected from anywhere. It also wrote the new address down for the shape, which
+is in no save, so their own had the older one.
+
+It asks the player now.
+
+diff --git a/src/interpreter.c b/src/interpreter.c
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -500,6 +500,8 @@
+ 
+ void update_hostname(struct descriptor_data* desc, struct char_data* ch)
+ {
++  /* another shape that they are in has never been connected from anywhere */
++  ch = real_character(ch);
+   if(ch->specials.hostname)
+     {
+       char buf[256];

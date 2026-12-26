@@ -3597,8 +3597,8 @@ fn messages(seed: u64) -> History {
     let story = story.step("eve is a wolf", &[(EVE, "cast 'polymorph self' wolf")], 27);
     let lines: Lines = &[
         (ANN, "page propeve are you a wolf"),
-        (EVE, "page list"),
         (EVE, "look"),
+        (EVE, "page list"),
     ];
     let story = told(story, "for a god in a shape", lines);
     let story = story.log_in(FAY).hangs_up(EVE, 5).log_in(EVE);
@@ -4018,12 +4018,15 @@ fn a_message_is_for_whom_it_names() {
         ("for a god in a monster", GOD, "What would a mob care"),
         ("it is answered", GOD, "No appropriate pages."),
         ("it is taken back", ANN, "No appropriate pages."),
+        // Else she would read all that follows in her own body.
+        ("eve is a wolf", EVE, "You polymorph into"),
         (
             "for a god in a shape",
             EVE,
             "[Page: Propann propeve are you a wolf]",
         ),
         ("for a god in a shape", EVE, "    are you a wolf"),
+        ("propeve answers", EVE, "Last connected from: "),
         ("propeve answers", EVE, "    are you a wolf"),
         (comes, FAY, "    last"),
     ];
