@@ -128,10 +128,7 @@ impl End {
         let mut text = Vec::new();
         if !is_all {
             text.extend(OLDER);
-            if self.has_more && !lines.is_empty() {
-                // It can be the end of a line.
-                lines.remove(0);
-            }
+            // With more in front, the first of them can be the end of a line. There is never room for that one.
             let mut left = SHOWN - OLDER.len();
             let has_room = |line: &&&[u8]| {
                 let room = left.checked_sub(takes(line));
