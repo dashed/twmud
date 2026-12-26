@@ -58,6 +58,8 @@ pub enum Act {
     /// next one a pulse later, as the server takes one line of each player in a pulse.
     Type(Vec<(String, String)>),
     Stop,
+    /// These lines are typed, and the server ends by itself behind that pulse.
+    End(Vec<(String, String)>),
     Crash,
 }
 
@@ -88,7 +90,7 @@ impl Step {
 
 fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
     let pulses = steps.into_iter().map(|step| match step.act {
-        Act::Stop | Act::Crash => 1,
+        Act::Stop | Act::End(_) | Act::Crash => 1,
         _ => step.pulses as u64,
     });
     pulses.sum::<u64>() + 1
@@ -244,8 +246,21 @@ impl History {
         self.then("the server crashes", Act::Crash, 0)
     }
 
+    /// These lines have the server end by itself, or its time has come. It starts again.
+    pub fn ends(self, name: &str, typed: &[(&str, &str)]) -> History {
+        let typed = typed.iter();
+        let typed = typed.map(|(who, line)| (who.to_string(), line.to_string()));
+        self.then(name, Act::End(typed.collect()), 0)
+            .then("the server starts again", Act::Start, 0)
+    }
+
     pub fn stop(self) -> History {
         self.then("the server stops", Act::Stop, 0)
+    }
+
+    /// The pulse that comes behind all that is in it so far.
+    pub fn next_pulse(&self) -> u64 {
+        first_pulse_after(&self.steps)
     }
 
     /// The first pulse of the step with this name.
@@ -466,6 +481,12 @@ impl Recorder<'_> {
         self.observed.push((at, value));
     }
 
+    /// The connection that they made last.
+    fn last_of(&self, who: &str) -> usize {
+        let theirs = self.connected.iter().rposition(|one| one == who);
+        theirs.expect("they have connected")
+    }
+
     /// False when the server has ended.
     fn report(&mut self, report: Report) -> bool {
         let running = report.ended.is_none();
@@ -578,11 +599,17 @@ pub fn record(history: &History, side: &Side) -> Record {
                 held.as_mut().unwrap().hang_up(connection);
             }
             Act::Type(_) => {}
-            Act::Stop | Act::Crash => {
+            Act::Stop | Act::End(_) | Act::Crash => {
                 r.pulse += 1;
-                let held = held.take().unwrap();
-                let report = match step.act {
+                let mut held = held.take().unwrap();
+                let report = match &step.act {
                     Act::Crash => held.crash(),
+                    Act::End(typed) => {
+                        for (who, line) in typed {
+                            held.send(r.last_of(who), line);
+                        }
+                        held.pulse()
+                    }
                     _ => held.stop(),
                 };
                 r.report(report);
@@ -595,8 +622,7 @@ pub fn record(history: &History, side: &Side) -> Record {
             if running {
                 let held = held.as_mut().unwrap();
                 for (who, line) in step.typed_at(n) {
-                    let connection = r.connected.iter().rposition(|c| c == who).unwrap();
-                    held.send(connection, line);
+                    held.send(r.last_of(who), line);
                 }
                 r.pulse += 1;
                 running = r.report(held.pulse());
@@ -609,7 +635,7 @@ pub fn record(history: &History, side: &Side) -> Record {
             break;
         }
         r.read_saves(&world);
-        if matches!(step.act, Act::Stop | Act::Crash) {
+        if matches!(step.act, Act::Stop | Act::End(_) | Act::Crash) {
             r.see(SERVER, FILES, Ok(Value::Files(files(&world.lib()))));
         }
     }

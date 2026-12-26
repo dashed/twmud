@@ -15,6 +15,7 @@ use game::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
 use game::gods::messages::Messages;
+use game::gods::shutdown::End;
 use game::gods::snoop;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
@@ -144,6 +145,7 @@ impl<H: Host> Server<H> {
             missing: Asked::default(),
             called: BTreeSet::new(),
             last_lines: LastLines::default(),
+            end: None,
             files,
         };
         if let Err(why) = game.files.is_ready_for_a_crash() {
@@ -207,10 +209,18 @@ impl<H: Host> Server<H> {
         (&self.game.called, &self.game.missing)
     }
 
-    /// The server is to end. Everybody is saved, and all connections are closed.
-    pub fn ends(&mut self) {
-        self.game
-            .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
+    /// Whether somebody in the game wants no more pulses.
+    pub fn is_over(&self) -> bool {
+        self.game.end.is_some()
+    }
+
+    /// The server is to end, because somebody in the game wants that, or the machine. Everybody is saved,
+    /// and all connections are closed.
+    pub fn ends(&mut self) -> End {
+        if !self.is_over() {
+            self.game
+                .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
+        }
         self.game.log(b"Closing all sockets.");
         for id in self.newest_first() {
             self.loses(id);
@@ -220,7 +230,12 @@ impl<H: Host> Server<H> {
             self.game
                 .log(format!("Not ported yet, {count} times: {what}").as_bytes());
         }
-        self.game.log(b"Normal termination of game.");
+        let how = self.game.end.unwrap_or(End::Stops);
+        self.game.log(match how {
+            End::Stops => b"Normal termination of game.",
+            End::StartsAgain => b"Rebooting.",
+        });
+        how
     }
 
     pub(crate) fn play(&mut self) -> Play<'_> {

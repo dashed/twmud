@@ -87,11 +87,12 @@ pub fn show(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
         (god.position, Groups(god.commands.into()))
     });
     let called = is.about().short_description.as_bytes().to_vec();
+    let offices = offices(position);
     let title = [
         b"$Cy",
         called.as_slice(),
         b"$CN is a",
-        offices(position).as_bytes(),
+        offices.as_bytes(),
         b".\n\r",
     ];
     game.tell(who, Line::Colored(&title.concat()));

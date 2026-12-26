@@ -135,14 +135,18 @@ pub fn nohassle(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     };
     let safe = !game.world().has_chosen(other, PlayerFlags::NOHASSLE);
     let text = match (safe, is_own) {
-        (false, _) => "You can now be hassled again.\n\r",
+        (false, true) => "You can now be hassled again.\n\r",
+        (false, false) => {
+            game.tell(who, "NOHASSLE removed.\n\r");
+            "You can now be hassled again.\n\r"
+        }
         (true, true) => "From now on, you won't be hassled.\n\r",
         (true, false) => {
             let text = "The implementor won't let you set this on mortals...\n\r";
             return game.tell(who, text);
         }
     };
-    game.tell(who, text);
+    game.tell(other, text);
     let world = game.world_mut();
     world.choose(right.to(), PlayerFlags::NOHASSLE, safe);
 }

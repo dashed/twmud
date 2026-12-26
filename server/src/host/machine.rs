@@ -2,13 +2,14 @@
 
 use std::io::{self, ErrorKind, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::process;
+use std::process::{self, ExitCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use game::calendar::UnixTime;
+use game::gods::shutdown::End;
 use machine::{signals, worked};
 
 use super::{Host, Line, Read};
@@ -54,8 +55,17 @@ pub fn is_to_end() -> bool {
     signals::received() > 0
 }
 
-/// Pulse after pulse, until the machine asks for an end. If anything in the game breaks, or somebody
-/// ends the program with SIGABRT, everybody is saved beside their last save, and it aborts.
+/// `tw` starts the server again when it ends with this number: `run_the_game` in main.c.
+pub fn exit_code(how: End) -> ExitCode {
+    match how {
+        End::Stops => ExitCode::SUCCESS,
+        End::StartsAgain => ExitCode::from(52),
+    }
+}
+
+/// Pulse after pulse, until the machine or somebody in the game asks for an end. If anything in the game
+/// breaks, or somebody ends the program with SIGABRT, everybody is saved beside their last save, and it
+/// aborts.
 ///
 /// # Errors
 ///
@@ -64,22 +74,24 @@ pub fn plays<H: Host>(
     server: Server<H>,
     mut clock: Clock,
     patience: Duration,
-) -> Result<(), String> {
+) -> Result<End, String> {
     let pulses = Arc::default();
     watches(Arc::clone(&pulses), patience).map_err(|why| format!("Cannot watch: {why}"))?;
-    let (server, has_ended) = server.or_crashes(|server| {
-        while !is_to_end() {
+    let (server, ended) = server.or_crashes(|server| {
+        while !is_to_end() && !server.is_over() {
             let now = clock.next_pulse();
             if signals::aborted() {
-                return false;
+                return None;
             }
             server.pulse(now);
             pulses.fetch_add(1, Ordering::Relaxed);
         }
-        server.ends();
-        true
+        Some(server.ends())
     });
-    if has_ended { Ok(()) } else { server.crashes() }
+    match ended {
+        Some(how) => Ok(how),
+        None => server.crashes(),
+    }
 }
 
 /// `checkpointing` in signals.c: 15 minutes.

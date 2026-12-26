@@ -98,7 +98,8 @@ const fn yes(own: Own, others: Others, leads: Leads) -> Change {
 /// nothing. They float.
 ///
 /// No change: the table of commands does not let whoever is in that position do it. Somebody asleep cannot
-/// stand up before they are awake, and whom their wounds hold down does not get up by a command.
+/// stand up before they are awake, and whom their wounds hold down does not get up by a command. The end of
+/// the game has everybody stand up, and does nothing to these either.
 ///
 /// The procedures of the elf 1495 and the wraith 3207 are not ported yet. In C++ they call `do_wake` and
 /// `do_stand` themselves, also when they lie stunned, and `do_wake` has them sit then: whoever ports them
@@ -251,8 +252,8 @@ pub fn wake(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         is.is_some_and(|is| is.life().position().known() == Some(Position::Sleeping))
     };
     if sleeps(stage.world(), who) {
-        let act = Act::new("You can't wake people up if you are asleep yourself!", who);
-        return stage.act(&act, To::Actor);
+        let text = "You can't wake people up if you are asleep yourself!\n\r";
+        return stage.tell(who, text);
     }
     let Some(whom) = person(stage, who, Wanted::read(&name), People::Here) else {
         return stage.tell(who, "You do not see that person here.\n\r");

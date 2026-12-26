@@ -40,8 +40,7 @@ pub(super) fn become_a_tree(stage: &mut impl Magic, working: &Working) {
 
 /// A player in their own body. Nobody goes from one shape into the next.
 fn is_themselves(stage: &mut impl Magic, caster: CharacterId) -> bool {
-    let is = stage.world().character(caster);
-    let is_a_player = is.is_some_and(|is| is.player().is_some());
+    let is_a_player = stage.world().is_themselves(caster);
     if !is_a_player {
         reads(stage, caster, "You don't really want to do that.\n\r");
     }

@@ -13,6 +13,7 @@ use game::channels::log;
 use game::client::Client;
 use game::commands::{Command, Handler};
 use game::gods::messages::Messages;
+use game::gods::shutdown::End;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::newcomers::{self, Parts};
@@ -72,6 +73,8 @@ pub struct Game {
     /// What has been done at least once.
     pub called: BTreeSet<Called>,
     pub last_lines: LastLines,
+    /// The pulse that it is now is the last one.
+    pub end: Option<End>,
     pub files: Files,
 }
 

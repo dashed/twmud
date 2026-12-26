@@ -17,6 +17,7 @@ use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
 use game::gods::messages::{self, Messages, Paging};
+use game::gods::shutdown::{self, Ending};
 use game::idle::{self, Absent};
 use game::leaving::Leaver;
 use game::looking::{self, Eyes};
@@ -33,6 +34,7 @@ use game::player::saving;
 use game::player::{self, ToWrite};
 use game::program;
 use game::program::Handled;
+use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
 use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
@@ -212,6 +214,7 @@ impl<P> Play<'_, P> {
             Timer::Decay(item) => game::decay::due(item, self),
             Timer::Effect(timer) => self.effect_is_due(timer),
             Timer::Rite(rite) => together::goes_on(self, rite),
+            Timer::Shutdown(next) => shutdown::is_due(self, next),
         }
     }
 
@@ -797,6 +800,16 @@ impl<P> monsters::Scene for Play<'_, P> {
 }
 
 // ---- Coming and leaving ----
+
+impl<P> Ending for Play<'_, P> {
+    fn heart(&mut self) -> &mut Heart<Timer> {
+        &mut self.game.heart
+    }
+
+    fn ends(&mut self, how: shutdown::End) {
+        self.game.end = self.game.end.max(Some(how));
+    }
+}
 
 impl<P> Notes for Play<'_, P> {
     fn note_down(&mut self, note: Note, line: &Line) -> bool {

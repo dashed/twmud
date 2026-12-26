@@ -7,6 +7,7 @@ use std::env;
 use std::hint;
 use std::io;
 use std::net::TcpStream;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use conformance::held;
@@ -33,10 +34,10 @@ impl Host for Hangs {
     }
 }
 
-fn main() -> Result<(), String> {
+fn main() -> Result<ExitCode, String> {
     let options = Options::read(env::args_os().skip(1))?;
     if let Some(socket) = env::var_os("LOCKSTEP_SOCKET") {
-        return held::run(&options, &socket);
+        return held::run(&options, &socket).map(machine::exit_code);
     }
     let number = |name| {
         let number = env::var(name).ok()?;
@@ -50,5 +51,5 @@ fn main() -> Result<(), String> {
     let clock = Clock::start(pulse);
     let now = clock.started();
     let server = Server::start(port, &options, now, Generators::at(now))?;
-    machine::plays(server, clock, patience)
+    machine::plays(server, clock, patience).map(machine::exit_code)
 }

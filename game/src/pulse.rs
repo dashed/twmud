@@ -275,7 +275,16 @@ impl<T> Heart<T> {
     /// Ask for a timer that goes off when the clock is so many seconds further than it was when
     /// this pulse began: `event_queue_real`. If somebody sets the clock, it comes sooner or later.
     pub fn in_seconds(&mut self, seconds: NonZeroU32, what: T) -> Timer {
-        let due = UnixTime(self.now.0.saturating_add(seconds.get().into()));
+        self.when_it_is(i64::from(seconds.get()), what)
+    }
+
+    /// The same for so many minutes.
+    pub fn in_minutes(&mut self, minutes: NonZeroU32, what: T) -> Timer {
+        self.when_it_is(60 * i64::from(minutes.get()), what)
+    }
+
+    fn when_it_is(&mut self, seconds: i64, what: T) -> Timer {
+        let due = UnixTime(self.now.0.saturating_add(seconds));
         self.timers.ask(Due::Time(due), what)
     }
 

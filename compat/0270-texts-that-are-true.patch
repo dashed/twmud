@@ -1,0 +1,132 @@
+Tell gods and players what is true.
+
+`nohassle NAME` told the god who typed it that they can be hassled again, and
+the other one nothing.  `at` and `mpat` lost a letter to the code of a color:
+"he object is not available."  `mask` promised that mortals read the text of
+the POOFIN, and they see nothing at all.  Whoever slept and typed `wake NAME`
+read no answer, as `act` tells nothing to whoever sleeps.
+
+`shutdown timed` counted in 32 bits, so the first warnings after some million
+minutes came at once.  In the last pulse it took the number of the pulse for a
+time.  Whoever lay there with deadly wounds woke at the end, sat up and
+stopped floating around: they stay down now, and are saved like the others.
+
+diff --git a/src/act.move.c b/src/act.move.c
+--- a/src/act.move.c
++++ b/src/act.move.c
+@@ -1373,8 +1373,8 @@ void do_wake(struct char_data *ch, char
+   one_argument(argument,arg);
+   if (*arg) {
+     if (GET_POS(ch) == POSITION_SLEEPING) {
+-      act("You can't wake people up if you are asleep yourself!",
+-	  FALSE, ch,0,0,TO_CHAR);
++      send_to_char("You can't wake people up if you are asleep yourself!\n\r",
++		   ch);	/* act tells nothing to whoever sleeps */
+     } else {
+       tmp_char = get_char_room_vis(ch, arg);
+       if (tmp_char) {
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -606,16 +606,16 @@ void do_mask(struct char_data *ch, char
+     } else {
+ 	if (IS_SET(ch->specials.pmask, BIT_POOF_IN)) {
+ 	    send_to_char("You are now in mask mode, this is an a very FUN command.\n\r", ch);
+-	    send_to_char("Your POOFIN is used to MASK you in a room.\n\r", ch);
+-	    send_to_char("When someone types look in a room and if\n\r", ch);
+-	    send_to_char("your poofin is: A piece of bread lies here, then\n\r",ch);
+-	    send_to_char("when people walk into the room, this is what they will\n\r", ch);
+-	    send_to_char("see! You can mask yourself as ANYTHING, kind of like snooping\n\r", ch);
+-	    send_to_char("but much more fun!  Remember to be silent while in the room, or it will say\n\r", ch);
+-	    send_to_char("your name!  Also, you will NOT appear on the who god list to mortals\n\r", ch);
+-	    send_to_char("while in masked mode!\n\r", ch);
+-	    send_to_char("Do not go wizinvis while masked, or people will not be able to see\n\r", ch);
+-	    send_to_char("you in masked mode.  Besides, you DO NOT show up on WHO GOD while masked!\n\r", ch);
++	    send_to_char("Mortals cannot see you now.\n\r", ch);
++	    /* It was meant for more: whoever looked was to read the text of the
++	       POOFIN instead of a name, as if "A piece of bread lies here". But
++	       show_char_to_char leaves that out, as POOFIN is not defined, and
++	       CAN_SEE lets no mortal see somebody with a mask.  This command
++	       said a lot more here, and none of it was true: that people see
++	       the text, that whoever speaks gives their name away, and that a
++	       god should not be invisible besides.  Whoever has the text shown
++	       one day also has to let somebody see whose it is, or it is there
++	       for the gods alone. */
+ 	    SET_BIT(ch->specials.flags, PLR_MASK);
+ 	}
+ 	else
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1897,7 +1897,7 @@ void do_at(struct char_data *ch, char *a
+ 	    location = target_obj->in_room;
+ 	else
+ 	{
+-	    send_to_char_formatted("$CRhe object is not available.\n\r", ch);
++	    send_to_char_formatted("$CRThe object is not available.\n\r", ch);
+ 	    return;
+ 	}
+     else
+@@ -3474,7 +3474,7 @@ void do_shutdow(struct char_data *ch, ch
+ int shutdown_func(event_t* theEvent, long now)
+ {
+     char buf[100];
+-    int when, next_time;
++    long when, next_time;	/* a god can type any number of minutes */
+     struct descriptor_data *d;
+ 
+     sprintf(buf, "\n\r\aThe game will autoreboot in %d minute%s.\n\r\n\r",
+@@ -3503,12 +3503,12 @@ int shutdown_func(event_t* theEvent, lon
+ 	{
+ 	    if (!d->connected && d->character)
+ 	    {
+-		send_to_char("The demi-lich has forced you to 'wake'.\n\r",
+-			     d->character);
+-		do_wake(d->character, "", 46);
+-		send_to_char("Evenita has forced you to 'stand'.\n\r",
+-			     d->character);
+-		do_stand(d->character, "", 42);
++		if (GET_POS(d->character) >= POSITION_SLEEPING) {
++		  send_to_char("The demi-lich has forced you to 'wake'.\n\r", d->character);
++		  do_wake(d->character, "", 46);
++		  send_to_char("Evenita has forced you to 'stand'.\n\r", d->character);
++		  do_stand(d->character, "", 42);
++		}	/* nobody gets up from their wounds */
+ 		send_to_char("The avatar of Lue Chi Woe has forced you to 'return'.\n\r", d->character);
+ 		do_return(d->character, "", 204);
+ 		send_to_char("The Purple Spotted Snorklewacker has forced you to 'save'.\n\r", d->character);
+@@ -3598,9 +3598,9 @@ void do_shutdown(struct char_data *ch, c
+ 	    if (!shutdown_event)
+ 		send_to_char("No shutdown is scheduled.\n\r", ch);
+ 	    else {
+-		tm = shutdown_event->when - time(0);
++		long left = shutdown_time < 0 ? 0 : shutdown_event->when - time(0);
+ 		sprintf(buf, "Shutdown will occur in %.1f minutes.\n\r",
+-			(float) tm / 60 + (float) shutdown_time);
++			(float) left / 60 + (float) MAX(shutdown_time, 0));
+ 		send_to_char(buf, ch);
+ 	    }
+ 	}
+@@ -5116,8 +5116,8 @@ void do_nohassle(struct char_data *ch, c
+     else if (TRUST(vict) > TRUST(ch))
+ 	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
+     else if (IS_SET(vict->specials.flags, PLR_NOHASSLE))
+-    {
+-	send_to_char("You can now be hassled again.\n\r", ch);
++    {	send_to_char("NOHASSLE removed.\n\r", ch);
++	send_to_char("You can now be hassled again.\n\r", vict);
+ 	REMOVE_BIT(vict->specials.flags, PLR_NOHASSLE);
+     }
+ #if NOHASSLE_MORTALS
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -501,7 +501,7 @@ ACMD(do_mpat)
+ 	    location = target_obj->in_room;
+ 	else
+ 	{
+-	    send_to_char_formatted("$CRhe object is not available.\n\r", ch);
++	    send_to_char_formatted("$CRThe object is not available.\n\r", ch);
+ 	    return;
+ 	}
+     else

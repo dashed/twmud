@@ -10,7 +10,7 @@ use crate::player::saving::save;
 use crate::telling::{Line, Pages, Stage, Telling};
 use crate::world::live::guilds::log::Entry;
 use crate::world::live::money::Purse;
-use crate::world::live::{CharacterId, Guild, Kind, Role};
+use crate::world::live::{CharacterId, Guild, Role};
 
 /// What a guild pays for each new member: `GUILD_GCOST_INIT`.
 pub const NEW_MEMBER: u32 = 5_000_000;
@@ -294,11 +294,6 @@ fn meant(game: &impl Scene, who: CharacterId, name: &[u8]) -> Option<CharacterId
     find::person(game, who, Wanted::read(name), People::HereOrInTheWorld)
 }
 
-fn is_player(game: &impl Scene, who: CharacterId) -> bool {
-    let is = game.world().character(who);
-    is.is_some_and(|is| is.kind() == Kind::Player)
-}
-
 /// What has been done is written down, told, and then whoever has done it is saved. The server does not
 /// save the one whom it is about.
 fn done(game: &mut impl Scene, who: CharacterId, name: &[u8], log: &str, told: &str) {
@@ -321,7 +316,7 @@ fn make_master(game: &mut impl Scene, who: CharacterId, name: &[u8], typed: &[u8
     let Some(other) = meant(game, who, name) else {
         return game.tell(who, NOBODY);
     };
-    if !is_player(game, other) {
+    if !game.world().is_themselves(other) {
         let text = "Cannot make a mobile into a guildmaster.\n\r";
         return game.tell(who, text);
     }
@@ -359,7 +354,7 @@ fn take_in(game: &mut impl Scene, who: CharacterId, rank: Rank, name: &[u8], typ
     let Some(other) = meant(game, who, name) else {
         return game.tell(who, NOBODY);
     };
-    if !is_player(game, other) {
+    if !game.world().is_themselves(other) {
         let text = "Cannot initiate a mobile into a guild.\n\r";
         return game.tell(who, text);
     }

@@ -26,6 +26,7 @@ pub mod places;
 pub mod powers;
 pub mod raising;
 pub mod seen;
+pub mod shutdown;
 pub mod snoop;
 pub mod system;
 pub mod through;

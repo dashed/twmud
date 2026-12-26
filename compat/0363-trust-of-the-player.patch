@@ -113,7 +113,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
 +    else if (trust_of_player(vict) > trust_of_player(ch))
  	act("$E might object to that.. better not.", 0, ch, 0, vict, TO_CHAR);
      else if (IS_SET(vict->specials.flags, PLR_NOHASSLE))
-     {
+     {	send_to_char("NOHASSLE removed.\n\r", ch);
 @@ -5152,7 +5160,7 @@
        }
    else if (!generic_find(argument, FIND_CHAR_WORLD, ch, &vict, &dummy))

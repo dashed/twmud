@@ -339,6 +339,11 @@ impl World {
         self.characters.get(id)
     }
 
+    /// Whether it is a player in their own body: not `IS_NPC`.
+    pub fn is_themselves(&self, who: CharacterId) -> bool {
+        self.character(who).is_some_and(|is| is.player().is_some())
+    }
+
     /// From the newest to the oldest, as the server goes through them.
     pub fn characters(&self) -> impl Iterator<Item = (CharacterId, &Character)> {
         self.characters.iter().rev()

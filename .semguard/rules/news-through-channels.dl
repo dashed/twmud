@@ -12,6 +12,8 @@ all("game::looking::whereabouts"). all("game::looking::afar"). all("game::lightn
 all("game::presence::start"). all("server::server::Server::an_hour_begins").
 % What a god tells everybody with `system` is on no channel.
 all("game::gods::system").
+% When the game ends, all who play hear of it, and go home.
+all("game::gods::shutdown").
 % The gods strike down whoever wants to make a token.
 all("game::clans::punish").
 % A spell that changes the weather tells all who are outdoors, as the weather does.

@@ -9,6 +9,7 @@
 use super::{CharacterId, Moved, Performing, World};
 use crate::decay::Decaying;
 use crate::effects::EffectId;
+use crate::gods::shutdown::Next;
 use crate::pulse::{Event, Heart};
 use crate::sounds::Sounding;
 use crate::zones::Waiting;
@@ -21,6 +22,8 @@ pub enum Timer {
     Decay(Decaying),
     Effect(Lasting),
     Rite(Performing),
+    /// A god has set a time for the end of the game.
+    Shutdown(Next),
 }
 
 /// The timer of an effect. There is one for each: only the world makes one, when the effect begins, and
@@ -60,7 +63,7 @@ impl Timer {
     /// Whether what it is for is still in the game.
     pub fn is_there(&self, world: &World) -> bool {
         match self {
-            Timer::Zone(_) => true,
+            Timer::Zone(_) | Timer::Shutdown(_) => true,
             Timer::Sound(sound) => sound.source().is_there(world),
             Timer::Decay(item) => world.item(item.item()).is_some(),
             Timer::Effect(lasting) => {
@@ -93,6 +96,12 @@ impl From<Sounding> for Timer {
 impl From<Decaying> for Timer {
     fn from(item: Decaying) -> Timer {
         Timer::Decay(item)
+    }
+}
+
+impl From<Next> for Timer {
+    fn from(next: Next) -> Timer {
+        Timer::Shutdown(next)
     }
 }
 

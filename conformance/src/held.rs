@@ -15,6 +15,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use game::calendar::UnixTime;
+use game::gods::shutdown::End;
 use game::random::generators::{Asked, Generators, Given, Library, MitchellMoore};
 use server::host::machine;
 use server::host::{Host, Line, Read};
@@ -229,7 +230,7 @@ fn state(random: &MitchellMoore) -> u64 {
 }
 
 /// Runs the server for the harness that listens at this socket.
-pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
+pub fn run(options: &Options, socket: &OsStr) -> Result<End, String> {
     machine::hears_signals()?;
     let start = Harness::number("LOCKSTEP_TIME");
     let library = Library::seeded(Harness::number("LOCKSTEP_SEED") as u32);
@@ -245,7 +246,7 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
     };
     let mut server = Server::start(Held(shared), options, UnixTime(start), random)?;
     let mut pulse = 0;
-    while !machine::is_to_end() {
+    while !machine::is_to_end() && !server.is_over() {
         harness.report(&server, "stop");
         if !harness.waits() {
             return Err("the harness is gone".to_owned());
@@ -258,8 +259,8 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<(), String> {
         let now = UnixTime(start + pulse / PULSES_PER_SECOND as i64);
         (server, ()) = server.or_crashes(|server| server.pulse(now));
     }
-    server.ends();
+    let how = server.ends();
     harness.tells_all(&server);
     harness.report(&server, "end");
-    Ok(())
+    Ok(how)
 }

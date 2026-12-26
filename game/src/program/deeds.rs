@@ -163,7 +163,7 @@ fn at(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argument
     } else if let Some(item) = find::item(game, who, wanted, Things::World) {
         match world.place(item) {
             Some(Place::Room(room)) => Ok(room),
-            _ => Err("$CRhe object is not available.\n\r"),
+            _ => Err("$CRThe object is not available.\n\r"),
         }
     } else {
         Err(NOBODY)

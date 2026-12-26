@@ -36,7 +36,7 @@ use std::fs;
 
 use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
 use conformance::compile::Build;
-use conformance::lockstep::{FINDS, FINDS_NOBODY, SAYS_WHOM, Seen, TYPES};
+use conformance::lockstep::{FINDS, FINDS_NOBODY, PULSES_PER_SECOND, SAYS_WHOM, Seen, TYPES};
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
@@ -44,6 +44,7 @@ use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::{Command, Handler};
 use game::posture::{self, Own, Posture};
+use game::pulse::PULSES_IN_AN_HOUR;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
@@ -526,6 +527,8 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "at 2638 look"),
             (GOD, "at nobody look"),
             (GOD, "at 49998 look"),
+            // Whoever carries one is somewhere, but the key is not.
+            (GOD, "at thing look"),
         ],
     ),
     (
@@ -795,11 +798,17 @@ const OF_GODS: &[(&str, Lines)] = &[
     (
         "nohassle",
         &[
+            (DEE, "nohassle"),
+            (DEE, "nohassle"),
+            (DEE, "nohassle propann"),
+            (DEE, "nohassle nobody"),
             (GOD, "nohassle nobody"),
             (GOD, "nohassle propdee"),
             (GOD, "nohassle propann"),
             (GOD, "nohassle"),
+            // They have just set it, and the god who is above them ends it.
             (DEE, "nohassle propgod"),
+            (GOD, "nohassle"),
             (GOD, "nohassle"),
             (GOD, "nohassle"),
         ],
@@ -897,7 +906,6 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "at 2638 scatter board"),
         ],
     ),
-    ("shutdow", &[(GOD, "shutdow")]),
     (
         "setlog",
         &[
@@ -905,6 +913,23 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "setlog mprog"),
             (GOD, "setlog show"),
             (GOD, "setlog none"),
+        ],
+    ),
+    ("shutdow", &[(GOD, "shutdow")]),
+    (
+        "shutdown",
+        &[
+            (GOD, "shutdown now"),
+            (GOD, "shutdown timed"),
+            (GOD, "shutdown cancel"),
+            (GOD, "shutdown timed soon"),
+            (GOD, "shutdown timed -5"),
+            // So many seconds are more than 32 bits have.
+            (GOD, "shutdown timed 40000000"),
+            (GOD, "shutdown timed"),
+            (GOD, "shutdown timed 3"),
+            (GOD, "shutdown timed"),
+            (GOD, "shutdown cancel"),
         ],
     ),
     (
@@ -950,6 +975,14 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "system",
+        &[
+            (GOD, "system"),
+            (GOD, "system $CGgreen$CN and  a $n"),
+            (FAY, "system   three"),
+        ],
+    ),
+    (
         "teleport",
         &[
             (GOD, "teleport"),
@@ -962,14 +995,6 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "teleport propann 33000"),
             (GOD, "teleport propann propgod"),
             (EVE, "teleport propann 363"),
-        ],
-    ),
-    (
-        "system",
-        &[
-            (GOD, "system"),
-            (GOD, "system $CGgreen$CN and  a $n"),
-            (FAY, "system   three"),
         ],
     ),
     (
@@ -3038,6 +3063,132 @@ fn arms(seed: u64) -> History {
         .stop()
 }
 
+/// A god ends the game: in twelve minutes and takes that back in the last pulse, in one minute, and then at
+/// once in both ways. Meanwhile one writes, one sleeps, one is kept asleep by a spell, one is a wolf, one a
+/// god in a monster, and one lies there and cannot move.
+fn ends(seed: u64) -> History {
+    let god = |name| Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let under = |name, spell: Skill, location, modifier, flag: AffectFlags| Save {
+        affects: vec![Affect {
+            kind: spell.number() as i16,
+            duration: 100,
+            modifier,
+            location,
+            bitvector: flag.0 as i32,
+        }],
+        ..in_room(GUARDS, name)
+    };
+    let mut eve = knows(in_room(GUARDS, EVE), Class::Mage, &[Skill::PolymorphSelf]);
+    (eve.level, eve.max_level) = ([60; 16], [60; 16]);
+    (eve.points.mana, eve.points.max_mana) = (9_000, 9_000);
+    let cid = under(CID, Skill::Sleep, 0, 0, AffectFlags::SLEEP);
+    // They never throw what they need against a paralysis.
+    let hal = under(HAL, Skill::Curse, 20, 100, AffectFlags(0));
+    let bob = Save {
+        objects: vec![item(1, -1)],
+        ..in_room(GUARDS, BOB)
+    };
+    let story = History::new("ends", seed, city)
+        .player(ANN, in_room(BANK, ANN), false)
+        .player(BOB, bob, false)
+        .player(CID, cid, false)
+        .player(EVE, eve, false)
+        .player(HAL, hal, false)
+        .player(FAY, god(FAY), false)
+        .player(DEE, god(DEE), false)
+        .player(GOD, god(GOD), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(EVE)
+        .log_in(HAL)
+        .log_in(FAY)
+        .log_in(DEE)
+        .log_in(GOD);
+    // A minute ends with the first pulse of a second. From here on it is known which one that is, and that
+    // no hour begins shortly before the twelve minutes are over.
+    let story = on_the_second(story, PULSES_IN_AN_HOUR.into(), 40);
+    let farewell = story.next_pulse() + 12 * 60 * PULSES_PER_SECOND;
+    let story = story
+        .step(
+            "in twelve minutes",
+            &[
+                (GOD, "shutdown timed 12"),
+                (GOD, "shutdown timed 3"),
+                (GOD, "shutdown timed"),
+            ],
+            60,
+        )
+        .step("a quarter of one later", &[(GOD, "shutdown timed")], 120)
+        .step("and half of one later", &[(GOD, "shutdown timed")], 300)
+        .step(
+            "ten are left",
+            // Whoever types nothing for so long would go to the void.
+            &[
+                (ANN, "look"),
+                (BOB, "look"),
+                (EVE, "look"),
+                (HAL, "look"),
+                (DEE, "look"),
+            ],
+            1200,
+        )
+        .step("five are left", &[], 960)
+        .step(
+            "one is left",
+            &[
+                (ANN, "write farewell"),
+                (ANN, "look after yourselves"),
+                (BOB, "sleep"),
+                (EVE, "cast 'polymorph self' wolf"),
+                (EVE, "cast 'polymorph self' wolf"),
+                (EVE, "cast 'polymorph self' wolf"),
+                (DEE, "switch dummy"),
+                (GOD, "shutdown timed"),
+            ],
+            160,
+        );
+    // Whoever is paralysed is attacked, too, and a blow would have them on their feet. The rounds of a fight
+    // begin with every twelfth pulse, as an hour does, and the last one is four pulses before the farewell.
+    let left = farewell - story.next_pulse() - 3;
+    let story = story
+        .step("nearly there", &[], left as usize)
+        .step("one is paralysed", &[(FAY, "cast 'paralyze' prophal")], 3)
+        .step("everybody goes", &[], 1)
+        .step(
+            "but nobody is gone",
+            // Whoever came last is heard first.
+            &[
+                (GOD, "shutdown timed"),
+                (FAY, "shutdown cancel"),
+                (BOB, "look"),
+            ],
+            40,
+        );
+    on_the_second(story, PULSES_PER_SECOND, 0)
+        .step("in a minute", &[(GOD, "shutdown timed 1")], 241)
+        .ends("the time has come", &[(BOB, "look")])
+        .log_in(ANN)
+        .log_in(GOD)
+        .ends("a god starts it again", &[(GOD, "shutdown reboot")])
+        .log_in(GOD)
+        .ends("a god stops it", &[(GOD, "shutdown")])
+        .log_in(BOB)
+        .stop()
+}
+
+/// The next step begins so long after a second or an hour did, for the first server of a story.
+fn on_the_second(story: History, every: u64, after: u64) -> History {
+    let next = story.next_pulse();
+    let wait = (every + after - next % every) % every;
+    story.step("the second is over", &[], wait as usize)
+}
+
 /// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
 /// corpse lies there again, but not once somebody has taken something out of it.
 fn slayings(seed: u64) -> History {
@@ -5101,6 +5252,42 @@ fn programs_do_the_same() {
     told.are_logged(&[read]);
 }
 
+#[test]
+fn the_game_ends_when_a_god_says_so() {
+    let told = tell_all(ends, &["Part(Gmcp)", "Part(Readings)"]);
+    // That is a pulse after they were told so.
+    let everybody = "but nobody is gone";
+    let reads = [
+        ("in twelve minutes", BOB, "in 12 minutes."),
+        ("in twelve minutes", GOD, "There is already a shutdown"),
+        ("in twelve minutes", GOD, "in 12.0 minutes."),
+        ("a quarter of one later", GOD, "in 11.8 minutes."),
+        ("and half of one later", GOD, "in 11.2 minutes."),
+        ("ten are left", BOB, "in 10 minutes."),
+        ("five are left", BOB, "in 5 minutes."),
+        ("one is left", BOB, "in 1 minute."),
+        (everybody, BOB, "You wake, and sit up."),
+        (everybody, BOB, "You stand up."),
+        (everybody, CID, "You can't wake up!"),
+        (everybody, EVE, "forced you to 'return'"),
+        (everybody, DEE, "Saving"),
+        ("one is paralysed", HAL, "Your limbs freeze in place!"),
+        (everybody, HAL, "forced you to 'return'"),
+        (everybody, ANN, "Rebooting..."),
+        (everybody, GOD, "in 0.0 minutes."),
+        (everybody, BOB, "has been canceled."),
+    ];
+    // Without the patch an early warning came, and whoever could not move got up.
+    let reads_not = [(everybody, HAL, "forced you to 'wake'")];
+    told.are_read_in(&reads, &reads_not);
+    told.are_logged(&[
+        "Automatic shutdown started by Propgod for 12 minutes.",
+        "Shutdown canceled by Propfay.",
+        "Reboot by Propgod.",
+        "Shutdown by Propgod.",
+    ]);
+}
+
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
@@ -5148,6 +5335,12 @@ fn commands_of_gods_do_the_same() {
         ),
         ("the quest starts", DEE, "You now have The Blue Flag."),
         ("the quest starts", DEE, "You load The Blue Hunter."),
+        // By patch 0270.
+        ("at", GOD, "The object is not available."),
+        ("nohassle", DEE, "NOHASSLE removed."),
+        ("nohassle", GOD, "You can now be hassled again."),
+        ("poofin", GOD, "Mortals cannot see you now."),
+        ("shutdown", GOD, "in 40000000 minutes."),
     ];
     told.are_read_in(&reads, &[]);
     let never = never_done(&told.seen, of_gods().into_iter());

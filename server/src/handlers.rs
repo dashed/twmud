@@ -6,8 +6,8 @@ use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::loading::{self, NotYet};
 use game::gods::{
-    admission, judging, links, listings, messages, meteor, places, powers, raising, seen, snoop,
-    system, through,
+    admission, judging, links, listings, messages, meteor, places, powers, raising, seen, shutdown,
+    snoop, system, through,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -365,6 +365,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 "If you want to shut something down - say so!\n\r",
             );
         },
+        Handler::Shutdown => |play, given| shutdown::shutdown(play, given.who, given.argument),
         Handler::Sit => |play, given| {
             // Whoever sits down there is dealt cards.
             if play.game.world.room_of(given.who) == play.game.world.find_room(BLACKJACK) {
@@ -529,7 +530,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::ShieldPunch
         | Handler::Show
-        | Handler::Shutdown
         | Handler::Slownames
         | Handler::Stat
         | Handler::Stats

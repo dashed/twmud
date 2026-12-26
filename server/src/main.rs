@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use game::gods::shutdown::End;
 use game::random::generators::Generators;
 use server::host::machine::{self, Clock, Port};
 use server::missing;
@@ -24,7 +25,7 @@ fn main() -> ExitCode {
         }
     };
     match run(&options) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(how) => machine::exit_code(how),
         Err(why) => {
             eprintln!("{why}");
             ExitCode::FAILURE
@@ -32,7 +33,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(options: &Options) -> Result<(), String> {
+fn run(options: &Options) -> Result<End, String> {
     machine::hears_signals()?;
     let port = Port::listen(options)?;
     let clock = Clock::start(machine::PULSE);

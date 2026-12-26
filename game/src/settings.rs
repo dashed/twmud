@@ -139,13 +139,16 @@ pub fn turns(game: &mut impl Stage, who: CharacterId, command: CommandNumber) {
     game.tell(who, if on { switch.on } else { switch.off });
 }
 
-/// A god wants to look like something in the room, and types `mask`. What the others read there is what the
-/// god has chosen for coming into a room.
+/// A god types `mask`, and no mortal sees them. That others read the text there which the god has chosen for
+/// coming into a room was meant, and is switched off in C++ (`POOFIN`).
 pub fn mask(game: &mut impl Stage, who: CharacterId) {
     let is_masked = game.world().has_chosen(who, PlayerFlags::MASK);
     let text: &[&str] = match is_masked {
         true => &["You are no longer in mask mode.\n\r"],
-        false if game.world().has_set(who, Poof::Arrival) => &IN_A_MASK,
+        false if game.world().has_set(who, Poof::Arrival) => &[
+            "You are now in mask mode, this is a very FUN command.\n\r",
+            "Mortals cannot see you now.\n\r",
+        ],
         false => {
             return game.tell(who, "You must have a POOFIN before you can MASK.\n\r");
         }
@@ -155,20 +158,6 @@ pub fn mask(game: &mut impl Stage, who: CharacterId) {
         game.tell(who, *line);
     }
 }
-
-const IN_A_MASK: [&str; 11] = [
-    "You are now in mask mode, this is a very FUN command.\n\r",
-    "Your POOFIN is used to MASK you in a room.\n\r",
-    "When someone types look in a room and if\n\r",
-    "your poofin is: A piece of bread lies here, then\n\r",
-    "when people walk into the room, this is what they will\n\r",
-    "see! You can mask yourself as ANYTHING, kind of like snooping\n\r",
-    "but much more fun!  Remember to be silent while in the room, or it will say\n\r",
-    "your name!  Also, you will NOT appear on the who god list to mortals\n\r",
-    "while in masked mode!\n\r",
-    "Do not go wizinvis while masked, or people will not be able to see\n\r",
-    "you in masked mode.  Besides, you DO NOT show up on WHO GOD while masked!\n\r",
-];
 
 /// Somebody types `flags`. That a god has all logged that they type is not among them.
 pub fn flags(game: &mut impl Stage, who: CharacterId) {

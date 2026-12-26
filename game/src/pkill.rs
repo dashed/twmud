@@ -6,9 +6,9 @@ use crate::channels::log::all_gods_read;
 use crate::commands::{begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
-use crate::gods::system::system;
+use crate::gods::system::tells_all;
 use crate::telling::{Line, Stage, Telling};
-use crate::world::live::{CharacterId, Duels, Kind};
+use crate::world::live::{CharacterId, Duels};
 
 /// `TRUST_GRGOD`
 const TRUST_GRGOD: i32 = 7;
@@ -118,7 +118,7 @@ pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
             game.world_mut().allow_duels(setting.duels);
             game.tell(who, setting.read);
             all_gods_read(game, setting.logged);
-            system(game, who, setting.told.as_bytes());
+            tells_all(game, who, setting.told.as_bytes());
             is_done = true;
         }
     }

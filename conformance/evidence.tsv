@@ -1602,6 +1602,7 @@ shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
 shops	live	suite	stories::procedures_do_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
 shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any
+gods	live	suite	stories::the_game_ends_when_a_god_says_so	ok	any
 walk	live	suite	gateways::every_pool_leads_where_it_does_in_the_server	ok	any
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
 counters	live	suite	telling::counters::a_dump_thanks_as_the_servers_does	ok	any
@@ -2023,6 +2024,7 @@ gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
 oneself	proof	kani	game::notes::proofs::no_file_grows_over_its_bound	proved	linux
+gods	proof	kani	game::gods::shutdown::proofs::the_waits_add_up	proved	linux
 gods	model	spec/snoop.spock	any_number	proved	any
 gods	model	spec/snoop.spock	three	ok	any
 gods	model	spec/snoop.spock	bug_two_gods_hear_each_other	invariant(Snoop::no_circle)	any

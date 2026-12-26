@@ -19,9 +19,9 @@ diff --git a/src/act.other.c b/src/act.other.c
  	if (IS_SET(ch->specials.pmask, BIT_POOF_IN)) {
 -	    send_to_char("You are now in mask mode, this is an a very FUN command.\n\r", ch);
 +	    send_to_char("You are now in mask mode, this is a very FUN command.\n\r", ch);
- 	    send_to_char("Your POOFIN is used to MASK you in a room.\n\r", ch);
- 	    send_to_char("When someone types look in a room and if\n\r", ch);
- 	    send_to_char("your poofin is: A piece of bread lies here, then\n\r",ch);
+ 	    send_to_char("Mortals cannot see you now.\n\r", ch);
+ 	    /* It was meant for more: whoever looked was to read the text of the
+ 	       POOFIN instead of a name, as if "A piece of bread lies here". But
 @@ -1508,7 +1508,7 @@
  
      case 337:

@@ -18,6 +18,7 @@ known("game::skills::shifter::IN_ARMS"). known("game::skills::shifter::ARMS_ARE_
 known("game::find::name::is_named").
 % What a part gives the world to keep until its time comes: the list of all that waits is one, and in the world.
 known("game::zones::Waiting"). known("game::sounds::Sounding"). known("game::decay::Decaying").
+known("game::gods::shutdown::Next").
 % What somebody writes for a board is with their connection until it ends, and only then a message there.
 known("game::boards::Draft"). known("game::boards::Ended"). known("game::boards::BoardNumber").
 known("game::boards::LONGEST_TEXT").
