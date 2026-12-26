@@ -1,0 +1,44 @@
+Leave room for a bid above the price of an auction.
+
+A bid has to be 100 coins above the last one, or above what the seller wants
+at least.  A seller could want so much that no number was 100 above it.
+
+Nobody can want that much now, and the sum is made with room for it.  The
+highest price is 2,147,483,547 coins.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1476,6 +1476,13 @@
+       vote->voters[i] = NULL; /* the vote still counts */
+ }
+ 
++/* Whether so much can be bid when this is the price: the last bid, or the
++   least that the seller wants. */
++int is_high_enough(int bid, int price)
++{
++  return (longlong) bid >= (longlong) price + 100;
++}
++
+ /* put an item on auction, or see the stats on the current item or bet */
+ ACMD(do_auction) {
+   OBJ_DATA *obj;
+@@ -1576,7 +1583,7 @@
+ #endif
+       newbet = atoi(arg);
+ 
+-      if (newbet < (auction->bet + 100))
++      if (!is_high_enough(newbet, auction->bet))
+ 	{
+ 	  send_to_char_formatted ("$CwYou must bid at least 100  coins over the current bid.\n\r",ch);
+ 	  return;
+@@ -1620,7 +1627,8 @@
+   else
+     minbet = atoi(arg2);
+ 
+-  if (minbet < 0) {
++  /* nor one that nobody can bid on */
++  if (minbet < 0 || !is_high_enough(MOST_GOLD, minbet)) {
+     send_to_char_formatted("$CYExqueeeeze me? $CcWhat kind of minimum bid is that?\n\r",ch);
+     return;
+   }

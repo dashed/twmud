@@ -467,6 +467,37 @@ fn what_waits_is_for_whoever_was_owed_it() {
     hall.close();
 }
 
+/// Of numbers as high as a purse holds, too: a bid is 100 coins above the last one, or above what the seller
+/// wants, and nobody can want more than leaves room for that.
+#[test]
+fn a_price_leaves_room_for_a_bid() {
+    const MOST: i32 = i32::MAX;
+    let mut hall = Hall::open();
+    let (seller, buyer) = (hall.seller, hall.buyer);
+    let game = &mut hall.game;
+    game.see(&format!("give {SELLER} {HELM}"));
+    game.see(&format!("set {BUYER} gold {MOST}"));
+    for (who, line, reads) in [
+        (
+            seller,
+            format!("auction helm {}", MOST - 99),
+            "What kind of minimum bid",
+        ),
+        (seller, format!("auction helm {}", MOST - 100), "A new item"),
+        (
+            buyer,
+            format!("auction bid {}", MOST - 1),
+            "You must bid at least 100",
+        ),
+        (buyer, format!("auction bid {MOST}"), "A bid of"),
+        (buyer, "auction bid 500".into(), "You must bid at least 100"),
+    ] {
+        let read = game.types(who, &line).text();
+        assert!(read.contains(reads), "{line}: {read}");
+    }
+    hall.close();
+}
+
 /// Whoever has connected last is the first whose connection is closed.
 #[test]
 fn everybody_has_back_what_is_on_sale_when_the_game_ends() {
