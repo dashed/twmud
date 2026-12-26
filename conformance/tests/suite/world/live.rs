@@ -1,7 +1,7 @@
 //! What is in the game: who comes and goes, and what an old handle then finds.
 
 use conformance::spock::{agrees, differs};
-use conformance::world::{NOW, parts};
+use conformance::world::{NOW, as_newcomer, parts};
 use std::collections::BTreeMap;
 
 use conformance::life::with_record;
@@ -510,9 +510,11 @@ fn the_world_fits_together_whatever_comes_and_goes() {
                         characters.push(world.new_monster(kind, NOW, &mut Lowest).unwrap());
                     }
                     2 => {
-                        let newest = world.characters().next().map(|(id, one)| (id, one.clone()));
-                        characters.extend(newest.map(|(id, body)| {
-                            let player = body.with(world.money(id).unwrap());
+                        let newest = world
+                            .characters()
+                            .next()
+                            .map(|(id, _)| as_newcomer(&world, id));
+                        characters.extend(newest.map(|player| {
                             world.enter_player(login("Zorbane"), player, Player::default())
                         }));
                     }

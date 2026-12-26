@@ -797,13 +797,10 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
     assert_eq!(world.check(), Vec::<String>::new());
 }
 
-/// `place` is the one in the server's table, here and below.
-fn describe_living(lines: &mut Lines, world: &World, monster: CharacterId, place: usize) {
-    let classes = world.classes_of(monster).unwrap();
-    let gold = world.money(monster).unwrap();
-    let chosen = world.chosen(monster);
-    let is = world.character(monster).unwrap();
-    let made = Newcomer {
+/// The values used to make a character in a comparison. No login or identity is copied.
+pub fn as_newcomer(world: &World, who: CharacterId) -> Newcomer {
+    let is = world.character(who).unwrap();
+    Newcomer {
         about: is.about().clone(),
         traits: is.traits().clone(),
         conditions: *is.conditions(),
@@ -811,8 +808,16 @@ fn describe_living(lines: &mut Lines, world: &World, monster: CharacterId, place
         causes: is.causes().clone(),
         energy: *is.energy(),
         life: *is.life(),
-        money: gold,
-    };
+        money: world.money(who).unwrap(),
+    }
+}
+
+/// `place` is the one in the server's table, here and below.
+fn describe_living(lines: &mut Lines, world: &World, monster: CharacterId, place: usize) {
+    let classes = world.classes_of(monster).unwrap();
+    let chosen = world.chosen(monster);
+    let is = world.character(monster).unwrap();
+    let made = as_newcomer(world, monster);
     describe_monster(lines, is.name(), &made, classes.set, chosen, place);
 }
 
