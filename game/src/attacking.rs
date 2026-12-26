@@ -34,9 +34,10 @@ const TO_STRIKE: u32 = ROUND + 2;
 // ---- Beginning ----
 
 /// Somebody strikes whom they name: `do_hit`.
-///
-/// Nobody sits down to play blackjack yet, where this word means something else.
 pub fn hit(scene: &mut (impl Strikes + Peace), who: CharacterId, argument: &[u8]) {
+    if scene.world().in_the_casino(who) {
+        return crate::casino::hit(scene, who);
+    }
     let world = scene.world();
     let Some(position) = world.character(who).map(|who| who.life().position()) else {
         return;

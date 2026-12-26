@@ -725,3 +725,23 @@ fn both_tell_as_the_model_does() {
             differs("telling_overheard", "Telling::privately", &["got", "names"]),
         ]);
 }
+
+/// Spock names the chairs. Each server answers through the actual commands.
+#[test]
+fn visits_end_at_the_blackjack_table() {
+    let walks = spock_test("spec/blackjack.spock")
+        .driver("blackjack-driver", env!("CARGO_BIN_EXE_blackjack-driver"))
+        .env("TELLING", program())
+        .gives(&[
+            agrees("blackjack_cpp"),
+            agrees("blackjack_rust"),
+            differs("blackjack_stays_open", "Table::settles", &["playing"]),
+        ]);
+    for args in ["--cpp", "--rust"] {
+        walks.assert_often(
+            args,
+            10,
+            &["enters", "leaves", "sits", "rises", "wagers", "settles"],
+        );
+    }
+}

@@ -74,6 +74,12 @@ fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
     world.is_copied(corpse); //~ world-through-its-owner
     let _ = world.stale_copy(); //~ world-through-its-owner
 }
+fn planted_dealer(stage: &mut impl Stage, who: CharacterId) {
+    use crate::world::live::tables::Play;
+    let _ = stage.world_mut().blackjack(who, Play::Stay, None); //~ world-through-its-owner
+    stage.world_mut().casino_gets(100); //~ world-through-its-owner
+    let _ = stage.world().casino_gold();
+}
 fn planted_gift(stage: &mut impl Stage, item: ItemId, to: CharacterId) {
     let _ = stage.world_mut().give_item(item, to); //~ world-through-its-owner
 }

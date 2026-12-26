@@ -191,6 +191,9 @@ Faults that are known and were left as they are, with the reasons, are in
 | `world` could count a room twice and count the pattern of a monster as a living one. It counted players at startup and always printed MDT. | It counts rooms and monsters in the game and the names of current saves. Each time has its own time zone. | [0419](compat/0419-world-totals.patch) |
 | The lists of players, heroes and gods could show a change even when a save failed. | The lists follow the file the game can read, including when it has just been replaced. | [0420](compat/0420-lists-follow-saves.patch) |
 | Strength changed again when a spell wore off. A new race took effect at the next login. `@set delete` sometimes acted without a flag and `@set age` counted 17 extra years when checking the limit. | Strength is set before other effects. Changing race updates its flags at once and keeps what spells and equipment give. `@set delete` asks for the flag and `@set age` agrees with `attribute`. | [0393](compat/0393-what-a-god-sets.patch) |
+| The blackjack dealer could misunderstand a bet without an amount. | The dealer asks how much to bet. | [0399](compat/0399-a-bet-that-is-no-number.patch) |
+| A seat at blackjack could stay occupied after somebody left. | The seat belongs to the person in the room. Looking into another room or losing a link keeps it. | [0400](compat/0400-a-seat-ends-with-the-visit.patch) |
+| When you stayed, the dealer named the card already showing. | The dealer reveals the hidden card. | [0421](compat/0421-the-hidden-card.patch) |
 
 ## Characters and items that could be lost
 

@@ -148,7 +148,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
 const FIND_BY_THEMSELVES: [&str; 3] = ["nominate ", "page ", "vote "];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
-const BARE: [&str; 1] = ["do_insult"];
+const BARE: [&str; 2] = ["bj_shuffle", "do_insult"];
 
 /// Who types what.
 type Lines = &'static [(&'static str, &'static str)];
@@ -169,6 +169,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("assist", &[(BOB, "assist propcid")]),
     ("auction", &[(ANN, "auction"), (BOB, "auction bid 100")]),
+    ("bet", &[(ANN, "bet 100")]),
     ("breath", &[(ANN, "breath fire")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
@@ -232,6 +233,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
+    ("peek", &[(ANN, "peek")]),
     // Bob is there, and Dee is not.
     (
         "post",
@@ -277,6 +279,7 @@ const COMMANDS: &[(&str, Lines)] = &[
         "spells",
         &[(ANN, "spells"), (BOB, "spells"), (GOD, "spells")],
     ),
+    ("stay", &[(ANN, "stay")]),
     (
         "tag",
         &[
@@ -6358,6 +6361,138 @@ fn crash(seed: u64) -> History {
         .crash()
 }
 
+/// Everyone gets their own pack. A lost connection leaves the player at the
+/// table, but changing rooms, even to the same room, gives up the seat.
+fn blackjack(seed: u64) -> History {
+    const ROOM: i32 = 2629;
+    const APPLY_SPELL: i16 = 29;
+    fn with_a_view(label: &str) -> World {
+        let world = empty_world(label);
+        edit(&world, "tinyworld.wld", ROOM, |room| {
+            with_ways(room, "1", &[('1', BANK)])
+        });
+        edit(&world, "tinyworld.wld", BANK, |room| {
+            room.replacen('\n', "\nBeyond the table. ", 1)
+        });
+        world
+    }
+    let mut lens = item(1, HELD);
+    let sight = AffectFlags::SCRYING.0 | AffectFlags::TRUE_SIGHT.0;
+    lens.affects[0] = (APPLY_SPELL, sight as i32);
+    let [mut ann, mut bob, mut cid, god] = people([ROOM; 4]);
+    ann.points.gold = i32::MAX;
+    ann.points.bank = 0;
+    bob.objects = vec![lens];
+    bob.points.gold = 10_000;
+    cid.points.gold = 99;
+    let mut story = with(
+        History::new("blackjack", seed, with_a_view),
+        [ann, bob, cid, god],
+    );
+    for name in [DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.player(name, in_room(ROOM, name), false);
+    }
+    for name in [GOD, ANN, BOB, CID, DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.log_in(name);
+    }
+    let mut story = story
+        .step(
+            "before play",
+            &[
+                (GOD, "world"),
+                (ANN, "bet 100"),
+                (BOB, "hit"),
+                (CID, "kill"),
+            ],
+            4,
+        )
+        .step(
+            "first seats",
+            &[(ANN, "sit"), (BOB, "sit"), (CID, "sit")],
+            4,
+        );
+    for name in [DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
+        story = story.step("more seats", &[(name, "sit")], 2);
+    }
+    let mut story = story
+        .step(
+            "no room",
+            &[(GOD, "sit"), (ANN, "sit"), (CID, "bet 100")],
+            4,
+        )
+        .step(
+            "before a wager",
+            &[
+                (ANN, "peek"),
+                (ANN, "stay"),
+                (ANN, "hit"),
+                (ANN, "bet"),
+                (ANN, "bet no"),
+                (ANN, "bet -1"),
+                (ANN, "bet 99"),
+                (ANN, "bet 10001"),
+            ],
+            10,
+        )
+        // Four aces in one pack. By the fifth attempt there must be a hand
+        // still in play, even if four rounds ended on the deal.
+        .step("a hand", &[(BOB, "bet +101coins"); 5], 7)
+        .step("the same hand", &[(BOB, "look east"), (BOB, "peek")], 4)
+        .hangs_up(BOB, 4)
+        .step("still full", &[(GOD, "sit")], 3)
+        .log_in(BOB)
+        .step(
+            "on return",
+            &[(BOB, "peek"), (BOB, "bet 100"), (BOB, "hit"), (BOB, "stay")],
+            6,
+        );
+    // At least 32 cards have gone by the start of the ninth round.
+    // Give the dealer a turn even when drawing a third card would bust.
+    // Of the first five deals at least one must have no opening blackjack.
+    for round in 0..9 {
+        story = story
+            .step(
+                "another round",
+                &[
+                    (ANN, "bet 101"),
+                    (ANN, "peek"),
+                    (ANN, if round < 5 { "peek" } else { "hit" }),
+                    (ANN, "stay"),
+                    (ANN, "points"),
+                    (ANN, "save"),
+                ],
+                8,
+            )
+            .step("the bank", &[(GOD, "world")], 3);
+    }
+    story
+        .step("leaves and returns", &[(GOD, "transfer propann")], 3)
+        .step("no chair", &[(ANN, "peek"), (GOD, "sit")], 4)
+        // The transfer ended Ann's visit. She is still sitting, and a god hears of the empty seat.
+        .step("another sits", &[(ANN, "sit"), (ANN, "stand")], 4)
+        .step("rests", &[(GOD, "rest")], 3)
+        .step(
+            "sleeps",
+            &[(ANN, "sit"), (ANN, "sleep"), (ANN, "wake"), (ANN, "stand")],
+            6,
+        )
+        .step("full again", &[(ANN, "sit")], 3)
+        .step("the last chair", &[(GOD, "sit")], 3)
+        .step("who leaves", &[(CID, "quit")], 4)
+        .step("after quitting", &[(GOD, "sit")], 3)
+        .player(IVY, in_room(ROOM, IVY), false)
+        .log_in(IVY)
+        .hangs_up(DEE, 4)
+        .step("the seat waits", &[(IVY, "sit")], 3)
+        .step("a god takes Dee out", &[(GOD, "purge propdee")], 4)
+        .step("the seat is free", &[(IVY, "sit")], 3)
+        .step("stands", &[(BOB, "stand"), (GOD, "stand")], 4)
+        .step("away", &[(GOD, "goto 2638"), (GOD, "transfer propbob")], 5)
+        .step("outside", &[(BOB, "peek")], 3)
+        .step("saved", &[(ANN, "save"), (BOB, "save"), (GOD, "world")], 6)
+        .stop()
+}
+
 /// Nobody types anything for so long that they are taken to the void, and learn there. One is in the middle
 /// of a message for a board, one has lost their link, and a god does not count as idle. It takes hours of
 /// the game, so plants grow as well.
@@ -7390,6 +7525,104 @@ fn things_sound_from_the_same_pulse_on() {
 fn a_crash_leaves_the_same_saves() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     tell_all(crash, &not_yet);
+}
+
+#[test]
+fn the_same_hands_and_gold_at_blackjack() {
+    let told = tell_all(blackjack, &["Part(Gmcp)", "Part(Readings)"]);
+    for one in &told.tellings {
+        let read = |step: &str| &one.read[&(step.to_owned(), ANN.to_owned())];
+        assert_eq!(
+            read("before a wager")
+                .matches("Bet how many coins?")
+                .count(),
+            2
+        );
+        // No card occurs twice in one pack. Even if the dealer busts, the
+        // hole card must differ from the card that was already showing.
+        let mut revealed = 0;
+        for deal in read("another round").split("You are dealt:").skip(1) {
+            let Some((before, after)) = deal.split_once("The dealer's hole card is ") else {
+                continue;
+            };
+            let (_, visible) = before.split_once("The dealer is showing:").unwrap();
+            let visible = visible.trim_start().lines().next().unwrap().trim();
+            let (hidden, _) = after.split_once('.').unwrap();
+            assert_ne!(visible, hidden, "a card appeared twice in {deal}");
+            revealed += 1;
+        }
+        assert!(revealed > 0);
+        // A peek after looking away or losing the link shows the original
+        // two cards and the card that the dealer has face up.
+        let hand = |step: &str, heading: &str| {
+            let text = &one.read[&(step.to_owned(), BOB.to_owned())];
+            let (_, rest) = text.rsplit_once(heading).expect("Bob sees his hand");
+            let cards: Vec<_> = rest
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .take(4)
+                .collect();
+            assert_eq!(cards.len(), 4);
+            assert_eq!(cards[2], "The dealer is showing:");
+            cards
+        };
+        let dealt = hand("a hand", "You are dealt:");
+        for step in ["the same hand", "on return"] {
+            assert_eq!(hand(step, "You peek at your hand:"), dealt, "{step}");
+        }
+    }
+    told.are_read_in(
+        &[
+            (
+                "before play",
+                GOD,
+                "Current amount of gold in Casino Bank: 300000",
+            ),
+            (
+                "before play",
+                ANN,
+                "not sitting at the blackjack table yet!",
+            ),
+            (
+                "before play",
+                BOB,
+                "not sitting at the blackjack table yet.",
+            ),
+            ("no room", GOD, "table seems to be full"),
+            ("no room", ANN, "Great, you have returned."),
+            ("no room", CID, "You don't have that much money"),
+            ("before a wager", ANN, "Bet how many coins?"),
+            ("before a wager", ANN, "Your bets must be positive"),
+            ("before a wager", ANN, "Minimum bet is 100 coins"),
+            ("the same hand", BOB, "Beyond the table."),
+            ("the same hand", BOB, "You peek at your hand:"),
+            ("still full", GOD, "table seems to be full"),
+            ("on return", BOB, "You peek at your hand:"),
+            ("on return", BOB, "Its too late to change your bet"),
+            ("another round", ANN, "The dealer shuffles"),
+            ("no chair", ANN, "not sitting at the blackjack table yet."),
+            ("no chair", GOD, "pull up a chair"),
+            ("another sits", ANN, "table seems to be full"),
+            ("rests", GOD, "decide to leave the blackjack table"),
+            ("sleeps", ANN, "decide to leave the blackjack table"),
+            ("the last chair", GOD, "table seems to be full"),
+            ("after quitting", GOD, "pull up a chair"),
+            ("another sits", GOD, "left a table he was not at!"),
+            ("the seat waits", IVY, "table seems to be full"),
+            ("a god takes Dee out", IVY, "disintegrates"),
+            ("the seat is free", IVY, "pull up a chair"),
+            ("stands", BOB, "decide to leave the blackjack table"),
+            ("outside", BOB, "So you think you are in a casino?"),
+        ],
+        &[
+            ("still full", GOD, "shuffles"),
+            ("on return", BOB, "shuffles"),
+            ("no chair", GOD, "table seems to be full"),
+            ("another sits", ANN, "left a table he was not at!"),
+            ("the seat is free", IVY, "table seems to be full"),
+        ],
+    );
 }
 
 #[test]

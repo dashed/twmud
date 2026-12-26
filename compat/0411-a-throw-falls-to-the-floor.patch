@@ -15,7 +15,7 @@ diff --git a/src/db.h b/src/db.h
 diff --git a/src/db.relate.c b/src/db.relate.c
 --- a/src/db.relate.c
 +++ b/src/db.relate.c
-@@ -91,7 +91,7 @@
+@@ -92,7 +92,7 @@
  
  
  /* put an object in a room */
@@ -24,7 +24,7 @@ diff --git a/src/db.relate.c b/src/db.relate.c
  {
      struct room_data* roomp;
    
-@@ -109,7 +109,9 @@
+@@ -110,7 +110,9 @@
  	char buf[256];
  	sprintf(buf, "obj_to_room: room doesn't exist: %ld", room);
  	log_msg(buf);
