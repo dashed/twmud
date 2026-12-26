@@ -71,8 +71,8 @@ impl Saves for Files {
         Files::delete(self, &save_of(gone.of().as_str()))
     }
 
-    fn remove_corpse(&mut self, _: Stale) {
-        self.all.remove(crate::corpse::COPY);
+    fn remove_corpse(&mut self, _: &Stale) -> Result<(), &'static str> {
+        Files::delete(self, crate::corpse::COPY)
     }
 }
 

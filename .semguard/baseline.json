@@ -5,13 +5,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "<machine::install::Place as rules::install::Disk>::flush_folder"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "Skill::terms"
       }
     },

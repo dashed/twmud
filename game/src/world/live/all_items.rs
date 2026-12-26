@@ -5,9 +5,9 @@ use rules::things::{self, Refused, Things};
 
 use super::arena::Id;
 use super::copied::Copied;
-use super::places::{CannotPut, Place};
+use super::places::{CannotPut, Place, places_with};
 use super::within::{Holds, WORN};
-use super::{At, Item, ItemId};
+use super::{At, CharacterId, Item, ItemId};
 
 impl From<Refused> for CannotPut {
     fn from(why: Refused) -> CannotPut {
@@ -63,16 +63,12 @@ impl AllItems {
         gone.map(|(birth, item)| (Id::new(birth), *item))
     }
 
-    /// All that is in these places goes to this one, in this order, or nothing does.
-    pub(super) fn hand_over(&mut self, from: &[Place], to: Place) -> Result<(), CannotPut> {
-        let has_something = |place: &Place| self.first(*place).is_some();
-        let left: Vec<_> = from.iter().copied().filter(has_something).collect();
-        let from: Vec<_> = from.iter().map(|place| place.holder()).collect();
-        self.all.hand_over(&from, to.holder())?;
-        for place in left {
-            self.something_has_left(place);
-        }
-        Ok(())
+    /// All that these have goes to this place, in the order of [`places_with`], or nothing does. None of it was
+    /// in a corpse.
+    pub(super) fn hand_over(&mut self, who: &[CharacterId], to: Place) -> Result<(), CannotPut> {
+        let from = who.iter().copied().flat_map(places_with);
+        let from: Vec<_> = from.map(Place::holder).collect();
+        Ok(self.all.hand_over(&from, to.holder())?)
     }
 
     /// If this place is the corpse of which there is a copy, or anything in it, however deep, the copy has
@@ -93,18 +89,13 @@ impl AllItems {
         }
     }
 
-    /// The file has a copy of this one now. The one before is gone with that.
-    pub(super) fn is_copied(&mut self, corpse: ItemId) {
-        self.copied = Copied::Of(corpse);
+    pub(super) fn copied(&self) -> Copied {
+        self.copied
     }
 
-    /// Whether the copy has to go, once.
-    pub(super) fn stale_copy(&mut self) -> bool {
-        let is_stale = self.copied == Copied::Stale;
-        if is_stale {
-            self.copied = Copied::Nothing;
-        }
-        is_stale
+    /// What became of the copy in the file: only [`copied`](super::copied) knows.
+    pub(super) fn set_copied(&mut self, copied: Copied) {
+        self.copied = copied;
     }
 
     pub(super) fn get(&self, item: ItemId) -> Option<&Item> {

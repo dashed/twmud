@@ -787,7 +787,7 @@ impl Saves for Paper {
         panic!("nobody deletes {:?}", gone.of());
     }
 
-    fn remove_corpse(&mut self, gone: Stale) {
+    fn remove_corpse(&mut self, gone: &Stale) -> Result<(), &'static str> {
         panic!("nobody has made a copy of a corpse: {gone:?}");
     }
 }

@@ -5,12 +5,16 @@
 //
 // The world notes that something has left the corpse, or that it is gone (`notes`). The copy goes soon after
 // that, and always before a save or a letter is written (`settled`). A kill in between does no harm: whoever
-// took the thing is not saved with it yet, so it is in the corpse again and nowhere else.
+// took the thing is not saved with it yet, so it is in the corpse again and nowhere else. A loss of power is
+// no other than a kill, as the folder of the copy is flushed when it goes.
+//
+// The disk can refuse to let go of the copy (`refused`). Saves are written all the same, and each of them asks
+// again, until the copy is gone. A flush that fails counts as a refusal: nobody knows then what is there.
 //
 // What is not here: a kill between the copy and the save of whoever died, as two files cannot change at the
-// same time, and a loss of power right after the copy went, as its folder is not flushed. What goes from hand
-// to hand or is dropped can be in an older save of somebody else: see spec/letters.spock. How a file is
-// replaced is in spec/install.spock.
+// same time, and a kill while the disk refuses. What goes from hand to hand or is dropped can be in an older
+// save of somebody else: see spec/letters.spock. How a file is replaced or removed is in spec/install.spock and
+// `rules::install`.
 //
 // Driven in neither server: `combat::corpse::nothing_comes_back_twice` takes both through generated deaths,
 // thefts and starts, and compares the file byte by byte.
@@ -20,8 +24,10 @@
 //   has              everybody, and a start
 //   lies, there      a death, who takes something, the end of a corpse, and a start
 //   saved            a save, and a death
-//   file, copy       a death, and whoever settles
-//   stale            who takes something, the end of a corpse, whoever settles, and a start
+//   file, copy       a death, whoever settles, and a start
+//   stale            who takes something, the end of a corpse, whoever settles, a death, and a start
+//   refused          whoever settles, and a death
+//   back, back_with  whoever settles, a death, and a start
 
 type Person;
 
@@ -38,7 +44,11 @@ type Fault =
     // The copy goes when anything is taken out of the corpse of any player.
     | AnyCorpse
     // The next copy could not be written, and is taken for the one of the new corpse.
-    | TakenForTheNew;
+    | TakenForTheNew
+    // The disk has refused, and nobody asks again.
+    | NotAskedAgain
+    // The folder is not flushed when the copy goes.
+    | NotFlushed;
 
 const FAULT: Fault;
 
@@ -56,6 +66,11 @@ struct Game {
     believed: Set<Corpse>,
     // Something has left that corpse, and the file is still there.
     stale: Bool,
+    // The disk has refused to let go of it.
+    refused: Bool,
+    // What is gone, and there again after a loss of power.
+    back: Set<Corpse>,
+    back_with: Set<Thing>,
 }
 
 fn of(things: Set<(Person, Thing)>, p: Person) -> Set<(Person, Thing)> {
@@ -74,6 +89,9 @@ impl Game {
             copy: {},
             believed: {},
             stale: false,
+            refused: false,
+            back: {},
+            back_with: {},
         }
     }
 
@@ -92,28 +110,38 @@ impl Game {
         }
     }
 
-    fn settled(self) -> Game {
-        if self.stale {
+    // The disk does it, or not.
+    fn settled(self, is_done: Bool) -> Game {
+        if !self.stale {
+            self
+        } else if !is_done {
+            Self {
+                ..self,
+                stale: FAULT != NotAskedAgain,
+                refused: true,
+            }
+        } else {
             Self {
                 ..self,
                 file: {},
                 copy: {},
                 believed: {},
                 stale: false,
+                refused: false,
+                back: if FAULT == NotFlushed { self.file } else { {} },
+                back_with: if FAULT == NotFlushed { self.copy } else { {} },
             }
-        } else {
-            self
         }
     }
 
-    // Soon after something was taken.
-    action settles(self) -> Game {
-        require self.stale;
-        self.settled()
+    // Soon after something was taken, once.
+    action settles(self, is_done: Bool) -> Game {
+        require self.stale && !self.refused;
+        self.settled(is_done)
     }
 
-    action is_saved(self, p: Person) -> Game {
-        let first = if FAULT == SavedFirst { self } else { self.settled() };
+    action is_saved(self, p: Person, is_done: Bool) -> Game {
+        let first = if FAULT == SavedFirst { self } else { self.settled(is_done) };
         Self {
             ..first,
             saved: (self.saved - of(self.saved, p)) | of(self.has, p),
@@ -122,10 +150,10 @@ impl Game {
 
     // All that they have is in this corpse, of which there is a copy if the disk takes it, and they are
     // saved without anything.
-    action dies(self, p: Person, c: Corpse, is_written: Bool) -> Game {
+    action dies(self, p: Person, c: Corpse, is_done: Bool, is_written: Bool) -> Game {
         require !(c in self.there) && !(c in self.file);
         let had = {t for t: Thing if (p, t) in self.has};
-        let before = self.settled();
+        let before = self.settled(is_done);
         let dead = Self {
             ..before,
             has: self.has - of(self.has, p),
@@ -139,6 +167,10 @@ impl Game {
                 file: {c},
                 copy: had,
                 believed: {c},
+                stale: false,
+                refused: false,
+                back: {},
+                back_with: {},
             }
         } else if FAULT == TakenForTheNew {
             Self {
@@ -181,15 +213,22 @@ impl Game {
         }
     }
 
-    // It was killed, whenever that was. Everybody comes back as they were saved.
-    action starts_again(self) -> Game {
+    // It was killed or lost its power, whenever that was. Everybody comes back as they were saved.
+    action starts_again(self, power_is_lost: Bool) -> Game {
+        require !self.refused;
+        let file = if power_is_lost { self.file | self.back } else { self.file };
+        let copy = if power_is_lost { self.copy | self.back_with } else { self.copy };
         Self {
             ..self,
             has: self.saved,
-            there: self.file,
-            lies: {(c, t) for c: Corpse, t: Thing if c in self.file && t in self.copy},
-            believed: self.file,
+            there: file,
+            lies: {(c, t) for c: Corpse, t: Thing if c in file && t in copy},
+            file: file,
+            copy: copy,
+            believed: file,
             stale: false,
+            back: {},
+            back_with: {},
         }
     }
 
@@ -199,11 +238,15 @@ impl Game {
             t: Thing {
                 self.gets(p, t)
             },
-            any p: Person { self.is_saved(p), },
+            any p: Person,
+            is_done: Bool {
+                self.is_saved(p, is_done)
+            },
             any p: Person,
             c: Corpse,
+            is_done: Bool,
             is_written: Bool {
-                self.dies(p, c, is_written)
+                self.dies(p, c, is_done, is_written)
             },
             any p: Person,
             c: Corpse,
@@ -211,8 +254,8 @@ impl Game {
                 self.takes(p, c, t)
             },
             any c: Corpse { self.ends(c), },
-            self.settles(),
-            self.starts_again(),
+            any is_done: Bool { self.settles(is_done), },
+            any power_is_lost: Bool { self.starts_again(power_is_lost), },
         }
     }
 
@@ -220,10 +263,18 @@ impl Game {
 
     // Whoever kills the server now finds nothing of the copy in a save, too.
     fn no_save_has_it_too(self) -> Bool {
-        all p: Person,
-        t: Thing {
-            t in self.copy ==> !((p, t) in self.saved)
-        }
+        self.refused
+        || (
+            all p: Person,
+            t: Thing {
+                t in self.copy ==> !((p, t) in self.saved)
+            }
+        )
+    }
+
+    // While the copy has something that a save has too, whoever writes the next one asks for it to go.
+    fn whoever_refuses_is_asked_again(self) -> Bool {
+        self.refused ==> self.stale
     }
 
     // In the game a thing is once, on somebody or in a corpse.
@@ -325,6 +376,19 @@ impl Game {
         && (self.stale ==> self.has_a_copy())
     }
 
+    fn what_is_gone_stays_away(self) -> Bool {
+        (
+            all c: Corpse {
+                !(c in self.back)
+            }
+        )
+        && (
+            all t: Thing {
+                !(t in self.back_with)
+            }
+        )
+    }
+
     fn the_copy_has_all_of_it(self) -> Bool {
         all c: Corpse,
         t: Thing {
@@ -347,12 +411,15 @@ model any_corpse {
         Game::whoever_is_saved_has_it,
         Game::there_is_one_copy,
         Game::the_copy_has_all_of_it,
+        Game::whoever_refuses_is_asked_again,
+        Game::what_is_gone_stays_away,
     ];
     invariants = [
         Game::no_save_has_it_too,
         Game::is_once,
         Game::the_whole_corpse_comes_back,
         Game::only_a_changed_corpse_loses_its_copy,
+        Game::whoever_refuses_is_asked_again,
     ];
     deadlock = false;
 }
@@ -391,6 +458,20 @@ model bug_saved_first {
 model bug_taken_for_the_new {
     ..last_corpse;
     const FAULT = TakenForTheNew;
+    invariants = [Game::is_once];
+    expect = invariant(Game::is_once);
+}
+
+model bug_not_asked_again {
+    ..last_corpse;
+    const FAULT = NotAskedAgain;
+    invariants = [Game::whoever_refuses_is_asked_again];
+    expect = invariant(Game::whoever_refuses_is_asked_again);
+}
+
+model bug_not_flushed {
+    ..last_corpse;
+    const FAULT = NotFlushed;
     invariants = [Game::is_once];
     expect = invariant(Game::is_once);
 }

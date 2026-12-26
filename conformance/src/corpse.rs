@@ -1,9 +1,7 @@
 //! The copy of the last corpse on the side of `game`. Each corpse is one that the C++ server has made: it
 //! comes out of the file that it wrote.
 
-use std::fmt::Debug;
-
-use game::last_corpse::{Back, Corpses, comes_back, keep, settle};
+use game::last_corpse::{Corpses, comes_back, keep, settle, settle_soon};
 use game::random::generators::Generators;
 use game::world::code::ItemKind;
 use game::world::live::{Item, ItemId, Place, Remains, Rent, World};
@@ -73,9 +71,8 @@ impl Ours {
     pub fn dies(&mut self, copy: &[u8]) -> ItemId {
         let mut theirs = Files::default();
         theirs.all.insert(COPY.to_owned(), copy.to_vec());
-        let parts = &mut parts(&mut self.world, &mut self.random);
-        let corpse = told(comes_back(&mut theirs, parts));
-        let corpse = corpse.expect("there is a copy");
+        let came = comes_back(&mut theirs, &mut parts(&mut self.world, &mut self.random));
+        let corpse = came.expect("it can be read").expect("there is a copy");
         for around in self.world.with_all_inside(corpse) {
             let inside: Vec<_> = self.world.items_in(Place::Inside(around)).collect();
             for item in inside {
@@ -150,16 +147,20 @@ impl Ours {
         self.settles();
     }
 
-    fn settles(&mut self) {
-        let _ = settle(&mut self.world, &mut self.files);
+    /// As the server does it after each step.
+    pub fn settles(&mut self) {
+        settle_soon(&mut self.world, &mut self.files);
         assert_eq!(self.world.check(), Vec::<String>::new());
+    }
+
+    /// Somebody is to be saved.
+    pub fn is_about_to_write(&mut self) {
+        let _ = settle(&mut self.world, &mut self.files);
     }
 
     /// It was killed, and starts again: what lies there, and in which room.
     pub fn restarts(&mut self) -> Option<(usize, ItemId)> {
-        self.world = World::new(self.fresh.clone());
-        let parts = &mut parts(&mut self.world, &mut self.random);
-        let corpse = told(comes_back(&mut self.files, parts))?;
+        let corpse = self.comes_back().expect("the copy can be read")?;
         let Some(Place::Room(room)) = self.world.place(corpse) else {
             panic!("a corpse comes back into a room");
         };
@@ -169,9 +170,9 @@ impl Ours {
 
     /// What a start makes of the file. The corpse is there, or why not.
     pub fn comes_back(&mut self) -> Result<Option<ItemId>, String> {
+        self.world = World::new(self.fresh.clone());
         let parts = &mut parts(&mut self.world, &mut self.random);
-        let came = comes_back(&mut self.files, parts).map_err(|why| why.to_string())?;
-        Ok(came.map(|back| back.corpse))
+        comes_back(&mut self.files, parts).map_err(|why| why.to_string())
     }
 
     pub fn within(&self, item: ItemId) -> Within {
@@ -194,11 +195,4 @@ impl Ours {
     pub fn copy(&self) -> Option<&Vec<u8>> {
         self.files.all.get(COPY)
     }
-}
-
-/// The corpse that came, of a file with nothing unusual.
-fn told<E: Debug>(came: Result<Option<Back>, E>) -> Option<ItemId> {
-    let Back { corpse, notes } = came.expect("the copy can be read")?;
-    assert!(notes.is_empty(), "{notes:?}");
-    Some(corpse)
 }

@@ -140,7 +140,7 @@ impl Saves for Folder {
     }
 
     /// Nobody who has these files makes a copy of a corpse.
-    fn remove_corpse(&mut self, gone: Stale) {
+    fn remove_corpse(&mut self, gone: &Stale) -> io::Result<()> {
         unreachable!("{gone:?}");
     }
 }

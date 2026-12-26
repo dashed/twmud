@@ -29,9 +29,9 @@ pub trait Saves {
     fn new_save(&mut self, who: &FileName, apart: Apart) -> Self::Disk<'_>;
     /// Takes it away, and what else there is of this player. If there is none, that is done.
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), Self::Error>;
-    /// Takes the copy of the [last corpse](crate::last_corpse) away. If that cannot be done, the log says so,
-    /// and the game goes on.
-    fn remove_corpse(&mut self, gone: Stale);
+    /// Takes the copy of the [last corpse](crate::last_corpse) away, so that not even a loss of power brings
+    /// it back. If that cannot be done, the log says so, and the game goes on.
+    fn remove_corpse(&mut self, gone: &Stale) -> Result<(), Self::Error>;
 }
 
 impl<S: Saves> Saves for &mut S {
@@ -53,8 +53,8 @@ impl<S: Saves> Saves for &mut S {
         (**self).delete_save(gone)
     }
 
-    fn remove_corpse(&mut self, gone: Stale) {
-        (**self).remove_corpse(gone);
+    fn remove_corpse(&mut self, gone: &Stale) -> Result<(), S::Error> {
+        (**self).remove_corpse(gone)
     }
 }
 

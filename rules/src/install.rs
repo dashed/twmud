@@ -99,6 +99,27 @@ pub fn install<D: Disk>(disk: &mut D, save: &[u8]) -> Result<Installed, Failed<D
     Ok(Installed(()))
 }
 
+/// A file that is to go, and what is in it with it.
+pub trait Removal {
+    type Error;
+
+    /// The file is not there any more, for whoever looks. If it was not there, that is done. After an error
+    /// it may be so all the same.
+    fn unlink(&mut self) -> Result<(), Self::Error>;
+
+    /// That has reached the disk: its folder is flushed.
+    fn flush_unlinked(&mut self) -> Result<(), Self::Error>;
+}
+
+/// The file is gone, and no loss of power brings it back. After an error nobody knows whether it is there,
+/// and the way out is this again.
+pub fn remove<R: Removal>(file: &mut R) -> Result<(), R::Error> {
+    match file.unlink() {
+        Ok(()) => file.flush_unlinked(),
+        Err(why) => Err(why),
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -274,6 +295,49 @@ mod proofs {
             self.name_is_sure |= says.is_ok();
             says
         }
+    }
+
+    impl Removal for Machine {
+        type Error = ();
+
+        fn unlink(&mut self) -> Result<(), ()> {
+            let (happens, says) = self.operation();
+            if happens && self.name != Save::None {
+                self.name = Save::None;
+                self.name_is_sure = false;
+            }
+            says
+        }
+
+        fn flush_unlinked(&mut self) -> Result<(), ()> {
+            self.flush_folder()
+        }
+    }
+
+    /// Whoever hears that a file is gone, the first time or when they try again, does not see it again.
+    fn stays_away(mut removes: impl FnMut(&mut Machine) -> bool) {
+        let mut machine = Machine::new(Save::Last);
+        let at_once = removes(&mut machine);
+        let told = at_once || removes(&mut machine);
+        machine.stops(Save::Last);
+        assert!(!told || machine.name == Save::None);
+        kani::cover!(at_once, "it is gone");
+        kani::cover!(told && !at_once, "it is gone when somebody tries again");
+        kani::cover!(!told && machine.name == Save::Last, "it is there still");
+        kani::cover!(!told && machine.name == Save::None, "nobody was told");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(3)]
+    fn what_is_removed_stays_away() {
+        stays_away(|file| remove(file).is_ok());
+    }
+
+    #[kani::proof]
+    #[kani::unwind(3)]
+    #[kani::should_panic]
+    fn whoever_does_not_flush_the_folder_is_noticed() {
+        stays_away(|file| file.unlink().is_ok());
     }
 
     /// Whatever `saves` does, it is stopped, `tw` starts, is stopped as well, and starts again.

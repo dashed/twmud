@@ -82,6 +82,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `game-is-quiet` | `game`, `rules` and `savefile` touch no file, clock, network, process or thread. So the game answers the same when it is asked the same, which the proofs and the comparisons with the C++ server take for granted |
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
+| `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |
 | `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops. The 33 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |
@@ -554,7 +555,8 @@ player who goes on changing, and may promise this and no more:
 - **Closed:** `World` has written down once who is in which body, and nobody else can write it. A
   shape is made by `World::take_shape` alone, and there is no way to set its flag by hand. Whoever dies
   or leaves comes back first, whichever body was named, and with them comes all that is theirs. A god who
-  is in a monster that goes reads that they are back, and `game::leaving` sees to it for all of them. What a
+  is in a monster that goes reads that they are back, and `game::leaving` sees to it for all of them. Only
+  after an ordinary death of the monster they read nothing, in both servers. What a
   save is made of, only `World::to_save` puts together, and it gives the parts and no body: whoever
   writes the save cannot ask the wrong one. Nobody goes from another body on into a third, or into a
   shape while they follow somebody or lead.
@@ -832,14 +834,18 @@ player who goes on changing, and may promise this and no more:
   `corpse_has_changed` removes the copy (0141), and a new one that cannot be written leaves the last
   (0280). In Rust the world notes by itself that something has left the corpse, in `AllItems`, where each
   thing changes its place; and whoever opens a file for a save or a letter needs an `Apart`, which only
-  `last_corpse::settle` makes, after a stale copy is gone. Shown: `spec/last_corpse.spock`, proved for any
-  number of people, things and corpses, with a kill after any step; and both servers with the same file,
-  byte by byte, through generated deaths, thefts and starts. That a copy has each thing of the corpse once, and
-  in the bag that it was in, Lean proves: it is the list of a save (A1). Assumed: the disk removes a file when it is
-  told to (if it says that it did not, the log says so); no power is lost right after that, as the folder is
-  not flushed; nobody kills the server between the copy and the first save of whoever died that works, which
-  can be long after a full disk; nobody else has any of it in an older save, as what they gave to the dead;
-  and nobody has changed the copy. In each of these a thing can be there a second time.
+  `last_corpse::settle` makes, after a stale copy is gone. What is gone stays so after a loss of power
+  (`rules::install::remove`, proved by Kani for a disk that can fail or stop at each step), and a copy that
+  the disk did not let go of is asked for again before each file. A `savefile::Corpse` has nothing beside the
+  corpse, and `read_corpse` makes none of a file that no server writes; the C++ server takes all or nothing
+  since 0368. Shown: `spec/last_corpse.spock`, proved for any number of people, things and corpses, with a
+  kill or a loss of power after any step and a disk that refuses; both servers with the same file, byte by
+  byte, through generated deaths, thefts and starts; and both with a copy that ends anywhere or has any byte
+  changed. That a copy has each thing of the corpse once, and in the bag that it was in, Lean proves: it is
+  the list of a save (A1). Why this is a part only: a thing can still be there a second time if somebody
+  kills the server between the copy and the first save of whoever died that works, which can be long after a
+  full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in
+  an older save, as what they gave to the dead.
 
 ## Order
 

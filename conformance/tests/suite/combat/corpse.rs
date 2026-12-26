@@ -10,6 +10,7 @@ use conformance::corpse::{COPY, Ours, Within};
 use conformance::disk::Fault;
 use conformance::scratch;
 use ephyra::Source;
+use game::world::live::{ItemId, Place};
 
 use super::program;
 use crate::{cover, reaches};
@@ -67,6 +68,8 @@ fn crash(g: &mut Source) -> (Vec<Death>, Fate) {
 /// Somebody who takes things, in a room of their own. The dead come after them.
 const TAKER: usize = 0;
 const ROOM: usize = 1;
+/// A corpse comes here if the room of the death is not there any more.
+const MORGUE: usize = 31;
 
 fn within(seen: &Seen, what: What) -> Within {
     let thing = seen.thing(what);
@@ -118,6 +121,49 @@ impl Both {
     fn have_the_same_copy(&self) {
         assert_eq!(self.ours.copy(), self.copy().as_ref());
     }
+
+    /// Both start with this copy. The corpse that lies there then, first in the C++ server. Nothing lies
+    /// beside it in either, and the copy is there still.
+    fn start_with(&mut self, copy: &[u8]) -> [Option<Within>; 2] {
+        std::fs::write(self.folder.join(COPY), copy).unwrap();
+        self.cpp.set("new");
+        for _ in 0..=MORGUE {
+            self.cpp.set("room 0 0");
+        }
+        let seen = self.cpp.does("restart").seen;
+        let is_in_nothing = |what: &What| {
+            let thing = seen.items[*what].as_ref();
+            thing.is_some_and(|thing| thing.within.is_none())
+        };
+        let theirs: Vec<What> = (0..seen.items.len()).filter(is_in_nothing).collect();
+        assert!(theirs.len() < 2, "beside the corpse: {theirs:?}");
+
+        self.ours.files.all.insert(COPY.into(), copy.to_vec());
+        let corpse = self.ours.comes_back().ok().flatten();
+        let world = &self.ours.world;
+        let is_in_nothing = |item: &ItemId| !matches!(world.place(*item), Some(Place::Inside(_)));
+        let ours: Vec<ItemId> = world.items().map(|(item, _)| item).collect();
+        let ours: Vec<ItemId> = ours.into_iter().filter(is_in_nothing).collect();
+        assert_eq!(ours, Vec::from_iter(corpse));
+
+        assert_eq!(self.copy().as_deref(), Some(copy));
+        self.have_the_same_copy();
+        [
+            theirs.first().map(|corpse| within(&seen, *corpse)),
+            corpse.map(|corpse| self.ours.within(corpse)),
+        ]
+    }
+}
+
+fn both(name: &str) -> Both {
+    let mut both = Both {
+        cpp: Server::new(program()),
+        folder: scratch(name),
+        ours: Ours::default(),
+    };
+    let folder = both.folder.display();
+    both.cpp.set(format_args!("folder {folder}"));
+    both
 }
 
 /// The server crashes and starts again: which corpses come back, all in the room of the death. The
@@ -160,13 +206,8 @@ fn nothing_comes_back_twice() {
     let outcomes = [
         WHOLE, EMPTY, TAKEN, FROM_A_BAG, DISSOLVED, ENDED, OTHER_ONE, AFTER, TWICE,
     ];
-    let mut both = Both {
-        cpp: Server::new(program()),
-        folder: scratch("corpse"),
-        ours: Ours::default(),
-    };
+    let mut both = both("corpse");
     let folder = both.folder.clone();
-    both.cpp.set(format_args!("folder {}", folder.display()));
     reaches(&outcomes, 400, crash, |(deaths, fate_after)| {
         let _ = std::fs::remove_file(folder.join(COPY));
         both.ours = Ours::default();
@@ -270,6 +311,7 @@ fn a_copy_that_is_not_written_changes_nothing() {
         let ben = ours.new_corpse(ROOM, "Ben", "a sword");
         ours.files.fault = Some(fault);
         ours.is_kept(ben).unwrap_err();
+        ours.files.fault = None;
         assert_eq!(ours.copy() != Some(&of_ann), is_there);
 
         let (counts, other) = if is_there {
@@ -288,19 +330,85 @@ fn a_copy_that_is_not_written_changes_nothing() {
     }
 }
 
-/// Nothing comes of a file that is damaged, and it stays for whoever can mend it. (The C++ server takes what
-/// comes before the damage, and a corpse then belongs to nobody: `install::lists`.)
+/// A corpse comes back whole or not at all, and a copy of which nothing comes stays for whoever can mend it. The
+/// C++ server laid beside the corpse what was not in it by its numbers (compat/0368).
+///
+/// A changed byte can give another whole corpse, for instance with another letter in a name. Then both have the
+/// same. What no server writes the one in Rust refuses, and the C++ server may take it for something else.
 #[test]
 fn a_damaged_copy_brings_nothing() {
-    let mut ours = Ours::default();
+    let mut both = both("damaged-corpse");
+    let ours = &mut both.ours;
     let ann = ours.new_corpse(ROOM, "Ann", "a ring");
     ours.is_kept(ann).unwrap();
-    let whole = ours.copy().cloned().unwrap();
-    for length in 0..whole.len() {
+    let copy = ours.copy().cloned().unwrap();
+    let [theirs, ours] = both.start_with(&copy);
+    assert!(theirs.is_some(), "nothing is damaged yet");
+    assert_eq!(theirs, ours);
+
+    for length in 0..copy.len() {
+        assert_eq!(
+            both.start_with(&copy[..length]),
+            [None, None],
+            "{length} bytes"
+        );
+    }
+    let longer = [&copy[..], b"\0"].concat();
+    assert_eq!(both.start_with(&longer), [None, None], "a byte too many");
+
+    let (mut refused, mut others) = (0, 0);
+    let mut differ = Vec::new();
+    for at in 0..copy.len() {
+        let is = copy[at];
+        for other in [0, is.wrapping_add(1), 0x7f] {
+            if other == is {
+                continue;
+            }
+            let mut damaged = copy.clone();
+            damaged[at] = other;
+            let [theirs, ours] = both.start_with(&damaged);
+            refused += usize::from(theirs.is_none() && ours.is_none());
+            others += usize::from(ours.is_some());
+            if ours.is_some() && theirs != ours {
+                differ.push(format!("byte {at} is {other}: {theirs:?}, {ours:?}"));
+            }
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+    assert!(
+        refused > 20 && others > 20,
+        "{refused} refused, {others} not"
+    );
+    std::fs::remove_dir_all(both.folder).unwrap();
+}
+
+/// If the disk does not let go of the copy, whoever writes the next file asks again. The server itself, which
+/// looks after each step, does not.
+#[test]
+fn a_copy_that_cannot_go_is_asked_for_again() {
+    for by_the_next_death in [false, true] {
         let mut ours = Ours::default();
-        ours.files.all.insert(COPY.into(), whole[..length].to_vec());
-        assert!(ours.comes_back().is_err(), "{length} bytes");
-        assert_eq!(ours.world.items().count(), 0, "{length} bytes");
-        assert_eq!(ours.copy().map(Vec::len), Some(length));
+        let ann = ours.new_corpse(ROOM, "Ann", "a ring");
+        ours.is_kept(ann).unwrap();
+        let of_ann = ours.copy().cloned();
+        ours.files.fault = Some(Fault::Fails(COPY.into()));
+        ours.takes(ours.one("a ring"), ours.room(TAKER));
+        ours.is_about_to_write();
+        assert_eq!(ours.copy(), of_ann.as_ref(), "the disk refuses");
+
+        ours.files.fault = None;
+        ours.settles();
+        assert_eq!(ours.copy(), of_ann.as_ref(), "nobody writes");
+        if by_the_next_death {
+            let ben = ours.new_corpse(ROOM, "Ben", "a sword");
+            ours.is_kept(ben).unwrap();
+            ours.settles();
+            assert!(ours.copy().is_some(), "that of Ben counts");
+            ours.takes(ours.one("a sword"), ours.room(TAKER));
+        } else {
+            ours.is_about_to_write();
+        }
+        assert_eq!(ours.copy(), None);
+        assert_eq!(ours.restarts(), None);
     }
 }

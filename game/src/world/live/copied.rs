@@ -17,6 +17,8 @@ pub(super) enum Copied {
     Of(ItemId),
     /// Something in the copy is somewhere else, and the copy is still there.
     Stale,
+    /// So it is, and the disk has refused already to take it away.
+    Refused,
 }
 
 /// The copy of the last corpse has to go. Only the world says so:
@@ -31,11 +33,25 @@ pub struct Stale(());
 impl World {
     /// The file has a copy of this corpse now, and of nothing else.
     pub(crate) fn is_copied(&mut self, corpse: ItemId) {
-        self.things.is_copied(corpse);
+        self.things.set_copied(Copied::Of(corpse));
     }
 
-    /// Whether the copy has to go. Whoever asks takes it away, and nobody is told a second time.
-    pub(crate) fn stale_copy(&mut self) -> Option<Stale> {
-        self.things.stale_copy().then_some(Stale(()))
+    /// Whether the copy has to go. So it is until [`has_tried`](World::has_tried) hears that it went.
+    pub(crate) fn stale_copy(&self) -> Option<Stale> {
+        let is_stale = matches!(self.things.copied(), Copied::Stale | Copied::Refused);
+        is_stale.then_some(Stale(()))
+    }
+
+    /// Whether the disk has refused to take it away, and nobody has done it since.
+    pub(crate) fn copy_was_refused(&self) -> bool {
+        self.things.copied() == Copied::Refused
+    }
+
+    /// Whoever has asked for the stale copy has tried to take it away.
+    pub(crate) fn has_tried<E>(&mut self, Stale(()): Stale, done: Result<(), E>) {
+        self.things.set_copied(match done {
+            Ok(()) => Copied::Nothing,
+            Err(_) => Copied::Refused,
+        });
     }
 }

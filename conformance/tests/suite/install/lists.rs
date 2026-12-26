@@ -290,7 +290,8 @@ const IS_IN: usize = 2 + 2 + 5 * (2 + 4);
 #[test]
 fn of_a_damaged_copy_nothing_comes_back() {
     let list = &LISTS[2];
-    let damages: [(fn(&mut Vec<u8>), &str); 4] = [
+    type Damage = fn(&mut Vec<u8>);
+    let damages: [(Damage, &str); 4] = [
         (|_| {}, "nothing is damaged"),
         (|copy| copy.truncate(copy.len() - 1), "a byte is missing"),
         (|copy| copy.push(0), "a byte too many"),

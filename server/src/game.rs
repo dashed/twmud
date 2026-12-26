@@ -217,11 +217,7 @@ impl Game {
         let mut parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
         match last_corpse::comes_back(&mut files, &mut parts) {
             Ok(None) => self.log(b"No corpse file present... corpses not loaded."),
-            Ok(Some(back)) => {
-                for note in back.notes {
-                    self.log(format!("The saved corpse: {note}").as_bytes());
-                }
-            }
+            Ok(Some(_)) => {}
             Err(why) => self.log(format!("Error in loading corpse from file! {why}").as_bytes()),
         }
     }
@@ -230,7 +226,7 @@ impl Game {
     /// has seen to that already.
     pub fn settles_the_corpse(&mut self) {
         let mut files = self.files.of_players(self.heart.now());
-        let _ = last_corpse::settle(&mut self.world, &mut files);
+        last_corpse::settle_soon(&mut self.world, &mut files);
     }
 
     /// This waits for the client from now on, if its connection is still there.

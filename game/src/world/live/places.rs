@@ -597,8 +597,7 @@ impl World {
     /// does.
     pub(super) fn hand_over(&mut self, who: &[CharacterId], to: Place) -> Result<(), CannotPut> {
         self.is_there(to)?;
-        let from: Vec<_> = who.iter().copied().flat_map(places_with).collect();
-        self.things.hand_over(&from, to)
+        self.things.hand_over(who, to)
     }
 
     /// The item, and all that is in it, however deep: each after what it is in.

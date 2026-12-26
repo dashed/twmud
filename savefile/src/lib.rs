@@ -72,7 +72,7 @@ mod whole;
 mod write;
 
 pub use alone::{read_item, write_item};
-pub use corpse::{Corpse, read_corpse, write_corpse};
+pub use corpse::{Corpse, NotWhole, read_corpse, write_corpse};
 pub use items::{Holder, InOrder, ItemIndex, Items, NotAdded};
 pub use note::{At, Change, Damage, Note, Problem, Section};
 pub use read::read;

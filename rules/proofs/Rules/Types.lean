@@ -507,6 +507,14 @@ structure install.Failed (E : Type _) where
   step : install.Step
   why : E
 
+/-- Trait declaration: [rules::install::Removal]
+
+    Visibility: public -/
+structure install.Removal (Self : Type _) (Self_Error : Type _) where
+  unlink : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  flush_unlinked : Self → Result ((core.result.Result Unit Self_Error) ×
+    Self)
+
 /-- [rules::position::Position]
 
     Visibility: public -/

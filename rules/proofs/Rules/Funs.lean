@@ -9255,6 +9255,19 @@ def install.install
   | core.result.Result.Err why =>
     ok (core.result.Result.Err { step := install.Step.Create, why }, disk1)
 
+/-- [rules::install::remove]:
+
+    Visibility: public -/
+def install.remove
+  {R : Type _} {Clause0_Error : Type _} (RemovalInst : install.Removal R
+  Clause0_Error) (file : R) :
+  Result ((core.result.Result Unit Clause0_Error) × R)
+  := do
+  let (r, file1) ← RemovalInst.unlink file
+  match r with
+  | core.result.Result.Ok _ => RemovalInst.flush_unlinked file1
+  | core.result.Result.Err _ => ok (r, file1)
+
 /-- [rules::life::{impl core::clone::Clone for rules::life::Life}::clone]:
 
     Visibility: public -/

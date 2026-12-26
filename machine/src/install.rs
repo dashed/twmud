@@ -1,12 +1,12 @@
 //! The files that [`rules::install`] works on. Nothing else writes a save of a player where a
-//! server reads it, neither `tw` nor the server in Rust.
+//! server reads it, neither `tw` nor the server in Rust, and nothing else of that server takes a file away.
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
-use rules::install::{self, Disk, Failed, Installed};
+use rules::install::{self, Disk, Failed, Installed, Removal};
 
 /// NAME and the file that is to take its place. Whoever has one holds the
 /// lock of the folder, which `tw` takes, or works on files that nobody else knows of.
@@ -73,10 +73,7 @@ impl Disk for Place {
     type Error = io::Error;
 
     fn create(&mut self) -> io::Result<()> {
-        match fs::remove_file(&self.new) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
+        unless_missing(fs::remove_file(&self.new))?;
         // A save has the hash of a password in it.
         OpenOptions::new()
             .write(true)
@@ -101,7 +98,38 @@ impl Disk for Place {
     }
 
     fn flush_folder(&mut self) -> io::Result<()> {
-        let folder = self.name.parent().expect("a file is in a folder");
-        File::open(folder)?.sync_all()
+        flush_folder_of(&self.name)
+    }
+}
+
+fn flush_folder_of(file: &Path) -> io::Result<()> {
+    // Without one it is the topmost folder itself.
+    File::open(file.parent().unwrap_or(file))?.sync_all()
+}
+
+/// There is no such file any more, also after a loss of power.
+pub fn remove(file: &Path) -> io::Result<()> {
+    install::remove(&mut ToRemove(file))
+}
+
+struct ToRemove<'a>(&'a Path);
+
+impl Removal for ToRemove<'_> {
+    type Error = io::Error;
+
+    fn unlink(&mut self) -> io::Result<()> {
+        unless_missing(fs::remove_file(self.0))
+    }
+
+    /// Without the folder there is no file in it.
+    fn flush_unlinked(&mut self) -> io::Result<()> {
+        unless_missing(flush_folder_of(self.0))
+    }
+}
+
+fn unless_missing(done: io::Result<()>) -> io::Result<()> {
+    match done {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        done => done,
     }
 }

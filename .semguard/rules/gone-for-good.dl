@@ -1,0 +1,7 @@
+% The server takes a file away only with `machine::install::remove`.
+%
+% What was in the file may be somewhere else already: in another save, or with whoever read the letter. After a
+% loss of power the file would be there again if its folder was not flushed. `rules::install` proves that of
+% this one function.
+ref(From, To, _, File, Line), startsWith(To, "std::fs::remove"), runs(From, _),
+!within(From, "machine::install")

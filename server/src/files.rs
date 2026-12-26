@@ -19,7 +19,7 @@ use game::save::{FileName, Installed};
 use game::session::Name;
 use game::world::live::Stale;
 use game::world::template::{self, Notice};
-use machine::install::Place;
+use machine::install::{Place, remove};
 use rules::install::{Step, install};
 
 const PLAYERS: &str = "players.d";
@@ -286,19 +286,21 @@ impl Saves for OfPlayers<'_> {
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
         // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
-        there(fs::remove_file(self.files.place(name).new))?;
+        remove(&self.files.place(name).new)?;
         for folder in [GODS, PLAYERS, LISTS] {
             let folder = self.files.lib.join(folder).join(name.letter());
-            there(fs::remove_file(folder.join(name.as_str())))?;
+            remove(&folder.join(name.as_str()))?;
         }
         Ok(())
     }
 
-    fn remove_corpse(&mut self, _: Stale) {
-        if let Err(why) = there(fs::remove_file(self.files.place_of(CORPSE).name)) {
+    fn remove_corpse(&mut self, _: &Stale) -> io::Result<()> {
+        let done = remove(&self.files.place_of(CORPSE).name);
+        if let Err(why) = &done {
             let line = format!("{CORPSE} cannot be removed, and has what somebody took: {why}");
             log(self.now, line.as_bytes());
         }
+        done
     }
 }
 
@@ -334,7 +336,7 @@ impl Letters for OfPlayers<'_> {
     }
 
     fn delete(&mut self, letters: Done) -> io::Result<()> {
-        there(fs::remove_file(self.name(letters.of(), ""))).map(drop)
+        remove(&self.name(letters.of(), ""))
     }
 }
 
