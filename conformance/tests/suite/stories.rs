@@ -7552,6 +7552,25 @@ fn the_same_hands_and_gold_at_blackjack() {
             revealed += 1;
         }
         assert!(revealed > 0);
+        // A peek after looking away or losing the link shows the original
+        // two cards and the card that the dealer has face up.
+        let hand = |step: &str, heading: &str| {
+            let text = &one.read[&(step.to_owned(), BOB.to_owned())];
+            let (_, rest) = text.rsplit_once(heading).expect("Bob sees his hand");
+            let cards: Vec<_> = rest
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .take(4)
+                .collect();
+            assert_eq!(cards.len(), 4);
+            assert_eq!(cards[2], "The dealer is showing:");
+            cards
+        };
+        let dealt = hand("a hand", "You are dealt:");
+        for step in ["the same hand", "on return"] {
+            assert_eq!(hand(step, "You peek at your hand:"), dealt, "{step}");
+        }
     }
     told.are_read_in(
         &[
