@@ -12,6 +12,7 @@ use game::effects::cuts::{Disguise, Dispelling};
 use game::effects::lasting::{Effect, Form, Joining, Lasts};
 use game::effects::numbers::{Numbers, skill};
 use game::effects::{Besides, EffectId, Effects, saved};
+use game::player::Adjustment;
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::save::Effect as Saved;
@@ -416,8 +417,12 @@ impl Rust {
     /// The same one as a new character, after so many seconds: a login, or the 1 of the menu.
     pub fn enter(&mut self, left: Left, away: i64) {
         let (mut effects, lost) = saved::of_save(&left.effects);
-        self.log
-            .extend(lost.iter().filter_map(|one| one.line(NAME)));
+        for effect in lost {
+            for line in Adjustment::Effect(effect).lines(NAME.as_bytes()) {
+                self.log
+                    .push(String::from_utf8(line).expect("ASCII effect notice"));
+            }
+        }
         effects.was_away(away);
         let new = Newcomer {
             causes: Causes::new(left.own, left.own_flags, effects),
