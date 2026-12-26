@@ -165,6 +165,7 @@ const COMMANDS: &[(&str, Lines)] = &[
         ],
     ),
     ("assist", &[(BOB, "assist propcid")]),
+    ("breath", &[(ANN, "breath fire")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
     (
@@ -4522,7 +4523,23 @@ fn poison() -> Affect {
 /// - Ann hits with every blow (`chance_to_hit` is above 100), each hurts by 6 at least, and the weak
 ///   monster is dead after 31. She has more than ten rounds.
 /// - Dee has learned to retreat, and tries it five times. Nobody is better at it than nine times of ten.
+/// - Once a god has summoned a dragon, Eve attacks it. Neither she nor Fay, who merely watches,
+///   can escape its first breath. The god stays without trying to flee.
 fn fights(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = city_of_fights(label);
+        edit(&world, "tinyworld.wld", PARK, |room| {
+            with_ways(room, "012345", &[])
+        });
+        // The red dragon keeps its race and its procedure. At level eight it breathes poison gas.
+        edit(&world, "tinyworld.mob", 2021, |monster| {
+            toughen(monster)
+                .replace("dummy~", "dragon~")
+                .replace("2 0 0 A 1", "3 0 0 A 1")
+                .replace("50 20 -30 30000 1d1+0", "8 20 20 30000 1d1+0")
+        });
+        world
+    }
     let healthy = |room, name| {
         let mut save = in_room(room, name);
         (save.points.hit, save.points.max_hit) = (3_000, 3_000);
@@ -4545,7 +4562,16 @@ fn fights(seed: u64) -> History {
     let mut dee = knows(healthy(GUARDS, DEE), Class::Warrior, &[Skill::Retreat]);
     (dee.level, dee.max_level) = ([10; 16], [10; 16]);
     let tries = [(BOB, "flee"); 12];
-    History::new("fights", seed, city_of_fights)
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(PARK, GOD)
+    };
+    History::new("fights", seed, world)
+        .player(GOD, god, false)
+        .player(EVE, healthy(PARK, EVE), false)
+        .player(FAY, healthy(PARK, FAY), false)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -4614,6 +4640,11 @@ fn fights(seed: u64) -> History {
             5,
         )
         .step("time passes", &[], 150)
+        .log_in(GOD)
+        .log_in(EVE)
+        .log_in(FAY)
+        .step("a dragon comes", &[(GOD, "load m 2021")], 4)
+        .step("the dragon breathes", &[(EVE, "hit dragon")], 36)
         .stop()
 }
 
@@ -7189,7 +7220,8 @@ fn deaths_are_the_same() {
 #[test]
 fn fights_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    tell_all(fights, &not_yet).are_read(&[
+    let told = tell_all(fights, &not_yet);
+    told.are_read(&[
         "Poison courses through your veins!",
         "You couldn't escape!",
         "You flee head over heels.",
@@ -7200,6 +7232,20 @@ fn fights_are_the_same() {
         " from the corpse of ",
         "You have your hands full right now",
     ]);
+    let when = "the dragon breathes";
+    let trapped = "You couldn't escape!";
+    told.are_read_in(
+        &[
+            (when, EVE, "rears back and inhales..."),
+            (when, EVE, trapped),
+            (when, FAY, trapped),
+            (when, GOD, "A billowing green cloud of poison gas"),
+        ],
+        &[
+            ("a dragon comes", GOD, "rears back and inhales..."),
+            (when, GOD, trapped),
+        ],
+    );
 }
 
 #[test]

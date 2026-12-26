@@ -305,7 +305,7 @@ impl Magic for Ours<'_> {
         unreachable!("nothing goes off");
     }
 
-    fn notices(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
+    fn notices(&mut self, _: CharacterId, _: CharacterId, _: Means) {
         unreachable!("nothing goes off");
     }
 }

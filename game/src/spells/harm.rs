@@ -395,7 +395,7 @@ const CALL_LIGHTNING: Harm = Harm::Bolts(Bolts {
     charge: Charge::OfAll,
 });
 
-const WATER_TINGLES: Seen = Seen {
+pub(super) const WATER_TINGLES: Seen = Seen {
     here: "Electrical Energy surges through the water around you!",
     near: "You feel a slight tingling of electricity in the water around you!",
 };
@@ -652,7 +652,15 @@ impl Bolts {
             && is_under_water(stage, caster)
         {
             let points = points(stage, working, self.sides) / one_in;
-            strike_around(stage, working, points, seen, Brings::Nothing);
+            strike_around(
+                stage,
+                caster,
+                working.level,
+                Means::Skill(spell),
+                points,
+                seen,
+                Brings::Nothing,
+            );
             return;
         }
         for _ in 0..count {
@@ -663,7 +671,15 @@ impl Bolts {
                 // Whoever hits themselves may have fled from the water.
                 fate = match (is_under_water(stage, caster), self.in_water) {
                     (true, InWater::Spreads { one_in, seen }) => {
-                        strike_around(stage, working, points / one_in, seen, Brings::Nothing);
+                        strike_around(
+                            stage,
+                            caster,
+                            working.level,
+                            Means::Skill(spell),
+                            points / one_in,
+                            seen,
+                            Brings::Nothing,
+                        );
                         // They may be among those whom it killed.
                         match stage.world().character(victim) {
                             Some(_) => Fate::Lives,
@@ -749,33 +765,37 @@ impl Storm {
             if self.may_be_halved && on.is_some_and(|on| saves(stage, on, Saving::Breath, 0)) {
                 points /= 2;
             }
-            strike_around(stage, working, points, seen, self.brings);
+            strike_around(
+                stage,
+                caster,
+                working.level,
+                Means::Skill(working.spell),
+                points,
+                seen,
+                self.brings,
+            );
         }
     }
 }
 
 /// Hurts everybody in the room whom the caster may hurt, and lets those know who are in the same
 /// zone: `area_affect`.
-fn strike_around(
+pub(super) fn strike_around(
     stage: &mut impl Magic,
-    working: &Working,
+    caster: CharacterId,
+    level: u8,
+    spell: Means,
     points: i32,
     seen: Seen,
     brings: Brings,
 ) {
-    let &Working {
-        spell,
-        level,
-        caster,
-        ..
-    } = working;
     show_actor(stage, seen.here, caster);
     show(stage, seen.here, caster, true);
     // A shield may end the caster here, and whoever has it is poisoned by them all the same.
     let classes = classes_of(stage.world(), caster);
     for_all_around(stage, caster, seen.near, |stage, who| {
         if saves(stage, who, Saving::Breath, -2)
-            || stage.hurt(caster, who, points, Means::Skill(spell)) == Fate::Died
+            || stage.hurt(caster, who, points, spell) == Fate::Died
         {
             return;
         }

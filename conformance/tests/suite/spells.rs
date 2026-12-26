@@ -995,6 +995,139 @@ fn first_hurt(seen: &Seen) -> Option<(usize, i32)> {
     })
 }
 
+/// Every breath both in air and under water. The second to arrive escapes, the first
+/// stays, the sleeper is hit without a chance to flee, and nobody next door runs.
+fn breaths() {
+    use game::world::flags::MoreAffectFlags as Flag;
+    use game::world::number::MonsterNumber;
+
+    let mut server = rig();
+    let mut one = somebody();
+    one.is_also(Class::Warrior, 5);
+    let mut stays = one.clone().into_monster();
+    stays.saving_throws = [50; 5];
+    let leaves = Person {
+        flees: true,
+        ..one.clone()
+    };
+    let asleep = Person {
+        position: Position::Sleeping,
+        ..stays.clone()
+    };
+    let god = Person {
+        is_god: true,
+        ..one.clone()
+    };
+    let near = Person {
+        place: Place::Near,
+        ..one.clone()
+    };
+    let mut scene = in_a_field(vec![one, stays, leaves, asleep, god, near]);
+    let reached = |seen: &Seen, spell: i64| {
+        let fled: Vec<_> = seen
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Flees { who } => Some(*who),
+                _ => None,
+            })
+            .collect();
+        if spell == 0 {
+            assert!(fled.is_empty());
+            assert!(!seen.events.iter().any(|e| matches!(e, Event::Hurt { .. })));
+            return;
+        }
+        assert_eq!(fled, [2, 1]);
+        assert_eq!(seen.people[2].room, seen.people[5].room);
+        for who in [1, 3] {
+            assert!(seen.events.contains(&Event::Noticed {
+                who,
+                caster: 0,
+                spell
+            }));
+        }
+        assert!(
+            !seen
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Hurt { who: 2 | 4 | 5, .. }))
+        );
+    };
+    let fire = Flag::FIRE_BREATH;
+    for sector in [Sector::Field, Sector::Underwater] {
+        scene.sector = sector;
+        for (flag, line, mana, cost, spell) in [
+            (Flag::POISONGAS_BREATH, "breath poisongas", 10, 10, 34),
+            (Flag::FROST_BREATH, "breath frost", 80, 20, 493),
+            (Flag::LIGHTNING_BREATH, "breath lightning", 30, 30, 495),
+            (Flag::ACID_BREATH, "breath acid", 40, 40, 494),
+            (fire, "breath the FiRe now", 50, 50, 491),
+            (fire, "breath fire", 49, 40, 494),
+            (fire, "breath fire", 19, 10, 34),
+            (fire, "breath fire", 9, 0, 0),
+            (fire, "breath frost", 80, 0, 0),
+            (fire, "breath fir", 80, 0, 0),
+            (Flag::default(), "breath", 80, 0, 0),
+        ] {
+            let caster = &mut scene.people[0];
+            caster.more = flag;
+            caster.mana = mana;
+            caster.is_also(Class::Warrior, 40);
+            let (seen, _) = scene.server_reads(&mut server, line, 47);
+            assert_eq!(scene.ours_reads(line, 47), seen, "{line} with {mana}");
+            assert_eq!(seen.people[0].mana, i64::from(mana) - cost);
+            assert_eq!(
+                seen.people[0].waits,
+                if cost > 0 || mana == 9 { 24 } else { 0 }
+            );
+            reached(&seen, spell);
+        }
+    }
+
+    scene.sector = Sector::Field;
+    for (level, spell) in [(9, 34), (10, 493), (20, 495), (30, 494), (40, 491)] {
+        let mut dragon = somebody();
+        dragon.race = 24;
+        dragon.is_also(Class::Warrior, level);
+        scene.people[0] = dragon.clone();
+        let line = "breath invalid";
+        let (seen, _) = scene.server_reads(&mut server, line, 53);
+        assert_eq!(
+            scene.ours_reads(line, 53),
+            seen,
+            "a dragon of level {level}"
+        );
+        reached(&seen, spell);
+
+        dragon.fights = Some(1);
+        scene.people[0] = dragon.into_monster();
+        let kind = MonsterNumber(145);
+        let turn = scene.server_turns(&mut server, kind, 53);
+        assert!(turn.1);
+        reached(&turn.0, spell);
+        assert_eq!(
+            scene.ours_turns(kind, 53),
+            Some(turn),
+            "a monster of level {level}"
+        );
+    }
+
+    scene.people[0] = Person {
+        more: fire,
+        under: vec![CHARMED],
+        ..somebody()
+    };
+    scene.people[0].is_also(Class::Warrior, 40);
+    for flags in [RoomFlags::PEACEFUL, RoomFlags::default()] {
+        scene.flags = flags;
+        let line = "breath fire";
+        let (seen, _) = scene.server_reads(&mut server, line, 2);
+        assert_eq!(scene.ours_reads(line, 2), seen);
+        assert_eq!((seen.people[0].mana, seen.people[0].waits), (100, 0));
+        reached(&seen, 0);
+    }
+}
+
 /// What somebody reads who is healed as one of a group.
 const HEALED: [&str; 3] = [
     "You feel a little better.",

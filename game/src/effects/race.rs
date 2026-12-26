@@ -74,6 +74,7 @@ pub const ELF: i16 = 1;
 pub const DWARF: i16 = 2;
 pub const GNOME: i16 = 4;
 pub const ELEMENTAL: i16 = 17;
+pub const DRAGON: i16 = 24;
 pub const UNDEAD: i16 = 25;
 pub const HEAVEN: i16 = 27;
 pub const GOLEM: i16 = 30;

@@ -3,6 +3,7 @@
 
 use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
+use game::monsters::procedures::{self, Compiled};
 use game::program::Handled;
 use game::scraps::{self, Harm};
 use game::spells::{self, LetsOut, Unleashed};
@@ -62,7 +63,12 @@ impl<P> fight::Scene for Play<'_, P> {
         match besides {
             Besides::Special => {
                 if self.has_flag(who, MonsterFlags::SPEC) {
-                    self.is_missing(Part::SpecialProcedures);
+                    match procedures::of(&self.game.world, who) {
+                        Some(Compiled::BreathWeapon) => {
+                            let _ = procedures::breath_weapon(self, who);
+                        }
+                        _ => self.is_missing(Part::SpecialProcedures),
+                    }
                 }
             }
             Besides::Health => programs.old().health(self, begins, who, Some(whom)),

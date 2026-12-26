@@ -3379,7 +3379,7 @@ impl Magic for Ours<'_> {
         self.happens(Some(Event::Says(words.to_owned())));
     }
 
-    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
+    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Means) {
         self.happens(Some(Event::Noticed {
             who: self.number(monster),
             caster: self.number(caster),

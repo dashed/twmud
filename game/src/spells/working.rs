@@ -147,8 +147,8 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
 
     // The programs.
 
-    /// A monster may have one for this spell.
-    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill);
+    /// A monster may have one for this spell or breath weapon.
+    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Means);
 }
 
 /// What a spell does, by what it is.

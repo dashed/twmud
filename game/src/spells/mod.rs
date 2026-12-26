@@ -2,6 +2,7 @@
 
 use crate::commands::Call;
 use crate::skills::Played;
+pub(crate) use breaths::breathe;
 pub(crate) use caster::{monster_casts, of_a_monster, writes_a_page};
 use casting::{Art, cast};
 pub(crate) use ends::dispel_all;
@@ -9,6 +10,7 @@ pub use harm::poison;
 pub use within::{LetsOut, Unleashed};
 
 mod blows;
+mod breaths;
 mod caster;
 pub mod casting;
 pub mod company;
@@ -41,6 +43,10 @@ pub mod working;
 pub fn use_magic<S: Played>(stage: &mut S, call: &Call) -> bool {
     let line = call.argument();
     match call.command().name() {
+        "breath" => {
+            let who = stage.player();
+            breathe(stage, who, line);
+        }
         "cast" => cast(stage, Art::Magic, line),
         "sing" => cast(stage, Art::Song, line),
         "quaff" => items::quaff(stage, line),

@@ -702,11 +702,11 @@ impl<P> Magic for Play<'_, P> {
         speech::say(self, who, words.as_bytes(), speech::Tone::Plain);
     }
 
-    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
+    fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Means) {
         let (programs, moment) = (self.programs(), &mut Moment::begins());
         programs
             .old()
-            .spell(self, moment, monster, caster, spell.number().into());
+            .spell(self, moment, monster, caster, spell.number());
     }
 }
 
@@ -728,6 +728,7 @@ impl<P> monsters::Scene for Play<'_, P> {
             // A pool waits for whoever looks into it, one that a shifter melted into, too, and the emperor
             // for whoever bows.
             Some(Compiled::AstralPool | Compiled::LiquidProc | Compiled::MobHeroRing) => {}
+            Some(Compiled::BreathWeapon) => return procedures::breath_weapon(self, who),
             Some(Compiled::CocoonProc) => {
                 shapes::regenerates(self, who);
                 return Ok(Procedure::Everything(here));

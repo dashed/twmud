@@ -627,6 +627,7 @@ fn curses() {
 #[test]
 fn storms() {
     compare("storms");
+    super::breaths();
 }
 
 /// What a thing is like then, also if it has a spell already, or no place left for one.

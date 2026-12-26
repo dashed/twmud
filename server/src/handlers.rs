@@ -103,6 +103,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Brew => uses_a_skill,
         Handler::Bind => uses_a_skill,
         Handler::Brainstorm => uses_a_skill,
+        Handler::Breath => lets_out_magic,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
@@ -558,7 +559,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Auction
         | Handler::Bet
         | Handler::Blessing
-        | Handler::Breath
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements

@@ -10,6 +10,7 @@ use rules::position::Position;
 use crate::calendar::{Clock, UnixTime};
 use crate::commands::{CommandNumber, whole};
 use crate::effects::change::Flags;
+use crate::effects::race::DRAGON;
 use crate::fight::{Blow, Strikes};
 use crate::find::{People, Wanted, person};
 use crate::pulse::ROUND;
@@ -21,9 +22,6 @@ use crate::world::live::{Character, CharacterId, Down, World};
 
 #[cfg(kani)]
 mod proofs;
-
-/// `RACE_DRAGON`
-const DRAGON: i16 = 24;
 
 /// How much easier it is to get on a mount than to stay on it when it walks.
 const TO_GET_ON: i32 = 50;

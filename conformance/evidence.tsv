@@ -2102,6 +2102,8 @@ spells	model	spec/casting.spock	bug_pays_twice	invariant(Caster::the_price_is_pa
 spells	model	spec/casting.spock	bug_trusts_the_book	invariant(Caster::the_price_is_paid)	any
 spells	model	spec/casting.spock	bug_dead_cost	invariant(Caster::the_price_is_paid)	any
 spells	model	spec/casting.spock	bug_page_lasts	step_property(Caster::a_page_is_read_once)	any
+spells	proof	kani	game::spells::breaths::proofs::the_strongest_affordable_breath_is_used	proved	linux
+spells	proof	kani	game::spells::breaths::proofs::refusing_the_exact_price_is_noticed	refuted	linux
 spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux

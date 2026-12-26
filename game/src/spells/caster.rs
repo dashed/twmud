@@ -8,6 +8,7 @@ use super::casting::{Art, Caster, Page, Scene, Silence};
 use super::target::Target;
 use super::working::{Fate, Goal, Magic, Source, Working, is_god, reads, reads_the_line, work};
 use crate::effects::change::On;
+use crate::fight::Means;
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
 use crate::telling::{Line, Telling};
@@ -118,7 +119,7 @@ impl<S: Played> Scene for S {
                 .into_iter()
                 .all(|one| self.world().character(one).is_some())
         {
-            self.notices(who, me, spell);
+            self.notices(who, me, Means::Skill(spell));
         }
     }
 

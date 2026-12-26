@@ -5,6 +5,7 @@
 //! a shop, for kinds whose files do not say that they have a procedure, and for one that there is not.
 
 use crate::class::Class;
+use crate::spells::working::Magic;
 use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
 use crate::{shapes, shops};
@@ -97,6 +98,7 @@ pub fn turn(
         return guards::turn(scene, who, &guard);
     }
     match procedure {
+        BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         Herohunter => return Some(wraiths::turn(scene, who)),
         Thief => return Some(thieves::turn(scene, who)),
@@ -111,6 +113,16 @@ pub fn turn(
     Some(scene.world().still_there(who).map(does))
 }
 
+/// BreathWeapon in spec_breath.c. In a fight the turn is taken even if there is
+/// no power to breathe or not enough mana to use it.
+pub fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedure, Gone> {
+    if scene.world().opponent(who).is_none() {
+        return scene.world().still_there(who).map(Procedure::GoesOn);
+    }
+    crate::spells::breathe(scene, who, b"");
+    scene.world().still_there(who).map(Procedure::Everything)
+}
+
 /// Whether the rest of its turn is left, for one that does nothing by itself. None if it does something.
 const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
@@ -118,7 +130,7 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
         Blocker | LiquidProc | MobHeroRing | MonkGuildmasters | ShifterGuildmasters | Tormentor => {
             Procedure::GoesOn
         }
-        BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,
+        Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,
     })

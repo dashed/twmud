@@ -834,6 +834,19 @@ static void note_reach(struct char_data *ch, struct char_data *whom, struct obj_
 #undef attack_hit_type
 #undef hit
 
+/* The call to do_flee is in spec_breath.c. do_breath comes from act.offensive.o. */
+#define ban_list_element ban_list_element_for_breath
+#define special_affect_type special_affect_type_for_breath
+#define specialaffects specialaffects_for_breath
+#define attack_hit_type attack_hit_type_for_breath
+#define do_flee(ch, argument, cmd) note_flight(ch)
+#include "spec_breath.c"
+#undef do_flee
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
+
 /* ---- The scene ---- */
 
 static char *rest; /* of the request */

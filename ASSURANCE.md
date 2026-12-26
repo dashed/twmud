@@ -817,6 +817,11 @@ player who goes on changing, and may promise this and no more:
   fails the check. The separate `World::drain_mana` proof checks the actual transfer.
   `feats` compares all four commands with C++, including the follower limit and the
   price of a failed summoning when the world has no ghost.
+  For `breath`, Kani checks the choice for all levels, mana, powers and words up to
+  ten bytes. No longer word names a power. A dragon chooses by level. Any user who
+  lacks mana can fall back to a cheaper power. `spells::families::storms` compares
+  the cost, flight attempts, damage and spell numbers with C++ in air and under water.
+  The fight story puts a dragon in a closed room with two players and a god.
   Three more ask for themselves. `doorbash` spends movement according to the door and the
   outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
   price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up
