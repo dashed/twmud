@@ -1,0 +1,84 @@
+Read the lists without taking anybody out of the game
+
+Release each copy as LoadChar does, without a departure from the room
+named in its save. The same holds for a copy that cannot be read in full.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1878,7 +1878,9 @@
+   return status;
+ }
+ 
+-/* reads the saves of all players, for the lists of heroes and gods */
++/* Read the saves for the lists of heroes and gods. ReadPlayer makes
++   private copies. Neither those we keep for the lists nor the ones we
++   reject have ever entered the world. */
+ void boot_players(const char* dir, int flags)
+ {
+     struct char_data* ch;
+@@ -1928,7 +1930,7 @@
+ 
+ 	if(flags & READ_DO_COUNT)
+ 	    count_save(GET_IDENT(ch));
+-	extract_char(ch);
++	free_char(ch);
+ 
+ 	array_collapse(&object_list);
+     }
+@@ -1970,6 +1972,17 @@
+     if(pd->dirName)
+ 	FREE(pd->dirName);
+     FREE(pd);
++}
++
++static struct char_data* blank_for_list(void)
++{
++    struct char_data* ch;
++
++    CREATE(ch, struct char_data, 1);
++    clear_char(ch);
++    clear_aliases(ch);
++    SpaceForSkills(ch);
++    return ch;
+ }
+ 
+ struct char_data* ReadPlayer(PlayerDir* pd, int flags)
+@@ -2013,10 +2026,7 @@
+ 
+ 	setvbuf(fp, 0, _IOFBF, 8196);
+ 	
+-	CREATE(ch, struct char_data, 1);
+-	clear_char(ch);
+-	clear_aliases(ch);
+-	SpaceForSkills(ch);
++	ch = blank_for_list();
+ 	
+ 	status = read_player(ch, fp, flags);
+ 
+@@ -2026,14 +2036,14 @@
+ 	{
+ 	    sprintf(mesg, "%s: is not a player file", buf);
+ 	    log_msg(mesg);
+-	    extract_char(ch);
++	    free_char(ch);
+ 	    continue;
+ 	}
+ 	else if(status)
+ 	{
+ 	    sprintf(mesg, "%s: error %d parsing player file", buf, status);
+ 	    log_msg(mesg);
+-	    extract_char(ch);
++	    free_char(ch);
+ 	    continue;
+ 	}
+ 	else if(str_cmp(GET_IDENT(ch), dir->d_name))
+@@ -2041,7 +2051,7 @@
+ 	    snprintf(mesg, sizeof(mesg), "%s: file contains wrong player (%s)", buf,
+ 		    GET_IDENT(ch));
+ 	    log_msg(mesg);
+-	    extract_char(ch);
++	    free_char(ch);
+ 	    continue;
+ 	}
+ 

@@ -11,3 +11,20 @@ static void planted_end(struct char_data* ch, struct obj_data* obj)
     extract_obj(obj);
     extract_char(ch);
 }
+
+static void boot_players(struct char_data *somebody)
+{
+    struct char_data *copy;
+    while ((copy = ReadPlayer(directory, flags))) {
+        free_char(copy);
+        free_char(somebody); //~ one-way-out
+    }
+}
+
+static void ReadPlayer(struct char_data *somebody)
+{
+    struct char_data *copy;
+    copy = blank_for_list();
+    free_char(copy);
+    free_char(somebody); //~ one-way-out
+}

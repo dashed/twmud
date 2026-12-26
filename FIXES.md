@@ -174,6 +174,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A seller could want so much at an auction that no number was 100 coins above it, as a bid has to be. | A price cannot be that high any more: 2,147,483,547 coins are the most, and the seller reads "What kind of minimum bid is that?". | [0385](compat/0385-a-price-leaves-room-for-a-bid.patch) |
 | Whoever voted for a hero could vote again after coming back into the game. When several had the most votes, the first of them won, although the text says "Winner chosen by random". A monster could be nominated, and stood before a player with a name like its own. | A vote counts once per player, also after coming back or with a new name. There is room for every vote and for 100 nominees, and whoever nominates one more is told so. A tie is decided by chance. Only players can be nominated. | [0386](compat/0386-a-vote-counts-once.patch) |
 | When only a save described an item, the log could say `(null)` in place of its name. | The log and any sound timer use the saved name. | [0401](compat/0401-the-name-of-a-saved-item.patch) |
+| Reading the lists of gods and heroes could report a player missing from a room. | The game reads each file without trying to move its owner. | [0403](compat/0403-reading-the-lists.patch) |
 
 ## Characters and items that could be lost
 

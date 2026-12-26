@@ -2928,6 +2928,12 @@ fn tell(history: &History) -> (Seen, Telling) {
         let here = record(history, &Side::of(Build::Port));
         [there.join().expect("the server in C++ failed"), here]
     });
+    // A copy read for the lists has never stood in the room of its last save.
+    assert!(
+        !there.log.contains("was not in people list of his room"),
+        "{}: the server tried to remove somebody who was never there",
+        history.name
+    );
     let known = |finding: &Finding| {
         let Finding::Differs { at, part, .. } = finding else {
             return None;

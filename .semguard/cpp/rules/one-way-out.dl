@@ -12,6 +12,10 @@ only("raw_kill", "die"). only("extract_dead_char", "raw_kill"). only("arena_die"
 step(How) :- only(How, _).
 allowed(C) :- call(C, How, _), only(How, In), in(C, In).
 % One that was read for a moment, or never came into the game, has no holder.
-allowed(C) :- call(C, "free_char", _), inside(C, F), arg(C, 0, A), cpp:shape(A, S), gets(F, S, M), makes(M).
+unheld(F, S) :- gets(F, S, M), makes(M).
+% The lists read copies. Only the copy just made or read may be freed, never another player.
+unheld(F, S) :- function(F, "boot_players", _, _), gets(F, S, "ReadPlayer").
+unheld(F, S) :- function(F, "ReadPlayer", _, _), gets(F, S, "blank_for_list").
+allowed(C) :- call(C, "free_char", _), inside(C, F), arg(C, 0, A), cpp:shape(A, S), unheld(F, S).
 found(How, In, Line) :- call(C, How, Line), step(How), !allowed(C), in(C, In).
 found(How, In, Line), cpp:file(File)
