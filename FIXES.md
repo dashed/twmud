@@ -175,6 +175,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Whoever voted for a hero could vote again after coming back into the game. When several had the most votes, the first of them won, although the text says "Winner chosen by random". A monster could be nominated, and stood before a player with a name like its own. | A vote counts once per player, also after coming back or with a new name. There is room for every vote and for 100 nominees, and whoever nominates one more is told so. A tie is decided by chance. Only players can be nominated. | [0386](compat/0386-a-vote-counts-once.patch) |
 | When only a save described an item, the log could say `(null)` in place of its name. | The log and any sound timer use the saved name. | [0401](compat/0401-the-name-of-a-saved-item.patch) |
 | Reading the lists of gods and heroes could report a player missing from a room. | The game reads each file without trying to move its owner. | [0403](compat/0403-reading-the-lists.patch) |
+| A full list of spells or songs could end abruptly. | Both lists keep their last line break, with the same room for entries. | [0402](compat/0402-the-end-of-a-spell-list.patch) |
 
 ## Characters and items that could be lost
 

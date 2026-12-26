@@ -40,6 +40,7 @@ mod far;
 mod guildhall;
 mod guilds;
 mod hero;
+mod known;
 mod lent;
 mod looking;
 mod meals;

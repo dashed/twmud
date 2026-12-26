@@ -296,6 +296,13 @@ static void goes_into(struct char_data *own, struct char_data *body)
     GET_HIT(body) = hit_points;
 }
 
+/* Of most people a scene does not say what they have learned. */
+static void knows(struct char_data *ch, int skill, int percent)
+{
+    if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+    learns(ch, skill, percent);
+}
+
 static void be(void)
 {
     struct char_data *ch = who[number()];
@@ -329,10 +336,8 @@ static void be(void)
     else if (!strcmp(what, "hit_points")) GET_HIT(ch) = value;
     else if (!strcmp(what, "most_hit_points")) ch->points.max_hit = value;
     else if (!strcmp(what, "more")) AFF2_FLAGS(ch) = value;          /* AFF2_* */
-    else if (!strcmp(what, "searching")) {
-        if (!ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
-        learns(ch, SKILL_SEARCH, value);
-    }
+    else if (!strcmp(what, "searching")) knows(ch, SKILL_SEARCH, value);
+    else if (!strcmp(what, "knows")) knows(ch, value, number());    /* SKILL_*, SPELL_*, and percent */
     else if (!strcmp(what, "under")) {                               /* SKILL_*, SPELL_* */
         struct affected_type *af;
         CREATE(af, struct affected_type, 1);
@@ -387,8 +392,7 @@ static void vitals(void)
     ch->player.time.birth = number();
     ch->abilities.con = number();
     GET_RACE(ch) = number();
-    CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
-    learns(ch, SKILL_MEDITATE, number());
+    knows(ch, SKILL_MEDITATE, number());
     if (GET_HIT(ch) < 1) update_pos(ch);
 }
 

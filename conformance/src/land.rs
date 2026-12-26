@@ -149,6 +149,8 @@ pub struct Character {
     pub more: i64,
     /// Skills and spells that last, by their numbers.
     pub under: Vec<i16>,
+    /// How well they know other skills and spells than these two here, in percent.
+    pub knows: Vec<(game::skills::Skill, u8)>,
     /// What a form makes of their hands, if they are under one. Hammers, if this says nothing.
     pub hands: Option<Hands>,
     /// How well they search, in percent.
@@ -226,6 +228,8 @@ impl Character {
             requests.push(format!("be {n} shape_of {behind}"));
         }
         requests.extend(self.under.iter().map(|of| format!("be {n} under {of}")));
+        let knows = self.knows.iter();
+        requests.extend(knows.map(|(of, well)| format!("be {n} knows {} {well}", of.number())));
         requests.extend(self.intelligence.map(|is| format!("be {n} int {is}")));
         for (which, text) in ["heard", "far"].iter().zip(self.sounds.iter().flatten()) {
             requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
