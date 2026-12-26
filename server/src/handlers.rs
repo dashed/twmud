@@ -24,11 +24,11 @@ use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
 use game::telling::{Pages, Telling};
 use game::world::live::{CharacterId, Poof, Settled};
-use game::world::number::{Direction, RoomNumber};
+use game::world::number::Direction;
 use game::{
-    aliases, asking, attacking, auction, carrying, drinking, fame, fight, giving, guilds, idle,
-    looking, mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings,
-    shapes, tag, tells, votes, wearing, who,
+    aliases, asking, attacking, auction, carrying, casino, drinking, fame, fight, giving, guilds,
+    idle, looking, mail, masters, movement, notices, oneself, pkill, presence, reading, riding,
+    settings, shapes, tag, tells, votes, wearing, who,
 };
 
 use crate::missing::Part;
@@ -53,8 +53,6 @@ const MPOTRACK: CommandNumber = CommandNumber(533);
 const WHOZONE: CommandNumber = CommandNumber(234);
 /// `allskills`, which has the same function as `allspells`.
 const ALL_SKILLS: CommandNumber = CommandNumber(550);
-/// The room with the tables for blackjack: casino.c.
-const BLACKJACK: RoomNumber = RoomNumber(2629);
 
 /// What somebody has typed: which command, and all behind it.
 pub struct Given<'a> {
@@ -101,6 +99,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Bash => uses_a_skill,
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
+        Handler::Bet => |play, given| casino::bet(play, given.who, given.argument),
         Handler::Brew => uses_a_skill,
         Handler::Bind => uses_a_skill,
         Handler::Brainstorm => uses_a_skill,
@@ -324,6 +323,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             messages::page(play, given.who, given.argument, given.call.whose());
         },
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
+        Handler::Peek => |play, given| casino::peek(play, given.who),
         Handler::PhantasmalKiller => uses_a_skill,
         Handler::Pinch => uses_a_skill,
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
@@ -455,13 +455,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             );
         },
         Handler::Shutdown => |play, given| shutdown::shutdown(play, given.who, given.argument),
-        Handler::Sit => |play, given| {
-            // Whoever sits down there is dealt cards.
-            if play.game.world.room_of(given.who) == play.game.world.find_room(BLACKJACK) {
-                play.is_missing(Part::Casino);
-            }
-            posture::takes(play, given.who, Posture::Sit);
-        },
+        Handler::Sit => |play, given| posture::takes(play, given.who, Posture::Sit),
         Handler::Sleep => |play, given| posture::takes(play, given.who, Posture::Sleep),
         Handler::Sneak => uses_a_skill,
         Handler::Snoop => |play, given| snoop::snoop(play, given.who, given.argument),
@@ -472,6 +466,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stat => |play, given| stat::stat(play, given.who, given.argument),
+        Handler::Stay => |play, given| casino::stay(play, given.who),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
         Handler::Suggestion => |play, given| mind::suggest(play, given.call),
@@ -559,7 +554,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // from this whole `match`.
         Handler::AnimalFriendship
         | Handler::Appraise
-        | Handler::Bet
         | Handler::Blessing
         | Handler::Calculate
         | Handler::Canibalize
@@ -577,7 +571,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::Palm
         | Handler::Path
-        | Handler::Peek
         | Handler::Pick
         | Handler::PulseSkill
         | Handler::Push
@@ -589,7 +582,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::Slownames
         | Handler::Stats
-        | Handler::Stay
         | Handler::Steal
         | Handler::String
         | Handler::Swapzone

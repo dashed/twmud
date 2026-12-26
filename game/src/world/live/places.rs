@@ -337,6 +337,9 @@ impl World {
         }
         let put = self.places.people.put(character, room);
         let from = put.expect("a room is in nobody");
+        if from.is_some() {
+            self.blackjack.remove(character);
+        }
         if !self.places.travels {
             let rider = self.rider(character);
             for rider in [Some(character), rider].into_iter().flatten() {
@@ -401,7 +404,9 @@ impl World {
     /// The character is in no room any more. Whom they follow and what they ride stays, until one of
     /// the two comes into a room.
     pub fn leave(&mut self, character: CharacterId) -> Option<RoomId> {
-        self.places.people.take(character)
+        let room = self.places.people.take(character)?;
+        self.blackjack.remove(character);
+        Some(room)
     }
 
     /// The bodies in which players act in the rooms of a zone. The server asks of those who are playing
