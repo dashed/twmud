@@ -181,7 +181,7 @@ fn may_hurt(
     if world.character(by).is_none() {
         return Err(Fate::Lives);
     }
-    if struck.life().is_dead() {
+    if struck.life().lies_dead() {
         let mut text = b"DamCheckDeny called for dead victim: ".to_vec();
         text.extend(name_of(world, who));
         all_gods_read(scene, &text);

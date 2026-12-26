@@ -36,7 +36,7 @@ fn is_lord(world: &World, who: CharacterId) -> bool {
 }
 
 /// The class whose name begins like this, in the order in which the server looks for it.
-fn by_name(word: &[u8]) -> Option<Class> {
+pub(super) fn by_name(word: &[u8]) -> Option<Class> {
     const NAMES: [(&str, Class); 11] = [
         ("mage", Class::Mage),
         ("cleric", Class::Cleric),

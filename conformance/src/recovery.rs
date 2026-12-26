@@ -9,7 +9,6 @@ use game::channels::log::LogLine;
 use game::decay::{self, How};
 use game::effects::change::Flags;
 use game::lightning::{self, Lightning};
-use game::peace::Peace;
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
 use game::random::{Chances, Random};
 use game::recovery;
@@ -158,7 +157,6 @@ pub struct Ours<'a> {
     random: Seeded,
     heart: Heart<Timer>,
     lightning: Lightning,
-    peace: bool,
     /// Who idles or dies.
     noted: Vec<String>,
 }
@@ -203,7 +201,6 @@ impl<'a> Ours<'a> {
             random: Seeded::new(scene.seed),
             heart: Heart::start(NOW),
             lightning: Lightning::default(),
-            peace: true,
             noted: Vec::new(),
         }
     }
@@ -216,7 +213,7 @@ impl<'a> Ours<'a> {
     }
 
     pub fn storm(&mut self, storm: Storm) -> Vec<String> {
-        self.peace = storm.peace;
+        self.world_mut().keeps_peace(storm.peace);
         self.random = Seeded::new(storm.seed);
         let mut lightning = self.lightning;
         lightning.may_strike(storm.sky, self);
@@ -344,12 +341,6 @@ impl recovery::Scene for Ours<'_> {
     fn idles(&mut self, who: CharacterId) {
         let who = self.inner.land.number(who);
         self.noted.push(format!("idles {who}"));
-    }
-}
-
-impl Peace for Ours<'_> {
-    fn has_peace(&self) -> bool {
-        self.peace
     }
 }
 

@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use game::bans::Bans;
 use game::boards::{BoardNumber, Boarding, Boards, Draft, Shelf};
+use game::calendar::hour::Calendar;
 use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
@@ -16,6 +17,7 @@ use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
 use game::gods::messages::{self, Messages, Paging};
+use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
 use game::idle::{self, Absent};
 use game::leaving::Leaver;
@@ -28,7 +30,6 @@ use game::monsters::wraiths;
 use game::movement::come_into;
 use game::notes::{End, Line, Note, Notes};
 use game::notices::{Publishing, Ready};
-use game::peace::Peace;
 use game::player::away::Deleted;
 use game::player::saving;
 use game::player::{self, ToWrite};
@@ -358,12 +359,6 @@ impl<P> Sweeps for Play<'_, P> {
     }
 }
 
-impl<P> Peace for Play<'_, P> {
-    fn has_peace(&self) -> bool {
-        true
-    }
-}
-
 impl<P> Clock for Play<'_, P> {
     fn now(&self) -> UnixTime {
         self.game.heart.now()
@@ -386,7 +381,7 @@ impl<P> Eyes for Play<'_, P> {
 
 impl<P> Crowd for Play<'_, P> {
     fn idle(&self, who: CharacterId) -> i32 {
-        i32::try_from(self.game.absent.hours(who)).unwrap_or(i32::MAX)
+        self.game.absent.hours(who)
     }
 }
 
@@ -770,6 +765,12 @@ impl<P> monsters::Scene for Play<'_, P> {
 }
 
 // ---- Coming and leaving ----
+
+impl<P> Setting for Play<'_, P> {
+    fn calendar(&mut self) -> &mut Calendar {
+        &mut self.game.calendar
+    }
+}
 
 impl<P> Ending for Play<'_, P> {
     fn heart(&mut self) -> &mut Heart<Timer> {

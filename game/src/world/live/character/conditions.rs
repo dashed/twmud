@@ -83,6 +83,17 @@ impl Conditions {
 }
 
 impl World {
+    /// A god says how many hours they have from now on, or -1 for ever.
+    pub(crate) fn has_condition(&mut self, who: CharacterId, which: Condition, hours: i8) {
+        if let Some(who) = self.characters.get_mut(who) {
+            match which {
+                Condition::Drunk => who.conditions.drunk = hours,
+                Condition::Full => who.conditions.full = hours,
+                Condition::Quenched => who.conditions.quenched = hours,
+            }
+        }
+    }
+
     /// So much more of it, or less, and what they feel of that. Nothing changes for who is gone.
     pub fn gain_condition(&mut self, who: CharacterId, which: Condition, by: i32) -> Option<Feels> {
         let who = self.characters.get_mut(who)?;

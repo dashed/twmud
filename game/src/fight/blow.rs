@@ -98,7 +98,7 @@ fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool
     let (Some(_), Some(struck)) = (world.character(by), world.character(who)) else {
         return false;
     };
-    let is_dead = struck.life().is_dead();
+    let is_dead = struck.life().lies_dead();
     let (here, there) = (world.room_of(by), world.room_of(who));
     let number = |room| {
         let room = Option::and_then(room, |room| world.room(room));

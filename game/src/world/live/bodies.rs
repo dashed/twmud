@@ -453,10 +453,11 @@ impl World {
             store: Store(store),
         } = taking;
         let name = self.name_of(own).unwrap_or_default().to_vec();
+        let classes = self.classes_of(own).unwrap_or_default().set;
         // Nothing has come between the halves, so it is still free.
         let is_in = self.bodies.within.put(own, monster).is_ok();
         if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
-            shape.becomes_a_shape_of(&name);
+            shape.becomes_a_shape_of(&name, classes);
         }
         if let Some(built) = built {
             self.is_built(monster, &built);

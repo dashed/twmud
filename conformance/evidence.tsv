@@ -275,6 +275,7 @@ telling	live	suite	stories::throws_and_holds_do_the_same	ok	any
 telling	live	suite	stories::names_are_read_the_same	ok	any
 telling	live	suite	stories::a_name_that_finds_nobody_is_refused	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
+gods	live	suite	stories::a_god_sets_everything_by_hand	ok	any
 gods	live	suite	stories::whoever_is_purged_leaves_the_same	ok	any
 gods	live	suite	stories::every_number_of_a_thing_is_changed_the_same	ok	any
 gods	live	suite	stories::gods_read_names_the_same	ok	any
@@ -455,7 +456,7 @@ life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	linux
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	linux
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	linux
 life	proof	kani	rules::life::proofs::what_drains_kills_nobody_and_lifts_nobody	proved	linux
-life	proof	kani	rules::life::proofs::whatever_is_set_kills_once	proved	linux
+life	proof	kani	rules::life::proofs::a_wound_and_a_setting_have_the_same_position	proved	linux
 life	proof	kani	rules::life::proofs::an_end_comes_once	proved	linux
 life	proof	kani	rules::life::proofs::what_a_program_gives_ends_nobody	proved	linux
 life	live	doc-tests of rules	life::Living #1	ok	any
@@ -514,6 +515,7 @@ experience	proof	kani	rules::progress::proofs::experience_comes_home_and_no_leve
 experience	proof	kani	rules::progress::proofs::a_level_costs_its_experience	proved	linux
 experience	proof	kani	rules::progress::proofs::a_level_for_nothing_is_noticed	refuted	linux
 experience	proof	kani	rules::progress::proofs::nobody_begins_again_for_nothing	proved	linux
+experience	proof	kani	rules::progress::proofs::a_god_sets_one_thing	proved	linux
 experience	proof	kani	game::world::live::character::life::proofs::one_death_gives_back_one_level_once	proved	linux
 experience	proof	kani	game::world::live::character::life::proofs::a_death_that_stays_on_the_record_is_noticed	refuted	linux
 experience	proof	kani	game::world::live::character::reward::proofs::nobody_loses_by_a_kill	proved	linux
@@ -807,6 +809,7 @@ effects	proof	kani	rules::effects::proofs::a_skill_is_the_whole_sum	proved	linux
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	linux
 effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	linux
 effects	proof	kani	rules::effects::proofs::what_is_set_is_what_is_seen	proved	linux
+effects	proof	kani	rules::effects::proofs::another_race_takes_what_only_the_last_one_gave	proved	linux
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	linux
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	linux

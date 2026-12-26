@@ -506,6 +506,9 @@ player who goes on changing, and may promise this and no more:
   (`rules::position::updated_is_the_rule`). `update_pos` in the C++ server gives the same position for
   every input (`equal::position::every_position_is_the_same`). `spec/life.spock`, proved for any number
   of people, drives both servers. Making a `Death`, or using one twice, does not compile.
+  `@set hitpts` changes the position as a wound would, even to dead, and leaves no death to see to.
+  Kani compares both paths in `rules::life`, including an earlier pending death. Both games show who
+  lies there, refuse a command and let a god restore them in `stories::a_god_sets_everything_by_hand`.
 - **Missing:** the Rust server has no traps, poison or weather yet that could kill; and a proof that
   refuses a wrong rule.
 - **How:** Lean for any sequence of wounds and healing.
@@ -877,7 +880,11 @@ player who goes on changing, and may promise this and no more:
   of the way around them does not compile. The bounds are one table in each server, and a test says that
   they are the same. Shown for the server: every field with what is next to its bounds and with what is
   no number, and then somebody with the least and the most of it who fights, is saved and lives on.
-  Missing: `@set` itself in Rust, which has to take a `Number` (#22).
+  The Rust `@set` command passes the checked `Number` with its field to the code that changes a
+  character. `stories::a_god_sets_everything_by_hand` compares the commands and what survives a
+  save. `rules::progress::proofs::a_god_sets_one_thing` checks changes of experience and levels.
+  `rules::effects::proofs::another_race_takes_what_only_the_last_one_gave` checks flags from a
+  race, a worn item and a spell.
 - **B17** In the C++ server `end_text` in `comm.c` is the one place where a text ends (0255),
   `begin_text` beside it the one where one begins, which ends the last one first (0292), and
   `board_save_board` the one that writes the file, by the steps of A2 (0256). Shown: `spec/boards.spock`,

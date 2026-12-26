@@ -8,9 +8,7 @@ use crate::save::{Item, Save};
 use crate::session::{Account, Name, Password, Reader, Room, Standing};
 use crate::world::code::Coded;
 use crate::world::flags::PlayerFlags;
-
-/// `PROTECT` in structs.h.
-const PROTECTED: i16 = 2;
+use crate::world::live::Mark;
 
 /// The login asks for this when somebody types a name, and the menu has it after they have played.
 pub fn account(save: &Save) -> Account {
@@ -23,7 +21,7 @@ pub fn account(save: &Save) -> Account {
         unseen_below: is.invisible.into(),
         level: level(save).into(),
         denied: flags.has(PlayerFlags::DENY),
-        protected: is.deletion & PROTECTED != 0,
+        protected: is.deletion & Mark::Protect as i16 != 0,
         reader: reader(flags),
         room: Room(is.room.into()),
         home: Room(is.home.into()),

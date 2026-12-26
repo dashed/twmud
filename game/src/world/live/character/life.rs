@@ -287,6 +287,12 @@ impl Life {
         self.now.is_dead()
     }
 
+    /// Neither somebody whose death is being told nor somebody who only lies there dead can be
+    /// struck. `HitCheckDeny` and `DamCheckDeny` test both.
+    pub(crate) fn lies_dead(&self) -> bool {
+        self.is_dead() || self.position() == Position::Dead.into()
+    }
+
     pub fn experience(&self) -> i64 {
         self.progress.experience()
     }
@@ -303,6 +309,17 @@ impl Life {
     /// See [`Progress::is_granted`].
     pub(super) fn is_granted(&mut self, by: i64) -> bool {
         self.progress.is_granted(by)
+    }
+
+    /// See [`Progress::has_experience`].
+    pub(super) fn has_experience(&mut self, points: i32) {
+        self.progress.has_experience(points);
+    }
+
+    /// See [`Progress::has_level`].
+    pub(super) fn has_level(&mut self, class: Option<Class>, level: u8) {
+        self.progress
+            .has_level(class.map(|class| class as usize), level);
     }
 
     /// See [`Progress::begins_again`].
@@ -466,6 +483,14 @@ impl World {
         debug_assert!(death.is_none(), "healing kills nobody: rules::life");
         let got = has(self).zip(before);
         got.map_or(0, |(now, before)| now - before)
+    }
+
+    /// A god sets this exact number and the position that goes with it. Nobody dies by that.
+    pub(crate) fn sets_hit_points(&mut self, who: CharacterId, points: i32) {
+        let death = self.live(who, |life, body| {
+            (life.adjusted(points, body), Outcome::Nothing)
+        });
+        debug_assert!(death.is_none(), "setting hit points ends no life");
     }
 
     /// A program says how many hit points somebody has. They get so many, or what is nearest to that

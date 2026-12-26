@@ -11,7 +11,7 @@ use crate::sight::is_immortal;
 use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
 use crate::telling::{Act, Telling, To};
-use crate::world::flags::{AffectFlags, MonsterFlags, RoomFlags};
+use crate::world::flags::{AffectFlags, MonsterFlags};
 use crate::world::live::{CharacterId, World};
 
 impl User {
@@ -20,7 +20,6 @@ impl User {
     pub fn of(world: &World, who: CharacterId, own: CharacterId) -> User {
         let is = world.character(who);
         let flags = world.flags_of(who).unwrap_or_default();
-        let room = world.room_of(who).and_then(|room| world.room(room));
         let is_a_god = |one| is_immortal(one, &world.rank(own));
         User {
             is_charmed: flags.affected.has(AffectFlags::CHARM),
@@ -28,7 +27,7 @@ impl User {
             is_a_monsters: is.is_none_or(|is| is.player().is_none()),
             classes: world.classes_of(who).unwrap_or_default(),
             mana: is.map_or(0, |is| is.energy().mana().into()),
-            in_peace: room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL)),
+            in_peace: world.is_peaceful_around(who),
         }
     }
 }

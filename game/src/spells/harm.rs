@@ -831,7 +831,9 @@ pub(crate) fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: Charact
         return false;
     }
     let world = stage.world();
-    who != caster && world.may_attack(caster, who).is_ok() && !world.are_together(who, caster)
+    who != caster
+        && (world.are_areas_deadly() || world.may_attack(caster, who).is_ok())
+        && !world.are_together(who, caster)
 }
 
 /// Something that begins now and lasts for some hours, whoever did it.

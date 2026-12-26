@@ -6,7 +6,7 @@
 use super::change::{Change, Flags, On};
 use super::lasting::{Caster, Effect, Lasts};
 use super::numbers::{Numbers, Strength, skill};
-use super::{Effects, LONGEST_ABSENCE};
+use super::{Besides, Effects, LONGEST_ABSENCE};
 use crate::abilities::heaviest_weapon;
 
 fn any_change() -> Change {
@@ -309,6 +309,43 @@ fn luck_is_asked_when_it_matters() {
     }
     kani::cover!(before.asks(caster).is_some(), "asked");
     kani::cover!(before.asks(caster).is_none() && saved.ends, "over anyhow");
+}
+
+/// Whoever is of another race has all that it gives, and of the last one only what an effect or an item gives,
+/// too. Nothing else changes.
+#[kani::proof]
+#[kani::unwind(3)]
+fn another_race_takes_what_only_the_last_one_gave() {
+    let any = || Flags::NONE.with_all(&[any_change(), any_change()]);
+    let (had, has, worn) = (any(), any(), [any_change()]);
+    let besides = |own| Besides { own, worn: &worn };
+    let mut effects = Effects::<u8>::new();
+    let spell = any_effect(Lasts::Hours);
+    let id = effects.begin(spell);
+    effects.set(any());
+    effects.clear(any());
+    let before = effects.flags(besides(had));
+    effects.is_born_with(had, has);
+    let after = effects.flags(besides(has));
+    let (item, cast) = (worn[0].flags(), spell.change.flags());
+    let given = item.with(cast);
+    let lost = had.without(has);
+    kani::cover!(before != after, "another one");
+    kani::cover!(
+        before == Flags::NONE && had == has && after != before,
+        "restored by birth"
+    );
+    kani::cover!(
+        lost != Flags::NONE && after == lost && item == lost && cast == Flags::NONE,
+        "still worn"
+    );
+    kani::cover!(
+        lost != Flags::NONE && after == lost && cast == lost && item == Flags::NONE,
+        "still cast"
+    );
+    assert!(after == before.without(had.without(given)).with(has));
+    assert!(effects.list().len() == 1 && effects.list()[0].0 == id);
+    assert!(all_of(effects.list()[0].1) == all_of(spell));
 }
 
 /// Two changes that follow each other give the same flags the other way round, and what gives a flag

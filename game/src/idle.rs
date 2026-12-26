@@ -15,9 +15,9 @@ use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::RoomNumber;
 
 /// So many hours nothing happens.
-const PATIENCE: u32 = 8;
+const PATIENCE: i32 = 8;
 /// From then on an hour counts twice, and whoever has more than these learns.
-const LONG: u32 = 27;
+const LONG: i32 = 27;
 const VOID: RoomNumber = RoomNumber(1);
 /// The rooms of the pirates, and where whoever is still there goes when they have left.
 const SHIPS: std::ops::RangeInclusive<i64> = 525..=530;
@@ -25,8 +25,8 @@ const TEMPLE: RoomNumber = RoomNumber(3005);
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Idle {
-    /// Since they typed something: `specials.timer`.
-    hours: u32,
+    /// Since they typed something: `specials.timer`. A god can say another number, also one below 0.
+    hours: i32,
     /// From where they were taken to the void: `was_in_room`. They have not typed since.
     was_in: Option<RoomId>,
 }
@@ -42,8 +42,13 @@ impl Absent {
     }
 
     /// Hours of the game for which they have typed nothing.
-    pub fn hours(&self, who: CharacterId) -> u32 {
+    pub fn hours(&self, who: CharacterId) -> i32 {
         self.0.get(&who).map_or(0, |idle| idle.hours)
+    }
+
+    /// A god says for how many: `@set timer`.
+    pub(crate) fn is_idle_for(&mut self, who: CharacterId, hours: i32) {
+        self.0.entry(who).or_default().hours = hours;
     }
 }
 

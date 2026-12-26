@@ -2,8 +2,8 @@
 //! magicutils.c does besides the things. When it happens, `live/bodies.rs` knows.
 //!
 //! What only a player has does not go anywhere: it stays with the own body, and
-//! [`World::player_of`] finds it from the shape. In the C++ server these are copies: the classes, the
-//! skills, the aliases, the guild, the home and the settings.
+//! [`World::player_of`] finds it from the shape. In the C++ server these are copies: the skills, the
+//! aliases, the guild, the home and the settings. A shape gets its own copy of the classes when it begins.
 
 use super::{CharacterId, World};
 

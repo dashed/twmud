@@ -79,6 +79,9 @@ pub const HEAVEN: i16 = 27;
 pub const GOLEM: i16 = 30;
 pub const SHERRINPIP: i16 = 59;
 
+/// The last one that has a name.
+pub const LAST: i16 = NAMES.len() as i16 - 1;
+
 /// What a race is called, by its number in race.h.
 pub fn name(race: i16) -> &'static str {
     let name = usize::try_from(race).ok().and_then(|race| NAMES.get(race));

@@ -598,6 +598,17 @@ const SKILLS: &[Uses] = &[
 /// one above them, Dee, who came last. Bob is in the park with Eve, a god who may do little.
 const OF_GODS: &[(&str, Lines)] = &[
     (
+        "@set",
+        &[
+            (GOD, "@set"),
+            (GOD, "@set help"),
+            (GOD, "@set fortune propann"),
+            (GOD, "@set gold nobody 5"),
+            (GOD, "@set gold dummy 5"),
+            (GOD, "@set gold propann 1000001"),
+        ],
+    ),
+    (
         "absolve",
         &[
             (GOD, "absolve"),
@@ -1379,6 +1390,15 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
+    (
+        "wizset",
+        &[
+            (GOD, "wizset"),
+            (EVE, "wizset all propeve"),
+            (GOD, "wizset stat propann"),
+            (GOD, "wizset stat the propann"),
+        ],
+    ),
     (
         "wizrep",
         &[
@@ -2968,6 +2988,408 @@ fn favors(seed: u64) -> History {
     story.step("time passes", &[], 150).stop()
 }
 
+/// A god sets what there is to set, for everybody and for one. Ann wears a thing that makes her quicker, stronger
+/// and warm, and has a spell on her strength. Bob wears nothing. Eve is a wolf. Cid is nearly dead. Fay is a god
+/// who makes nobody one, and Dee one of the highest. Gus begs at the fountain, before a night of chaos and in it.
+/// Hal lets a storm loose in the park, where Ida is, before a god makes it deadly, meanwhile and after that. In the
+/// end they all leave and come back.
+fn by_hand(seed: u64) -> History {
+    const STRENGTH: i16 = 1;
+    const DEXTERITY: i16 = 2;
+    const GIVES: i16 = 29;
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let fighter = |name| {
+        let mut save = knows(in_room(GUARDS, name), Class::Warrior, &[]);
+        (save.level, save.max_level) = ([0; 16], [0; 16]);
+        (save.level[2], save.max_level[2]) = (20, 20);
+        (save.points.hit, save.points.max_hit) = (200, 200);
+        save.abilities = [16, 0, 12, 12, 14, 13, 11];
+        save
+    };
+    let mut ann = fighter(ANN);
+    let fire = AffectFlags::FIRESHIELD.0 as i32;
+    let mut ring = item(1, HELD);
+    (ring.affects[0], ring.affects[1]) = ((DEXTERITY, 2), (STRENGTH, 1));
+    ring.affects[2] = (GIVES, fire);
+    ann.objects = vec![ring];
+    ann.affects = vec![Affect {
+        kind: Skill::Strength.number() as i16,
+        duration: 100,
+        modifier: 2,
+        location: STRENGTH as u8,
+        bitvector: 0,
+    }];
+    let mut cid = fighter(CID);
+    cid.points.hit = 1;
+    let mage = |name, room, spell| {
+        let mut save = knows(in_room(room, name), Class::Mage, &[spell]);
+        (save.level, save.max_level) = ([60; 16], [60; 16]);
+        (save.points.mana, save.points.max_mana) = (9_000, 9_000);
+        save
+    };
+    let eve = mage(EVE, GUARDS, Skill::PolymorphSelf);
+    let hal = mage(HAL, PARK, Skill::IceStorm);
+    let shape = &[(EVE, "cast 'polymorph self' wolf"); 3];
+    // The god reads what the world says about each storm as Hal casts it.
+    const ICE: (&str, &str) = (HAL, "cast 'ice storm'");
+    let storm = &[(GOD, "world"), ICE, ICE, ICE];
+    let mut ida = fighter(IDA);
+    ida.in_room = PARK;
+    (ida.points.hit, ida.points.max_hit) = (9_000, 9_000);
+    let mut gus = in_room(FOUNTAIN, GUS);
+    (gus.level, gus.points.exp) = ([1; 16], 0);
+    let everybody = [ANN, BOB, CID, DEE, EVE, FAY, GOD, GUS, HAL, IDA];
+    let saves = [
+        ann,
+        fighter(BOB),
+        cid,
+        god(DEE, 10),
+        eve,
+        god(FAY, 9),
+        god(GOD, 10),
+        gus,
+        hal,
+        ida,
+    ];
+    let story = History::new("by-hand", seed, city);
+    let story = (everybody.into_iter().zip(saves))
+        .fold(story, |story, (name, save)| story.player(name, save, false));
+    let story = everybody.into_iter().fold(story, History::log_in);
+    let steps: &[(&str, Lines)] = &[
+        ("eve is a wolf", shape),
+        (
+            "for everybody",
+            &[
+                (GOD, "@set chaos x"),
+                (GOD, "@set chaos 1"),
+                (GOD, "@set chaos 0"),
+                (GOD, "@set pkill 1"),
+                (GOD, "@set pkill 2"),
+                (GOD, "@set pkill 0"),
+                (GOD, "@set fountlev 12"),
+                (GOD, "@set fountgold 500"),
+                (GOD, "@set group"),
+                (GOD, "@set group 1"),
+                (GOD, "@set group 2"),
+                (GOD, "@set areafx 3"),
+                (GOD, "@set areafx 2"),
+                (GOD, "@set areafx 1"),
+                (GOD, "@set casino -1"),
+                (GOD, "@set casino 5"),
+            ],
+        ),
+        (
+            "before the night",
+            &[(GUS, "beg"), (GUS, "score"), (GUS, "beg")],
+        ),
+        ("a night of chaos", &[(GOD, "@set chaos 1")]),
+        (
+            "gus begs in the night",
+            &[
+                (GUS, "beg"),
+                (GUS, "inventory"),
+                (GUS, "save"),
+                (GOD, "world"),
+            ],
+        ),
+        ("the night is over", &[(GOD, "@set chaos 0")]),
+        ("a storm that spares", storm),
+        ("the gods make storms deadly", &[(GOD, "@set areafx 2")]),
+        ("a deadly storm", storm),
+        ("and as they were", &[(GOD, "@set areafx 1")]),
+        ("another that spares", storm),
+        // The bank is peaceful. With the ban lifted the spell looks for somebody and finds nobody.
+        (
+            "peace in the bank",
+            &[(GOD, "goto 2638"), (GOD, "cast 'fireball' nobody")],
+        ),
+        (
+            "peace is lifted",
+            &[
+                (GOD, "@set peaceful propgod 0"),
+                (GOD, "cast 'fireball' nobody"),
+            ],
+        ),
+        (
+            "peace is back",
+            &[
+                (GOD, "@set peaceful propgod 1"),
+                (GOD, "cast 'fireball' nobody"),
+                (GOD, "goto 3110"),
+            ],
+        ),
+        (
+            "what is to come",
+            &[
+                (GOD, "@set disaster 6"),
+                (GOD, "@set disaster 1"),
+                (GOD, "@set disaster 2"),
+                (GOD, "@set disaster 3"),
+                (GOD, "@set disaster 4"),
+                (GOD, "@set disaster 5"),
+                (GOD, "@set disaster 0"),
+                (GOD, "@set pirate 1"),
+                (GOD, "@set pirate 2"),
+                (GOD, "@set pirate 3"),
+                (GOD, "@set pirate 0"),
+            ],
+        ),
+        (
+            "guilds of a monster and a shape",
+            &[
+                (GOD, "@set glevel dummy 3"),
+                (GOD, "@set gnumber dummy 5"),
+                (GOD, "@set gflags dummy 6"),
+                (GOD, "stat dummy"),
+                (GOD, "0"),
+                (GOD, "@set glevel wolf 4"),
+                (GOD, "@set gnumber wolf 7"),
+                (GOD, "stat wolf"),
+                (GOD, "0"),
+            ],
+        ),
+        (
+            "numbers of ann",
+            &[
+                (GOD, "@set seeinvis propann 9"),
+                (GOD, "@set glevel propann 3"),
+                (GOD, "@set guild propann 5"),
+                (GOD, "@set gflags propann 6"),
+                (GOD, "@set timer propann -3"),
+                (GOD, "@set alignment propann -2000"),
+                (GOD, "@set experience propann 123456"),
+                (GOD, "@set sex propann 0"),
+                (GOD, "@set tohit propann 7"),
+                (GOD, "@set todam propann 8"),
+                (GOD, "@set armorclass propann -33"),
+                (GOD, "@set bank propann 77"),
+                (GOD, "@set gold propann 66"),
+                (GOD, "@set gold propann 55"),
+                (GOD, "@set practice propann 12"),
+                (GOD, "@set age propann 6000"),
+                (GOD, "@set age propann 10"),
+                (GOD, "@set age propann -4"),
+                (GOD, "@set int propann 21"),
+                (GOD, "@set wis propann 20"),
+                (GOD, "@set dex propann 19"),
+                (GOD, "@set con propann 17"),
+                (GOD, "@set chr propann 9"),
+                (GOD, "@set mana propann 321"),
+                (GOD, "@set maxmove propann 432"),
+                (GOD, "@set move propann 210"),
+                (GOD, "@set bhdice propann 4"),
+                (GOD, "@set bhsize propann 5"),
+                (GOD, "@set thirst propann 3"),
+                (GOD, "@set hunger propann 2"),
+                (GOD, "@set drunk propann 1"),
+                (GOD, "@set home propann 3005"),
+                (GOD, "@set class propann 6"),
+                (ANN, "score"),
+                (ANN, "attribute"),
+                (ANN, "save"),
+            ],
+        ),
+        (
+            "strength",
+            &[
+                (GOD, "@set stradd propann 50"),
+                (GOD, "@set str propann 18"),
+                (GOD, "@set stradd propann 50"),
+                (GOD, "@set stradd propbob 50"),
+                (GOD, "@set str propbob 18+101"),
+                (GOD, "@set str propbob 18+60"),
+                (GOD, "@set str propcid 17+60"),
+                (GOD, "@set str propcid +5"),
+                (GOD, "@set str dummy 18+5"),
+            ],
+        ),
+        (
+            "the ring is off",
+            &[
+                (ANN, "attribute"),
+                (ANN, "remove thing"),
+                (ANN, "attribute"),
+                (BOB, "attribute"),
+                (CID, "attribute"),
+            ],
+        ),
+        (
+            "races",
+            &[
+                (GOD, "@set race propann 60"),
+                (GOD, "@set race propann 24"),
+                (GOD, "@set race propann 55"),
+                (GOD, "@set race propbob 55"),
+                (DEE, "look"),
+                (ANN, "hold thing"),
+                (GOD, "@set race propann 58"),
+                (GOD, "@set race propbob 58"),
+                (GOD, "@set race propgod 24"),
+                (GOD, "@set race dummy 55"),
+                (GOD, "@set race wolf 55"),
+                (DEE, "look"),
+                (ANN, "remove thing"),
+                (DEE, "look"),
+            ],
+        ),
+        (
+            "laid low",
+            &[
+                (GOD, "@set hitpts propcid 50000"),
+                (GOD, "restore propcid"),
+                (GOD, "player score propcid"),
+                (GOD, "@set hitpts propcid -11"),
+                (GOD, "@set hitpts dummy -11"),
+            ],
+        ),
+        (
+            "down without dying",
+            &[
+                (CID, "score"),
+                (CID, "stand"),
+                (DEE, "look"),
+                (BOB, "hit dummy"),
+            ],
+        ),
+        ("restored from there", &[(GOD, "restore propcid")]),
+        ("cid is back up", &[(CID, "score")]),
+        (
+            "hit points",
+            &[
+                (GOD, "@set hitpts propcid -50"),
+                (GOD, "@set hitpts propcid 50000"),
+                (GOD, "@set mhitpts propcid 5000"),
+                (GOD, "@set hitpts propcid 4000"),
+                (GOD, "@set hitpts dummy 12"),
+                (GOD, "@set hitpts wolf 13"),
+                (GOD, "@set mhitpts wolf 50"),
+                (CID, "score"),
+                (EVE, "score"),
+                (DEE, "look"),
+            ],
+        ),
+        (
+            "levels",
+            &[
+                (GOD, "@set level propbob 30"),
+                (GOD, "@set level propbob 30 nothing"),
+                (GOD, "@set level propbob 256 warrior"),
+                (GOD, "@set level propbob 30 warrior"),
+                (GOD, "@set level propbob 4 thief"),
+                (GOD, "@set level propcid 11 all"),
+                (GOD, "@set level dummy 5 mage"),
+                (GOD, "@set level wolf 5 mage"),
+                (FAY, "@set level propgod 1 mage"),
+                (GOD, "@set level propgod 200 mage"),
+                (BOB, "score"),
+                (CID, "score"),
+            ],
+        ),
+        // A warrior sees the extra percent. The mage gets no warrior class when she returns.
+        (
+            "a wolf becomes a warrior",
+            &[(GOD, "@set str wolf 18+60"), (GOD, "@set class wolf 4")],
+        ),
+        ("a warrior wolf", &[(EVE, "attribute")]),
+        (
+            "who may what",
+            &[
+                (GOD, "@set nowiz propdee"),
+                (GOD, "@set nowiz propdee off"),
+                (GOD, "@set nowiz dummy"),
+                (GOD, "@set deny dummy"),
+                (GOD, "@set deny wolf"),
+                (GOD, "@set deny propcid"),
+                (GOD, "@set deny propcid"),
+                (GOD, "@set brujah propcid"),
+                (GOD, "@set brujah propcid"),
+                (GOD, "@set summon propcid"),
+                (GOD, "@set showdam propcid"),
+                (GOD, "@set notrack propcid"),
+                (GOD, "@set notrack dummy"),
+                (GOD, "@set delete dummy delete"),
+                (GOD, "@set delete propcid"),
+                (GOD, "@set delete propcid delete"),
+                (GOD, "@set delete propcid protect"),
+                (GOD, "@set delete propcid delete"),
+                (GOD, "@set delete propcid protect"),
+                (GOD, "@set delete propcid housed"),
+                (GOD, "@set delete propcid housed"),
+                (GOD, "@set delete propcid delete"),
+                (GOD, "@set delete propcid delete"),
+            ],
+        ),
+        (
+            "cid is a god",
+            &[
+                (FAY, "@set trust propcid 5"),
+                (GOD, "@set trust propcid 11"),
+                (GOD, "@set trust dummy 5"),
+                (GOD, "@set trust wolf 5"),
+                (GOD, "@set trust propcid 5"),
+                (GOD, "wizset"),
+                (GOD, "wizset help"),
+                (GOD, "wizset commands"),
+                (GOD, "wizset all"),
+                (GOD, "wizset off"),
+                (GOD, "wizset stat"),
+                (GOD, "wizset all nobody"),
+                (GOD, "wizset all dummy"),
+                (GOD, "wizset all wolf"),
+                (GOD, "wizset stat propcid"),
+                (GOD, "wizset freeze propcid"),
+                (GOD, "wizset stat propcid"),
+                (GOD, "wizset nothing propcid"),
+                (GOD, "wizset position"),
+                (GOD, "wizset position propcid"),
+                (GOD, "wizset position propcid nothing"),
+                (GOD, "wizset position propcid builder"),
+                (GOD, "wizset position propcid damned"),
+                (GOD, "wizset position propcid builder"),
+                (GOD, "wizcomm propcid"),
+                (CID, "wizset all propcid"),
+                (GOD, "wizset all propcid"),
+                (CID, "freeze propbob"),
+                (GOD, "wizset off propcid"),
+                (CID, "freeze propbob"),
+            ],
+        ),
+        (
+            "others begin as gods",
+            &[
+                (GOD, "wizset init"),
+                (GOD, "wizset init propbob"),
+                (GOD, "wizset init propbob nothing"),
+                (GOD, "wizset init propbob questor"),
+                (GOD, "wizcomm propbob"),
+                (GOD, "wizset init propcid project"),
+                (GOD, "wizcomm propcid"),
+                (BOB, "attribute"),
+                (CID, "save"),
+                (EVE, "return"),
+                (EVE, "score"),
+                (EVE, "save"),
+            ],
+        ),
+    ];
+    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    let who = [ANN, BOB, CID, EVE, GUS];
+    let quits = who.map(|who| (who, "quit"));
+    let story = who
+        .into_iter()
+        .fold(story.step("they leave", &quits, 5), |story, who| {
+            story.hangs_up(who, 1).log_in(who)
+        });
+    let asks = who.map(|who| (who, "attribute"));
+    let story = story.step("they are as they were", &asks, 5);
+    story.step("time passes", &[], 150).stop()
+}
+
 /// Each command about a position from each position that it can be typed in. One does it on their feet and
 /// in the saddle, one in a fight, and one is kept asleep by a spell. One looks on, and one is blind. A god
 /// does it in monsters that float: the position in their file, 10, means nothing.
@@ -3852,8 +4274,6 @@ fn trade(seed: u64) -> History {
                 (ANN, "drink beer"),
                 (ANN, "drink water"),
                 (ANN, "drink fountain"),
-                // TODO(#23): with `@set chaos 1` of a god before, she is lent things. Until that command is in
-                // the server in Rust, no night of chaos begins there.
                 (ANN, "beg"),
                 (ANN, "down"),
             ],
@@ -4069,8 +4489,8 @@ fn fights(seed: u64) -> History {
         .stop()
 }
 
-/// A god lets a meteor fall on players, and none of them ever comes back: on a wolf, on somebody in a fight,
-/// on somebody without a link, on a god who is in a monster, and on themselves.
+/// A god lets a meteor fall on players, and none of them ever comes back: on a god who is a wolf, on somebody
+/// in a fight, on somebody without a link, on a god who is in a monster, and on themselves.
 fn meteors(seed: u64) -> History {
     let god = |name, trust| Save {
         trust,
@@ -4078,7 +4498,8 @@ fn meteors(seed: u64) -> History {
         log_flags: if name == EVE { 1 << 3 } else { 0 },
         ..in_room(GUARDS, name)
     };
-    let mut ann = knows(in_room(GUARDS, ANN), Class::Mage, &[Skill::PolymorphSelf]);
+    // Nobody trusts a wolf, but their file as a god has to go as well.
+    let mut ann = knows(god(ANN, 2), Class::Mage, &[Skill::PolymorphSelf]);
     (ann.level, ann.max_level) = ([60; 16], [60; 16]);
     (ann.points.mana, ann.points.max_mana) = (9_000, 9_000);
     let mut bob = in_room(GUARDS, BOB);
@@ -7062,6 +7483,66 @@ fn gods_do_players_a_favor() {
     let reads_not = [("health", ANN, "reroll"), (well, DEE, "You are hungry.")];
     told.are_read_in(&reads, &reads_not);
     told.are_logged(&["Propbob was just remorted by Propgod"]);
+}
+
+#[test]
+fn a_god_sets_everything_by_hand() {
+    let told = tell_all(by_hand, &["Part(Gmcp)", "Part(Readings)"]);
+    let hurts = "with a freezing storm of ice!";
+    let (off, races) = ("the ring is off", "races");
+    let peace = "Impolite magic is banned here.";
+    let reads = [
+        ("for everybody", ANN, "Trains are GO!"),
+        ("before the night", GUS, "The gods take pity"),
+        ("before the night", GUS, "You are not a newbie."),
+        ("gus begs in the night", GOD, "Chaos variables: ON"),
+        ("a storm that spares", GOD, "Chaos variables: OFF"),
+        ("a storm that spares", GOD, "Area FX: Safe"),
+        ("a deadly storm", GOD, "Area FX: Deadly"),
+        ("another that spares", GOD, "Area FX: Safe"),
+        ("a deadly storm", IDA, hurts),
+        ("peace in the bank", GOD, peace),
+        ("peace is lifted", GOD, "Nobody here by that name."),
+        ("peace is back", GOD, peace),
+        (
+            "guilds of a monster and a shape",
+            GOD,
+            "Guild: [5] -  Flags: [6]",
+        ),
+        ("guilds of a monster and a shape", GOD, "GuildLevel[3]"),
+        ("guilds of a monster and a shape", GOD, "Guild: [7]"),
+        ("guilds of a monster and a shape", GOD, "GuildLevel[4]"),
+        ("laid low", GOD, "50000("),
+        ("down without dying", CID, "-11("),
+        ("down without dying", CID, "umm, dead."),
+        ("down without dying", CID, "you are DEAD!!!"),
+        ("down without dying", DEE, "is lying here, dead."),
+        ("restored from there", CID, "You have been fully healed"),
+        ("cid is back up", CID, "standing."),
+        ("a warrior wolf", EVE, "18/60 STR"),
+        ("strength", GOD, "Str must be 18 to set this."),
+        ("levels", GOD, "just tried to change your level."),
+        (races, GOD, "A mortal can only have a player race."),
+        (races, DEE, "blazing"),
+        ("cid is a god", FAY, "The IMPs laugh at you."),
+        (
+            "cid is a god",
+            GOD,
+            "Only a player in their own body can be",
+        ),
+        ("cid is a god", CID, "Pft!"),
+        ("cid is a god", CID, "Huh?!?"),
+        ("others begin as gods", BOB, "You eat Ambrosia that"),
+        ("others begin as gods", GOD, "You restore them."),
+        (off, ANN, "thing"),
+    ];
+    let not = [
+        ("a storm that spares", IDA, hurts),
+        ("another that spares", IDA, hurts),
+        ("peace is lifted", GOD, peace),
+    ];
+    told.are_read_in(&reads, &not);
+    told.are_logged(&["Chaos variables turned on.", "Pkill turned off."]);
 }
 
 /// And a command of gods to this one.

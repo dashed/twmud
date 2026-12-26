@@ -535,12 +535,19 @@ inductive position.Position where
 | Standing : position.Position
 | Mounted : position.Position
 
+/-- [rules::life::State]
+ -/
+@[discriminant isize]
+inductive life.State where
+| At : position.Position → life.State
+| Died : life.State
+
 /-- [rules::life::Life]
 
     Visibility: public -/
 structure life.Life where
   hit_points : Std.I32
-  position : position.Position
+  state : life.State
 
 /-- [rules::life::Outcome]
 

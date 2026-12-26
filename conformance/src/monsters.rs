@@ -11,7 +11,6 @@ use game::commands::Command;
 use game::fight::{Blow, Flees, Missile, Strikes};
 use game::hunt::Tracked;
 use game::monsters::Procedure;
-use game::peace::Peace;
 use game::pulse::Tick;
 use game::random::{Chances, Random};
 use game::sight::View;
@@ -302,7 +301,6 @@ fn comes(scene: &Scene, who: usize) -> Vec<String> {
 pub struct Ours<'a> {
     scene: &'a Scene,
     inner: telling::Ours<'a>,
-    has_peace: bool,
     weather: Weather,
     turns: Turns,
     /// Who did what to whom since the last time.
@@ -314,7 +312,6 @@ impl<'a> Ours<'a> {
         Ours {
             scene,
             inner: telling::Ours::new(scene),
-            has_peace: true,
             weather: Weather::default(),
             turns: Turns::default(),
             deeds: Vec::new(),
@@ -444,7 +441,7 @@ impl<'a> Ours<'a> {
                 let room = self.world_mut().room_mut(room).unwrap();
                 room.exits[go].as_mut().unwrap().flags = flags;
             }
-            Happens::Peace(is) => self.has_peace = is,
+            Happens::Peace(is) => self.world_mut().keeps_peace(is),
             Happens::Follows(who, leader) => {
                 let (who, leader) = (id(who), id(leader));
                 self.world_mut().follow(who, leader).expect("no circle");
@@ -668,12 +665,6 @@ impl movement::Scene for Ours<'_> {
         if self.world().leader(who).is_none() {
             self.comes_of(Deed::Arrives, self.inner.land.number(who));
         }
-    }
-}
-
-impl Peace for Ours<'_> {
-    fn has_peace(&self) -> bool {
-        self.has_peace
     }
 }
 

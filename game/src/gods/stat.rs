@@ -213,7 +213,7 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
     let mut sheet = Sheet::default();
     who_they_are(&mut sheet, world, other, trust(world, who) == HIGHEST)?;
 
-    let papers = world.player_of(other).map(|player| &player.guild.papers);
+    let papers = world.guild_papers(other);
     let (guild, flags) = papers.map_or((0, 0), |papers| (papers.number, papers.flags));
     sheet.line(format_args!(
         "Guild Information -  Guild: [{guild}] -  Flags: [{flags}]."
@@ -226,7 +226,7 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
         .collect();
     sheet.line(format_args!("Level [{}]", each.join(" / ")));
     let (alignment, seems) = (is.traits().alignment, numbers.guild);
-    let in_guild = player.map_or(0, |player| player.guild.level);
+    let in_guild = is.guild_level();
     sheet.line(format_args!(
         "Align[{alignment}] Guild[{seems}] GuildLevel[{in_guild}]"
     ));

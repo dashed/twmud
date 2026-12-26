@@ -46,6 +46,28 @@ owner("is_copied", "game::last_corpse"). owner("stale_copy", "game::last_corpse"
 % life. Whoever only wants a stronger monster gives it another kind.
 owner("builds", "game::spells::company"). owner("comes_to_life", "game::spells::returns").
 owner("calms_down", "game::spells").
+% Whom a storm hurts is one question, and what gods have made deadly is a part of it: `may_hurt`.
+owner("are_areas_deadly", "game::spells::harm::may_hurt").
+% World reports this choice to a god.
+owner("are_areas_deadly", "game::asking::world::world").
+% Only the gods' commands assign numbers directly. These check the bounds and the actor's rights.
+owner("sets_hit_points", "game::gods::setting").
+owner("has_gold", "game::gods::setting"). owner("turns_mark", "game::gods::setting").
+owner("has_level", "game::gods::setting"). owner("has_classes", "game::gods::setting").
+owner("has_experience", "game::gods::setting"). owner("has_practices", "game::gods::setting").
+owner("has_energy", "game::gods::setting"). owner("is_seen_with", "game::gods::setting").
+owner("has_strength", "game::gods::setting"). owner("has_condition", "game::gods::setting").
+owner("has_papers", "game::gods::setting"). owner("seems_of_guild", "game::gods::setting").
+owner("has_alignment", "game::gods::setting"). owner("turns_trackless", "game::gods::setting").
+owner("is_of_race", "game::gods::setting"). owner("set_alms", "game::gods::setting").
+owner("set_chaos", "game::gods::setting"). owner("opens_groups", "game::gods::setting").
+owner("keeps_peace", "game::gods::setting"). owner("makes_areas_deadly", "game::gods::setting").
+owner("casino_has", "game::gods::setting").
+owner("allow_duels", "game::gods::setting"). owner("allow_duels", "game::pkill").
+% Only `@set trust` and `wizset init` grant trust. Only `wizset` assigns offices or commands.
+owner("is_trusted", "game::gods::setting"). owner("is_trusted", "game::gods::powers").
+owner("may_do", "game::gods::powers"). owner("has_office", "game::gods::powers").
+owner("turns_office", "game::gods::powers").
 % Magic for which several come together: whoever is in a room reads that it is itself again.
 owner("waits_for_others", "game::spells::together"). owner("spreads_forests", "game::spells::together").
 owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spells::together").

@@ -287,34 +287,17 @@ impl World {
         &mut self.guilds.log
     }
 
-    /// The guild that somebody is in, whatever shape they have. A monster is in none, whoever has
-    /// borrowed it.
+    /// The guild on their papers, if it is open.
     pub fn guild_of(&self, who: CharacterId) -> Option<Guild> {
-        let guild = Guild::from_number(self.player_of(who)?.guild.papers.number)?;
+        let guild = Guild::from_number(self.guild_papers(who)?.number)?;
         self.is_guild_open(guild).then_some(guild)
     }
 
     /// What somebody is in their guild, whether it is open or not. None for whoever has papers that say
-    /// something else, and for monsters.
+    /// something else.
     pub fn role_of(&self, who: CharacterId) -> Option<Role> {
-        let flags = self.player_of(who)?.guild.papers.flags;
+        let flags = self.guild_papers(who)?.flags;
         let all = [Role::Member, Role::Master, Role::Assistant];
         all.into_iter().find(|role| *role as i32 == flags)
-    }
-
-    /// Somebody is in this guild from now on, whatever they were before. None is that of nobody.
-    /// Nothing for a monster.
-    pub(crate) fn enters_guild(&mut self, who: CharacterId, guild: Option<Guild>, role: Role) {
-        if let Some(player) = self.player_mut(who) {
-            player.guild.papers.number = guild.map_or(0, Guild::number);
-            player.guild.papers.flags = role as i32;
-        }
-    }
-
-    /// Somebody is a member like any other in whatever guild they are.
-    pub(crate) fn loses_role(&mut self, who: CharacterId) {
-        if let Some(player) = self.player_mut(who) {
-            player.guild.papers.flags = Role::Member as i32;
-        }
     }
 }

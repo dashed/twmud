@@ -210,6 +210,19 @@ impl Progress {
         is_granted
     }
 
+    /// A god says how much they have. Nobody has less than none.
+    pub const fn has_experience(&mut self, points: i32) {
+        self.experience = if points > 0 { points as i64 } else { 0 };
+    }
+
+    /// A god says which level they have in a class. None is every class, also those that they do not have.
+    pub fn has_level(&mut self, class: Option<usize>, level: u8) {
+        match class {
+            Some(class) => self.levels[class] = level,
+            None => self.levels = [level; CLASSES],
+        }
+    }
+
     /// Whoever has the highest level of mortals in all of their classes begins with level 1 in each of them
     /// and in a new one, and has learned nothing. Nothing changes if they cannot.
     pub fn begins_again(&mut self, new: usize) -> Result<(), TooEarly> {
@@ -506,6 +519,43 @@ mod proofs {
             who.experience = had;
             earned
         });
+    }
+
+    /// What a god sets is what they have, and all the rest is as before.
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn a_god_sets_one_thing() {
+        let (before, points, level) = (anybody(), kani::any(), kani::any());
+        let mut after = before;
+        after.has_experience(points);
+        kani::cover!(points < 0, "less than none");
+        kani::cover!(
+            points == i32::MAX && after.experience() != before.experience(),
+            "all that fits"
+        );
+        assert!(after.experience() == i64::from(points).max(0));
+        assert!(after.levels() == before.levels());
+
+        let (all, class, other) = (kani::any(), any_class(), any_class());
+        let mut after = before;
+        after.has_level(if all { None } else { Some(class) }, level);
+        kani::cover!(!all && other != class, "another class");
+        kani::cover!(
+            !all && other == class && level != before.levels()[other],
+            "just one"
+        );
+        kani::cover!(
+            all && other == CLASSES - 1 && level != before.levels()[other],
+            "the last one too"
+        );
+        let is_set = all || other == class;
+        let has = if is_set {
+            level
+        } else {
+            before.levels()[other]
+        };
+        assert!(after.levels()[other] == has);
+        assert!(after.experience() == before.experience());
     }
 
     /// Whoever begins again had the highest level of mortals wherever they had one, and has 1 in just these

@@ -14,6 +14,16 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.builds(who, planted()); //~ world-through-its-owner
     world.comes_to_life(who); //~ world-through-its-owner
     world.calms_down(who); //~ world-through-its-owner
+    let _ = world.are_areas_deadly(); //~ world-through-its-owner
+    world.sets_hit_points(who, 1); //~ world-through-its-owner
+    let _ = world.has_gold(Purse::Hand(who), 1); //~ world-through-its-owner
+    let _ = world.is_trusted(who, 1); //~ world-through-its-owner
+    let _ = world.turns_mark(who, Mark::Protect); //~ world-through-its-owner
+    world.may_do(who, Groups::ALL); //~ world-through-its-owner
+    world.has_energy(who, planted()); //~ world-through-its-owner
+    world.has_level(who, None, 1); //~ world-through-its-owner
+    world.makes_areas_deadly(true); //~ world-through-its-owner
+    world.casino_has(100); //~ world-through-its-owner
     world.waits_to_probe(who, whom); //~ world-through-its-owner
     world.probes_no_more(who); //~ world-through-its-owner
     world.takes_aura(who, planted(), planted(), 1); //~ world-through-its-owner

@@ -5296,6 +5296,19 @@ def effects.Effects.clear
   let f1 ← effects.change.Flags.with self.held_down flags
   ok { self with by_hand := f, held_down := f1 }
 
+/-- [rules::effects::{rules::effects::Effects<W>}::is_born_with]:
+
+    Visibility: public -/
+def effects.Effects.is_born_with
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) (had : effects.change.Flags)
+  (has : effects.change.Flags) :
+  Result (effects.Effects W)
+  := do
+  let f ← effects.change.Flags.without self.by_hand had
+  let f1 ← effects.change.Flags.without self.held_down has
+  ok { self with by_hand := f, held_down := f1 }
+
 /-- [rules::effects::{rules::effects::Effects<W>}::put_on]:
 
     Visibility: public -/
@@ -5813,7 +5826,8 @@ def effects.Effects.Insts.CoreDefaultDefault {W : Type _} (coremarkerCopyInst :
 }
 
 /-- [rules::effects::numbers::YEAR]
- -/
+
+    Visibility: public -/
 @[global_simps, irreducible]
 def effects.numbers.YEAR : Result Std.I64 := do
   let i ← 12#i64 * 30#i64
@@ -9757,6 +9771,28 @@ def position.Position.Insts.CoreFmtDebug : core.fmt.Debug position.Position
   fmt := position.Position.Insts.CoreFmtDebug.fmt
 }
 
+/-- [rules::life::{impl core::fmt::Debug for rules::life::State}::fmt]:
+
+    Visibility: public -/
+def life.State.Insts.CoreFmtDebug.fmt
+  (self : life.State) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | life.State.At __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared position.Position.Insts.CoreFmtDebug)
+        __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "At") __self_01
+  | life.State.Died => core.fmt.Formatter.write_str f (toStr "Died")
+
+/-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreFmtDebug : core.fmt.Debug life.State := {
+  fmt := life.State.Insts.CoreFmtDebug.fmt
+}
+
 /-- [rules::life::{impl core::fmt::Debug for rules::life::Life}::fmt]:
 
     Visibility: public -/
@@ -9766,10 +9802,9 @@ def life.Life.Insts.CoreFmtDebug.fmt
   := do
   let dyn := Dyn.mk _ core.fmt.DebugI32 self.hit_points
   let dyn1 :=
-    Dyn.mk _ (core.fmt.DebugShared position.Position.Insts.CoreFmtDebug)
-      self.position
+    Dyn.mk _ (core.fmt.DebugShared life.State.Insts.CoreFmtDebug) self.state
   core.fmt.Formatter.debug_struct_field2_finish f (toStr
-    "Life hit_points position") dyn dyn1
+    "Life hit_points state") dyn dyn1
 
 /-- Trait implementation: [rules::life::{impl core::fmt::Debug for rules::life::Life}]
  -/
@@ -9787,15 +9822,39 @@ def position.Position.Insts.CoreCmpPartialEqPosition.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}]
+ -/
+@[reducible]
+def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
+  position.Position position.Position := {
+  eq := position.Position.Insts.CoreCmpPartialEqPosition.eq
+}
+
+/-- [rules::life::{impl core::cmp::PartialEq<rules::life::State> for rules::life::State}::eq]:
+
+    Visibility: public -/
+def life.State.Insts.CoreCmpPartialEqState.eq
+  (self : life.State) (other : life.State) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | life.State.At __self_0 =>
+      match other with
+      | life.State.At __arg1_0 =>
+        position.Position.Insts.CoreCmpPartialEqPosition.eq __self_0 __arg1_0
+      | life.State.Died => ok true
+    | life.State.Died => ok true
+  else ok false
+
 /-- [rules::life::{impl core::cmp::PartialEq<rules::life::Life> for rules::life::Life}::eq]:
 
     Visibility: public -/
 def life.Life.Insts.CoreCmpPartialEqLife.eq
   (self : life.Life) (other : life.Life) : Result Bool := do
   if self.hit_points = other.hit_points
-  then
-    position.Position.Insts.CoreCmpPartialEqPosition.eq self.position
-      other.position
+  then life.State.Insts.CoreCmpPartialEqState.eq self.state other.state
   else ok false
 
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Life> for rules::life::Life}]
@@ -9826,6 +9885,57 @@ def life.Life.Insts.CoreCmpEq.assert_fields_are_eq
 def life.Life.Insts.CoreCmpEq : core.cmp.Eq life.Life := {
   partialEqInst := life.Life.Insts.CoreCmpPartialEqLife
   assert_fields_are_eq := life.Life.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::life::{impl core::clone::Clone for rules::life::State}::clone]:
+
+    Visibility: public -/
+def life.State.Insts.CoreCloneClone.clone
+  (self : life.State) : Result life.State := do
+  ok self
+
+/-- Trait implementation: [rules::life::{impl core::clone::Clone for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreCloneClone : core.clone.Clone life.State := {
+  clone := life.State.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::Copy for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreMarkerCopy : core.marker.Copy life.State := {
+  cloneInst := life.State.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::State> for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq life.State
+  life.State := {
+  eq := life.State.Insts.CoreCmpPartialEqState.eq
+}
+
+/-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq life.State := {
+}
+
+/-- [rules::life::{impl core::cmp::Eq for rules::life::State}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def life.State.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : life.State) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::life::{impl core::cmp::Eq for rules::life::State}]
+ -/
+@[reducible]
+def life.State.Insts.CoreCmpEq : core.cmp.Eq life.State := {
+  partialEqInst := life.State.Insts.CoreCmpPartialEqState
+  assert_fields_are_eq := life.State.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [rules::life::{impl core::clone::Clone for rules::life::Outcome}::clone]:
@@ -10117,14 +10227,6 @@ def position.Position.Insts.CoreCmpPartialOrdPosition.partial_cmp
   let o ← position.Position.Insts.CoreCmpOrd.cmp self other
   ok (some o)
 
-/-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}]
- -/
-@[reducible]
-def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
-  position.Position position.Position := {
-  eq := position.Position.Insts.CoreCmpPartialEqPosition.eq
-}
-
 /-- Trait implementation: [rules::position::{impl core::cmp::PartialOrd<rules::position::Position> for rules::position::Position}]
  -/
 @[reducible]
@@ -10337,7 +10439,7 @@ def life.Life.new
                       then ok 0#i32
                       else ok hit_points
   let p ← life.position position.Position.Stunned hit_points1 body
-  ok { hit_points := hit_points1, position := p }
+  ok { hit_points := hit_points1, state := (life.State.At p) }
 
 /-- [rules::life::{rules::life::Life}::hit_points]:
 
@@ -10348,24 +10450,43 @@ def life.Life.impl.hit_points (self : life.Life) : Result Std.I32 := do
 /-- [rules::life::{rules::life::Life}::position]:
 
     Visibility: public -/
-def life.Life.impl.position (self : life.Life) : Result position.Position := do
-  ok self.position
+def life.Life.position (self : life.Life) : Result position.Position := do
+  match self.state with
+  | life.State.At place => ok place
+  | life.State.Died => ok position.Position.Dead
 
 /-- [rules::life::{rules::life::Life}::is_dead]:
 
     Visibility: public -/
 def life.Life.is_dead (self : life.Life) : Result Bool := do
-  match self.position with
-  | position.Position.Dead => ok true
-  | position.Position.MortallyWounded => ok false
-  | position.Position.Incapacitated => ok false
-  | position.Position.Stunned => ok false
-  | position.Position.Sleeping => ok false
-  | position.Position.Resting => ok false
-  | position.Position.Sitting => ok false
-  | position.Position.Fighting => ok false
-  | position.Position.Standing => ok false
-  | position.Position.Mounted => ok false
+  match self.state with
+  | life.State.At _ => ok false
+  | life.State.Died => ok true
+
+/-- [rules::life::{rules::life::Life}::ended]:
+
+    Visibility: public -/
+def life.Life.ended
+  (self : life.Life) : Result (life.Life × life.Outcome) := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok (self, life.Outcome.Nothing)
+  else ok ({ self with state := life.State.Died }, life.Outcome.Died)
+
+/-- [rules::life::{rules::life::Life}::adjusted]:
+
+    Visibility: public -/
+def life.Life.adjusted
+  (self : life.Life) (hit_points : Std.I32) (body : life.Body) :
+  Result life.Life
+  := do
+  let b ← life.Life.is_dead self
+  if b
+  then ok self
+  else
+    let p ← life.Life.position self
+    let p1 ← life.position p hit_points body
+    ok { hit_points, state := (life.State.At p1) }
 
 /-- [rules::life::{rules::life::Life}::with]:
 
@@ -10374,15 +10495,21 @@ def life.Life.with
   (self : life.Life) (hit_points : Std.I32) (body : life.Body) :
   Result (life.Life × life.Outcome)
   := do
-  let b ← life.Life.is_dead self
-  if b
-  then ok (self, life.Outcome.Nothing)
-  else
-    let p ← life.position self.position hit_points body
-    let b1 ← life.Life.is_dead { hit_points, position := p }
-    if b1
-    then ok ({ hit_points, position := p }, life.Outcome.Died)
-    else ok ({ hit_points, position := p }, life.Outcome.Nothing)
+  let now ← life.Life.adjusted self hit_points body
+  match now.state with
+  | life.State.At p =>
+    match p with
+    | position.Position.Dead => life.Life.ended now
+    | position.Position.MortallyWounded => ok (now, life.Outcome.Nothing)
+    | position.Position.Incapacitated => ok (now, life.Outcome.Nothing)
+    | position.Position.Stunned => ok (now, life.Outcome.Nothing)
+    | position.Position.Sleeping => ok (now, life.Outcome.Nothing)
+    | position.Position.Resting => ok (now, life.Outcome.Nothing)
+    | position.Position.Sitting => ok (now, life.Outcome.Nothing)
+    | position.Position.Fighting => ok (now, life.Outcome.Nothing)
+    | position.Position.Standing => ok (now, life.Outcome.Nothing)
+    | position.Position.Mounted => ok (now, life.Outcome.Nothing)
+  | life.State.Died => ok (now, life.Outcome.Nothing)
 
 /-- [rules::life::{rules::life::Life}::wounded]:
 
@@ -10402,16 +10529,20 @@ def life.Life.wounded
     Visibility: public -/
 def life.Life.drained
   (self : life.Life) («by» : Std.I32) : Result life.Life := do
-  if «by» < 1#i32
+  let b ← life.Life.is_dead self
+  if b
   then ok self
   else
-    if self.hit_points < 2#i32
+    if «by» < 1#i32
     then ok self
     else
-      let left ← lift (core.num.I32.saturating_sub self.hit_points «by»)
-      if left < 1#i32
-      then ok { self with hit_points := 1#i32 }
-      else ok { self with hit_points := left }
+      if self.hit_points < 2#i32
+      then ok self
+      else
+        let left ← lift (core.num.I32.saturating_sub self.hit_points «by»)
+        if left < 1#i32
+        then ok { self with hit_points := 1#i32 }
+        else ok { self with hit_points := left }
 
 /-- [rules::life::{rules::life::Life}::healed]:
 
@@ -10428,10 +10559,11 @@ def life.Life.healed
                 then ok 1#i32
                 else ok most
   let after ← life.restored self.hit_points i most1
-  let had ← if after < self.hit_points
+  let now ← if after < self.hit_points
               then ok self.hit_points
               else ok after
-  life.Life.with self had body
+  let l ← life.Life.adjusted self now body
+  ok (l, life.Outcome.Nothing)
 
 /-- [rules::life::{rules::life::Life}::recovered]:
 
@@ -10440,7 +10572,8 @@ def life.Life.recovered
   (self : life.Life) (gain : Std.U64) (most : Std.I32) (body : life.Body) :
   Result (Option life.Life)
   := do
-  match self.position with
+  let p ← life.Life.position self
+  match p with
   | position.Position.Dead => ok none
   | position.Position.MortallyWounded => ok none
   | position.Position.Incapacitated => ok none
@@ -10449,50 +10582,50 @@ def life.Life.recovered
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Stunned hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Sleeping =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Sleeping hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Resting =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Resting hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Sitting =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Sitting hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Fighting =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Fighting hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Standing =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Standing hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
   | position.Position.Mounted =>
     let sum ← life.restored self.hit_points gain most
     let hit_points ← if sum < 1#i32
                        then ok 1#i32
                        else ok sum
-    let p ← life.position position.Position.Mounted hit_points body
-    ok (some { hit_points, position := p })
+    let l ← life.Life.adjusted self hit_points body
+    ok (some l)
 
 /-- [rules::life::{rules::life::Life}::given]:
 
@@ -10501,22 +10634,7 @@ def life.Life.given
   (self : life.Life) (points : life.Living) (body : life.Body) :
   Result life.Life
   := do
-  let b ← life.Life.is_dead self
-  if b
-  then ok self
-  else
-    let p ← life.position self.position points body
-    ok { hit_points := points, position := p }
-
-/-- [rules::life::{rules::life::Life}::ended]:
-
-    Visibility: public -/
-def life.Life.ended
-  (self : life.Life) : Result (life.Life × life.Outcome) := do
-  let b ← life.Life.is_dead self
-  if b
-  then ok (self, life.Outcome.Nothing)
-  else ok ({ self with position := position.Position.Dead }, life.Outcome.Died)
+  life.Life.adjusted self points body
 
 /-- [rules::life::{rules::life::Life}::in_position]:
 
@@ -10538,17 +10656,23 @@ def life.Life.in_position
       | position.Position.Incapacitated => ok none
       | position.Position.Stunned => ok none
       | position.Position.Sleeping =>
-        ok (some { self with position := position.Position.Sleeping })
+        ok (some
+          { self with state := (life.State.At position.Position.Sleeping) })
       | position.Position.Resting =>
-        ok (some { self with position := position.Position.Resting })
+        ok (some
+          { self with state := (life.State.At position.Position.Resting) })
       | position.Position.Sitting =>
-        ok (some { self with position := position.Position.Sitting })
+        ok (some
+          { self with state := (life.State.At position.Position.Sitting) })
       | position.Position.Fighting =>
-        ok (some { self with position := position.Position.Fighting })
+        ok (some
+          { self with state := (life.State.At position.Position.Fighting) })
       | position.Position.Standing =>
-        ok (some { self with position := position.Position.Standing })
+        ok (some
+          { self with state := (life.State.At position.Position.Standing) })
       | position.Position.Mounted =>
-        ok (some { self with position := position.Position.Mounted })
+        ok (some
+          { self with state := (life.State.At position.Position.Mounted) })
 
 /-- [rules::life::{rules::life::Life}::stunned]:
 
@@ -10560,7 +10684,9 @@ def life.Life.stunned (self : life.Life) : Result (Option life.Life) := do
   else
     if self.hit_points < 1#i32
     then ok none
-    else ok (some { self with position := position.Position.Stunned })
+    else
+      ok (some
+        { self with state := (life.State.At position.Position.Stunned) })
 
 /-- [rules::life::{rules::life::Life}::risen]:
 
@@ -11482,6 +11608,33 @@ def progress.Progress.is_granted
   if is_granted
   then ok (is_granted, { self with experience := sum })
   else ok (is_granted, self)
+
+/-- [rules::progress::{rules::progress::Progress}::has_experience]:
+
+    Visibility: public -/
+def progress.Progress.has_experience
+  (self : progress.Progress) (points : Std.I32) :
+  Result progress.Progress
+  := do
+  if points > 0#i32
+  then
+    let i ← lift (IScalar.cast .I64 points)
+    ok { self with experience := i }
+  else ok { self with experience := 0#i64 }
+
+/-- [rules::progress::{rules::progress::Progress}::has_level]:
+
+    Visibility: public -/
+def progress.Progress.has_level
+  (self : progress.Progress) («class» : Option Std.Usize) (level : Std.U8) :
+  Result progress.Progress
+  := do
+  match «class» with
+  | none => let a := Array.repeat 11#usize level
+            ok { self with levels := a }
+  | some class1 =>
+    let a ← Array.update self.levels class1 level
+    ok { self with levels := a }
 
 /-- [rules::progress::{rules::progress::Progress}::begins_again]: loop body 0:
 

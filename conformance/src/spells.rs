@@ -31,7 +31,6 @@ use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
 use game::newcomers::{Making, Parts};
-use game::peace::Peace;
 use game::player::ToWrite;
 use game::player::saving::Saving;
 use game::program::Handled;
@@ -3135,12 +3134,6 @@ impl Arrives for Ours<'_> {
         self.happens(Some(Event::Trapped {
             who: self.number(who),
         }));
-    }
-}
-
-impl Peace for Ours<'_> {
-    fn has_peace(&self) -> bool {
-        true
     }
 }
 

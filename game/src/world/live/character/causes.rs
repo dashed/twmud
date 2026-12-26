@@ -48,9 +48,6 @@ pub struct Causes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnFlags {
     /// From the race that they have, whichever that is by now: every player.
-    ///
-    /// TODO: whoever ports `set race` writes a row for FIXES.md. In the C++ server the flags of the
-    /// new race come with the next login only.
     OfRace,
     /// From the record of a monster, whatever its race is.
     OfRecord(Flags),
@@ -74,6 +71,16 @@ impl Causes {
     /// For the files around this one, which say what changes somebody for good.
     pub(super) fn own_mut(&mut self) -> &mut Numbers {
         &mut self.own
+    }
+
+    /// Whether their flags come with their race, as those of every player do.
+    pub(super) fn are_flags_of_race(&self) -> bool {
+        self.own_flags == OwnFlags::OfRace
+    }
+
+    /// See [`Effects::is_born_with`].
+    pub(super) fn is_born_with(&mut self, had: Flags, has: Flags) {
+        self.effects.is_born_with(had, has);
     }
 
     /// The flags of somebody of this race without any effect or item.

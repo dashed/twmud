@@ -1,20 +1,27 @@
 //! Whether somebody lives: their hit points and their position, which change together, and the one
 //! death that comes of them.
 //!
-//! [`Position::Dead`] says that somebody has died and that nobody has seen to it yet. Nothing but
-//! [`Life::risen`] changes the life of the dead, so none of them dies twice, and none is healed on
-//! the way to the grave.
+//! A god can set hit points so low that somebody lies there in [`Position::Dead`]. A wound that
+//! leaves them there ends their life, as does [`Life::ended`] in any position. Once somebody has
+//! died, only [`Life::risen`] can bring them back.
 
 use crate::position::{Condition, Position};
 
 /// Somebody's hit points and position.
 ///
-/// Whoever has hit points left is neither dead nor wounded to the ground, and whoever has none is
-/// at least stunned: no value of this type says otherwise.
+/// While they live, whoever has hit points left is never wounded to the ground. Whoever has none
+/// is at least stunned. Somebody can die with hit points left, as when a god kills them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
     hit_points: i32,
-    position: Position,
+    state: State,
+}
+
+/// [`State::Died`] means somebody has to see to their death. A position alone never does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    At(Position),
+    Died,
 }
 
 /// What came of a change.
@@ -88,7 +95,7 @@ impl Life {
         let hit_points = if hit_points < 0 { 0 } else { hit_points };
         Life {
             hit_points,
-            position: position(Position::Stunned, hit_points, body),
+            state: State::At(position(Position::Stunned, hit_points, body)),
         }
     }
 
@@ -99,12 +106,16 @@ impl Life {
 
     #[must_use]
     pub fn position(self) -> Position {
-        self.position
+        match self.state {
+            State::At(place) => place,
+            State::Died => Position::Dead,
+        }
     }
 
+    /// Whether a death is pending, whatever the position alone would say.
     #[must_use]
     pub fn is_dead(self) -> bool {
-        matches!(self.position, Position::Dead)
+        matches!(self.state, State::Died)
     }
 
     /// Hit points are lost. A number below 0 takes none.
@@ -118,13 +129,13 @@ impl Life {
     /// lie or stand as before. A number below 0 takes none.
     #[must_use]
     pub fn drained(self, by: i32) -> Life {
-        if by < 1 || self.hit_points < 2 {
+        if self.is_dead() || by < 1 || self.hit_points < 2 {
             return self;
         }
         let left = self.hit_points.saturating_sub(by);
         Life {
             hit_points: if left < 1 { 1 } else { left },
-            position: self.position,
+            state: self.state,
         }
     }
 
@@ -134,7 +145,8 @@ impl Life {
         let by = if by < 0 { 0 } else { by };
         let after = restored(self.hit_points, by as u64, if most < 1 { 1 } else { most });
         let had = self.hit_points;
-        self.with(if after < had { had } else { after }, body)
+        let now = if after < had { had } else { after };
+        (self.adjusted(now, body), Outcome::Nothing)
     }
 
     /// Time passes, which gives them so much back. Afterwards nobody has more than `most`, not even who had
@@ -142,32 +154,35 @@ impl Life {
     /// stunned: that does not help them.
     #[must_use]
     pub fn recovered(self, gain: u64, most: i32, body: Body) -> Option<Life> {
-        match self.position {
+        match self.position() {
             Position::Dead | Position::MortallyWounded | Position::Incapacitated => None,
             _ => {
                 let sum = restored(self.hit_points, gain, most);
                 let hit_points = if sum < 1 { 1 } else { sum };
-                Some(Life {
-                    hit_points,
-                    position: position(self.position, hit_points, body),
-                })
+                Some(self.adjusted(hit_points, body))
             }
         }
     }
 
-    /// So many hit points from now on, whatever there were.
+    /// The result of a wound. It can cause one death even for somebody who lay there already.
     pub fn with(self, hit_points: i32, body: Body) -> (Life, Outcome) {
-        if self.is_dead() {
-            return (self, Outcome::Nothing);
+        let now = self.adjusted(hit_points, body);
+        match now.state {
+            State::At(Position::Dead) => now.ended(),
+            _ => (now, Outcome::Nothing),
         }
-        let life = Life {
+    }
+
+    /// The new hit points and their position, as in `@set hitpts` and healing. There is no
+    /// death to see to, and somebody whose death is already being told stays as they are.
+    #[must_use]
+    pub fn adjusted(self, hit_points: i32, body: Body) -> Life {
+        if self.is_dead() {
+            return self;
+        }
+        Life {
             hit_points,
-            position: position(self.position, hit_points, body),
-        };
-        if life.is_dead() {
-            (life, Outcome::Died)
-        } else {
-            (life, Outcome::Nothing)
+            state: State::At(position(self.position(), hit_points, body)),
         }
     }
 
@@ -175,13 +190,7 @@ impl Life {
     /// stay dead.
     #[must_use]
     pub fn given(self, points: Living, body: Body) -> Life {
-        if self.is_dead() {
-            return self;
-        }
-        Life {
-            hit_points: points.0,
-            position: position(self.position, points.0, body),
-        }
+        self.adjusted(points.0, body)
     }
 
     /// An end that does not ask for hit points.
@@ -191,7 +200,7 @@ impl Life {
         }
         let life = Life {
             hit_points: self.hit_points,
-            position: Position::Dead,
+            state: State::Died,
         };
         (life, Outcome::Died)
     }
@@ -215,7 +224,7 @@ impl Life {
             | Position::Standing
             | Position::Mounted => Some(Life {
                 hit_points: self.hit_points,
-                position: wanted,
+                state: State::At(wanted),
             }),
         }
     }
@@ -230,7 +239,7 @@ impl Life {
         }
         Some(Life {
             hit_points: self.hit_points,
-            position: Position::Stunned,
+            state: State::At(Position::Stunned),
         })
     }
 
@@ -287,8 +296,8 @@ mod proofs {
     /// What the head of [`Life`] promises.
     fn is_sound(life: Life) -> bool {
         let hit = life.hit_points;
-        match life.position {
-            Position::Dead => true,
+        match life.position() {
+            Position::Dead => life.is_dead() || hit < -10,
             Position::MortallyWounded => -10 <= hit && hit <= -6,
             Position::Incapacitated => -5 <= hit && hit <= -3,
             // Paralysed with hit points left, or wounded.
@@ -300,7 +309,11 @@ mod proofs {
     fn any_life() -> Life {
         let life = Life {
             hit_points: kani::any(),
-            position: any_position(),
+            state: if kani::any() {
+                State::Died
+            } else {
+                State::At(any_position())
+            },
         };
         kani::assume(is_sound(life));
         life
@@ -338,6 +351,7 @@ mod proofs {
         let (after, outcome) = before.wounded(by, any_body());
         is_a_change(before, after, outcome);
         assert!(after.hit_points() <= before.hit_points());
+        assert!(after.is_dead() == (before.is_dead() || after.hit_points() <= -11));
         kani::cover!(by == i32::MAX, "the worst wound");
         kani::cover!(by < 0, "less than none");
     }
@@ -346,12 +360,17 @@ mod proofs {
     fn what_drains_kills_nobody_and_lifts_nobody() {
         let (before, by): (Life, i32) = (any_life(), kani::any());
         let after = before.drained(by);
-        assert!(is_sound(after) && after.position() == before.position());
+        is_a_change_without_death(before, after);
+        assert!(after.position() == before.position());
         assert!(after.hit_points() <= before.hit_points());
         assert!(after.hit_points() >= before.hit_points().min(1));
         // They lose all of it, as long as one is left.
         let left = i64::from(before.hit_points()) - i64::from(by.max(0));
-        assert!(left < 1 || i64::from(after.hit_points()) == left);
+        assert!(before.is_dead() || left < 1 || i64::from(after.hit_points()) == left);
+        kani::cover!(
+            before.is_dead() && before.hit_points() > 1 && by > 0,
+            "ended with hit points"
+        );
         kani::cover!(before.hit_points() < 0 && by > 0, "the wounded keep it");
         kani::cover!(
             after.hit_points() == 1 && before.hit_points() > 1,
@@ -364,7 +383,7 @@ mod proofs {
     fn healing_kills_nobody() {
         let (before, by, most) = (any_life(), kani::any(), kani::any());
         let (after, outcome) = before.healed(by, most, any_body());
-        assert!(is_sound(after));
+        is_a_change_without_death(before, after);
         assert!(outcome == Outcome::Nothing);
         // They get what was given or less, and nothing above the most.
         let got = i64::from(after.hit_points()) - i64::from(before.hit_points());
@@ -384,6 +403,14 @@ mod proofs {
         kani::cover!(
             got == 0 && by > 0 && before.hit_points() > most.max(1),
             "more than the most"
+        );
+        kani::cover!(
+            before.hit_points() < -11 && got > 0 && after.hit_points() == -11,
+            "still down"
+        );
+        kani::cover!(
+            before.hit_points() == -11 && got > 0 && after.hit_points() > 0,
+            "up again"
         );
         kani::cover!(most < 1 && after.hit_points() == 1, "a most below one");
     }
@@ -418,11 +445,32 @@ mod proofs {
         kani::cover!(after.position() > before.position(), "they get up");
     }
 
+    fn is_a_change_without_death(before: Life, after: Life) {
+        assert!(is_sound(after));
+        assert!(after.is_dead() == before.is_dead());
+        if before.is_dead() {
+            assert!(after == before);
+        }
+    }
+
     #[kani::proof]
-    fn whatever_is_set_kills_once() {
-        let before = any_life();
-        let (after, outcome) = before.with(kani::any(), any_body());
+    fn a_wound_and_a_setting_have_the_same_position() {
+        let (before, hit, body) = (any_life(), kani::any(), any_body());
+        let set = before.adjusted(hit, body);
+        is_a_change_without_death(before, set);
+        let (after, outcome) = before.with(hit, body);
         is_a_change(before, after, outcome);
+        assert!(set.position() == after.position() && set.hit_points() == after.hit_points());
+        if !before.is_dead() {
+            assert!(set.hit_points() == hit);
+            assert!(set.position() == position(before.position(), hit, body));
+            assert!((outcome == Outcome::Died) == (hit <= -11));
+        }
+        kani::cover!(!before.is_dead() && hit == -11, "down without dying");
+        kani::cover!(
+            before.position() == Position::Dead && set.hit_points() == 1 && !set.is_dead(),
+            "a new setting"
+        );
     }
 
     #[kani::proof]
@@ -456,6 +504,10 @@ mod proofs {
         assert!((outcome == Outcome::Died) == !before.is_dead());
         assert!(after.ended() == (after, Outcome::Nothing));
         kani::cover!(before.is_dead(), "the dead");
+        kani::cover!(
+            !before.is_dead() && before.position() == Position::Dead,
+            "they quit"
+        );
         kani::cover!(before.hit_points() == i32::MAX, "in full health");
     }
 

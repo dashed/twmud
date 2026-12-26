@@ -8,7 +8,7 @@ use super::change::{Change, On};
 use crate::abilities::heaviest_weapon;
 
 /// Seconds that pass while a year does in the game: `SECS_PER_MUD_YEAR`.
-const YEAR: i64 = 12 * 30 * 24 * 75;
+pub const YEAR: i64 = 12 * 30 * 24 * 75;
 
 /// Everything but the skills, which are in [`skill`].
 ///

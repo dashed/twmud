@@ -40,6 +40,8 @@ may("game::world::live::World::remodels", "Item").
 % all that they have.
 may("game::clans::pays", "Spent").
 may("game::clans::punish", "Spent").
+% A god who sets what somebody has makes the difference, or destroys it.
+may("game::world::live::World::has_gold", "New").
 % Whoever clones a pile has as many coins again, out of nothing. The server does so, too.
 may("game::newcomers::copy", "New").
 % The gods get what they want for a dead one. Whoever paid for a player whose save cannot be written has it back.

@@ -227,8 +227,9 @@ committed; with the patches applied some of them move by a few lines.
   - spells and skills for all who are around, but only if a god has set
     `AREA_FX_DEADLY` to 2 (`can_hurt`).
 
-  This is from reading the source, and no test compares it. It is the balance of
-  the game, so it is for the owner to decide.
+  `stories::a_god_sets_everything_by_hand` compares a storm before, during and
+  after that change. The remaining cases follow the source. The owner decides
+  the rules for attacking players.
 - **A timer never waits for an hour of the game or more** (`next_pulse`,
   `events.c`): it keeps only the pulse of the hour. So room 4, which has 500
   pulses, moves people on after 200, and item 7822, which has 300, does what it

@@ -76,6 +76,8 @@ pub(super) struct Decrees {
     open_groups: bool,
     /// `AREA_FX_DEADLY`
     deadly_areas: bool,
+    /// `PeacefulFlag` is down.
+    no_peace: bool,
     casino: Casino,
 }
 
@@ -249,12 +251,39 @@ impl World {
         self.decrees.most_granted.0
     }
 
+    /// `set group`. Nothing asks for it but the list of what gods have set.
+    pub fn opens_groups(&mut self, are_open: bool) {
+        self.decrees.open_groups = are_open;
+    }
+
     pub fn are_groups_open(&self) -> bool {
         self.decrees.open_groups
     }
 
+    /// `set areafx`: whether magic that strikes a whole room strikes every player there, but for whoever goes
+    /// with the one who casts it.
+    pub fn makes_areas_deadly(&mut self, are_deadly: bool) {
+        self.decrees.deadly_areas = are_deadly;
+    }
+
     pub fn are_areas_deadly(&self) -> bool {
         self.decrees.deadly_areas
+    }
+
+    /// `set peaceful`: whether there are rooms in which nobody begins a fight.
+    pub fn keeps_peace(&mut self, is_kept: bool) {
+        self.decrees.no_peace = !is_kept;
+    }
+
+    /// Whether nobody may start a fight here: `is_peaceful_around`. A god can lift the ban for all rooms.
+    pub fn is_peaceful_around(&self, who: CharacterId) -> bool {
+        let room = self.room_of(who).and_then(|room| self.room(room));
+        !self.decrees.no_peace && room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL))
+    }
+
+    /// `set casino`
+    pub fn casino_has(&mut self, gold: i32) {
+        self.decrees.casino = Casino(gold);
     }
 
     /// With the hours, and with each game that somebody loses there. It has room for no more than anybody

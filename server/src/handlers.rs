@@ -8,7 +8,7 @@ use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
     admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising,
-    seen, show, shutdown, snoop, stat, system, through, tinkering,
+    seen, setting, show, shutdown, snoop, stat, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -419,6 +419,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::score(play, given.who, now);
         },
+        Handler::Set => |play, given| setting::set(play, given.who, given.argument),
         Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
         Handler::ShieldPunch => uses_a_skill,
         Handler::Shift => uses_a_skill,
@@ -524,6 +525,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wizlist => |play, given| fame::gods_by_trust(play, given.who),
         Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
         Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
+        Handler::Wizset => |play, given| powers::wizset(play, given.who, given.argument),
         Handler::Wizrep => |play, given| notes::note(play, given.who, given.argument, Note::Report),
         Handler::World => |play, given| {
             let heart = &play.game.heart;
@@ -582,7 +584,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rsave
         | Handler::Scry
         | Handler::Search
-        | Handler::Set
         | Handler::SetTrap
         | Handler::Slownames
         | Handler::Stats
@@ -594,7 +595,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Vote
         | Handler::Vprint
         | Handler::Wimp
-        | Handler::Wizset
         | Handler::Zexit
         | Handler::Zreset => return None,
     };

@@ -1,6 +1,7 @@
 //! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
 //! others see them ([`seen`]), their connections ([`links`]), acting through others ([`through`]),
-//! listening to them ([`snoop`]), helping players ([`favors`]), reading what is programmed
+//! listening to them ([`snoop`]), helping players ([`favors`]), setting things by hand ([`setting`]),
+//! reading what is programmed
 //! ([`listings`]), what others have left for them ([`messages`]) and which numbers are free ([`gaps`]),
 //! bringing something new ([`loading`]), changing it ([`tinkering`]) and taking it away ([`purging`]).
 //! A god can ask about a room, a creature or a thing ([`stat`]).
@@ -31,6 +32,7 @@ pub mod powers;
 pub mod purging;
 pub mod raising;
 pub mod seen;
+pub mod setting;
 pub mod show;
 pub mod shutdown;
 pub mod snoop;
@@ -46,6 +48,9 @@ use std::ops::RangeInclusive;
 use crate::player::MOST_TRUST;
 use crate::world::live::money::MOST as MOST_GOLD;
 use crate::world::template::LAST_ROOM;
+
+/// Nobody is a god in another shape, and no monster is one. Who sees whom rests on it.
+const ONLY_PLAYERS: &str = "Only a player in their own body can be a god.\n\r";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Field {

@@ -126,6 +126,17 @@ pub enum Group {
 pub struct Groups(pub i64);
 
 impl Groups {
+    /// One bit for each [`Group`].
+    pub const ALL: Groups = Groups(u32::MAX as i64);
+
+    pub const fn with(self, group: Group) -> Groups {
+        Groups(self.0 | 1 << group as u8)
+    }
+
+    pub const fn without(self, group: Group) -> Groups {
+        Groups(self.0 & !(1 << group as u8))
+    }
+
     /// The C++ server asks with an `int`, in which the bit of [`Group::Wizset`] is the sign: so
     /// whoever has any bit from 31 up has that group.
     pub fn has(self, group: Group) -> bool {

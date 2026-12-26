@@ -52,6 +52,7 @@ mod energy;
 mod feelings;
 mod goes_along;
 mod granted;
+mod guild;
 mod habits;
 mod hunt;
 mod knowing;
@@ -62,6 +63,7 @@ mod poofs;
 mod raised;
 mod reward;
 mod search;
+mod set;
 mod start;
 
 pub use aliases::Aliases;
@@ -72,6 +74,7 @@ pub use conditions::{Condition, Conditions, Feels};
 pub use energy::Energy;
 pub use feelings::{Dislikes, Feeling, Feelings};
 pub use granted::TooEarly;
+pub(crate) use guild::GuildEntry;
 pub use habits::Habits;
 pub use hunt::{Hunt, Trace};
 pub(crate) use life::MORGUE;
@@ -81,6 +84,7 @@ pub use player::Player;
 pub use poofs::Poof;
 pub use reward::Reward;
 pub use search::{Asked, Search};
+pub(crate) use set::Mark;
 pub use start::Beginner;
 
 /// Somebody in the game.
@@ -210,6 +214,7 @@ pub struct Monster {
     /// The words that mean it.
     pub name: Text,
     plays: PlayTime,
+    guild: player::GuildRank,
     /// Its file says nothing of these two: see [`World::takes_up`] and [`World::is_given`].
     classes: ClassSet,
     skills: Skills,
@@ -233,6 +238,7 @@ impl Monster {
             number,
             name,
             plays,
+            guild: player::GuildRank::default(),
             classes: ClassSet::default(),
             skills: Skills::default(),
             chosen: Chosen::default(),
@@ -396,7 +402,7 @@ impl Character {
     }
 
     /// A monster is the shape of the player with this name from now on, and both names mean it.
-    pub(super) fn becomes_a_shape_of(&mut self, player: &[u8]) {
+    pub(super) fn becomes_a_shape_of(&mut self, player: &[u8], classes: ClassSet) {
         if let Who::Monster(Monster {
             number,
             name,
@@ -405,7 +411,9 @@ impl Character {
         }) = &self.who
         {
             let name = [name.as_bytes(), player].join(&b' ');
-            self.who = Who::Shape(Monster::since(*number, Text::from(name), *plays));
+            let mut shape = Monster::since(*number, Text::from(name), *plays);
+            shape.classes = classes;
+            self.who = Who::Shape(shape);
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
         }
     }
@@ -481,14 +489,12 @@ impl World {
     ///
     /// No monster comes with a class: the server drops what a file says of it, so that `HasClass` says
     /// no to each. Yet they have their level as that of a warrior. Some take up a class as they are made,
-    /// with [`World::takes_up`]. In a shape a player has their own.
+    /// with [`World::takes_up`]. A shape starts with the player's classes and keeps any changes to itself.
     pub fn classes_of(&self, who: CharacterId) -> Option<Classes> {
         let is = self.character(who)?;
         let set = match &is.who {
-            Who::Monster(monster) => monster.classes,
-            Who::Player(..) | Who::Shape(_) => {
-                ClassSet(self.player_of(who).map_or(0, |is| is.learned.classes))
-            }
+            Who::Player(_, player) => ClassSet(player.learned.classes),
+            Who::Monster(monster) | Who::Shape(monster) => monster.classes,
         };
         Some(Classes {
             set,

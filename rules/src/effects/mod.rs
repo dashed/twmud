@@ -172,6 +172,14 @@ impl<W: Copy> Effects<W> {
         self.held_down = self.held_down.with(flags);
     }
 
+    /// Whoever had these flags by birth has others from now on, and nothing holds those down. What an effect or
+    /// an item gives stays. The C++ server cannot tell what was set by hand from what is there by birth, so
+    /// that goes, too.
+    pub fn is_born_with(&mut self, had: Flags, has: Flags) {
+        self.by_hand = self.by_hand.without(had);
+        self.held_down = self.held_down.without(has);
+    }
+
     /// An item that changes this is put on. What it gives is there again, whatever took it away.
     pub fn put_on(&mut self, changes: &[Change]) {
         let given = Flags::NONE.with_all(changes);
