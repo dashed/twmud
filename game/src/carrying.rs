@@ -5,6 +5,7 @@
 //! [`World`](crate::world::live::World), and gold in a pile is moved by its `gather` and `new_pile` alone.
 //! Here is what stops somebody, and what everybody reads.
 
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::commands::{CommandNumber, first_that_counts, number, whole};
 use crate::find::{self, Asked, Each, Things, Wanted, first_letters};
 use crate::following;
@@ -142,7 +143,7 @@ fn has_some_of(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, holder
         && let Some([own, _]) = robber_and_robbed(game.world(), who, holder)
     {
         let text = [b"PLAYER LOOT:  ", own, b" just looted from ", &robbed].concat();
-        game.log(&text);
+        all_gods_read(game, &text);
     }
     has_last.is_some()
 }
@@ -224,7 +225,7 @@ fn gets(game: &mut impl Scene, who: CharacterId, item: ItemId, holder: Option<It
             b".",
         ];
         let text = text.concat();
-        game.log(&text);
+        the_file_has(game, &text);
     }
     match game.world_mut().gather(item, who) {
         Ok(coins) => has_found(game, who, coins),
@@ -295,7 +296,7 @@ fn has_found(game: &mut impl Scene, who: CharacterId, coins: u32) {
     if has > 500_000 && coins > 100_000 && is_watched {
         let name = world.name_of(world.who_is(who)).unwrap_or_default();
         let text = [name, format!(" just got {coins} coins").as_bytes()].concat();
-        game.log(&text);
+        all_gods_read(game, &text);
     }
     let world = game.world();
     let flags = world.flags_of(who).unwrap_or_default().affected;

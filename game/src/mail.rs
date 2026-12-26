@@ -20,6 +20,7 @@
 
 use std::fmt;
 
+use crate::channels::log::{Entry, Gods, Subject, logs, the_file_has};
 use crate::find::unseen::real_names;
 use crate::last_corpse::Apart;
 use crate::player::away::Saves;
@@ -28,6 +29,7 @@ use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::save::{self, FileName, InFile, Installed};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
+use crate::world::trust::GRUNT;
 
 pub mod file;
 mod sending;
@@ -104,12 +106,16 @@ fn waiting(game: &mut impl Mailing, to: &FileName) -> Result<Waiting, Damaged> {
     let file = match read {
         Ok(file) => file.unwrap_or_default(),
         Err(why) => {
-            game.log(format!("MAIL - the letters for {name} cannot be read: {why}").as_bytes());
+            the_file_has(
+                game,
+                &format!("MAIL - the letters for {name} cannot be read: {why}"),
+            );
             return Err(Damaged);
         }
     };
     let Ok(found) = file::read(&file) else {
-        game.log(format!("MAIL - the letters for {name} are damaged").as_bytes());
+        let line = format!("MAIL - Invalid Magic Numero in {name} file");
+        logs(game, Entry::new(Subject::Errors, Gods::From(GRUNT), &line));
         return Err(Damaged);
     };
     Ok(Waiting {
@@ -121,7 +127,10 @@ fn waiting(game: &mut impl Mailing, to: &FileName) -> Result<Waiting, Damaged> {
 
 fn log_half_a_letter(game: &mut impl Mailing, to: &FileName) {
     let name = to.as_str();
-    game.log(format!("MAIL - half a letter for {name} is taken away").as_bytes());
+    the_file_has(
+        game,
+        &format!("MAIL - half a letter for {name} is taken away"),
+    );
 }
 
 /// Whose letters those are that somebody asks for. A god in a monster asks for their own. None for a
@@ -235,7 +244,7 @@ fn brings(
 fn log_damage(game: &mut impl Mailing, to: &FileName, letter: &Letter, what: &dyn fmt::Debug) {
     let text = format!(" for {}: {what:?}", to.as_str());
     let line = [b"MAIL - a damaged item from ", letter.from, text.as_bytes()];
-    game.log(&line.concat());
+    the_file_has(game, &line.concat());
 }
 
 /// The letters go if this save, which has all that was in them, is that of whoever they are for, and is
@@ -253,7 +262,7 @@ fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Result<Installed, I
             "ERROR - Unable to delete the letters for {}: {why}",
             to.as_str()
         );
-        game.log(line.as_bytes());
+        the_file_has(game, &line);
     }
     gone.is_ok()
 }

@@ -521,7 +521,7 @@ fn everybody_reads_the_same_of_a_board() {
             cover(worn, "a guild that is only worn");
         }
         cover(damaged(&ours) > before, "a file is damaged");
-        let could_not = |line: &String| line.starts_with("Can't read board");
+        let could_not = |line: &String| line.contains("Can't read board");
         let unread = ours.boards.files.log.iter().any(could_not);
         cover(unread, "nobody can read the file");
         fs::remove_dir_all(folder).unwrap();

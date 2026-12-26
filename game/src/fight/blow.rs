@@ -1,5 +1,6 @@
 //! One blow with a weapon, claws, teeth or the bare hands: `root_hit` and what it calls in fight.c.
 
+use crate::channels::log::{all_gods_read, the_file_has};
 use rules::blows::{Sight, Striker, Struck, chance_to_hit};
 use rules::flags::AffectFlags;
 use rules::position::Position;
@@ -121,7 +122,7 @@ fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool
         None
     };
     if let Some(why_not) = why_not {
-        scene.log(&why_not);
+        the_file_has(scene, &why_not);
         stop(scene, by);
         return false;
     }
@@ -176,7 +177,7 @@ fn weapon(scene: &mut impl Stage, by: CharacterId, blow: Blow) -> Option<Weapon>
         None if blow == Blow::OffHand && world.worn(by, slot).is_some() => {
             let mut text = real_names(world, by).to_vec();
             text.extend(b": using dual wield without a weapon...");
-            scene.log(&text);
+            all_gods_read(scene, &text);
             return None;
         }
         None if blow == Blow::OffHand => (None, Strike::Hit),
@@ -483,7 +484,7 @@ fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, words: &[
     let Some(unleashed) = within::of_a_weapon(world, spell, by, who) else {
         let mut text = format!("Illegal weapon spell: {spell} on ").into_bytes();
         text.extend(words);
-        return scene.log(&text);
+        return all_gods_read(scene, &text);
     };
     if !within::fades(scene, by) {
         scene.lets_out(unleashed);

@@ -15,7 +15,7 @@ use conformance::telling::seeded;
 use conformance::world::NOW;
 use game::boards::{self, BoardNumber, Boarding, Boards, Draft, Ended, NotSaved, Shelf};
 use game::calendar::UnixTime;
-use game::channels::log;
+use game::channels::log::{self, LogLine};
 use game::class::{Class, Levels};
 use game::commands::CommandNumber;
 use game::random::generators::Generators;
@@ -407,6 +407,7 @@ impl Outside for Rest {
 
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
         let saved = self.boards.add(ended, &mut self.files);
+        self.files.log.extend(self.boards.has_said());
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 
@@ -468,7 +469,10 @@ impl Connections for Rust {
 
     fn noticed(&mut self, _: CharacterId, _: Noticed) {}
 
-    fn log(&mut self, _: &[u8]) {}
+    fn keep(&mut self, line: LogLine<'_>) {
+        let line = String::from_utf8_lossy(line.text()).into_owned();
+        self.rest.files.log.push(line);
+    }
 }
 
 impl Pages for Rust {

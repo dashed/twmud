@@ -1,6 +1,7 @@
 //! How a room is shown, and where one can go from it.
 
 use super::{Eyes, items, people};
+use crate::channels::log::the_file_has;
 use crate::color::{GREEN, NORMAL, RED};
 use crate::sight::is_immortal;
 use crate::telling::{Line, Telling};
@@ -140,7 +141,7 @@ pub fn exits(game: &mut impl Eyes, who: CharacterId) {
     }
     for _ in 0..faulty {
         let text = format!("Character is in room {here} with FAULTY exits.");
-        game.log(text.as_bytes());
+        the_file_has(game, &text);
     }
     game.tell(who, "Obvious exits:\n\r");
     match lines.is_empty() {

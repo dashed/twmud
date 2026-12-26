@@ -10,6 +10,7 @@ use std::fmt;
 
 use rules::install::{Disk, install};
 
+use crate::channels::log::{all_gods_read, not_written};
 use crate::commands::halves;
 use crate::telling::{Attention, Stage, Telling};
 use crate::world::live::CharacterId;
@@ -115,9 +116,7 @@ pub fn saves(game: &mut impl Publishing, who: CharacterId) {
     };
     let installed = install(&mut game.disk(notice), &text);
     if let Err(failed) = installed {
-        let (step, why) = (failed.step, failed.why);
-        let line = format!("Can't save {}: {step:?}: {why}", notice.file());
-        game.log(line.as_bytes());
+        all_gods_read(game, &not_written(notice.file(), &failed));
         let text = "It could not be saved, and the log says why. You can use fsave again.\n\r";
         return game.tell(who, text);
     }

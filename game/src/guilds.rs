@@ -11,6 +11,7 @@ pub mod commands;
 pub mod file;
 pub mod log;
 
+use crate::channels::log::all_gods_read;
 use crate::player::saving::{Owner, Saving};
 use crate::telling::Pages;
 
@@ -36,7 +37,7 @@ fn keep(game: &mut impl Scene) -> bool {
     let is_written = game.writes(File::Guilds, &bytes);
     game.world_mut().guilds_are_written(is_written);
     if !is_written {
-        game.log(b"Error writing guildfile");
+        all_gods_read(game, "Error writing guildfile");
     }
     is_written
 }

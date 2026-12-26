@@ -7,6 +7,7 @@
 //! Two decisions need values only, and are apart: [`may_pass`], whether the way is open to somebody,
 //! and [`toll`], what the ground asks of them.
 
+use crate::channels::log::the_file_has;
 use rules::position::Position;
 
 use crate::commands::BETRAYED;
@@ -833,8 +834,9 @@ pub fn come_into(
         }
         Err(why) => {
             if let CannotEnter::Asleep(zone) = why {
-                scene.log(
-                    format!("Zone {} does not wake, and nobody can come in.", zone.0).as_bytes(),
+                the_file_has(
+                    scene,
+                    &format!("Zone {} does not wake, and nobody can come in.", zone.0),
                 );
             }
             Err(why)

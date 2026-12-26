@@ -1,5 +1,6 @@
 //! Somebody is hurt: `damage` and `MissileDamage` in fight.c.
 
+use crate::channels::log::all_gods_read;
 use std::ops::RangeInclusive;
 
 use rules::blows::{Feels, Landing, Target, Wards, With, left_of};
@@ -180,7 +181,7 @@ fn may_hurt(
     if struck.life().is_dead() {
         let mut text = b"DamCheckDeny called for dead victim: ".to_vec();
         text.extend(name_of(world, who));
-        scene.log(&text);
+        all_gods_read(scene, &text);
         return Err(Fate::Died);
     }
     let room = world.room_of(by).and_then(|room| world.room(room));
@@ -188,7 +189,7 @@ fn may_hurt(
     if let Some(room) = room.filter(|room| room.flags.has(RoomFlags::PEACEFUL) && !is_let) {
         let (what, number) = (with.number(), room.number().0);
         let text = format!("damage(,,,{what}) called in PEACEFUL room, room number = {number}");
-        scene.log(text.as_bytes());
+        all_gods_read(scene, &text);
         return Err(Fate::Lives);
     }
     Ok(())
@@ -344,7 +345,7 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
     else {
         let mut text = name_of(world, who);
         text.extend(b" has AFF_LIFE_PROT but no life saver");
-        return scene.log(&text);
+        return all_gods_read(scene, &text);
     };
     let act = |text| Act::new(text, who).with(saver).towards(who).hidden();
     let room = "$N disappears as $p shatters with a blinding flash of light!";
@@ -362,7 +363,7 @@ fn saves_their_life(scene: &mut impl Scene, who: CharacterId) {
         let mut text = b"Recalling ".to_vec();
         text.extend(name_of(world, who));
         text.extend(format!(" to non-exist room {}\n\r", home.0).as_bytes());
-        scene.log(&text);
+        all_gods_read(scene, &text);
     }
     is_taken_to(scene, who, home);
     let act = Act::new("$n appears in the middle of the room.", who);

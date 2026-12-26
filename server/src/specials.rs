@@ -10,6 +10,7 @@
 use game::behind::{self, Sells};
 use game::berry::{self, BERRY};
 use game::boards::{self, BoardNumber};
+use game::channels::log::all_gods_read;
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
 use game::gateways::{self, Gateway};
@@ -293,17 +294,17 @@ impl<P> bank::Scene for Play<'_, P> {
             return;
         };
         let Some(hall) = self.game.world.find_room(GUARD_HALL) else {
-            return self.game.log(b"No guard hall for bounty hunters");
+            return all_gods_read(self, "No guard hall for bounty hunters");
         };
         let Ok(hunter) = newcomers::monster(kind, &mut self.parts()) else {
             let text = format!("Problem loading bounty hunter: {kind}");
-            return self.game.log(text.as_bytes());
+            return all_gods_read(self, &text);
         };
         // There is no reason why not: a zone sleeps for players only.
         let _ = come_into(self, hunter, hall);
         self.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);
         let text = format!("Launching bounty hunter {kind}");
-        self.game.log(text.as_bytes());
+        all_gods_read(self, &text);
     }
 }
 
@@ -311,7 +312,7 @@ impl<P> guilds::Scene for Play<'_, P> {
     fn writes(&mut self, file: guilds::File, bytes: &[u8]) -> bool {
         let written = self.game.files.write_guilds(file, bytes);
         if let Err(why) = &written {
-            self.game.log(format!("The guilds: {why}").as_bytes());
+            all_gods_read(self, &format!("The guilds: {why}"));
         }
         written.is_ok()
     }

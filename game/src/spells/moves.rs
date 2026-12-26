@@ -7,6 +7,7 @@ use super::working::{
     Around, Goal, Magic, People, Source, Working, is_around, is_god, level_of, reads, saves, show,
     turns_on,
 };
+use crate::channels::log::all_gods_read;
 use crate::fight::{Blow, name_of};
 use crate::movement::{come_into, may_be_in, may_go_home, may_travel, together};
 use crate::random::Random;
@@ -77,7 +78,9 @@ pub(super) fn carry_out(stage: &mut impl Magic, working: &Working, moves: Move) 
         (Move::ThroughTheWilds, None) => {
             reads(stage, caster, "Who do you wish to nature walk to?\n\r");
         }
-        (Move::Here, _) if working.source != Source::Spell => stage.log(b"screwup in summon"),
+        (Move::Here, _) if working.source != Source::Spell => {
+            all_gods_read(stage, "screwup in summon")
+        }
         (Move::Here, Some(target)) => summon(stage, working, target),
         // For nobody.
         (Move::Anywhere | Move::Here, None) => (),
@@ -240,7 +243,7 @@ fn is_closed(stage: &mut impl Magic, caster: CharacterId, number: RoomNumber) {
         "Astral Walk Failed -- Target room ({}) does not exist.",
         number.0
     );
-    stage.log(text.as_bytes());
+    all_gods_read(stage, &text);
     reads(stage, caster, NO_GATE);
 }
 
@@ -392,7 +395,7 @@ fn call(stage: &mut impl Magic, caster: CharacterId, target: CharacterId) {
             let world = stage.world();
             let who = world.name_of(caster).unwrap_or_default();
             let text = [who, b" summoned aggressive : ", &name_of(world, target)].concat();
-            stage.log(&text);
+            all_gods_read(stage, &text);
         }
     }
     if !is_furious && !is_god(stage, caster) {

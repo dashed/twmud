@@ -6,6 +6,7 @@
 use super::company::{comes, empties, follows, new};
 use super::makes::FAILS;
 use super::working::{Magic, Working, level_of, reads, show};
+use crate::channels::log::all_gods_read;
 use crate::decay::leaves_what_is_inside;
 use crate::following::{by_magic, has_place};
 use crate::leaving::{self, Leaver};
@@ -136,7 +137,10 @@ fn a_player(
     name: &Name,
 ) -> Result<(), &'static str> {
     let Some(soul) = Soul::find(stage, name) else {
-        stage.log(&[b"Ressing non existent char: ", name.as_bytes()].concat());
+        all_gods_read(
+            stage,
+            &[b"Ressing non existent char: ", name.as_bytes()].concat(),
+        );
         return Err(NO_PLAYER);
     };
     let world = stage.world();

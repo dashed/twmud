@@ -4,6 +4,7 @@
 use conformance::playable::character;
 use conformance::recovery::an_hour;
 use game::calendar::{Clock, EPOCH, UnixTime};
+use game::channels::log::LogLine;
 use game::decay::{self, How};
 use game::pulse::Heart;
 use game::random::{Chances, Random};
@@ -56,7 +57,7 @@ impl Connections for Street<'_> {
 
     fn noticed(&mut self, _: CharacterId, _: Noticed) {}
 
-    fn log(&mut self, _: &[u8]) {}
+    fn keep(&mut self, _: LogLine<'_>) {}
 }
 
 impl Chances for Street<'_> {

@@ -16,6 +16,7 @@ use conformance::casting::cut;
 use conformance::drive::Program;
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::world::NOW;
+use game::channels::log::LogLine;
 use game::class::{Class, Classes};
 use game::random::{Chances, Random};
 use game::sight::View;
@@ -245,8 +246,8 @@ impl Connections for Room {
         unreachable!("nobody has a program, and yet {what:?}");
     }
 
-    fn log(&mut self, text: &[u8]) {
-        unreachable!("{} is in the log", String::from_utf8_lossy(text));
+    fn keep(&mut self, line: LogLine<'_>) {
+        unreachable!("{} is in the log", String::from_utf8_lossy(line.text()));
     }
 }
 

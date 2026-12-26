@@ -11,6 +11,7 @@
 //!
 //! What a killing brings to the killer is in `killed`, and what becomes of the dead in `death`.
 
+use crate::channels::log::{Entry, Gods, Subject, logs};
 use crate::effects::cuts::Disguise;
 use crate::find::unseen::real_names;
 use crate::spells::{LetsOut, together};
@@ -142,7 +143,7 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
         let mut text = b"Fighting ".to_vec();
         text.extend(real_names(scene.world(), who));
         text.extend(b" set to fighting another.");
-        return scene.log(&text);
+        return logs(scene, Entry::new(Subject::Programs, Gods::All, &text));
     }
     let world = scene.world_mut();
     if world.start_fight(who, whom).is_err() {

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use game::attacking::retreat;
+use game::channels::log::LogLine;
 use game::commands::Group;
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
@@ -1239,9 +1240,10 @@ impl Connections for Ours<'_> {
         unreachable!("nobody watches");
     }
 
-    fn log(&mut self, text: &[u8]) {
+    fn keep(&mut self, line: LogLine<'_>) {
         assert!(!self.wakes, "nothing here is for the log");
-        self.log.push(String::from_utf8(text.to_vec()).unwrap());
+        let line = String::from_utf8(line.text().to_vec());
+        self.log.push(line.unwrap());
     }
 }
 

@@ -130,6 +130,25 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// A line that the file of the log gets. [`logs`](super::log::logs) makes it of an entry for gods. Everybody else
+/// has to say that no god reads it:
+///
+/// ```compile_fail,E0603
+/// let line = game::channels::log::LogLine(b"Everybody is a god from now on.");
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct LogLine<'a>(pub(super) &'a [u8]);
+
+impl<'a> LogLine<'a> {
+    pub(crate) fn that_no_god_reads(text: &'a [u8]) -> LogLine<'a> {
+        LogLine(text)
+    }
+
+    pub fn text(self) -> &'a [u8] {
+        self.0
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;

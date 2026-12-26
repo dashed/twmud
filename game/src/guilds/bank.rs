@@ -4,6 +4,7 @@
 use super::log;
 use super::{All, File, Scene};
 use crate::bank::{BALANCE, DEPOSIT, WITHDRAW};
+use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, begins, first_that_counts, number};
 use crate::find::unseen::real_names;
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
@@ -208,6 +209,6 @@ fn write_down(game: &mut impl Scene, who: CharacterId, deed: Deed, amount: u32, 
     all.add(&name, deed, amount, guild);
     let bytes = log::write(all);
     if !game.writes(File::Log, &bytes) {
-        game.log(b"Error writing guildlogfile");
+        all_gods_read(game, "Error writing guildlogfile");
     }
 }

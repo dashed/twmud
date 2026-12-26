@@ -3,6 +3,7 @@
 //! forest, is for the [`World`](crate::world::live::World) alone: `spevent_type` in the server.
 
 use super::working::is_god;
+use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::skills::Skill;
 use crate::telling::{Line, Stage, Telling, pronoun};
@@ -111,7 +112,7 @@ pub fn call_fire(stage: &mut impl Stage, caster: CharacterId) {
             ],
         ),
         // Nothing comes of it, as of the whole spell: the server is not finished here either.
-        _ => return stage.log(b"Illegal number of casters in inferno!"),
+        _ => return all_gods_read(stage, "Illegal number of casters in inferno!"),
     };
     let seen = seen.concat();
     let has_class = world
@@ -147,7 +148,7 @@ pub fn call_fire(stage: &mut impl Stage, caster: CharacterId) {
     stage
         .world_mut()
         .waits_for_others(caster, Skill::Inferno, names.len());
-    stage.log(&started);
+    all_gods_read(stage, &started);
 }
 
 /// A pulse is over for magic that goes on by itself.

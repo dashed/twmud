@@ -2,6 +2,7 @@
 //! own, the void, and learns a little there: `check_idling` in comm.c. What they type next brings them
 //! back into the talk of others, but not to the room where they were. Only a new connection does that.
 
+use crate::channels::log::the_file_has;
 use std::collections::BTreeMap;
 
 use crate::fight;
@@ -79,7 +80,10 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId) {
 pub fn hour(game: &mut impl Scene, who: CharacterId) {
     let is_at_sea = number_of_room(game.world(), who).is_some_and(|room| SHIPS.contains(&room.0));
     if is_at_sea && !game.pirates_are_here() {
-        game.log(b"Sending character back to temple square from pirate quest.");
+        the_file_has(
+            game,
+            "Sending character back to temple square from pirate quest.",
+        );
         if let Some(temple) = game.world().find_room(TEMPLE) {
             let _ = come_into(game, who, temple);
         }

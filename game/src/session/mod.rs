@@ -642,7 +642,8 @@ impl Sessions {
         name
     }
 
-    /// Somebody has entered the game from this address. Their connection is not among the others.
+    /// Somebody has entered the game from this address. Their connection is not among the others, and they read of
+    /// it too if they are a god: so whoever sends them their answer then asks for [`Sessions::tells_of_addresses`].
     fn has_entered(&mut self, player: &Name, host: &[u8], outside: &mut impl Outside) {
         let there = self.all.values().filter(|session| session.host == host);
         let mut others: Vec<Name> = there
@@ -653,7 +654,6 @@ impl Sessions {
             .collect();
         outside.newest_first(&mut others);
         self.addresses.comes(player, &others, outside);
-        self.tells_of_addresses(outside);
     }
 
     /// The log says how the list of those who come from the same address has changed.

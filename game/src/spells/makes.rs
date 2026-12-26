@@ -2,6 +2,7 @@
 
 use super::songs;
 use super::working::{Around, Magic, Needs, Working, classes_of, reads};
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::class::Class;
 use crate::commands::first_that_counts;
 use crate::skills::Skill;
@@ -207,7 +208,7 @@ fn bring(
 ) -> Option<ItemId> {
     let Some(template) = stage.world().item_kinds().find(kind).cloned() else {
         let text = format!("Object (V) {} does not exist in database.", kind.0);
-        stage.log(text.as_bytes());
+        all_gods_read(stage, &text);
         has_no_such_kind(stage, caster, spell);
         return None;
     };
@@ -215,7 +216,7 @@ fn bring(
     let place = Place::Carried(caster);
     let comes = stage.world_mut().add_item(item, place);
     if let Err(why) = comes {
-        stage.log(format!("No {kind} for a spell: {why:?}").as_bytes());
+        the_file_has(stage, &format!("No {kind} for a spell: {why:?}"));
         reads(stage, caster, FAILS);
     }
     comes.ok()
@@ -224,7 +225,7 @@ fn bring(
 /// The world has no such thing or monster as this spell makes. The caster reads so, and the log says in
 /// which spell.
 pub(super) fn has_no_such_kind(stage: &mut impl Magic, caster: CharacterId, spell: &str) {
-    stage.log(format!("screwup in {spell}.").as_bytes());
+    all_gods_read(stage, &format!("screwup in {spell}."));
     reads(stage, caster, FAILS);
 }
 

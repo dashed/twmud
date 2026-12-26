@@ -2,6 +2,7 @@
 //! here, from the world and from the connections. This is the one type that has all of these traits.
 
 use std::io;
+use std::mem;
 use std::rc::Rc;
 
 use game::bans::Bans;
@@ -10,6 +11,7 @@ use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
+use game::channels::log::{Entry, Gods, LogLine, Subject, all_gods_read, logs};
 use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
@@ -90,6 +92,14 @@ impl<P> Play<'_, P> {
         self.game.is_missing(part);
     }
 
+    /// Gods read what the game had to say to them without anybody who could tell them: [`Game::all_gods_read`].
+    pub fn tells_gods(&mut self) {
+        for line in mem::take(&mut self.game.for_gods) {
+            let entry = Entry::new(Subject::Errors, Gods::All, &line);
+            logs(self, entry.unwritten());
+        }
+    }
+
     /// They stay as the server has read them, whatever happens meanwhile.
     pub fn texts(&self) -> Rc<Texts> {
         Rc::clone(&self.game.texts)
@@ -163,7 +173,7 @@ impl<P> Play<'_, P> {
                 let read = "$n is zapped by $p and instantly drops it.";
                 self.act(&Act::new(read, who).with(item), To::Room);
             }
-            reset::Event::Complaint(complaint) => self.game.log(complaint.to_string().as_bytes()),
+            reset::Event::Complaint(complaint) => all_gods_read(self, &complaint.to_string()),
         }
     }
 
@@ -178,8 +188,7 @@ impl<P> Play<'_, P> {
                 self.game.world.remove_item(item);
             }
             sweep::Event::Banishes(who) => {
-                self.game
-                    .log(b"clean_one_room: Sending character to the void");
+                all_gods_read(self, "clean_one_room: Sending character to the void");
                 self.game.world.leave(who);
                 if let Some(void) = self.game.world.find_room(RoomNumber::VOID) {
                     // If they cannot go there, they stay, and the zone is reset around them.
@@ -292,8 +301,8 @@ impl<P> Connections for Play<'_, P> {
         programs.old().saw(self, &mut Moment::begins(), who, act);
     }
 
-    fn log(&mut self, text: &[u8]) {
-        self.game.log(text);
+    fn keep(&mut self, line: LogLine<'_>) {
+        self.game.log(line.text());
     }
 }
 
@@ -437,7 +446,7 @@ impl<P> Doorkeeping for Play<'_, P> {
 
     fn keeps(&mut self, bans: Bans) -> bool {
         if let Err(not) = self.game.files.write_bans(&bans) {
-            self.game.log(not.why.as_bytes());
+            all_gods_read(self, &not.why);
             if !not.is_there {
                 return false;
             }
@@ -455,13 +464,8 @@ impl<P> following::Obeying for Play<'_, P> {
 
 impl<P> Boarding for Play<'_, P> {
     fn boards(&mut self) -> (&mut Boards, impl Shelf) {
-        let Game {
-            boards,
-            files,
-            heart,
-            ..
-        } = &mut *self.game;
-        (boards, files.boards(heart.now()))
+        let Game { boards, files, .. } = &mut *self.game;
+        (boards, files.boards())
     }
 
     fn is_written_on(&self, board: BoardNumber) -> bool {
@@ -787,7 +791,7 @@ impl<P> Notes for Play<'_, P> {
     fn note_down(&mut self, note: Note, line: &Line) -> bool {
         let written = self.game.files.note_down(note, line);
         if let Err(why) = &written {
-            self.game.log(format!("{}: {why}", note.file()).as_bytes());
+            all_gods_read(self, &format!("{}: {why}", note.file()));
         }
         written.is_ok()
     }
@@ -795,7 +799,7 @@ impl<P> Notes for Play<'_, P> {
     fn last_notes(&mut self, note: Note) -> End {
         let end = self.game.files.last_notes(note);
         end.unwrap_or_else(|why| {
-            self.game.log(format!("{}: {why}", note.file()).as_bytes());
+            all_gods_read(self, &format!("{}: {why}", note.file()));
             End::default()
         })
     }
@@ -803,7 +807,9 @@ impl<P> Notes for Play<'_, P> {
 
 impl<P> saving::Saving for Play<'_, P> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
-        self.game.keep(save)
+        let kept = self.game.keep(save);
+        self.tells_gods();
+        kept
     }
 }
 

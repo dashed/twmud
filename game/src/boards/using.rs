@@ -1,6 +1,7 @@
 //! What somebody does in front of a board: `look`, `read`, `write` and `remove`.
 
 use super::{BoardNumber, Boards, Draft, MOST_MESSAGES, Needs, NotSaved, Shelf};
+use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, first_that_counts, is_space, number};
 use crate::find::is_named;
 use crate::find::unseen::real_names;
@@ -93,8 +94,20 @@ fn board_near(world: &World, who: CharacterId) -> Option<(BoardNumber, ItemId)> 
 fn opened(game: &mut impl Boarding, board: BoardNumber, item: ItemId) -> Needs {
     let values = game.world().item(item).map(|item| item.values);
     let (boards, mut shelf) = game.boards();
-    let is = boards.open(board, values.unwrap_or_default(), &mut shelf);
-    is.needs
+    let needs = boards
+        .open(board, values.unwrap_or_default(), &mut shelf)
+        .needs;
+    drop(shelf);
+    tells_gods(game);
+    needs
+}
+
+/// What went wrong with a file: the log and gods have it before anything else is said.
+fn tells_gods(game: &mut impl Boarding) {
+    let said = game.boards().0.has_said();
+    for line in said {
+        all_gods_read(game, &line);
+    }
 }
 
 /// `board_show_board`
@@ -220,6 +233,7 @@ fn removes(
     let (boards, mut shelf) = game.boards();
     let saved = boards.remove(board, place, &mut shelf);
     drop(shelf);
+    tells_gods(game);
     game.tell(who, "Message removed.\n\r");
     let seen = Phrase::from("$n just removed message ")
         .words(number.to_string().as_bytes())

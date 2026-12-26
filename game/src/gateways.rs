@@ -2,6 +2,7 @@
 //! another room, and whoever enters it comes out there: `portal`, `mirror` and `stones` in spec_obj.c, and
 //! `astral_pool` in spec_astral.c.
 
+use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::{self, People, Wanted};
 use crate::looking::{self, Eyes, look_from_afar};
@@ -169,7 +170,10 @@ pub fn hears(
         return false;
     };
     let Some(room) = scene.world().find_room(to) else {
-        scene.log(format!("illegal room {} for {} target.", to.0, texts.name).as_bytes());
+        all_gods_read(
+            scene,
+            &format!("illegal room {} for {} target.", to.0, texts.name),
+        );
         let text = format!(
             "This {} is experiencing technical difficulties.\n\r",
             texts.name

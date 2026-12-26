@@ -23,6 +23,7 @@ use super::skies;
 use super::things;
 use super::together;
 use crate::calendar::weather::Sky;
+use crate::channels::log::all_gods_read;
 use crate::class::Classes;
 use crate::doors;
 use crate::effects::race;
@@ -324,12 +325,12 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Fate {
         (Source::Spell | Source::Scroll | Source::Wand, _) if matches!(doing, Doing::Unlocks) => {
             doors::knock(stage, caster, words);
         }
-        _ if matches!(doing, Doing::Unlocks) => stage.log(b"serious error in Knock."),
+        _ if matches!(doing, Doing::Unlocks) => all_gods_read(stage, "serious error in Knock."),
         (Source::Spell, _) if matches!(doing, Doing::ChangesTheSky) => {
             skies::change(stage, caster, words);
         }
         _ if matches!(doing, Doing::ChangesTheSky) => {
-            stage.log(b"Serious screw-up in control weather!");
+            all_gods_read(stage, "Serious screw-up in control weather!");
         }
         _ if let Doing::Moves(moves) = doing
             && moves.is_for_one() =>

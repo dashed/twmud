@@ -6,6 +6,7 @@ use super::songs::has_instrument;
 use super::working::{
     Magic, People, Working, is_god, level_of, reads, saves, show, show_actor, turns_on,
 };
+use crate::channels::log::all_gods_read;
 use crate::effects::cuts::{Dispelling, Dispels};
 use crate::pulse::ROUND;
 use crate::sight::is_player;
@@ -64,7 +65,7 @@ fn fade(stage: &mut impl Stage, target: CharacterId, one: Dispels) {
     stage.act(&act, To::Room);
     match fades.own {
         Ok(text) => stage.tell(target, Line::Plain(format!("{text}\n\r").as_bytes())),
-        Err(missing) => stage.log(missing.to_string().as_bytes()),
+        Err(missing) => all_gods_read(stage, &missing.to_string()),
     }
     if let Some(mut effects) = stage.world_mut().effects_mut(target) {
         effects.dispel(one);

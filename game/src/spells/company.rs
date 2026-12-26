@@ -4,6 +4,7 @@
 
 use super::makes::has_no_such_kind;
 use super::working::{Around, Magic, Working, is_around, level_of, reads};
+use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::effects::worn::{better_armor, built_in};
 use crate::find::best_named;
@@ -251,7 +252,7 @@ pub(super) fn summon(stage: &mut impl Magic, working: &Working, summons: &Summon
     };
     let Some(who) = new(stage, MonsterNumber(*kind)) else {
         let text = format!("bad mob vnum in {}", summons.called);
-        return stage.log(text.as_bytes());
+        return all_gods_read(stage, &text);
     };
     let called = stage.world().character(who);
     let is_huge = called.is_some_and(|is| is.traits().flags.has(MonsterFlags::HUGE));
@@ -415,7 +416,7 @@ pub(super) fn new(stage: &mut impl Magic, kind: MonsterNumber) -> Option<Charact
     let called = stage.calls(kind);
     if called.is_err() {
         let text = format!("Mobile (V) {} does not exist in database.", kind.0);
-        stage.log(text.as_bytes());
+        all_gods_read(stage, &text);
     }
     called.ok()
 }

@@ -6,6 +6,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use game::calendar::{Clock, UnixTime};
+use game::channels::log::LogLine;
 use game::commands::Command;
 use game::fight::{Blow, Flees, Strikes};
 use game::hunt::Tracked;
@@ -613,8 +614,8 @@ impl Connections for Ours<'_> {
         self.inner.noticed(who, what);
     }
 
-    fn log(&mut self, text: &[u8]) {
-        self.inner.log(text);
+    fn keep(&mut self, line: LogLine<'_>) {
+        self.inner.keep(line);
     }
 }
 

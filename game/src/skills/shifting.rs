@@ -4,6 +4,7 @@
 use super::shifter::INTO_A_SHAPE;
 use super::user::Played;
 use super::using::{Drawn, ask};
+use crate::channels::log::all_gods_read;
 use crate::commands::{Call, whole};
 use crate::find::{Things, Wanted, item};
 use crate::shapes;
@@ -118,8 +119,11 @@ fn can_be(stage: &mut impl Played, me: CharacterId, of: Of) -> Result<CharacterI
         return Err(Cannot::Fail(LOST));
     }
     let Ok(shape) = stage.calls(of.kind) else {
-        stage.log(format!("Mobile (V) {} does not exist in database.", of.kind.0).as_bytes());
-        stage.log(b"screwup in shift skill.");
+        all_gods_read(
+            stage,
+            &format!("Mobile (V) {} does not exist in database.", of.kind.0),
+        );
+        all_gods_read(stage, "screwup in shift skill.");
         return Err(Cannot::Try(shapes::NO_SUCH_BODY));
     };
     let world = stage.world();

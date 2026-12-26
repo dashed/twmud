@@ -4,6 +4,7 @@
 //! Who has died is for the [`World`] to say. Each step here costs what the one before gives, so it
 //! comes once for each death: see [`life`](crate::world::live::life).
 
+use crate::channels::log::all_gods_read;
 use rules::life::Living;
 use rules::position::Position;
 
@@ -256,7 +257,7 @@ pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId, now: UnixTime) {
     };
     let mut text = name_of(world, who);
     text.extend(format!(" hit a death trap: {}", room.number().0).as_bytes());
-    scene.log(&text);
+    all_gods_read(scene, &text);
     // Both are parted before either goes, so neither comes back to the other.
     let world = scene.world_mut();
     let mount = world.parts_with_the_mount(who);
@@ -315,7 +316,7 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     let mut text = scene.world().name_of(who).unwrap_or_default().to_vec();
     text.truncate(MOST_OF_A_NAME);
     text.extend(b" died and stays: the save failed.");
-    scene.log(&text);
+    all_gods_read(scene, &text);
     together::all_ends(scene, who);
     following::part(scene, who);
     let world = scene.world_mut();
@@ -356,7 +357,7 @@ pub(super) fn is_taken_to(scene: &mut (impl Stage + Sweeps), who: CharacterId, h
     }
     let mut text = scene.world().name_of(who).unwrap_or_default().to_vec();
     text.extend(b" cannot be taken home, nor to the temple.");
-    scene.log(&text);
+    all_gods_read(scene, &text);
 }
 
 const MOST_OF_A_NAME: usize = 64;

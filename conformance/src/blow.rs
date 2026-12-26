@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
+use game::channels::log::LogLine;
 use game::class::{Class, Levels};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
@@ -1216,9 +1217,9 @@ impl Connections for Ours<'_> {
         panic!("nobody watches, and yet {what:?}");
     }
 
-    fn log(&mut self, text: &[u8]) {
+    fn keep(&mut self, line: LogLine<'_>) {
         // The server's is read by lines, and some of its texts end with one more.
-        let text = String::from_utf8(text.to_vec()).unwrap();
+        let text = String::from_utf8(line.text().to_vec()).unwrap();
         self.log.push(text.trim_end().to_owned());
     }
 }

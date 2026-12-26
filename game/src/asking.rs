@@ -4,6 +4,7 @@
 
 use crate::calendar::Shown;
 use crate::calendar::weather::{Sky, Weather};
+use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{Command, Groups, whole};
 use crate::sight::{View, is_player};
@@ -75,7 +76,7 @@ pub fn terrain(game: &mut impl Connections, who: CharacterId) {
         Some(Sector::Sky) => "sky",
         None => {
             let text = format!("Illegal sector type in room {}", room.number());
-            game.log(text.as_bytes());
+            all_gods_read(game, &text);
             let text = "Ack! Please report this room to a god, it's undefined.\n\r";
             return game.tell(who, text);
         }

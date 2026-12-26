@@ -12,6 +12,7 @@
 
 use std::rc::Rc;
 
+use game::channels::log::{self, Gods, Subject, logs};
 use game::commands::Words;
 use game::find::{self, Things, Wanted, unseen};
 use game::moment::{self, Deaths, Holds, Moment};
@@ -24,7 +25,7 @@ use game::program::{
 };
 use game::sight::{can_see, can_see_item};
 use game::slot::Slot;
-use game::telling::{Connections, Line, Stage, Telling};
+use game::telling::{Line, Stage, Telling};
 use game::world::code::ItemKind;
 use game::world::flags::{self, WearFlags};
 use game::world::live::{
@@ -672,7 +673,7 @@ impl<P> program::World for Play<'_, P> {
             Entry::Wrong(wrong) => text.extend(wrong.to_string().bytes()),
             Entry::Old(wrong) => text.extend(wrong.to_string().bytes()),
         }
-        Connections::log(self, &text);
+        logs(self, log::Entry::new(Subject::Programs, Gods::All, &text));
     }
 }
 

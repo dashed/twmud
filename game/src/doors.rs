@@ -9,6 +9,7 @@
 //! A command of a zone changes one side only, and the files have another command for the other one:
 //! see [`crate::zones`].
 
+use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::find::{Among, Found, Things, first_letters, is_named, person_or_item};
 use crate::slot::Slot;
@@ -442,7 +443,10 @@ pub fn burst(stage: &mut impl Stage, who: CharacterId, way: Direction) {
     let to = exit.to.0;
     if work(stage.world_mut(), room, way, Work::Unlock).is_none() {
         let from = stage.world().room(room).map_or(0, |room| room.number().0);
-        stage.log(format!("Inconsistent door locks in rooms {from}->{to}").as_bytes());
+        all_gods_read(
+            stage,
+            &format!("Inconsistent door locks in rooms {from}->{to}"),
+        );
     }
     if let Some(behind) = work(stage.world_mut(), room, way, Work::Open) {
         read_behind(stage, behind, way, " is opened from the other side.\n\r");

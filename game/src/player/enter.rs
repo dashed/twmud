@@ -82,6 +82,34 @@ pub enum Adjustment {
     LeftOut(ItemNumber, CannotPut),
 }
 
+impl Adjustment {
+    /// What gods read of it, if the server tells them: `read_player` in db.player.c.
+    pub fn lines(&self, name: &str) -> Vec<String> {
+        match self {
+            Adjustment::Skill { number, was, now } => {
+                let Some(skill) = skills::Skill::from_number(*number as i32) else {
+                    return vec![format!("{name} knows non-existent skill: {number}, {was}")];
+                };
+                let called = skill.terms().name;
+                let mut lines = Vec::new();
+                if *was > skill.most() {
+                    lines.push(format!("{name} skill has illegal value: {called} ({was})"));
+                }
+                if *now == 0 {
+                    lines.push(format!("{name} has skill outside of class: {called}"));
+                }
+                lines
+            }
+            Adjustment::Effect(lost) => lost.line(name).into_iter().collect(),
+            Adjustment::HitPointRule => vec![
+                "Bug in read_player: ch->player.hpsystem==0".to_owned(),
+                "Changing to make current".to_owned(),
+            ],
+            _ => Vec::new(),
+        }
+    }
+}
+
 pub(crate) const MOST_TRUST: i8 = 10;
 const GOLD_OF_A_GOD: i32 = 100_000;
 /// `CLASS_MONK` and `CLASS_BARD`, who can have what is not for their classes.

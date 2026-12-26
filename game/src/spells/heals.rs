@@ -3,6 +3,7 @@
 //! How much somebody can have is the business of [`recovery`], what they have that of the world, and
 //! what a healer learns that of [`learning`].
 
+use crate::channels::log::all_gods_read;
 use rules::position::Position;
 
 use super::saving::Saving;
@@ -339,7 +340,7 @@ pub(super) fn bless(stage: &mut impl Magic, working: Working) {
     if source != Source::Potion {
         let text =
             "A paladins blessing was cast as a spell, this is a serious bug - fix immediately";
-        return stage.log(text.as_bytes());
+        return all_gods_read(stage, &text);
     }
     let one = stage.world().character(caster);
     let alignment = one.map_or(0, |one| one.traits().alignment);
