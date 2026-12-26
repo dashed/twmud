@@ -360,7 +360,12 @@ impl Game {
         self.log(b"Loading saved corpse.");
         let mut files = self.files.of_players(self.heart.now());
         let mut parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
-        match last_corpse::comes_back(&mut files, &mut parts) {
+        let mut notices = Vec::new();
+        let back = last_corpse::comes_back(&mut files, &mut parts, &mut notices);
+        for line in notices {
+            self.log(&line);
+        }
+        match back {
             Ok(None) => self.log(b"No corpse file present... corpses not loaded."),
             Ok(Some(_)) => {}
             Err(why) => self.log(format!("Error in loading corpse from file! {why}").as_bytes()),

@@ -1,14 +1,15 @@
 //! An item in a save, and in the game.
 
+use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::save::record::{Item as Saved, ItemEffect};
 use crate::save::{Items, LongText};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, WearFlags};
-use crate::world::live::{Item, ItemId, Weight, World};
+use crate::world::live::{CharacterId, Item, ItemId, Weight, World};
 use crate::world::making;
 use crate::world::number::ItemNumber;
-use crate::world::template::{Effect, ItemTemplate, Table, with_the_place_of_a_light};
+use crate::world::template::{Effect, ItemTemplate, with_the_place_of_a_light};
 use crate::world::text::Text;
 
 pub(super) fn number(saved: &Saved) -> ItemNumber {
@@ -23,16 +24,38 @@ pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
     items.iter().map(|(_, _, item)| number(item))
 }
 
-/// The kind of an item in a save, if the files of the world still know it.
-pub fn kind<'a>(saved: &Saved, kinds: &'a Table<ItemTemplate>) -> Option<&'a ItemTemplate> {
-    kinds.find(number(saved))
+/// `object_from_data` first tries the numbered kind. Even without one the item comes back.
+/// Only a player loading equipment or receiving a parcel is named in the second notice.
+/// At startup a saved corpse and its contents have no such owner.
+pub(crate) fn unpack(
+    saved: &Saved,
+    parts: &mut Parts<'_, impl Random>,
+    who: Option<CharacterId>,
+    notices: &mut Vec<Vec<u8>>,
+) -> Item {
+    let number = number(saved);
+    let kind = parts.world.item_kinds().find(number);
+    if kind.is_none() {
+        if number != ItemNumber::NONE {
+            notices.push(newcomers::missing_kind(number).into_bytes());
+        }
+        if let Some(name) = who.and_then(|who| parts.world.name_of(who)) {
+            notices.push(super::reading_notice(&[
+                name,
+                b": Made ",
+                saved.name.as_bytes(),
+                b" from whole cloth!",
+            ]));
+        }
+    }
+    from_save(saved, kind, parts.random)
 }
 
 /// The item of a save as it is in the game: `object_from_data` in db.player.c.
 ///
 /// It is as the save has it, but for the place of what burns. Its price and what can be read on it come
-/// from its [kind].
-pub fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl Random) -> Item {
+/// from its kind.
+fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl Random) -> Item {
     filled_in(saved, making::saved_item(number(saved), kind, random))
 }
 

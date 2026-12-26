@@ -11,7 +11,7 @@
 use rules::position::Position;
 
 use crate::calendar::UnixTime;
-use crate::channels::log::{Entry, Gods, Subject, logs};
+use crate::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
 use crate::following;
 use crate::gods::snoop;
 use crate::leaving::{self, Leaver};
@@ -102,6 +102,9 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
 
     let entered = player::enter(&mut game.parts(), arrival, save);
     let who = entered.who;
+    for line in entered.notices {
+        all_gods_read(game, &line);
+    }
     let world = game.world_mut();
     if let Some(mut effects) = world.effects_mut(who) {
         effects.was_away(now.0 - left.0);

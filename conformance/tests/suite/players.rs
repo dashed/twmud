@@ -104,6 +104,7 @@ impl Both {
                 who,
                 room,
                 adjustments: now,
+                ..
             } = entered;
             assert!(cycle > 0 || now.contains(&Adjustment::Debt) == owes);
             let abilities = [alone.abilities_of(away), self.world.abilities_of(who)];
@@ -596,6 +597,7 @@ fn two_logins_change_only_what_they_should() {
                 who,
                 room,
                 adjustments,
+                ..
             } = entered;
             assert_eq!(room, save.in_room, "of {seed}");
             assert_eq!(adjustments, [], "of {seed}");

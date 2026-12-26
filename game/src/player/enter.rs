@@ -45,6 +45,8 @@ pub struct Entered {
     /// each new save is told anew.
     pub room: i32,
     pub adjustments: Vec<Adjustment>,
+    /// What was reported while their equipment came into the game.
+    pub(crate) notices: Vec<Vec<u8>>,
 }
 
 /// What the rules of the game made of a value that a save has. It is what the next save has.
@@ -160,9 +162,10 @@ pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writabl
         away::found(world, save);
     }
     let who = world.enter_player(login, newcomer, player);
-    bring_items(parts, who, &save.items, &mut adjustments);
+    let notices = bring_items(parts, who, &save.items, &mut adjustments);
     Entered {
         who,
+        notices,
         room: save.character.room,
         adjustments,
     }
@@ -182,7 +185,7 @@ pub fn as_if_here(save: &Save) -> (World, CharacterId) {
 /// Where the items of a save go.
 trait Unpacking {
     fn world(&mut self) -> &mut World;
-    fn unpacks(&mut self, saved: &SavedItem) -> Item;
+    fn unpacks(&mut self, saved: &SavedItem, who: CharacterId, notices: &mut Vec<Vec<u8>>) -> Item;
     fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut>;
 }
 
@@ -192,9 +195,8 @@ impl<R: Random> Unpacking for Parts<'_, R> {
         self.world
     }
 
-    fn unpacks(&mut self, saved: &SavedItem) -> Item {
-        let kind = item::kind(saved, self.world.item_kinds());
-        item::from_save(saved, kind, self.random)
+    fn unpacks(&mut self, saved: &SavedItem, who: CharacterId, notices: &mut Vec<Vec<u8>>) -> Item {
+        item::unpack(saved, self, Some(who), notices)
     }
 
     fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {
@@ -210,7 +212,7 @@ impl Unpacking for Alone {
         &mut self.0
     }
 
-    fn unpacks(&mut self, saved: &SavedItem) -> Item {
+    fn unpacks(&mut self, saved: &SavedItem, _: CharacterId, _: &mut Vec<Vec<u8>>) -> Item {
         item::to_look_at(saved)
     }
 
@@ -447,10 +449,11 @@ fn bring_items(
     who: CharacterId,
     items: &Items,
     adjusted: &mut Vec<Adjustment>,
-) {
+) -> Vec<Vec<u8>> {
+    let mut notices = Vec::new();
     let mut brought = BTreeMap::new();
     for (index, holder, saved) in items.iter() {
-        let mut item = to.unpacks(saved);
+        let mut item = to.unpacks(saved, who, &mut notices);
         let in_hand = WearFlags::WIELD.with(WearFlags::HOLD);
         let shoots = item.kind.known() == Some(ItemKind::Weapon) && item.values[3] == SHOOTS;
         if shoots && item.wear.has(in_hand) {
@@ -494,4 +497,5 @@ fn bring_items(
     {
         adjusted.push(Adjustment::TakenOff(Slot::Held));
     }
+    notices
 }

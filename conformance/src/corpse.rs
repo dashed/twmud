@@ -71,7 +71,11 @@ impl Ours {
     pub fn dies(&mut self, copy: &[u8]) -> ItemId {
         let mut theirs = Files::default();
         theirs.all.insert(COPY.to_owned(), copy.to_vec());
-        let came = comes_back(&mut theirs, &mut parts(&mut self.world, &mut self.random));
+        let came = comes_back(
+            &mut theirs,
+            &mut parts(&mut self.world, &mut self.random),
+            &mut Vec::new(),
+        );
         let corpse = came.expect("it can be read").expect("there is a copy");
         for around in self.world.with_all_inside(corpse) {
             let inside: Vec<_> = self.world.items_in(Place::Inside(around)).collect();
@@ -172,7 +176,7 @@ impl Ours {
     pub fn comes_back(&mut self) -> Result<Option<ItemId>, String> {
         self.world = World::new(self.fresh.clone());
         let parts = &mut parts(&mut self.world, &mut self.random);
-        comes_back(&mut self.files, parts).map_err(|why| why.to_string())
+        comes_back(&mut self.files, parts, &mut Vec::new()).map_err(|why| why.to_string())
     }
 
     pub fn within(&self, item: ItemId) -> Within {

@@ -20,12 +20,12 @@
 
 use std::fmt;
 
-use crate::channels::log::{Entry, Gods, Subject, logs, the_file_has};
+use crate::channels::log::{Entry, Gods, Subject, all_gods_read, logs, the_file_has};
 use crate::find::unseen::real_names;
 use crate::last_corpse::Apart;
 use crate::newcomers::{self, Making};
 use crate::player::away::Saves;
-use crate::player::item::{from_save, kind};
+use crate::player::item::unpack;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::save::{self, FileName, InFile, Installed};
 use crate::telling::{Act, Line, Telling, To};
@@ -231,9 +231,13 @@ fn brings(
                     log_damage(game, to, &letter, &note);
                 }
                 let mut parts = game.parts();
-                let kind = kind(&item, parts.world.item_kinds());
-                let item = from_save(&item, kind, parts.random);
-                newcomers::known_item(item, Place::Carried(who), &mut parts).ok()
+                let mut notices = Vec::new();
+                let item = unpack(&item, &mut parts, Some(who), &mut notices);
+                let made = newcomers::known_item(item, Place::Carried(who), &mut parts);
+                for line in notices {
+                    all_gods_read(game, &line);
+                }
+                made.ok()
             }
             Err(damage) => {
                 log_damage(game, to, &letter, &damage);

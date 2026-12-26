@@ -195,6 +195,7 @@ impl<E: fmt::Display> fmt::Display for NotBack<E> {
 pub fn comes_back<F: Corpses>(
     files: &mut F,
     parts: &mut Parts<'_, impl Random>,
+    notices: &mut Vec<Vec<u8>>,
 ) -> Result<Option<ItemId>, NotBack<F::Error>> {
     let Some(bytes) = files.corpse().map_err(NotBack::Disk)? else {
         return Ok(None);
@@ -205,8 +206,7 @@ pub fn comes_back<F: Corpses>(
     let floor = Place::Room(room.ok_or(NotBack::NoPlace(CannotPut::Gone))?);
     let mut came = BTreeMap::new();
     for (index, around, saved) in copy.things() {
-        let kind = item::kind(saved, parts.world.item_kinds());
-        let mut item = item::from_save(saved, kind, parts.random);
+        let mut item = item::unpack(saved, parts, None, notices);
         let place = match around {
             Some(around) => Place::Inside(came[&around]),
             None => {
