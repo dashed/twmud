@@ -9,7 +9,8 @@ use super::script::{
 };
 use super::value::{Kind, LONGEST_TEXT, Text, Value};
 use super::world::{
-    CharacterText, DIRECTIONS, DeathIn, From, ItemText, NOWHERE, OwnerIn, ValueHere, ValueIn, World,
+    CharacterText, DIRECTIONS, DeathIn, From, ItemText, NOWHERE, Origin, OwnerIn, ValueHere,
+    ValueIn, World,
 };
 use super::wrong::Wrong;
 use crate::find::first_letters;
@@ -29,7 +30,7 @@ pub(super) struct Given<W: World + ?Sized> {
 
 /// Whose program it is, and who does its commands.
 pub(super) struct Parents<'a, W: World + ?Sized> {
-    pub owner: Option<OwnerIn<W>>,
+    pub origin: Origin<OwnerIn<W>>,
     pub actor: Option<W::Character>,
     /// If somebody's death started it.
     pub death: Option<&'a DeathIn<W>>,
@@ -129,7 +130,7 @@ impl<W: World + ?Sized> Frame<'_, W> {
         Look {
             moment,
             from: From {
-                owner: self.parents.owner,
+                origin: Some(self.parents.origin),
                 actor: actor.map(Here::id),
                 function: Some(self.function),
                 line: self.line,

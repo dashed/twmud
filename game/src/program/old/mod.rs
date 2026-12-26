@@ -201,6 +201,8 @@ pub enum Wrong {
     LongCommand,
     /// No such letter can be asked this.
     Letter(Vec<u8>),
+    /// The one check that reports this to every god who reads errors.
+    FollowingLetter,
     NoOperator(Vec<u8>),
     /// The lines behind an `if` end without a command.
     NoCommand,
@@ -233,6 +235,7 @@ impl fmt::Display for Wrong {
             Wrong::Letter(argument) => {
                 write!(f, "this cannot be asked about {}", text(argument))
             }
+            Wrong::FollowingLetter => write!(f, "Illegal letter in isfollowing"),
             Wrong::NoOperator(name) => write!(f, "there is no operator \"{}\" here", text(name)),
             Wrong::NoCommand => write!(f, "no commands after an if"),
             Wrong::NoEnd => write!(f, "an endif is missing"),
@@ -818,9 +821,15 @@ fn meaning(name: &[u8], argument: Vec<u8>, comparison: Comparison) -> (Check, Op
         "ispeaceroom" => (Check::Peaceful, None),
         "isfollowing" => match (who, subject(argument.get(4))) {
             (Some(who), Some(whom)) => (Check::Follows(who, whom, comparison), for_numbers),
-            (None, _) => (Check::LoggedNo(letter.clone()), Some(letter)),
+            (None, _) => (
+                Check::LoggedNo(Wrong::FollowingLetter),
+                Some(Wrong::FollowingLetter),
+            ),
             // Without the first there is nobody to ask about.
-            (Some(who), None) => (Check::FollowsWrong(who, letter.clone()), Some(letter)),
+            (Some(who), None) => (
+                Check::FollowsWrong(who, Wrong::FollowingLetter),
+                Some(Wrong::FollowingLetter),
+            ),
         },
         "hasobj" => match (who, argument.get(1)) {
             (Some(who), _) => (Check::Has(who, behind_comma, comparison), for_numbers),

@@ -18,8 +18,8 @@ use super::script::{Function, Literal, Parameter, Script};
 use super::text::find;
 use super::value::{Kind, Value};
 use super::world::{
-    Being, CharacterNumber, DeathIn, From, ItemNumber, ItemText, Owner, OwnerIn, PLACES_TO_WEAR,
-    ValueHere, ValueIn, World,
+    Being, CharacterNumber, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn,
+    PLACES_TO_WEAR, ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
 use crate::world::number::{self as world, MonsterNumber, RoomNumber};
@@ -43,8 +43,7 @@ struct Start<'a, W: World + ?Sized> {
     moment: &'a mut Moment,
     running: &'a Running,
     script: &'a Script,
-    /// Nobody for a zone.
-    owner: Option<OwnerIn<W>>,
+    origin: Origin<OwnerIn<W>>,
     /// What started it, if the owner has died.
     death: Option<&'a DeathIn<W>>,
 }
@@ -65,14 +64,14 @@ impl<W: World + ?Sized> Start<'_, W> {
     ) -> Option<i64> {
         for (place, function) in started_by(self.script, triggers) {
             let mut given = Vec::with_capacity(N + 1);
-            if let Some(owner) = self.owner {
+            if let Origin::Owner(owner) = self.origin {
                 given.push(self.moment.owner(self.world, owner)?);
             }
             let mut look = Look {
                 world: &mut *self.world,
                 moment: &*self.moment,
                 from: From {
-                    owner: self.owner,
+                    origin: Some(self.origin),
                     actor: None,
                     function: Some(function),
                     line: function.line,
@@ -86,9 +85,9 @@ impl<W: World + ?Sized> Start<'_, W> {
                 value: value.kept(),
             }));
             let parents = Parents {
-                owner: self.owner,
-                actor: match self.owner {
-                    Some(Owner::Character(who)) => Some(who),
+                origin: self.origin,
+                actor: match self.origin {
+                    Origin::Owner(Owner::Character(who)) => Some(who),
                     _ => None,
                 },
                 death: self.death,
@@ -322,7 +321,7 @@ impl Programs {
             world,
             moment,
             running: &self.running,
-            owner: Some(owner),
+            origin: Origin::Owner(owner),
             death: None,
         })
     }
@@ -687,7 +686,7 @@ impl Programs {
             world,
             moment,
             running: &self.running,
-            owner: None,
+            origin: Origin::Zone(zone),
             death: None,
         };
         start.until(

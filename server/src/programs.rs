@@ -20,8 +20,8 @@ use game::newcomers::{self, Making};
 use game::program::deeds;
 use game::program::{
     self, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
-    Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, Pile, Programs, Time,
-    ValueIn, VariablesIn,
+    Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Origin, Owner, OwnerHere, Pile,
+    Programs, Time, ValueIn, VariablesIn,
 };
 use game::sight::{can_see, can_see_item};
 use game::slot::Slot;
@@ -29,7 +29,7 @@ use game::telling::{Line, Stage, Telling};
 use game::world::code::ItemKind;
 use game::world::flags::{self, WearFlags};
 use game::world::live::{
-    CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled, Unbound,
+    CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled, Unbound, World,
     money::{Coins, Purse},
 };
 use game::world::number::{self, Direction, RoomNumber, ZoneNumber};
@@ -135,6 +135,17 @@ fn owner(of: Owner<Here<CharacterId>, Here<ItemId>, RoomId>) -> Owner<CharacterI
     }
 }
 
+/// The number that both GetFlags and the log of a program use, also inside DoWith.
+fn mob_number(world: &World, kind: Kind) -> i64 {
+    match kind {
+        Kind::Monster(number) => number.0.into(),
+        Kind::Player => {
+            let first = world.monster_kinds().iter().next();
+            first.map_or(0, |kind| kind.number.0.into())
+        }
+    }
+}
+
 impl<P> program::World for Play<'_, P> {
     type Character = CharacterId;
     type Item = ItemId;
@@ -151,13 +162,7 @@ impl<P> program::World for Play<'_, P> {
         };
         let flags = || world.flags_of(who).unwrap_or_default();
         match what {
-            CharacterNumber::Number => match is.kind() {
-                Kind::Monster(number) => number.0.into(),
-                Kind::Player => {
-                    let first = world.monster_kinds().iter().next();
-                    first.map_or(0, |kind| kind.number.0.into())
-                }
-            },
+            CharacterNumber::Number => mob_number(world, is.kind()),
             CharacterNumber::Behaviour => is.traits().flags.0 as i64,
             CharacterNumber::Settings => world.chosen(who).0 as i64,
             CharacterNumber::Affections => flags().affected.0 as i64,
@@ -651,29 +656,63 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn log(&mut self, from: &From<Self>, entry: Entry) {
-        let world = &self.game.world;
-        let owner = from.owner.or(from.actor.map(Owner::Character));
-        let whose = match owner {
-            None => "a zone".to_owned(),
-            Some(Owner::Room(room)) => format!("room {}", self.number_of_room(room)),
-            Some(Owner::Item(item)) => match world.item(item) {
-                Some(item) => format!("item {}", item.number()),
-                None => "an item that is gone".to_owned(),
-            },
-            Some(Owner::Character(who)) => match world.character(who).map(|is| is.kind()) {
-                Some(Kind::Monster(number)) => format!("monster {number}"),
-                Some(Kind::Player) => "a player".to_owned(),
-                None => "a monster that is gone".to_owned(),
-            },
+        use program::old::Wrong::FollowingLetter;
+        use program::{MOST_LEVELS, MOST_PROGRAMS, MOST_STEPS, Wrong};
+        // mlog in mobprog2.c uses the ordinary log. Only the older language has its own subject.
+        let (subject, mut text) = match entry {
+            Entry::Said(said) => (Subject::Errors, said.to_vec()),
+            Entry::Old(wrong @ FollowingLetter) => {
+                (Subject::Errors, wrong.to_string().into_bytes())
+            }
+            Entry::Old(wrong) => (
+                Subject::Programs,
+                format!("Line {}: {wrong}", from.line).into_bytes(),
+            ),
+            Entry::Wrong(wrong) => {
+                let message = match wrong {
+                    Wrong::TooDeep => {
+                        format!("{MOST_PROGRAMS} programs run inside each other: no more")
+                    }
+                    Wrong::TooManySteps => {
+                        format!("A program and what it started did {MOST_STEPS} steps: they end")
+                    }
+                    Wrong::TooManyLevels => {
+                        format!(
+                            "Parts of programs are {MOST_LEVELS} deep inside each other: no more"
+                        )
+                    }
+                    _ => format!("Line {}: {wrong}", from.line),
+                };
+                (Subject::Errors, message.into_bytes())
+            }
         };
-        let line = from.line;
-        let mut text = format!("Program of {whose}, line {line}: ").into_bytes();
-        match entry {
-            Entry::Said(said) => text.extend(said),
-            Entry::Wrong(wrong) => text.extend(wrong.to_string().bytes()),
-            Entry::Old(wrong) => text.extend(wrong.to_string().bytes()),
+        let world = &self.game.world;
+        if (from.function.is_some() || matches!(subject, Subject::Programs))
+            && let Some(actor) = from.actor.and_then(|id| world.character(id))
+        {
+            let number = mob_number(world, actor.kind());
+            text.extend(format!(" [Mob #{number}]").bytes());
         }
-        logs(self, log::Entry::new(Subject::Programs, Gods::All, &text));
+        match from.origin {
+            Some(Origin::Owner(Owner::Room(room))) => {
+                text.extend(format!(" [Room #{}]", self.number_of_room(room)).bytes());
+            }
+            Some(Origin::Owner(Owner::Item(item))) => {
+                if let Some(item) = world.item(item) {
+                    text.extend(format!(" [Obj #{}]", item.number()).bytes());
+                }
+            }
+            Some(Origin::Zone(zone)) => {
+                if let Some(zone) = world.zones().get(usize::from(zone.0)) {
+                    text.extend(b" [Zone ");
+                    text.extend(zone.name.as_bytes());
+                    text.push(b']');
+                }
+            }
+            Some(Origin::Owner(Owner::Character(_))) | None => {}
+        }
+        text.truncate(4095);
+        logs(self, log::Entry::new(subject, Gods::All, &text));
     }
 }
 

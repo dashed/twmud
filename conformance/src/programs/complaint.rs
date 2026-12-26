@@ -301,10 +301,8 @@ impl Log<'_> {
             old::Wrong::NoCheck => &["MPERR: Mob: * null ifchck"],
             old::Wrong::NoParentheses => &["MPERR: Mob: * ifchck syntax error"],
             old::Wrong::NoValue => &["MPERR: Mob: * ifchck operator without value"],
-            old::Wrong::Letter(_) => &[
-                "MPERR: Mob: * bad argument to '*'",
-                "Illegal letter in isfollowing",
-            ],
+            old::Wrong::Letter(_) => &["MPERR: Mob: * bad argument to '*'"],
+            old::Wrong::FollowingLetter => &["Illegal letter in isfollowing"],
             old::Wrong::NoOperator(_) => &["MPERR: Improper MOBprog operator (in mprog_*)*"],
             old::Wrong::NoCommand => &["MPERR: Mob: * no commands after IF/OR"],
             old::Wrong::NoEnd => &[

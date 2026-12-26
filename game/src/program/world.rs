@@ -376,11 +376,17 @@ pub type OwnerHere<'moment, W> = Owner<
     <W as World>::Room,
 >;
 
+/// A program belongs to a zone or to somebody or something that can also have variables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin<O> {
+    Owner(O),
+    Zone(ZoneNumber),
+}
+
 /// The program that has something to say.
 pub struct From<'a, W: World + ?Sized> {
-    /// Whose program it is, who may have left meanwhile. Nothing for that of a zone, and in the
-    /// older language.
-    pub owner: Option<OwnerIn<W>>,
+    /// Whose program it is. Nothing in the older language.
+    pub origin: Option<Origin<OwnerIn<W>>>,
     /// Who does its commands.
     pub actor: Option<W::Character>,
     /// Nothing in the older language.

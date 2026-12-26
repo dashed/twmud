@@ -16,7 +16,7 @@ use game::find::{first_letters, is_named};
 use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
     Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
-    Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Owner, OwnerHere,
+    Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Origin, Owner, OwnerHere,
     PLACES_TO_WEAR, Pile, Programs, Time, Value, ValueIn, VariablesIn, World, old,
 };
 use game::random::{Chances, Random};
@@ -1350,9 +1350,11 @@ impl World for Host<'_> {
             if let Some(who) = from.actor {
                 from_whom += &format!(" [Mob #{}]", self.who(who).number("virt"));
             }
-            match from.owner {
-                Some(Owner::Room(room)) => from_whom += &format!(" [Room #{}]", room.0),
-                Some(Owner::Item(item)) if self.holds(item) => {
+            match from.origin {
+                Some(Origin::Owner(Owner::Room(room))) => {
+                    from_whom += &format!(" [Room #{}]", room.0)
+                }
+                Some(Origin::Owner(Owner::Item(item))) if self.holds(item) => {
                     from_whom += &format!(" [Obj #{}]", self.what(item).number("virt"));
                 }
                 _ => {}

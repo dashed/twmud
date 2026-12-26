@@ -69,8 +69,8 @@ pub use trigger::{Handled, OfZone};
 pub use value::{Assignment, Bits, Kind, LONGEST_TEXT, Mismatch, OPERATORS, Operator, Text, Value};
 pub use world::{
     ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, DIRECTIONS,
-    Description, Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, OwnerIn,
-    PLACES_TO_WEAR, Pile, Time, ValueHere, ValueIn, Variables, VariablesIn, World,
+    Description, Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Origin, Owner, OwnerHere,
+    OwnerIn, PLACES_TO_WEAR, Pile, Time, ValueHere, ValueIn, Variables, VariablesIn, World,
 };
 pub use wrong::{Problem, Wrong};
 
@@ -152,7 +152,7 @@ impl Programs {
         let level = self.running.commands();
         if level.is_none() {
             let nobody = From {
-                owner: None,
+                origin: None,
                 actor: None,
                 function: None,
                 line: 0,

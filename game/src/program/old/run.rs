@@ -77,7 +77,7 @@ fn complain<W: World + ?Sized>(
     wrong: &wrong::Wrong,
 ) {
     let from = From {
-        owner: None,
+        origin: None,
         actor: Some(monster),
         function: None,
         line,
@@ -154,7 +154,7 @@ enum Flow {
 impl<W: World + ?Sized> Run<'_, W> {
     fn complain(&mut self, wrong: &Wrong) {
         let from = From {
-            owner: None,
+            origin: None,
             actor: Some(self.cast.monster),
             function: None,
             line: self.line,
