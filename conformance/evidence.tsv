@@ -1762,6 +1762,8 @@ reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	an
 reading	live	suite	telling::reading::the_shipped_texts_are_the_servers	ok	any
 oneself	live	suite	telling::aliases::aliases_are_given_and_taken_as_the_server_does	ok	any
 oneself	live	suite	telling::notes::each_note_is_in_its_file	ok	any
+oneself	live	suite	telling::notes::a_full_file_takes_no_more	ok	any
+oneself	live	suite	telling::notes::the_end_of_a_file_is_shown	ok	any
 oneself	live	suite	telling::oneself::everybody_reads_the_same_about_themselves	ok	any
 oneself	live	suite	telling::oneself::every_race_is_called_the_same	ok	any
 oneself	live	suite	telling::score::everybody_reads_the_same_score	ok	any
@@ -1995,6 +1997,7 @@ spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	prov
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
+oneself	proof	kani	game::notes::proofs::no_file_grows_over_its_bound	proved	linux
 gods	model	spec/snoop.spock	any_number	proved	any
 gods	model	spec/snoop.spock	three	ok	any
 gods	model	spec/snoop.spock	bug_two_gods_hear_each_other	invariant(Snoop::no_circle)	any
@@ -2037,6 +2040,7 @@ gods	live	suite	gods::a_god_of_level_0_explodes	ok	any
 gods	live	suite	gods::a_program_does_not_divide_by_nothing	ok	any
 gods	live	suite	gods::only_these_are_done_to_everybody	ok	any
 gods	refused	doc-tests of game	gods - compile fail #1	ok	any
+oneself	refused	doc-tests of game	notes - compile fail #1	ok	any
 gods	refused	doc-tests of game	gods::messages - compile fail #1	ok	any
 players	live	suite	players::levels::a_level_brings_the_same_in_both_servers	ok	any
 players	live	suite	players::rent::the_time_away_costs_the_same	ok	any

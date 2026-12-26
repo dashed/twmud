@@ -1,8 +1,8 @@
 //! The folder `lib`: the world, the texts, and what the server writes there. Nothing else here
 //! opens a file.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind, Write};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use game::calendar::UnixTime;
 use game::guilds;
 use game::last_corpse::{Apart, Corpses};
 use game::mail::{Done, Letters};
-use game::notes::Note;
+use game::notes::{End, Full, Line, Note};
 use game::player::away::{Saves, ToDelete};
 use game::save::{FileName, Installed};
 use game::session::Name;
@@ -179,11 +179,26 @@ impl Files {
         })
     }
 
-    /// The line comes behind all that players have written there.
-    pub fn note_down(&self, note: Note, line: &[u8]) -> io::Result<()> {
+    /// The line comes behind all that is written there, unless the file is full.
+    pub fn note_down(&self, note: Note, line: &Line) -> io::Result<()> {
         let mut file = OpenOptions::new();
         let file = file.append(true).create(true);
-        file.open(self.lib.join(note.file()))?.write_all(line)
+        let mut file = file.open(self.lib.join(note.file()))?;
+        let line = line.behind(file.metadata()?.len());
+        file.write_all(line.map_err(|Full| io::Error::other("it is full"))?)
+    }
+
+    /// The end of what is written there.
+    pub fn last_notes(&self, note: Note) -> io::Result<End> {
+        let mut file = File::open(self.lib.join(note.file()))?;
+        let before = file.metadata()?.len().saturating_sub(End::MOST as u64);
+        file.seek(SeekFrom::Start(before))?;
+        let mut bytes = Vec::new();
+        file.take(End::MOST as u64).read_to_end(&mut bytes)?;
+        Ok(End {
+            bytes,
+            has_more: before > 0,
+        })
     }
 
     /// The file of one of the texts that gods write.

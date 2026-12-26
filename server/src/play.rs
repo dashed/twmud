@@ -25,7 +25,7 @@ use game::moment::Moment;
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
 use game::movement::come_into;
-use game::notes::{Note, Notes};
+use game::notes::{End, Line, Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
 use game::player::away::Deleted;
@@ -800,12 +800,20 @@ impl<P> monsters::Scene for Play<'_, P> {
 // ---- Coming and leaving ----
 
 impl<P> Notes for Play<'_, P> {
-    fn note_down(&mut self, note: Note, line: &[u8]) -> bool {
+    fn note_down(&mut self, note: Note, line: &Line) -> bool {
         let written = self.game.files.note_down(note, line);
         if let Err(why) = &written {
             self.game.log(format!("{}: {why}", note.file()).as_bytes());
         }
         written.is_ok()
+    }
+
+    fn last_notes(&mut self, note: Note) -> End {
+        let end = self.game.files.last_notes(note);
+        end.unwrap_or_else(|why| {
+            self.game.log(format!("{}: {why}", note.file()).as_bytes());
+            End::default()
+        })
     }
 }
 

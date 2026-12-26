@@ -83,6 +83,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
 | `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |
+| `files-that-grow` | In the server only `Files::note_down` writes behind what a file has, and it takes a line only from `game::notes::Line`, which asks how much is there. So no file grows without a bound |
 | `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops. The 33 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |

@@ -401,6 +401,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Use => lets_out_magic,
         Handler::Users => |play, given| links::users(play, given.who, given.argument),
+        Handler::Viewfile => |play, given| {
+            let texts = play.texts();
+            notes::view(play, given.who, given.argument, &texts.writings);
+        },
         Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
@@ -421,6 +425,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wizlist => |play, given| fame::gods_by_trust(play, given.who),
         Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
         Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
+        Handler::Wizrep => |play, given| notes::note(play, given.who, given.argument, Note::Report),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -530,12 +535,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Tan
         | Handler::Throw
         | Handler::Track
-        | Handler::Viewfile
         | Handler::Vote
         | Handler::Vprint
         | Handler::Wimp
         | Handler::Wizcomm
-        | Handler::Wizrep
         | Handler::Wizset
         | Handler::World
         | Handler::Zexit

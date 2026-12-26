@@ -952,7 +952,26 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "vis"),
         ],
     ),
+    (
+        "viewfile",
+        &[
+            (GOD, "viewfile"),
+            (GOD, "viewfile typo"),
+            // The next key ends it, and may be no command: that would be lost.
+            (GOD, "viewfile twstory"),
+            (GOD, "0"),
+        ],
+    ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
+    (
+        "wizrep",
+        &[
+            (GOD, "wizrep the dummy stands around"),
+            (GOD, "wizrep"),
+            (EVE, "viewfile wizreport"),
+            (GOD, "viewfile wizreport"),
+        ],
+    ),
 ];
 
 /// Time for all of these lines, and for what the last one takes.

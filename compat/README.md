@@ -276,8 +276,9 @@ committed; with the patches applied some of them move by a few lines.
   - what lies in the storeroom, all of it anew with each thing that is brought
     or taken, if it had the folder for it (see above).
   Harm to the others is no harm to players. The logs and the reports of bugs,
-  ideas and typos only grow at their end. And nothing in the game reads
-  `eqlist.d`, what each player owns (`save_char`, `recept.c`).
+  ideas and typos only grow at their end (these up to a MiB, patch 0366). And
+  nothing in the game reads `eqlist.d`, what each player owns (`save_char`,
+  `recept.c`).
   A list of murders that nobody has confirmed is not among them, although
   `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
   the Makefile), and does not parse.

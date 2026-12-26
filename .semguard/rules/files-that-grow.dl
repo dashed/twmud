@@ -1,0 +1,8 @@
+% In the server only `Files::note_down` writes behind what a file has.
+%
+% Every other file is written whole, by `machine::install`. One that grows line by line fills the disk some day if
+% nobody says how long it may get, so whoever adds a line goes through `game::notes::Line`, which shows itself only
+% if there is room. A second place that opens a file to write into it knows nothing of that.
+opens("std::fs::OpenOptions::new"). opens("std::fs::File::options").
+opens(To), ref(From, To, _, File, Line), runs(From, _), within(From, "server"),
+From != "server::files::Files::note_down"

@@ -87,6 +87,25 @@ fn the_shipped_texts_are_the_servers() {
         }
     }
 
+    // Which files `viewfile` knows, by whoever types it. Those of the notes are empty here.
+    let names = [
+        "",
+        "motd",
+        "imotd",
+        "twstory",
+        " motd",
+        "MOTD",
+        "motd now",
+        "prof",
+        "wizreport",
+    ];
+    for (who, name) in READERS
+        .iter()
+        .flat_map(|who| names.map(|name| (*who, name)))
+    {
+        shown(&mut server, &mut ours, &asks(who, "viewfile", name));
+    }
+
     let mut on: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     let mut words = Vec::new();
     for topic in &writings.topics {

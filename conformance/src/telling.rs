@@ -776,6 +776,8 @@ impl<'a> Ours<'a> {
             Handler::Bug => notes::note(self, who, argument, Note::Bug),
             Handler::Idea => notes::note(self, who, argument, Note::Idea),
             Handler::Typo => notes::note(self, who, argument, Note::Typo),
+            Handler::Wizrep => notes::note(self, who, argument, Note::Report),
+            Handler::Viewfile => notes::view(self, who, argument, writings()),
             Handler::Zones => reading::zones(self, who, argument, &writings().guides),
             Handler::News => reading::read(self, who, &writings().news),
             Handler::Policy => reading::read(self, who, &writings().policy),

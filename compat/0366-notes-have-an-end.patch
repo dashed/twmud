@@ -1,0 +1,278 @@
+What players write down has room for a MiB
+
+`bug`, `idea`, `typo` and `wizrep` add a line to a file, and nothing said how
+long one may get.
+
+Each of these files takes no more than a MiB now. Whoever writes the next line
+reads the same as if the file could not be opened. The lines that are there
+stay, as they are for somebody to read. All four go through `note_down`.
+
+- `wizrep` said "Ok." also when nothing was written. It asks now, as the others
+  do since they were mended.
+- `viewfile` showed the first 32,000 letters of a file, so nobody saw what came
+  after that. It shows the last lines, and says that it left out older ones.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -541,7 +541,6 @@
+ 
+ void do_idea(struct char_data *ch, char *argument, int cmd)
+ {
+-	FILE *fl;
+ 	bool kept;
+ 
+ 	if (IS_NPC(ch))	{
+@@ -557,14 +556,7 @@
+ 		("That doesn't sound like a good idea to me.. Sorry.\n\r",ch);
+ 		return;
+ 	}
+-	if (!(fl = fopen(IDEA_FILE, "a")))	{
+-		perror ("do_idea");
+-		send_to_char("Could not open the idea-file.\n\r", ch);
+-		return;
+-	}
+-
+-	kept = fprintf(fl, "%s: %s\n", GET_REAL_NAME(ch), argument) >= 0;
+-	if (fclose(fl)) kept = FALSE;
++	kept = note_down(IDEA_FILE, "%s: %s\n", GET_REAL_NAME(ch), argument);
+ 	send_to_char(kept ? "Ok. Thanks.\n\r" : "Could not open the idea-file.\n\r", ch);
+ }
+ 
+@@ -576,7 +568,6 @@
+ 
+ void do_typo(struct char_data *ch, char *argument, int cmd)
+ {
+-	FILE *fl;
+ 	bool kept;
+ 
+ 	if (!IS_PC(ch))	{
+@@ -591,15 +582,8 @@
+ 		send_to_char("I beg your pardon?\n\r", 	ch);
+ 		return;
+ 	}
+-	if (!(fl = fopen(TYPO_FILE, "a")))	{
+-		perror ("do_typo");
+-		send_to_char("Could not open the typo-file.\n\r", ch);
+-		return;
+-	}
+-
+-	kept = fprintf(fl, "%s[%ld]: %s\n",
+-		GET_REAL_NAME(ch), ch->in_room, argument) >= 0;
+-	if (fclose(fl)) kept = FALSE;
++	kept = note_down(TYPO_FILE, "%s[%ld]: %s\n",
++		GET_REAL_NAME(ch), ch->in_room, argument);
+ 	send_to_char(kept ? "Ok. thanks.\n\r" : "Could not open the typo-file.\n\r", ch);
+ 
+ }
+@@ -610,7 +594,6 @@
+ 
+ void do_bug(struct char_data *ch, char *argument, int cmd)
+ {
+-    FILE *fl;
+     bool kept;
+ 
+     if (!IS_PC(ch))	{
+@@ -625,14 +608,7 @@
+ 	send_to_char("Pardon?\n\r",ch);
+ 	return;
+     }
+-    if (!(fl = fopen(BUG_FILE, "a")))	{
+-	perror ("do_bug");
+-	send_to_char("Could not open the bug-file.\n\r", ch);
+-	return;
+-    }
+-
+-    kept = fprintf(fl, "%s[%ld]: %s\n", GET_REAL_NAME(ch), ch->in_room, argument) >= 0;
+-    if (fclose(fl)) kept = FALSE;
++    kept = note_down(BUG_FILE, "%s[%ld]: %s\n", GET_REAL_NAME(ch), ch->in_room, argument);
+     send_to_char(kept ? "Ok.\n\r" : "Could not open the bug-file.\n\r", ch);
+ }
+ 
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -86,9 +86,7 @@
+ 
+ void do_wizrep(struct char_data *ch, char *argument, int cmd)
+ {
+-  FILE *fl;
+-
+-  char str[MAX_INPUT_LENGTH+20];
++  bool kept;
+ 
+   if (!IS_PC(ch))
+   {
+@@ -103,16 +101,8 @@
+     send_to_char("Pardon?\n\r",ch);
+     return;
+   }
+-  if (!(fl = fopen(WIZ_FILE, "a")))
+-  {
+-    perror ("do_wizrep");
+-    send_to_char("Could not open the wiz-report-file.\n\r", ch);
+-    return;
+-  }
+-  sprintf(str, "%s: %s\n", GET_REAL_NAME(ch), argument);
+-  fputs(str, fl);
+-  fclose(fl);
+-  send_to_char("Ok.\n\r", ch);
++  kept = note_down(WIZ_FILE, "%s: %s\n", GET_REAL_NAME(ch), argument);
++  send_to_char(kept ? "Ok.\n\r" : "Could not open the wiz-report-file.\n\r", ch);
+ }
+ 
+ void do_deny( struct char_data *ch, char *argument, int cmd )
+@@ -2778,11 +2768,11 @@
+ 
+     only_argument(argument, namefile);
+     if(!strcmp(namefile,"bug"))
+-      file_to_string(BUG_FILE,bigbuf, sizeof(bigbuf));
++      last_notes(BUG_FILE,bigbuf, sizeof(bigbuf));
+     else if(!strcmp(namefile,"idea"))
+-      file_to_string(IDEA_FILE,bigbuf, sizeof(bigbuf));
++      last_notes(IDEA_FILE,bigbuf, sizeof(bigbuf));
+     else if(!strcmp(namefile,"typo"))
+-      file_to_string(TYPO_FILE,bigbuf, sizeof(bigbuf));
++      last_notes(TYPO_FILE,bigbuf, sizeof(bigbuf));
+     else if(!strcmp(namefile,"wizreport"))
+     {
+       if (TRUST(ch) < TRUST_LORD)
+@@ -2790,7 +2780,7 @@
+ 	send_to_char("You cannot look at that file!\n\r",ch);
+ 	return;
+       }
+-      file_to_string(WIZ_FILE, bigbuf, sizeof(bigbuf));
++      last_notes(WIZ_FILE, bigbuf, sizeof(bigbuf));
+     }
+ #if USE_profile
+     else if(!strcmp(namefile, "prof"))
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -665,6 +665,41 @@
+ 
+ }
+ 
++/* The most that a file may have to which players and gods add a line at a time.
++   What is in it is for somebody to read, and nothing of it is thrown away. */
++#define MOST_NOTES	(1024 * 1024)
++
++/* Adds this line to such a file. FALSE if it is not there after that, for one as
++   the file is full. */
++bool note_down(const char *file, const char *format, ...)
++{
++    FILE *fl;
++    va_list args;
++    long size;
++    int length;
++    bool kept = FALSE;
++
++    if (!(fl = fopen(file, "a")))
++    {
++	perror(file);
++	return FALSE;
++    }
++    va_start(args, format);
++    length = vsnprintf(NULL, 0, format, args);
++    va_end(args);
++    if (fseek(fl, 0, SEEK_END) || (size = ftell(fl)) < 0)
++	perror(file);
++    else if (length > MOST_NOTES - size)
++	fprintf(stderr, "%s: it is full\n", file);
++    else
++    {
++	va_start(args, format);
++	kept = vfprintf(fl, format, args) >= 0;
++	va_end(args);
++    }
++    return !fclose(fl) && kept;
++}
++
+ void dlog(const char *format, ...)
+ {
+   char debug_buf[MAX_STRING_LENGTH];
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -11,6 +11,7 @@
+ void file_log(const char* str, const char* filename);
+ void log_msg(const char *str, int level=LOG_ERROR);
+ void slog(const char* str);
++bool note_down(const char* file, const char* format, ...);
+ void dlog(const char* str, ...);
+ void nolog(const char *str, int level=LOG_ERROR);
+ void RiverPulseStuff(int pulse);
+diff --git a/src/util_str.c b/src/util_str.c
+--- a/src/util_str.c
++++ b/src/util_str.c
+@@ -237,6 +237,59 @@
+     return(TRUE);
+ }
+ 
++/* The last lines of a file to which note_down has added them, as many as go into
++   buf. If that is not all, it says so first. */
++void last_notes(const char *name, char *buf, int max)
++{
++    static const char older[] = "[Older ones are left out.]\n\r";
++    FILE *fl;
++    char *text, *start, *end, *line, *before, *to = buf;
++    int left = max - 1;	/* for the text, with a \r behind each line */
++    long size, needs;
++
++    *buf = 0;
++    if(!(fl = fopen(name, "r")))
++    {
++	perror(name);
++	return;
++    }
++    CREATE(text, char, max);
++    if(fseek(fl, 0, SEEK_END) || (size = ftell(fl)) < 0 ||
++       fseek(fl, size > max ? size - max : 0, SEEK_SET))
++	size = 0;
++    end = text + (size ? fread(text, 1, max, fl) : 0);
++    fclose(fl);
++
++    needs = size + (end > text && end[-1] != '\n');
++    for(line = text; line < end; line++)
++	needs += *line == '\n';
++    start = text;
++    if(needs > left)
++    {
++	to += snprintf(buf, max, "%s", older);
++	left -= to - buf;
++	/* what comes first can be the end of a line */
++	while(size > max && start < end && *start++ != '\n');
++	line = start;
++	for(start = end; start > line; start = before)
++	{
++	    before = start - 1;
++	    while(before > line && before[-1] != '\n')
++		before--;
++	    if((left -= start - before + 1) < 0)
++		break;
++	}
++    }
++    for(; start < end; start++)
++    {
++	*to++ = *start;
++	if(*start == '\n' || start + 1 == end)
++	    *to++ = '\r';
++    }
++    *to = 0;
++    FREE(text);
++}
++
+ int isname(const char *str, const char *namelist)
+ {
+   /* a word takes two letters, its own and the one after it */
+diff --git a/src/util_str.h b/src/util_str.h
+--- a/src/util_str.h
++++ b/src/util_str.h
+@@ -13,6 +13,7 @@
+ int getabunch(char* name, char* newname);
+ char* lower(const char* s);
+ int file_to_string(const char* file, char* buf, int max);
++void last_notes(const char* file, char* buf, int max);
+ void center(char* buf, char* str, int width);
+ char* escape(const char* src);
+ int get_number(char** name);
