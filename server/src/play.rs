@@ -46,18 +46,16 @@ use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, 
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
-use game::world::live;
 use game::world::live::{
-    CannotPut, CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Settled, Timer,
-    World,
+    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Settled, Timer, World,
 };
-use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
+use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
     carrying, feelings, following, giving, hunt, inn, leaving, lightning, monsters, movement,
-    newcomers::{self, Making, Parts},
+    newcomers::{Making, Parts},
     presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
@@ -687,20 +685,12 @@ impl<P> Magic for Play<'_, P> {
         self.is_missing(Part::Charges);
     }
 
-    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, live::Missing> {
-        newcomers::monster(kind, &mut self.parts())
-    }
-
     fn last_save(&mut self, name: &Name) -> Option<Writable> {
         self.game.save_of(name).ok().flatten()
     }
 
     fn says(&mut self, who: CharacterId, words: &'static str) {
         speech::say(self, who, words.as_bytes(), speech::Tone::Plain);
-    }
-
-    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
-        newcomers::copy(item, Place::Carried(for_whom), &mut self.parts())
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
@@ -805,10 +795,6 @@ impl<P> Mailing for Play<'_, P> {
     fn letters(&mut self) -> impl Letters {
         self.game.files.of_players(self.game.heart.now())
     }
-
-    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {
-        newcomers::known_item(item, to, &mut self.parts())
-    }
 }
 
 impl<P> Paging for Play<'_, P> {
@@ -838,14 +824,6 @@ impl<P> presence::Scene for Play<'_, P> {
 
     fn stops_writing(&mut self, who: CharacterId) {
         self.asks_session_of(who, |sessions, name, _| sessions.stop_writing(name));
-    }
-
-    fn gets(&mut self, who: CharacterId, item: ItemNumber) {
-        let to = Place::Carried(who);
-        if let Err(why) = newcomers::item(item, to, &mut self.parts()) {
-            self.game
-                .log(format!("No {item} for a newcomer: {why:?}").as_bytes());
-        }
     }
 
     /// Nobody can sell or bid yet.

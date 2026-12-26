@@ -4,10 +4,10 @@ use super::Scene;
 use crate::class::Class;
 use crate::class::rise::first_levels;
 use crate::movement::come_into;
-use crate::newcomers::{Making, Parts};
+use crate::newcomers::{self, Making, Parts};
 use crate::recovery;
 use crate::telling::{Audience, Line, Telling};
-use crate::world::live::{Beginner, CharacterId};
+use crate::world::live::{Beginner, CharacterId, Place};
 use crate::world::number::{ItemNumber, RoomNumber};
 
 /// Something to eat and to drink, some light, and clothes.
@@ -26,7 +26,10 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
     let Parts { world, random, .. } = game.parts();
     world.begins(who, Beginner { now, sees_colors }, random);
     for thing in THINGS {
-        game.gets(who, ItemNumber(thing));
+        let thing = ItemNumber(thing);
+        if let Err(why) = newcomers::item(thing, Place::Carried(who), &mut game.parts()) {
+            game.log(format!("No {thing} for a newcomer: {why:?}").as_bytes());
+        }
     }
     recovery::is_well(game, who, now);
     if let Some(phoenix) = game.world().find_room(RoomNumber::PHOENIX) {

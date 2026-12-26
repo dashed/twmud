@@ -16,7 +16,7 @@ use game::gods::messages::Messages;
 use game::gods::shutdown::End;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
-use game::newcomers::{self, Parts};
+use game::newcomers::Parts;
 use game::notices::Ready;
 use game::player::away::{self, Deleted, Plays};
 use game::player::{self, NotInstalled};
@@ -374,11 +374,10 @@ impl Outside for Game {
             game: self,
             by: (),
         };
-        let (who, adjustments) = presence::comes(&mut play, coming);
+        let adjustments = presence::comes(&mut play, coming);
         for adjustment in adjustments {
             self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
         }
-        newcomers::player(who, &mut self.parts());
         Ok(self.has_read())
     }
 

@@ -2,6 +2,7 @@
 //! caster, and some of their health for good: `spell_clone` in magic.c.
 
 use super::working::{Magic, Working, reads};
+use crate::newcomers;
 use crate::random::Random;
 use crate::recovery::body;
 use crate::telling::{Act, Telling, To};
@@ -46,7 +47,7 @@ pub(super) fn copy(stage: &mut impl Magic, working: &Working, item: ItemId) {
         stage.world_mut().remove_item(item);
         return;
     }
-    let made = stage.copies(item, caster);
+    let made = newcomers::copy(item, Place::Carried(caster), &mut stage.parts());
     debug_assert!(made.is_ok(), "both of them are there");
     let text = "Out of twine and bubble gum, $n duplicates $p!";
     stage.act(&act(text), To::Room);

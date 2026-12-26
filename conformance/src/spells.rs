@@ -29,7 +29,7 @@ use game::monsters::abilities::{self, NotHere, goes_off};
 use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
-use game::newcomers::{self, Making, Parts};
+use game::newcomers::{Making, Parts};
 use game::peace::Peace;
 use game::player::ToWrite;
 use game::player::saving::Saving;
@@ -59,12 +59,10 @@ use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Home;
 use game::world::live::trail::{Quarry, Range, Ways};
 use game::world::live::{
-    CannotPut, Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone,
-    Here, Item, ItemId, Life, Money, Monster, OwnFlags, Remains,
+    Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
+    ItemId, Life, Money, Monster, OwnFlags, Remains,
 };
-use game::world::live::{
-    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Unbound, World,
-};
+use game::world::live::{Kind, Place as ItemPlace, Player, RoomId, Things, Unbound, World};
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{
@@ -2812,17 +2810,8 @@ impl Magic for Ours<'_> {
         }
     }
 
-    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing> {
-        self.world.new_monster(kind, NOW, &mut self.random)
-    }
-
     fn says(&mut self, _: CharacterId, words: &'static str) {
         self.happens(Some(Event::Says(words.to_owned())));
-    }
-
-    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
-        let place = ItemPlace::Carried(for_whom);
-        newcomers::copy(item, place, &mut self.parts())
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {

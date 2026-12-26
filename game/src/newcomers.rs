@@ -97,34 +97,17 @@ pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {
     debug_assert_eq!(paid, Ok(()), "a purse has room for what a file can say");
 }
 
-/// Somebody has come back into the game from their save, with all that they own: it is heard.
-///
-/// The server draws for the first sound of each thing as it makes it, and here all are made before. That
-/// is another order only in the first pulse of an hour, and only if something of theirs makes sounds.
-pub fn player(who: CharacterId, parts: &mut Parts<'_, impl Random>) {
-    for item in parts.world.belongings(who) {
-        for item in parts.world.with_all_inside(item) {
-            is_heard(item, parts);
-        }
-    }
-}
-
-/// An item comes back into the world as it was written down in a letter.
+/// An item comes back into the world as it was written down, in a letter or the save of a player.
 pub fn known_item(
     item: Item,
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
+    let pulses = sounds::of_item(&item);
     let id = parts.world.add_item(item, place)?;
-    is_heard(id, parts);
-    Ok(id)
-}
-
-/// From now on, if it makes sounds.
-fn is_heard(item: ItemId, parts: &mut Parts<'_, impl Random>) {
-    let pulses = parts.world.item(item).and_then(sounds::of_item);
     let first = sounds::first(pulses, parts);
-    sounds::wait(Source::Item(item), first, parts.world);
+    sounds::wait(Source::Item(id), first, parts.world);
+    Ok(id)
 }
 
 /// Why there is no new item.

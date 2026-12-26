@@ -12,6 +12,7 @@ use crate::class::{Class, Levels};
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
 use crate::gods::Field;
+use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::save::record::{
     Character as Saved, Conditions as SavedConditions, Item as SavedItem, Skill,
@@ -27,7 +28,7 @@ use crate::world::live::player::{
 };
 use crate::world::live::{
     About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Item,
-    Life, Login, Money, Newcomer, OwnFlags, Place, Traits, World,
+    ItemId, Life, Login, Money, Newcomer, OwnFlags, Place, Traits, World,
 };
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
@@ -100,18 +101,14 @@ const NO_ARMOR: i16 = 200;
 /// The save is gone then. What is written after this is all that there is of them:
 ///
 /// ```compile_fail,E0382
-/// # use game::{player::enter, random::Random, save::Writable, session::Arrival, world::live::World};
-/// # fn login(world: &mut World, ann: Arrival, save: Writable, random: &mut impl Random) {
-/// let entered = enter(world, ann, save, random);
+/// # use game::{newcomers::Parts, player::enter, random::Random, save::Writable, session::Arrival};
+/// # fn login(parts: &mut Parts<'_, impl Random>, ann: Arrival, save: Writable) {
+/// let entered = enter(parts, ann, save);
 /// save.save();
 /// # }
 /// ```
-pub fn enter(
-    world: &mut World,
-    arrival: Arrival,
-    save: Writable,
-    random: &mut impl Random,
-) -> Entered {
+pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writable) -> Entered {
+    let world = &mut *parts.world;
     let (save, another) = save.out_of(arrival.body());
     let mut adjustments: Vec<_> = another.into_iter().map(Adjustment::Name).collect();
     let save = save.save();
@@ -123,10 +120,7 @@ pub fn enter(
         away::found(world, save);
     }
     let who = world.enter_player(login, newcomer, player);
-    let make = |world: &World, item: &SavedItem| {
-        item::from_save(item, item::kind(item, world.item_kinds()), random)
-    };
-    bring_items(world, who, &save.items, make, &mut adjustments);
+    bring_items(parts, who, &save.items, &mut adjustments);
     Entered {
         who,
         room: save.character.room,
@@ -139,10 +133,50 @@ pub fn enter(
 pub fn as_if_here(save: &Save) -> (World, CharacterId) {
     let changed = &mut Vec::new();
     let (newcomer, player) = character(save, changed);
-    let (mut world, who) = World::with_only(newcomer, player);
-    let look = |_: &World, item: &SavedItem| item::to_look_at(item);
-    bring_items(&mut world, who, &save.items, look, changed);
-    (world, who)
+    let (world, who) = World::with_only(newcomer, player);
+    let mut alone = Alone(world);
+    bring_items(&mut alone, who, &save.items, changed);
+    (alone.0, who)
+}
+
+/// Where the items of a save go.
+trait Unpacking {
+    fn world(&mut self) -> &mut World;
+    fn unpacks(&mut self, saved: &SavedItem) -> Item;
+    fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut>;
+}
+
+/// Into the game, as something new there.
+impl<R: Random> Unpacking for Parts<'_, R> {
+    fn world(&mut self) -> &mut World {
+        self.world
+    }
+
+    fn unpacks(&mut self, saved: &SavedItem) -> Item {
+        let kind = item::kind(saved, self.world.item_kinds());
+        item::from_save(saved, kind, self.random)
+    }
+
+    fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {
+        newcomers::known_item(item, place, self)
+    }
+}
+
+/// The world of [`as_if_here`]: luck decides nothing about an item there, and none makes a sound.
+struct Alone(World);
+
+impl Unpacking for Alone {
+    fn world(&mut self) -> &mut World {
+        &mut self.0
+    }
+
+    fn unpacks(&mut self, saved: &SavedItem) -> Item {
+        item::to_look_at(saved)
+    }
+
+    fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {
+        self.0.add_item(item, place)
+    }
 }
 
 /// The character by themselves: `read_player` and `reset_char` in db.player.c.
@@ -351,15 +385,14 @@ fn limit_skills(learned: &mut Learned, levels: &Levels, adjusted: &mut Vec<Adjus
 
 /// `getobjects` in db.player.c, and the end of `LoadChar` in recept.c.
 fn bring_items(
-    world: &mut World,
+    to: &mut impl Unpacking,
     who: CharacterId,
     items: &Items,
-    mut make: impl FnMut(&World, &SavedItem) -> Item,
     adjusted: &mut Vec<Adjustment>,
 ) {
     let mut brought = BTreeMap::new();
     for (index, holder, saved) in items.iter() {
-        let mut item = make(world, saved);
+        let mut item = to.unpacks(saved);
         let in_hand = WearFlags::WIELD.with(WearFlags::HOLD);
         let shoots = item.kind.known() == Some(ItemKind::Weapon) && item.values[3] == SHOOTS;
         if shoots && item.wear.has(in_hand) {
@@ -378,7 +411,7 @@ fn bring_items(
                 .map_or(Place::Carried(who), |other| Place::Inside(*other)),
             Holder::Worn(slot) => {
                 let fits = fits_a_hand || !matches!(slot, Slot::Wielded | Slot::Held);
-                if fits && world.worn(who, slot).is_none() {
+                if fits && to.world().worn(who, slot).is_none() {
                     Place::Worn(who, slot)
                 } else {
                     adjusted.push(Adjustment::TakenOff(slot));
@@ -387,11 +420,12 @@ fn bring_items(
             }
         };
         let number = item.number();
-        match world.add_item(item, place) {
+        match to.puts(item, place) {
             Ok(id) => drop(brought.insert(index, id)),
             Err(why) => adjusted.push(Adjustment::LeftOut(number, why)),
         }
     }
+    let world = to.world();
     let two_handed = |slot| {
         let item = world.worn(who, slot).and_then(|item| world.item(item));
         item.is_some_and(|item| item.flags.has(ItemFlags::TWO_HANDED))

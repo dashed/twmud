@@ -22,12 +22,13 @@ use std::fmt;
 
 use crate::find::unseen::real_names;
 use crate::last_corpse::Apart;
+use crate::newcomers::{self, Making};
 use crate::player::away::Saves;
 use crate::player::item::{from_save, kind};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::save::{self, FileName, InFile, Installed};
 use crate::telling::{Act, Line, Telling, To};
-use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Place, World};
+use crate::world::live::{CharacterId, ItemId, Place, World};
 
 pub mod file;
 mod sending;
@@ -79,10 +80,8 @@ impl Done {
 }
 
 /// What this needs besides the world and its people.
-pub trait Mailing: Saving {
+pub trait Mailing: Saving + Making {
     fn letters(&mut self) -> impl Letters;
-    /// This was in a letter: [`newcomers::known_item`](crate::newcomers::known_item).
-    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut>;
 }
 
 /// What waits for somebody.
@@ -220,7 +219,7 @@ fn brings(
                 }
                 let kind = kind(&item, game.world().item_kinds()).cloned();
                 let item = from_save(&item, kind.as_ref(), game.random());
-                game.puts_back(item, Place::Carried(who)).ok()
+                newcomers::known_item(item, Place::Carried(who), &mut game.parts()).ok()
             }
             Err(damage) => {
                 log_damage(game, to, &letter, &damage);

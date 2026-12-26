@@ -11,7 +11,7 @@ use game::player::saving::{IN_THE_GAME, Saving, handing};
 use game::player::{self, Saved, ToWrite};
 use game::save::{FileName, InFile, Installed};
 use game::session::Name;
-use game::world::live::{CannotPut, CharacterId, Item, ItemId, Left, Place, Stale, World};
+use game::world::live::{CharacterId, Left, Stale, World};
 
 use crate::commands::hex;
 use crate::disk::{Fault, Files, New};
@@ -196,10 +196,5 @@ impl Saving for telling::Ours<'_> {
 impl Mailing for telling::Ours<'_> {
     fn letters(&mut self) -> impl Letters {
         &mut self.mail.files
-    }
-
-    /// Nothing is heard here.
-    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {
-        self.land.world.add_item(item, to)
     }
 }

@@ -6,6 +6,7 @@ use super::user::Played;
 use super::using::{Drawn, ask};
 use crate::commands::{Call, whole};
 use crate::find::{Things, Wanted, item};
+use crate::newcomers;
 use crate::shapes;
 use crate::telling::{Act, Telling, To};
 use crate::world::live::{CharacterId, Corpse, ItemId, World};
@@ -117,7 +118,7 @@ fn can_be(stage: &mut impl Played, me: CharacterId, of: Of) -> Result<CharacterI
     if of.is_a_sample && of.kind == MonsterNumber(0) {
         return Err(Cannot::Fail(LOST));
     }
-    let Ok(shape) = stage.calls(of.kind) else {
+    let Ok(shape) = newcomers::monster(of.kind, &mut stage.parts()) else {
         stage.log(format!("Mobile (V) {} does not exist in database.", of.kind.0).as_bytes());
         stage.log(b"screwup in shift skill.");
         return Err(Cannot::Try(shapes::NO_SUCH_BODY));

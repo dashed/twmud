@@ -6,6 +6,7 @@ use crate::commands::first_that_counts;
 use crate::fight::{self, Dying, cries};
 use crate::find::{self, People, Wanted};
 use crate::leaving::{self, Leaver};
+use crate::newcomers;
 use crate::program::deeds;
 use crate::telling::{Audience, Line, Telling};
 use crate::world::live::{Character, CharacterId, Place};
@@ -59,7 +60,7 @@ pub fn meteor(
 
     game.tell_all(Line::Colored(FALLS.as_bytes()), Audience::EvenWriters);
     if let Some(room) = room {
-        let _ = game.makes_item(CRATER, Place::Room(room));
+        let _ = newcomers::item(CRATER, Place::Room(room), &mut game.parts());
     }
     if game.world().opponent(victim).is_some() {
         fight::stop(game, victim);

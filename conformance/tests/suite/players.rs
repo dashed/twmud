@@ -14,7 +14,7 @@ use conformance::saved::{Server, plain};
 use conformance::server;
 use conformance::session::{alone, arrival};
 use conformance::spock::{agrees, differs};
-use conformance::world::{shipped, shipped_items};
+use conformance::world::{parts, shipped, shipped_items};
 use ephyra::Source;
 use game::calendar::UnixTime;
 use game::effects::change::Flags;
@@ -95,7 +95,11 @@ impl Both {
         let mut adjustments = None;
         for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
             let (alone, away) = player::as_if_here(file.save());
-            let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+            let entered = enter(
+                &mut parts(&mut self.world, &mut Lowest),
+                arrival(NAME.as_bytes()),
+                file,
+            );
             let Entered {
                 who,
                 room,
@@ -583,7 +587,11 @@ fn two_logins_change_only_what_they_should() {
         let before = named(character(&mut Source::new(seed, 30)), NAME);
         let mut login = |save: &Save, at: i32| {
             let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-            let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+            let entered = enter(
+                &mut parts(&mut both.world, &mut Lowest),
+                arrival(NAME.as_bytes()),
+                file,
+            );
             let Entered {
                 who,
                 room,
@@ -671,7 +679,11 @@ fn a_save_gives_back_a_flag() {
     }];
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     let file = game::save::read(&save.encode()).unwrap().exact().unwrap();
-    let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+    let entered = enter(
+        &mut parts(&mut both.world, &mut Lowest),
+        arrival(NAME.as_bytes()),
+        file,
+    );
     let Entered { who, room, .. } = entered;
     let is = (who, room);
     let has = |both: &Both| both.world.flags_of(who).unwrap().affected.0 & FLAGS;
@@ -706,7 +718,11 @@ fn a_pile_that_owes_is_told() {
         save.objects[0].type_flag = MONEY;
         save.objects[0].value[0] = coins;
         let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
-        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+        let entered = enter(
+            &mut parts(&mut both.world, &mut Lowest),
+            arrival(NAME.as_bytes()),
+            file,
+        );
         let Entered {
             who, adjustments, ..
         } = entered;
@@ -724,7 +740,11 @@ fn nothing_that_names_a_monster_names_a_player() {
     let mut both = Both::start();
     let file = game::save::read(&plain_character(NAME).encode()).unwrap();
     let file = file.exact().unwrap();
-    let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+    let entered = enter(
+        &mut parts(&mut both.world, &mut Lowest),
+        arrival(NAME.as_bytes()),
+        file,
+    );
     let who = entered.who;
     assert!(!both.world.name_monster(who, Text::from(&b"another"[..])));
     let name = both.world.name_of(who).unwrap();
@@ -759,7 +779,7 @@ fn a_new_name_is_the_same_in_both_servers() {
         };
         let (save, _) = game::save::read(&files[&old]).unwrap().accept_losses();
         let (mut sessions, arrival) = alone(NAME.as_bytes());
-        let entered = enter(&mut both.world, arrival, save, &mut Lowest);
+        let entered = enter(&mut parts(&mut both.world, &mut Lowest), arrival, save);
         let (who, room) = (entered.who, entered.room);
         both.server.login(NAME).unwrap();
         assert!(both.world.known().has(NAME.as_bytes()));
@@ -847,7 +867,11 @@ fn what_is_in_a_save_still_counts() {
     let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
     fs::write(both.files.save_path(NAME), save.encode()).unwrap();
     both.server.login(NAME).unwrap();
-    let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+    let entered = enter(
+        &mut parts(&mut both.world, &mut Lowest),
+        arrival(NAME.as_bytes()),
+        file,
+    );
     let who = entered.who;
     // Nobody had counted the save, and what comes into the world counts.
     let more = |n: i32| (before.0 + n, before.1 + n);
@@ -875,7 +899,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
         game::save::read(&save).unwrap().accept_losses().0
     };
     let theirs = arrival(NAME.as_bytes());
-    let who = enter(&mut world, theirs, read(NAME), &mut Lowest).who;
+    let who = enter(&mut parts(&mut world, &mut Lowest), theirs, read(NAME)).who;
     let count = |world: &World| {
         let count = world.item_count(kind).unwrap();
         (count.in_game, count.in_files)
@@ -900,7 +924,12 @@ fn nobody_leaves_with_the_save_of_another() {
     let [who, other] = ["propann", "propben"].map(|name| {
         let save = named(plain_character(name), name).encode();
         let save = game::save::read(&save).unwrap().exact().unwrap();
-        enter(&mut world, arrival(name.as_bytes()), save, &mut Lowest).who
+        enter(
+            &mut parts(&mut world, &mut Lowest),
+            arrival(name.as_bytes()),
+            save,
+        )
+        .who
     });
     let mut disk = OnADisk::default();
     let [theirs, others] = [who, other].map(|who| {
@@ -994,7 +1023,11 @@ fn the_first_save_tells_what_the_second_login_hides() {
         let mut save = save.clone();
         change(&mut save);
         let (save, _) = game::save::read(&save.encode()).unwrap().accept_losses();
-        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), save, &mut Lowest);
+        let entered = enter(
+            &mut parts(&mut both.world, &mut Lowest),
+            arrival(NAME.as_bytes()),
+            save,
+        );
         let who = entered.who;
         let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
         plain(left.saved.save.save())

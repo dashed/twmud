@@ -68,7 +68,11 @@ fn a_level_brings_the_same_in_both_servers() {
         let (file, _) = game::save::read(&save.encode()).unwrap().accept_losses();
         fs::write(both.files.save_path(NAME), save.encode()).unwrap();
         both.server.login(NAME).unwrap();
-        let entered = enter(&mut both.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+        let entered = enter(
+            &mut parts(&mut both.world, &mut Lowest),
+            arrival(NAME.as_bytes()),
+            file,
+        );
         let (who, room) = (entered.who, entered.room);
         for (class, seed) in climb.rises {
             let before = both.world.character(who).unwrap().player().unwrap();

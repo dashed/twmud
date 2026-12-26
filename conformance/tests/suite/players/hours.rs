@@ -166,7 +166,11 @@ impl Both {
         for (day, &hours) in days.hours.iter().enumerate() {
             let before = Save::decode(&bytes).unwrap();
             let file = game::save::read(&bytes).unwrap().accept_losses().0;
-            let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
+            let entered = enter(
+                &mut parts(&mut self.world, &mut Lowest),
+                arrival(NAME.as_bytes()),
+                file,
+            );
             let Entered { who, room, .. } = entered;
             let there = self.server.login(NAME).unwrap();
             self.is_same(there, (who, room), &format!("login {day}"));

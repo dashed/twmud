@@ -20,8 +20,7 @@ use game::session::Name;
 use game::skills::{Known, Skill};
 use game::spells::working::{Fate, Magic};
 use game::telling::Stage;
-use game::world::live::{CannotPut, CharacterId, ItemId, Missing};
-use game::world::number::MonsterNumber;
+use game::world::live::{CharacterId, ItemId};
 
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
@@ -298,19 +297,11 @@ impl Magic for Ours<'_> {
         unreachable!("nothing goes off");
     }
 
-    fn calls(&mut self, _: MonsterNumber) -> Result<CharacterId, Missing> {
-        unreachable!("nothing goes off");
-    }
-
     fn says(&mut self, _: CharacterId, _: &'static str) {
         unreachable!("nothing goes off");
     }
 
     fn last_save(&mut self, _: &Name) -> Option<Writable> {
-        unreachable!("nothing goes off");
-    }
-
-    fn copies(&mut self, _: ItemId, _: CharacterId) -> Result<ItemId, CannotPut> {
         unreachable!("nothing goes off");
     }
 

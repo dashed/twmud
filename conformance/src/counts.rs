@@ -27,7 +27,7 @@ use crate::save::Save;
 use crate::saved::Server;
 use crate::server;
 use crate::session::arrival;
-use crate::world::shipped_items;
+use crate::world::{parts, shipped_items};
 
 pub const NAME: &str = "propcounts";
 /// The only one there is on the Rust side.
@@ -309,7 +309,7 @@ impl Side for Rust {
             let _sold = save.take_items();
         }
         let theirs = arrival(NAME.as_bytes());
-        let entered = player::enter(&mut self.world, theirs, save, &mut Lowest);
+        let entered = player::enter(&mut parts(&mut self.world, &mut Lowest), theirs, save);
         self.who = Some(entered.who);
         true
     }

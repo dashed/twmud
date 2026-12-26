@@ -12,6 +12,7 @@ use crate::following::Obeying;
 use crate::hunt::{self, Tracked};
 use crate::leaving::{self, Leaver};
 use crate::movement::{self, come_into};
+use crate::newcomers::{self, Making};
 use crate::slot::Slot;
 use crate::telling::{Act, Line, Phrase, Telling, To};
 use crate::world::flags::{AffectFlags, RoomFlags};
@@ -47,13 +48,7 @@ pub enum Deed {
 }
 
 /// What these commands need of the rest of the game.
-pub trait Scene: movement::Scene + Obeying + Strikes {
-    /// A new item at this place. None if there cannot be one.
-    fn makes_item(&mut self, number: ItemNumber, place: Place) -> Option<ItemId>;
-
-    /// A new monster, who is nowhere yet.
-    fn makes_monster(&mut self, number: MonsterNumber) -> Option<CharacterId>;
-
+pub trait Scene: movement::Scene + Obeying + Strikes + Making {
     /// They do what this line says. If they die, it is one of their last words.
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
 
@@ -371,7 +366,7 @@ fn load(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         return complain(game, who, "mpload: bad syntax");
     };
     if is_short_for(&what, "mobile") {
-        let Some(one) = game.makes_monster(MonsterNumber(number)) else {
+        let Ok(one) = newcomers::monster(MonsterNumber(number), &mut game.parts()) else {
             return complain(game, who, "mmload: bad mob vnum");
         };
         if let Some(room) = game.world().room_of(who) {
@@ -387,7 +382,8 @@ fn load(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         if count.all() >= count.limit {
             return complain(game, who, "mpload: tried to create a restricted object!");
         }
-        game.makes_item(number, Place::Carried(who));
+        // Only somebody who is gone already gets nothing.
+        let _ = newcomers::item(number, Place::Carried(who), &mut game.parts());
     } else {
         complain(game, who, "mload: bad type");
     }

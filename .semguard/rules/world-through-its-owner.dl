@@ -21,7 +21,9 @@ owner("looks_for_the_trail", "game::hunt").
 % Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
 owner("new_monster", "game::newcomers").
 % Items (B1): a new one that makes sounds has its first timer, and so has what comes out of a save.
-owner("add_item", "game::newcomers"). owner("add_item", "game::player::enter").
+owner("add_item", "game::newcomers").
+% A look at the save of somebody who is away goes into a world of its own, and nothing sounds there.
+owner("add_item", "impl game::player::enter::Unpacking for game::player::enter::Alone").
 % These make an item themselves and ask for no sound. No shop sells a kind that makes any, and no head, no
 % piece of somebody, no scraps and nothing out of a spell is of one: whoever changes that goes through `newcomers`.
 owner("add_item", "game::shops::opens"). owner("add_item", "game::shops::Deal::hands_over").

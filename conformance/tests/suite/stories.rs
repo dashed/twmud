@@ -36,12 +36,13 @@ use std::fs;
 use std::panic::resume_unwind;
 use std::sync::Mutex;
 
-use conformance::compare::{FILES, Finding, History, Record, Side, Value, findings, record};
+use conformance::compare::{FILES, Finding, History, Record, START, Side, Value, findings, record};
 use conformance::compile::Build;
 use conformance::lockstep::{FINDS, FINDS_NOBODY, PULSES_PER_SECOND, SAYS_WHOM, Seen, TYPES};
 use conformance::playable::{PASSWORD, item, plain_character};
 use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
+use game::calendar::UnixTime;
 use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::{Command, Handler};
@@ -1253,6 +1254,47 @@ fn comings_and_goings(seed: u64) -> History {
         .step("cid goes", &[(CID, "quit")], 3)
         .stop()
 }
+
+/// Three who own something that makes sounds, and behind it a bag. The first sound of a thing comes after as
+/// long as its kind says, but in the first pulse of an hour luck decides it, as whole zones come then. So it
+/// does for Bob alone: Ann comes in a pulse before that one, and Cid a pulse later.
+fn things_that_sound(seed: u64) -> History {
+    let story = History::new("sounds", seed, empty_world);
+    let story = SOUNDING
+        .iter()
+        .fold(story, |story, (name, number, pulses)| {
+            let sounds = Object {
+                vnum: *number,
+                type_flag: 23,
+                wear_flags: 1,
+                value: [*pulses, 0, 0, 0],
+                action: format!("Something of {name} sounds.\n\r").into_bytes(),
+                ..item(1, -1)
+            };
+            let save = Save {
+                objects: vec![sounds, bag()],
+                ..in_room(3001, name)
+            };
+            story.player(name, save, false)
+        });
+    let at_the_menu = |story: History, name: &&str| story.connects(name, &[*name, PASSWORD, ""]);
+    let story = [ANN, BOB, CID].iter().fold(story, at_the_menu);
+    let into_the_hour = UnixTime((START + seed) as i64).into_the_hour();
+    let over = u64::from(into_the_hour) * u64::from(PULSES_IN_AN_HOUR) / 75;
+    // What somebody types in a pulse is done before it counts.
+    let first = u64::from(PULSES_IN_AN_HOUR) + 1 - over;
+    let left = first - 1 - story.pulse_of("ann comes in");
+    story
+        .step("the hour ends", &[], left as usize)
+        .step("ann comes in", &[(ANN, "1")], 1)
+        .step("bob comes in", &[(BOB, "1")], 1)
+        .step("cid comes in", &[(CID, "1")], 1)
+        .step("they listen", &[], 320)
+        .stop()
+}
+
+/// Whose thing is of which kind, and after how many pulses that is heard again.
+const SOUNDING: [(&str, i16, i32); 3] = [(ANN, 22_027, 45), (BOB, 22_012, 90), (CID, 7_827, 105)];
 
 /// The guards of the city, where a door with a lock leads to the road, and the road to the park.
 const GUARDS: i32 = 3110;
@@ -2824,6 +2866,8 @@ struct Telling {
     log: String,
     /// What somebody read in the steps of a name.
     read: BTreeMap<(String, String), String>,
+    /// In which step a number between these bounds was drawn.
+    drawn: BTreeSet<(String, (i32, i32))>,
 }
 
 impl Telling {
@@ -2929,12 +2973,21 @@ fn tell(history: &History) -> (Seen, Telling) {
             *read.entry(at).or_default() += &here.text_of(&player.name, place);
         }
     }
+    let draws = here.observed.iter().filter_map(|(at, seen)| match seen {
+        Ok(Value::Draws(all)) => Some(all.iter().map(|one| (at.step_name.clone(), one.between))),
+        _ => None,
+    });
+    let drawn = draws
+        .flatten()
+        .filter_map(|(step, bounds)| Some((step, bounds?)));
+    let drawn = drawn.collect();
     there.world.delete();
     here.world.delete();
     let telling = Telling {
         seed: history.seed,
         log: here.log,
         read,
+        drawn,
     };
     (here.seen, telling)
 }
@@ -5469,6 +5522,20 @@ fn comings_and_goings_are_the_same() {
         let read = &one.read[&("cid goes".to_owned(), CID.to_owned())];
         assert!(read.contains("Goodbye, friend.."), "{read}");
         assert!(!read.contains("senses"), "{read}");
+    }
+}
+
+#[test]
+fn things_sound_from_the_same_pulse_on() {
+    let told = tell_all(things_that_sound, &["Part(Gmcp)", "Part(Readings)"]);
+    let steps = ["ann comes in", "bob comes in", "cid comes in"];
+    for one in &told.tellings {
+        let by_luck = steps
+            .iter()
+            .zip(SOUNDING)
+            .filter(|(step, (_, _, pulses))| one.drawn.contains(&(step.to_string(), (0, *pulses))));
+        let by_luck: Vec<_> = by_luck.map(|(step, _)| *step).collect();
+        assert_eq!(by_luck, ["bob comes in"], "with seed {}", one.seed);
     }
 }
 

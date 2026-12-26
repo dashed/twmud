@@ -16,7 +16,7 @@ use game::commands::Words;
 use game::find::{self, Things, Wanted, unseen};
 use game::moment::{self, Deaths, Holds, Moment};
 use game::newcomers::{self, Making};
-use game::program::deeds::{self, Scene as _};
+use game::program::deeds;
 use game::program::{
     self, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
     Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Owner, OwnerHere, Pile, Programs, Time,
@@ -31,7 +31,7 @@ use game::world::live::{
     CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled, Unbound,
     money::{Coins, Purse},
 };
-use game::world::number::{self, Direction, MonsterNumber, RoomNumber, ZoneNumber};
+use game::world::number::{self, Direction, RoomNumber, ZoneNumber};
 use game::world::text::Text;
 use game::{effects::change::Flags, fight, hunt, movement::come_into, recovery};
 
@@ -580,7 +580,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn load_item(&mut self, kind: number::ItemNumber, onto: Here<CharacterId>) -> Option<ItemId> {
-        self.makes_item(kind, Place::Carried(onto.id()))
+        newcomers::item(kind, Place::Carried(onto.id()), &mut self.parts()).ok()
     }
 
     fn hunt(&mut self, who: Here<CharacterId>, prey: Here<CharacterId>) {
@@ -678,14 +678,6 @@ impl<P> program::World for Play<'_, P> {
 
 /// What the commands need that only monsters have.
 impl<P> deeds::Scene for Play<'_, P> {
-    fn makes_item(&mut self, number: number::ItemNumber, place: Place) -> Option<ItemId> {
-        newcomers::item(number, place, &mut self.parts()).ok()
-    }
-
-    fn makes_monster(&mut self, number: MonsterNumber) -> Option<CharacterId> {
-        newcomers::monster(number, &mut self.parts()).ok()
-    }
-
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]) {
         let mut moment = Moment::begins();
         if let Some(who) = moment.acting(self, who, death) {

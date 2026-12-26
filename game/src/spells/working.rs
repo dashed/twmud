@@ -38,8 +38,7 @@ use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
-use crate::world::live::{CannotPut, CharacterId, ItemId, Missing, RoomId, World};
-use crate::world::number::MonsterNumber;
+use crate::world::live::{CharacterId, ItemId, RoomId, World};
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,11 +136,6 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
     fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
 
     // The rest of the world.
-
-    /// A new monster of this kind, which is nowhere yet: [`newcomers::monster`](crate::newcomers::monster).
-    fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing>;
-    /// Somebody has another one like this from now on: [`newcomers::copy`](crate::newcomers::copy).
-    fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut>;
 
     /// The save of a player who is not in the world. None if there is none that can be read: the log says
     /// why. It goes back with [`away`](crate::player::away) only.

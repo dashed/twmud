@@ -10,6 +10,7 @@ use crate::find::best_named;
 use crate::following::{by_magic, charm, has_place};
 use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
+use crate::newcomers;
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::slot::Slot;
@@ -412,7 +413,7 @@ pub(super) fn calls(
 }
 
 pub(super) fn new(stage: &mut impl Magic, kind: MonsterNumber) -> Option<CharacterId> {
-    let called = stage.calls(kind);
+    let called = newcomers::monster(kind, &mut stage.parts());
     if called.is_err() {
         let text = format!("Mobile (V) {} does not exist in database.", kind.0);
         stage.log(text.as_bytes());

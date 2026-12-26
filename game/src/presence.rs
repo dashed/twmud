@@ -17,7 +17,7 @@ use crate::gods::snoop;
 use crate::leaving::{self, Leaver};
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
-use crate::newcomers::{Making, Parts};
+use crate::newcomers::Making;
 use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep, save};
 use crate::player::{self, Adjustment};
 use crate::recovery;
@@ -28,7 +28,7 @@ use crate::telling::{Act, Attention, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Kind, RoomId};
-use crate::world::number::{ItemNumber, RoomNumber};
+use crate::world::number::RoomNumber;
 use crate::world::trust;
 
 pub mod rent;
@@ -46,8 +46,6 @@ pub trait Scene: movement::Scene + Eyes + Making + Saving {
     fn is_now(&mut self, player: &Name, standing: Standing);
     /// What they write on is gone: `stop_writing`.
     fn stops_writing(&mut self, who: CharacterId);
-    /// A new thing of this kind comes to them.
-    fn gets(&mut self, who: CharacterId, item: ItemNumber);
 
     // The rest of the game.
 
@@ -81,7 +79,7 @@ pub struct Coming<'a> {
 
 /// They are in the world now, and have read all that whoever comes in reads. It says what of their
 /// save is not as it was.
-pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adjustment>) {
+pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
     let Coming {
         arrival,
         mut save,
@@ -105,9 +103,9 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     let left = UnixTime(save.save().character.times.logon.into());
     save.is_back();
 
-    let Parts { world, random, .. } = game.parts();
-    let entered = player::enter(world, arrival, save, random);
+    let entered = player::enter(&mut game.parts(), arrival, save);
     let who = entered.who;
+    let world = game.world_mut();
     if let Some(mut effects) = world.effects_mut(who) {
         effects.was_away(now.0 - left.0);
     }
@@ -141,7 +139,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     if let Some(text) = dropped.and_then(warning) {
         game.tell(who, text);
     }
-    (who, entered.adjustments)
+    entered.adjustments
 }
 
 /// Whoever leaves without a room in an inn is told so.

@@ -8,12 +8,13 @@ use conformance::playable::plain_character;
 use conformance::save::Save;
 use conformance::session::arrival;
 use conformance::telling::seeded;
-use conformance::world::{NOW, shipped_items};
+use conformance::world::{NOW, parts, shipped_items};
 use conformance::zones::EmptyZones;
 use game::calendar::{Clock, UnixTime};
 use game::commands::CommandNumber;
 use game::guilds;
 use game::mail::{self, Letters, Mailing};
+use game::newcomers::{Making, Parts};
 use game::player::saving::{Saving, handing, save};
 use game::player::{self, ToWrite, away};
 use game::random::generators::Generators;
@@ -23,7 +24,7 @@ use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Pages, Stage, Telling};
 use game::world::live::guilds::log::Log;
 use game::world::live::money::{Outside, Purse};
-use game::world::live::{CannotPut, CharacterId, Guild, Item, ItemId, Place, Role, RoomId, World};
+use game::world::live::{CharacterId, Guild, ItemId, Place, Role, RoomId, World};
 use game::world::making::exact_item;
 use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::Definitions;
@@ -154,12 +155,7 @@ impl Server for Rust {
         let name = full(person);
         let save = game::save::read(&self.files.all[&save_of(&name)]).unwrap();
         let save = save.exact().expect("nothing to mend");
-        let entered = player::enter(
-            &mut self.world,
-            arrival(name.as_bytes()),
-            save,
-            &mut self.random,
-        );
+        let entered = player::enter(&mut self.parts(), arrival(name.as_bytes()), save);
         let who = entered.who;
         self.goes_to(who, ROOM);
         self.people.insert(person.to_owned(), who);
@@ -360,13 +356,14 @@ impl guilds::Scene for Rust {
     }
 }
 
+impl Making for Rust {
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        parts(&mut self.world, &mut self.random)
+    }
+}
+
 impl Mailing for Rust {
     fn letters(&mut self) -> impl Letters {
         &mut self.files
-    }
-
-    /// Nothing is heard here.
-    fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {
-        self.world.add_item(item, to)
     }
 }
