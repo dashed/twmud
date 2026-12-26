@@ -71,6 +71,8 @@ saves	trace	suite	install::server::a_kill_saves_the_group_and_does_not_wait_for_
 saves	trace	suite	install::server::the_world_counts_what_the_file_has_whatever_fails	ok	linux
 saves	trace	suite	install::lists::whatever_happens_the_last_file_or_the_new_one_is_there	ok	linux
 saves	live	suite	install::lists::the_copy_goes_with_the_first_thing_out_of_its_corpse	ok	linux
+saves	live	suite	install::lists::nobody_keeps_a_corpse_without_a_copy	ok	linux
+saves	live	suite	install::lists::nobody_keeps_a_corpse_of_a_damaged_copy	ok	linux
 saves	live	suite	install::server::only_experience_is_left_to_the_system	ok	linux
 saves	live	suite	install::server::whoever_dies_stays_until_the_last_step_of_their_save	ok	linux
 saves	live	suite	install::server::whoever_is_told_so_has_changed_it	ok	linux

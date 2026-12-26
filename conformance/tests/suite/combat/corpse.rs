@@ -289,7 +289,7 @@ fn a_copy_that_is_not_written_changes_nothing() {
 }
 
 /// Nothing comes of a file that is damaged, and it stays for whoever can mend it. (The C++ server takes what
-/// comes before the damage, and a corpse then belongs to nobody and can be kept.)
+/// comes before the damage, and a corpse then belongs to nobody: `install::lists`.)
 #[test]
 fn a_damaged_copy_brings_nothing() {
     let mut ours = Ours::default();

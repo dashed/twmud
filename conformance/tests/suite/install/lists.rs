@@ -238,3 +238,63 @@ fn the_copy_goes_with_the_first_thing_out_of_its_corpse() {
         }
     }
 }
+
+/// The corpse of Korbath is in this room. Somebody takes it, and it is not in their save (compat/0364).
+fn takes_and_does_not_keep(game: &mut Game, room: u32) {
+    let taker = plays(game, "zorbane");
+    game.see(&format!("place zorbane {room}"));
+    game.see(&format!("give zorbane {SWORD}"));
+    // As much strength as there can be, to carry it: APPLY_STR.
+    game.see("under zorbane 39 1 25");
+    let told = game.types(taker, "get korbath").text();
+    assert!(told.contains("You get the corpse of Korbath"), "{told}");
+    game.types(taker, "save");
+    let save = fs::read(game.lib().join("players.d/z/zorbane")).unwrap();
+    assert!(holds(&save, "a long sword"), "it is their save");
+    assert!(!holds(&save, "corpse of korbath"), "it is kept");
+}
+
+/// With more than 8 KB of things in the corpse the server notices in the middle that the disk is full.
+#[test]
+fn nobody_keeps_a_corpse_without_a_copy() {
+    /// A pair of pixie wings, which weighs nothing.
+    const WINGS: u32 = 30308;
+    let list = &LISTS[2];
+    let dies = |fault: Fault| {
+        let mut game = list.game(fault);
+        plays(&mut game, "korbath");
+        game.see(&format!("place korbath {ROOM}"));
+        for _ in 0..45 {
+            game.see(&format!("give korbath {WINGS}"));
+        }
+        game.see("kill korbath");
+        let copy = fs::read(game.lib().join(list.file)).unwrap_or_default();
+        (game, copy)
+    };
+    let (game, copy) = dies(Fault::None);
+    assert!(copy.len() > 8192, "{} bytes", copy.len());
+    let operations = game.operations();
+    let opened = operations.iter().rfind(|event| event["op"] == "open");
+    let opened = opened.unwrap()["n"].as_u64().unwrap();
+    game.end();
+
+    let (mut game, copy) = dies(Fault::Fails(opened.try_into().unwrap()));
+    assert!(copy.is_empty(), "the disk is full");
+    takes_and_does_not_keep(&mut game, MORGUE);
+    game.end();
+}
+
+/// What is before the damage is there after the next start, and so is the copy.
+#[test]
+fn nobody_keeps_a_corpse_of_a_damaged_copy() {
+    let list = &LISTS[2];
+    let mut game = list.game(Fault::None);
+    (list.first)(&mut game);
+    let file = game.lib().join(list.file);
+    let copy = fs::read(&file).unwrap();
+    fs::write(&file, &copy[..copy.len() - 1]).unwrap();
+    game.crash();
+    takes_and_does_not_keep(&mut game, ROOM);
+    assert!(file.exists(), "nothing has been taken out of the corpse");
+    game.end();
+}

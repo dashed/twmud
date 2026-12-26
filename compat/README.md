@@ -260,14 +260,10 @@ committed; with the patches applied some of them move by a few lines.
   back with all that was in it. Known from reading the code only, and the same in
   the Rust server.
 - **Of a damaged copy of the last corpse comes what is before the damage**
-  (`getcorpse`, `db.player.c`): that corpse belongs to nobody, and can be kept with
-  what is in it. A new copy takes the place of the last one only when it is whole
-  (0280), so only the disk or somebody by hand can damage it. The Rust server takes
-  nothing of such a file, and leaves it where it is.
-- **After a full disk, a corpse can be kept** (`putcorpse`, `db.player.c`): it costs
-  something only while its copy is written, and still does if that fails in the
-  middle, which takes more than 8 KB of things in it. Known from reading the code
-  only. The Rust server does not do so.
+  (`getcorpse`, `db.player.c`), and that corpse belongs to nobody. A new copy takes
+  the place of the last one only when it is whole (0280), so only the disk or
+  somebody by hand can damage it. The Rust server takes nothing of such a file, and
+  leaves it where it is.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.

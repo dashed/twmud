@@ -1,0 +1,80 @@
+Nobody keeps the corpse of a player
+
+A corpse costs less than nothing for a day, so no inn takes it, no save has it
+and no letter. While putcorpse wrote its copy, for a start after a crash, it
+cost 1, because putobject leaves out what nobody can keep. When that failed in
+the middle, as on a full disk with more than 8 KB of things in the corpse, it
+still cost 1 afterwards. Whoever took it then could leave the game with it and
+keep all that was in it.
+
+With a damaged copy it was the same after a start: getcorpse gave up before the
+line that sets the cost. Whoever took that corpse was saved with it, and the copy
+was still there, so after the next crash all of it was there twice.
+
+putcorpse writes a copy of the record now and changes nothing of the corpse,
+which the compiler sees to, and getcorpse sets the cost as soon as the corpse is
+there. The two lines about value[2] gave it what it had.
+
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -174,7 +174,7 @@
+ int write_player(struct char_data* ch, FILE* fp, FILE* eqfp);
+ int read_player(struct char_data* ch, FILE* fp, int parts);
+ 
+-int putcorpse(struct obj_data *obj, room_num room, FILE* fp);
++int putcorpse(const struct obj_data *obj, room_num room, FILE* fp);
+ int getcorpse(FILE* fp);
+ int savecorpse(struct obj_data *obj, room_num room);
+ int loadcorpse();
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1170,9 +1170,10 @@
+     return obj;
+ }
+ 
+-int putcorpse(struct obj_data *obj, room_num roomn, FILE* fp)
++int putcorpse(const struct obj_data *obj, room_num roomn, FILE* fp)
+ {
+-    int i;
++    /* putobject leaves out what nobody can keep, so this one can be kept */
++    struct obj_data to_write = *obj;
+     object_map*	map;
+     long start, end;
+ 
+@@ -1185,16 +1186,12 @@
+ 
+     map = new_object_map(MAX_OBJ_SAVE);
+     
+-    obj->obj_flags.cost_per_day = 1;
+-    i = obj->obj_flags.value[2];
+-    obj->obj_flags.value[2] = i;
++    to_write.obj_flags.cost_per_day = 1;
+    
+-    if(putobject(obj, -1, 0, map, fp, NULL)) {
++    if(putobject(&to_write, -1, 0, map, fp, NULL)) {
+ 	kill_object_map(map);
+ 	return 1;
+     }
+-    obj->obj_flags.cost_per_day = -1;
+-    obj->obj_flags.value[2] = i;
+    
+     end = ftell(fp);
+     fseek(fp, start, 0);
+@@ -1247,12 +1244,13 @@
+     {
+ 	if(getobject(&obj, 0, map, 0, fp, file_version, roomn))
+ 	    return 1;
+-	if(!corpse)		/* it comes before all that is in it */
++	if(!corpse) {		/* it comes before all that is in it */
+ 	    corpse = saved_corpse = obj;
++	    corpse->obj_flags.cost_per_day = -1;
++	}
+     }
+     if(!corpse)
+ 	return 1;
+-    corpse->obj_flags.cost_per_day = -1;
+ 
+     if(corpse->char_name != cname) {
+ 	ss_free(corpse->char_name);
