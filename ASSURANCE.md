@@ -179,6 +179,7 @@ that no pair is missing here.
 | `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
 | `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
 | `bids` | which bids count, and which prices somebody may ask | all | that they have so much gold, which is asked behind it there, and in `bid` here |
+| `blackjack` | card values, who draws, busts or wins, prizes and bank changes | 2 to 12 cards of any rank, stakes from 100 to 10,000, a positive bank at the deal and as low as −250,000 afterwards, totals of 3 to 31 after a hit, 2 to 21 for a player who stays and 2 to 26 for the dealer | seating, the actual draws, messages and how much gold fits in a purse in `stories::the_same_hands_and_gold_at_blackjack` |
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
