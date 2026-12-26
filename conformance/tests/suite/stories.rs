@@ -1458,6 +1458,7 @@ fn comings_and_goings(seed: u64) -> History {
         .newcomer(BOB)
         .makes(ANN)
         .step("ann comes in", &[(ANN, "1")], 4)
+        .step("before bob", &[(ANN, "world")], 3)
         .makes(BOB)
         .step("bob comes in", &[(BOB, "1")], 4)
         .step("they look", &[(ANN, "look"), (BOB, "look")], 3)
@@ -6361,11 +6362,16 @@ fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(comings_and_goings, &not_yet);
     told.are_read_in(
-        &[(
-            "bob is still there",
-            ANN,
-            "Total number of registered players: 3",
-        )],
+        // Cid and Ida are known from boot. Jan's save names Ida again.
+        // Each newcomer adds one name, even after connecting twice.
+        &[
+            ("before bob", ANN, "Total number of registered players: 3\n"),
+            (
+                "bob is still there",
+                ANN,
+                "Total number of registered players: 4\n",
+            ),
+        ],
         &[],
     );
     // Whoever is berserk by what they wear, and in no fight, leaves so, and reads nothing of it.
