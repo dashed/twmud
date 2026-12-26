@@ -445,6 +445,29 @@ fn a_program_does_not_divide_by_nothing() {
     game.end();
 }
 
+/// Another one like a monster has each of its levels, however many come at once.
+#[test]
+fn a_monster_like_another_has_its_levels() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    sailor(&mut game);
+    game.types(god, "@set level sailor 37 all");
+    let strong = |game: &mut Game| {
+        let has = fields(game, "sailor");
+        ["level", "mhitpts"].map(|field| has[field])
+    };
+    let one = strong(&mut game);
+    assert_eq!(one[0], 37);
+    let read = game.types(god, "duplicate sailor 20").text();
+    assert!(read.contains("Copies made."), "{read:?}");
+    for _ in 0..20 {
+        assert_eq!(strong(&mut game), one);
+        game.types(god, "purge sailor");
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
 /// Whoever is purged is gone in every body, and the next command finds nobody. So is a room.
 #[test]
 fn whoever_is_purged_is_quite_gone() {
