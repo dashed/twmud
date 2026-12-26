@@ -1866,13 +1866,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "mana",
-        "In": "obj_hero_ring"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "mana",
         "In": "save_char"
       }
     },
@@ -1938,13 +1931,6 @@
       "bindings": {
         "Field": "move",
         "In": "enter_game"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "move",
-        "In": "obj_hero_ring"
       }
     },
     {

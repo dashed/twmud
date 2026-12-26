@@ -10,10 +10,11 @@ use std::fmt::Write;
 use crate::calendar::UnixTime;
 use crate::class::{Class, ClassSet, Levels};
 use crate::effects::race;
+use crate::find::unseen::real_names;
 use crate::sight::is_immortal;
 use crate::telling::Pages;
 use crate::world::flags::Worded;
-use crate::world::live::{CharacterId, Known, Renown};
+use crate::world::live::{CharacterId, Known, Renown, World};
 use rules::blows::LAST_OF_MORTALS;
 
 /// `MAX_HEROES`
@@ -89,6 +90,12 @@ fn best(known: &Known, now: UnixTime) -> Vec<(i32, &Renown)> {
     heroes.sort_by_key(|(points, _)| Reverse(*points));
     heroes.truncate(HEROES);
     heroes
+}
+
+/// Whether they lead the list of heroes, whatever they have gained since their last save: `is_top_hero`.
+pub fn is_the_first_hero(world: &World, who: CharacterId, now: UnixTime) -> bool {
+    let first = best(world.known(), now).into_iter().next();
+    first.is_some_and(|(_, hero)| hero.name.eq_ignore_ascii_case(real_names(world, who)))
 }
 
 /// As in "Mage/Thief".

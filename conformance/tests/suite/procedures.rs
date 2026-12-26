@@ -52,12 +52,13 @@ fn each_kind_has_the_procedure_of_the_server() {
         };
         let own = of(&world, who);
         let name = own.map(|own| format!("{own:?}").to_lowercase());
-        // Of all these, five take commands so far.
+        // Of all these, six take commands so far.
         let takes = match name.as_deref() {
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool") => Some(Procedure::Gateway),
             Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
+            Some("mobheroring") => Some(Procedure::Emperor),
             _ => None,
         };
         assert_eq!(specials::of_monster(&world, who), takes, "{kind}");
@@ -97,7 +98,7 @@ fn rooms_and_items_have_the_procedures_of_the_server() {
         ("board", Some(Board)),
         ("genie_lamp", Some(Lamp)),
         ("mirror", Some(Gateway)),
-        ("obj_hero_ring", None),
+        ("obj_hero_ring", Some(HeroRing)),
         ("portal", Some(Gateway)),
         ("stones", Some(Gateway)),
     ];

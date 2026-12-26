@@ -1,0 +1,50 @@
+The ring of the hero takes no mana, and is told right
+
+Whoever used the ring of the hero with more mana or movement than they can
+have, as after taking off something that gives some, was cut down to the most.
+Nothing else that gives strength back takes any since patch 0244, and the ring
+asks the same function now.
+
+Two texts had the wrong words for people.  Others read "it disintegrates in
+his hand" of a woman as well.  Whoever holds the ring up with too little
+experience for it was seen as "his gets an unhappy look upon him face".
+
+--- a/src/spec_obj.c
++++ b/src/spec_obj.c
+@@ -18,6 +18,7 @@
+ #include "cmdtab.h"
+ #include "spell_util.h"
+ #include "fight.h"
++#include "limits.h"
+ 
+ 
+ /* ********************************************************************
+@@ -288,7 +289,7 @@
+     if(!IS_GOD(ch)) {
+       act("$p disintegrates when you try to pick it up!",
+ 	  FALSE, ch, obj, 0, TO_CHAR);
+-      act("$n tries to get $p, but it disintegrates in his hand!",
++      act("$n tries to get $p, but it disintegrates in $s hand!",
+ 	  FALSE, ch, obj, 0, TO_ROOM);
+       extract_obj(obj);
+       if(do_all) return(FALSE);
+@@ -366,7 +367,7 @@
+        * Not enough exp to power the ring.
+        */
+       act("As you hold the $o up, nothing happens...",TRUE,ch,obj,NULL,TO_CHAR);
+-      act("As $N holds $S $o up, $s gets an unhappy look upon $m face.",TRUE,ch,obj,ch,TO_ROOM);
++      act("As $N holds $S $o up, $e gets an unhappy look upon $s face.",TRUE,ch,obj,ch,TO_ROOM);
+       break;
+ 
+     case 1:
+@@ -384,9 +385,8 @@
+ 	  TRUE,ch,obj,NULL,TO_CHAR);
+       act("As $N holds $S $o up towards the sky, an aura of power forms about $m.",TRUE,ch,obj,ch,TO_ROOM);
+ 
+-      GET_MANA(ch)=GET_MAX_MANA(ch);
+       heal_fully(ch);
+-      GET_MOVE(ch)=GET_MAX_MOVE(ch);
++      rest_fully(ch);
+       break;
+     }
+     return(TRUE);

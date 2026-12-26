@@ -531,7 +531,8 @@ impl World {
         progress.map(|progress| progress.forgets(by)).is_some()
     }
 
-    /// A program leaves so much experience to anybody, also to a monster and a god. Nobody gets any by it.
+    /// A program or the ring of the hero leaves so much experience to anybody, also to a monster and a god.
+    /// Nobody gets any by it.
     pub fn is_robbed_of_experience(&mut self, who: CharacterId, to: i64) {
         if let Some(who) = self.characters.get_mut(who) {
             who.life.progress.is_robbed(to);

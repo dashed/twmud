@@ -1,0 +1,274 @@
+//! The emperor who hands out the ring of the hero, and what the ring does: `game::hero_ring` beside
+//! `mob_hero_ring` and `obj_hero_ring` of the server.
+
+use conformance::hero::{Powers, Visit};
+use conformance::places::Place::{Carried, Inside, Room, Worn};
+use conformance::playable::plain_character;
+use conformance::save::Save;
+use conformance::scratch_for_process;
+use conformance::shops::Goods;
+use conformance::world::NOW;
+use game::effects::numbers::Numbers;
+use game::fame::is_the_first_hero;
+
+use super::fame::lay_out;
+use super::*;
+use crate::shapes::takes_shape;
+
+const RING: i32 = 3206;
+/// Another thing with that name, and one that is neither.
+const COPY: i32 = 5;
+const STONE: i32 = 6;
+const HOLD: usize = 17;
+const NODROP: i64 = 1 << 7;
+const PRICE: i64 = 10_000_000;
+
+const GET: u16 = 10;
+const GIVE: u16 = 72;
+const BOW: u16 = 98;
+const STEAL: u16 = 156;
+const USE: u16 = 172;
+
+const PLAYERS: [&str; 3] = ["ann", "ben", "cid"];
+const BEN: usize = 1;
+const EMPEROR: usize = 3;
+const SHAPE: usize = 4;
+
+/// More mana than anybody here can have.
+const MORE: i16 = 1_000;
+
+#[derive(Clone, Debug)]
+struct Case {
+    saves: Vec<Save>,
+    scene: Scene,
+    visits: Vec<Visit>,
+}
+
+fn some_save(g: &mut Source, name: &str) -> Save {
+    let mut save = plain_character(name);
+    (save.logon, save.god_info[0]) = (NOW.0 as _, 0);
+    save.points.hero = *g.pick(&[-50, 0, 20, 30, 40]);
+    save
+}
+
+fn some_player(g: &mut Source, name: &str) -> Character {
+    let hit_points = *g.pick(&[1, 50, 100, 130]);
+    Character {
+        words: name.into(),
+        flags: some_of(g, &[PLR_COLOR], 0.3),
+        affected: some_of(g, &[AFF_BLIND, AFF_INVISIBLE], 0.05),
+        trust: *g.pick(&[0, 0, 0, 0, 9]),
+        sex: g.int(0..=2),
+        hit_points: Some(hit_points),
+        most_hit_points: 100,
+        own: Some(Own {
+            numbers: Numbers {
+                most_hit_points: 100,
+                more_mana: 20,
+                more_movement: 30,
+                ..Numbers::default()
+            },
+            mana: *g.pick(&[-3, 0, 60, MORE]),
+            movement: *g.pick(&[0, 10, 1_000]),
+            experience: *g.pick(&[0, PRICE - 1, PRICE, PRICE + 1, 6_000_000_000]),
+            since: NOW.0,
+            ..Own::default()
+        }),
+        ..somebody(name)
+    }
+}
+
+/// A ring of the hero, something with its name, or something else that is of a kind or of none.
+fn some_thing(g: &mut Source, place: Place) -> Thing {
+    let (of, words) = *g.weighted(&[
+        (6, (Some(RING), "ring hero")),
+        (2, (Some(COPY), "ring hero copy")),
+        (2, (Some(STONE), "ring stone")),
+        (1, (None, "ring hero corpse")),
+    ]);
+    Thing {
+        place,
+        of,
+        flags: some_of(g, &[NODROP], 0.15),
+        invisible: g.bool_with(0.1),
+        ..thing(words, &format!("the {words}"))
+    }
+}
+
+fn some_visit(g: &mut Source, who: &[usize]) -> Visit {
+    let who = *g.pick(who);
+    if g.bool_with(0.4) {
+        return Visit {
+            emperor: Some(EMPEROR),
+            who,
+            command: *g.weighted(&[(9, BOW), (1, GET)]),
+            argument: String::new(),
+        };
+    }
+    let command = *g.weighted(&[(4, GET), (4, GIVE), (2, STEAL), (4, USE), (1, BOW)]);
+    let names = [
+        "ring", "ring", "ring", "hero", "2.ring", "3.ring", "0.ring", "x.ring", "the ring", "all",
+        "all.ring", "allring", "stone", "copy", "corpse", "",
+    ];
+    let mut argument = format!(" {}", g.pick(&names));
+    if g.bool_with(if command < GIVE { 0.05 } else { 0.9 }) {
+        argument += " ";
+        argument += g.pick(&[
+            "ann", "ben", "cid", "emperor", "to ann", "me", "nobody", "2.ann",
+        ]);
+    }
+    Visit {
+        emperor: None,
+        who,
+        command,
+        argument,
+    }
+}
+
+fn some_case(g: &mut Source) -> Case {
+    let mut characters: Vec<_> = PLAYERS.iter().map(|name| some_player(g, name)).collect();
+    let monster = |name: &str| Character {
+        body: ACT_ISNPC,
+        words: name.into(),
+        hit_points: Some(5),
+        most_hit_points: 5,
+        ..somebody(name)
+    };
+    characters.extend([monster("emperor"), monster("wolf")]);
+    let is_shape = g.bool_with(0.3);
+    if is_shape {
+        takes_shape(&mut characters, BEN, SHAPE, None);
+    }
+    let who: Vec<_> = (0..characters.len())
+        .filter(|who| *who != EMPEROR && !waits(&characters, *who))
+        .collect();
+    let mut scene = scene(characters);
+    let play = who.iter().filter(|who| is_shape || **who != SHAPE);
+    scene.connections = play.map(|who| Some(*who)).collect();
+    let mut items = Vec::new();
+    for person in &who {
+        if g.bool_with(0.7) {
+            items.push(some_thing(g, Worn(*person, HOLD)));
+        }
+    }
+    for n in items.len()..items.len() + g.int(1..=8) {
+        let place = match g.int(0..8) {
+            0..3 => Room(0),
+            3 if n > 0 => Inside(g.int(0..n)),
+            _ => Carried(*g.pick(&who)),
+        };
+        items.push(some_thing(g, place));
+    }
+    scene.land.items = items;
+    scene.land.ask_monsters();
+    let names = [&PLAYERS[..], &["zoe"]].concat();
+    let is_known = |_: &&&str| g.bool_with(0.6);
+    let known: Vec<_> = names.iter().filter(is_known).copied().collect();
+    Case {
+        saves: known.iter().map(|name| some_save(g, name)).collect(),
+        visits: (0..12).map(|_| some_visit(g, &who)).collect(),
+        scene,
+    }
+}
+
+fn goods() -> Goods {
+    let kinds = [
+        (1, "stone"),
+        (COPY, "copy"),
+        (STONE, "stone"),
+        (RING, "ring"),
+    ];
+    let kind = |(number, name): (i32, &str)| {
+        format!(
+            "#{number}\n{name} hero~\nHero's {name}~\nThe {name} lies here.~\n~\n11 67 16386\n\
+             {number} 0 0 0\n2 0 -1\n1 -1 1\n"
+        )
+    };
+    Goods {
+        items: kinds.into_iter().map(kind).collect(),
+        shops: String::new(),
+    }
+}
+
+/// Of whoever waits in a shape, the server knows in the own body what they were before.
+fn compared(case: &Case, mut powers: Powers) -> Powers {
+    for (who, powers) in powers.iter_mut().enumerate() {
+        if waits(&case.scene.land.characters, who) {
+            *powers = [0; 4];
+        }
+    }
+    powers
+}
+
+const SEEN: [(&str, &str); 7] = [
+    ("a ring for the hero", "bestows upon you the"),
+    ("the emperor looks for a hero", "I am looking for the hero"),
+    ("nobody gets it", "disintegrates when you try"),
+    ("it cannot be given", "but it vanishes!"),
+    ("it cannot be stolen", "cannot seem to steal"),
+    ("too little experience", "nothing happens..."),
+    ("all their strength", "a rush of power"),
+];
+
+/// Everybody reads the same, everything is in the same place, and everybody is as strong as in the server.
+#[test]
+fn the_ring_of_the_hero_goes_where_it_does_in_the_server() {
+    let mut server = Server::new(program());
+    let [lib, dir] = ["heroes", "rings"].map(scratch_for_process);
+    let goods = goods();
+    let seen = SEEN.map(|(outcome, _)| outcome);
+    let others = [
+        "the first hero has one",
+        "gone, and the rest goes on",
+        "more than they can have",
+        "for a god",
+        "in another shape",
+        "nothing for the ring",
+    ];
+    reaches(&[&seen[..], &others].concat(), 2_000, some_case, |case| {
+        let case = &case;
+        let people = &case.scene.land.characters;
+        lay_out(&lib, &case.saves);
+        server.lay_out(&case.scene);
+        server.knows_everybody_in(&lib);
+        server.stocks(&goods, &dir);
+        server.knows_kinds(&case.scene);
+        server.chances(1);
+        let mut ours = Ours::with_goods(&case.scene, &goods);
+        ours.knows_everybody(&case.saves);
+        ours.chances(1);
+        for visit in &case.visits {
+            let who = ours.land.characters[visit.who];
+            let is_first = is_the_first_hero(&ours.land.world, who, NOW);
+            let (theirs, took) = server.asks_for_the_ring(visit);
+            let (our, we_took) = ours.asks_for_the_ring(visit);
+            assert_eq!((&our, we_took), (&theirs, took), "{visit:?}");
+            assert_eq!(ours.stores(), server.stores(), "{visit:?}");
+            let [has, theirs] = [ours.powers(), server.powers()].map(|all| compared(case, all));
+            assert_eq!(has, theirs, "{visit:?}");
+            assert_eq!(ours.land.world.check(), Vec::<String>::new());
+            let read = our.iter().filter_map(|event| match event {
+                Event::Read(_, text) => Some(String::from_utf8_lossy(text.as_bytes())),
+                _ => None,
+            });
+            let read = read.collect::<String>();
+            for (outcome, words) in SEEN {
+                cover(read.contains(words), outcome);
+            }
+            let who = &people[visit.who];
+            let refused = visit.command == BOW && read.contains("I am looking for");
+            cover(is_first && refused, "the first hero has one");
+            let is_whole = read.contains("a rush of power");
+            let has_more = has[visit.who][1] == i64::from(MORE);
+            cover(is_whole && has_more, "more than they can have");
+            cover(took && who.trust > 0, "for a god");
+            cover(took && who.shape_of.is_some(), "in another shape");
+            let is_ring = visit.emperor.is_none() && visit.command != BOW;
+            cover(is_ring && !took, "nothing for the ring");
+            cover(
+                is_ring && !took && read.contains("disintegrates"),
+                "gone, and the rest goes on",
+            );
+        }
+    });
+}

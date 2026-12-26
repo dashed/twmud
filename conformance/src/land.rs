@@ -534,6 +534,8 @@ pub struct Thing {
     pub of_a_kind: bool,
     /// It is a board, of the kind with this number. Only [`telling`](crate::telling) has boards.
     pub board: Option<i32>,
+    /// It is of the kind with this number, one of the goods: see [`hero`](crate::hero).
+    pub of: Option<i32>,
     /// Besides [`Thing::invisible`].
     pub flags: i64,
     pub kind: i64,
@@ -563,6 +565,7 @@ impl Default for Thing {
             invisible: false,
             of_a_kind: false,
             board: None,
+            of: None,
             words: Text::default(),
             name: Text::default(),
             flags: 0,
@@ -1001,7 +1004,7 @@ impl<'a> Ours<'a> {
     }
 
     fn enter_item(&mut self, thing: &Thing) {
-        let mut item = blank(match (thing.board, thing.of_a_kind) {
+        let mut item = blank(match (thing.board.or(thing.of), thing.of_a_kind) {
             (Some(number), _) => ItemNumber(number),
             (None, true) => ItemNumber(1),
             (None, false) => ItemNumber::NONE,

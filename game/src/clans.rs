@@ -11,11 +11,10 @@ pub mod forge;
 use rules::morals::MOST;
 
 use crate::class::Class;
-use crate::commands::{CommandNumber, begins, first_that_counts, whole};
+use crate::commands::{BOW, CommandNumber, begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, Things, Wanted, is_named};
 use crate::shops::LIST;
-use crate::socials::BOW;
 use crate::telling::{Audience, Line, Stage, Telling, pronoun};
 use crate::world::live::CharacterId;
 use crate::world::live::money::{Outside, Purse};

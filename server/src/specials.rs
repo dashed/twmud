@@ -26,8 +26,8 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
 use game::world::number::RoomNumber;
 use game::{
-    bank, carrying, clans, drinking, dump, guilds, inn, lamp, pawnshop, prayers, presence, shops,
-    socials,
+    bank, carrying, clans, drinking, dump, guilds, hero_ring, inn, lamp, pawnshop, prayers,
+    presence, shops, socials,
 };
 
 use crate::acting::Owner;
@@ -80,6 +80,8 @@ procedures! {
     Copier,
     /// Whatever lies in the room vanishes.
     Dump,
+    /// The monster looks for the hero of the land.
+    Emperor,
     /// The room has a fountain.
     Fountain,
     /// Here somebody makes one weapon of two.
@@ -88,6 +90,8 @@ procedures! {
     Gateway,
     /// The room is the bank of the guilds.
     GuildBank,
+    /// The item is the ring of the hero.
+    HeroRing,
     /// The monster has a shop.
     Keeper,
     /// Whoever comes out of the item serves whoever wears it.
@@ -112,6 +116,7 @@ procedures! {
 enum Found {
     /// The number of the room or of the item says all.
     Of(Procedure),
+    Emperor(CharacterId),
     Gateway(Gateway),
     Keeper(CharacterId),
     Receptionist(CharacterId),
@@ -122,6 +127,7 @@ impl Found {
     fn procedure(&self) -> Procedure {
         match self {
             Found::Of(procedure) => *procedure,
+            Found::Emperor(_) => Procedure::Emperor,
             Found::Gateway(_) => Procedure::Gateway,
             Found::Keeper(_) => Procedure::Keeper,
             Found::Receptionist(_) => Procedure::Receptionist,
@@ -181,6 +187,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::Receptionist => Some(Found::Receptionist(who)),
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
+        Compiled::MobHeroRing => Some(Found::Emperor(who)),
         _ => Gateway::of_monster(world, who).map(Found::Gateway),
     }
 }
@@ -188,6 +195,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
 fn in_item(item: &Item) -> Option<Found> {
     match item.number() {
         BERRY => Some(Found::Of(Procedure::Berry)),
+        hero_ring::RING => Some(Found::Of(Procedure::HeroRing)),
         number if BoardNumber::of(number).is_some() => Some(Found::Of(Procedure::Board)),
         number if lamp::is_lamp(number) => Some(Found::Of(Procedure::Lamp)),
         _ => Gateway::of_item(item).map(Found::Gateway),
@@ -208,6 +216,7 @@ pub fn takes<P>(
     };
     let procedure = found.procedure();
     let takes = match found {
+        Found::Emperor(emperor) => hero_ring::emperor(play, emperor, who, command),
         Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
         Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
         Found::Gateway(gateway) => gateways::hears(play, gateway, who, command, argument),
@@ -223,6 +232,7 @@ pub fn takes<P>(
             Procedure::Forger => clans::forge::command(play, who, command, argument),
             Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
             Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
+            Procedure::HeroRing => hero_ring::ring(play, who, command, argument),
             Procedure::Lamp => {
                 matches!(owner, Owner::Item(lamp) if lamp::hears(play, lamp, who, command, argument))
             }
@@ -231,9 +241,11 @@ pub fn takes<P>(
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
-            Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist | Procedure::Still => {
-                false
-            }
+            Procedure::Emperor
+            | Procedure::Gateway
+            | Procedure::Keeper
+            | Procedure::Receptionist
+            | Procedure::Still => false,
         },
     };
     if takes {

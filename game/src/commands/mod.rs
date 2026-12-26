@@ -36,6 +36,9 @@ pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub(crate) use typing::is_line_end;
 pub use typing::{LONGEST_LINE, Typed, TypedLine, Typing, Whose};
 
+/// What somebody types at the altar of a clan, and before the emperor.
+pub(crate) const BOW: CommandNumber = CommandNumber::of("bow");
+
 /// What the character is told when nobody took the line and no command begins with its word, or
 /// one does that is not for them.
 pub const UNKNOWN: &str = "Wanna try typing that again?\n\r";

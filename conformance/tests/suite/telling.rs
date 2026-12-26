@@ -39,6 +39,7 @@ mod fame;
 mod far;
 mod guildhall;
 mod guilds;
+mod hero;
 mod lent;
 mod looking;
 mod meals;

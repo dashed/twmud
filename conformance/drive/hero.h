@@ -1,0 +1,52 @@
+/* The emperor who hands out the ring of the hero, and the ring itself, in a small land. telling.c, which has land.h
+ * and writes down what happens, hands what the files before this one do not know to hero_obey().
+ *
+ *   of_kind I KIND        after "shops", which forgets all things that are there: there is this item, one of those
+ *                         with this number, which the files describe, or with -1 of no kind
+ *   ring EMPEROR C COMMAND TEXT
+ *                         C types the command with this number and TEXT after it, where the emperor is, who is this
+ *                         character, or with -1 where a ring is: what happens. "served" says whether it was taken
+ *   powers                [for each character [hit points, mana, movement, experience]] */
+
+#include "vnum.h"
+
+SPECIAL(mob_hero_ring);
+SPECIAL(obj_hero_ring);
+
+static void of_kind(void)
+{
+    struct obj_data *obj = what[number()];
+    int kind = number();
+
+    array_insert(&object_list, obj);
+    if (kind < 0) return;
+    kind = real_object(kind);
+    obj_index[kind].number++;
+    obj->item_number = obj->counted = kind;
+}
+
+/* Whether it was one of these requests. `tell` writes what has happened. */
+static bool hero_obey(char *kind, void (*tell)(void))
+{
+    if (!strcmp(kind, "of_kind")) {
+        of_kind();
+        puts("done");
+    } else if (!strcmp(kind, "ring")) {
+        int emperor = number();
+        struct char_data *ch = who[number()];
+        int command = number();
+        char *argument = text();
+        /* Also for one that the emperor makes. */
+        obj_index[real_object(HERO_RING)].func = obj_hero_ring;
+        served = emperor < 0 ? obj_hero_ring(0, ch, command, argument, SPEC_CMD) != 0
+                             : mob_hero_ring(who[emperor], ch, command, argument, SPEC_CMD) != 0;
+        tell();
+    } else if (!strcmp(kind, "powers")) {
+        putchar('[');
+        for (int c = 0; c < characters; c++)
+            printf("%s[%d,%d,%d,%lld]", c ? "," : "", GET_HIT(who[c]), GET_MANA(who[c]), GET_MOVE(who[c]),
+                   (long long)GET_EXP(who[c]));
+        puts("]");
+    } else return false;
+    return true;
+}

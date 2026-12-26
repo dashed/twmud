@@ -35,6 +35,7 @@ pub mod giving;
 pub mod gods;
 pub mod gold;
 pub mod guilds;
+pub mod hero_ring;
 pub mod hunt;
 pub mod idle;
 pub mod inn;

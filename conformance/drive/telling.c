@@ -62,7 +62,7 @@
  *                                board on the floor. "takes" is among the events if it takes it
  *   posts C TEXT                 C has written all of this on a board, and ends it
  *
- * and those of shops.h, bank.h, things.h, guildhall.h, keeps.h and mail.h.
+ * and those of shops.h, bank.h, things.h, guildhall.h, keeps.h, mail.h, rent.h, counters.h and hero.h.
  *
  * "shelf", "is_board", "follow", "indoors", "seed" and those that make the land answer "done". All others answer with a line of
  * JSON:
@@ -419,6 +419,7 @@ static void told_to_gods(const char *, int, int = 0) {}
 #include "mail.h"
 #include "rent.h"
 #include "counters.h"
+#include "hero.h"
 
 extern int questinfo;
 
@@ -1026,7 +1027,8 @@ static bool obey(char *kind)
         return shops_obey(kind, tell_events) || bank_obey(kind, tell_events) ||
                keeps_obey(kind, tell_events) || things_obey(kind, tell_events) ||
                guilds_obey(kind, tell_events) || mail_obey(kind, tell_events) ||
-               rent_obey(kind, tell_events) || counters_obey(kind, tell_events);
+               rent_obey(kind, tell_events) || counters_obey(kind, tell_events) ||
+               hero_obey(kind, tell_events);
     return true;
 }
 

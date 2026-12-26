@@ -105,7 +105,7 @@ pub fn turn(
 const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
         // They wait for somebody who types a command.
-        Blocker | LiquidProc | MonkGuildmasters | ShifterGuildmasters | Tormentor => {
+        Blocker | LiquidProc | MobHeroRing | MonkGuildmasters | ShifterGuildmasters | Tormentor => {
             Procedure::GoesOn
         }
         BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,

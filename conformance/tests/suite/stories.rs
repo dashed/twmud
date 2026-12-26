@@ -70,6 +70,8 @@ const HAL: &str = "prophal";
 /// Two druids, who make a forest where they are.
 const IDA: &str = "propida";
 const JAN: &str = "propjan";
+/// The hero of the land, in [`HERO`].
+const IVY: &str = "propivy";
 
 const SEEDS: [u64; 2] = [1, 2];
 
@@ -1086,8 +1088,29 @@ const DUMP: i32 = 13_547;
 
 /// The city, where somebody has rooms.
 fn city_with_an_inn(label: &str) -> World {
-    city_with(label, &[&format!("M 0 {RECEPTIONIST} 1 {INN}")])
+    let receptionist = format!("M 0 {RECEPTIONIST} 1 {INN}");
+    let emperor = format!("M 0 {EMPEROR} 1 {THRONE}");
+    city_with(label, &[&receptionist, &emperor])
 }
+
+/// Where the emperor looks for the hero of the land, to give them his ring.
+const THRONE: i32 = 3224;
+const EMPEROR: i32 = 3206;
+
+/// What the hero of the land types there.
+const HERO: Lines = &[
+    (IVY, "bow"),
+    (IVY, "bow"),
+    (IVY, "use ring"),
+    (IVY, "hold ring"),
+    (IVY, "use ring"),
+    (IVY, "use ring"),
+    (IVY, "remove ring"),
+    (IVY, "drop ring"),
+    (IVY, "get ring"),
+    (IVY, "look"),
+    (IVY, "bow"),
+];
 
 /// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
 /// and what they type there. Nobody else comes there.
@@ -2369,6 +2392,13 @@ fn trade(seed: u64) -> History {
     let story = KEEPS
         .iter()
         .fold(story, |story, (name, _, lines)| told(story, name, lines));
+    let mut ivy = in_room(THRONE, IVY);
+    (ivy.points.hero, ivy.points.exp) = (1_000_000, 19_999_999);
+    // Whoever holds an office is a god, and no hero.
+    ivy.god_info[0] = 0;
+    ivy.objects = vec![key()];
+    let story = story.player(IVY, ivy, false).log_in(IVY);
+    let story = told(story, "the hero of the land", HERO);
     let mut hal = in_room(INN, HAL);
     hal.points.gold = 1000;
     let stays = Object {
@@ -5016,6 +5046,11 @@ fn procedures_do_the_same() {
     let is_over = "The room suddenly returns back to it's original form.";
     told.are_read_in(
         &[
+            ("the hero of the land", IVY, "bestows upon you the Hero's"),
+            ("the hero of the land", IVY, "Have you seen such a one?"),
+            ("the hero of the land", IVY, "a rush of power"),
+            ("the hero of the land", IVY, "nothing happens"),
+            ("the hero of the land", IVY, "disintegrates"),
             ("the druids make a forest", IDA, "You now will convert"),
             ("the druids make a forest", JAN, "You now will convert"),
             ("there is a forest", HAL, "outdoor area is forest"),

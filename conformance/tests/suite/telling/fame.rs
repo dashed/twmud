@@ -127,7 +127,7 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-fn lay_out(lib: &Path, saves: &[Save]) {
+pub fn lay_out(lib: &Path, saves: &[Save]) {
     let players = lib.join("players.d");
     let _ = fs::remove_dir_all(&players);
     for letter in 'a'..='z' {

@@ -8,9 +8,6 @@ use crate::telling::{Act, Telling, To};
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Deeds, Pose, Shown};
 
-/// Before an altar, or before the one whom somebody serves.
-pub(crate) const BOW: CommandNumber = CommandNumber::of("bow");
-
 /// `MAX_MORT`: a god has every pose.
 const HIGHEST_LEVEL: i32 = 125;
 

@@ -760,8 +760,9 @@ impl<P> monsters::Scene for Play<'_, P> {
         let here = self.game.world.still_there(who)?;
         match procedures::of(&self.game.world, who) {
             None => return Ok(Procedure::Missing),
-            // A pool waits for whoever looks into it, and one that a shifter melted into, too.
-            Some(Compiled::AstralPool | Compiled::LiquidProc) => {}
+            // A pool waits for whoever looks into it, one that a shifter melted into, too, and the emperor
+            // for whoever bows.
+            Some(Compiled::AstralPool | Compiled::LiquidProc | Compiled::MobHeroRing) => {}
             Some(Compiled::CocoonProc) => {
                 shapes::regenerates(self, who);
                 return Ok(Procedure::Everything(here));

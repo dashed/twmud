@@ -2,14 +2,14 @@
 //! wears one and rubs it is served by what is in it, until they take the lamp off.
 
 use crate::carrying::Handling;
-use crate::commands::{CommandNumber, first_that_counts};
+use crate::commands::{BOW, CommandNumber, first_that_counts};
 use crate::find::unseen::real_names;
 use crate::find::{self, Things, Wanted};
 use crate::following;
 use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::newcomers::{self, Making};
-use crate::socials::{Acting, BOW};
+use crate::socials::Acting;
 use crate::speech::{self, Speaking, Tone};
 use crate::telling::{Act, Telling, To};
 use crate::wearing;
