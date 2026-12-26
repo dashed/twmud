@@ -1787,6 +1787,7 @@ fame	live	suite	telling::fame::a_save_is_in_the_lists_at_once	ok	any
 fame	live	suite	telling::fame::the_lists_say_what_the_saves_have	ok	any
 fame	live	suite	telling::fame::there_is_room_for_all_gods	ok	any
 hero-ring	live	suite	telling::hero::the_ring_of_the_hero_goes_where_it_does_in_the_server	ok	any
+hero-wraith	live	suite	telling::hero::the_wraith_hunts_for_the_rings_as_in_the_server	ok	any
 reading	live	suite	telling::reading::a_long_line_stays_a_line	ok	any
 reading	live	suite	telling::reading::small_files_of_texts_are_the_servers	ok	any
 reading	live	suite	telling::reading::the_help_on_every_zone_is_the_servers	ok	any

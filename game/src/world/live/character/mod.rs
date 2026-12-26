@@ -59,6 +59,7 @@ pub mod player;
 mod poofs;
 mod raised;
 mod reward;
+mod search;
 mod start;
 
 pub use aliases::Aliases;
@@ -76,6 +77,7 @@ pub use login::Login;
 pub use player::Player;
 pub use poofs::Poof;
 pub use reward::Reward;
+pub use search::{Asked, Search};
 pub use start::Beginner;
 
 /// Somebody in the game.
@@ -122,6 +124,7 @@ pub struct Character {
     life: Life,
     heard_from: Option<Text>,
     hunt: Option<Hunt>,
+    search: Option<Search>,
     /// The way that a monster took when it wandered last.
     wandered: Option<Direction>,
     sees_unseen: i32,
@@ -243,6 +246,7 @@ impl Character {
             life,
             heard_from: None,
             hunt: None,
+            search: None,
             wandered: Some(Direction::North),
             sees_unseen: 0,
             frozen: false,
@@ -265,6 +269,7 @@ impl Character {
             heard_from: _,
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
+            search: _,
             wandered: _,
             // No save has these.
             sees_unseen: _,

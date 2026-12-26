@@ -1,8 +1,9 @@
-//! The emperor who hands out the ring of the hero, and the ring itself, in a small land: what the C++ server
+//! The emperor who hands out the ring of the hero, the ring itself, and the wraith who fetches it, in a small land: what the C++ server
 //! does (`drive/hero.h`), and the same in the world of `game`.
 
 use game::commands::CommandNumber;
 use game::hero_ring;
+use game::monsters::{Procedure, wraiths};
 use game::sight::View;
 use game::world::live::CharacterId;
 
@@ -21,6 +22,9 @@ pub struct Visit {
 
 /// The hit points, the mana, the movement and the experience of each character.
 pub type Powers = Vec<[i64; 4]>;
+
+/// Of everybody, the room, or -1, and the position.
+pub type Whereabouts = Vec<[i32; 2]>;
 
 impl Server {
     /// After [`Server::stocks`], which forgets all things: each is there, and of the kind that the scene
@@ -41,6 +45,16 @@ impl Server {
         (events, self.0.ask("served") == "1")
     }
 
+    /// The same for a turn of the wraith, who is this character.
+    pub fn lets_hunt(&mut self, wraith: usize) -> (Vec<Event>, bool) {
+        let events = self.events(&format!("wraith {wraith}"));
+        (events, self.0.ask("served") == "1")
+    }
+
+    pub fn whereabouts(&mut self) -> Whereabouts {
+        serde_json::from_str(&self.0.ask("whereabouts")).expect("two numbers for each")
+    }
+
     pub fn powers(&mut self) -> Powers {
         serde_json::from_str(&self.0.ask("powers")).expect("four numbers for each")
     }
@@ -58,6 +72,24 @@ impl Ours<'_> {
             None => hero_ring::ring(self, who, command, visit.argument.as_bytes()),
         };
         (self.happened(), took)
+    }
+
+    pub fn lets_hunt(&mut self, wraith: usize) -> (Vec<Event>, bool) {
+        let did = wraiths::in_peace(self, self.land.characters[wraith]);
+        let is_all = matches!(did, Ok(Procedure::Everything(_)));
+        (self.happened(), is_all)
+    }
+
+    pub fn whereabouts(&self) -> Whereabouts {
+        let world = self.world();
+        let place = |who: &CharacterId| {
+            let room = world.room_of(*who);
+            let place = self.land.rooms.iter().position(|one| Some(*one) == room);
+            let is = world.character(*who).expect("they are there");
+            let position = is.life().position().number();
+            [place.map_or(-1, |place| place as i32), position.into()]
+        };
+        self.land.characters.iter().map(place).collect()
     }
 
     pub fn powers(&self) -> Powers {

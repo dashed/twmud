@@ -1,7 +1,10 @@
-//! The emperor who hands out the ring of the hero, and what the ring does: `game::hero_ring` beside
-//! `mob_hero_ring` and `obj_hero_ring` of the server.
+//! The emperor who hands out the ring of the hero, what the ring does, and the wraith who fetches it:
+//! `game::hero_ring` and `game::monsters::wraiths` beside `mob_hero_ring`, `obj_hero_ring` and `herohunter`
+//! of the server.
 
 use conformance::hero::{Powers, Visit};
+use conformance::land::Room as Ground;
+use conformance::movement::flag::{GOD_RM, IMMORT_RM};
 use conformance::places::Place::{Carried, Inside, Room, Worn};
 use conformance::playable::plain_character;
 use conformance::save::Save;
@@ -10,6 +13,7 @@ use conformance::shops::Goods;
 use conformance::world::NOW;
 use game::effects::numbers::Numbers;
 use game::fame::is_the_first_hero;
+use game::world::live::ItemId;
 
 use super::fame::lay_out;
 use super::*;
@@ -271,4 +275,175 @@ fn the_ring_of_the_hero_goes_where_it_does_in_the_server() {
             );
         }
     });
+}
+
+/// Where the wraith waits, the room after it, and one more.
+const HOME: i64 = 3214;
+const ROOMS: usize = 3;
+const WRAITH: usize = 4;
+
+/// Of a room.
+const SILENCE: i64 = 1 << 10;
+const AFF_SILENCE: i64 = 1 << 21;
+const SITTING: i64 = 6;
+
+/// The wraith has a turn, or somebody does something to a ring in between.
+#[derive(Clone, Debug)]
+enum Step {
+    Turn,
+    Typed(Visit),
+}
+
+#[derive(Clone, Debug)]
+struct Hunting {
+    saves: Vec<Save>,
+    scene: Scene,
+    steps: Vec<Step>,
+}
+
+fn some_hunting(g: &mut Source) -> Hunting {
+    let mut characters: Vec<_> = PLAYERS.iter().map(|name| some_player(g, name)).collect();
+    let monster = |name: &str, words: &str| Character {
+        body: ACT_ISNPC,
+        words: words.into(),
+        hit_points: Some(5),
+        most_hit_points: 5,
+        ..somebody(name)
+    };
+    characters.push(monster("a wolf", "wolf"));
+    characters.push(Character {
+        affected: some_of(g, &[AFF_SILENCE], 0.1),
+        ..monster("the wraith of Sanctuary", "wraith hero hunter")
+    });
+    for who in &mut characters {
+        who.room = Some(g.int(0..ROOMS));
+        who.position = *g.weighted(&[(6, STANDING), (1, SITTING), (2, SLEEPING)]);
+    }
+    characters[WRAITH].position = STANDING;
+    let mut scene = scene(characters);
+    // The wraith is not somebody who reads.
+    scene.connections = (0..WRAITH).map(Some).collect();
+    scene.land.rooms_before = HOME - 1;
+    scene.land.rooms = (0..ROOMS)
+        .map(|_| Ground {
+            flags: some_of(g, &[GOD_RM, IMMORT_RM, SILENCE], 0.08),
+            ..Ground::default()
+        })
+        .collect();
+    let mut items = Vec::new();
+    for n in 0..g.int(0..=5) {
+        let place = match g.int(0..8) {
+            0..2 => Room(g.int(0..ROOMS)),
+            2 | 3 if n > 0 => Inside(g.int(0..n)),
+            4 => Carried(WRAITH),
+            5 if g.bool_with(0.5) => Worn(n % WRAITH, HOLD),
+            _ => Carried(g.int(0..WRAITH)),
+        };
+        items.push(some_thing(g, place));
+    }
+    let holds = |thing: &Thing| matches!(thing.place, Worn(..));
+    if items.iter().filter(|thing| holds(thing)).count() > 1 {
+        items.retain(|thing| !holds(thing) && !matches!(thing.place, Inside(..)));
+    }
+    scene.land.items = items;
+    scene.land.ask_monsters();
+    let is_known = |_: &&&str| g.bool_with(0.6);
+    let known: Vec<_> = PLAYERS.iter().filter(is_known).copied().collect();
+    let some_step = |g: &mut Source| match g.bool_with(0.85) {
+        true => Step::Turn,
+        false => Step::Typed(some_visit(g, &[0, 1, 2])),
+    };
+    Hunting {
+        saves: known.iter().map(|name| some_save(g, name)).collect(),
+        steps: (0..14).map(|_| some_step(g)).collect(),
+        scene,
+    }
+}
+
+const HUNTED: [(&str, &str); 11] = [
+    ("it leaves", " dematerializes."),
+    ("it comes", " materializes in the room."),
+    ("it asks", "give me the the ring hero'."),
+    ("it asks once more", "give me the the ring hero *NOW*'."),
+    ("it pokes", "pokes you in the ribs."),
+    ("it pokes painfully", "you in the ribs very painfully."),
+    ("a player gives in", "You surrender the"),
+    ("somebody is seen to give in", "quickly surrenders the"),
+    (
+        "it gets a ring out of something",
+        "gets the the ring hero from the ",
+    ),
+    ("it gets a ring off the floor", "gets the the ring hero."),
+    ("it destroys a ring", "grimaces happily."),
+];
+
+/// The wraith goes where it goes in the server, says the same, wakes the same people, and has the same rings.
+#[test]
+fn the_wraith_hunts_for_the_rings_as_in_the_server() {
+    let mut server = Server::new(program());
+    let [lib, dir] = ["hunted", "hunted-rings"].map(scratch_for_process);
+    let goods = goods();
+    let seen = HUNTED.map(|(outcome, _)| outcome);
+    let others = [
+        "it is at home",
+        "it wakes somebody",
+        "nothing for it",
+        "the hero keeps it",
+    ];
+    reaches(
+        &[&seen[..], &others].concat(),
+        2_000,
+        some_hunting,
+        |case| {
+            let case = &case;
+            lay_out(&lib, &case.saves);
+            server.lay_out(&case.scene);
+            server.knows_everybody_in(&lib);
+            server.stocks(&goods, &dir);
+            server.knows_kinds(&case.scene);
+            server.chances(1);
+            let mut ours = Ours::with_goods(&case.scene, &goods);
+            ours.knows_everybody(&case.saves);
+            ours.chances(1);
+            for (n, step) in case.steps.iter().enumerate() {
+                let before = ours.whereabouts();
+                let (theirs, our) = match step {
+                    Step::Turn => (server.lets_hunt(WRAITH), ours.lets_hunt(WRAITH)),
+                    // The emperor is not here.
+                    Step::Typed(Visit {
+                        emperor: Some(_), ..
+                    }) => continue,
+                    Step::Typed(visit) => (
+                        server.asks_for_the_ring(visit),
+                        ours.asks_for_the_ring(visit),
+                    ),
+                };
+                assert_eq!(our, theirs, "{n}: {step:?}");
+                assert_eq!(ours.stores(), server.stores(), "{n}: {step:?}");
+                let after = ours.whereabouts();
+                assert_eq!(after, server.whereabouts(), "{n}: {step:?}");
+                assert_eq!(ours.land.world.check(), Vec::<String>::new());
+                let read = our.0.iter().filter_map(|event| match event {
+                    Event::Read(_, text) => Some(String::from_utf8_lossy(text.as_bytes())),
+                    _ => None,
+                });
+                let read = read.collect::<String>();
+                for (outcome, words) in HUNTED {
+                    cover(read.contains(words), outcome);
+                }
+                let is_turn = matches!(step, Step::Turn);
+                cover(is_turn && after[WRAITH][0] == 0, "it is at home");
+                let woke = (0..WRAITH).any(|who| before[who][1] < after[who][1]);
+                cover(is_turn && woke, "it wakes somebody");
+                cover(is_turn && !our.1 && our.0.is_empty(), "nothing for it");
+            }
+            let world = &ours.land.world;
+            let is_kept = |item: &ItemId| {
+                let is_ring = world.item(*item).is_some_and(|is| is.number().0 == RING);
+                let holder = world.holder(*item).filter(|_| is_ring);
+                holder.is_some_and(|holder| is_the_first_hero(world, holder, NOW))
+            };
+            cover(ours.land.items.iter().any(is_kept), "the hero keeps it");
+        },
+    );
 }

@@ -8,6 +8,7 @@
 //! A turn does one thing at most: it ends with the first set in which anything is of use. Some that sits
 //! or rests has to stand up first, and that is all that it does then.
 
+use crate::calendar::Clock;
 use crate::channels::Listening;
 use crate::class::Class;
 use crate::fight::{Most, gets_up};
@@ -37,7 +38,7 @@ pub use judging::worth;
 pub use table::{Abilities, Start};
 
 /// What a monster asks of the rest of the game to do all this.
-pub trait Scene: Magic + Peace + Listening {
+pub trait Scene: Magic + Peace + Listening + Clock {
     fn most(&self, who: CharacterId) -> Most;
     /// It does this now, and what it is for may be itself: [`goes_off`] with it as the one who acts. That
     /// takes what a skill costs, and for a spell nothing yet.

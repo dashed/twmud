@@ -10,7 +10,7 @@ use crate::world::number::MonsterNumber;
 use crate::{shapes, shops};
 
 use super::abilities::{self, Start, begins, table};
-use super::{Procedure, guards, habits, scavengers, thieves};
+use super::{Procedure, guards, habits, scavengers, thieves, wraiths};
 use Compiled::*;
 
 macro_rules! procedures {
@@ -89,6 +89,7 @@ pub fn turn(
     }
     match procedure {
         Fido => return scavengers::turn(scene, who),
+        Herohunter => return Some(wraiths::turn(scene, who)),
         Thief => return Some(thieves::turn(scene, who)),
         CocoonProc => {
             shapes::regenerates(scene, who);

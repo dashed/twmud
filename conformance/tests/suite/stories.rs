@@ -1180,12 +1180,16 @@ const DUMP: i32 = 13_547;
 fn city_with_an_inn(label: &str) -> World {
     let receptionist = format!("M 0 {RECEPTIONIST} 1 {INN}");
     let emperor = format!("M 0 {EMPEROR} 1 {THRONE}");
-    city_with(label, &[&receptionist, &emperor])
+    let wraith = format!("M 0 {WRAITH} 1 {CELL}");
+    city_with(label, &[&receptionist, &emperor, &wraith])
 }
 
 /// Where the emperor looks for the hero of the land, to give them his ring.
 const THRONE: i32 = 3224;
 const EMPEROR: i32 = 3206;
+/// Who fetches it from everybody else, and where it waits.
+const WRAITH: i32 = 3207;
+const CELL: i32 = 3214;
 
 /// What the hero of the land types there.
 const HERO: Lines = &[
@@ -2662,6 +2666,8 @@ fn trade(seed: u64) -> History {
     ivy.objects = vec![key()];
     let story = story.player(IVY, ivy, false).log_in(IVY);
     let story = told(story, "the hero of the land", HERO);
+    // It has a turn every thirty pulses, and comes in one, takes the ring in the next, and then destroys it.
+    let story = story.step("the wraith takes the ring", &[(IVY, "drop ring")], 125);
     let mut hal = in_room(INN, HAL);
     hal.points.gold = 1000;
     let stays = Object {
@@ -5701,6 +5707,21 @@ fn procedures_do_the_same() {
             ("the hero of the land", IVY, "a rush of power"),
             ("the hero of the land", IVY, "nothing happens"),
             ("the hero of the land", IVY, "disintegrates"),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone materializes in the room.",
+            ),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone gets the Hero's ring.",
+            ),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone grimaces happily.",
+            ),
             ("the druids make a forest", IDA, "You now will convert"),
             ("the druids make a forest", JAN, "You now will convert"),
             ("there is a forest", HAL, "outdoor area is forest"),

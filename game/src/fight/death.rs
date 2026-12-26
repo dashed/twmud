@@ -18,6 +18,7 @@ use crate::morgue;
 use crate::movement::come_into;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
+use crate::recovery;
 use crate::rent::Rates;
 use crate::save::InFile;
 use crate::session::Account;
@@ -228,10 +229,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
     let corpse = corpse_of(world, who, rent, random)?;
     let laid = world.lay_out(lost, corpse, hours, random)?;
     if let Some(most) = restores {
-        let world = scene.world_mut();
-        world.heal(who, most.hit_points, most.hit_points);
-        world.mana_comes_back(who, u32::MAX, most.mana);
-        world.movement_comes_back(who, u32::MAX, most.movement);
+        recovery::lacks_nothing(scene.world_mut(), who, most);
     }
     let corpse = laid.corpse();
     if let Some(corpse) = corpse {

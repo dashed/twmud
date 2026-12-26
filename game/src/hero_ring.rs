@@ -2,14 +2,14 @@
 //! whoever holds it gets all their strength back for experience: `mob_hero_ring` in spec_mobs.c and
 //! `obj_hero_ring` in spec_obj.c, as patch 0369 has them.
 //!
-//! The wraith who fetches it from everybody else is not here yet.
+//! The wraith who fetches it from everybody else is [`crate::monsters::wraiths`].
 
 use crate::calendar::Clock;
 use crate::commands::{BOW, CommandNumber, first_that_counts, without_blanks};
 use crate::fame;
 use crate::find::{self, People, Things, Wanted, is_named, unseen};
 use crate::newcomers::{self, Making};
-use crate::recovery::body;
+use crate::recovery;
 use crate::sight::{View, is_immortal};
 use crate::speech::{Speaking, Tone, say};
 use crate::telling::{Act, Stage, Telling, To};
@@ -88,14 +88,20 @@ fn meet(
 /// has this name, whatever kind it is of, but no more of them than there are rings.
 fn holds_one(view: &impl View, who: CharacterId) -> bool {
     let world = view.world();
-    let rings = world.item_count(RING).map_or(0, Count::all);
-    let ring = |nth: i32| {
-        let name = format!("{nth}.hero ring.");
-        find::item(view, who, Wanted::read(name.as_bytes()), Things::World)
-    };
-    (1..=rings)
-        .map_while(ring)
+    (1..=count(world))
+        .map_while(|which| nth(view, who, which))
         .any(|ring| world.holder(ring) == Some(who))
+}
+
+/// So many rings there are, also in the saves of players who are not here.
+pub(crate) fn count(world: &World) -> i32 {
+    world.item_count(RING).map_or(0, Count::all)
+}
+
+/// The how manieth of all that they see and that has this name, whatever kind it is of.
+pub(crate) fn nth(view: &impl View, who: CharacterId, nth: i32) -> Option<ItemId> {
+    let name = format!("{nth}.hero ring.");
+    find::item(view, who, Wanted::read(name.as_bytes()), Things::World)
 }
 
 // ---- The ring ----
@@ -254,12 +260,8 @@ fn uses(game: &mut (impl Stage + Clock), who: CharacterId) -> bool {
     }
     let others = "As $N holds $S $o up towards the sky, an aura of power forms about $m.";
     game.act(&to_others(others), To::Room);
-    let Some(most) = body(game, who, now).map(|body| body.most()) else {
-        return true;
-    };
-    let world = game.world_mut();
-    world.heal(who, i32::MAX, most.hit_points);
-    world.mana_comes_back(who, u32::MAX, most.mana);
-    world.movement_comes_back(who, u32::MAX, most.movement);
+    if let Some(body) = recovery::body(game, who, now) {
+        recovery::lacks_nothing(game.world_mut(), who, body.most());
+    }
     true
 }

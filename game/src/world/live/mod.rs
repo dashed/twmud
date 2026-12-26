@@ -57,10 +57,10 @@ pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};
 pub(crate) use bodies::{Built, Store, Taking};
 pub(crate) use character::MORGUE;
 pub use character::{
-    About, Aliases, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm, Condition,
-    Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels, Group, Habits,
-    Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Poof, Reward, Settled, Strikes,
-    Trace, Traits, Unbound,
+    About, Aliases, Asked, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm,
+    Condition, Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels,
+    Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Poof, Reward,
+    Search, Settled, Strikes, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
 pub use copied::Stale;

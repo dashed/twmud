@@ -30,6 +30,7 @@ pub mod prey;
 pub mod procedures;
 mod scavengers;
 mod thieves;
+pub mod wraiths;
 
 /// So many pulses are between two of them: `PULSE_MOBILE`.
 const PULSES: u16 = 10;

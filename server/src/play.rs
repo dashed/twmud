@@ -25,6 +25,7 @@ use game::mail::{self, Letters, Mailing};
 use game::moment::Moment;
 use game::monsters::Procedure;
 use game::monsters::procedures::{self, Compiled};
+use game::monsters::wraiths;
 use game::movement::come_into;
 use game::notes::{End, Line, Note, Notes};
 use game::notices::{Publishing, Ready};
@@ -772,6 +773,7 @@ impl<P> monsters::Scene for Play<'_, P> {
             // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
             // until `procedures` can do it.
             Some(Compiled::ShopKeeper) => {}
+            Some(Compiled::Herohunter) => return wraiths::in_peace(self, who),
             Some(Compiled::Receptionist) => {
                 let did = inn::idles(self, who);
                 let here = self.game.world.still_there(who)?;

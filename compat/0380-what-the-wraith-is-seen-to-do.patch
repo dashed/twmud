@@ -1,0 +1,42 @@
+The wraith says and does what it is seen to
+
+The wraith who hunts for the rings of the hero has "the" in its name, and was
+seen as "The the wraith of Sanctuary dematerializes".  Whoever gave it the ring
+read "overwhelmes".
+
+When it had a ring in a bag of its own, it took the ring off its hand before
+it destroyed it, and the log said that nobody carried the thing.  To destroy a
+thing is enough, wherever it is.
+
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -5747,10 +5747,10 @@
+     return FALSE;
+   else
+   {
+-     act("The $n dematerializes.",FALSE,ch,NULL,NULL,TO_ROOM);
++     act("$n dematerializes.",FALSE,ch,NULL,NULL,TO_ROOM);
+      char_from_room(ch);
+      char_to_room(ch,rnum);
+-     act("The $n materializes in the room.",FALSE,ch,NULL,NULL,TO_ROOM);
++     act("$n materializes in the room.",FALSE,ch,NULL,NULL,TO_ROOM);
+      return TRUE;
+    }
+ }
+@@ -5897,7 +5897,6 @@
+ 
+     if (victim) {
+ 	if (victim==hunter) {
+-	    obj_from_char(ring);
+ 	    extract_obj(ring);
+ 	    wh->ringnumber=0;
+ 	    act("$n grimaces happily.", FALSE, hunter, NULL, victim, TO_ROOM);
+@@ -5951,7 +5950,7 @@
+ 		break;
+ 
+ 	      default:
+-		act("Something powerful overwhelmes you...\n\r"
++		act("Something powerful overwhelms you...\n\r"
+ 		    "You surrender the $p to $n.", FALSE, hunter, ring,
+ 			victim,	TO_VICT);
+ 		act("$N quickly surrenders the $p to $n.", FALSE, hunter, ring,

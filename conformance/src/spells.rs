@@ -456,6 +456,9 @@ pub const GATES: [RoomNumber; 4] = [
     RoomNumber(7650),
 ];
 
+/// Where the wraith waits that hunts for the rings of the hero.
+pub const HOME_OF_THE_WRAITH: RoomNumber = RoomNumber(3214);
+
 /// Something that the spell has done, or had done. Persons are numbers.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -856,12 +859,13 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
         .chain(monsters)
         .collect();
     let kinds: String = kinds.into_values().collect();
-    let gates = GATES.map(|gate| usize::try_from(gate.0).unwrap());
+    let more = GATES.into_iter().chain([HOME_OF_THE_WRAITH]);
+    let more = more.map(|room| usize::try_from(room.0).unwrap());
     let goods = Goods {
         items: items.to_owned(),
         ..Goods::default()
     };
-    with_rooms(gates, &kinds, &goods)
+    with_rooms(more, &kinds, &goods)
 }
 
 impl Person {

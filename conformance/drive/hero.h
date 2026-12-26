@@ -1,4 +1,4 @@
-/* The emperor who hands out the ring of the hero, and the ring itself, in a small land. telling.c, which has land.h
+/* The emperor who hands out the ring of the hero, the ring itself, and the wraith who fetches it, in a small land. telling.c, which has land.h
  * and writes down what happens, hands what the files before this one do not know to hero_obey().
  *
  *   of_kind I KIND        after "shops", which forgets all things that are there: there is this item, one of those
@@ -6,12 +6,16 @@
  *   ring EMPEROR C COMMAND TEXT
  *                         C types the command with this number and TEXT after it, where the emperor is, who is this
  *                         character, or with -1 where a ring is: what happens. "served" says whether it was taken
+ *   wraith C              a turn of the wraith, who is this character: what happens, and "served" says whether that was
+ *                         all of its turn
+ *   whereabouts           [for each character [room, position]]. The first room is 0, and in none is somebody at -1
  *   powers                [for each character [hit points, mana, movement, experience]] */
 
 #include "vnum.h"
 
 SPECIAL(mob_hero_ring);
 SPECIAL(obj_hero_ring);
+SPECIAL(herohunter);
 
 static void of_kind(void)
 {
@@ -41,6 +45,17 @@ static bool hero_obey(char *kind, void (*tell)(void))
         served = emperor < 0 ? obj_hero_ring(0, ch, command, argument, SPEC_CMD) != 0
                              : mob_hero_ring(who[emperor], ch, command, argument, SPEC_CMD) != 0;
         tell();
+    } else if (!strcmp(kind, "wraith")) {
+        struct char_data *wraith = who[number()];
+        served = herohunter(wraith, wraith, 0, no_text, SPEC_IDLE) != 0;
+        tell();
+    } else if (!strcmp(kind, "whereabouts")) {
+        putchar('[');
+        for (int c = 0; c < characters; c++) {
+            int room = who[c]->in_room;
+            printf("%s[%d,%d]", c ? "," : "", room < 0 ? -1 : room - first_room, GET_POS(who[c]));
+        }
+        puts("]");
     } else if (!strcmp(kind, "powers")) {
         putchar('[');
         for (int c = 0; c < characters; c++)

@@ -1,6 +1,8 @@
 //! Whom a spell takes elsewhere.
 
-use conformance::spells::{Body, Elsewhere, Event, GATES, KINDS, Person, Place, Scene, Seen};
+use conformance::spells::{
+    Body, Elsewhere, Event, GATES, HOME_OF_THE_WRAITH, KINDS, Person, Place, Scene, Seen,
+};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
 use game::skills::Skill;
@@ -162,7 +164,8 @@ pub(super) fn on_the_way(g: &mut Source, scene: &mut Scene) {
     };
     if rarely(g, 2) {
         // Magic leads to few rooms. One is always open.
-        let closed = (3..8).chain(3001..3033).chain(GATES.map(|gate| gate.0));
+        let far = GATES.into_iter().chain([HOME_OF_THE_WRAITH]);
+        let closed = (3..8).chain(3001..3033).chain(far.map(|room| room.0));
         scene.rooms.extend(closed.map(|number| Elsewhere {
             number: RoomNumber(number),
             sector: Sector::Inside,

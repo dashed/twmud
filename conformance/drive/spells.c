@@ -757,8 +757,8 @@ static void scene(void)
     new_room(HERE, 0, sector, flags);
     new_room(FAR, 1, SECT_INSIDE, 0);
     for (int number = 3001; number <= 3032; number++) new_room(number, 2, SECT_INSIDE, 0);
-    static const int gates[] = {7601, 7618, 7633, LAST};
-    for (int i = 0; i < 4; i++) new_room(gates[i], 2, SECT_INSIDE, 0);
+    static const int more[] = {3214, 7601, 7618, 7633, LAST};
+    for (int number : more) new_room(number, 2, SECT_INSIDE, 0);
     weather_info.sky = word();
     weather_info.sunlight = word();
     room_db[HERE]->dark = word();
