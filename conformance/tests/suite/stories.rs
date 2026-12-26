@@ -4559,6 +4559,14 @@ fn poison() -> Affect {
 fn fights(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = city_of_fights(label);
+        // A last request. The old language checks for strictly less than the number given.
+        let programs = world.lib().join("mobprogs");
+        fs::write(programs.join("mobprog.ini"), format!("{HUNTER} weakling\n")).unwrap();
+        fs::write(
+            programs.join("weakling.prg"),
+            ">death_prog 101\nmpforce $n autoloot\n~\n@\n",
+        )
+        .unwrap();
         edit(&world, "tinyworld.wld", PARK, |room| {
             with_ways(room, "012345", &[])
         });
@@ -4577,6 +4585,8 @@ fn fights(seed: u64) -> History {
         save
     };
     let mut ann = healthy(CAFE, ANN);
+    ann.points.gold = 0;
+    ann.flags &= !(PlayerFlags::AUTOGOLD.with(PlayerFlags::AUTOLOOT).0 as i32);
     (ann.level, ann.max_level) = ([50; 16], [50; 16]);
     // Strength is 18/100, and dexterity 18.
     (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
@@ -4647,7 +4657,7 @@ fn fights(seed: u64) -> History {
         )
         .step(
             "ann strikes",
-            &[(ANN, "autoloot"), (ANN, "hit weakling")],
+            &[(ANN, "autogold"), (ANN, "hit weakling")],
             200,
         )
         .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
@@ -7990,14 +8000,20 @@ fn fights_are_the_same() {
         "Retreat yes, but which way?",
         "You make a strategic retreat...",
         "is dead!",
-        // By itself, as they have typed `autoloot`.
-        " from the corpse of ",
         "You have your hands full right now",
     ]);
     let when = "the dragon breathes";
     let trapped = "You couldn't escape!";
     told.are_read_in(
         &[
+            ("ann strikes", ANN, "You will now loot gold"),
+            ("ann strikes", ANN, "You will now loot things"),
+            ("ann strikes", ANN, "You get gold coins from the corpse of "),
+            (
+                "ann strikes",
+                ANN,
+                "You get a loaf of bread from the corpse of ",
+            ),
             (when, EVE, "rears back and inhales..."),
             (when, EVE, trapped),
             (when, FAY, trapped),
