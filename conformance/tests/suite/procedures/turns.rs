@@ -4,15 +4,17 @@
 use std::collections::BTreeMap;
 
 use conformance::spells::{
-    At, Body, CORPSE, Event, FELLOWS, KINDS, Person, Place, Scene, Seen, Shield, Thing,
+    At, Body, CORPSE, Event, FELLOWS, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
 };
 use ephyra::Source;
 use game::class::{Class, Classes};
 use game::monsters::procedures::{Compiled, listed};
 use game::skills::Skill;
-use game::world::flags::AffectFlags;
+use game::world::code::Sector;
+use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::money::MOST;
 use game::world::number::{ItemNumber, MonsterNumber};
+use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
@@ -130,6 +132,36 @@ fn has_consequences(g: &mut Source, scene: &mut Scene) {
     }
 }
 
+/// A player in the shape of a monster fights, and knows nothing but how to call an animal, and there are
+/// none in this world. Those who run the server read that. Without anybody whom they can fight all is as it
+/// was. (A monster itself can do all that its procedure has, and would hardly ever choose this.)
+fn can_only_call(scene: &mut Scene) -> bool {
+    let mut others = scene.people.iter_mut().enumerate().skip(1);
+    let Some((enemy, is)) = others.find(|(_, other)| other.place == Place::Here) else {
+        return false;
+    };
+    is.immunity = Immunity::default();
+    scene.sector = Sector::Forest;
+    scene.flags = RoomFlags::default();
+    scene.kinds = Kinds::None;
+    let mut own = scene.people[0].clone().in_shape_of(KINDS[3].0);
+    own.is_also(Class::Druid, 30);
+    scene.people[0] = Person {
+        position: Position::Standing,
+        hit_points: 1000,
+        mana: 1000,
+        affected: AffectFlags::default(),
+        under: Vec::new(),
+        grown: Vec::new(),
+        follows: None,
+        fights: Some(enemy),
+        falls: None,
+        knows: vec![(Skill::AnimalSummoning, 95)],
+        ..own
+    };
+    true
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
@@ -156,10 +188,18 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         "it cannot move",
         "it dies of it",
         "its enemy dies",
+        "it calls what does not exist",
     ];
+    let druid = (
+        Compiled::DruidGuildmasters,
+        all[&Compiled::DruidGuildmasters],
+    );
     let turns = agree(&expected, 6000, move |g| {
         let (mut scene, seed) = occasion(g);
         has_consequences(g, &mut scene);
+        if rarely(g, 40) && can_only_call(&mut scene) {
+            return (druid, (scene, seed));
+        }
         (*g.pick(&here), (scene, seed))
     });
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
@@ -422,6 +462,12 @@ fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {
         ("it cannot move", cannot_move),
         ("it dies of it", is_gone(0)),
         ("its enemy dies", own.fights.is_some_and(is_gone)),
+        (
+            "it calls what does not exist",
+            { seen.events.iter() }.any(|event| {
+                matches!(event, Event::Logged(text) if text.contains("bad mob vnum in ansum"))
+            }),
+        ),
         ("it goes for the undead", reads("EVIL!!!")),
         ("it goes for a killer", reads("MURDERER!!!")),
         ("it saves the good", reads("PROTECT THE INNOCENT")),
