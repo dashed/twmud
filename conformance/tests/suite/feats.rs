@@ -410,14 +410,6 @@ pub(super) fn scene(
         other.is_god &= other.body != Body::Monster;
         people.push(other);
     }
-    // So many follow the user that nobody else can.
-    if skill == Skill::Hypnosis && rarely(g, 12) {
-        for _ in 0..50 {
-            let mut follower = person(g, &people).into_monster();
-            follower.follows = Some(0);
-            people.push(follower);
-        }
-    }
     for person in &mut people {
         person.shield = *g.weighted(&[(6, Shield::None), (1, Shield::Rocks), (1, Shield::Kills)]);
         person.frail = rarely(g, 6);
@@ -1568,7 +1560,8 @@ fn skills_do_what_they_do_in_the_server() {
         }
     };
     let mut server = rig();
-    let seldom = Seldom::new(texts, &outcomes);
+    let mut seldom = Seldom::new(texts, &outcomes);
+    at_the_follower_limit(&mut server, &mut seldom);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
         let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
@@ -1576,6 +1569,43 @@ fn skills_do_what_they_do_in_the_server() {
         scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
+}
+
+/// Everyone who follows counts, even in another room. With fifty already, the refusal
+/// comes from CountFollowers itself, before the first draw, wait or charge.
+fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
+    let skill = Skill::Hypnosis;
+    for many in [49, 50] {
+        let mut user = somebody();
+        user.is_also(Class::Psionicist, 50);
+        user.knows.push((skill, 100));
+        let mut beast = somebody();
+        beast.is_also(Class::Warrior, 20);
+        beast.is_away = true;
+        let beast = beast.into_monster();
+        let mut people = vec![user, beast.clone()];
+        let follower = Person {
+            place: Place::Near,
+            follows: Some(0),
+            ..beast
+        };
+        people.extend(std::iter::repeat_n(follower, many));
+        let scene = in_a_field(people);
+        let line = "hypnotize person1";
+        let (theirs, _) = scene.server_reads(server, line, 1);
+        assert_eq!(scene.ours_reads(line, 1), theirs, "{many} followers");
+        let by = &theirs.people[0];
+        assert_eq!(theirs.drawn == 0, many == 50);
+        assert_eq!(by.waits == 0, many == 50);
+        assert_eq!(by.mana == i64::from(scene.people[0].mana), many == 50);
+        if many == 50 {
+            let [Event::Reads { who: 0, text }] = &theirs.events[..] else {
+                panic!("expected the refusal alone, got {:?}", theirs.events);
+            };
+            // utility.c tells the player directly, outside the skill's own lines.
+            seldom.notes(skill, std::slice::from_ref(text), Vec::new());
+        }
+    }
 }
 
 fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&'static str> {
