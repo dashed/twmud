@@ -1,4 +1,4 @@
-% `ItemTraits::corpse` alone says whether a thing is a corpse, and whose.
+% `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose.
 %
 % The third value of a container is the number of its key, and of a corpse how much of it is gone. A golem leaves
 % remains and no corpse, and a thing from a file can be called one and be nobody's. It was written three times, and one
@@ -9,4 +9,4 @@
 asks(F, File, Line) :- ref(F, "game::find::name::is_named", "call", File, Line), rust:literal(F, "int", "2", File, _).
 % Half the level of whoever looks for things.
 other("game::spells::locate::carry_out").
-asks(F, File, Line), runs(F, _), !other(F), F != "game::world::live::item::ItemTraits::corpse"
+asks(F, File, Line), runs(F, _), !other(F), F != "game::world::live::item::ItemTraits::is_left_of_somebody"

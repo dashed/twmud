@@ -335,7 +335,8 @@ const SKILLS: &[Uses] = &[
     &[
         (
             ANN,
-            "levitate propbob",
+            // Bob hides in the same step.
+            "levitate propeve",
             &["You concentrate intensely", "You try to levitate but fail."],
         ),
         (
@@ -470,6 +471,18 @@ const SKILLS: &[Uses] = &[
     &[(BOB, "look propcid", &[]), (CID, "say I am a wolf", &[])],
     &[(CID, "shift sample", SHIFT)],
     &[(BOB, "examine propcid", &[]), (CID, "return", &[])],
+    // The corpse was nobody's. What comes of a tanned hide comes last, as it takes four rounds.
+    &[(
+        CID,
+        "ration corpse",
+        &["You carve up a fat ration.", "can't seem to locate"],
+    )],
+    &[(CID, "sample corpse", &["no more good samples"])],
+    &[(
+        CID,
+        "tan boots",
+        &["You ply your trade", "You botch the effort"],
+    )],
     // Eve helps Bob, who has begun a fight. That goes on to the end of the story. Whoever is rescued has to
     // begin it again, and can come from behind then.
     &[
@@ -2145,14 +2158,28 @@ fn skills(seed: u64) -> History {
         Skill::Limb,
         Skill::Melt,
         Skill::Plate,
+        Skill::Ration,
+        Skill::Sample,
         Skill::Shift,
+        Skill::Tan,
         Skill::Wings,
     ];
     // The log of what whoever is read has is only written if somebody has something.
     let mut psionicist = someone(ANN, Class::Psionicist, &ann);
     psionicist.objects = vec![key()];
     let mut shifter = someone(CID, Class::Shifter, &cid);
-    shifter.objects = vec![sample(0, "a goblin", 55), sample(1, "a wolf", 60)];
+    // Only a ranger carves and tans.
+    shifter.class |= 1 << Class::Ranger as i32;
+    let corpse = Object {
+        vnum: 9490,
+        type_flag: ItemKind::Container as u8,
+        value: [200, 0, 1, 0],
+        weight: 200,
+        name: b"corpse frost giant".to_vec(),
+        short: b"The corpse of a frost giant".to_vec(),
+        ..item(2, -1)
+    };
+    shifter.objects = vec![sample(0, "a goblin", 55), sample(1, "a wolf", 60), corpse];
     let mut thief = someone(BOB, Class::Thief, &bob);
     // Nobody diverts a fight below level 73.
     (thief.level, thief.max_level) = ([80; 16], [80; 16]);

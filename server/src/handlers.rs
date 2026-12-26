@@ -316,6 +316,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Questup => |play, given| raising::raise(play, given.who, given.argument),
         Handler::QuickDraw => |play, given| wearing::quick_draw(play, given.who, given.argument),
         Handler::Quit => |play, given| presence::quits(play, given.who),
+        Handler::Ration => uses_a_skill,
         Handler::ReadImotd => |play, given| {
             let texts = play.texts();
             reading::read(play, given.who, &texts.writings.today_for_gods);
@@ -356,6 +357,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
         Handler::Rpstat => |play, given| lists(play, given, listings::Of::Room),
+        Handler::Sample => uses_a_skill,
         Handler::Save => |play, given| save(play, given.who, true),
         Handler::Say => |play, given| speech::say(play, given.who, given.argument, Tone::Plain),
         Handler::Scan => |play, given| {
@@ -399,6 +401,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Stun => uses_a_skill,
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
+        Handler::Tan => uses_a_skill,
         Handler::Taste => |play, given| drinking::taste(play, given.who, given.argument),
         Handler::Taunt => uses_a_skill,
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
@@ -516,7 +519,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Purge
         | Handler::Push
         | Handler::Qfunction
-        | Handler::Ration
         | Handler::Read
         | Handler::Reimburse
         | Handler::Remort
@@ -525,7 +527,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rload
         | Handler::Rsave
         | Handler::Run
-        | Handler::Sample
         | Handler::Scry
         | Handler::Search
         | Handler::Set
@@ -539,7 +540,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::String
         | Handler::Suggestion
         | Handler::Swapzone
-        | Handler::Tan
         | Handler::Throw
         | Handler::Track
         | Handler::Vote

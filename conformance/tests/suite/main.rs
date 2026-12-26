@@ -23,6 +23,7 @@ mod blows;
 mod boards;
 mod bodies;
 mod calendar;
+mod carving;
 mod casting;
 mod chance;
 mod character;

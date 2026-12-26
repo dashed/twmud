@@ -122,6 +122,10 @@ pub enum Corpse<'a> {
 }
 
 impl Item {
+    /// `VOBJ_SAMPLE` in structs.h, and `SAMPLE_CORPSE` for one that was taken from a corpse.
+    pub(crate) const SAMPLE: ItemNumber = ItemNumber(544);
+    pub(crate) const OF_A_CORPSE: i32 = 4;
+
     /// An item with nothing but a number: [`ItemNumber::NONE`] for one that is made in the game,
     /// and for one from a save the number there, whether any file has it or not.
     pub(in crate::world) fn new(number: ItemNumber) -> Item {
@@ -158,10 +162,7 @@ impl Item {
     /// The kind of monster that this is a sample of, as shifters take one from a corpse: `is_sample`. It is 0
     /// for a sample of a player, or of a corpse that was nobody's. None if this is no sample.
     pub fn sample(&self) -> Option<MonsterNumber> {
-        /// `VOBJ_SAMPLE` in structs.h, and `SAMPLE_CORPSE` for one that was taken from a corpse.
-        const SAMPLE: ItemNumber = ItemNumber(544);
-        const OF_A_CORPSE: i32 = 4;
-        let is_sample = self.number() == SAMPLE && self.values[3] == OF_A_CORPSE;
+        let is_sample = self.number() == Self::SAMPLE && self.values[3] == Self::OF_A_CORPSE;
         is_sample.then_some(MonsterNumber(self.values[2]))
     }
 }
@@ -192,15 +193,24 @@ impl ItemTraits {
     /// so, and for a value that is the number of its key in any other container. So what is left of a golem is
     /// none, nor a pile of dust.
     pub fn corpse(&self) -> Option<Corpse<'_>> {
-        let is_corpse = self.kind == ItemKind::Container.into()
-            && self.values[2] != 0
-            && is_named(b"corpse", self.name.as_bytes());
         let remains = self.remains.as_ref();
-        is_corpse.then_some(match remains.map(|of| (of.kind, &of.name)) {
-            Some((Some(kind), _)) => Corpse::OfMonster(kind),
-            Some((None, Some(name))) => Corpse::OfPlayer(name),
-            _ => Corpse::OfNobody,
-        })
+        self.is_left_of_somebody(b"corpse")
+            .then_some(match remains.map(|of| (of.kind, &of.name)) {
+                Some((Some(kind), _)) => Corpse::OfMonster(kind),
+                Some((None, Some(name))) => Corpse::OfPlayer(name),
+                _ => Corpse::OfNobody,
+            })
+    }
+
+    /// What a sherrinpip leaves: `IS_CARCASS`.
+    pub fn is_carcass(&self) -> bool {
+        self.is_left_of_somebody(b"carcass")
+    }
+
+    fn is_left_of_somebody(&self, called: &[u8]) -> bool {
+        self.kind == ItemKind::Container.into()
+            && self.values[2] != 0
+            && is_named(called, self.name.as_bytes())
     }
 
     /// How a weapon hurts. Everything has a number for it, whether it is one or not.
