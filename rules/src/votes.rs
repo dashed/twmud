@@ -18,15 +18,15 @@ impl Lead {
 }
 
 /// Add one of the at most 100 nominees to the count.
-fn including(previous: Option<Lead>, votes: u32) -> Lead {
+fn including(previous: Option<Lead>, count: u32) -> Lead {
     match previous {
-        Some(lead) if votes < lead.votes => lead,
-        Some(lead) if votes == lead.votes => Lead {
-            votes,
+        Some(lead) if count < lead.votes => lead,
+        Some(lead) if count == lead.votes => Lead {
+            votes: count,
             shared_by: lead.shared_by + 1,
         },
         _ => Lead {
-            votes,
+            votes: count,
             shared_by: 1,
         },
     }
@@ -35,14 +35,14 @@ fn including(previous: Option<Lead>, votes: u32) -> Lead {
 /// None for an empty or oversized ballot. If several share the lead, the game
 /// draws a number between one and the number of leaders. See [`leader`].
 #[must_use]
-pub fn lead(votes: &[u32]) -> Option<Lead> {
-    if votes.len() > MOST_NOMINEES {
+pub fn lead(totals: &[u32]) -> Option<Lead> {
+    if totals.len() > MOST_NOMINEES {
         return None;
     }
     let mut lead = None;
     let mut at = 0;
-    while at < votes.len() {
-        lead = Some(including(lead, votes[at]));
+    while at < totals.len() {
+        lead = Some(including(lead, totals[at]));
         at += 1;
     }
     lead
@@ -51,11 +51,11 @@ pub fn lead(votes: &[u32]) -> Option<Lead> {
 /// The place of the one with this number of those who have so many votes, from 1 on. Nothing if there are not
 /// so many.
 #[must_use]
-pub fn leader(votes: &[u32], lead: Lead, number: u32) -> Option<usize> {
+pub fn leader(totals: &[u32], lead: Lead, number: u32) -> Option<usize> {
     let mut left = number;
     let mut at = 0;
-    while at < votes.len() {
-        if votes[at] == lead.votes {
+    while at < totals.len() {
+        if totals[at] == lead.votes {
             if left == 1 {
                 return Some(at);
             }

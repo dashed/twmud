@@ -14925,30 +14925,31 @@ def votes.Lead.impl.shared_by (self : votes.Lead) : Result Std.U32 := do
 /-- [rules::votes::including]:
  -/
 def votes.including
-  (previous : Option votes.Lead) (votes : Std.U32) : Result votes.Lead := do
+  (previous : Option votes.Lead) (count : Std.U32) : Result votes.Lead := do
   match previous with
-  | none => ok { votes, shared_by := 1#u32 }
+  | none => ok { votes := count, shared_by := 1#u32 }
   | some lead =>
-    if votes < lead.votes
+    if count < lead.votes
     then ok lead
     else
-      if votes = lead.votes
-      then let i ← lead.shared_by + 1#u32
-           ok { votes, shared_by := i }
-      else ok { votes, shared_by := 1#u32 }
+      if count = lead.votes
+      then
+        let i ← lead.shared_by + 1#u32
+        ok { votes := count, shared_by := i }
+      else ok { votes := count, shared_by := 1#u32 }
 
 /-- [rules::votes::lead]: loop body 0:
 
     Visibility: public -/
 @[rust_loop_body]
 def votes.lead_loop.body
-  (votes : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
+  (totals : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
   Result (ControlFlow ((Option votes.Lead) × Std.Usize) (Option votes.Lead))
   := do
-  let i := Slice.len votes
+  let i := Slice.len totals
   if «at» < i
   then
-    let i1 ← Slice.index_usize votes «at»
+    let i1 ← Slice.index_usize totals «at»
     let l ← votes.including lead i1
     let at1 ← «at» + 1#usize
     ok (cont (some l, at1))
@@ -14959,35 +14960,35 @@ def votes.lead_loop.body
     Visibility: public -/
 @[rust_loop]
 def votes.lead_loop
-  (votes : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
+  (totals : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
   Result (Option votes.Lead)
   := do
   loop
-    (fun (lead1, at1) => votes.lead_loop.body votes lead1 at1)
+    (fun (lead1, at1) => votes.lead_loop.body totals lead1 at1)
     (lead, «at»)
 
 /-- [rules::votes::lead]:
 
     Visibility: public -/
-def votes.lead (votes : Slice Std.U32) : Result (Option votes.Lead) := do
-  let i := Slice.len votes
+def votes.lead (totals : Slice Std.U32) : Result (Option votes.Lead) := do
+  let i := Slice.len totals
   if i > votes.MOST_NOMINEES
   then ok none
-  else votes.lead_loop votes none 0#usize
+  else votes.lead_loop totals none 0#usize
 
 /-- [rules::votes::leader]: loop body 0:
 
     Visibility: public -/
 @[rust_loop_body]
 def votes.leader_loop.body
-  (votes : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
+  (totals : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
   («at» : Std.Usize) :
   Result (ControlFlow (Std.U32 × Std.Usize) (Option Std.Usize))
   := do
-  let i := Slice.len votes
+  let i := Slice.len totals
   if «at» < i
   then
-    let i1 ← Slice.index_usize votes «at»
+    let i1 ← Slice.index_usize totals «at»
     if i1 = lead.votes
     then
       if left = 1#u32
@@ -15005,12 +15006,12 @@ def votes.leader_loop.body
     Visibility: public -/
 @[rust_loop]
 def votes.leader_loop
-  (votes : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
+  (totals : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
   («at» : Std.Usize) :
   Result (Option Std.Usize)
   := do
   loop
-    (fun (left1, at1) => votes.leader_loop.body votes lead left1 at1)
+    (fun (left1, at1) => votes.leader_loop.body totals lead left1 at1)
     (left, «at»)
 
 /-- [rules::votes::leader]:
@@ -15018,10 +15019,10 @@ def votes.leader_loop
     Visibility: public -/
 @[reducible]
 def votes.leader
-  (votes : Slice Std.U32) (lead : votes.Lead) (number : Std.U32) :
+  (totals : Slice Std.U32) (lead : votes.Lead) (number : Std.U32) :
   Result (Option Std.Usize)
   := do
-  votes.leader_loop votes lead number 0#usize
+  votes.leader_loop totals lead number 0#usize
 
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 
