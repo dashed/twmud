@@ -254,6 +254,7 @@ so whether there were any is not known.
 | Whoever poured a barrel into a cup had more than before: the cup had all of the barrel in it, and what it has no room for was in the barrel, too. A barrel of 50 units and an empty cup for 16 came to 84. | The cup is full, and the rest stays in the barrel. | [0321](compat/0321-pour-no-more-than-it-holds.patch) |
 | Whoever donated something while its chest was gone, as after a god took it away, read that they had been generous. They still had it, and it was worth nothing from then on. Without the room of the chests the server ended. | They read "There is no chest for that now.", and nothing else happens. | [0336](compat/0336-no-chest-no-gift.patch) |
 | A container for drinks got heavier each time that somebody drank from it and filled it again, by as much as they had drunk, since only one that holds more than 20 got lighter by drinking. What was poured from one into another stayed where it was in weight, and a barrel that a spell makes was as heavy as a full one. | The weight follows from what is in it. A cup in an old save that has got heavy is light again when its owner comes. Nobody carries more by it than what they carry weighs. | [0316](compat/0316-what-a-cup-weighs.patch) |
+| A god could send away a player whose last save had failed. | A player leaves only after one certain save. On failure they stay connected if they were connected, and the god is told. | [0406](compat/0406-save-before-leaving.patch) |
 
 ## Crashes and hangs that a player or a god could cause
 

@@ -1,0 +1,204 @@
+Keep the player here until their save is certain. Their return
+and the closing of their connection share that save.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -300,6 +300,17 @@
+     return (IS_PC(ch) || ch->orig) && (ch->in_room != 3);
+ }
+ 
++/* A shape has the player's things. A borrowed monster has its own. */
++PurgeSave::PurgeSave(struct char_data *who) : player(NULL)
++{
++    if (IS_NPC(who))
++        return;
++    struct char_data *body = curr_character(who);
++    struct char_data *has = IS_SET(body->specials.mob_act, ACT_POLYSELF) ? body : who;
++    if (has_a_save(has) && SaveChar(has, AUTO_RENT, TRUE) == 0)
++        player = who;
++}
++
+ void do_save(struct char_data *ch, char *argument, int cmd)
+ {
+     if(!has_a_save(ch))
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -3826,7 +3826,7 @@
+   END_AITER(iter);
+ }
+ 
+-void do_return(struct char_data *ch, char *argument, int cmd)
++static void do_return(struct char_data *ch, int cmd, const PurgeSave *saved)
+ {
+   struct char_data *per;
+ 
+@@ -3877,8 +3877,14 @@
+     trans_fights(ch, per);
+ 
+     extract_char(ch);
+-    do_save(per, "", 0);
+-  }
++    if (!saved || !saved->has(per))
++      do_save(per, "", 0);
++  }
++}
++
++void do_return(struct char_data *ch, char *argument, int cmd)
++{
++  do_return(ch, cmd, NULL);
+ }
+ 
+ 
+@@ -4528,7 +4534,7 @@
+   room_count--;
+ }
+ 
+-void purge_char(struct char_data* vict);
++static bool purge_one_char(struct char_data *ch, struct char_data *vict, int cmd);
+ 
+ /* clean a room of all mobiles and objects */
+ void do_purge(struct char_data *ch, char *argument, int cmd)
+@@ -4556,16 +4562,10 @@
+ 	  return;
+ 	}
+ 
+-        if (cmd==349) {  /* chomp */
+-          act("$n chomps you!",FALSE,ch,0,vict,TO_VICT);
+-          act("$n chomps $N whole!",
+-              FALSE,ch,0,vict,TO_NOTVICT);
+-        } else {
+-          act("$n disintegrates you! Ahhhh your molecules are ripping apart!",
+-              FALSE, ch, 0, vict, TO_VICT);
+-	  act("$n disintegrates $N.", FALSE, ch, 0, vict, TO_NOTVICT);
++        if (!purge_one_char(ch, vict, cmd)) {
++          send_to_char("!!! SAVE FAILED !!! They are still here.\n\r", ch);
++          return;
+         }
+-	purge_char(vict);
+       } else if ((obj = get_obj_in_list_vis
+ 		         (ch, name, real_roomp(ch->in_room)->contents))) {
+         if(cmd!=349)
+@@ -4635,26 +4635,37 @@
+     }
+ }
+ 
+-void purge_char(struct char_data* vict)
+-{
++static bool purge_one_char(struct char_data *ch, struct char_data *vict, int cmd)
++{
++    PurgeSave saved(vict);
++    if (!IS_NPC(vict) && !saved.has(vict))
++        return FALSE;
++
+     int is_poly = IS_SET(vict->specials.mob_act, ACT_POLYSELF);
+-    struct char_data* body = curr_character(vict);
+-
+-    if(body->orig)
+-	do_return(body, "", 0);
+-
+-    /* if its a poly, do_return extracts the vict */
+-    if (is_poly)
+-	return;
+-
+-    /* without a link nothing saves them on their way out */
+-    if(vict->desc)
+-	close_socket(vict->desc, TRUE);
+-    else
+-	do_save(vict, "", 0);
+-    vict->desc = 0;
+-
+-    extract_char(vict);
++    struct char_data *body = curr_character(vict);
++    if (ch) {
++        if (cmd==349) {  /* chomp */
++          act("$n chomps you!",FALSE,ch,0,vict,TO_VICT);
++          act("$n chomps $N whole!",
++              FALSE,ch,0,vict,TO_NOTVICT);
++        } else {
++          act("$n disintegrates you! Ahhhh your molecules are ripping apart!",
++              FALSE, ch, 0, vict, TO_VICT);
++          act("$n disintegrates $N.", FALSE, ch, 0, vict, TO_NOTVICT);
++        }
++    }
++    if (body->orig)
++        do_return(body, 0, &saved);
++    if (!is_poly) {
++        saved.close_link();
++        extract_char(vict);
++    }
++    return TRUE;
++}
++
++void purge_char(struct char_data *vict)
++{
++    purge_one_char(NULL, vict, 0);
+ }
+ 
+ /* Obsolete */
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -882,7 +882,7 @@
+     END_ITER(d_iter);
+ }
+ 
+-void close_socket(struct descriptor_data *d, int show_msg)
++static void close_socket(struct descriptor_data *d, int show_msg, const PurgeSave *saved)
+ {
+     char buf[100];
+ 
+@@ -911,7 +911,8 @@
+ 	 if (d->connected == CON_PLYNG)	{
+ 	    connected--;
+ 	
+-	    do_save(d->character, "", 0);
++	    if (!saved || !saved->has(d->character))
++	       do_save(d->character, "", 0);
+ 
+ 	    if (show_msg) {
+ 	      act("$n has lost $s link.", TRUE, d->character, 0, 0, TO_ROOM);	      
+@@ -958,9 +959,17 @@
+     FREE(d);
+ }
+ 
+-
+-
+-
++void close_socket(struct descriptor_data *d, int show_msg)
++{
++    close_socket(d, show_msg, NULL);
++}
++
++void PurgeSave::close_link()
++{
++    if (player && player->desc)
++        close_socket(player->desc, TRUE, this);
++    player = NULL;
++}
+ 
+ void nonblock(int s)
+ {
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -78,6 +78,18 @@
+ void stop_writing(struct char_data *ch);
+ void stop_writing_in(const void *memory, size_t size);
+ void close_socket(struct descriptor_data* d, int show_msg);
++
++/* Only this player's departure can use their save, through the change of
++   body and the close of their connection. */
++class PurgeSave {
++    struct char_data *player;
++    PurgeSave(const PurgeSave &);
++    PurgeSave &operator=(const PurgeSave &);
++public:
++    explicit PurgeSave(struct char_data *who);
++    bool has(struct char_data *who) const { return player && player == who; }
++    void close_link();
++};
+ bool may_listen(struct descriptor_data *god, struct descriptor_data *to);
+ bool is_heard_by(struct descriptor_data *d, struct descriptor_data *by);
+ void listen_to(struct descriptor_data *god, struct descriptor_data *to);

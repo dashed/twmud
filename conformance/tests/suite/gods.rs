@@ -481,11 +481,34 @@ fn whoever_is_purged_is_quite_gone() {
         while_magic_lasts(action, message, spell);
     }
 
-    let mut game = Game::start(Build::Sanitize);
+    use crate::save_trace::SAVE;
+    let mut game = Game::recorded(Build::Sanitize, "mira");
     let god = god(&mut game);
     game.see("set zorbane trust 10");
     let mira = mortal(&mut game);
-    game.types(god, "purge mira");
+    game.see("set mira gold 47");
+    for step in [2, SAVE.len()] {
+        let (refused, seen) = game.refused(step as u64, |game| {
+            game.send(god, "purge mira");
+            game.see("pulse")
+        });
+        assert!(refused.is_some());
+        let read = seen.clients[&god].text();
+        let failed = read.contains("SAVE FAILED") && !read.contains("Ok.");
+        assert!(failed, "{read}");
+        let playing = conformance::session::state::PLAYING;
+        assert_eq!(seen.clients[&mira].state, Some(playing));
+        assert!(!seen.clients[&mira].text().contains("molecules"));
+        assert_eq!(fields(&mut game, "mira")["gold"], 47);
+    }
+    let before = game.operations().len();
+    let read = game.types(god, "purge mira").text();
+    assert!(read.contains("Ok."), "{read}");
+    let writes = game.operations();
+    let steps = writes[before..]
+        .iter()
+        .map(|one| one["op"].as_str().unwrap());
+    assert_eq!(steps.collect::<Vec<_>>(), SAVE);
     let read = game.types(god, "purge mira").text();
     assert!(read.contains("I don't see that here."), "{read:?}");
     // Nobody hears it any more.

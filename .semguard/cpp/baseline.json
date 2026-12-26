@@ -41,13 +41,6 @@
       "rule": "fields-have-owners",
       "bindings": {
         "Field": "desc",
-        "In": "purge_char"
-      }
-    },
-    {
-      "rule": "fields-have-owners",
-      "bindings": {
-        "Field": "desc",
         "In": "save_char"
       },
       "count": 2
