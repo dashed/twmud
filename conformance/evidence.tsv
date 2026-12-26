@@ -141,6 +141,8 @@ saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_no
 saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
 saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
+saves	proof	kani	game::player::item::proofs::a_number_that_is_cut_is_noticed	refuted	linux
 saves	proof	lean	rules::install::there_is_always_a_whole_save	proved	linux
 saves	proof	lean	rules::install::installed_is_true	proved	linux
 saves	proof	lean	rules::install::failed_says_how_far	proved	linux

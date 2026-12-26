@@ -65,7 +65,10 @@ pub fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl R
 /// What a save can hold of an item, and how many bytes of its texts it cannot. Where the game has
 /// 64 bits for a number and the save 32, the others are lost: `putobject`. None if it is gone.
 pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
-    let item = world.item(id)?;
+    Some(written(world.item(id)?, world.values_as_saved(id)?))
+}
+
+fn written(item: &Item, values: [i32; 4]) -> (Saved, usize) {
     let mut lost = 0;
     let mut text = |text: &Text| {
         let (kept, more) = LongText::cut(text.as_bytes());
@@ -77,7 +80,7 @@ pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
         number: item.number().0 as u16,
         kind: item.kind.number(),
         wear: item.wear.0,
-        values: world.values_as_saved(id)?,
+        values,
         flags: item.flags.0 as u32,
         weight: item.weight(),
         timer: item.hours(),
@@ -95,5 +98,78 @@ pub fn to_save(world: &World, id: ItemId) -> Option<(Saved, usize)> {
             modifier: effect.by as i32,
         }),
     };
-    Some((saved, lost))
+    (saved, lost)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    use crate::world::code::Code;
+
+    /// Whatever numbers a file can have.
+    fn any_saved() -> Saved {
+        Saved {
+            number: kani::any(),
+            kind: kani::any(),
+            wear: kani::any(),
+            values: kani::any(),
+            flags: kani::any(),
+            weight: kani::any(),
+            timer: kani::any(),
+            rent: kani::any(),
+            level: kani::any(),
+            durability: kani::any(),
+            encumbrance: kani::any(),
+            no_loot: kani::any(),
+            name: LongText::default(),
+            short_description: LongText::default(),
+            description: LongText::default(),
+            action_description: LongText::default(),
+            effects: [(); 5].map(|()| ItemEffect {
+                applies_to: kani::any(),
+                modifier: kani::any(),
+            }),
+        }
+    }
+
+    /// Of a kind that is in no file any more: nothing is drawn for it.
+    struct Nothing;
+
+    impl Random for Nothing {
+        fn number(&mut self, _: i32, _: i32) -> i32 {
+            unreachable!("nothing is drawn")
+        }
+
+        fn number_range(&mut self, _: i32, _: i32) -> i32 {
+            unreachable!("nothing is drawn")
+        }
+    }
+
+    #[kani::proof]
+    fn no_number_is_cut() {
+        let before = any_saved();
+        let item = from_save(&before, None, &mut Nothing);
+        let (after, lost) = written(&item, item.values);
+        let is_light = before.kind == ItemKind::Light.number() && before.values[2] != 0;
+        kani::cover!(
+            is_light && after.wear != before.wear,
+            "a light has its place now"
+        );
+        kani::cover!(!is_light, "anything else");
+        kani::cover!(before.number == Saved::OF_NO_KIND, "of no kind");
+        assert!(lost == 0);
+        let light = if is_light { WearFlags::WEAR_LIGHT.0 } else { 0 };
+        let wear = before.wear | light;
+        assert!(after == Saved { wear, ..before });
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_number_that_is_cut_is_noticed() {
+        let before = any_saved();
+        let mut item = from_save(&before, None, &mut Nothing);
+        kani::cover!(before.level == 40_000, "more than 16 bits have");
+        item.level = i64::from(item.level as i16);
+        assert!(written(&item, item.values).0.level == before.level);
+    }
 }

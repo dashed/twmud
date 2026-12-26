@@ -218,7 +218,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 
 | | Proved | Refuted | Refused |
 |---|---|---|---|
-| A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole`, `rules::things::what_is_met_is_listed` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed`, `rules::things::what_is_said_to_be_in_the_next_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
+| A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole`, `rules::things::what_is_met_is_listed`, `game::player::item::proofs::no_number_is_cut` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed`, `rules::things::what_is_said_to_be_in_the_next_is_noticed`, `game::player::item::proofs::a_number_that_is_cut_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
 | A2 | `rules::install::there_is_always_a_whole_save`, `rules::install::installed_is_true`, `rules::install::failed_says_how_far`, `rules::install::the_rest_is_finished`, `rules::install::what_is_read_stays`, `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::a_name_before_the_bytes_is_noticed`, `rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::a_cut_save_that_is_taken_is_noticed`, `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::things::each_is_in_one_place`, `rules::things::what_it_is_in_is_there`, `rules::things::one_in_a_slot`, `rules::things::what_is_added_is_first`, `rules::things::what_is_put_is_first`, `rules::things::what_is_in_it_goes_too`, `rules::things::all_are_handed_over`, `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::things::who_forgets_what_is_inside_is_noticed`, `rules::things::two_in_a_slot_are_noticed`, `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `things::Things - compile fail #1`, `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3`, `world::live::item::Item - compile fail #1`, `world::live::item::Item - compile fail #2`, `world::live::item::Item - compile fail #3` |
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
@@ -283,6 +283,10 @@ could let a wrong proof pass, and we would not see it.
   list, for the save, for the price of an inn and for what falls to the floor there, and `World::kept_in` is
   the same for the copy of a corpse. `player::pack` writes them down one by one. If it cannot, there is no new
   file, and the last one stays.
+- **Shown, the numbers of an item (L5):** Kani proves for every number that an item in a file can have that
+  it is the same after it was in the game. Only a light that burns gets the place of a light. This is about an
+  item of a kind that no file of the world has any more; of a kind that is known, a container for drinks has
+  the weight of its kind.
 - **Shown, the rest (L3):** generated saves go through both servers, into the game and back, and what
   one writes the other writes too. `spec/logins.spock` is proved for any number of items and spells,
   and spock has both servers do its steps, also one after the other.
@@ -291,12 +295,12 @@ could let a wrong proof pass, and we would not see it.
   `Skills::from_iter` is not in it, as it is not translated; it goes through `Skills::new`.
 - **Missing:** the way into the game (`player::enter`): it takes the items one after the other, and has a
   table of those that came, for what is in them. That each comes where it is put is proved (A3); that this
-  table is asked for the right one is not. And that no number is cut, both ways. One theorem over the whole
+  table is asked for the right one is not. And the numbers of the player. One theorem over the whole
   `World` is not planned: most of `game` would have to be translated for it, and it would mostly say again
   that fields are copied. The compiler already refuses a save or a player that lacks one, and generated
   logins find two that are swapped.
 - **Change:** none in `game::save`. The way back from the game gives a `Writable`.
-- **How:** Lean for the file and for the list of the items; `spec/logins.spock` drives
+- **How:** Lean for the file and for the list of the items; Kani for their numbers; `spec/logins.spock` drives
   both servers through logins.
 - **Must fail:** a part that is read and then forgotten; a long text whose length is not written; a
   text with a 0 in it. A field with another width cannot be told by the theorem, as the reader and the
