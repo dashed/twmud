@@ -231,3 +231,35 @@ model bug_aura_lost_with_room {
     fairness = [];
     expect = step_property(Spell::caster_keeps_it);
 }
+
+// The event loop hands over a real timer at begin. A removal can happen
+// before its handler returns. A reset also has to let that handler return.
+test preparing_cpp {
+    model = waiting_cast;
+    mode = drive;
+    runtime = exec;
+    entry = "timers-driver";
+    args = ["--magic-cpp"];
+    seeds = 48;
+    steps = 10;
+    disabled_every = 4;
+}
+
+test preparing_rust {
+    ..preparing_cpp;
+    args = ["--magic-rust"];
+}
+
+// The old room keeps the registration.
+test preparation_still_linked {
+    ..preparing_cpp;
+    args = ["--magic-keeps"];
+    expect = diverges;
+}
+
+// The handler does not give the live timer back to the world.
+test preparation_not_renewed {
+    ..preparing_rust;
+    args = ["--magic-skips"];
+    expect = diverges;
+}

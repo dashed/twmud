@@ -27,6 +27,9 @@
  *   callers            somebody connects to the game (new_descriptor), and somebody to the who list
  *                      on the next port (whod_loop), and then the same once more after a god has
  *                      used `slownames`: answers with how many names were looked up each time
+ *   s_reset 0     a druid starts to wait, in a room that can be removed and rebuilt.
+ *                 With 1, keep its registration by mistake. The other s_ lines are steps
+ *                 of Spell in room_magic.spock, including steps while s_begin is on the stack.
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
  *   ends               what a spell does in its turn ends it, as when it takes the one who cast it
@@ -87,6 +90,7 @@ static int ready(fd_set *input, fd_set *output, fd_set *gone);
 #undef main
 #include "act.h"
 #include "spell_events.h"
+#include "spells.h"
 #undef gmcp_update
 #undef event_process
 #undef free_the_gone
@@ -496,6 +500,75 @@ static void ends(void)
     printf("%d %d %d\n", freed[0], freed[1], waiting);
 }
 
+/* The callback itself reads the steps between begin and finish. The real loop
+   took the timer out of its list and gives it back after this returns. */
+static struct char_data druid;
+static struct room_data origin, replacement, *standing;
+static int present;
+static event_func check_origin;
+
+static void spell_state(void)
+{
+    /* A preparation is visible on the druid, never as a forest. */
+    if (spevent_on_room(&origin, SPELL_ENFOREST, NULL))
+        exit(2);
+    printf("%d %d %d %d %d %d %d %d\n",
+           standing == &origin, standing == &replacement, present, origin.sp_list != NULL,
+           pulse_events[next_pulse(1)].first != NULL, in_turn, druid.sp_list == NULL,
+           freed[0] + freed[1]);
+}
+
+static int spell_turn(event_t *event, long now)
+{
+    in_turn = 1;
+    spell_state();
+    obey("s_finish");
+    if (druid.sp_list)
+        check_origin(event, now);
+    in_turn = 0;
+    return 0;
+}
+
+static void spell_step(const char *action, int keeps)
+{
+    if (!strcmp(action, "reset")) {
+        spevent_remove_all_char(&druid);
+        event_init();
+        pulse = freed[0] = freed[1] = 0;
+        present = 1;
+        standing = &origin;
+        druid.in_room = origin.number = replacement.number = 1531;
+        struct spevent_type *spell = spevent_new();
+        spell->type = SPELL_ENFOREST;
+        spell->caster = &druid;
+        spell->is_pulse = 1;
+        spell->free_func = noted_free;
+        spevent_depend_char(spell, &druid);
+        spevent_wait_for_others(spell, &origin);
+        check_origin = spell->expire_func;
+        spell->expire_func = spell_turn;
+    } else if (!strcmp(action, "begin")) {
+        pulse = next_pulse(1);
+        event_process(pulse);
+    } else if (!strcmp(action, "expire")) {
+        spevent_destroy(druid.sp_list->sp_event);
+    } else if (!strcmp(action, "lose_caster")) {
+        present = 0;
+        spevent_remove_all_char(&druid);
+    } else if (!strcmp(action, "lose_room")) {
+        standing = NULL;
+        druid.in_room = NOWHERE;
+        if (!keeps)
+            spevent_remove_all_room(&origin);
+    } else if (!strcmp(action, "rebuild")) {
+        standing = &replacement;
+        druid.in_room = replacement.number;
+    } else {
+        exit(2);
+    }
+    spell_state();
+}
+
 /* Do what the lines ask for, until one says this. */
 static void obey(const char *end)
 {
@@ -512,6 +585,10 @@ static void obey(const char *end)
             if (!strcmp(end, "beat"))
                 now = number;
             return;
+        }
+        if (!strncmp(command, "s_", 2)) {
+            spell_step(command + 2, number);
+            continue;
         }
         if (!strcmp(command, "waiting")) {
             print_waiting();

@@ -8,6 +8,9 @@
 //! What waits, in which order, what goes off and when a pulse is over is read from the loop. What
 //! was asked for is what the driver itself did.
 
+#[path = "timers-driver/magic.rs"]
+mod magic;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
 
@@ -187,6 +190,9 @@ impl Driver {
 
 fn main() {
     let mode = std::env::args().nth(1).expect("which timers");
+    if let Some(which) = mode.strip_prefix("--magic-") {
+        return magic::serve(which);
+    }
     let heart = || -> Box<dyn Heart> {
         match mode.as_str() {
             "--cpp" => {

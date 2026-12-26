@@ -1096,6 +1096,16 @@ fn both_timers_follow_the_model() {
             differs("timers_ties_swapped", "rust::State::go", &["told", "waits"]),
             differs("timers_cancelled_fires", "rust::State::cancel", &["waits"]),
         ]);
+
+    spock_test("spec/room_magic.spock")
+        .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))
+        .env("PULSE", program())
+        .gives(&[
+            agrees("preparing_cpp"),
+            agrees("preparing_rust"),
+            differs("preparation_still_linked", "Spell::lose_room", &["linked"]),
+            differs("preparation_not_renewed", "Spell::finish", &["waiting"]),
+        ]);
 }
 
 /// What the loop does in each of these pulses, in the steps of spec/pulse/Pulse.tla. Both players
