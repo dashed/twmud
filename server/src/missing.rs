@@ -32,7 +32,6 @@ parts! {
     Casino "the bank of the casino earns, and there are cards at its tables",
     Charges "monks take what is left of the power of a spell",
     Charging "whoever charges somebody rushes there",
-    CharmHolds "a throw to break a charm",
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
     GodsLog "gods read more of what the log says than of connections and errors at a login",
@@ -45,7 +44,6 @@ parts! {
     SpecialProcedures "special procedures, but for those of boards and banks",
     Traps "traps",
     Vote "the vote goes on",
-    Webs "a throw to get out of a web",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",
 }

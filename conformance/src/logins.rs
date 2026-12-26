@@ -513,7 +513,7 @@ impl Logins {
         let Some(timer) = timer_of(who, id, heart, world) else {
             return false;
         };
-        world.effect_is_due(timer, |_, _| false);
+        world.effect_is_due(timer, false);
         self.looks()
     }
 

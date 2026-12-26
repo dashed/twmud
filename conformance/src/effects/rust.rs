@@ -446,7 +446,7 @@ impl Rust {
     /// The timer of an effect goes off, whether there still is one or not.
     pub fn late(&mut self, who: CharacterId, id: EffectId) {
         if let Some(timer) = timer_of(who, id, &mut self.heart, &mut self.world) {
-            self.world.effect_is_due(timer, |_, _| true);
+            self.world.effect_is_due(timer, true);
             self.heart.hears(&mut self.world);
         }
     }
@@ -566,7 +566,8 @@ impl Rust {
     fn goes_off(&mut self, timer: Lasting) {
         let (luck, changes) = (self.luck(), self.changes());
         let mut decided = None;
-        let ended = self.world.effect_is_due(timer, |_, effect| {
+        let asked = self.world.luck_decides(&timer);
+        let saves = asked.is_some_and(|(effect, _)| {
             let saves = |bonus| match effect.lasts {
                 Lasts::Rounds => luck.saves(0, bonus, &changes),
                 Lasts::Hours | Lasts::Mana { .. } => luck.draw_frees(effect.of, bonus),
@@ -580,7 +581,7 @@ impl Rust {
             is_asked && saves(effect.bonus)
         });
         self.decided.extend(decided);
-        let Some(ended) = ended else {
+        let Some(ended) = self.world.effect_is_due(timer, saves) else {
             return;
         };
         let Ended {

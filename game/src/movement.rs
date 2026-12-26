@@ -15,6 +15,8 @@ use crate::find::first_letters;
 use crate::pulse::ROUND;
 use crate::sight::{View, can_see, is_immortal, is_player};
 use crate::skills::Skill;
+use crate::spells::saving::Saving;
+use crate::spells::working::saves;
 use crate::telling::{Act, Attention, Connections, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
@@ -259,7 +261,12 @@ pub trait Scene: Arrives {
     /// further, whatever it does to them.
     fn trap(&mut self, who: CharacterId, direction: Direction) -> bool;
     /// Whether they save themselves from a web: a throw against paralysis.
-    fn breaks_free(&mut self, who: CharacterId) -> bool;
+    fn breaks_free(&mut self, who: CharacterId) -> bool
+    where
+        Self: Sized,
+    {
+        saves(self, who, Saving::Paralysis, 0)
+    }
     /// Whether they stay on their mount when it goes its own way: `RideCheck`.
     fn stays_mounted(&mut self, rider: CharacterId) -> bool;
     /// Where somebody drunk goes: one of the first four directions, by chance.

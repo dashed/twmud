@@ -11,8 +11,6 @@ use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
 use game::commands::{CommandNumber, Whose, ask_specials};
-use game::effects::lasting::Due;
-use game::effects::texts;
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
@@ -42,17 +40,16 @@ use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, S
 use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill};
-use game::spells::saving::{Saver, Saving};
-use game::spells::together;
 use game::spells::working::Magic;
+use game::spells::{due, together};
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live;
 use game::world::live::{
-    CannotPut, CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Lasting, Place, RoomId,
-    Settled, Timer, World,
+    CannotPut, CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Settled, Timer,
+    World,
 };
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
@@ -213,35 +210,9 @@ impl<P> Play<'_, P> {
                 }
             }
             Timer::Decay(item) => game::decay::due(item, self),
-            Timer::Effect(timer) => self.effect_is_due(timer),
+            Timer::Effect(timer) => due::goes_off(self, timer),
             Timer::Rite(rite) => together::goes_on(self, rite),
             Timer::Shutdown(next) => shutdown::is_due(self, next),
-        }
-    }
-
-    fn effect_is_due(&mut self, timer: Lasting) {
-        let who = timer.who();
-        let Game { world, random, .. } = &mut *self.game;
-        let mut holds = false;
-        let ended = world.effect_is_due(timer, |world, effect| {
-            if effect.due() == Due::InARound {
-                // Whoever is stunned may come round before its time: `stun_event`.
-                let saver = Saver::of(world, who);
-                return saver.is_none_or(|it| it.saves(Saving::Paralysis, effect.bonus, random));
-            }
-            holds = true;
-            false
-        });
-        if holds {
-            self.is_missing(Part::CharmHolds);
-        }
-        if let Some(ended) = ended {
-            texts::tell(self, who, &ended);
-            if ended.effect.due() == Due::InARound
-                && let Some(attacker) = fight::attacker(&self.game.world, who)
-            {
-                fight::begin(self, who, attacker);
-            }
         }
     }
 }
@@ -572,11 +543,6 @@ impl<P> movement::Scene for Play<'_, P> {
         if room.is_some_and(|room| world.items_in(room).any(|item| is_trap(&item))) {
             self.is_missing(Part::Traps);
         }
-        false
-    }
-
-    fn breaks_free(&mut self, _: CharacterId) -> bool {
-        self.is_missing(Part::Webs);
         false
     }
 

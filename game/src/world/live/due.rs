@@ -27,17 +27,22 @@ pub struct Ended {
 }
 
 impl World {
-    /// The hour or the round of an effect is over. None if it goes on into another one, or has ended
-    /// before, or if whom it was on is gone.
-    ///
-    /// `saves` is asked at most once, and only if the effect [asks](Effect::asks).
-    pub fn effect_is_due(
-        &mut self,
-        timer: Lasting,
-        saves: impl FnOnce(&World, &Effect) -> bool,
-    ) -> Option<Ended> {
-        let (who, id) = (timer.who(), timer.effect());
-        let effect = self.character(who)?.causes().effects().get(id)?;
+    /// The effect and who cast it, if luck decides whether it ends with this hour or this round:
+    /// [`Effect::asks`].
+    pub fn luck_decides(&self, timer: &Lasting) -> Option<(&Effect, CharacterId)> {
+        let (effect, caster) = self.effect_of(timer)?;
+        let (who, caster) = caster?;
+        effect.asks(Some(caster)).map(|_| (effect, who))
+    }
+
+    /// What a timer is for, and who cast it, if they are still there.
+    fn effect_of(&self, timer: &Lasting) -> Option<(&Effect, Option<(CharacterId, Caster)>)> {
+        let who = timer.who();
+        let effect = self
+            .character(who)?
+            .causes()
+            .effects()
+            .get(timer.effect())?;
         let zone = |who| self.room(self.room_of(who)?).map(|room| room.zone);
         let caster = effect.caster.map(|caster| self.has_theirs(caster));
         let caster = caster.and_then(|caster| {
@@ -45,8 +50,17 @@ impl World {
             let mana = self.character(caster)?.energy().mana();
             Some((caster, Caster { mana, is_near }))
         });
+        Some((effect, caster))
+    }
+
+    /// The hour or the round of an effect is over. None if it goes on into another one, or has ended
+    /// before, or if whom it was on is gone.
+    ///
+    /// `saves` is what luck said, and counts only if [it decides](World::luck_decides).
+    pub fn effect_is_due(&mut self, timer: Lasting, saves: bool) -> Option<Ended> {
+        let (who, id) = (timer.who(), timer.effect());
+        let (effect, caster) = self.effect_of(&timer)?;
         let payer = caster.map(|(_, caster)| caster);
-        let saves = effect.asks(payer).is_some() && saves(self, effect);
         let due = effect.due();
         let over = self.effects_mut(who)?.passes(id, payer, saves)?;
         if let Some((caster, _)) = caster {

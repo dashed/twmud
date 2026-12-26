@@ -25,7 +25,7 @@ impl fmt::Display for NoText {
 /// An effect has ended by itself, and whoever was under it reads so: `affect_event` in handler.c.
 /// Whoever was charmed is free, and the others read of that as well. Whom a stun has left has to
 /// [fight on](Ended::effect).
-pub fn tell(stage: &mut impl Stage, who: CharacterId, ended: &Ended) {
+pub(crate) fn tell(stage: &mut impl Stage, who: CharacterId, ended: &Ended) {
     if let Some(first) = ended.first {
         stage.tell(who, first);
     }

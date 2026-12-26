@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use conformance::places::Lowest;
 use conformance::spells::{
-    At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Person, Place, Scene, Seen,
-    Shield, Thing,
+    At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Passes, Person, Place, Scene,
+    Seen, Shield, Thing,
 };
 use conformance::world::{NOW, Seeded};
 use ephyra::Source;
@@ -706,6 +706,35 @@ fn whoever_has_learned_something_rages() {
     });
 }
 
+/// The first one can do this, and the second one is more or less safe from it.
+fn who_and_whom(g: &mut Source, by: Skill) -> Scene {
+    let who = user(g, by);
+    let mut whom = Person {
+        place: Place::Here,
+        ..person(g, &[])
+    };
+    let mut some = || *g.pick(&[0, 0, Immunities::HOLD.0, Immunities::CHARM.0, u32::MAX]);
+    whom.immunity = Immunity {
+        immune: Immunities(some()),
+        resistant: Immunities(some()),
+        susceptible: Immunities(some()),
+    };
+    Scene {
+        sector: Sector::Field,
+        flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
+        sky: 0,
+        sun: 1,
+        is_dark: false,
+        snows: false,
+        people: vec![who, whom],
+        things: Vec::new(),
+        kinds: Kinds::Some,
+    }
+}
+
 /// Whether somebody is safe from what another one can do to them, by how well that one can do it, by
 /// their levels, and by what keeps it off: the same after the same draws.
 #[test]
@@ -729,31 +758,7 @@ fn as_many_are_safe_as_in_the_server() {
     ];
     let two = |g: &mut Source| {
         let by = *g.pick(&BY);
-        let who = user(g, by);
-        let mut whom = Person {
-            place: Place::Here,
-            ..person(g, &[])
-        };
-        let mut some = || *g.pick(&[0, 0, Immunities::HOLD.0, Immunities::CHARM.0, u32::MAX]);
-        whom.immunity = Immunity {
-            immune: Immunities(some()),
-            resistant: Immunities(some()),
-            susceptible: Immunities(some()),
-        };
-        let scene = Scene {
-            sector: Sector::Field,
-            flags: RoomFlags::default(),
-            rooms: Vec::new(),
-            without: None,
-            doors: Vec::new(),
-            sky: 0,
-            sun: 1,
-            is_dark: false,
-            snows: false,
-            people: vec![who, whom],
-            things: Vec::new(),
-            kinds: Kinds::Some,
-        };
+        let scene = who_and_whom(g, by);
         let against = *g.pick(&[Immunities(0), Immunities::HOLD, Immunities::CHARM]);
         // More than anything in the game gives. With 320 levels between them the odds of the server
         // would no longer fit into an `int`.
@@ -800,6 +805,100 @@ fn as_many_are_safe_as_in_the_server() {
     );
 }
 
+/// Luck decides about two effects when their time is over: whether a charm that would end holds for
+/// another hour, and whether somebody comes round from a stun before its time, and fights on.
+#[test]
+fn luck_lets_go() {
+    const CHARMS: [Skill; 3] = [Skill::Charm, Skill::Hypnosis, Skill::PhantasmalKiller];
+    let outcomes = [
+        "a charm goes on",
+        "a charm holds",
+        "a charm breaks",
+        "a stun goes on",
+        "a stun is over",
+        "and they fight on",
+        "with somebody else",
+        "a charm of somebody who is gone",
+        "a stun of somebody who is gone",
+        "a charm of a monster",
+    ];
+    let scenes = |g: &mut Source| {
+        let is_a_stun = g.bool();
+        let of = if is_a_stun {
+            Skill::Bash
+        } else {
+            *g.pick(&CHARMS)
+        };
+        let mut scene = who_and_whom(g, of);
+        let [who, whom] = &mut scene.people[..] else {
+            unreachable!()
+        };
+        // What somebody throws off as they begin to fight is compared with the fight.
+        (who.affected, whom.affected) = Default::default();
+        if rarely(g, 5) {
+            *who = Person {
+                knows: Vec::new(),
+                ..who.clone().into_monster()
+            };
+        }
+        let left = *g.pick(&[0, 1, 1, 2, 5]);
+        let flag = if is_a_stun {
+            whom.position = Position::Stunned;
+            let another = Person {
+                place: Place::Here,
+                affected: AffectFlags::default(),
+                follows: None,
+                rides: None,
+                ..person(g, &[])
+            };
+            let [by, others] = *g.pick(&[[false, false], [true, false], [false, true]]);
+            who.fights = by.then_some(1);
+            scene.people.push(Person {
+                fights: others.then_some(1),
+                ..another
+            });
+            AffectFlags::PARALYSIS
+        } else {
+            whom.follows = Some(0);
+            AffectFlags::CHARM
+        };
+        scene.people[1].under = vec![(of, left, change(0, 0, flag.0))];
+        let over = Passes {
+            who: 1,
+            of,
+            by: (!rarely(g, 6)).then_some(0),
+            bonus: if is_a_stun {
+                g.int(-6..=6)
+            } else {
+                g.int(0..30)
+            },
+            is_a_stun,
+        };
+        (scene, over, g.int(0..u64::MAX))
+    };
+    let mut server = rig();
+    reaches(&outcomes, 2_000, scenes, |(scene, over, seed)| {
+        let theirs = scene.server_passes(&mut server, &over, seed);
+        assert_eq!(scene.ours_passes(&over, seed), theirs, "{over:?}");
+        let left = i64::from(scene.people[1].under[0].1);
+        let is_over = theirs.people[1].effects.is_empty();
+        if over.is_a_stun {
+            cover(!is_over, "a stun goes on");
+            cover(is_over, "a stun is over");
+            let fights = |who: usize| is_over && scene.people[who].fights.is_some();
+            cover(fights(0), "and they fight on");
+            cover(fights(2), "with somebody else");
+            cover(over.by.is_none(), "a stun of somebody who is gone");
+        } else {
+            cover(left > 1, "a charm goes on");
+            cover(left <= 1 && !is_over, "a charm holds");
+            cover(is_over, "a charm breaks");
+            cover(over.by.is_none(), "a charm of somebody who is gone");
+            cover(scene.people[0].is_monster(), "a charm of a monster");
+        }
+    });
+}
+
 /// What a shifter has made of their body costs mana each hour, and ends when there is none: with
 /// nothing else, but for extra arms, which let go of all that they held. Hands are weapons by two
 /// effects, and stay so for as long as there is mana for one.
@@ -840,8 +939,15 @@ fn what_a_shifter_has_made_needs_mana() {
     };
     let mut server = rig();
     reaches(&outcomes, 1_000, scenes, |(scene, skill)| {
-        let theirs = scene.server_passes(&mut server, skill);
-        assert_eq!(scene.ours_passes(skill), theirs);
+        let over = Passes {
+            who: 0,
+            of: skill,
+            by: None,
+            bonus: 0,
+            is_a_stun: false,
+        };
+        let theirs = scene.server_passes(&mut server, &over, 0);
+        assert_eq!(scene.ours_passes(&over, 0), theirs);
         let (had, has) = (scene.people[0].grown.len(), &theirs.people[0].effects);
         let of_it = has
             .iter()
