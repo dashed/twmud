@@ -1,0 +1,20 @@
+Make things without a space in front
+
+Skip the space that separates the command from the name.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1746,9 +1746,11 @@ void do_trivia(struct char_data *ch, char *argument, int cmd)
+ void do_generate(struct char_data *ch, char *argument, int cmd)
+ {
+   struct obj_data *miscobj;
+-//  skip_spaces(&argument);
+   char buf2[MAX_INPUT_LENGTH];
+ 
++  while (isspace(*argument))
++    argument++;
++
+   if (!*argument) {
+     send_to_char("Generate what?\r\n", ch);
+     return;
