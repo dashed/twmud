@@ -21,7 +21,10 @@ const char *cpp_was;
 #define sprintf(to, ...) (cpp_was = (__VA_ARGS__), untold())
 #define DRAWS 2
 #include "../chance.h"
+/* The C cut needs the default argument from db.h spelled out. */
+#define obj_to_room(what, where) obj_to_room(what, where, NOWHERE)
 #include "scrap.c"
+#undef obj_to_room
 
 /* What the functions ask of others. */
 int PKILLABLE;
@@ -39,7 +42,7 @@ struct obj_data *unequip_char(struct char_data *ch, int pos)
 void obj_from_obj(struct obj_data *obj) {}
 void obj_to_char(struct obj_data *object, struct char_data *ch) {}
 void obj_from_char(struct obj_data *object) {}
-void obj_to_room(struct obj_data *object, room_num room) {}
+void obj_to_room(struct obj_data *object, room_num room, room_num fallback) {}
 void extract_obj(struct obj_data *obj) {}
 void send_to_char(const char *messg, struct char_data *ch) {}
 sstring_t *ss_make(const char *text) { return 0; }

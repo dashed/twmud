@@ -17,6 +17,7 @@ use ephyra::{Config, Gen, GenExt};
 use serde_json::Value;
 
 mod abilities;
+mod afar;
 mod assurance;
 mod auction;
 mod blows;

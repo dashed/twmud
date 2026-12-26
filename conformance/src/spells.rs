@@ -97,6 +97,8 @@ pub enum Place {
     Here,
     /// In another room of the same zone.
     Near,
+    /// In one more of that zone.
+    Beyond,
     Far,
 }
 
@@ -105,6 +107,7 @@ impl Place {
         RoomNumber(match self {
             Place::Here => 1,
             Place::Near => 2,
+            Place::Beyond => 3,
             Place::Far => 1000,
         })
     }

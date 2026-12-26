@@ -1,0 +1,49 @@
+A thrown item has a place even if its destination is gone.
+
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -118,7 +118,7 @@
+ struct obj_data* copy_object(struct obj_data* obj);
+ void enter_object(struct obj_data* obj);
+ 
+-void obj_to_room(struct obj_data *object, room_num room);
++void obj_to_room(struct obj_data *object, room_num room, room_num fallback = NOWHERE);
+ void obj_from_room(struct obj_data *object);
+ void obj_to_obj(struct obj_data *obj, struct obj_data *obj_to);
+ void obj_from_obj(struct obj_data *obj);
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -91,7 +91,7 @@
+ 
+ 
+ /* put an object in a room */
+-void obj_to_room(struct obj_data *object, room_num room)
++void obj_to_room(struct obj_data *object, room_num room, room_num fallback)
+ {
+     struct room_data* roomp;
+   
+@@ -109,7 +109,9 @@
+ 	char buf[256];
+ 	sprintf(buf, "obj_to_room: room doesn't exist: %ld", room);
+ 	log_msg(buf);
+-	return;
++	if (fallback == NOWHERE || !(roomp = real_roomp(fallback)))
++	    return;
++	room = fallback;
+     }
+   
+     if (object->in_room > NOWHERE) {
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -747,7 +747,7 @@
+       } else {
+         sprintf(buf,"%s from %s hits the ground.\n\r",
+ 		OBJ_SHORT(o),dir_from[dir]);
+-        obj_to_room(o, room);
++        obj_to_room(o, room, att_type == SKILL_THROW ? ch->in_room : NOWHERE);
+       }
+       send_to_room(buf,room);
+       return;
