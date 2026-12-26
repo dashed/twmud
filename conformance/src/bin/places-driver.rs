@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 
 use conformance::places::{Item, Lowest, Ours, Place, Seen, Server, Step, WORN, makes_sense};
+use game::channels::log::LogLine;
 use game::movement::together;
 use game::random::{Chances, Random};
 use game::sight::View;
@@ -590,8 +591,8 @@ impl Connections for Driver {
         panic!("nobody watches, and yet {what:?}");
     }
 
-    fn log(&mut self, text: &[u8]) {
-        panic!("{} is in the log", String::from_utf8_lossy(text));
+    fn keep(&mut self, line: LogLine<'_>) {
+        panic!("{} is in the log", String::from_utf8_lossy(line.text()));
     }
 }
 
