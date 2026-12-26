@@ -24,11 +24,15 @@ fn two_psis_probe_as_in_the_server() {
     let mut target = somebody();
     target.is_also(Class::Warrior, 15);
     target.nature = MonsterFlags::WIMPY;
+    target.experience = 3_000_000_001;
+    psi.hit_points = 300_000_000;
     let field = in_a_field(vec![psi, other, target.into_monster()]);
     let start = Next::Types("probe person2".into());
     let join = Next::AlsoTypes(1, "probe".into());
     // The second draw is 100. Only the joiner pays, and can try again at once.
     let retry = [start.clone(), join.clone(), join.clone(), Next::Pulses(1)];
     let seen = field.server_goes_on(&mut server, &retry, 88);
+    assert!(reads(&seen[2], 0, "A lot less than you."));
+    assert!(reads(&seen[2], 1, "3000000001"));
     assert!(reads(&seen[2], 1, "Default"));
 }

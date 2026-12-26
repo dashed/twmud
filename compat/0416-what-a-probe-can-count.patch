@@ -1,0 +1,38 @@
+Show large amounts of experience and compare hit points in full.
+
+A probe reads the full experience total, a signed long long.
+Use the same width when comparing multiples of hit points.
+This leaves all hit points and rewards unchanged.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -7220,15 +7220,15 @@
+ 
+   cprintf(ch, "Probing %s:\n\r\n\r", GET_NAME(vict));
+   if(lvl < 20) {
+-    if(10*GET_HIT(ch) < GET_HIT(vict)) {
++    if(10LL * GET_HIT(ch) < GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwMore than you could get in a while...$CN\n\r");
+-    } else if(5*GET_HIT(ch) < GET_HIT(vict)) {
++    } else if(5LL * GET_HIT(ch) < GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwA -REAL- lot more than you.$CN\n\r");
+-    } else if(2*GET_HIT(ch) < GET_HIT(vict)) {
++    } else if(2LL * GET_HIT(ch) < GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwA lot more than you.$CN\n\r");
+     } else if(GET_HIT(ch) < GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwMore than you.$CN\n\r");
+-    } else if(GET_HIT(ch) > 2*GET_HIT(vict)) {
++    } else if(GET_HIT(ch) > 2LL * GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwA lot less than you.$CN\n\r");
+     } else if(GET_HIT(ch) > GET_HIT(vict)) {
+       cprintf(ch, "HP: $CwLess than you.$CN\n\r");
+@@ -7258,7 +7258,7 @@
+     cprintf(ch, "\n\r");
+     cprintf(ch, "Align: $CW%i$CN\n\r", GET_ALIGNMENT(vict));
+     cprintf(ch, "Gold: $CY%i$CN\n\r", GET_GOLD(vict));
+-    cprintf(ch, "Exp: $CM%i$CN\n\r", GET_EXP(vict));
++    cprintf(ch, "Exp: $CM%lld$CN\n\r", GET_EXP(vict));
+   }
+ 
+   if(lvl >= 50) {
