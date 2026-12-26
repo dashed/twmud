@@ -2241,6 +2241,10 @@ fn returns_from_the_dead(seed: u64) -> History {
             9,
         )
         .step("dee plays again", &[(DEE, "1"), (DEE, "look")], 9)
+        // The altar can also be the room where Dee reappears. Start somewhere else
+        // so the words of somebody who stayed there tell us whether the spell moved her.
+        .step("away from the altar", &[(GOD, "teleport propdee 3110")], 9)
+        .step("before the bell", &[(GOD, "say before the bell")], 4)
         // After it they lie there without any mana, so the others of these lines do nothing.
         .step(
             "one is away",
@@ -2248,6 +2252,7 @@ fn returns_from_the_dead(seed: u64) -> History {
             200,
         )
         .step("one plays", &casts(CID, "cast 'resurrection' propdee"), 200)
+        .step("after the bell", &[(GOD, "say after the bell")], 4)
         .step(
             "they are back",
             &[(ANN, "1"), (ANN, "score"), (DEE, "look"), (DEE, "score")],
@@ -6598,13 +6603,18 @@ fn the_dead_return_the_same() {
                 GOD,
                 "The corpse of Propdee is lying here.",
             ),
+            ("before the bell", BOB, "before the bell"),
             ("one is away", BOB, returns),
             ("one plays", CID, returns),
             ("one plays", DEE, "You feel strangely disembodied"),
+            ("after the bell", DEE, "after the bell"),
             ("they are back", ANN, "123456789"),
             ("they are back", DEE, "123456789"),
         ],
-        &[("what is left", GOD, "The corpse of")],
+        &[
+            ("before the bell", DEE, "before the bell"),
+            ("what is left", GOD, "The corpse of"),
+        ],
     );
 }
 
