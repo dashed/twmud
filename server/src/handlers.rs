@@ -6,7 +6,8 @@ use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::loading::{self, NotYet};
 use game::gods::{
-    admission, judging, links, listings, messages, meteor, places, raising, seen, snoop, through,
+    admission, judging, links, listings, messages, meteor, places, powers, raising, seen, snoop,
+    system, through,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -128,6 +129,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Eat => |play, given| drinking::eat(play, given.who, given.argument),
+        Handler::Echo => |play, given| speech::echo(play, given.who, given.argument),
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
@@ -179,6 +181,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Hide => uses_a_skill,
+        Handler::Highfive => |play, given| socials::high_five(play, given.who, given.argument),
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
         Handler::Home => |play, given| places::home(play, given.who, given.argument),
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
@@ -356,6 +359,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Shift => uses_a_skill,
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
+        Handler::Shutdow => |play, given| {
+            play.tell(
+                given.who,
+                "If you want to shut something down - say so!\n\r",
+            );
+        },
         Handler::Sit => |play, given| {
             // Whoever sits down there is dealt cards.
             if play.game.world.room_of(given.who) == play.game.world.find_room(BLACKJACK) {
@@ -378,6 +387,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Taste => |play, given| drinking::taste(play, given.who, given.argument),
         Handler::Taunt => uses_a_skill,
         Handler::Teleport => |play, given| places::teleport(play, given.who, given.argument),
+        Handler::System => |play, given| system::system(play, given.who, given.argument),
         Handler::Tell => |play, given| tells::tell(play, given.who, given.argument),
         Handler::TellGroup => |play, given| tells::tell_group(play, given.who, given.argument),
         Handler::Temple => |play, given| temple::temple(play, given.who),
@@ -423,6 +433,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
         Handler::Wings => uses_a_skill,
+        Handler::Wizcomm => |play, given| powers::show(play, given.who, given.argument),
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
         Handler::Wizlist => |play, given| fame::gods_by_trust(play, given.who),
         Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
@@ -459,7 +470,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Dispel
         | Handler::DrainMana
         | Handler::Dup
-        | Handler::Echo
         | Handler::Edit
         | Handler::EgoWhip
         | Handler::Events
@@ -475,7 +485,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Generate
         | Handler::Gouge
         | Handler::GroupAttack
-        | Handler::Highfive
         | Handler::HolyWarcry
         | Handler::Hunt
         | Handler::Hypnosis
@@ -520,7 +529,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::ShieldPunch
         | Handler::Show
-        | Handler::Shutdow
         | Handler::Shutdown
         | Handler::Slownames
         | Handler::Stat
@@ -531,14 +539,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stun
         | Handler::Suggestion
         | Handler::Swapzone
-        | Handler::System
         | Handler::Tan
         | Handler::Throw
         | Handler::Track
         | Handler::Vote
         | Handler::Vprint
         | Handler::Wimp
-        | Handler::Wizcomm
         | Handler::Wizset
         | Handler::World
         | Handler::Zexit

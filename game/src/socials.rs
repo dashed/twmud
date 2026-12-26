@@ -5,6 +5,7 @@ use crate::commands::{CommandNumber, whole};
 use crate::find::{self, People, Wanted};
 use crate::random::{Chances, Random};
 use crate::telling::{Act, Telling, To};
+use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Deeds, Pose, Shown};
 
@@ -52,6 +53,65 @@ pub fn act_out(
     ] {
         let act = Act::new(text, who).towards(other);
         game.act(&Act { hidden, ..act }, to);
+    }
+}
+
+/// Two high five each other: `do_highfive`. When both are gods and do not hide it, all the world reads of
+/// it, and so it does when a god is their own partner.
+pub fn high_five(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
+    let wanted = Wanted::read(whole(argument));
+    let Some(other) = find::person(game, who, wanted, People::Here) else {
+        return game.tell(who, "I don't see anyone here like that.\n\r");
+    };
+    let world = game.world();
+    let shows_as_god =
+        |who| world.rank(who).trust.is_god() && !world.has_chosen(who, PlayerFlags::NOWIZ);
+    let are_gods = shows_as_god(who) && shows_as_god(other);
+    let texts: &[(&str, bool, To)] = match (other == who, are_gods) {
+        (true, true) => &[
+            (
+                "Time stops as the world laughs at $n for highfiving $mself.",
+                false,
+                To::Elsewhere,
+            ),
+            ("You high five yourself.", false, To::Actor),
+        ],
+        (true, false) => &[
+            ("$n high fives $mself.", true, To::Room),
+            ("You high five yourself.", false, To::Actor),
+        ],
+        (false, true) => &[
+            (
+                "$CBTime stops for a moment as $Cg$n$CB and $Cg$N$CB high five.",
+                false,
+                To::Elsewhere,
+            ),
+            (
+                "Time stops for a moment as you high five $N.",
+                false,
+                To::Actor,
+            ),
+            (
+                "Time stops for a moment as $n high fives you.",
+                false,
+                To::Other,
+            ),
+        ],
+        (false, false) => &[
+            ("$n gives you a high five.", true, To::Other),
+            ("You give a hearty high five to $N.", true, To::Actor),
+            ("$n and $N do a high five.", true, To::Room),
+        ],
+    };
+    for (text, hidden, to) in texts {
+        let act = Act::new(*text, who).towards(other);
+        game.act(
+            &Act {
+                hidden: *hidden,
+                ..act
+            },
+            *to,
+        );
     }
 }
 

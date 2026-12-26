@@ -6,7 +6,8 @@ use crate::channels::log::all_gods_read;
 use crate::commands::{begins, first_that_counts, whole};
 use crate::find::unseen::real_names;
 use crate::find::{self, People, Things, Wanted};
-use crate::telling::{Audience, Line, Stage, Telling};
+use crate::gods::system::system;
+use crate::telling::{Line, Stage, Telling};
 use crate::world::live::{CharacterId, Duels, Kind};
 
 /// `TRUST_GRGOD`
@@ -117,7 +118,7 @@ pub fn pkill(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
             game.world_mut().allow_duels(setting.duels);
             game.tell(who, setting.read);
             all_gods_read(game, setting.logged);
-            tell_everybody(game, who, setting.told);
+            system(game, who, setting.told.as_bytes());
             is_done = true;
         }
     }
@@ -161,16 +162,6 @@ fn show(game: &mut impl Stage, who: CharacterId) {
          Your pkill flag is $CW{flag}$CN\n\r"
     );
     game.tell(who, Line::Colored(text.as_bytes()));
-}
-
-/// A god tells everybody something, also those who write: `do_system`. In another shape they are a
-/// monster, and tell nobody.
-fn tell_everybody(game: &mut impl Stage, who: CharacterId, words: &str) {
-    let is = game.world().character(who);
-    if is.is_some_and(|is| is.kind() == Kind::Player) {
-        let text = format!("\n\r$CR{words}$CN\n\r");
-        game.tell_all(Line::Colored(text.as_bytes()), Audience::EvenWriters);
-    }
 }
 
 /// A god says whether an item can be looted: `pkill noloot`.

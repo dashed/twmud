@@ -23,9 +23,11 @@ pub mod loading;
 pub mod messages;
 pub mod meteor;
 pub mod places;
+pub mod powers;
 pub mod raising;
 pub mod seen;
 pub mod snoop;
+pub mod system;
 pub mod through;
 pub mod whom;
 

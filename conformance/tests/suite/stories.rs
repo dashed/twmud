@@ -602,6 +602,21 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "echo",
+        &[
+            (GOD, "echo"),
+            (GOD, "echo $CRred$CN and a $n"),
+            (GOD, "say here"),
+            (GOD, "echo"),
+            (GOD, "echo without me"),
+            // Whoever is no god changes only how they read themselves.
+            (ANN, "echo hello"),
+            (ANN, "echo"),
+            (ANN, "say here"),
+            (ANN, "echo"),
+        ],
+    ),
+    (
         "force",
         &[
             (GOD, "force"),
@@ -645,6 +660,20 @@ const OF_GODS: &[(&str, Lines)] = &[
             (EVE, "goto 363"),
             (GOD, "goto board"),
             (GOD, "goto home"),
+        ],
+    ),
+    (
+        "highfive",
+        &[
+            (GOD, "highfive"),
+            (GOD, "highfive nobody"),
+            // All the world reads of these two.
+            (GOD, "highfive propdee"),
+            (DEE, "highfive self"),
+            (GOD, "highfive propann"),
+            (ANN, "highfive propgod"),
+            (ANN, "highfive self"),
+            (ANN, "highfive dummy"),
         ],
     ),
     (
@@ -868,6 +897,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "at 2638 scatter board"),
         ],
     ),
+    ("shutdow", &[(GOD, "shutdow")]),
     (
         "setlog",
         &[
@@ -935,6 +965,14 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "system",
+        &[
+            (GOD, "system"),
+            (GOD, "system $CGgreen$CN and  a $n"),
+            (FAY, "system   three"),
+        ],
+    ),
+    (
         "transfer",
         &[
             (GOD, "transfer"),
@@ -975,6 +1013,20 @@ const OF_GODS: &[(&str, Lines)] = &[
             // The next key ends it, and may be no command: that would be lost.
             (GOD, "viewfile twstory"),
             (GOD, "0"),
+        ],
+    ),
+    (
+        "wizcomm",
+        &[
+            (GOD, "wizcomm"),
+            (GOD, "wizcomm the"),
+            (GOD, "wizcomm h"),
+            (GOD, "wizcomm list"),
+            (GOD, "wizcomm nobody"),
+            (GOD, "wizcomm propann"),
+            (GOD, "wizcomm dummy"),
+            (GOD, "wizcomm propfay"),
+            (GOD, ENOUGH),
         ],
     ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),

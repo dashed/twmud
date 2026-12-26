@@ -5,6 +5,7 @@ use rules::position::Position;
 
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
+use crate::gods::powers::offices;
 use crate::recovery;
 use crate::skills::dodging;
 use crate::tag::is_it;
@@ -17,25 +18,6 @@ use super::Pieces;
 /// What the server calls each class here, in the order of the classes.
 const SHORT: [&str; Class::ALL.len()] = [
     "Ma", "Cl", "Wa", "Th", "Kn", "Dr", "Ps", "Ra", "Sh", "Mo", "Ba",
-];
-
-/// What a god can be, by the bits of [`God::position`](savefile::record::God): `pos_list` in
-/// cmdtab.c.
-const OFFICES: [&str; 14] = [
-    "project_manager",
-    "assistant_manager",
-    "head_builder",
-    "head_questor",
-    "coder",
-    "builder",
-    "ambassador",
-    "questor",
-    "newbie_helper",
-    "webmaster",
-    "senior_coder",
-    "senior_builder",
-    "damned",
-    "noposition",
 ];
 
 /// What they are, how they are and what they have.
@@ -83,10 +65,8 @@ fn sheet(game: &impl Connections, who: CharacterId, now: UnixTime) -> Option<Pie
     if is_god {
         pieces.colored(named("$CwYou are $CY", "$Cw, an immortal.\n\r$CN"));
         let office = player.map_or(0, |player| player.rank.god.position);
-        let offices = OFFICES.iter().enumerate();
-        let theirs = offices.filter(|(bit, _)| office >> bit & 1 != 0);
-        let theirs: String = theirs.map(|(_, office)| format!(" {office}")).collect();
-        pieces.colored(format!("$CwYou are a{theirs}.\n\r"));
+        let offices = offices(office);
+        pieces.colored(format!("$CwYou are a{offices}.\n\r"));
     } else if count == 1 {
         let titles = levels.titles(numbers.is_woman());
         let level = life.level();

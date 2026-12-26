@@ -6,6 +6,7 @@ use crate::color::{GREEN, NORMAL, RED};
 use crate::commands::{first_that_counts, halves, whole, without_blanks};
 use crate::find::{self, People, Things, Wanted};
 use crate::recovery::body;
+use crate::sight::is_immortal;
 use crate::sounds::{is_deaf, silence};
 use crate::telling::{Act, Attention, Line, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
@@ -76,6 +77,35 @@ pub fn emote(game: &mut impl Speaking, who: CharacterId, argument: &[u8]) {
     } else {
         game.tell(who, "Ok.\n\r");
     }
+}
+
+/// `echo` alone says whether somebody reads their own words again. What a god types behind it everybody in
+/// the room reads, without a word of whose it is: `do_echo`. For whoever is no god nothing comes of that.
+pub fn echo(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let words = whole(argument);
+    let world = game.world();
+    let reads_it = world.has_chosen(who, PlayerFlags::ECHO);
+    if words.is_empty() {
+        game.world_mut().choose(who, PlayerFlags::ECHO, !reads_it);
+        return game.tell(
+            who,
+            if reads_it {
+                "echo off\n\r"
+            } else {
+                "echo on\n\r"
+            },
+        );
+    }
+    let (rank, is) = (world.rank(who), world.character(who));
+    if !is.is_some_and(|is| is_immortal(is, &rank)) {
+        return;
+    }
+    if let Some(room) = world.room_of(who) {
+        let text = [words, b"\n\r"].concat();
+        let but: &[_] = if reads_it { &[] } else { &[who] };
+        game.tell_room(room, Line::Colored(&text), but);
+    }
+    game.tell(who, "Ok.\n\r");
 }
 
 /// How somebody says something to one in the room, so that the others do not hear what.
