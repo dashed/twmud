@@ -5983,7 +5983,10 @@ fn auction(seed: u64) -> History {
         ..item(9, -1)
     };
     ann.objects = vec![
-        key(),
+        Object {
+            name: b"key".to_vec(),
+            ..key()
+        },
         item(1, -1),
         old("ancient", 2),
         item(3, -1),
