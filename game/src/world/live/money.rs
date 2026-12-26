@@ -21,7 +21,7 @@ use rules::gold::{self, Account};
 pub use rules::gold::{CannotPay, MOST};
 
 use super::super::making;
-use super::{CannotPut, CharacterId, Given, Guild, ItemId, Place, World};
+use super::{CannotPut, CharacterId, Given, Guild, Item, ItemId, Place, World};
 use crate::random::Random;
 
 /// Where gold can be.
@@ -74,6 +74,13 @@ impl Money {
     pub fn in_bank(&self) -> u32 {
         self.in_bank
     }
+}
+
+/// A description for a possible drop. Preparing it leaves the coins in the player's hand.
+#[derive(Debug)]
+pub(crate) struct PreparedPile {
+    coins: Coins,
+    item: Item,
 }
 
 /// The coins of a pile: 1 to [`MOST`].
@@ -291,6 +298,40 @@ impl World {
         }
     }
 
+    fn coins_in_hand(&self, who: CharacterId) -> Option<Coins> {
+        Coins::new(self.money(who)?.in_hand())
+    }
+
+    /// `do_melt` draws the description before storage wakes. No item enters the world yet.
+    pub(crate) fn prepare_drop(
+        &self,
+        who: CharacterId,
+        random: &mut impl Random,
+    ) -> Option<PreparedPile> {
+        let coins = self.coins_in_hand(who)?;
+        Some(PreparedPile {
+            coins,
+            item: making::coins(coins, random),
+        })
+    }
+
+    /// Drop only what the new body has now, in the room where it actually stands.
+    pub(crate) fn drops_coins(
+        &mut self,
+        who: CharacterId,
+        prepared: Option<PreparedPile>,
+        random: &mut impl Random,
+    ) {
+        let Some((room, coins)) = self.room_of(who).zip(self.coins_in_hand(who)) else {
+            return;
+        };
+        let same = prepared.filter(|pile| pile.coins == coins);
+        let pile = self.lay_pile(Purse::Hand(who), coins, Place::Room(room), |coins| {
+            same.map_or_else(|| making::coins(coins, random), |pile| pile.item)
+        });
+        debug_assert!(pile.is_ok(), "they have as many, and the room is there");
+    }
+
     /// So many coins of somebody become a pile, in a place.
     pub fn new_pile(
         &mut self,
@@ -299,15 +340,27 @@ impl World {
         place: Place,
         random: &mut impl Random,
     ) -> Result<ItemId, CannotHeap> {
+        self.lay_pile(from, coins, place, |coins| making::coins(coins, random))
+    }
+
+    fn lay_pile(
+        &mut self,
+        from: Purse,
+        coins: Coins,
+        place: Place,
+        make: impl FnOnce(Coins) -> Item,
+    ) -> Result<ItemId, CannotHeap> {
         let has = self.gold_in(from);
         let has = has.ok_or(CannotHeap::Pay(CannotPay::NoPurse))?;
         if !matches!(from, Purse::Outside(_)) && has < coins.get().into() {
             return Err(CannotHeap::Pay(CannotPay::TooLittle));
         }
-        let pile = self.add_item(making::coins(coins, random), place);
+        let pile = self.add_item(make(coins), place);
         let pile = pile.map_err(CannotHeap::Put)?;
-        let paid = self.pay(from, Purse::Pile(pile), coins.get());
-        paid.expect("they have it, and a new pile has room for it");
+        if let Err(why) = self.pay(from, Purse::Pile(pile), coins.get()) {
+            self.remove_item(pile);
+            return Err(CannotHeap::Pay(why));
+        }
         Ok(pile)
     }
 
