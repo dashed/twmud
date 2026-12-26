@@ -1,0 +1,14 @@
+Double the armor adjustment by multiplication, including when it is negative.
+
+diff --git a/src/englogic.c b/src/englogic.c
+--- a/src/englogic.c
++++ b/src/englogic.c
+@@ -604,7 +604,7 @@
+        MOUNTED(vict))
+       return (0);
+ 
+-   val=((10-(GET_AC(vict)/10))<<1)+50;
++   val=(10-(GET_AC(vict)/10))*2+50;
+    val=MIN(75,100-val);
+ 
+    return (val/25)+1;

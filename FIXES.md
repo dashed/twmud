@@ -506,6 +506,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | Large numbers, such as experience and prices, are printed in the way that macOS understands. | [0004](compat/0004-printf-long-long.patch) |
 | The number under which the server keeps a text is worked out without a sign, or the checks of Apple's compiler report it. It is the same number as before. | [0241](compat/0241-shift-a-hash-without-a-sign.patch) |
 | For each save that it read, the server drew a charisma, which the one in the save then replaced, and a turn for each thing in a save that somebody only looked at. | Nothing is drawn for them. Nobody could notice. But the server in Rust draws nothing for these, and only with the same numbers can the two be compared after a login. | [0299](compat/0299-a-save-that-is-only-read.patch) |
+| A monster deciding whether to kick doubles the armor adjustment by multiplication, since shifting a negative number can give an undefined result. The odds stay the same. | [0422](compat/0422-a-kick-against-poor-armor.patch) |
 
 ## Added
 

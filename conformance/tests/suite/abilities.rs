@@ -49,6 +49,18 @@ fn both_take_their_turns_as_the_model_does() {
 
 #[test]
 fn a_monster_can_do_what_the_servers_lists_say() {
+    use conformance::compile::{Build, driver};
+    let checked = std::process::Command::new(driver("monsters", Build::Sanitize))
+        .env("CHECK_KICK", "1")
+        .env("UBSAN_OPTIONS", "halt_on_error=1")
+        .env("ASAN_OPTIONS", "detect_leaks=0")
+        .output()
+        .unwrap();
+    assert!(
+        checked.status.success(),
+        "armor 110: {}",
+        String::from_utf8_lossy(&checked.stderr)
+    );
     let mut server = Server::new(program());
     for (n, (name, is)) in ALL.iter().enumerate() {
         let ours = [is.in_fight, is.in_peace].map(numbers);
