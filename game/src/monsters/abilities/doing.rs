@@ -5,6 +5,7 @@
 //! the command.
 
 use crate::effects::change::{Flags, On as Changes};
+use crate::find::unseen::real_names;
 use crate::following::{Obeying, order};
 use crate::pulse::ROUND;
 use crate::random::Random;
@@ -32,6 +33,8 @@ enum Way {
     Attempts(&'static Attempt),
     /// The command of a player, with this behind it.
     Uses(Named),
+    /// The same with nothing behind it, and all that obey it are told to look after it.
+    CallsBySkill,
 }
 
 enum On {
@@ -43,6 +46,7 @@ enum On {
 
 enum Named {
     Nobody,
+    Itself,
     /// Whom it is of use for. If it fights already, it names nobody and goes on with that one.
     Target,
     /// Whom it is of use for, also while it fights.
@@ -115,7 +119,7 @@ const fn has_more(says: &'static str, more: MoreAffectFlags) -> Way {
     )
 }
 
-/// None for what is in no table, and for what nothing here can do yet.
+/// None for a skill outside these tables.
 const fn way(what: Skill) -> Option<Way> {
     Some(match what {
         Skill::Vanish => Way::Attempts(&VANISHES),
@@ -125,8 +129,17 @@ const fn way(what: Skill) -> Option<Way> {
         | Skill::Berserk
         | Skill::IllusionaryShroud
         | Skill::Tolerance => Way::Uses(Named::Nobody),
-        Skill::Blast | Skill::Stun | Skill::Thrust => Way::Uses(Named::Target),
+        Skill::Bash
+        | Skill::Blast
+        | Skill::Disarm
+        | Skill::Kick
+        | Skill::Stun
+        | Skill::Thrust
+        | Skill::Trip
+        | Skill::WarCry => Way::Uses(Named::Target),
         Skill::Backstab => Way::Uses(Named::TargetInAnyCase),
+        Skill::LayHands => Way::Uses(Named::Itself),
+        Skill::PhantasmalKiller => Way::CallsBySkill,
         Skill::AnimalSummoning => {
             Way::Calls("$n conjures assistance from the wilds with an utterance of 'ansum'.")
         }
@@ -290,8 +303,7 @@ pub fn goes_off(
         Way::Casts(says, On::Itself) => lets_out(stage, what, says, who),
         Way::Calls(says) => {
             lets_out(stage, what, Some(says), target);
-            // semguard: -commands-through-interpret -- nobody typed it: the server calls `do_order` here as well
-            order(stage, who, b"followers guard on");
+            are_to_guard(stage, who);
         }
         Way::Has(says, flags) => {
             stage.act(&Act::new(says, who).hidden(), To::Room);
@@ -304,17 +316,28 @@ pub fn goes_off(
         Way::Attempts(attempt) => tries(stage, what, attempt),
         Way::Uses(named) => {
             let world = stage.world();
-            let names = match named {
-                Named::Nobody => false,
-                Named::Target => world.opponent(who).is_none(),
-                Named::TargetInAnyCase => true,
+            let whom = match named {
+                Named::Nobody => None,
+                Named::Itself => Some(who),
+                Named::Target => world.opponent(who).is_none().then_some(target),
+                Named::TargetInAnyCase => Some(target),
             };
-            let name = names.then(|| world.name_of(world.who_is(target)));
-            let name = name.flatten().unwrap_or_default().to_vec();
+            let names = whom.map(|whom| real_names(world, whom)).unwrap_or_default();
+            let name = names.to_vec();
             feats::uses(stage, what, &name).map_err(|_| NotHere(what))?;
+        }
+        Way::CallsBySkill => {
+            feats::uses(stage, what, b"").map_err(|_| NotHere(what))?;
+            are_to_guard(stage, who);
         }
     }
     Ok(())
+}
+
+/// All that obey it look after it from now on.
+fn are_to_guard(stage: &mut (impl Played + Obeying), who: CharacterId) {
+    // semguard: -commands-through-interpret -- nobody typed it: the server calls `do_order` here as well
+    order(stage, who, b"followers guard on");
 }
 
 /// The spell works on that one.

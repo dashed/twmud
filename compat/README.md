@@ -478,6 +478,15 @@ committed; with the patches applied some of them move by a few lines.
   Rust server does the same.
 - **`explode` costs what `brainstorm` costs** (`do_explode`, `skills.c`): 50
   mana, though it asks for the 20 of its own. The Rust server does the same.
+- **A phantasm costs hardly any mana to keep** (`do_phantasmal_killer`,
+  `skills.c`). What an hour of it costs is worked out by its level, and it gets
+  its level only after that. So its master pays for the ghost of level 1 that
+  the file of the world has. The Rust server does the same.
+- **`layhands` does not ask who is hurt as the rest of the game does**
+  (`do_lay_on_hands`, `skills.c`). It leaves out the hit points that a player has
+  by their age. Whoever has all of theirs is taken for hurt, so it costs the
+  mana and heals nothing, and whoever misses just as many as their age gives
+  them reads that nothing ails them. The Rust server does the same.
 - **In an ambush whoever leads deals every blow** (`do_group_attack`,
   `skills.c`). Those who come along pay their mana and strike nobody. Whoever
   leads and has made ready as well counts twice, so the dice have three sides

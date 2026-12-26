@@ -796,6 +796,8 @@ pub struct Built {
     pub most_moves: i64,
     /// How old it is.
     pub years: i64,
+    /// A warrior level alone does not give a warrior class.
+    pub classes: i64,
     pub names: String,
     /// What stands in the room where it is.
     pub looks: String,
@@ -919,9 +921,10 @@ const WANTED: [i32; 80] = [
 ];
 
 /// The kinds of monsters that a spell calls, and what shifters become by themselves.
-const CALLED: [i32; 31] = [
+const CALLED: [i32; 32] = [
     10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
-    29005, 29006, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616, POOL.0, COCOON.0,
+    29005, 29006, 29600, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616, POOL.0,
+    COCOON.0,
 ];
 
 /// All that somebody can become by the spell of mages.
@@ -1979,8 +1982,9 @@ impl Seen {
                     most_mana: number(19),
                     most_moves: number(20),
                     years: number(21),
-                    names: text(words[22]),
-                    looks: text(words[23]),
+                    classes: number(22),
+                    names: text(words[23]),
+                    looks: text(words[24]),
                 }),
                 "fights" => seen.fights.push((number(0), number(1))),
                 "holds" => seen.holds.push((number(0), number(1))),
@@ -2912,6 +2916,7 @@ fn built(world: &World, id: CharacterId, now: UnixTime) -> Built {
         most_mana: numbers.more_mana.into(),
         most_moves: numbers.more_movement.into(),
         years: (now.0 - numbers.born) / SECONDS_IN_A_YEAR,
+        classes: world.classes_of(id).unwrap().set.0.into(),
         names: String::from_utf8_lossy(world.name_of(id).unwrap()).into(),
         looks: String::from_utf8_lossy(is.about().long_description.as_bytes()).into(),
     }

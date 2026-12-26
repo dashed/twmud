@@ -116,6 +116,12 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     if skill == Skill::Explode && rarely(g, 3) {
         user.hit_points = g.int(1..=100);
     }
+    // At level five a cry by the worst against the best always rounds down to nothing.
+    if skill == Skill::WarCry && rarely(g, 6) {
+        user.classes = Default::default();
+        user.is_also(Class::Paladin, 5);
+        user.alignment = -1000;
+    }
     let steps = match skill {
         Skill::Circle => 15,
         Skill::Fury => 155,
@@ -175,6 +181,14 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
             false => kind,
         };
         user = user.in_shape_of(kind);
+    }
+    // The kind of a monster gives it a new alignment.
+    if skill == Skill::LayHands && !rarely(g, 4) {
+        user.alignment = *g.pick(&[350, 351, 1000]);
+        if user.is_monster() {
+            user.takes_up(Class::Paladin);
+            user.hit_points = user.most.hit_points / 2;
+        }
     }
     if takes_a_shape(skill) {
         user.gold = *g.pick(&[0, 1, 250]);
@@ -406,6 +420,15 @@ pub(super) fn scene(
         if skill == Skill::Hypnosis {
             other.immunity = against(Immunities::CHARM, *g.weighted(&IMMUNITY));
         }
+        if skill == Skill::WarCry && people[0].alignment == -1000 {
+            other.alignment = 1000;
+        }
+        if skill == Skill::DrainMana && rarely(g, 3) {
+            match g.bool() {
+                true => other.immunity.resistant = Immunities::DRAIN,
+                false => other.immunity.immune = Immunities::DRAIN,
+            }
+        }
         // No monster has power over a god.
         other.is_god &= other.body != Body::Monster;
         people.push(other);
@@ -550,7 +573,10 @@ pub(super) fn scene(
     let name = match feat.whom {
         _ if crowd == Some((1, A_THRONG)) => String::new(),
         _ if can_stab => "person1".to_owned(),
-        Whom::Named | Whom::NamedAsFor(_) if !rarely(g, 5) => named,
+        Whom::NamedButNotAll(_) if rarely(g, 6) => g
+            .pick(&["all", " all", "ALL", "all person1", "allies"])
+            .to_string(),
+        Whom::Named | Whom::NamedButNotAll(_) | Whom::NamedAsFor(_) if !rarely(g, 5) => named,
         Whom::Seen(_) if rarely(g, 4) => format!("all {named}"),
         Whom::Seen(_) if rarely(g, 8) => format!("the {named}"),
         Whom::Seen(_) if rarely(g, 8) => format!("{named} now"),
@@ -1218,6 +1244,9 @@ fn a_contest_turns_on_the_same_number_as_in_the_server() {
 /// All that somebody can read of a feat.
 fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
     let mut texts = Vec::new();
+    if let Whom::NamedButNotAll(text) = feat.whom {
+        texts.push(text);
+    }
     read_in(feat.before, &mut texts);
     if let Some(off) = feat.off {
         read_in(off.steps, &mut texts);
@@ -1282,6 +1311,9 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Feint,
                 Skill::Fury,
                 Skill::ShieldPunch,
+                Skill::DrainMana,
+                Skill::LayHands,
+                Skill::WarCry,
             ],
             &["nobody is meant"],
         ),
@@ -1336,6 +1368,9 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Contract,
                 Skill::Ego,
                 Skill::Explode,
+                Skill::LayHands,
+                Skill::PhantasmalKiller,
+                Skill::WarCry,
             ],
             &["costs mana"],
         ),
@@ -1393,6 +1428,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Contract,
                 Skill::Explode,
                 Skill::Flail,
+                Skill::WarCry,
             ],
             &["misses"],
         ),
@@ -1471,6 +1507,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Brainstorm,
                 Skill::Explode,
                 Skill::Flail,
+                Skill::WarCry,
             ],
             &["dies of it"],
         ),
@@ -1559,6 +1596,22 @@ fn skills_do_what_they_do_in_the_server() {
             ],
         ),
         Brings::These(&[Skill::Melt], &["their things fall", "their coins fall"]),
+        Brings::These(
+            &[Skill::DrainMana],
+            &["gets mana", "somebody resists, and loses some of it"],
+        ),
+        Brings::These(
+            &[Skill::LayHands],
+            &["heals somebody", "heals somebody good", "heals all wounds"],
+        ),
+        Brings::These(
+            &[Skill::PhantasmalKiller],
+            &[
+                "a phantasm follows them",
+                "a missing phantasm costs mana but no wait",
+            ],
+        ),
+        Brings::These(&[Skill::WarCry], &["paralyses somebody"]),
     ];
     let feats = feats();
     let texts = { feats.iter() }.flat_map(|(skill, feat, _)| {
@@ -1577,6 +1630,7 @@ fn skills_do_what_they_do_in_the_server() {
     let mut server = rig();
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
+    phantasms_at_the_limit(&mut server, &mut seldom);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
         let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
@@ -1652,31 +1706,18 @@ fn hypnosis_at_the_limits(server: &mut Program, seldom: &mut Seldom) {
                     && draws.number(1, 50) == courage
             })
             .unwrap();
-        let mut people = vec![psi.clone(), beast.clone()];
+        let mut target = beast.clone();
         if resistant {
-            people[1].immunity.resistant = Immunities::CHARM;
+            target.immunity.resistant = Immunities::CHARM;
         }
-        let follower = Person {
-            place: Place::Near,
-            follows: Some(0),
-            ..beast.clone()
-        };
-        people.extend(std::iter::repeat_n(follower, many));
-        let scene = in_a_field(people);
+        let scene = with_followers(psi.clone(), target, many);
         let (theirs, said) = scene.server_reads(server, line, seed);
         assert_eq!(
             scene.ours_reads(line, seed),
             theirs,
             "{many} followers, roll {courage}"
         );
-        let by = &theirs.people[0];
-        assert_eq!(theirs.drawn == 0, many == 50);
-        assert_eq!(by.waits == 0, many == 50);
-        assert_eq!(by.mana == i64::from(scene.people[0].mana), many == 50);
-        if many == 50 {
-            let [Event::Reads { who: 0, text }] = &theirs.events[..] else {
-                panic!("expected the refusal alone, got {:?}", theirs.events);
-            };
+        if let Some(text) = refusal_at_limit(&scene, &theirs, many) {
             // utility.c tells the player directly, outside the skill's own lines.
             seldom.notes(skill, std::slice::from_ref(text), Vec::new());
         } else {
@@ -1691,6 +1732,69 @@ fn hypnosis_at_the_limits(server: &mut Program, seldom: &mut Seldom) {
             seldom.notes(skill, &said, came);
         }
     }
+}
+
+/// The same limit applies when the follower would be a newly summoned ghost.
+fn phantasms_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
+    let (skill, line) = (Skill::PhantasmalKiller, "phantkiller");
+    let mut psi = somebody();
+    psi.is_also(Class::Psionicist, 50);
+    psi.knows.push((skill, 100));
+    let mut beast = somebody();
+    beast.is_also(Class::Warrior, 20);
+    beast.is_away = true;
+    let beast = beast.into_monster();
+    let seed = (0..100)
+        .find(|&n| Seeded::new(n).number(1, 101) <= 100)
+        .unwrap();
+    // With no ghost in the file, the skill still costs mana. Only the player is needed
+    // here, so no bystander depends on a template missing from that same file.
+    let mut missing = in_a_field(vec![psi.clone()]);
+    missing.kinds = Kinds::None;
+    let (theirs, said) = missing.server_reads(server, line, seed);
+    assert_eq!(missing.ours_reads(line, seed), theirs);
+    let came = what_came(&missing, skill, &theirs, &said);
+    assert!(came.contains(&"a missing phantasm costs mana but no wait"));
+    seldom.notes(skill, &said, came);
+
+    for many in [49, 50] {
+        let scene = with_followers(psi.clone(), beast.clone(), many);
+        let (theirs, said) = scene.server_reads(server, line, seed);
+        assert_eq!(scene.ours_reads(line, seed), theirs, "{many} followers");
+        if let Some(text) = refusal_at_limit(&scene, &theirs, many) {
+            seldom.notes(skill, std::slice::from_ref(text), Vec::new());
+        } else {
+            let came = what_came(&scene, skill, &theirs, &said);
+            assert!(came.contains(&"a phantasm follows them"));
+            seldom.notes(skill, &said, came);
+        }
+    }
+}
+
+fn with_followers(user: Person, target: Person, many: usize) -> Scene {
+    let mut people = vec![user, target.clone()];
+    let follower = Person {
+        place: Place::Near,
+        follows: Some(0),
+        ..target
+    };
+    people.extend(std::iter::repeat_n(follower, many));
+    in_a_field(people)
+}
+
+/// `CountFollowers` refuses the skill before the first draw, wait or charge.
+fn refusal_at_limit<'a>(scene: &Scene, seen: &'a Seen, many: usize) -> Option<&'a String> {
+    let by = &seen.people[0];
+    assert_eq!(seen.drawn == 0, many == 50);
+    assert_eq!(by.waits == 0, many == 50);
+    assert_eq!(by.mana == i64::from(scene.people[0].mana), many == 50);
+    if many != 50 {
+        return None;
+    }
+    let [Event::Reads { who: 0, text }] = &seen.events[..] else {
+        panic!("expected the refusal alone, got {:?}", seen.events);
+    };
+    Some(text)
 }
 
 fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&'static str> {
@@ -1771,7 +1875,53 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             matches!(was.at, At::Worn(who, at) if who > 0 && at == slot) && is.at[0] == -2
         })
     };
+    let is_healed = |least: i32| {
+        (0..scene.people.len()).any(|who| {
+            let (was, is) = (&scene.people[who], &seen.people[who]);
+            was.alignment >= least && is.hit_points > was.hit_points.into()
+        })
+    };
+    let is_whole = (0..scene.people.len()).any(|who| {
+        let (was, is) = (&scene.people[who], seen.people[who].hit_points);
+        is > was.hit_points.into() && is >= was.most.hit_points.into()
+    });
     [
+        ("gets mana", after.mana > before.mana.into()),
+        (
+            "somebody resists, and loses some of it",
+            others.clone().any(|who| {
+                let was = &scene.people[who];
+                was.immunity.resistant.has(Immunities::DRAIN)
+                    && seen.people[who].mana < was.mana.into()
+            }),
+        ),
+        ("heals somebody", is_healed(-1_000) && !is_healed(350)),
+        ("heals somebody good", is_healed(350)),
+        ("heals all wounds", is_whole),
+        (
+            "a phantasm follows them",
+            { seen.built.iter() }.any(|built| built.kind == 29600) && { seen.people.last() }
+                .is_some_and(|last| last.leader == 0),
+        ),
+        (
+            "a missing phantasm costs mana but no wait",
+            scene.kinds == Kinds::None
+                && before.body == Body::Player
+                && !before.is_god
+                && !before.is_away
+                && says("This skill is experiencing technical difficulty.")
+                && seen.built.is_empty()
+                && i64::from(before.mana) - after.mana == i64::from(skill.terms().mana)
+                && after.waits == 0,
+        ),
+        (
+            "paralyses somebody",
+            others.clone().any(|who| {
+                let paralysis = AffectFlags::PARALYSIS;
+                !scene.people[who].affected.has(paralysis)
+                    && seen.people[who].affected.has(paralysis)
+            }),
+        ),
         (
             "the stab goes in",
             struck.iter().any(|(_, with)| *with == 48),

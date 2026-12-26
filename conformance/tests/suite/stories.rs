@@ -439,6 +439,7 @@ const SKILLS: &[Uses] = &[
             "return",
             &["You return to your original form.", "Arglebargle"],
         ),
+        (EVE, "layhands propann", HANDS),
     ],
     &[
         (
@@ -491,6 +492,15 @@ const SKILLS: &[Uses] = &[
             ],
         ),
     ],
+    // It is there until the end, and costs her mana.
+    &[(
+        ANN,
+        "phantkiller",
+        &[
+            "You've summoned a ghost.",
+            "You attempt to summon a ghost but you fail.",
+        ],
+    )],
     &[
         (ANN, "affects", &[]),
         (BOB, "look", &[]),
@@ -2236,6 +2246,11 @@ const ATTACKS: &[Uses] = &[
         ),
         (ANN, "blast nobody", &["Nobody here"]),
         (CID, "thrust", &["What should this be done to?"]),
+        (
+            FAY,
+            "warcry ALL",
+            &["Your lungs are way too small for that kind of attack."],
+        ),
     ],
     &[
         (BOB, "hit dummy", &[]),
@@ -2249,7 +2264,12 @@ const ATTACKS: &[Uses] = &[
     ],
     &[(ANN, "constrict", STARES), (BOB, "berserk", BERSERK)],
     &[(ANN, "thought", STARES), (BOB, "berserk", BERSERK)],
-    &[(CID, "score", &[]), (BOB, "berserk", BERSERK)],
+    &[
+        (CID, "score", &[]),
+        (BOB, "berserk", BERSERK),
+        (FAY, "warcry dummy", WARCRY),
+    ],
+    &[(ANN, "drain dummy", DRAINS), (FAY, "warcry", WARCRY)],
     // Whoever sits in a fight can leave the game, and does not leave it berserk.
     &[
         (ANN, "thought propbob", STARES),
@@ -2362,6 +2382,16 @@ fn use_all(story: History, all: &[Uses]) -> History {
     })
 }
 
+const WARCRY: &[&str] = &[
+    "with your cry of holy fury!",
+    "isn't affected at all by your warcry!",
+    "emerges from your throat as a tiny squeak.",
+];
+const DRAINS: &[&str] = &["You drain precious mana", "You try to drain mana"];
+const HANDS: &[&str] = &[
+    "You lay hands on ",
+    "You never did get your First Aid Merit Badge",
+];
 const BASHES: &[&str] = &["You bash ", "avoids your bash"];
 const TRIPS: &[&str] = &["You trip ", "avoids your foot"];
 const UNTRAINED: &[&str] = &["You lack the training to do it."];
@@ -2654,6 +2684,7 @@ fn attacks(seed: u64) -> History {
         Skill::Blast,
         Skill::Combustion,
         Skill::Constrict,
+        Skill::DrainMana,
         Skill::ThoughtThrow,
     ];
     let mut ann = expert(CAFE, ANN, Class::Psionicist, &ann);
@@ -2670,11 +2701,18 @@ fn attacks(seed: u64) -> History {
     bob.objects = vec![saxophone()];
     bob.affects = vec![changed(SAVES_WORSE, 50)];
     let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
-    let around = [Skill::Brainstorm, Skill::Explode, Skill::Flail];
+    let around = [
+        Skill::Brainstorm,
+        Skill::Explode,
+        Skill::Flail,
+        Skill::WarCry,
+    ];
     let mut fay = expert(CAFE, FAY, Class::Warrior, &around);
     // Nobody whirls around below level 75.
     (fay.level, fay.max_level) = ([80; 16], [80; 16]);
-    fay.class |= 1 << Class::Psionicist as i32 | 1 << Class::Shifter as i32;
+    for class in [Class::Paladin, Class::Psionicist, Class::Shifter] {
+        fay.class |= 1 << class as i32;
+    }
     fay.objects = vec![Object {
         type_flag: ItemKind::Weapon.number() as u8,
         value: [0, 1, 6, 3],
@@ -2715,6 +2753,7 @@ fn skills(seed: u64) -> History {
         Skill::IllusionaryShroud,
         Skill::Levitate,
         Skill::Meditate,
+        Skill::PhantasmalKiller,
         Skill::Probe,
         Skill::SpellShield,
         Skill::Tolerance,
@@ -2731,6 +2770,7 @@ fn skills(seed: u64) -> History {
         Skill::Aura,
         Skill::Brew,
         Skill::HeroicRescue,
+        Skill::LayHands,
         Skill::Probe,
         Skill::Rescue,
         Skill::Taunt,
@@ -2779,6 +2819,8 @@ fn skills(seed: u64) -> History {
         name: b"reagent".to_vec(),
         ..item(0, -1)
     }];
+    // Nobody else heals by their hands.
+    fighter.alignment = 1_000;
     let story = History::new("skills", seed, city)
         .player(ANN, psionicist, false)
         .player(BOB, thief, false)

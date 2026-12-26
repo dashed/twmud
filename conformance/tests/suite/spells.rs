@@ -658,6 +658,10 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             }
             Step::Disarms { seen, mine, theirs } => texts.extend([seen, mine, theirs]),
             Step::When(..)
+            | Step::TakesMana { .. }
+            | Step::Heals { .. }
+            | Step::Also(_)
+            | Step::CallsAPhantasm
             | Step::Stop(..)
             | Step::Either(..)
             | Step::All(_)

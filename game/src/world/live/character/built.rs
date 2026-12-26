@@ -4,7 +4,7 @@
 
 use super::super::{CharacterId, World};
 use super::{About, Causes, Energy, Life, OwnFlags, Who};
-use crate::class::{Class, Levels};
+use crate::class::{Class, ClassSet, Levels};
 use crate::effects::change::Change;
 use crate::effects::numbers::Numbers;
 use crate::effects::race;
@@ -20,6 +20,8 @@ const HIGHEST: u8 = 125;
 pub struct Build {
     /// As a warrior, and 125 at most.
     pub level: u8,
+    /// The phantasm also gets the class itself.
+    pub is_warrior: bool,
     /// The most that it can have, and how many it has.
     pub hit_points: Option<[i32; 2]>,
     pub strikes: Option<Strikes>,
@@ -34,10 +36,12 @@ pub struct Build {
 /// How hard it strikes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Strikes {
-    /// Of what it hits and hurts more than others.
-    pub bonus: i16,
+    /// How much more often than others it hits, and how much more it hurts.
+    pub hits: i16,
+    pub hurts: i16,
     /// How many dice it throws for its bare hands, and how many sides each has.
     pub dice: i8,
+    pub sides: i8,
     /// In a round.
     pub blows: i16,
 }
@@ -73,8 +77,8 @@ impl World {
             None => who.life.hit_points(),
         };
         if let Some(strikes) = build.strikes {
-            (own.hit_bonus, own.damage_bonus) = (strikes.bonus, strikes.bonus);
-            (own.dice, own.sides) = (strikes.dice, strikes.dice);
+            (own.hit_bonus, own.damage_bonus) = (strikes.hits, strikes.hurts);
+            (own.dice, own.sides) = (strikes.dice, strikes.sides);
             who.traits.attacks = strikes.blows;
         }
         if build.is_undead {
@@ -90,6 +94,9 @@ impl World {
         let effects = who.causes.effects().clone();
         let own = own.changed(&build.has_in_it);
         who.causes = Causes::new(own, OwnFlags::OfRecord(flags), effects);
+        if build.is_warrior {
+            self.has_classes(monster, ClassSet::of(Class::Warrior));
+        }
     }
 
     /// A new monster is as strong as this one is now, with all that it wears and is under, looks like it and

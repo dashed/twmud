@@ -19,6 +19,7 @@ pub mod mind;
 mod probing;
 pub(crate) mod shifter;
 mod shifting;
+mod spirit;
 mod table;
 mod user;
 mod using;

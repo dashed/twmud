@@ -2137,6 +2137,8 @@ spells	proof	kani	game::skills::using::proofs::a_skill_that_draws_first_is_paid_
 spells	proof	kani	game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed	refuted	linux
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	linux
 spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	linux
+spells	proof	kani	game::spells::heals::proofs::only_immunity_spares_the_roll	proved	linux
+spells	proof	kani	game::spells::heals::proofs::rolling_before_immunity_is_noticed	refuted	linux
 spells	proof	kani	game::spells::copies::proofs::every_chance_is_one_in_a_hundred	proved	linux
 spells	proof	kani	game::spells::saving::proofs::levels_help	proved	linux
 spells	proof	kani	equal::saving::everybody_escapes_as_often	proved	linux

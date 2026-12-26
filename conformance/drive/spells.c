@@ -88,7 +88,7 @@
  *                          for all things in the game, the oldest first. PLACE is -4 for one that is
  *                          nowhere, or was somebody's who is dead. HOW is -1 for what does not rot
  *                          built KIND LEVEL MOST_LIFE RACE SEX TO_HIT TO_DAMAGE DICE SIDES BLOWS ARMOR ABILITYx8
- *                                MOST_MANA MOST_MOVES YEARS NAMES LOOKS
+ *                                MOST_MANA MOST_MOVES YEARS CLASSES NAMES LOOKS
  *                          for each monster that was not in the game before. It has its line `person`
  *                          behind those of the others, and is counted on after them
  *                          handled THING WHO HOW, before its program does anything: 0 for put
@@ -1356,6 +1356,7 @@ static void state(void)
                GET_INT(ch), GET_WIS(ch), GET_CHA(ch), STRENGTH_APPLY_INDEX(ch));
         printf("%d %d %d ", ch->points.max_mana, ch->points.max_move,
                (int)((time(0) - ch->player.time.birth) / SECS_PER_MUD_YEAR));
+        printf("%d ", (int)GET_CLASS(ch));
         put_letters(ss_data(ch->player.name));
         putchar(' ');
         put_text(ch->player.long_descr ? ss_data(ch->player.long_descr) : "");

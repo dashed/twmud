@@ -20,8 +20,9 @@ use crate::recovery::{amounts::Body, body};
 use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::Coded;
-use crate::world::flags::{MonsterFlags, RoomFlags};
+use crate::world::flags::{Immunities, MonsterFlags, RoomFlags};
 use crate::world::live::{CharacterId, Condition, World};
+use crate::world::template::Immunity;
 
 /// One of the four spells that heal wounds. The undead are hurt by them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -285,6 +286,46 @@ pub(super) fn feast(stage: &mut impl Magic, working: Working) {
     }
 }
 
+/// Whether they have just as many hit points as they can have, without what their age gives them.
+pub(super) fn is_unhurt(stage: &impl Magic, who: CharacterId) -> bool {
+    let most = stage.world().numbers_of(who).map(|own| own.most_hit_points);
+    most == Some(hit_points(stage, who))
+}
+
+/// Somebody gets so many hit points back, up to what they can have.
+pub(super) fn heal(stage: &mut impl Magic, who: CharacterId, points: i32) {
+    if let Some(body) = body_of(stage, who) {
+        stage.world_mut().heal(who, points, body.most_hit_points());
+    }
+}
+
+/// `do_drain_mana`: the caster gets half of the mana that this takes from somebody, the more the higher both
+/// are. How well the caster knows it is only drawn if it can do anything to that one. Whether it took any.
+pub(super) fn takes_mana(stage: &mut impl Magic, working: Working, from: CharacterId) -> bool {
+    let Working { caster, spell, .. } = working;
+    let levels = [caster, from].map(|who| i32::from(level_of(stage.world(), who)));
+    let strength = stage.random().dice(2, levels.iter().sum());
+    let flags = stage.world().flags_of(from).unwrap_or_default();
+    let known = stage.world().skill_of(caster, spell).unwrap_or(0);
+    let strength = drain_strength(strength, flags.immunity, known, || {
+        stage.random().number(1, 101)
+    });
+    let most = body_of(stage, caster).map_or(0, |body| body.most_mana());
+    let taken = (stage.world_mut()).drain_mana(caster, from, strength, most);
+    taken > 0
+}
+
+/// Immunity spares the draw, resistance halves what a successful roll would have taken.
+fn drain_strength(points: i32, against: Immunity, known: u8, roll: impl FnOnce() -> i32) -> i32 {
+    if against.immune.has(Immunities::DRAIN) || i32::from(known) < roll() {
+        0
+    } else if against.resistant.has(Immunities::DRAIN) {
+        points / 2
+    } else {
+        points
+    }
+}
+
 /// `spell_vampyric_touch`: half of what it takes from somebody goes to the caster.
 pub(super) fn drain(stage: &mut impl Magic, working: Working, target: CharacterId) {
     let Working { caster, level, .. } = working;
@@ -398,6 +439,50 @@ pub(super) fn bless(stage: &mut impl Magic, working: Working) {
 mod proofs {
     use super::{CURE_CRITIC, CURE_LIGHT, CURE_SERIOUS, HEAL, HURTS, Heals};
     use crate::random::Random;
+
+    use super::{Immunities, Immunity, drain_strength};
+
+    /// From the two dice to the request that `World::drain_mana` caps by what is there.
+    fn check_drain(early: bool) {
+        let flags = Immunity {
+            resistant: Immunities(kani::any()),
+            immune: Immunities(kani::any()),
+            susceptible: Immunities(kani::any()),
+        };
+        let known: u8 = kani::any();
+        let points = i32::from(kani::any::<u16>());
+        let roll = kani::any_where::<i32, _>(|roll| (1..=101).contains(roll));
+        let mut draws = 0;
+        let mut draw = || {
+            draws += 1;
+            roll
+        };
+        let request = if early {
+            let rolled = draw();
+            drain_strength(points, flags, known, || rolled)
+        } else {
+            drain_strength(points, flags, known, draw)
+        };
+        let immune = flags.immune.has(Immunities::DRAIN);
+        let resists = flags.resistant.has(Immunities::DRAIN);
+        let succeeds = roll <= i32::from(known) && !immune;
+        kani::cover!(immune && resists);
+        kani::cover!(succeeds && roll == i32::from(known) && resists && points % 2 == 1);
+        assert_eq!(draws, i32::from(!immune));
+        let full = if succeeds { points } else { 0 };
+        assert_eq!(request, full >> u32::from(resists));
+    }
+
+    #[kani::proof]
+    fn only_immunity_spares_the_roll() {
+        check_drain(false);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn rolling_before_immunity_is_noticed() {
+        check_drain(true);
+    }
 
     const ALL: [&Heals; 4] = [&CURE_LIGHT, &CURE_SERIOUS, &CURE_CRITIC, &HEAL];
 

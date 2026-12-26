@@ -138,6 +138,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Divert => uses_a_skill,
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Doorbash => uses_a_skill,
+        Handler::DrainMana => uses_a_skill,
         Handler::Drink => |play, given| drinking::drink(play, given.who, given.argument),
         Handler::Drop => |play, given| carrying::drop_things(play, given.who, given.argument),
         Handler::Dup => |play, given| loading::duplicate(play, given.who, given.argument),
@@ -217,6 +218,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Hide => uses_a_skill,
         Handler::Highfive => |play, given| socials::high_five(play, given.who, given.argument),
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
+        Handler::HolyWarcry => uses_a_skill,
         Handler::Home => |play, given| places::home(play, given.who, given.argument),
         Handler::Hypnosis => uses_a_skill,
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
@@ -243,6 +245,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Kill => |play, given| attacking::kill(play, given.who, given.argument),
+        Handler::LayOnHands => uses_a_skill,
         Handler::Leave => |play, given| movement::leave(play, given.who),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
         Handler::Levitate => uses_a_skill,
@@ -318,6 +321,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             messages::page(play, given.who, given.argument, given.call.whose());
         },
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
+        Handler::PhantasmalKiller => uses_a_skill,
         Handler::Pinch => uses_a_skill,
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
@@ -561,21 +565,17 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Create
         | Handler::Debug
         | Handler::Dispel
-        | Handler::DrainMana
         | Handler::Edit
         | Handler::Events
         | Handler::Gateway
-        | Handler::HolyWarcry
         | Handler::Hunt
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston
-        | Handler::LayOnHands
         | Handler::Nominate
         | Handler::Palm
         | Handler::Path
         | Handler::Peek
-        | Handler::PhantasmalKiller
         | Handler::Pick
         | Handler::PulseSkill
         | Handler::Push

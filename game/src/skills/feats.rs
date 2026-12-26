@@ -9,7 +9,7 @@ use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use super::{
     afar, around, attacks, auras, brewing, carving, doorbash, fighters, gattack, mind, probing,
-    shifter, shifting,
+    shifter, shifting, spirit,
 };
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
@@ -78,6 +78,8 @@ pub enum Whom {
     /// Whoever is named behind the command. If they name nobody, the table of the skills says
     /// whether it is for whom they fight, for themselves or for nobody.
     Named,
+    /// The same, but whoever means all reads this.
+    NamedButNotAll(&'static str),
     /// The same by what the table says of another skill.
     NamedAsFor(Skill),
     /// Whoever they see here by all that they have typed, themselves too. If there is nobody, they read
@@ -621,6 +623,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Contract => &attacks::CONTRACT,
         Skill::Divert => &fighters::DIVERT,
         Skill::Disarm => &attacks::DISARM,
+        Skill::DrainMana => &spirit::DRAIN,
         Skill::Ego => &attacks::EGO,
         Skill::Explode => &around::EXPLODE,
         Skill::Feint => &attacks::FEINT,
@@ -635,11 +638,13 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Hypnosis => &mind::HYPNOSIS,
         Skill::IllusionaryShroud => &ILLUSION,
         Skill::Kick => &attacks::KICK,
+        Skill::LayHands => &spirit::LAY_ON_HANDS,
         Skill::Levitate => &LEVITATE,
         Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
         Skill::Melt => &shifter::MELT,
         Skill::MonkKick => &attacks::MONK_KICK,
+        Skill::PhantasmalKiller => &spirit::PHANTASM,
         Skill::Pinch => &attacks::PINCH,
         Skill::Plate => &shifter::PLATE,
         Skill::Rescue => &fighters::RESCUE,
@@ -653,6 +658,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Tolerance => &TOLERANCE,
         Skill::Trip => &attacks::TRIP,
         Skill::Vanish => &VANISH,
+        Skill::WarCry => &spirit::WARCRY,
         Skill::Wings => &shifter::WINGS,
         _ => return None,
     })
@@ -691,7 +697,7 @@ const fn is_in_order(feat: &Feat, skill: Skill) -> bool {
     let uses_the_drawn = use_the_drawn(feat.well) || use_the_drawn(feat.badly);
     let is_for_a_person = match feat.whom {
         Whom::Oneself | Whom::Seen(_) | Whom::Held(_) => true,
-        Whom::Named => skill.is_for_a_person(),
+        Whom::Named | Whom::NamedButNotAll(_) => skill.is_for_a_person(),
         Whom::NamedAsFor(other) => other.is_for_a_person(),
     };
     is_for_a_person
@@ -840,7 +846,11 @@ fn goes<'a, S: Played>(
                 return Ok(());
             }
         },
-        Whom::Named | Whom::NamedAsFor(_) => {
+        Whom::NamedButNotAll(text) if word.eq_ignore_ascii_case(b"all") => {
+            stage.tell(me, text);
+            return Ok(());
+        }
+        Whom::Named | Whom::NamedButNotAll(_) | Whom::NamedAsFor(_) => {
             let by = match feat.whom {
                 Whom::NamedAsFor(other) => other,
                 _ => skill,

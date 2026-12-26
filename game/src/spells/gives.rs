@@ -4,14 +4,16 @@
 //! things away again. Nothing here says how long an
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
+use super::company;
 use super::forms;
 use super::harm::{begin, for_all_around, is_under_water, poison};
+use super::heals;
 use super::moods;
 use super::saving::Saving;
 use super::songs::has_instrument;
 use super::things::purify;
 use super::working::{
-    Around, Magic, Needs, Source, Working, classes_of, is_god, is_undead, is_under, level_of,
+    Around, Magic, Needs, Source, Working, also, classes_of, is_god, is_undead, is_under, level_of,
     reads, saves, show, show_actor, turns_on,
 };
 use crate::class::Class;
@@ -22,7 +24,7 @@ use crate::fight::aims::{
     relieves_all, stabs,
 };
 use crate::fight::{Blow, Fate, Means, shown, stop, sure, whirls, wields};
-use crate::following::{by_magic, charm as charms, has_place_for_more};
+use crate::following::{by_magic, charm as charms, has_place, has_place_for_more};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::shapes::Guise;
@@ -171,6 +173,15 @@ pub enum If {
     LosesToTheEnemy(Contest),
     /// Whoever it is for has noticed who struck them from behind, and can turn on them.
     Infuriated,
+    /// They are less good than this.
+    Worse(Who, i32),
+    /// They have just as many hit points as they can have by their levels. With what their age gives them they
+    /// have more, and so does somebody whom a spell has strengthened.
+    Unhurt(Who),
+    /// The further the actor is above whoever it is for, the likelier: 5 of 100 for each level.
+    Overawed,
+    /// Nobody more can follow the actor. They have read so.
+    NoPlace,
 }
 
 /// How a potion differs from the same spell when it is cast.
@@ -318,6 +329,21 @@ pub enum Step {
     Stabs {
         circles: bool,
     },
+    /// The actor takes mana from whoever it is for: [`takes_mana`](heals::takes_mana). The first happen if
+    /// there was some to take, and otherwise the second.
+    TakesMana {
+        some: &'static [Step],
+        nothing: &'static [Step],
+    },
+    /// The actor heals whoever it is for, so many points for each of their levels in this class.
+    Heals {
+        by: Class,
+        times: i32,
+    },
+    /// This spell happens as well, to whoever it is for.
+    Also(Skill),
+    /// A phantasm follows the actor: [`phantasm`](company::phantasm).
+    CallsAPhantasm,
     /// The actor is in this body from now on. Nothing comes after it for the one that they had.
     Becomes(&'static Guise),
 }
@@ -364,6 +390,8 @@ pub enum Points {
     Whirl {
         hits: bool,
     },
+    /// Dice again. How many of their points count is up to how good the actor is, and how bad the other one.
+    OfFaith(Dice),
     /// What was drawn before anything was asked: [`Feat::draws`](crate::skills::feats::Feat::draws).
     Drawn,
     /// Half as many dice as the actor has levels. They have more sides the heavier their shield is, and
@@ -1773,6 +1801,7 @@ impl Step {
             | Step::Shows { then: steps, .. }
             | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
             Step::Either(_, first, second) => [first, second, &[]],
+            Step::TakesMana { some, nothing } => [some, nothing, &[]],
             Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
             Step::Bursts(burst) => [burst.each, &[], &[]],
             Step::Gift(_)
@@ -1818,6 +1847,9 @@ impl Step {
             | Step::Relieves
             | Step::TellsTheEnemy(_)
             | Step::Diverts
+            | Step::Heals { .. }
+            | Step::Also(_)
+            | Step::CallsAPhantasm
             | Step::Stabs { .. } => [&[]; 3],
         }
     }
@@ -2036,7 +2068,20 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             enemy.is_none_or(|enemy| loses(stage, both, enemy, contest))
         }
         If::Infuriated => is_infuriated(stage, both.target),
+        If::Worse(who, than) => alignment(world, both.who(who)) < than,
+        If::Unhurt(who) => heals::is_unhurt(stage, both.who(who)),
+        If::Overawed => {
+            let [actor, other] = [both.working.caster, both.target].map(|who| level_of(world, who));
+            let above = i32::from(actor) - i32::from(other);
+            100 - 5 * above < stage.random().number(1, 101)
+        }
+        If::NoPlace => !has_place(stage, both.working.caster),
     }
+}
+
+fn alignment(world: &World, who: CharacterId) -> i32 {
+    let one = world.character(who);
+    one.map_or(0, |one| one.traits().alignment)
 }
 
 /// Whether the actor is not good enough for this one.
@@ -2090,6 +2135,13 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             return go_through(stage, both, potion, steps);
         }
         Step::Hurts(hurt) => return hurts(stage, both, potion, hurt),
+        Step::TakesMana { some, nothing } => {
+            let steps = match heals::takes_mana(stage, both.working, both.target) {
+                true => some,
+                false => nothing,
+            };
+            return go_through(stage, both, potion, steps);
+        }
         Step::Bursts(burst) => bursts(stage, both, potion, burst),
         Step::Strikes { by, blow, then } => {
             let struck = stage.strikes(both.who(by), both.other(by), blow);
@@ -2235,6 +2287,16 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Diverts => diverts(stage, caster, both.target),
         Step::Stabs { circles } => stabs(stage, caster, both.target, circles),
+        Step::Heals { by, times } => {
+            let level = classes_of(stage.world(), caster).levels.of(by);
+            heals::heal(stage, both.target, i32::from(level) * times);
+        }
+        Step::Also(spell) => also(stage, both.working, spell, both.target),
+        Step::CallsAPhantasm => {
+            if company::phantasm(stage, &both.working).is_none() {
+                return Goes::NoFurther;
+            }
+        }
         Step::Becomes(guise) => forms::becomes(stage, &both.working, guise),
     }
     Goes::On
@@ -2295,6 +2357,14 @@ fn points(
         Points::Drawn => (both.drawn, with),
         Points::Shield => (drawn_for_a_shield(stage, by, who?)?, with),
         Points::Dice(dice) => (dice.draw(stage, both.working.caster), with),
+        Points::OfFaith(dice) => {
+            let points = dice.draw(stage, both.working.caster);
+            let world = stage.world();
+            let good = f64::from(alignment(world, both.working.caster));
+            let bad = -f64::from(alignment(world, both.target));
+            let [good, bad] = [good, bad].map(|thousandths| 4f64.powf(thousandths / 1000.0) / 2.0);
+            ((f64::from(points) * good * bad) as i32, with)
+        }
         Points::Weapon { times } => {
             let (points, strike) = sure(stage, by)?;
             (points.wrapping_mul(times), Means::Strike(strike))

@@ -812,6 +812,11 @@ player who goes on changing, and may promise this and no more:
   Withholding the next second must leave a pending timer when the model expects it to run.
   `ambush` compares the two games through the last attacker, including a leader who dies
   on the first blow and group members who spend mana only if they rush out.
+  `Drain Mana` rolls the amount before it asks whether the target is immune. Kani checks
+  the skill roll, the number of draws and the reduction for resistance. An early roll
+  fails the check. The separate `World::drain_mana` proof checks the actual transfer.
+  `feats` compares all four commands with C++, including the follower limit and the
+  price of a failed summoning when the world has no ghost.
   Three more ask for themselves. `doorbash` spends movement according to the door and the
   outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
   price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up

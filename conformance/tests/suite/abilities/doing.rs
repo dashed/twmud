@@ -8,7 +8,6 @@ use conformance::monsters::abilities::ALL;
 use conformance::spells::{At, Body, Event, KINDS, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
-use game::monsters::abilities::NotHere;
 use game::skills::feats::feat;
 use game::skills::{Skill, Targets};
 use game::slot::Slot;
@@ -18,18 +17,6 @@ use game::world::flags::{AffectFlags, MoreAffectFlags};
 use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::stories::two_at_once;
 use crate::{cover, reaches};
-
-/// Of all these nothing here can do yet what comes of them. A monster may choose them, and has its turn
-/// for nothing then.
-const MISSING: [Skill; 7] = [
-    Skill::Bash,
-    Skill::Disarm,
-    Skill::Kick,
-    Skill::LayHands,
-    Skill::PhantasmalKiller,
-    Skill::Trip,
-    Skill::WarCry,
-];
 
 /// All that any monster can choose.
 fn chosen() -> Vec<Skill> {
@@ -67,6 +54,11 @@ fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
         if is_of.has(class) {
             own.takes_up(class);
         }
+    }
+    if what == Skill::LayHands {
+        // The kind gave it a neutral alignment and all its hit points.
+        own.alignment = scene.people[0].alignment;
+        own.hit_points = own.most.hit_points / 2;
     }
     scene.people[0] = own;
     // Its procedure has taught it all that it can choose.
@@ -106,20 +98,9 @@ fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
 #[test]
 fn what_a_monster_chooses_does_what_it_does_in_the_server() {
     const CASES: u64 = 300;
-    let all = chosen();
-    for missing in MISSING {
-        assert!(all.contains(&missing), "{missing:?}");
-        let occasions = move |g: &mut Source| occasion(g, missing);
-        reaches(&[], 5, occasions, |(scene, whom, seed)| {
-            let goes = scene.ours_goes(missing, whom, seed);
-            assert_eq!(goes, Err(NotHere(missing)), "it is here now");
-        });
-    }
+    let here = chosen();
     let mut outcomes: BTreeMap<&str, u64> = BTreeMap::new();
     let mut differ = Vec::new();
-    let here: Vec<Skill> = { all.into_iter() }
-        .filter(|what| !MISSING.contains(what))
-        .collect();
     let compared = two_at_once(&here, |what| {
         let mut outcomes = BTreeMap::new();
         // What is wrong with one does not hide the next one.
@@ -170,6 +151,9 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
     let expected: &[_] = match what {
         // Whatever is read of a stab belongs to the blow.
         Skill::Backstab => &["it names whom it attacks"],
+        Skill::LayHands => &["somebody sees it do something", "it heals itself"],
+        // The damage of a cry is what makes it known, unless it also paralyses somebody.
+        Skill::WarCry => &["it names whom it attacks"],
         _ if is_silent => &[],
         _ => &["somebody sees it do something"],
     };
@@ -192,7 +176,18 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
 
 /// A monster names whom it does this to, if it does not fight yet.
 fn is_blow(what: Skill) -> bool {
-    matches!(what, Skill::Thrust | Skill::Blast | Skill::Backstab)
+    matches!(
+        what,
+        Skill::Backstab
+            | Skill::Bash
+            | Skill::Blast
+            | Skill::Disarm
+            | Skill::Kick
+            | Skill::Stun
+            | Skill::Thrust
+            | Skill::Trip
+            | Skill::WarCry
+    )
 }
 
 fn is_healing(what: Skill) -> bool {
@@ -202,7 +197,9 @@ fn is_healing(what: Skill) -> bool {
 fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'static str> {
     let (before, after) = (&scene.people[0], &seen.people[0]);
     let (other, other_after) = (&scene.people[whom], &seen.people[whom]);
-    let is_seen = matches!(seen.events.first(), Some(Event::Reads { who, .. }) if *who != 0);
+    // A bash or a trip begins a fight before anyone reads of it.
+    let is_seen =
+        { seen.events.iter() }.any(|event| matches!(event, Event::Reads { who, .. } if *who != 0));
     let has_now = |flag: AffectFlags| after.affected.has(flag) && !before.affected.has(flag);
     let has_more = |flag: MoreAffectFlags| after.more.has(flag) && !before.more.has(flag);
     let of = i64::from(what.number());
@@ -236,7 +233,7 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
         let mut all = seen.events.iter();
         all.any(|event| matches!(event, Event::Reads { text, .. } if text.contains(what)))
     };
-    let calls = what == Skill::AnimalSummoning;
+    let calls = matches!(what, Skill::AnimalSummoning | Skill::PhantasmalKiller);
     let is_blow = is_blow(what);
     let begins = is_blow && before.fights.is_none() && strikes_whom(whom) && whom != 0;
     let can_vanish = what == Skill::Vanish && !before.affected.has(AffectFlags::INVISIBLE);
@@ -262,6 +259,10 @@ fn what_came(scene: &Scene, what: Skill, whom: usize, seen: &Seen) -> Vec<&'stat
             what == Skill::SpellShield && !was_under && !is_under(&after.effects),
         ),
         ("it names whom it attacks", begins),
+        (
+            "it heals itself",
+            what == Skill::LayHands && after.hit_points > before.hit_points.into(),
+        ),
         (
             "it finds a player in a shape by their name",
             begins && other.is_shape(),

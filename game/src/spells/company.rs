@@ -119,8 +119,10 @@ pub(super) fn raise(stage: &mut impl Magic, working: &Working, corpse: ItemId, r
             level: level / raises.level,
             hit_points: Some([most, most / 2]),
             strikes: raises.strikes.then(|| Strikes {
-                bonus: (level / 5).into(),
+                hits: (level / 5).into(),
+                hurts: (level / 5).into(),
                 dice: (level / 10).cast_signed(),
+                sides: (level / 10).cast_signed(),
                 blows: (level / 10).max(1).into(),
             }),
             is_undead: true,
@@ -280,6 +282,45 @@ pub(super) fn summon(stage: &mut impl Magic, working: &Working, summons: &Summon
 
 const NO_SUCH: &str = "There are no elementals of that type available.\n\r";
 
+/// A spectre comes from another plane: `do_phantasmal_killer` in skills.c. It costs its master next to no
+/// mana, as that is up to its level before it gets another one.
+pub(super) fn phantasm(stage: &mut impl Magic, working: &Working) -> Option<CharacterId> {
+    let caster = working.caster;
+    let Some(who) = new(stage, MonsterNumber(29600)) else {
+        all_gods_read(stage, "screwup in phantasmal killer.");
+        let text = "This skill is experiencing technical difficulty.\n\r";
+        reads(stage, caster, text);
+        return None;
+    };
+    comes(stage, caster, who);
+    let act = |text| Act::new(text, caster).towards(who);
+    stage.act(&act("You've summoned $N.\n\r"), To::Actor);
+    let text = "$n summons $N from the spirit world!";
+    stage.act(&act(text).hidden(), To::Room);
+    if let Some(bond) = by_magic(stage.world(), who, caster, working.spell, -4) {
+        follows(stage, caster, who, bond);
+    }
+    let level = level_of(stage.world(), caster);
+    let most = i32::from(level) * 5;
+    // The skill leaves the damage bonus and the sides of the dice as the ghost had them.
+    let own = stage.world().character(who)?.causes().own();
+    let build = Build {
+        level: level / 2,
+        is_warrior: true,
+        hit_points: Some([most, most]),
+        strikes: Some(Strikes {
+            hits: (level / 5).into(),
+            hurts: own.damage_bonus,
+            dice: (level / 5).cast_signed(),
+            sides: own.sides,
+            blows: (level / 10).into(),
+        }),
+        ..Build::default()
+    };
+    stage.world_mut().builds(who, build);
+    Some(who)
+}
+
 /// The pieces of armor that make a golem, in the order in which the server asks what a thing is, and how
 /// much of its armor each gives.
 const PIECES: [(WearFlags, i32); 6] = [
@@ -332,8 +373,10 @@ pub(super) fn assemble(stage: &mut impl Magic, working: &Working) {
         level,
         hit_points: Some([most, most]),
         strikes: Some(Strikes {
-            bonus: (armor / 10) as i16,
+            hits: (armor / 10) as i16,
+            hurts: (armor / 10) as i16,
             dice: (level / 10).cast_signed(),
+            sides: (level / 10).cast_signed(),
             blows: (level / 15).max(1).into(),
         }),
         has_in_it,
