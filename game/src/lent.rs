@@ -5,7 +5,7 @@
 //! login" in compat/README.md.
 
 use crate::decay::{self, How};
-use crate::newcomers::{self, Making};
+use crate::newcomers::{self, Finish, Making};
 use crate::world::live::{CharacterId, Place};
 use crate::world::number::ItemNumber;
 
@@ -48,7 +48,8 @@ const HOURS: i32 = 240;
 pub fn lends(game: &mut impl Making, who: CharacterId, level: u8) {
     for (kind, _) in THINGS.iter().take_while(|(_, from)| *from <= level) {
         let place = Place::Carried(who);
-        let Ok(item) = newcomers::item(ItemNumber(*kind), place, &mut game.parts()) else {
+        let Ok(item) = newcomers::item_or_log(game, ItemNumber(*kind), place, Finish::Varied)
+        else {
             continue;
         };
         let begins = decay::begin(item, How::Fades, HOURS, game.world_mut());

@@ -3,7 +3,7 @@
 use super::{LIST, named, pays, tell_others};
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::{self, Things, Wanted};
-use crate::newcomers::{self, Making, Parts};
+use crate::newcomers::{self, Finish, Making, Parts};
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::telling::{Line, Telling};
@@ -210,7 +210,7 @@ fn forge(game: &mut impl Making, who: CharacterId, argument: &[u8]) -> Result<()
     }
     let effects = drawn(effects, game.random());
     let (piece, title, word) = piece(edges[0]);
-    let made = newcomers::item(piece, Place::Carried(who), &mut game.parts());
+    let made = newcomers::item_or_log(game, piece, Place::Carried(who), Finish::Varied);
     let Ok(made) = made else {
         game.log(b"screwup in clan_forger");
         return Err("The Forger screwed up...".into());

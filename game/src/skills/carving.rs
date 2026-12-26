@@ -9,13 +9,13 @@ use crate::class::Class;
 use crate::commands::{Call, first_that_counts, halves, whole};
 use crate::decay;
 use crate::find::{Things, Wanted, item};
-use crate::newcomers::{self, CannotMake};
+use crate::newcomers::{self, Finish};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{ItemFlags, WearFlags};
-use crate::world::live::{Corpse, Item, ItemId, ItemTraits, Missing, Place};
+use crate::world::live::{Corpse, Item, ItemId, ItemTraits, Place};
 use crate::world::number::{ItemNumber, MonsterNumber};
 use crate::world::template::Effect;
 
@@ -388,20 +388,10 @@ fn make(
     place: Place,
     becomes: impl FnOnce(&mut ItemTraits, &mut dyn Random),
 ) -> Option<ItemId> {
-    let mut parts = stage.parts();
-    match newcomers::exact_item(number, place, &mut parts) {
-        Ok(new) => {
-            if let Some(item) = parts.world.item_mut(new) {
-                becomes(item, parts.random);
-            }
-            Some(new)
-        }
-        Err(why) => {
-            if why == CannotMake::Missing(Missing::Unknown) {
-                let text = format!("Object (V) {} does not exist in database.", number.0);
-                stage.log(text.as_bytes());
-            }
-            None
-        }
+    let new = newcomers::item_or_log(stage, number, place, Finish::Exact).ok()?;
+    let parts = stage.parts();
+    if let Some(item) = parts.world.item_mut(new) {
+        becomes(item, parts.random);
     }
+    Some(new)
 }

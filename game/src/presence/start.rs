@@ -4,7 +4,7 @@ use super::Scene;
 use crate::class::Class;
 use crate::class::rise::first_levels;
 use crate::movement::come_into;
-use crate::newcomers::{self, Making, Parts};
+use crate::newcomers::{self, Finish, Making, Parts};
 use crate::recovery;
 use crate::telling::{Audience, Line, Telling};
 use crate::world::live::{Beginner, CharacterId, Place};
@@ -26,10 +26,8 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
     let Parts { world, random, .. } = game.parts();
     world.begins(who, Beginner { now, sees_colors }, random);
     for thing in THINGS {
-        let thing = ItemNumber(thing);
-        if let Err(why) = newcomers::item(thing, Place::Carried(who), &mut game.parts()) {
-            game.log(format!("No {thing} for a newcomer: {why:?}").as_bytes());
-        }
+        let _ =
+            newcomers::item_or_log(game, ItemNumber(thing), Place::Carried(who), Finish::Varied);
     }
     recovery::is_well(game, who, now);
     if let Some(phoenix) = game.world().find_room(RoomNumber::PHOENIX) {

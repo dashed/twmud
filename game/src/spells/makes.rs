@@ -4,10 +4,10 @@ use super::songs;
 use super::working::{Around, Magic, Needs, Working, classes_of, reads};
 use crate::class::Class;
 use crate::commands::first_that_counts;
+use crate::newcomers::{self, CannotMake, Finish};
 use crate::skills::Skill;
 use crate::telling::{Act, Telling, To};
 use crate::world::live::{CharacterId, ItemId, Place};
-use crate::world::making::exact_item;
 use crate::world::number::ItemNumber;
 
 /// A thing that a spell makes, always one of the same kind.
@@ -205,20 +205,18 @@ fn bring(
     kind: ItemNumber,
     spell: &str,
 ) -> Option<ItemId> {
-    let Some(template) = stage.world().item_kinds().find(kind).cloned() else {
-        let text = format!("Object (V) {} does not exist in database.", kind.0);
-        stage.log(text.as_bytes());
-        has_no_such_kind(stage, caster, spell);
-        return None;
-    };
-    let item = exact_item(&template, stage.random());
-    let place = Place::Carried(caster);
-    let comes = stage.world_mut().add_item(item, place);
-    if let Err(why) = comes {
-        stage.log(format!("No {kind} for a spell: {why:?}").as_bytes());
-        reads(stage, caster, FAILS);
+    match newcomers::item_or_log(stage, kind, Place::Carried(caster), Finish::Exact) {
+        Ok(item) => Some(item),
+        Err(CannotMake::Missing(_)) => {
+            has_no_such_kind(stage, caster, spell);
+            None
+        }
+        Err(why) => {
+            stage.log(format!("No {kind} for a spell: {why:?}").as_bytes());
+            reads(stage, caster, FAILS);
+            None
+        }
     }
-    comes.ok()
 }
 
 /// The world has no such thing or monster as this spell makes. The caster reads so, and the log says in

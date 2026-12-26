@@ -142,6 +142,31 @@ pub fn item(
     item_somewhere(number, |_, _| Some(place), parts)
 }
 
+/// How closely a new item follows its file.
+pub(crate) enum Finish {
+    Varied,
+    Exact,
+}
+
+/// `make_object` with a number out of a file (`VIRTUAL`), as opposed to a kind already
+/// looked up. Only the former reports a missing kind.
+pub(crate) fn item_or_log(
+    game: &mut impl Making,
+    number: ItemNumber,
+    place: Place,
+    finish: Finish,
+) -> Result<ItemId, CannotMake> {
+    let made = match finish {
+        Finish::Varied => item(number, place, &mut game.parts()),
+        Finish::Exact => exact_item(number, place, &mut game.parts()),
+    };
+    if matches!(made, Err(CannotMake::Missing(Missing::Unknown))) {
+        let text = format!("Object (V) {number} does not exist in database.");
+        game.log(text.as_bytes());
+    }
+    made
+}
+
 /// One that is just as its file has it: `make_object` with `NORAND`.
 pub fn exact_item(
     number: ItemNumber,
