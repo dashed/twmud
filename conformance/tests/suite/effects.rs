@@ -2029,7 +2029,7 @@ fn invisibility_stays_off(seed: u64) -> Vec<String> {
     save.conditions = [0, 24, 24];
     let item = |i: usize, position: i16, bits: u32| Object {
         vnum: 1,
-        type_flag: 12,
+        type_flag: 9, // armor: a hard blow makes scraps of anything else that somebody wears
         wear_flags: 1 | 2, // taken, and worn on a finger
         weight: 1,
         durability: 100,
