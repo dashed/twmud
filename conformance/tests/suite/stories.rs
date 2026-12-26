@@ -6015,6 +6015,12 @@ fn auction(seed: u64) -> History {
         log_flags: 0,
         ..with_gold(DEE, 1_000)
     };
+    // A god can still see the auctioneer at the menu, unless writing.
+    let (begin, end): (Lines, Lines) = if seed == SEEDS[0] {
+        (&[], &[])
+    } else {
+        (&[(DEE, "2")], &[(DEE, "@")])
+    };
     History::new("auction", seed, world)
         .player(DEE, fellow, false)
         .player(ANN, ann, false)
@@ -6148,7 +6154,9 @@ fn auction(seed: u64) -> History {
         .step("a sale to a god", &[(ANN, "auction thing 7")], 2)
         .step("a god bids", &[(DEE, "auction bid 500")], 3)
         .step("a god is slain", &[(GOD, "kill propdee")], 3)
+        .step("a description", begin, 2)
         .step("sold at the menu", &[], 4 * ROUND)
+        .step("done writing", end, 2)
         .step("what a god receives", &[(DEE, "1"), (DEE, "inventory")], 5)
         .step("the last sale", &[(ANN, "auction thing 7")], 2)
         .step("the game ends", &[(BOB, "auction bid 200")], 2)
@@ -7477,6 +7485,15 @@ fn commands_do_the_same() {
 fn an_auction_ends_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(auction, &not_yet);
+    for one in &told.tellings {
+        let writing = one.seed != SEEDS[0];
+        let read = |step: &str| &one.read[&(step.to_owned(), DEE.to_owned())];
+        assert_eq!(read("a description").contains("Terminate with"), writing);
+        assert_eq!(
+            read("sold at the menu").contains("hands you thing 3."),
+            !writing
+        );
+    }
     told.are_read_in(
         &[
             ("nothing is for sale", ANN, "Auction WHAT?"),
@@ -7527,7 +7544,6 @@ fn an_auction_ends_the_same() {
             ("the coins remain", BOB, "300 gold"),
             ("a god is slain", DEE, "Pick one: "),
             ("sold at the menu", ANN, "sold to Propdee for 500"),
-            ("sold at the menu", DEE, "hands you thing 3."),
             ("what a god receives", DEE, "thing 3"),
             ("the game ends", ANN, "A bid of 200 gold"),
         ],
