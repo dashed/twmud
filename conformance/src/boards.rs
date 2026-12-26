@@ -93,7 +93,7 @@ impl telling::Ours<'_> {
     fn ends(&mut self, who: usize, draft: Draft, text: &[u8]) {
         let Ours { boards, files, .. } = &mut self.boards;
         let added = boards.add(draft.ends(text.to_vec()), files);
-        files.log.extend(boards.has_said());
+        let added = added.report(|line| files.log.push(line));
         if added == Err(NotSaved) {
             self.tell(self.land.characters[who], NotSaved::TEXT);
         }

@@ -24,10 +24,17 @@ pub fn not_written(file: impl Display, failed: &Failed<impl Display>) -> String 
         Step::Swap => "rename",
         Step::FlushFolder => "flush the folder of",
     };
-    let why = failed.why.to_string();
-    // `strerror` does not say the number.
-    let why = why.split(" (os error ").next().unwrap_or_default();
+    let why = failure(&failed.why);
     format!("Can't {step} {file}.tmp: {why}")
+}
+
+/// Like strerror, with no error number behind the reason.
+pub(crate) fn failure(why: &impl Display) -> String {
+    let mut why = why.to_string();
+    if let Some(at) = why.find(" (os error ") {
+        why.truncate(at);
+    }
+    why
 }
 
 /// How `setlog` calls it.

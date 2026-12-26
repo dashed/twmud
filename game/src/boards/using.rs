@@ -94,20 +94,9 @@ fn board_near(world: &World, who: CharacterId) -> Option<(BoardNumber, ItemId)> 
 fn opened(game: &mut impl Boarding, board: BoardNumber, item: ItemId) -> Needs {
     let values = game.world().item(item).map(|item| item.values);
     let (boards, mut shelf) = game.boards();
-    let needs = boards
-        .open(board, values.unwrap_or_default(), &mut shelf)
-        .needs;
+    let opened = boards.open(board, values.unwrap_or_default(), &mut shelf);
     drop(shelf);
-    tells_gods(game);
-    needs
-}
-
-/// What went wrong with a file: the log and gods have it before anything else is said.
-fn tells_gods(game: &mut impl Boarding) {
-    let said = game.boards().0.has_said();
-    for line in said {
-        all_gods_read(game, &line);
-    }
+    opened.report(|line| all_gods_read(game, &line))
 }
 
 /// `board_show_board`
@@ -233,13 +222,12 @@ fn removes(
     let (boards, mut shelf) = game.boards();
     let saved = boards.remove(board, place, &mut shelf);
     drop(shelf);
-    tells_gods(game);
     game.tell(who, "Message removed.\n\r");
     let seen = Phrase::from("$n just removed message ")
         .words(number.to_string().as_bytes())
         .then(".");
     game.act(&Act::new(seen, who), To::Room);
-    if saved == Err(NotSaved) {
+    if saved.report(|line| all_gods_read(game, &line)) == Err(NotSaved) {
         game.tell(who, NotSaved::TEXT);
     }
     true

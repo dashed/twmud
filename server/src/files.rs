@@ -251,7 +251,7 @@ struct OnTheShelf<'a> {
 impl OnTheShelf<'_> {
     /// The file of a board, or another one with this behind its name: `board_file`.
     fn name(&self, board: BoardNumber, behind: &str) -> PathBuf {
-        self.files.lib.join(format!("{board}.messages{behind}"))
+        self.files.lib.join(format!("{}{behind}", board.file()))
     }
 }
 

@@ -480,9 +480,7 @@ impl Outside for Game {
 
     fn posted(&mut self, ended: Ended) -> Option<Vec<u8>> {
         let saved = self.boards.add(ended, &mut self.files.boards());
-        for line in self.boards.has_said() {
-            self.all_gods_read(&line);
-        }
+        let saved = saved.report(|line| self.all_gods_read(&line));
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
     }
 

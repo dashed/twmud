@@ -400,9 +400,13 @@ fn a_full_board_takes_no_more() {
     });
     let [first, second] = ended;
     let (boards, files) = (&mut ours.boards.boards, &mut ours.boards.files);
-    assert_eq!(boards.add(first, files), Ok(()));
+    let added = boards.add(first, files).report(|line| files.log.push(line));
+    assert_eq!(added, Ok(()));
     let full = files.all[&name].clone();
-    assert_eq!(boards.add(second, files), Err(NotSaved));
+    let added = boards
+        .add(second, files)
+        .report(|line| files.log.push(line));
+    assert_eq!(added, Err(NotSaved));
     assert_eq!(files.all[&name], full);
 }
 
@@ -521,7 +525,7 @@ fn everybody_reads_the_same_of_a_board() {
             cover(worn, "a guild that is only worn");
         }
         cover(damaged(&ours) > before, "a file is damaged");
-        let could_not = |line: &String| line.contains("Can't read board");
+        let could_not = |line: &String| line.contains("Can't read ") && line.contains(".messages:");
         let unread = ours.boards.files.log.iter().any(could_not);
         cover(unread, "nobody can read the file");
         fs::remove_dir_all(folder).unwrap();
