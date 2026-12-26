@@ -33,6 +33,7 @@ pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Tar
 pub(super) use room::empty;
 pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
 pub use shop::{Hours, Message, Messages, Shop};
+pub(crate) use table::index_name;
 pub use table::{Numbered, Table};
 pub use writing::{Guide, Notice, Topic, Writings};
 pub use zone::{Action, Command, Zone};

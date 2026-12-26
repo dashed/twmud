@@ -99,13 +99,19 @@ impl<T: Numbered> Table<T> {
     }
 }
 
+// From this number on, the server does not look at the name for its index.
+const OMEGA: i32 = 99_999;
+
+/// The name as `generate_indices` keeps it for `show`.
+pub(crate) fn index_name(number: i32, name: &[u8]) -> &[u8] {
+    if number < OMEGA { name } else { b"omega" }
+}
+
 /// Where each entry begins, behind its number.
 pub(super) fn starts<N>(
     file: &mut Reader,
     name: impl Fn(i32) -> (N, Record),
 ) -> Result<Vec<(i32, usize)>, LoadError> {
-    // From this number on, the server does not look at the name.
-    const OMEGA: i32 = 99_999;
     let mut starts = Vec::new();
     while let Some(line) = file.next_line(INDEX_LINE) {
         if line[0] != b'#' {

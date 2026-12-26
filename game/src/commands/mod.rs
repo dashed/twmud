@@ -29,7 +29,8 @@ pub use dispatch::{
 };
 pub use line::{Words, first_that_counts, says_nothing, whole};
 pub(crate) use line::{
-    begins, halves, long_number, number, only_a_number, whole_number, without_blanks, without_sign,
+    auto_number, begins, halves, long_number, number, only_a_number, whole_number, without_blanks,
+    without_sign,
 };
 pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};

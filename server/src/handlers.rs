@@ -8,7 +8,7 @@ use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
     admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising,
-    seen, shutdown, snoop, stat, system, through, tinkering,
+    seen, show, shutdown, snoop, stat, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -22,7 +22,7 @@ use game::skills::mind;
 use game::socials;
 use game::speech::{self, Aside, Tone};
 use game::spells::use_magic;
-use game::telling::Telling;
+use game::telling::{Pages, Telling};
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
@@ -423,6 +423,21 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Shift => uses_a_skill,
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
+        Handler::Show => |play, given| {
+            let world = &play.game.world;
+            if world
+                .character(given.who)
+                .and_then(|is| is.player())
+                .is_none()
+            {
+                return;
+            }
+            let trust = world.rank(given.who).trust;
+            match show::show(world, &play.game.zones, trust, given.argument) {
+                Ok(text) => play.page(given.who, &text),
+                Err(why) => play.tell(given.who, why),
+            }
+        },
         Handler::Shutdow => |play, given| {
             play.tell(
                 given.who,
@@ -557,7 +572,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Search
         | Handler::Set
         | Handler::SetTrap
-        | Handler::Show
         | Handler::Slownames
         | Handler::Stats
         | Handler::Stay

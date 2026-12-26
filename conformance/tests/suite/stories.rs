@@ -1209,6 +1209,10 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "setlog mprog"),
         ],
     ),
+    (
+        "show",
+        &[(EVE, "show rooms 0"), (GOD, "show zones"), (GOD, "0")],
+    ),
     ("shutdow", &[(GOD, "shutdow")]),
     (
         "shutdown",

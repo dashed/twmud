@@ -31,6 +31,7 @@ pub mod powers;
 pub mod purging;
 pub mod raising;
 pub mod seen;
+pub mod show;
 pub mod shutdown;
 pub mod snoop;
 pub mod stat;

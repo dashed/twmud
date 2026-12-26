@@ -12,11 +12,14 @@ use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
 use conformance::zones::{Game, Mistake, Shape, Step};
 use ephyra::Source;
+use game::color::colored;
+use game::gods::show::show;
 use game::random::Random;
 use game::world::flags::DoorFlags;
 use game::world::live::Place;
 use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template;
+use game::world::trust::Trust;
 
 use super::program;
 use crate::world::copy_of_shipped;
@@ -61,6 +64,21 @@ impl Both {
         }
         assert_eq!(cpp.len(), rust.len(), "{step}: {:#?}", cpp.last());
         cpp
+    }
+
+    /// A god reads the same list, with pages and colors off, also while zones sleep.
+    #[track_caller]
+    fn show(&mut self, trust: i8, what: &str) -> Vec<u8> {
+        let cpp = self.cpp.lines(&format!("show {trust} {what}"));
+        let rank = Trust::from_number(trust);
+        let text = show(&self.rust.world, &self.rust.zones, rank, what.as_bytes());
+        let text = match text {
+            Ok(text) => colored(&text, false),
+            Err(why) => why.as_bytes().to_vec(),
+        };
+        let same = cpp.len() == 1 && conformance::session::unhex(&cpp[0]) == text;
+        assert!(same, "show {what} for trust {trust} after {}", self.last);
+        text
     }
 
     /// All that there is.
@@ -228,6 +246,29 @@ fn every_shipped_zone_comes_back() {
     let mut chance = Seeded::new(4);
     both.does(Step::Start);
     let zones = both.rust.world.zones().to_vec();
+    for what in [
+        "",
+        "zones",
+        "mobiles guard",
+        "objects key",
+        "rooms death",
+        "rooms n",
+        "rooms",
+        "rooms private",
+        "rooms +010",
+        "m 0X1e",
+        "o 12abc",
+        "r 0x",
+        "o 09",
+        "o -1",
+        "r 9999",
+        "mobiles 9999",
+        "objects 9999",
+        "objects long sword",
+        "on the roOMs 0",
+    ] {
+        both.show(5, what);
+    }
     // Where a player stays: movement has the rooms that carry them on, and their timers.
     let rooms = both.rust.world.rooms().map(|(_, room)| room);
     let rooms = rooms.filter(|room| room.teleport.is_none() && room.river.is_none());
@@ -249,6 +290,12 @@ fn every_shipped_zone_comes_back() {
     }
     // Nobody walks in: those with a reset mode live for 10 and for 50 hours, and do not come.
     let came = hours(&mut both, 60, &open, &mut chance);
+    both.show(5, "zones");
+    for zone in both.zones() {
+        for what in ["rooms", "mobiles", "objects"] {
+            both.show(5, &format!("{what} {}", zone.0));
+        }
+    }
     let with_mode = |zone: &&template::Zone| zone.can_swap && zone.reset_mode != 0;
     let lives: Vec<_> = zones.iter().filter(with_mode).map(|z| z.lifespan).collect();
     assert_eq!(lives, [10, 50]);
@@ -272,6 +319,7 @@ fn every_shipped_zone_comes_back() {
     }
     let all: Vec<_> = swept.iter().map(|&(_, room)| room).chain(open).collect();
     let came = hours(&mut both, 1010, &all, &mut chance);
+    both.show(5, "zones");
     let other: Vec<_> = zones
         .iter()
         .zip(came)
@@ -530,26 +578,34 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
         .replace("#2\nA room~", "#2\n26 letters~")
         .replace("#12\nA room~", "#12\n12~");
     std::fs::write(&rooms, text).unwrap();
+    // Two entries with the same number, and one with the last name of the index.
+    let monsters = lib.join("tinyworld.mob");
+    let text = std::fs::read_to_string(&monsters).unwrap();
+    let text = text
+        .replace("#2\nbeast2~", "#1\nbeast2~")
+        .replace("#6\nbeast6~", "#99999\nbeast6~");
+    std::fs::write(&monsters, text).unwrap();
     {
         let mut both = Both::new(&lib, 1);
         both.does(Step::Start);
-        let mut reads = |what: &str| {
-            let lines = both.cpp.lines(&format!("show 5 {what}"));
-            let bytes = lines
-                .first()
-                .map(|one| conformance::session::unhex(one))
-                .unwrap_or_default();
-            String::from_utf8_lossy(&bytes).into_owned()
-        };
-        let range = reads("rooms 0").contains("rooms 0-1 are blank\n\r");
-        let usage = reads("").contains("death|nomagic");
-        let bad_zone = reads("objects 9999") == "That is not a valid zone_number\n\r";
-        assert!(
-            range && usage && bad_zone,
-            "show: range {range}, usage {usage}, bad zone {bad_zone}"
+        let rooms = both.show(5, "rooms 0");
+        assert!(String::from_utf8_lossy(&rooms).contains("rooms 0-1 are blank\n\r"));
+        let usage = both.show(5, "");
+        assert!(String::from_utf8_lossy(&usage).contains("death|nomagic"));
+        assert_eq!(
+            both.show(5, "objects 9999"),
+            b"That is not a valid zone_number\n\r"
         );
+        for trust in i8::MIN..=i8::MAX {
+            for what in ["z", "r 0", "o 0", "m 0"] {
+                both.show(trust, what);
+            }
+        }
+        both.show(5, "rooms 1");
+        both.show(5, "mobiles omega");
     }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+
     reaches(&SEEN, 300, inputs, |(zones, steps, seed)| {
         let lib = small::write(&zones);
         let mut both = Both::new(&lib, seed);

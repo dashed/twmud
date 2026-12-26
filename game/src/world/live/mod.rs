@@ -190,11 +190,16 @@ pub struct NumberTaken(pub RoomId);
 
 impl<T: Numbered> Kinds<T> {
     fn new(table: Table<T>, limit: impl Fn(T::Number) -> i32) -> Kinds<T> {
-        let count = |kind: &T| Count {
-            limit: limit(kind.number()),
+        // A zone sets a limit only on the entry that it can find, even if a number occurs twice.
+        let count = |(place, kind): (usize, &T)| Count {
+            limit: if table.place(kind.number()) == Some(place) {
+                limit(kind.number())
+            } else {
+                -1
+            },
             ..Count::default()
         };
-        let counts = table.iter().map(count).collect();
+        let counts = table.iter().enumerate().map(count).collect();
         Kinds { table, counts }
     }
 
@@ -274,6 +279,15 @@ impl World {
 
     pub fn item_kinds(&self) -> &Table<ItemTemplate> {
         &self.items.table
+    }
+
+    /// Every entry in file order with its own count, also those that cannot be found by number.
+    pub(crate) fn monster_index(&self) -> impl Iterator<Item = (&MonsterTemplate, &Count)> {
+        self.monsters.table.iter().zip(&self.monsters.counts)
+    }
+
+    pub(crate) fn item_index(&self) -> impl Iterator<Item = (&ItemTemplate, &Count)> {
+        self.items.table.iter().zip(&self.items.counts)
     }
 
     // ---- Rooms ----
