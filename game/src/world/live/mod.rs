@@ -21,6 +21,7 @@ mod character;
 mod copied;
 pub mod due;
 mod duels;
+mod election;
 mod fights;
 pub mod guilds;
 mod item;
@@ -67,6 +68,7 @@ pub(crate) use character::{GuildEntry, Mark};
 pub use character::{life, player};
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
+pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};
 pub use fights::{CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};
 pub use item::{Corpse, Edge, Item, ItemTraits, Remains, Weight};
@@ -130,6 +132,7 @@ pub struct World {
     rites: Arena<Rite>,
     forests: Forests,
     lots: Arena<Lot>,
+    election: Election,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -261,6 +264,7 @@ impl World {
             rites: Arena::default(),
             forests: Forests::default(),
             lots: Arena::default(),
+            election: Election::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);

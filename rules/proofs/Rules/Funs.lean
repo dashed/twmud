@@ -14832,6 +14832,197 @@ def timers.Timers.Insts.CoreDefaultDefault (T : Type _) : core.default.Default
   default := timers.Timers.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::votes::MOST_NOMINEES]
+
+    Visibility: public -/
+@[global_simps, irreducible] def votes.MOST_NOMINEES : Std.Usize := 100#usize
+
+/-- [rules::votes::{impl core::clone::Clone for rules::votes::Lead}::clone]:
+
+    Visibility: public -/
+def votes.Lead.Insts.CoreCloneClone.clone
+  (self : votes.Lead) : Result votes.Lead := do
+  ok self
+
+/-- Trait implementation: [rules::votes::{impl core::clone::Clone for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreCloneClone : core.clone.Clone votes.Lead := {
+  clone := votes.Lead.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::votes::{impl core::marker::Copy for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreMarkerCopy : core.marker.Copy votes.Lead := {
+  cloneInst := votes.Lead.Insts.CoreCloneClone
+}
+
+/-- [rules::votes::{impl core::fmt::Debug for rules::votes::Lead}::fmt]:
+
+    Visibility: public -/
+def votes.Lead.Insts.CoreFmtDebug.fmt
+  (self : votes.Lead) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU32 self.votes
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self.shared_by
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Lead votes shared_by") dyn dyn1
+
+/-- Trait implementation: [rules::votes::{impl core::fmt::Debug for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreFmtDebug : core.fmt.Debug votes.Lead := {
+  fmt := votes.Lead.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::votes::{impl core::cmp::PartialEq<rules::votes::Lead> for rules::votes::Lead}::eq]:
+
+    Visibility: public -/
+def votes.Lead.Insts.CoreCmpPartialEqLead.eq
+  (self : votes.Lead) (other : votes.Lead) : Result Bool := do
+  if self.votes = other.votes
+  then ok (self.shared_by = other.shared_by)
+  else ok false
+
+/-- Trait implementation: [rules::votes::{impl core::cmp::PartialEq<rules::votes::Lead> for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreCmpPartialEqLead : core.cmp.PartialEq votes.Lead
+  votes.Lead := {
+  eq := votes.Lead.Insts.CoreCmpPartialEqLead.eq
+}
+
+/-- Trait implementation: [rules::votes::{impl core::marker::StructuralPartialEq for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq votes.Lead := {
+}
+
+/-- [rules::votes::{impl core::cmp::Eq for rules::votes::Lead}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def votes.Lead.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : votes.Lead) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::votes::{impl core::cmp::Eq for rules::votes::Lead}]
+ -/
+@[reducible]
+def votes.Lead.Insts.CoreCmpEq : core.cmp.Eq votes.Lead := {
+  partialEqInst := votes.Lead.Insts.CoreCmpPartialEqLead
+  assert_fields_are_eq := votes.Lead.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::votes::{rules::votes::Lead}::shared_by]:
+
+    Visibility: public -/
+def votes.Lead.impl.shared_by (self : votes.Lead) : Result Std.U32 := do
+  ok self.shared_by
+
+/-- [rules::votes::including]:
+ -/
+def votes.including
+  (previous : Option votes.Lead) (votes : Std.U32) : Result votes.Lead := do
+  match previous with
+  | none => ok { votes, shared_by := 1#u32 }
+  | some lead =>
+    if votes < lead.votes
+    then ok lead
+    else
+      if votes = lead.votes
+      then let i ← lead.shared_by + 1#u32
+           ok { votes, shared_by := i }
+      else ok { votes, shared_by := 1#u32 }
+
+/-- [rules::votes::lead]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def votes.lead_loop.body
+  (votes : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
+  Result (ControlFlow ((Option votes.Lead) × Std.Usize) (Option votes.Lead))
+  := do
+  let i := Slice.len votes
+  if «at» < i
+  then
+    let i1 ← Slice.index_usize votes «at»
+    let l ← votes.including lead i1
+    let at1 ← «at» + 1#usize
+    ok (cont (some l, at1))
+  else ok (done lead)
+
+/-- [rules::votes::lead]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def votes.lead_loop
+  (votes : Slice Std.U32) (lead : Option votes.Lead) («at» : Std.Usize) :
+  Result (Option votes.Lead)
+  := do
+  loop
+    (fun (lead1, at1) => votes.lead_loop.body votes lead1 at1)
+    (lead, «at»)
+
+/-- [rules::votes::lead]:
+
+    Visibility: public -/
+def votes.lead (votes : Slice Std.U32) : Result (Option votes.Lead) := do
+  let i := Slice.len votes
+  if i > votes.MOST_NOMINEES
+  then ok none
+  else votes.lead_loop votes none 0#usize
+
+/-- [rules::votes::leader]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def votes.leader_loop.body
+  (votes : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
+  («at» : Std.Usize) :
+  Result (ControlFlow (Std.U32 × Std.Usize) (Option Std.Usize))
+  := do
+  let i := Slice.len votes
+  if «at» < i
+  then
+    let i1 ← Slice.index_usize votes «at»
+    if i1 = lead.votes
+    then
+      if left = 1#u32
+      then ok (done (some «at»))
+      else
+        let left1 ← lift (core.num.U32.saturating_sub left 1#u32)
+        let at1 ← «at» + 1#usize
+        ok (cont (left1, at1))
+    else let at1 ← «at» + 1#usize
+         ok (cont (left, at1))
+  else ok (done none)
+
+/-- [rules::votes::leader]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def votes.leader_loop
+  (votes : Slice Std.U32) (lead : votes.Lead) (left : Std.U32)
+  («at» : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun (left1, at1) => votes.leader_loop.body votes lead left1 at1)
+    (left, «at»)
+
+/-- [rules::votes::leader]:
+
+    Visibility: public -/
+@[reducible]
+def votes.leader
+  (votes : Slice Std.U32) (lead : votes.Lead) (number : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  votes.leader_loop votes lead number 0#usize
+
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 
     Visibility: public -/
