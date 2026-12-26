@@ -124,7 +124,8 @@ fn is_the_same_for(
     let mut same_chance = chance;
     let result = unsafe { there(&mut who, &mut same_chance) };
     let body = who.body();
-    assert!(here(&body, &mut chance) == (result, who.told > 0));
+    assert!(here(&body, &mut chance) == (result, who.told == 1));
+    assert!(who.told <= 1);
     assert!(chance == same_chance);
     kani::cover!(body.is_player, "a player");
     (body, result)

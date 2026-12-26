@@ -29,6 +29,7 @@ struct Rest {
     room_exists: bool,
     told: u8,
     awake: u8,
+    home: u8,
 }
 
 unsafe extern "C" {
@@ -42,6 +43,7 @@ fn everybody_has_as_much(sleep: impl Fn(GameHours) -> Option<u32>) {
     let who = Rest {
         told: 0,
         awake: 0,
+        home: 0,
         ..kani::any()
     };
     let gains = [who.hit_an_hour, who.mana_an_hour, who.movement_an_hour];
@@ -69,6 +71,7 @@ fn everybody_has_as_much(sleep: impl Fn(GameHours) -> Option<u32>) {
         )
     });
     assert!(after == (there.hit, there.mana.into(), there.movement.into()));
+    assert!(there.home == u8::from(hours.is_some()));
     let reads = hours.is_some() && before != most;
     assert!(there.told == u8::from(reads) && there.awake == 0);
     kani::cover!(who.away == 74 && could, "not for an hour");

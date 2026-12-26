@@ -107,7 +107,9 @@ extern "C" int cpp_most_movement(struct somebody *is, struct chance *draws)
 
 extern "C" int cpp_hit_gain(struct somebody *is, struct chance *draws)
 {
-    return hit_gain(who_is(is, draws));
+    struct char_data *ch = who_is(is, draws);
+    feels_at_home(ch);
+    return hit_gain(ch);
 }
 
 extern "C" int cpp_mana_gain(struct somebody *is, struct chance *draws)

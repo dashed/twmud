@@ -19,7 +19,7 @@ struct rest {
     sh_int mana, most_mana, movement, most_movement;
     ubyte room_exists;
     /* How often they have read something, and how often an hour was asked for while they did not sleep. */
-    ubyte told, awake;
+    ubyte told, awake, home;
 };
 
 struct rest *asked;
@@ -30,6 +30,8 @@ static int an_hour(struct char_data *ch, int gives)
     return gives;
 }
 
+/* recovery.c checks who gets this message. Here count the occasions for it. */
+void feels_at_home(struct char_data *ch) { asked->home++; }
 int hit_gain(struct char_data *ch) { return an_hour(ch, asked->hit_an_hour); }
 int mana_gain(struct char_data *ch) { return an_hour(ch, asked->mana_an_hour); }
 int move_gain(struct char_data *ch) { return an_hour(ch, asked->movement_an_hour); }
