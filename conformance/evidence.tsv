@@ -1508,6 +1508,7 @@ places	live	suite	places::a_group_meets_one_of_its_own_on_the_astral_plane	ok	an
 places	trace	suite	places::both_do_what_the_specs_say	ok	any
 places	live	suite	places::everything_is_where_it_is_in_the_server	ok	any
 places	live	suite	places::every_slot_has_the_servers_number	ok	any
+places	live	suite	places::the_names_of_a_corpse_are_given_back	ok	any
 places	live	suite	places::every_slot_has_place_for_one	ok	any
 places	live	suite	world::live::what_somebody_had_goes_where_one_says	ok	any
 places	live	suite	world::live::whoever_dies_in_no_room_leaves_no_corpse	ok	any

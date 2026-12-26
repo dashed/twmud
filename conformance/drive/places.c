@@ -20,6 +20,8 @@
  *   dissolve I              ObjFromCorpse: what is in it stays where it was
  *   drop C ROOM             StuffToRoom
  *   dies C                  make_corpse and extract_char, for a monster; its corpse is an item
+ *   names C RACE PRESENT    one synthetic monster and its corpse. Report the names, owner,
+ *                           kind, contents, presence and reference counts after the pulse instead.
  *   gone C                  extract_char
  *   follow C LEADER         add_follower
  *   stop C                  stop_follower
@@ -413,6 +415,40 @@ static void describe_corpses(void)
     obj_index[1].virt = 21;
 }
 
+/* The two equal names have different addresses. Looting asks for the second
+ * one. The pattern keeps the three original texts alive for counting. */
+static void names(struct char_data *ch)
+{
+    GET_RACE(ch) = number();
+    int present = number();
+    struct obj_data *pattern = make_object(21, VIRTUAL | NORAND);
+    struct obj_data *carried = ch->carrying;
+    sstring_t *first = ch->player.name;
+    ch->player.name = ss_split(ss_share(first));
+    ss_free(ch->player.short_descr);
+    ch->player.short_descr = ss_make("a visitor");
+    sstring_t *texts[] = {pattern->name, pattern->short_description, pattern->description,
+                          first, ch->player.name};
+    int before[5];
+    for (int i = 0; i < 5; i++) before[i] = texts[i]->ref_count;
+
+    top_of_objt = present;
+    struct obj_data *corpse = make_corpse(ch);
+    top_of_objt = 1;
+    printf("[\"%s\",\"%s\",\"%s\",%d,%d,%d,%d", OBJ_NAME(corpse), OBJ_SHORT(corpse),
+           OBJ_DESC(corpse), !corpse->char_name ? 0 : corpse->char_name == ch->player.name ? 1 : -1,
+           corpse->item_number, carried && carried->in_obj == corpse,
+           is_in(&object_list, corpse));
+    extract_obj(corpse);
+    free_the_gone();
+    for (int i = 0; i < 5; i++) printf(",%d", (int)texts[i]->ref_count - before[i]);
+    puts("]");
+    ss_free(first);
+    extract_obj(pattern);
+    extract_char(ch);
+    free_the_gone();
+}
+
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "new")) begin_again();
@@ -506,6 +542,11 @@ int main(void)
 
     while (getline(&request, &size, stdin) > 0) {
         char *kind = strtok(request, " \n");
+        if (kind && !strcmp(kind, "names")) {
+            names(who[number()]);
+            fflush(stdout);
+            continue;
+        }
         if (!kind || !obey(kind)) {
             fprintf(stderr, "no such request: %s\n", kind ? kind : "");
             return 2;

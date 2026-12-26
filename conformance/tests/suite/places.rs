@@ -699,6 +699,59 @@ fn every_slot_has_the_servers_number() {
     assert_eq!(Slot::from_number(slots.len()), None);
 }
 
+/// A corpse keeps its owner by address. When it goes, all five references are back
+/// where they were, also if the world has no item 21.
+#[test]
+fn the_names_of_a_corpse_are_given_back() {
+    use game::effects::race::{ELEMENTAL, GOLEM, HEAVEN, SHERRINPIP, UNDEAD};
+
+    let body = (
+        "corpse somebody",
+        "the corpse of a visitor",
+        "The corpse of a visitor is lying here.",
+    );
+    let dust = ("dust pile", "a pile of dust", "A pile of dust is here.");
+    let stone = (
+        "carcass somebody",
+        "the carcass of a visitor",
+        "The petrified carcass of a visitor is lying here.",
+    );
+    let remains = (
+        "remains somebody",
+        "the remains of a visitor",
+        "The material remains of a visitor is lying here.",
+    );
+    let mut server = Server::new(program());
+    for present in [true, false] {
+        let kind = if present { 1 } else { -1 };
+        for (race, texts) in [
+            (0, body),
+            (SHERRINPIP, stone),
+            (ELEMENTAL, remains),
+            (GOLEM, remains),
+            (UNDEAD, dust),
+            (HEAVEN, dust),
+        ] {
+            server.begin(&ROOMS);
+            server.step(&somebody(OTHER_ROOM));
+            let thing = Item {
+                weight: 3,
+                kind: WORN,
+                burns: 0,
+                effects: vec![],
+            };
+            server.step(&Step::Item(thing, Place::Carried(0)));
+            let owner = i32::from(texts != dust);
+            let (name, short, long) = texts;
+            assert_eq!(
+                server.corpse_names(0, race, present),
+                serde_json::json!([name, short, long, owner, kind, 1, 1, 0, 0, 0, 0, 0]),
+                "race {race}, kind present {present}"
+            );
+        }
+    }
+}
+
 /// Generated histories seldom put two things in the same slot of the same character.
 #[test]
 fn every_slot_has_place_for_one() {

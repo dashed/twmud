@@ -375,14 +375,24 @@ impl Server {
         self.ask(&format!("astral {who} {room}"))
     }
 
+    /// One synthetic monster, with one thing. This request is the last in the scene.
+    pub fn corpse_names(&mut self, who: usize, race: i16, present: bool) -> Value {
+        let line = self.line(&format!("names {who} {race} {}", u8::from(present)));
+        serde_json::from_str(&line).unwrap()
+    }
+
     fn ask(&mut self, request: &str) -> Seen {
+        Seen::new(&self.line(request))
+    }
+
+    fn line(&mut self, request: &str) -> String {
         writeln!(self.input, "{request}").unwrap();
         let mut line = String::new();
         if self.output.read_line(&mut line).unwrap() == 0 {
             let status = self.process.wait().unwrap();
             panic!("the server ended with {status} at {request}");
         }
-        Seen::new(&line)
+        line
     }
 }
 

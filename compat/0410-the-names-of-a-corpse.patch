@@ -1,0 +1,77 @@
+Return the texts a corpse replaces. Keep the same name as
+before, held once, and the original action text.
+
+Use an unnumbered container if the world has no corpse template.
+It still has an owner, a place and everything the dead had.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -860,12 +860,22 @@
+   int i, ADeadBody=FALSE;
+ 
+   corpse = make_object(21, VIRTUAL|NORAND);
++  if (!corpse) {
++    /* As with a body part, an item without a number. The missing kind
++       has already been reported. */
++    corpse = create_object();
++    enter_object(corpse);
++  }
++
++  /* Keep the action text, which a sounding kind uses. */
++  ss_free(corpse->name);
++  ss_free(corpse->description);
++  ss_free(corpse->short_description);
+ 
+   corpse->in_room = NOWHERE;
+ 
+   if (!IS_NPC(ch) || ((!IsUndead(ch)) && (!IsUnsamplable(ch)))) {
+     sprintf(buf, "corpse %s",GET_REAL_NAME(ch));
+-    corpse->char_name = ss_make(GET_REAL_NAME(ch));
+     corpse->name = ss_make(buf);
+ 
+     sprintf(buf, "The corpse of %s is lying here.", GET_NAME(ch));
+@@ -875,15 +885,12 @@
+     corpse->short_description = ss_make(buf);
+ 
+     ADeadBody = TRUE;
+-
+-    corpse->char_name = ss_share(ch->player.name);
+   } else if (IsUndead(ch) || (GET_RACE(ch) == RACE_HEAVEN)) {
+     corpse->name = ss_make("dust pile");
+     corpse->description = ss_make("A pile of dust is here.");
+     corpse->short_description = ss_make("a pile of dust");
+   } else if (GET_RACE(ch) == RACE_SHERRINPIP) {
+     sprintf(buf, "carcass %s",GET_REAL_NAME(ch));
+-    corpse->char_name = ss_make(GET_REAL_NAME(ch));
+     corpse->name = ss_make(buf);
+ 
+     sprintf(buf, "The petrified carcass of %s is lying here.", GET_NAME(ch));
+@@ -893,13 +900,10 @@
+     corpse->short_description = ss_make(buf);
+ 
+     ADeadBody = TRUE;
+-
+-    corpse->char_name = ss_share(ch->player.name);
+   }
+   else if ((GET_RACE(ch) == RACE_GOLEM) || (GET_RACE(ch) == RACE_ELEMENTAL))
+   {
+     sprintf(buf, "remains %s",GET_REAL_NAME(ch));
+-    corpse->char_name = ss_make(GET_REAL_NAME(ch));
+     corpse->name = ss_make(buf);
+ 
+     sprintf(buf, "The material remains of %s is lying here.", GET_NAME(ch));
+@@ -909,9 +913,11 @@
+     corpse->short_description = ss_make(buf);
+ 
+     ADeadBody = TRUE;
+-
++  }
++
++  /* Looting asks whether this is the very same name. Dust has none. */
++  if (ADeadBody)
+     corpse->char_name = ss_share(ch->player.name);
+-  }
+ 
+ #ifdef MORGUE_ON
+   if (IS_PC(ch) && GetMaxLevel(ch) <= 125)

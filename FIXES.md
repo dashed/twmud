@@ -394,6 +394,7 @@ so whether there were any is not known.
 | Whoever had rented a room that is no longer in the world ended the server at their next login, if they had been away for 75 seconds or more. | They come in at the usual place, and have not recovered while they were away. | [0294](compat/0294-an-inn-that-is-gone.patch) |
 | When a room was taken out of the world, spells could remember it too long. | Spells on the room end. An aura follows its caster and forgets the old room. | [0404](compat/0404-when-a-room-goes.patch) |
 | A group could still be waiting for help in a room a god had removed and rebuilt. | Preparing Enforest, Inferno, Probe or Group Attack ends at the next check if the original room is gone. | [0409](compat/0409-waiting-in-the-same-room.patch) |
+| The game could end at a death if the world lacked the corpse template. | An ordinary container holds the belongings in that case. | [0410](compat/0410-the-names-of-a-corpse.patch) |
 | A missing storeroom could interrupt a visit to a shop or an altar. | The shelves are empty and ordinary prayer still works. | [0405](compat/0405-nothing-in-store.patch) |
 
 ## Crashes at startup, and damaged files
@@ -470,6 +471,7 @@ Each of these made the server grow a little for as long as it ran.
 | What `zonehelp` read from the file for a zone, and one text of every zone for each list by level | [0183](compat/0183-numbers-of-zonehelp.patch) |
 | The name of whoever told somebody something, for `reply`, with each `tell`. | [0201](compat/0201-what-a-group-is-told.patch) |
 | Extra references to a monster’s name and descriptions each time a god duplicated it. Each copy now holds and releases each text once. | [0407](compat/0407-texts-of-a-duplicate.patch) |
+| Each corpse left references to its template’s name and two descriptions and, except for dust, an extra reference to the name of the dead. | [0410](compat/0410-the-names-of-a-corpse.patch) |
 
 ## Changes only to run on a modern machine
 
