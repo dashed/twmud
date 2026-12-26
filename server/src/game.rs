@@ -171,6 +171,7 @@ impl Game {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Read {
     Character,
+    Whole,
     Equipment,
     Lists,
 }
@@ -179,6 +180,12 @@ impl<P> Play<'_, P> {
     /// Their file, as far as it can be read.
     pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
         self.read_save(name, Read::Character)
+    }
+
+    /// Both the player and what they own, even when nobody will use the items: count_save,
+    /// copy_that_counts and a resurrection.
+    pub fn whole_save(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
+        self.read_save(name, Read::Whole)
     }
 
     fn read_save(&mut self, name: &Name, part: Read) -> Result<Option<Writable>, Unreadable> {
@@ -223,6 +230,11 @@ impl<P> Play<'_, P> {
         }
         for line in player::warnings(save.save()) {
             log::all_gods_read(self, &line);
+        }
+        if part == Read::Whole {
+            for line in player::equipment_notices(&self.game.world, save.save()) {
+                log::all_gods_read(self, &line);
+            }
         }
         // LoadChar takes the name from the file before this save can be used
         // at the menu. ReadPlayer leaves a misnamed save out of the lists.
@@ -274,6 +286,18 @@ impl<P> Play<'_, P> {
     /// The file of a player has this now. If it does not for certain, this is what it has. A god's save
     /// has a copy, whatever body they act in.
     pub fn keep_save(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
+        let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
+        let away = self.game.world.find_player(&name).is_none();
+        let result = self.install_save(save);
+        // SaveUnplayedChar has the file counted again even after a failure. The world
+        // already knows the numbers. Read the notices from the file now in place.
+        if away {
+            let _ = self.whole_save(&name);
+        }
+        result
+    }
+
+    fn install_save(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
         let is_god = save.save().character.trust > 0;
         let now = self.game.heart.now();
         let installed = save.install(&mut self.game.world, &mut self.game.files.of_players(now));
@@ -439,7 +463,7 @@ impl Outside for Game {
         name: &Name,
         change: Change<'_>,
     ) -> Result<(), InFile> {
-        let Ok(Some(save)) = self.play(sessions).save_of(name) else {
+        let Ok(Some(save)) = self.play(sessions).whole_save(name) else {
             return Err(InFile::Last);
         };
         let changed = away::change(&self.world, save, change);

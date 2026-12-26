@@ -693,7 +693,7 @@ impl<P> Magic for Play<'_, P> {
     }
 
     fn last_save(&mut self, name: &Name) -> Option<Writable> {
-        self.save_of(name).ok().flatten()
+        self.whole_save(name).ok().flatten()
     }
 
     fn says(&mut self, who: CharacterId, words: &'static str) {
@@ -821,6 +821,8 @@ impl<P> presence::Scene for Play<'_, P> {
     }
 
     fn has_left(&mut self, account: Account) {
+        // extract_char calls count_save when the player's items cease to count in the world.
+        let _ = self.whole_save(&account.name);
         let sent = self.sessions.left_the_world(account, self.game);
         self.game.sends(sent);
     }

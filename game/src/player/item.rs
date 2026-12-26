@@ -3,7 +3,7 @@
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::save::record::{Item as Saved, ItemEffect};
-use crate::save::{Items, LongText};
+use crate::save::{Items, LongText, Save};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{CharacterId, Item, ItemId, Weight, World};
@@ -25,7 +25,7 @@ pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
 }
 
 /// `object_from_data` first tries the numbered kind. Even without one the item comes back.
-/// Only a player loading equipment or receiving a parcel is named in the second notice.
+/// The second notice names the player whose item it is.
 /// At startup a saved corpse and its contents have no such owner.
 pub(crate) fn unpack(
     saved: &Saved,
@@ -33,13 +33,35 @@ pub(crate) fn unpack(
     who: Option<CharacterId>,
     notices: &mut Vec<Vec<u8>>,
 ) -> Item {
+    let name = who.and_then(|who| parts.world.name_of(who));
+    let kind = read_kind(parts.world, saved, name, notices);
+    from_save(saved, kind, parts.random)
+}
+
+/// What the gods read when the server looks at all the equipment of somebody away. No item
+/// enters the game, and no dice are rolled for it.
+pub fn equipment_notices(world: &World, save: &Save) -> Vec<Vec<u8>> {
+    let name = save.character.names.name.as_bytes();
+    let mut notices = Vec::new();
+    for (_, _, saved) in save.items.iter() {
+        read_kind(world, saved, Some(name), &mut notices);
+    }
+    notices
+}
+
+fn read_kind<'a>(
+    world: &'a World,
+    saved: &Saved,
+    name: Option<&[u8]>,
+    notices: &mut Vec<Vec<u8>>,
+) -> Option<&'a ItemTemplate> {
     let number = number(saved);
-    let kind = parts.world.item_kinds().find(number);
+    let kind = world.item_kinds().find(number);
     if kind.is_none() {
         if number != ItemNumber::NONE {
             notices.push(newcomers::missing_kind(number).into_bytes());
         }
-        if let Some(name) = who.and_then(|who| parts.world.name_of(who)) {
+        if let Some(name) = name {
             notices.push(super::reading_notice(&[
                 name,
                 b": Made ",
@@ -48,7 +70,7 @@ pub(crate) fn unpack(
             ]));
         }
     }
-    from_save(saved, kind, parts.random)
+    kind
 }
 
 /// The item of a save as it is in the game: `object_from_data` in db.player.c.
