@@ -1,0 +1,29 @@
+The auctioneer has no room to speak to at the menu
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1461,8 +1461,9 @@
+     talk_auction("Item returned to seller.\n\r");
+     act("The auctioneer appears before you to return $p to you.\n\r",
+ 	TRUE,seller,auction->item,NULL,TO_CHAR);
+-    act("The auctioneer appears before $n to return $p to $m.\n\r",
+-	TRUE,seller,auction->item,NULL,TO_ROOM);
++    if (!at_menu(seller->desc))
++      act("The auctioneer appears before $n to return $p to $m.\n\r",
++          TRUE,seller,auction->item,NULL,TO_ROOM);
+     give_from_auction(seller, 0, take_from_sale(), 0);
+   } else if (ch == auction->seller) { /* seller disappeared */
+     talk_auction("Auction cancelled...  Someone stole the seller!\n\r");
+@@ -1855,8 +1856,9 @@
+ 		  talk_auction(buf);
+ 		  act ("$CBThe auctioneer appears before you in a puff of smoke and hands you $p.\n\r",
+ 		       TRUE,buyer,auction->item,NULL,TO_CHAR);
+-		  act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
+-		       buyer,auction->item,NULL,TO_ROOM);
++		  if (!at_menu(buyer->desc))
++		    act ("$CBThe auctioneer appears before $n, and hands $m $p\n\r",TRUE,
++		         buyer,auction->item,NULL,TO_ROOM);
+ 		  give_from_auction(buyer, 0, take_from_sale(), 0);
+ 
+ 		  talk_auction("$CCAuction Concluded.\n\r");
