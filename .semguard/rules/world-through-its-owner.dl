@@ -49,9 +49,11 @@ owner("extract_saved", "game::leaving"). owner("let_go", "game::leaving").
 % A position (B7, B15): whoever goes down says so with `goes_down`, and whoever gets up with `get_up`, which
 % looks for a mount. Any position at all is for scenes in tests.
 owned("take_position").
-% A player without a save (A2): no part may do that. Whoever has to, as somebody who deletes whoever plays, gets
-% a line here that says why their save does not count.
-owned("extract_unsaved"). owned("bury").
+% A player without a save (A2): only whoever is deleted for good. `Leaver::Deleted` has what `away::delete` alone
+% gives, after their file has gone. Whoever else has to do it gets a line here that says why their save does not
+% count.
+owner("extract_unsaved", "game::leaving").
+owned("bury").
 owned(Op) :- owner(Op, _).
 may(From, Op) :- owner(Op, M), within(From, M).
 asks_world(From, Op, File, Line), owned(Op), runs(From, _), !within(From, "game::world::live"), !may(From, Op)

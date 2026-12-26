@@ -43,6 +43,8 @@ pub struct Player {
     pub save: Option<Save>,
     /// Whether their client takes GMCP.
     pub gmcp: bool,
+    /// Whether a god deletes them. A save that is gone is a fault for everybody else.
+    pub is_deleted: bool,
 }
 
 pub enum Act {
@@ -122,7 +124,15 @@ impl History {
             name: name.to_owned(),
             save: Some(crate::playable::named(save, name)),
             gmcp,
+            is_deleted: false,
         });
+        self
+    }
+
+    /// A god deletes them in the course of it.
+    pub fn deletes(mut self, who: &str) -> History {
+        let theirs = self.players.iter_mut().find(|player| player.name == who);
+        theirs.expect("a player").is_deleted = true;
         self
     }
 
@@ -132,6 +142,7 @@ impl History {
             name: name.to_owned(),
             save: None,
             gmcp: false,
+            is_deleted: false,
         });
         self
     }
@@ -493,6 +504,9 @@ impl Recorder<'_> {
                 Ok(bytes) => Save::decode(&bytes).map(|save| Value::Save(Box::new(save))),
                 Err(e) if e.kind() == ErrorKind::NotFound && player.save.is_none() => {
                     Ok(Value::Said("none yet".to_owned()))
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound && player.is_deleted => {
+                    Ok(Value::Said("deleted".to_owned()))
                 }
                 Err(e) => Err(e.to_string()),
             };

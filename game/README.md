@@ -99,6 +99,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `gods::admission`, `bans` | `auth`, `wizlock`, `ban`, `unban`, `deny`, `freeze`, `logall` and `allow` | with `stories`, on the real servers |
 | `gods::messages` | `page`: what players leave for the gods to read. The list shows and gives a message only to a `God` whom it is for, or back to whoever has left it, so nobody else can take one away | with `stories`, on the real servers |
 | `gods::judging` | `judge`, `noshout` and `nohassle` | with `stories`, on the real servers |
+| `gods::meteor` | `meteor`: a player goes out of the game for good, whichever body they are in. Their files go first, and without that they stay: whoever leaves the world without a save has to show `player::away::Deleted` | with `stories`, on the real servers, where nobody has these names afterwards |
 | `gods::seen` | `poofin`, `poofout`, `stealth`, `invisible` and `vis` | with `stories`, on the real servers |
 | `gods::snoop`, `world::live::listeners` | `snoop`: who reads what somebody else reads and types | [`spec/snoop.spock`](../spec/snoop.spock) for any number, `suite::listeners` for each step of four, and `stories` on the real servers |
 | `gods::through` | `force` and `switch` | with `stories`, on the real servers |

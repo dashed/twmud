@@ -5,7 +5,7 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::{
-    admission, judging, links, listings, messages, places, raising, seen, snoop, through,
+    admission, judging, links, listings, messages, meteor, places, raising, seen, snoop, through,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -406,6 +406,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
         Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
+        Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
         Handler::Zones => |play, given| {
             let texts = play.texts();
             reading::zones(play, given.who, given.argument, &texts.writings.guides);
@@ -531,7 +532,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Wizrep
         | Handler::Wizset
         | Handler::World
-        | Handler::Zap
         | Handler::Zexit
         | Handler::Zreset => return None,
     };

@@ -638,8 +638,10 @@ impl Sessions {
         self.addresses.is_now(player, standing);
     }
 
-    /// A god has deleted a player who is not in the world. Whoever deletes themself does it here.
+    /// The save of a player is gone for good, by a god or because they wanted it so. If they have a body,
+    /// nobody controls it, and it leaves the world with this.
     pub fn was_deleted(&mut self, player: &Name) {
+        self.adrift.gone(player);
         self.addresses.deleted(player);
     }
 

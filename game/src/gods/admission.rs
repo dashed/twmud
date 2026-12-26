@@ -7,6 +7,7 @@ use crate::calendar::{Dates, UnixTime};
 use crate::commands::{Whose, begins, first_that_counts, halves, whole};
 use crate::find::{self, People, Wanted, unseen, unseen::real_names};
 use crate::following::Obeying;
+use crate::player::away::Deleted;
 use crate::session::{
     Id, Name, Newcomers, NoPassword, Outside, Sent, Sessions, Verdict, give_password,
 };
@@ -26,6 +27,9 @@ pub trait Doorkeeping: Obeying + Stage + Dates {
     fn closes(&mut self, connection: Id);
     /// The saves of those who do not play.
     fn outside(&mut self) -> &mut impl Outside;
+    /// The files of this player, whose body nobody controls, are gone for good, and so is the player from
+    /// every list. None if that cannot be, and then the log says why.
+    fn deletes(&mut self, player: &Name) -> Option<Deleted>;
     fn bans(&self) -> &Bans;
     /// These count from now on, also when the server starts again. False if they cannot be written, and
     /// then the others still count.

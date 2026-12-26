@@ -654,6 +654,15 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "meteor",
+        &[
+            (GOD, "meteor"),
+            (GOD, "meteor nobody"),
+            (GOD, "meteor dummy"),
+            (GOD, "meteor propdee"),
+        ],
+    ),
+    (
         "mpstat",
         &[
             (GOD, "mpstat"),
@@ -2458,6 +2467,82 @@ fn fights(seed: u64) -> History {
         .stop()
 }
 
+/// A god lets a meteor fall on players, and none of them ever comes back: on a wolf, on somebody in a fight,
+/// on somebody without a link, on a god who is in a monster, and on themselves.
+fn meteors(seed: u64) -> History {
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let mut ann = knows(in_room(GUARDS, ANN), Class::Mage, &[Skill::PolymorphSelf]);
+    (ann.level, ann.max_level) = ([60; 16], [60; 16]);
+    (ann.points.mana, ann.points.max_mana) = (9_000, 9_000);
+    let mut bob = in_room(GUARDS, BOB);
+    (bob.points.hit, bob.points.max_hit) = (9_000, 9_000);
+    let mut cid = in_room(GUARDS, CID);
+    cid.objects = vec![key()];
+    History::new("meteors", seed, city)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(CID, cid, false)
+        .player(GOD, god(GOD, 9), false)
+        .player(DEE, god(DEE, 10), false)
+        .player(EVE, god(EVE, 3), false)
+        .deletes(ANN)
+        .deletes(BOB)
+        .deletes(CID)
+        .deletes(GOD)
+        .deletes(DEE)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(GOD)
+        .log_in(DEE)
+        .log_in(EVE)
+        // It can fail, and a wolf can cast nothing.
+        .step(
+            "ann is a wolf",
+            &[(ANN, "cast 'polymorph self' wolf"); 3],
+            80,
+        )
+        // Eve came last, so what she types first is done before the meteor falls.
+        .step(
+            "ann is hit",
+            &[(DEE, "meteor propann"), (EVE, "smile"), (EVE, "look")],
+            4,
+        )
+        .step("bob fights", &[(BOB, "hit dummy")], 6)
+        .step(
+            "bob is hit",
+            &[(DEE, "meteor propbob"), (EVE, "smile"), (EVE, "look")],
+            4,
+        )
+        .hangs_up(CID, 3)
+        .step(
+            "cid is hit",
+            &[(DEE, "meteor propcid"), (EVE, "smile"), (EVE, "look")],
+            4,
+        )
+        .step("a god is a monster", &[(GOD, "switch dummy")], 3)
+        .step(
+            "the god is hit",
+            &[
+                (DEE, "meteor propgod"),
+                (EVE, "smile"),
+                (EVE, "look"),
+                (EVE, "who"),
+            ],
+            5,
+        )
+        .step("dee is hit", &[(DEE, "meteor propdee")], 3)
+        .connects(BOB, &[BOB, "n"])
+        .connects(GOD, &[GOD, "n"])
+        .step("eve is alone", &[(EVE, "look"), (EVE, "who")], 30)
+        .stop()
+}
+
 /// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
 /// corpse lies there again, but not once somebody has taken something out of it.
 fn slayings(seed: u64) -> History {
@@ -3775,6 +3860,29 @@ fn fights_are_the_same() {
 }
 
 #[test]
+fn whoever_is_hit_by_a_meteor_is_gone() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(meteors, &not_yet);
+    let crater = "There is a large crater in the ground, it's still smoking...";
+    let reads = [
+        ("ann is a wolf", ANN, "You polymorph into"),
+        // It falls where the wolf is, and not where her own body waits.
+        ("ann is hit", EVE, crater),
+        ("ann is hit", EVE, "won't be seeing Propann again."),
+        ("bob is hit", EVE, "won't be seeing Propbob again."),
+        ("cid is hit", EVE, "won't be seeing Propcid again."),
+        ("the god is hit", EVE, "won't be seeing Propgod again."),
+        ("dee is hit", EVE, "won't be seeing Propdee again."),
+    ];
+    told.are_read_in(&reads, &[]);
+    // Nobody has these names any more.
+    told.are_read(&[
+        "Did I get that right, Propbob",
+        "Did I get that right, Propgod",
+    ]);
+}
+
+#[test]
 fn slayings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(slayings, &not_yet);
@@ -3994,6 +4102,9 @@ fn commands_of_gods_do_the_same() {
         ("a drunk is above bob", DEE, "Unfrozen."),
         ("they are no monsters", ANN, "Huh?!?"),
         ("they are no monsters", GOD, "Huh?!?"),
+        ("meteor", GOD, "kills and deletes a PLAYER!"),
+        ("meteor", GOD, "ow fishy fish fish!"),
+        ("meteor", DEE, "Propgod tried to delete you."),
         // The prompt of a monster.
         ("a god is a monster", GOD, "*H:"),
         ("eve listens to a monster", EVE, "is already in use"),

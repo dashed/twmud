@@ -33,15 +33,15 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      send_to_char("ow fishy fish fish!\n\r",ch);
      sprintf(name,"%s tried to delete you.\n\r",GET_REAL_NAME(ch));
      send_to_char(name,victim);
-@@ -203,7 +211,7 @@
+@@ -205,7 +213,7 @@
    death_cry(victim);
  
    strcpy(name,GET_REAL_NAME(victim));
 -  trust = TRUST(victim);
 +  trust = trust_of_player(victim);
  
-   /* the body too: its next save would bring the player back */
-   victim = curr_character(victim);
+   close_socket(curr_character(victim)->desc, TRUE);
+   extract_char(victim);	/* its next save would bring the player back */
 @@ -1774,7 +1782,7 @@
  	if (!(victim = get_char_vis_world(ch,buf, NULL)) ||
  	    (!IS_NPC(victim) && !CAN_SEE(ch,victim)))

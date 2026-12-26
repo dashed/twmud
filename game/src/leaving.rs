@@ -30,12 +30,13 @@
 use crate::fight;
 use crate::following;
 use crate::gods::snoop;
-use crate::save::Installed;
+use crate::player::away::Deleted;
+use crate::save::{FileName, Installed};
 use crate::shapes;
 use crate::telling::Stage;
 use crate::world::flags::AffectFlags;
 use crate::world::live::life::LaidOut;
-use crate::world::live::{CannotLeave, CharacterId, Settled, Things};
+use crate::world::live::{CannotLeave, CharacterId, Settled, Things, World};
 
 /// Somebody who leaves the world, and what lets them.
 #[derive(Debug)]
@@ -46,6 +47,8 @@ pub enum Leaver<'a> {
     Dying(&'a Settled),
     /// A player with all that they own, as it is in this file.
     Player(CharacterId, Installed),
+    /// A player with all that they own, whose file is gone for good.
+    Deleted(CharacterId, Deleted),
     /// Somebody whose things lie in their corpse, or on the floor of a trap. A player is in this file
     /// as they are without them.
     Dead(LaidOut, Option<Installed>),
@@ -75,7 +78,7 @@ impl Leaver<'_> {
                 asks_first: false,
                 is_played: false,
             },
-            Leaver::Player(..) | Leaver::Dead(..) => Steps {
+            Leaver::Player(..) | Leaver::Deleted(..) | Leaver::Dead(..) => Steps {
                 asks_first: false,
                 is_played: true,
             },
@@ -84,7 +87,7 @@ impl Leaver<'_> {
 
     fn who(&self) -> CharacterId {
         match self {
-            Leaver::Monster(who) | Leaver::Player(who, _) => *who,
+            Leaver::Monster(who) | Leaver::Player(who, _) | Leaver::Deleted(who, _) => *who,
             Leaver::Dying(death) => death.who(),
             Leaver::Dead(laid, _) => laid.who(),
         }
@@ -116,8 +119,19 @@ pub fn leaves(game: &mut impl Stage, leaver: Leaver<'_>) -> Result<(), CannotLea
         Leaver::Monster(who) => world.extract_character(who, Things::Go),
         Leaver::Dying(death) => world.vanish(death, Things::Go),
         Leaver::Player(who, saved) => world.extract_saved(who, saved),
+        Leaver::Deleted(who, gone) if is_theirs(world, who, &gone) => {
+            world.extract_unsaved(who, Things::Go)
+        }
+        Leaver::Deleted(..) => Err(CannotLeave::Unsaved),
         Leaver::Dead(laid, saved) => world.let_go(laid, saved),
     }?;
     fight::stop_all(game, left.ends);
     Ok(())
+}
+
+/// Whether it is their file that is gone, and not that of somebody else.
+fn is_theirs(world: &World, who: CharacterId, gone: &Deleted) -> bool {
+    let own = world.character(world.who_is(who));
+    let name = own.and_then(|own| own.login()).map(|login| login.name());
+    name.and_then(|name| FileName::of(name.as_bytes())).as_ref() == Some(gone.of())
 }

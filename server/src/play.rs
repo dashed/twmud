@@ -27,6 +27,7 @@ use game::movement::come_into;
 use game::notes::{Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::peace::Peace;
+use game::player::away::Deleted;
 use game::player::saving;
 use game::player::{self, ToWrite};
 use game::program;
@@ -446,6 +447,12 @@ impl<P> Doorkeeping for Play<'_, P> {
 
     fn outside(&mut self) -> &mut impl Outside {
         self.game
+    }
+
+    fn deletes(&mut self, player: &Name) -> Option<Deleted> {
+        let gone = self.game.deletes(player)?;
+        self.sessions.was_deleted(player);
+        Some(gone)
     }
 
     fn bans(&self) -> &Bans {

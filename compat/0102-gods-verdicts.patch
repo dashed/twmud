@@ -10,10 +10,12 @@ the text waited in a queue that is thrown away with the connection.
 deleted the save and left the body. The game saves it when it has been
 idle for a while, and the player was back with everything. If somebody had
 typed the name at the login, it could be their connection that was closed;
-then the player played on, without a save.
+then the player played on, without a save. If they had taken another shape,
+the crater was where their own body lay meanwhile, and nobody saw it.
 
 Who comes back to a body looks at its mark now. `meteor` takes the body out of
-the game. Whoever is turned away reads why.
+the game, whether they have another shape or are a god in a monster, which
+stays. Whoever is turned away reads why.
 
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 index aa8885d..15128fb 100755
@@ -38,7 +40,16 @@ index aa8885d..15128fb 100755
    int trust;
  
    arg = one_argument(arg, name);
-@@ -199,15 +200,14 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+@@ -186,6 +187,8 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+      return;
+   }
+ 
++  if (IS_SET(curr_character(victim)->specials.mob_act, ACT_POLYSELF))
++    victim = curr_character(victim);
+   send_to_all_regardless_formatted(
+         "  You see a tiny dot in the sky ...\n\r"
+         "After a moment you realise its a large\n\r"
+@@ -199,15 +202,12 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
      GET_REAL_NAME(victim));
    if (victim->specials.fighting) stop_fighting(victim);
    death_cry(victim);
@@ -51,10 +62,8 @@ index aa8885d..15128fb 100755
 -    close_socket(d, TRUE);
 -  else
 -    extract_char(victim);
-+  /* the body too: its next save would bring the player back */
-+  victim = curr_character(victim);
-+  close_socket(victim->desc, TRUE);
-+  extract_char(victim);
++  close_socket(curr_character(victim)->desc, TRUE);
++  extract_char(victim);	/* its next save would bring the player back */
  
    send_to_all_regardless_formatted("You hear an huge explosion and a faint splat!\n\r");
    send_to_all_regardless_formatted(rmcmd);

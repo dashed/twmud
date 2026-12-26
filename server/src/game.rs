@@ -16,7 +16,7 @@ use game::idle::{self, Absent};
 use game::lightning::Lightning;
 use game::newcomers::{self, Parts};
 use game::notices::Ready;
-use game::player::away::{self, Plays};
+use game::player::away::{self, Deleted, Plays};
 use game::player::{self, NotInstalled};
 use game::program::{Memory, Programs};
 use game::pulse::Heart;
@@ -198,6 +198,19 @@ impl Game {
         Ok(installed)
     }
 
+    /// The files of a player are gone for good. None if not all of them are, and then the log says why.
+    pub fn deletes(&mut self, player: &Name) -> Option<Deleted> {
+        let name = FileName::of(player.as_bytes())?;
+        let mut files = self.files.of_players(self.heart.now());
+        let gone = away::delete(&mut self.world, &name, &mut files);
+        gone.map_err(|why| why.to_string())
+            .map_err(|why| {
+                let whose = shown(player);
+                self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());
+            })
+            .ok()
+    }
+
     /// Whoever died in this room has left this corpse: `savecorpse`.
     pub fn keeps_the_corpse(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
         let short = self.world.item(corpse).map(|is| &is.short_description);
@@ -288,15 +301,7 @@ impl Outside for Game {
     }
 
     fn delete(&mut self, account: &Account) {
-        let Some(name) = FileName::of(account.name.as_bytes()) else {
-            return;
-        };
-        let mut files = self.files.of_players(self.heart.now());
-        let gone = away::delete(&mut self.world, &name, &mut files);
-        if let Err(why) = gone.map_err(|why| why.to_string()) {
-            let whose = shown(&account.name);
-            self.log(format!("The save of {whose} cannot be deleted: {why}").as_bytes());
-        }
+        let _ = self.deletes(&account.name);
     }
 
     fn saved_standing(&mut self, name: &Name) -> Option<Standing> {

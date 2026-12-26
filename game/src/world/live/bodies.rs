@@ -310,7 +310,7 @@ impl World {
     }
 
     /// The body that has what is theirs: the shape that they have taken, or their own.
-    pub(super) fn has_theirs(&self, own: CharacterId) -> CharacterId {
+    pub(crate) fn has_theirs(&self, own: CharacterId) -> CharacterId {
         match self.bodies.within.holder(own) {
             Some(shape) if self.is_shape(shape) => shape,
             _ => own,

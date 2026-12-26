@@ -19,6 +19,7 @@ pub mod judging;
 pub mod links;
 pub mod listings;
 pub mod messages;
+pub mod meteor;
 pub mod places;
 pub mod raising;
 pub mod seen;

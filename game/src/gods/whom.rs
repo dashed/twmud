@@ -108,6 +108,8 @@ deeds! {
     Allow to Everybody by Trust;
     /// `judge NAME`
     Judge to NotHigher by Trust;
+    /// `meteor NAME`
+    Meteor to NotHigher by Trust;
     /// `noshout NAME`
     NoShout to Lower by Trust;
     /// `nohassle`, and for others `nohassle NAME`

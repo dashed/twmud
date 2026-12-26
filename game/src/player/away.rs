@@ -193,8 +193,25 @@ impl ToDelete {
     }
 }
 
-/// The save of a player is deleted: `DelChar` in recept.c. Its items count no more. Whoever plays
-/// goes on with what they have.
+/// The file of this player is gone, and so they may leave the game without a save:
+/// [`Leaver::Deleted`](crate::leaving::Leaver). Nobody else can say so:
+///
+/// ```compile_fail,E0423
+/// use game::player::away::Deleted;
+/// # let name = game::save::FileName::of(b"Ann").unwrap();
+/// let gone = Deleted(name);
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+pub struct Deleted(FileName);
+
+impl Deleted {
+    pub fn of(&self) -> &FileName {
+        &self.0
+    }
+}
+
+/// The save of a player is deleted: `DelChar` in recept.c. Its items count no more. Whoever plays has
+/// to leave: the next save of theirs would bring them back.
 ///
 /// Their letters go before. If they stayed, the next player of this name would get them. If they cannot
 /// be deleted, the save stays as well. When something else of theirs cannot be, the save may be gone.
@@ -202,11 +219,11 @@ pub fn delete<L: Letters>(
     world: &mut World,
     name: &FileName,
     files: &mut L,
-) -> Result<(), L::Error> {
+) -> Result<Deleted, L::Error> {
     mail::delete_all(world, files, name)?;
     let deleted = files.delete_save(ToDelete(name.clone()));
     if deleted.is_ok() || matches!(files.save_of(name), Ok(None)) {
         world.save_is_gone(name.as_str().as_bytes());
     }
-    deleted
+    deleted.map(|()| Deleted(name.clone()))
 }

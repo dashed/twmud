@@ -345,9 +345,10 @@ player who goes on changing, and may promise this and no more:
   `rules::install`: no type stops that, only the rule `files-in-one-place`. `Installed` is made there
   alone, so nobody can say that a save is in place who has not put it there. Nobody leaves the game
   without theirs: `World::extract_saved`, and `World::let_go` for the dead, take it, and refuse that of another
-  player. `World::extract_unsaved` and `World::bury` are the ways without one, and the rule
-  `world-through-its-owner` refuses whoever calls them in what serves. What no type refuses is an
-  `Installed` that somebody kept while the player played on.
+  player. Whoever is deleted for good leaves with the `Deleted` that `player::away::delete` alone gives, once
+  their files are gone. `World::extract_unsaved`, which `game::leaving` asks for that, and `World::bury` are the
+  ways without either, and the rule `world-through-its-owner` refuses whoever else calls them in what serves.
+  What no type refuses is an `Installed` that somebody kept while the player played on.
 - **Shown, the order of steps (L5):** `install` is five operations on a `Disk`. Lean proves on the code
   of `install` and `recovery::plan`, for any number of saves, kills, losses of power and starts of
   `tw`, in any order, whatever each operation does and whatever the program hears of it:
