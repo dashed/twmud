@@ -30,6 +30,42 @@ impl Known {
         }
         Learning::Improved(Known(self.0 + 2).min(Known::BY_MISTAKES))
     }
+
+    /// How good that is, in stars with [colors](crate::telling::colored), and in a second row for whoever is
+    /// better than anybody can learn to be: `how_good` in spec_utils.c.
+    ///
+    /// ```
+    /// use game::skills::Known;
+    /// assert_eq!(Known(0).stars(), " [        ]");
+    /// assert_eq!(Known(11).stars(), " [$Ck*$Cr*$CN      ]");
+    /// let all = " [$Ck*$Cr*$Cy*$Cg*$Cc*$Cb*$Cm*$Cw*$CN]";
+    /// assert_eq!(Known(100).stars(), all);
+    /// assert_eq!(Known(101).stars(), format!("{all} [        ]"));
+    /// assert_eq!(Known(131).stars(), format!("{all} [$Cw*$Cm*$CN      ]"));
+    /// ```
+    pub fn stars(self) -> String {
+        const COLORS: [&str; 8] = ["$Ck", "$Cr", "$Cy", "$Cg", "$Cc", "$Cb", "$Cm", "$Cw"];
+        /// From above which percentage there is one star more, in either row.
+        const FIRST: [u8; 8] = [0, 10, 20, 40, 55, 70, 80, 90];
+        const SECOND: [u8; 8] = [115, 130, 145, 160, 175, 190, 210, 230];
+        let row = |above: [u8; 8], mut colors: [&str; 8], is_second: bool| {
+            if is_second {
+                colors.reverse();
+            }
+            let count = above.iter().filter(|percent| self.0 > **percent).count();
+            let stars: String = colors[..count]
+                .iter()
+                .map(|color| format!("{color}*"))
+                .collect();
+            let end = if count > 0 { "$CN" } else { "" };
+            format!(" [{stars}{end}{:1$}]", "", colors.len() - count)
+        };
+        let first = row(FIRST, COLORS, false);
+        match self.0 {
+            ..=100 => first,
+            _ => first + &row(SECOND, COLORS, true),
+        }
+    }
 }
 
 /// What of somebody counts when they use a skill or learn from it.
