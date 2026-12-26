@@ -101,7 +101,7 @@ fn rubs(
     game.act(&Act::new("You rub $p.", who).with(lamp), To::Actor);
     let rubs = Act::new("$n rubs $p.", who).with(lamp);
     game.act(&rubs.hidden(), To::Room);
-    let Ok(genie) = newcomers::monster(kind, &mut game.parts()) else {
+    let Some(genie) = newcomers::monster_or_log(game, kind) else {
         return game.tell(who, "This lamp messed up.  Please report.\n\r");
     };
     comes_out(game, who, lamp, genie);

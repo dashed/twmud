@@ -6451,4 +6451,5 @@ fn procedures_do_the_same() {
         "A wolf dissapates into a cloud of smoke, which is sucked into thing 1.",
         "polishes thing 1 to a bright shine.",
     ]);
+    wished.are_logged(&["Mobile (V) 32767 does not exist in database."]);
 }

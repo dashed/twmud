@@ -78,7 +78,8 @@ pub fn monster(
     Ok(who)
 }
 
-/// The same for whoever may ask for a kind that no file describes. Then the log says so, as `make_mobile` does.
+/// The same for whoever may ask for a kind that no file describes. Then the log says so, as `make_mobile` does
+/// for a number out of a file. It says nothing to those who have looked the kind up before.
 pub fn monster_or_log(game: &mut impl Making, number: MonsterNumber) -> Option<CharacterId> {
     let made = monster(number, &mut game.parts());
     if made.is_err() {
