@@ -102,6 +102,19 @@ impl<P> Play<'_, P> {
         Some(world.character(own)?.login()?.name())
     }
 
+    /// The sessions do this for whoever controls this body, if somebody does, and what comes of it is sent.
+    fn asks_session_of(
+        &mut self,
+        body: CharacterId,
+        does: impl FnOnce(&mut Sessions, &Name, &mut Game) -> Option<Sent>,
+    ) {
+        let Some(name) = self.player_in(body).cloned() else {
+            return;
+        };
+        let sent = does(self.sessions, &name, self.game);
+        self.game.sends(sent);
+    }
+
     /// The connection of whoever acts in this body. An own body that waits has none.
     fn connection(&self, body: CharacterId) -> Option<Id> {
         self.sessions.controller(self.player_in(body)?)
@@ -305,12 +318,9 @@ impl<P> Pages for Play<'_, P> {
             let (page, _) = Pager::show(text.to_vec(), reader);
             return self.send(who, &page);
         }
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        if let Some(sent) = self.sessions.read(&name, text.to_vec(), reader) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, |sessions, name, _| {
+            sessions.read(name, text.to_vec(), reader)
+        });
     }
 }
 
@@ -401,24 +411,19 @@ impl<P> Doorkeeping for Play<'_, P> {
         self.sessions
     }
 
-    fn sends(&mut self, sent: Vec<Sent>) {
-        for sent in sent {
-            self.game.sends(sent);
-        }
+    fn sends(&mut self, sent: impl IntoIterator<Item = Sent>) {
+        self.game.sends(sent);
     }
 
     fn turns_out(&mut self, who: CharacterId, word: &[u8]) {
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        if let Some(sent) = self.sessions.turn_out(&name, word, self.game) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, |sessions, name, game| {
+            sessions.turn_out(name, word, game)
+        });
     }
 
     fn closes(&mut self, connection: Id) {
         let sent = self.sessions.close(connection, self.game);
-        self.game.sends(sent);
+        self.game.sends([sent]);
     }
 
     fn outside(&mut self) -> &mut impl Outside {
@@ -469,13 +474,10 @@ impl<P> Boarding for Play<'_, P> {
     }
 
     fn begins(&mut self, who: CharacterId, draft: Draft) {
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        // The board has asked whether somebody else writes on it.
-        if let Ok(Some(sent)) = self.sessions.write_on_board(&name, draft, self.game) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, |sessions, name, game| {
+            // The board has asked whether somebody else writes on it.
+            sessions.write_on_board(name, draft, game).ok().flatten()
+        });
     }
 
     fn clock(&mut self) -> Vec<u8> {
@@ -495,12 +497,9 @@ impl<P> Publishing for Play<'_, P> {
     }
 
     fn begins(&mut self, who: CharacterId, notice: Notice) {
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        if let Some(sent) = self.sessions.write_notice(&name, notice, self.game) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, |sessions, name, game| {
+            sessions.write_notice(name, notice, game)
+        });
     }
 
     fn disk(&mut self, notice: Notice) -> impl Disk<Error = io::Error> {
@@ -627,12 +626,7 @@ impl<P> idle::Scene for Play<'_, P> {
     }
 
     fn leaves_the_board(&mut self, who: CharacterId) {
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        if let Some(sent) = self.sessions.leaves_the_board(&name, self.game) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, Sessions::leaves_the_board);
     }
 }
 
@@ -834,9 +828,8 @@ impl<P> presence::Scene for Play<'_, P> {
     }
 
     fn has_left(&mut self, account: Account) {
-        if let Some(sent) = self.sessions.left_the_world(account, self.game) {
-            self.game.sends(sent);
-        }
+        let sent = self.sessions.left_the_world(account, self.game);
+        self.game.sends(sent);
     }
 
     fn is_now(&mut self, player: &Name, standing: Standing) {
@@ -844,12 +837,7 @@ impl<P> presence::Scene for Play<'_, P> {
     }
 
     fn stops_writing(&mut self, who: CharacterId) {
-        let Some(name) = self.player_in(who).cloned() else {
-            return;
-        };
-        if let Some(sent) = self.sessions.stop_writing(&name) {
-            self.game.sends(sent);
-        }
+        self.asks_session_of(who, |sessions, name, _| sessions.stop_writing(name));
     }
 
     fn gets(&mut self, who: CharacterId, item: ItemNumber) {

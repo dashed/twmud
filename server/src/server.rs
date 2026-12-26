@@ -363,7 +363,7 @@ impl<H: Host> Server<H> {
             is_new: true,
         };
         self.connections.insert(sent.to, connection);
-        self.game.sends(sent);
+        self.game.sends([sent]);
     }
 
     fn takes_input(&mut self) {
@@ -448,9 +448,7 @@ impl<H: Host> Server<H> {
                 sent
             }
         };
-        for sent in sent {
-            self.game.sends(sent);
-        }
+        self.game.sends(sent);
     }
 
     fn commands(&mut self, name: &Name, line: &TypedLine) {

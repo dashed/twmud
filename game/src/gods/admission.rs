@@ -22,7 +22,7 @@ use crate::world::trust::GOD;
 pub trait Doorkeeping: Obeying + Stage + Dates {
     fn sessions(&mut self) -> &mut Sessions;
     /// They wait for their clients from now on.
-    fn sends(&mut self, sent: Vec<Sent>);
+    fn sends(&mut self, sent: impl IntoIterator<Item = Sent>);
     /// Whoever plays in this body reads nothing more than this, and is gone. The body stays.
     fn turns_out(&mut self, who: CharacterId, word: &[u8]);
     /// This connection ends. If somebody plays there, their body stays.
@@ -81,7 +81,7 @@ pub fn auth(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
         };
         for (name, _) in &waiting {
             let sent = game.sessions().authorize(name, verdict);
-            game.sends(sent.into_iter().collect());
+            game.sends(sent);
             others_read(game, who, name.as_bytes(), verdict);
         }
     }

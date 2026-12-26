@@ -246,10 +246,12 @@ impl Game {
         last_corpse::settle_soon(&mut self.world, &mut files);
     }
 
-    /// This waits for the client from now on, if its connection is still there.
-    pub fn sends(&mut self, sent: Sent) {
-        if let Some(client) = self.clients.get_mut(&sent.to) {
-            client.add(sent);
+    /// All of this waits for the clients from now on, if their connections are still there.
+    pub fn sends(&mut self, sent: impl IntoIterator<Item = Sent>) {
+        for sent in sent {
+            if let Some(client) = self.clients.get_mut(&sent.to) {
+                client.add(sent);
+            }
         }
     }
 
