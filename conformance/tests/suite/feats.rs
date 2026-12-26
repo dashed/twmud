@@ -219,7 +219,9 @@ fn armed(g: &mut Source, who: usize, person: &mut Person) -> Option<Thing> {
     // A sword, or a bag, which is no weapon.
     let number = *g.weighted(&[(3, Some(3022)), (1, Some(3032)), (3, None)]);
     let mut held = Thing::new(At::Worn(who, Slot::Wielded), ItemNumber(number?));
-    held.values = [0, g.int(1..4), g.int(1..9), g.int(0..14)];
+    // A weapon without sides breaks when it lands.
+    let sides = if rarely(g, 8) { 0 } else { g.int(1..9) };
+    held.values = [0, g.int(1..4), sides, g.int(0..14)];
     Some(held)
 }
 
@@ -899,7 +901,7 @@ fn skills_do_what_they_do_in_the_server() {
                 "a monster turns on them",
             ],
         ),
-        Brings::These(&[Skill::Thrust], &["is struck back"]),
+        Brings::These(&[Skill::Thrust], &["is struck back", "a weapon breaks"]),
         Brings::These(&[Skill::Thrust, Skill::Blast], &["dies of it"]),
         Brings::These(
             &[Skill::Backstab, Skill::Circle],
@@ -1151,6 +1153,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             }),
         ),
         ("is struck back", hurt(&|_, who, _| who == 0)),
+        (
+            "a weapon breaks",
+            (seen.events.iter()).any(
+                |event| matches!(event, Event::Reads { text, .. } if text.contains("snaps into")),
+            ),
+        ),
         ("dies of it", before.hit_points > 0 && after.room.is_none()),
         (
             "a shield rocks them",

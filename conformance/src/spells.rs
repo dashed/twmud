@@ -40,7 +40,7 @@ use game::random::{Chances, Random};
 use game::recovery;
 use game::save::record::Skill as Learned;
 use game::save::{InFile, Installed};
-use game::scraps;
+use game::scraps::{self, Harm};
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
@@ -2273,8 +2273,8 @@ impl Making for Ours<'_> {
 }
 
 impl Breaks for Ours<'_> {
-    fn breaks(&mut self, _: CharacterId, _: ItemId) {
-        unreachable!("only what has no sides breaks: that is for conformance::blow");
+    fn breaks(&mut self, who: CharacterId, item: ItemId) {
+        scraps::breaks(self, who, item, Harm::Blow);
     }
 }
 
