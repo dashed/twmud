@@ -4552,7 +4552,7 @@ fn poison() -> Affect {
 ///   all the time.
 /// - Cid is in a room without a way out.
 /// - Ann hits with every blow (`chance_to_hit` is above 100), each hurts by 6 at least, and the weak
-///   monster is dead after 31. She has more than ten rounds.
+///   monster has at most 24 hit points, so 35 damage kills it. She has more than ten rounds.
 /// - Dee has learned to retreat, and tries it five times. Nobody is better at it than nine times of ten.
 /// - Once a god has summoned a dragon, Eve attacks it. Neither she nor Fay, who merely watches,
 ///   can escape its first breath. The god stays without trying to flee.
@@ -4587,6 +4587,12 @@ fn fights(seed: u64) -> History {
     let mut ann = healthy(CAFE, ANN);
     ann.points.gold = 0;
     ann.flags &= !(PlayerFlags::AUTOGOLD.with(PlayerFlags::AUTOLOOT).0 as i32);
+    // The weakling turns autoloot on in one telling and off in the other.
+    let first = if seed == SEEDS[0] {
+        "autogold"
+    } else {
+        "autoloot"
+    };
     (ann.level, ann.max_level) = ([50; 16], [50; 16]);
     // Strength is 18/100, and dexterity 18.
     (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
@@ -4655,11 +4661,7 @@ fn fights(seed: u64) -> History {
             ],
             240,
         )
-        .step(
-            "ann strikes",
-            &[(ANN, "autogold"), (ANN, "hit weakling")],
-            200,
-        )
+        .step("ann strikes", &[(ANN, first), (ANN, "hit weakling")], 200)
         .step("cid is afraid", &[(CID, "hit dummy"), (CID, "flee")], 40)
         .step(
             "ann helps",
@@ -8002,18 +8004,29 @@ fn fights_are_the_same() {
         "is dead!",
         "You have your hands full right now",
     ]);
+    for one in &told.tellings {
+        let takes_both = one.seed == SEEDS[0];
+        let read = &one.read[&("ann strikes".to_owned(), ANN.to_owned())];
+        for (text, wanted) in [
+            ("You will now loot gold", takes_both),
+            ("You will no longer loot things", !takes_both),
+            ("You get a loaf of bread from the corpse of ", takes_both),
+        ] {
+            assert_eq!(
+                read.contains(text),
+                wanted,
+                "seed {}, {text}: {read}",
+                one.seed
+            );
+        }
+    }
     let when = "the dragon breathes";
     let trapped = "You couldn't escape!";
     told.are_read_in(
         &[
-            ("ann strikes", ANN, "You will now loot gold"),
+            ("ann strikes", ANN, "has forced you to 'autoloot'."),
             ("ann strikes", ANN, "You will now loot things"),
             ("ann strikes", ANN, "You get gold coins from the corpse of "),
-            (
-                "ann strikes",
-                ANN,
-                "You get a loaf of bread from the corpse of ",
-            ),
             (when, EVE, "rears back and inhales..."),
             (when, EVE, trapped),
             (when, FAY, trapped),
