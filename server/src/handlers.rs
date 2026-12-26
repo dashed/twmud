@@ -525,6 +525,18 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wizlistnew => |play, given| fame::gods_by_position(play, given.who),
         Handler::Wizlock => |play, given| admission::wizlock(play, given.who),
         Handler::Wizrep => |play, given| notes::note(play, given.who, given.argument, Note::Report),
+        Handler::World => |play, given| {
+            let heart = &play.game.heart;
+            let text = asking::world(
+                &play.game.world,
+                given.who,
+                &play.game.calendar,
+                play.sessions,
+                &machine::local_date(heart.started().0),
+                &machine::local_date(heart.now().0),
+            );
+            play.tell(given.who, &text);
+        },
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
         Handler::Zones => |play, given| {
@@ -583,7 +595,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Vprint
         | Handler::Wimp
         | Handler::Wizset
-        | Handler::World
         | Handler::Zexit
         | Handler::Zreset => return None,
     };

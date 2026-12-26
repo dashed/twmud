@@ -12,7 +12,7 @@ use crate::telling::{Line, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
 use crate::world::live::{CharacterId, Edge, ItemId, ItemTraits, Place};
-use crate::world::making::add_property;
+use crate::world::making::give_property;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Effect, MOST_EFFECTS};
 
@@ -279,8 +279,6 @@ fn adds_a_jewel(game: &mut impl Making, who: CharacterId, weapon: ItemId) {
         return;
     };
     let Parts { world, random, .. } = game.parts();
-    if let Some(weapon) = world.item_mut(weapon) {
-        add_property(weapon, random);
-    }
+    give_property(world, weapon, random);
     world.remove_item(jewel);
 }

@@ -181,6 +181,7 @@ const PULSE: [Step; 20] = [
 /// a timer is for, such as an effect on a character.
 #[derive(Debug)]
 pub struct Heart<T> {
+    started: UnixTime,
     tick: Tick,
     /// When this pulse began.
     now: UnixTime,
@@ -194,6 +195,7 @@ impl<T> Heart<T> {
     /// That of a server that starts at this time. It waits for its first pulse.
     pub fn start(now: UnixTime) -> Heart<T> {
         Heart {
+            started: now,
             tick: Tick::at(now),
             now,
             done: PULSE.len(),
@@ -253,6 +255,11 @@ impl<T> Heart<T> {
     /// The pulse that it is. What the players do still belongs to the last one.
     pub fn tick(&self) -> Tick {
         self.tick
+    }
+
+    /// When the server started, even if its clock has gone back since.
+    pub fn started(&self) -> UnixTime {
+        self.started
     }
 
     /// When this pulse began.

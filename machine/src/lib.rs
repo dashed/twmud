@@ -9,5 +9,5 @@ pub mod signals;
 mod clock;
 mod password;
 
-pub use clock::{ctime, worked};
+pub use clock::{ctime, local_date, worked};
 pub use password::crypt;

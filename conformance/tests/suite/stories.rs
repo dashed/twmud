@@ -296,6 +296,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
     ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
     ("wizlist", &[(ANN, "wizlist")]),
+    ("world", &[(ANN, "world"), (GOD, "world")]),
 ];
 
 /// Who types what, and what they read of it if it was not refused: one of these texts.
@@ -1475,7 +1476,11 @@ fn comings_and_goings(seed: u64) -> History {
         .log_in(BOB)
         .step("bob is there twice", &[(BOB, "say again")], 5)
         .older_hangs_up(BOB, 3)
-        .step("bob is still there", &[(BOB, "say still")], 3)
+        .step(
+            "bob is still there",
+            &[(BOB, "say still"), (ANN, "world")],
+            3,
+        )
         .step("ann saves", &[(ANN, "save")], 3)
         .step("ann goes", &[(ANN, "quit"), (ANN, "0")], 5)
         // Once with a password that is not theirs.
@@ -5379,14 +5384,22 @@ fn waiting(seed: u64) -> History {
         .hangs_up(BOB, 5);
     let hours = (0..19).fold(story, |story, _| story.step("an hour", &[], HOUR));
     hours
-        .step("a god looks who waits", &[(GOD, "who -i")], 4)
+        .step(
+            "a god looks who waits",
+            &[(GOD, "who -i"), (GOD, "world")],
+            4,
+        )
         .step(
             "in the void",
             &[(ANN, "look"), (GOD, "look"), (ANN, "say me")],
             5,
         )
         .log_in(BOB)
-        .step("where they were", &[(BOB, "look"), (BOB, "points")], 5)
+        .step(
+            "where they were",
+            &[(BOB, "look"), (BOB, "points"), (GOD, "world")],
+            5,
+        )
         .stop()
 }
 
@@ -6337,6 +6350,14 @@ fn in_room(room: i32, name: &str) -> Save {
 fn comings_and_goings_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(comings_and_goings, &not_yet);
+    told.are_read_in(
+        &[(
+            "bob is still there",
+            ANN,
+            "Total number of registered players: 3",
+        )],
+        &[],
+    );
     // Whoever is berserk by what they wear, and in no fight, leaves so, and reads nothing of it.
     for one in &told.tellings {
         let read = &one.read[&("cid goes".to_owned(), CID.to_owned())];
@@ -6376,8 +6397,22 @@ fn a_crash_leaves_the_same_saves() {
 
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
-    let not_yet = ["Part(Casino)", "Part(Gmcp)", "Part(Readings)"];
-    tell_all(waiting, &not_yet);
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    tell_all(waiting, &not_yet).are_read_in(
+        &[
+            (
+                "a god looks who waits",
+                GOD,
+                "Max Connected: 3,  Current Connected: 2",
+            ),
+            (
+                "where they were",
+                GOD,
+                "Max Connected: 3,  Current Connected: 3",
+            ),
+        ],
+        &[],
+    );
 }
 
 /// Which of these are never done in what was seen.
@@ -6491,6 +6526,14 @@ fn commands_do_the_same() {
         (positions, not_yet),
         (afar, not_yet),
     ]);
+    told.are_read_in(
+        &[
+            ("world", ANN, "Total number of rooms in world:"),
+            ("world", GOD, "Max Connected:"),
+            ("world", GOD, "Perform pirate quest:"),
+        ],
+        &[("world", ANN, "Max Connected:")],
+    );
     // From the berry of bob.
     told.are_read(&["You make a face like a fish."]);
     let seen = &mut told.seen;

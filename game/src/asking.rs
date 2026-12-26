@@ -1,6 +1,10 @@
-//! Questions about the world and its rules, which everybody gets the same answer to: `do_time`,
+//! Questions about the world and its rules: `do_world`, `do_time`,
 //! `do_weather`, `do_terrain`, `do_levels` and `do_spells` in `act.info.c`, and `do_commands` in
 //! `act.other.c`.
+
+mod world;
+
+pub use world::world;
 
 use crate::calendar::Shown;
 use crate::calendar::weather::{Sky, Weather};

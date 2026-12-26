@@ -15,6 +15,32 @@ pub fn ctime(seconds: i64) -> Vec<u8> {
     text[..end.unwrap_or(text.len())].to_vec()
 }
 
+/// The local date and time, including the zone in effect at that instant.
+pub fn local_date(seconds: i64) -> Vec<u8> {
+    let mut stamp = std::mem::MaybeUninit::<libc::tm>::uninit();
+    let mut date = [0u8; 96];
+    // SAFETY: localtime_r writes one tm and returns its address on success. Only then
+    // does strftime read it, with a terminated format and room for the given length.
+    let length = unsafe {
+        let local = libc::localtime_r(&raw const seconds, stamp.as_mut_ptr());
+        if local.is_null() {
+            0
+        } else {
+            libc::strftime(
+                date.as_mut_ptr().cast(),
+                date.len(),
+                c"%a %b %e %H:%M:%S %Y (%Z)".as_ptr(),
+                local,
+            )
+        }
+    };
+    if length == 0 {
+        b"unknown".to_vec()
+    } else {
+        date[..length].to_vec()
+    }
+}
+
 /// How long the processor has worked for this program, without what the system has done for it.
 pub fn worked() -> Duration {
     // SAFETY: rusage is plain data, and the call writes one.

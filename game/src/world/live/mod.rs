@@ -117,6 +117,8 @@ pub struct World {
     fights: Fights,
     gold: Gold,
     decrees: Decrees,
+    properties: u64,
+    pawnshop: i32,
     guilds: Guilds,
     begun: Begun,
     listeners: Listeners,
@@ -246,6 +248,8 @@ impl World {
             fights: Fights::default(),
             gold: Gold::default(),
             decrees: Decrees::default(),
+            properties: 0,
+            pawnshop: 0,
             guilds: Guilds::default(),
             begun: Begun::default(),
             listeners: Listeners::default(),
@@ -271,6 +275,37 @@ impl World {
 
     pub fn programs(&self) -> &Programs {
         &self.programs
+    }
+
+    pub(crate) fn total_rooms(&self) -> usize {
+        self.rooms.len()
+    }
+
+    pub(crate) fn total_monsters(&self) -> usize {
+        self.characters()
+            .filter(|(_, body)| !body.is_player())
+            .count()
+    }
+
+    pub(crate) fn total_items(&self) -> usize {
+        self.things.len()
+    }
+
+    /// A property counts as soon as the item gets it, even if the item is then thrown away.
+    pub(super) fn count_property(&mut self, added: bool) {
+        self.properties = self.properties.saturating_add(u64::from(added));
+    }
+
+    pub(crate) fn total_properties(&self) -> u64 {
+        self.properties
+    }
+
+    pub(crate) fn pawnshop_pays(&mut self, amount: u32) {
+        self.pawnshop = self.pawnshop.wrapping_add_unsigned(amount);
+    }
+
+    pub(crate) fn pawnshop_paid(&self) -> i32 {
+        self.pawnshop
     }
 
     pub fn monster_kinds(&self) -> &Table<MonsterTemplate> {

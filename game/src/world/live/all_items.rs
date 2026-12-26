@@ -138,6 +138,10 @@ impl AllItems {
         })
     }
 
+    pub(super) fn len(&self) -> usize {
+        self.all.len()
+    }
+
     /// From the oldest to the newest.
     pub(super) fn iter(&self) -> impl DoubleEndedIterator<Item = (ItemId, &Item)> {
         let all = (0..self.all.len()).filter_map(|nth| self.all.at(nth));

@@ -26,6 +26,7 @@
 
 use crate::world::flags::{PlayerFlags, RoomFlags};
 
+use super::money::MOST as MOST_GOLD;
 use super::{Character, CharacterId, Guild, Player, World};
 
 #[cfg(kani)]
@@ -71,6 +72,11 @@ pub(super) struct Decrees {
     chaos: bool,
     alms: Alms,
     most_granted: MostGranted,
+    /// Groups of any levels learn as others do: `GROUP_RES`.
+    open_groups: bool,
+    /// `AREA_FX_DEADLY`
+    deadly_areas: bool,
+    casino: Casino,
 }
 
 /// No god gives anybody more experience than this at once: `MAX_EXP_REIMB`.
@@ -80,6 +86,16 @@ struct MostGranted(i32);
 impl Default for MostGranted {
     fn default() -> MostGranted {
         MostGranted(100_000)
+    }
+}
+
+/// What the casino has, or owes: `CASINO_BANK`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Casino(i32);
+
+impl Default for Casino {
+    fn default() -> Casino {
+        Casino(300_000)
     }
 }
 
@@ -231,6 +247,26 @@ impl World {
 
     pub fn most_granted(&self) -> i32 {
         self.decrees.most_granted.0
+    }
+
+    pub fn are_groups_open(&self) -> bool {
+        self.decrees.open_groups
+    }
+
+    pub fn are_areas_deadly(&self) -> bool {
+        self.decrees.deadly_areas
+    }
+
+    /// With the hours, and with each game that somebody loses there. It has room for no more than anybody
+    /// else.
+    pub fn casino_gets(&mut self, gold: i32) {
+        let Casino(had) = self.decrees.casino;
+        let has = i64::from(had) + i64::from(gold);
+        self.decrees.casino = Casino(has.min(MOST_GOLD.into()) as i32);
+    }
+
+    pub fn casino_gold(&self) -> i32 {
+        self.decrees.casino.0
     }
 
     pub fn alms(&self) -> Alms {

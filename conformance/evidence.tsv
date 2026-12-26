@@ -1845,6 +1845,7 @@ looking	live	suite	telling::looking::a_god_may_change_a_room_while_somebody_read
 looking	live	suite	telling::looking::who_looks_into_a_dark_room_sees_nothing_lie_there	ok	any
 looking	live	suite	telling::looking::a_zone_wakes_when_a_mortal_looks_into_it	ok	any
 looking	live	suite	elsewhere::nothing_changes_where_somebody_looks_from_afar	ok	any
+asking	proof	kani	game::asking::world::proofs::who_reads_the_accounts_and_orders	proved	linux
 asking	live	suite	telling::asking::everybody_gets_the_servers_answers	ok	any
 asking	live	suite	telling::asking::every_line_of_the_lists_is_the_servers	ok	any
 asking	live	suite	telling::asking::every_title_is_the_servers	ok	any

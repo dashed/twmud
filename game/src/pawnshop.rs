@@ -96,6 +96,9 @@ fn buys(scene: &mut impl Stage, who: CharacterId, wanted: &[u8]) {
     let world = scene.world_mut();
     let paid = world.pay(Purse::Outside(Outside::New), Purse::Hand(who), coins);
     debug_assert!(paid.is_ok(), "a purse that is not full holds {coins} more");
+    if paid.is_ok() {
+        world.pawnshop_pays(coins);
+    }
     world.remove_item(item);
 }
 

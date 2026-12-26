@@ -299,7 +299,7 @@ pub fn breaks(scene: &mut impl Making, who: CharacterId, item: ItemId, by: Harm)
     is_seen(scene, "$p falls to the ground in scraps.", who, item);
 
     let mut parts = scene.parts();
-    let Some(mut scraps) = making::scraps(parts.world.item_kinds(), parts.random) else {
+    let Some(mut scraps) = making::scraps(parts.world, parts.random) else {
         all_gods_read(scene, &newcomers::missing_kind(making::SCRAPS));
         return;
     };

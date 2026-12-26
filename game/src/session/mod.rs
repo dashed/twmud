@@ -435,6 +435,7 @@ pub struct Sessions {
     story: Vec<u8>,
     next: u64,
     all: BTreeMap<Id, Session>,
+    peak: usize,
     /// The bodies whose link is lost.
     adrift: Adrift,
     addresses: Addresses,
@@ -447,6 +448,7 @@ impl Sessions {
             story,
             next: 0,
             all: BTreeMap::new(),
+            peak: 0,
             adrift: Adrift::default(),
             addresses,
         }
@@ -504,6 +506,7 @@ impl Sessions {
         } = session;
         let mut answer = login::Answer::new(id);
         let who = stage.loses();
+        let was_playing = matches!(stage, Stage::Playing(..));
         let (stage, heard) = match stage {
             Stage::Playing(seat, busy) => {
                 let (busy, heard) = playing(&seat, busy, line, &mut answer, outside);
@@ -526,6 +529,7 @@ impl Sessions {
             self.logs_who_is_lost(who, outside);
         }
         if let Some(stage) = stage {
+            let enters = !was_playing && matches!(stage, Stage::Playing(..));
             let session = Session {
                 host,
                 number,
@@ -533,6 +537,9 @@ impl Sessions {
                 stage,
             };
             self.all.insert(id, session);
+            if enters {
+                self.peak = self.peak.max(self.playing());
+            }
         }
         match heard {
             None => Heard::Done(answer.finish(closed)),
@@ -930,6 +937,18 @@ impl Sessions {
             }
         }
         sent
+    }
+
+    fn playing(&self) -> usize {
+        self.all
+            .values()
+            .filter(|one| matches!(one.stage, Stage::Playing(..)))
+            .count()
+    }
+
+    /// Most and current players, excluding the menu and bodies that have lost their link.
+    pub(crate) fn attendance(&self) -> (usize, usize) {
+        (self.peak, self.playing())
     }
 
     /// All connections, the newest first.

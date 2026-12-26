@@ -29,7 +29,7 @@ parts! {
     Auction "the auction goes on",
     AuctionEnds "whoever loses their link leaves the auction",
     Banished "players without a link go to the void when their zone is swept",
-    Casino "the bank of the casino earns, and there are cards at its tables",
+    Casino "there are cards at the tables of the casino",
     Charges "monks take what is left of the power of a spell",
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",

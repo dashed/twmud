@@ -170,10 +170,10 @@ const fn one_comes(of: &Of, weapon: bool, level: i64) -> bool {
 
 const _: () = assert!(one_comes(&Groups(ALL), true, 0) && one_comes(&Groups(ALL), false, 0));
 
-/// Gives the item a property, if it is of a kind that can have one.
-pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
+/// Whether the item got a property, even if its name was too long to say so.
+pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) -> bool {
     let Some(weapon) = is_weapon(item) else {
-        return;
+        return false;
     };
     let mut groups = ALL;
     let property = loop {
@@ -184,7 +184,7 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
         }
     };
     let Some(property) = property else {
-        return;
+        return false;
     };
     // It is drawn also for an item that has no place left for it.
     let Some(slot) = item
@@ -192,7 +192,7 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
         .iter_mut()
         .find(|effect| effect.is_on(On::Nothing))
     else {
-        return;
+        return false;
     };
     let by = match property.by {
         By::Always(by) => by,
@@ -213,6 +213,7 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) {
         item.short_description = with(&item.short_description, " of ");
         item.name = with(&item.name, " ");
     }
+    true
 }
 
 // ---- What there is ----

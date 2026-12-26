@@ -18,7 +18,6 @@ use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
-use crate::world::template::ItemTemplate;
 
 /// Whoever can make something new in the world, which draws while it changes that.
 pub trait Making: Stage {
@@ -196,10 +195,7 @@ pub(crate) fn item_or_log(
     place: Place,
     finish: Finish,
 ) -> Result<ItemId, CannotMake> {
-    let made = match finish {
-        Finish::Varied => item(number, place, &mut game.parts()),
-        Finish::Exact => exact_item(number, place, &mut game.parts()),
-    };
+    let made = makes(number, finish, |_, _| Some(place), &mut game.parts());
     if matches!(made, Err(CannotMake::Missing(Missing::Unknown))) {
         all_gods_read(game, &missing_kind(number));
     }
@@ -217,7 +213,7 @@ pub fn exact_item(
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotMake> {
-    makes(number, making::exact_item, |_, _| Some(place), parts)
+    makes(number, Finish::Exact, |_, _| Some(place), parts)
 }
 
 /// The same for one whose place is looked for only when it is made.
@@ -226,16 +222,16 @@ pub fn item_somewhere<R: Random>(
     place: impl FnOnce(&World, &mut R) -> Option<Place>,
     parts: &mut Parts<'_, R>,
 ) -> Result<ItemId, CannotMake> {
-    makes(number, making::varied_item, place, parts)
+    makes(number, Finish::Varied, place, parts)
 }
 
 fn makes<R: Random>(
     number: ItemNumber,
-    make: impl FnOnce(&ItemTemplate, &mut R) -> Item,
+    finish: Finish,
     place: impl FnOnce(&World, &mut R) -> Option<Place>,
     parts: &mut Parts<'_, R>,
 ) -> Result<ItemId, CannotMake> {
-    let rolled = roll(number, make, parts).map_err(CannotMake::Missing)?;
+    let rolled = roll(number, finish, parts).map_err(CannotMake::Missing)?;
     let place = place(parts.world, parts.random).ok_or(CannotMake::NoPlace)?;
     rolled.put(place, parts.world).map_err(CannotMake::Put)
 }
@@ -269,7 +265,7 @@ pub fn copy(
 /// go, and throws them away.
 pub fn item_for_nobody(number: ItemNumber, parts: &mut Parts<'_, impl Random>) {
     // Nothing is made of a kind that there is not.
-    let _ = roll(number, making::varied_item, parts);
+    let _ = roll(number, Finish::Varied, parts);
 }
 
 /// All that luck has to say about a new item.
@@ -303,11 +299,21 @@ impl Rolled {
 
 fn roll<R: Random>(
     number: ItemNumber,
-    make: impl FnOnce(&ItemTemplate, &mut R) -> Item,
+    finish: Finish,
     parts: &mut Parts<'_, R>,
 ) -> Result<Rolled, Missing> {
-    let kinds = parts.world.item_kinds();
-    let kind = kinds.find(number).ok_or(Missing::Unknown)?;
-    let item = make(kind, parts.random);
+    let item = match finish {
+        Finish::Exact => {
+            let kind = parts
+                .world
+                .item_kinds()
+                .find(number)
+                .ok_or(Missing::Unknown)?;
+            making::exact_item(kind, parts.random)
+        }
+        Finish::Varied => {
+            making::rolled_item(parts.world, number, parts.random).ok_or(Missing::Unknown)?
+        }
+    };
     Ok(Rolled::new(item, parts))
 }

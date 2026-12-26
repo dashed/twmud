@@ -255,8 +255,8 @@ pub(crate) const SCRAPS: ItemNumber = ItemNumber(30);
 
 /// What is left of something that broke: like others of the kind that the files have for it, and then of
 /// no kind. Whoever breaks it says of what it is: `MakeScrap` in scrap.c.
-pub fn scraps(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Option<Item> {
-    let pile = varied_item(kinds.find(SCRAPS)?, random);
+pub fn scraps(world: &mut World, random: &mut impl Random) -> Option<Item> {
+    let pile = rolled_item(world, SCRAPS, random)?;
     Some(Item::by(ItemNumber::NONE, ItemTraits::clone(&pile)))
 }
 
@@ -317,7 +317,27 @@ fn looks_like(amount: u32, random: &mut impl Random) -> String {
 /// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from
 /// others of its kind if it is worth something, and one in 25 has a [`property`] on top.
 pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
-    varied(template.number, as_in_the_file(template), random)
+    varied(template.number, as_in_the_file(template), random).0
+}
+
+/// A new item of this kind, including one whose place has not been decided yet.
+pub(crate) fn rolled_item(
+    world: &mut World,
+    number: ItemNumber,
+    random: &mut impl Random,
+) -> Option<Item> {
+    let template = world.item_kinds().find(number)?;
+    let (item, added) = varied(number, as_in_the_file(template), random);
+    world.count_property(added);
+    Some(item)
+}
+
+/// The forge gives a property to something already in the world.
+pub(crate) fn give_property(world: &mut World, item: ItemId, random: &mut impl Random) {
+    if let Some(item) = world.item_mut(item) {
+        let added = add_property(item, random);
+        world.count_property(added);
+    }
 }
 
 /// Another item like one that is in the world: `copy_object`. Nobody else makes a second one of what
@@ -327,18 +347,20 @@ pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
 /// more of its kind for what the zones allow. It has no coins, nothing is in it, and it is nobody's
 /// corpse, whatever it looks like. It has as many hours left, and whether it is gone after them is for
 /// whoever brings it into the world: [`newcomers::copy`](crate::newcomers::copy).
-pub fn copy_of(world: &World, item: ItemId, random: &mut impl Random) -> Option<Item> {
+pub fn copy_of(world: &mut World, item: ItemId, random: &mut impl Random) -> Option<Item> {
     let of = world.item(item)?;
     let like = ItemTraits {
         remains: None,
         ..ItemTraits::clone(of)
     };
-    let mut copy = varied(of.number(), like, random);
-    copy.has_hours(of.hours());
+    let hours = of.hours();
+    let (mut copy, added) = varied(of.number(), like, random);
+    world.count_property(added);
+    copy.has_hours(hours);
     Some(copy)
 }
 
-fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> Item {
+fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> (Item, bool) {
     /// From this cost on, an item may lose effects.
     const COSTLY: i32 = 5000;
     const HIGHEST_LEVEL: i64 = 125;
@@ -373,8 +395,6 @@ fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> Ite
             _ => {}
         }
     }
-    if random.number_range(1, 1000) < 40 {
-        add_property(&mut item, random);
-    }
-    item
+    let added = random.number_range(1, 1000) < 40 && add_property(&mut item, random);
+    (item, added)
 }

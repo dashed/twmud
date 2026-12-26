@@ -598,7 +598,7 @@ impl<H: Host> Server<H> {
                 Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
                     self.game.is_missing(Part::Pirates);
                 }
-                Hour::CasinoEarns(_) => self.game.is_missing(Part::Casino),
+                Hour::CasinoEarns(gold) => self.game.world.casino_gets(gold),
                 Hour::WeatherPrograms(stroke) => self.play().hears_the_hour(stroke.number()),
             }
         }
