@@ -2,6 +2,7 @@
 
 use super::death::{Dying, HOURS_OF_A_MONSTER, OF_A_MONSTER};
 use crate::decay::How;
+use crate::newcomers;
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
@@ -263,7 +264,7 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
     let Some(room) = scene.world().room_of(who) else {
         return;
     };
-    if let Ok(item) = scene.world_mut().add_item(item, Place::Room(room)) {
+    if let Ok(item) = newcomers::known_item(item, Place::Room(room), &mut scene.parts()) {
         scene.rots(item, How::Rots, HOURS_OF_A_MONSTER);
     }
 }

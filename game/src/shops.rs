@@ -12,6 +12,7 @@ use crate::commands::{CommandNumber, whole};
 use crate::drinks::Drink;
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
 use crate::gold::MOST_IN_HAND;
+use crate::newcomers::{self, Making};
 use crate::player::saving::{Saving, save};
 use crate::socials::Acting;
 use crate::speech::{self, Speaking, Tone};
@@ -21,7 +22,6 @@ use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
 use crate::world::live::money::{CannotPay, MOST, Purse};
 use crate::world::live::{CharacterId, Item, ItemId, Kind, Place, World};
-use crate::world::making::exact_item;
 use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
 use crate::world::trust;
@@ -40,7 +40,7 @@ const PUKE: CommandNumber = CommandNumber(30);
 const NOT_WANTED: [ItemNumber; 2] = [ItemNumber(3050), ItemNumber(4102)];
 
 /// What a keeper needs besides speech, the world and the files of players.
-pub trait Scene: Speaking + Saving + Acting {
+pub trait Scene: Speaking + Saving + Acting + Making {
     /// The hour of the day, from 0 on.
     fn hour(&self) -> u8;
 }
@@ -280,12 +280,11 @@ impl<S: Scene> Deal<'_, S> {
         let number = world.item(ware).map(|ware| ware.number());
         let number = number.filter(|number| self.shop.sells.contains(number));
         let kind = number.and_then(|number| world.item_kinds().find(number));
-        let kind = kind.filter(|kind| kind.cost == self.cost_of(ware)).cloned();
-        if let Some(kind) = kind {
-            let another = exact_item(&kind, self.scene.random());
-            if let Ok(another) = self.scene.world_mut().add_item(another, hands) {
-                return another;
-            }
+        let kind = kind.filter(|kind| kind.cost == self.cost_of(ware));
+        if let Some(number) = kind.and(number)
+            && let Ok(another) = newcomers::exact_item(number, hands, &mut self.scene.parts())
+        {
+            return another;
         }
         let put = self.scene.world_mut().put(ware, hands);
         put.expect("whoever buys it is there");

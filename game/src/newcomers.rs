@@ -130,7 +130,8 @@ pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {
     has_gold(parts.world, keeper, gold);
 }
 
-/// An item comes back into the world as it was written down, in a letter or the save of a player.
+/// An item that somebody else has made comes into the world, out of a letter or a save, or as what
+/// is left of somebody or something.
 pub fn known_item(
     item: Item,
     place: Place,

@@ -1442,6 +1442,58 @@ fn things_that_sound(seed: u64) -> History {
         .stop()
 }
 
+/// Bags that can be heard. Ann buys one from a keeper who always has another, and Eve makes one. Each hears
+/// only her own, as nobody else is near.
+fn new_things_that_sound(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = city(label);
+        edit(&world, "tinyworld.obj", BAG, |bag| {
+            let own = "A small bag.~\n~\n15 0 16385\n8 0 0 0\n";
+            assert!(bag.contains(own), "{bag}");
+            bag.replace(
+                own,
+                "A small bag.~\nThe bag sounds.\n~\n23 0 16385\n5 0 0 0\n",
+            )
+        });
+        world
+    }
+    let mut ann = in_room(GROCER, ANN);
+    ann.points.gold = 1000;
+    ann.objects = vec![key()];
+    let eve = expert(GUARDS, EVE, Class::Mage, &[Skill::MinorCreation]);
+    History::new("new-sounds", seed, world)
+        .player(ANN, ann, false)
+        .player(EVE, eve, false)
+        .log_in(ANN)
+        .log_in(EVE)
+        .step("ann goes to the bank", &[(ANN, "up"), (ANN, "up")], 5)
+        .step("nothing is heard there", &[], 100)
+        .step(
+            "ann buys a bag",
+            &[
+                (ANN, "down"),
+                (ANN, "down"),
+                (ANN, "buy bag"),
+                (ANN, "up"),
+                (ANN, "up"),
+            ],
+            8,
+        )
+        .step(
+            "eve makes a bag",
+            &[(EVE, "cast 'minor creation' bag"); 3],
+            3 * 27,
+        )
+        .step(
+            "they listen",
+            &[(ANN, "inventory"), (EVE, "inventory")],
+            320,
+        )
+        .stop()
+}
+
+const BAG: i32 = 3032;
+
 /// Whose thing is of which kind, and how long its kind waits for the first sound.
 const SOUNDING: [(&str, i16, i32); 3] = [(ANN, 22_027, 45), (BOB, 22_012, 90), (CID, 7_827, 105)];
 
@@ -6024,6 +6076,15 @@ fn comings_and_goings_are_the_same() {
         assert!(read.contains("Goodbye, friend.."), "{read}");
         assert!(!read.contains("senses"), "{read}");
     }
+}
+
+/// A bag begins to sound as soon as somebody buys it or makes it with a spell.
+#[test]
+fn new_things_sound_the_same() {
+    let told = tell_all(new_things_that_sound, &["Part(Gmcp)", "Part(Readings)"]);
+    let sounds = "The bag sounds.";
+    let reads = [("they listen", ANN, sounds), ("they listen", EVE, sounds)];
+    told.are_read_in(&reads, &[("nothing is heard there", ANN, sounds)]);
 }
 
 #[test]

@@ -4,9 +4,10 @@
 //! The rules are functions of numbers: [`suffers`], [`withstands`] and [`harms`]. [`falls_on`] and
 //! [`breaks`] do to the things what the rules say, and nobody else makes scraps.
 
+use crate::channels::log::all_gods_read;
 use crate::decay::{self, How};
 use crate::fight::{Breath, Means, Strike};
-use crate::newcomers::{Making, Parts};
+use crate::newcomers::{self, Making};
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::slot::Slot;
@@ -295,18 +296,19 @@ pub fn breaks(scene: &mut impl Making, who: CharacterId, item: ItemId, by: Harm)
     }
     is_seen(scene, "$p falls to the ground in scraps.", who, item);
 
-    let Parts { world, random, .. } = scene.parts();
-    let Some(mut scraps) = making::scraps(world.item_kinds(), random) else {
+    let mut parts = scene.parts();
+    let Some(mut scraps) = making::scraps(parts.world.item_kinds(), parts.random) else {
+        all_gods_read(scene, &newcomers::missing_kind(making::SCRAPS));
         return;
     };
-    let Some(broken) = world.remove_item(item) else {
+    let Some(broken) = parts.world.remove_item(item) else {
         return;
     };
     let short = broken.short_description.as_bytes();
     scraps.description = [short, b" scraps lie here."].concat().into();
     scraps.values[3] = IS_SCRAP;
-    if let Ok(scraps) = world.add_item(scraps, Place::Room(room)) {
-        let begins = decay::begin(scraps, How::FallsApart, HOURS, world);
+    if let Ok(scraps) = newcomers::known_item(scraps, Place::Room(room), &mut parts) {
+        let begins = decay::begin(scraps, How::FallsApart, HOURS, parts.world);
         debug_assert!(begins, "scraps that have just been made perish once");
     }
 }

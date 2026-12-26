@@ -17,7 +17,7 @@ use crate::following;
 use crate::leaving::{self, Leaver};
 use crate::morgue;
 use crate::movement::come_into;
-use crate::newcomers::{Making, Parts};
+use crate::newcomers::{self, Finish, Making, Parts};
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
 use crate::random::Random;
 use crate::recovery;
@@ -34,7 +34,7 @@ use crate::world::live::{
     Back, Character, CharacterId, Condition, Item, ItemId, Kind, Place, Remains, Rent, RoomId,
     Settled, World,
 };
-use crate::world::making::{self, exact_item};
+use crate::world::making;
 use crate::world::number::{Direction, ItemNumber, RoomNumber};
 use crate::zones::Sweeps;
 
@@ -465,25 +465,28 @@ const NEXT_DOOR: [&str; LAST_CRY as usize] = [
 ];
 
 fn leaves_a_head(scene: &mut impl Dying, who: CharacterId, room: RoomId) {
-    let Parts { world, random, .. } = scene.parts();
-    let (Some(kind), Some(is)) = (world.item_kinds().find(HEAD), world.character(who)) else {
+    let Some(is) = scene.world().character(who) else {
         return;
     };
-    let mut head = exact_item(kind, random);
     let short = [
         b"the bloody head of ",
         is.about().short_description.as_bytes(),
     ]
     .concat();
+    let lies = Place::Room(room);
+    let Ok(id) = newcomers::item_or_log(scene, HEAD, lies, Finish::Exact) else {
+        return;
+    };
+    let Some(head) = scene.world_mut().item_mut(id) else {
+        return;
+    };
     head.description = [&short[..], b" is lying on the ground."].concat().into();
     head.action_description = short.clone().into();
     head.short_description = short.into();
     head.values[0] = 0;
     head.values[3] = A_HEAD;
     head.rent = Rent::NONE;
-    if let Ok(head) = world.add_item(head, Place::Room(room)) {
-        scene.rots(head, How::Rots, HOURS_OF_A_HEAD);
-    }
+    scene.rots(id, How::Rots, HOURS_OF_A_HEAD);
 }
 
 /// What is written on the corpse of somebody, before and after their name: the words that mean it,
