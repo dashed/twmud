@@ -6009,7 +6009,14 @@ fn auction(seed: u64) -> History {
         ..with_gold(GOD, 0)
     };
     let world = |label: &str| city_with(label, &["M 0 3002 1 3010"]);
+    let fellow = Save {
+        trust: 3,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..with_gold(DEE, 1_000)
+    };
     History::new("auction", seed, world)
+        .player(DEE, fellow, false)
         .player(ANN, ann, false)
         .player(BOB, with_gold(BOB, 5_000), false)
         .player(CID, cid, false)
@@ -6132,6 +6139,17 @@ fn auction(seed: u64) -> History {
             3,
         )
         .step("the money is back", &[(BOB, "gold")], 2)
+        .step("a sale to bob", &[(ANN, "auction thing 7")], 2)
+        .step("the refundable bid", &[(BOB, "auction bid 300")], 2)
+        .step("bob is slain", &[(GOD, "kill propbob")], 3)
+        .step("paid at the menu", &[(GOD, "auction stop")], 3)
+        .step("the coins remain", &[(BOB, "1"), (BOB, "gold")], 5)
+        .log_in(DEE)
+        .step("a sale to a god", &[(ANN, "auction thing 7")], 2)
+        .step("a god bids", &[(DEE, "auction bid 500")], 3)
+        .step("a god is slain", &[(GOD, "kill propdee")], 3)
+        .step("sold at the menu", &[], 4 * ROUND)
+        .step("what a god receives", &[(DEE, "1"), (DEE, "inventory")], 5)
         .step("the last sale", &[(ANN, "auction thing 7")], 2)
         .step("the game ends", &[(BOB, "auction bid 200")], 2)
         .stop()
@@ -7504,10 +7522,20 @@ fn an_auction_ends_the_same() {
             ("the auctioneer has it", GOD, "Equipment Status: NONE"),
             ("a monster removes it", BOB, "The item has vanished!"),
             ("a monster removes it", BOB, "Your money has been returned."),
+            ("bob is slain", BOB, "Pick one: "),
+            ("paid at the menu", BOB, "Your money has been returned."),
+            ("the coins remain", BOB, "300 gold"),
+            ("a god is slain", DEE, "Pick one: "),
+            ("sold at the menu", ANN, "sold to Propdee for 500"),
+            ("sold at the menu", DEE, "hands you thing 3."),
+            ("what a god receives", DEE, "thing 3"),
+            ("the game ends", ANN, "A bid of 200 gold"),
         ],
         &[
             ("nothing is for sale", BOB, "[AUCTION]"),
             ("a pool has died", GOD, "acting in non-existent room"),
+            ("a pool has died", CID, "hands you"),
+            ("sold at the menu", GOD, "acting in non-existent room"),
             ("what the dead have bought", CID, "thing 8"),
         ],
     );

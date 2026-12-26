@@ -483,10 +483,28 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
 
 /// The text for one reader: `expand_act`.
 fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
-    let sees_colors = game.world().sees_colors(to);
+    expanded(&act.text, game.world().sees_colors(to), |letter| {
+        meaning(game, act, to, letter)
+    })
+}
+
+/// A god receiving an item at the menu sees its name, even without a body in a room.
+pub(crate) fn delivery(text: &'static str, item: &[u8], colors: bool) -> Vec<u8> {
+    let mut out = expanded(&Phrase::from(text), colors, |letter| {
+        (letter == b'p').then_some(item)
+    });
+    out.extend(b"\n\r");
+    colored(&out, colors)
+}
+
+fn expanded<'a>(
+    phrase: &Phrase,
+    sees_colors: bool,
+    code: impl Fn(u8) -> Option<&'a [u8]>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     let mut has_colors = false;
-    for part in &act.text.0 {
+    for part in &phrase.0 {
         let text = match part {
             Part::Coded(text) => *text,
             Part::Loaded(text) => text.as_bytes(),
@@ -502,7 +520,7 @@ fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
             at = next;
             match sign {
                 Sign::Byte(byte) => out.push(byte),
-                Sign::Code(letter) => match meaning(game, act, to, letter) {
+                Sign::Code(letter) => match code(letter) {
                     Some(meant) => out.extend_from_slice(meant),
                     None => out.extend_from_slice(&[b'$', letter]),
                 },

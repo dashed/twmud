@@ -151,6 +151,22 @@ impl Looks {
     }
 }
 
+/// At the menu there is no body and no light from any room. What is
+/// addressed to the player themselves may still be visible to a god.
+pub(crate) fn sees_self_at_the_menu(rank: crate::session::Rank) -> bool {
+    let trust = Trust::from_number(rank.trust as i8);
+    let viewer = Looks {
+        rank: Rank {
+            trust,
+            unseen_below: rank.unseen_below,
+            ..Rank::default()
+        },
+        immortal: trust.is_god(),
+        ..Looks::default()
+    };
+    sees(&viewer, None, &viewer, None)
+}
+
 /// Whether somebody sees another: `CAN_SEE`. The light is that of the room which each is in;
 /// whoever is in none neither sees nor is seen, but by gods.
 pub fn sees(viewer: &Looks, light: Option<Light>, other: &Looks, others: Option<Light>) -> bool {

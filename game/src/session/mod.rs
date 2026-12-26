@@ -619,14 +619,13 @@ impl Sessions {
     pub fn tells_at_the_menu(
         &self,
         player: &Name,
-        text: impl FnOnce(Reader) -> Vec<u8>,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
     ) -> Option<Sent> {
-        let mut all = self.all.iter();
-        let (to, reader) = all.find_map(|(id, session)| {
+        let (to, stage, reader) = self.all.iter().find_map(|(id, session)| {
             let at_menu = session.stage.at_menu()?;
-            (at_menu.name() == player).then(|| (*id, at_menu.account().reader))
+            (at_menu.name() == player).then(|| (*id, &session.stage, at_menu.account().reader))
         })?;
-        Some(Sent::text(to, text(reader)))
+        Some(Sent::text(to, text(reader, stage.rank()?)?))
     }
 
     /// Whether a god may bring this character into the world, without its player: `load player`.
