@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
 use conformance::spells::{
-    At, Body, Cast, Event, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD,
-    against_poison, start,
+    At, Body, Cast, Event, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD, against,
+    start,
 };
 use conformance::spells::{BARE, Shield};
 pub(super) use conformance::spells::{SATED, in_a_field, somebody};
@@ -25,7 +25,7 @@ use game::spells::returns::ALTARS;
 use game::spells::working::{self, Doing};
 use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
-    AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
+    AffectFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
 use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, MOST_EFFECTS};
@@ -124,7 +124,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
             _ => 0,
         },
         knows: Vec::new(),
-        immunity: against_poison(*g.weighted(&[(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)])),
+        immunity: against(Immunities::POISON, *g.weighted(&IMMUNITY)),
         saving_throws: [(); 5].map(|()| *g.weighted(&[(3, 0), (1, -20), (1, 20), (1, 5)])),
         hit_points,
         most: Most {
@@ -167,6 +167,9 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         is_lord: false,
     }
 }
+
+/// How often somebody is more or less immune against something, for [`against`].
+pub(super) const IMMUNITY: [(u32, u8); 5] = [(4, 0), (1, 1), (1, 2), (1, 4), (1, 7)];
 
 /// What charms somebody. It is an effect: of all players in the game, none is charmed by a flag of
 /// their own.
@@ -677,7 +680,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::Poison
             | Step::Flees
             | Step::Calms
-            | Step::Charms
+            | Step::Charms(_)
             | Step::Purify
             | Step::Sets(..)
             | Step::Clears(..)

@@ -1,10 +1,11 @@
-//! Somebody tries something on somebody else: `SkillChance`, `CalcStunDuration` and `SkillSave` in skills.c,
-//! and `Contest`, `Stun` and `outdoes` in `game::skills`.
+//! Somebody tries something on somebody else: `SkillChance`, `CalcStunDuration`, `SkillSave` and what helps
+//! against `do_hypnosis` in skills.c, and `Contest`, `Stun`, `outdoes` and `hold_of_their_mind` in
+//! `game::skills`.
 //!
 //! How well somebody can do such things at all is a number here. What of a character counts, and how a
 //! race limits it, is for `effects::abilities` and all that compares whole fights and spells.
 
-use game::skills::{Ability, Contender, Contest, Modifiers, Stun, outdoes};
+use game::skills::{Ability, Contender, Contest, Modifiers, Stun, hold_of_their_mind, outdoes};
 use game::world::flags::Immunities;
 use game::world::template::Immunity;
 use rules::abilities::{CutAbilities, Limit};
@@ -53,6 +54,8 @@ unsafe extern "C" {
         level: u8,
         chance: &mut Draws,
     ) -> i32;
+    /// A stretch of `do_hypnosis`.
+    fn cpp_hold(one: &Somebody, other: &Somebody) -> i32;
 }
 
 impl Somebody {
@@ -75,11 +78,15 @@ impl Somebody {
             armor: self.armor,
             weight: self.weight,
             height: self.height,
-            immunity: Immunity {
-                immune: Immunities(self.immune),
-                resistant: Immunities(self.resistant),
-                susceptible: Immunities(self.susceptible),
-            },
+            immunity: self.immunity(),
+        }
+    }
+
+    fn immunity(&self) -> Immunity {
+        Immunity {
+            immune: Immunities(self.immune),
+            resistant: Immunities(self.resistant),
+            susceptible: Immunities(self.susceptible),
         }
     }
 }
@@ -228,4 +235,31 @@ fn a_resistance_that_is_not_asked_for_here_is_noticed() {
 #[kani::unwind(8)]
 fn everybody_is_outdone_as_often() {
     outdoes_as_often(|level, one, other, chance| outdoes(level, one, other, chance));
+}
+
+/// One wants to be the master of the mind of the other.
+fn have_the_same_hold(rule: impl Fn(i32, i32, &Immunity) -> i32) {
+    let (one, other): (Somebody, Somebody) = (kani::any(), kani::any());
+    let there = unsafe { cpp_hold(&one, &other) };
+    let above = i32::from(other.level) - i32::from(one.level);
+    let more_wits = i32::from(other.intelligence) - i32::from(one.intelligence);
+    assert!(rule(above, more_wits, &other.immunity()) == there);
+    kani::cover!(above < 0 && above % 5 != 0, "it is not even");
+    kani::cover!(there < -20, "it is easy");
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn everybody_has_the_same_hold_of_their_mind() {
+    have_the_same_hold(hold_of_their_mind);
+}
+
+/// The levels count before the wits do.
+#[kani::proof]
+#[kani::unwind(8)]
+#[kani::should_panic]
+fn a_fifth_of_both_here_is_noticed() {
+    have_the_same_hold(|above, more_wits, immunity| {
+        hold_of_their_mind(above + more_wits, 0, immunity)
+    });
 }

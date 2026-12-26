@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, Shield, UNDEAD, against_poison};
+use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, Shield, UNDEAD, against};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
 use game::skills::{Skill, Targets};
@@ -111,7 +111,7 @@ static FAMILIES: [(&str, Family); 17] = [
                 for person in &mut scene.people {
                     if rarely(g, 2) {
                         person.saving_throws = [20; 5];
-                        person.immunity = against_poison(0);
+                        person.immunity = against(Immunities::POISON, 0);
                         person.constitution = 3;
                     }
                 }

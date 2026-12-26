@@ -206,6 +206,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Highfive => |play, given| socials::high_five(play, given.who, given.argument),
         Handler::Hit => |play, given| attacking::hit(play, given.who, given.argument),
         Handler::Home => |play, given| places::home(play, given.who, given.argument),
+        Handler::Hypnosis => uses_a_skill,
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
         Handler::IllusionaryShroud => uses_a_skill,
         Handler::Info => |play, given| {
@@ -524,7 +525,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::GroupAttack
         | Handler::HolyWarcry
         | Handler::Hunt
-        | Handler::Hypnosis
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston

@@ -500,7 +500,7 @@ pub fn somebody() -> Person {
         race: 0,
         alignment: 0,
         knows: Vec::new(),
-        immunity: against_poison(0),
+        immunity: against(Immunities::POISON, 0),
         saving_throws: [0; 5],
         hit_points: 100_000,
         most: Most {
@@ -3318,18 +3318,12 @@ impl Magic for Ours<'_> {
     }
 }
 
-/// Everything that can make somebody more or less immune against poison.
-pub fn against_poison(which: u8) -> Immunity {
-    let poison = |is: bool| {
-        if is {
-            Immunities::POISON
-        } else {
-            Immunities(0)
-        }
-    };
+/// Everything that can make somebody more or less immune against this.
+pub fn against(kind: Immunities, which: u8) -> Immunity {
+    let if_so = |is: bool| if is { kind } else { Immunities(0) };
     Immunity {
-        resistant: poison(which & 1 != 0),
-        immune: poison(which & 2 != 0),
-        susceptible: poison(which & 4 != 0),
+        resistant: if_so(which & 1 != 0),
+        immune: if_so(which & 2 != 0),
+        susceptible: if_so(which & 4 != 0),
     }
 }

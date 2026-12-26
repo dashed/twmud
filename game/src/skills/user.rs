@@ -100,7 +100,7 @@ impl<S: Played> Around for S {
             // None is less than any power of a god.
             is_a_greater_god: power(at).is_some() && power(at) >= power(me),
             is_liquid: flags.is_some_and(|flags| flags.has(MonsterFlags::LIQUID)),
-            is_the_master: world.leader(me) == Some(at),
+            is_the_master: world.obeys(me) == Some(at),
         }
     }
 }

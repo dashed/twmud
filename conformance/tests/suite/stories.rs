@@ -330,6 +330,12 @@ const SNEAK: &[&str] = &[
     "You stop sneaking about.",
 ];
 
+const HYPNOSIS: &[&str] = &[
+    "You hypnotize ",
+    "You fail to hypnotize ",
+    "Your attempt at hypnosis was laughable.",
+];
+
 const TAKES_THEIR_PLACE: &[&str] = &[
     "To the rescue...",
     "but fail utterly.",
@@ -575,6 +581,16 @@ const SKILLS: &[Uses] = &[
         "aura fire",
         &["You may not have multiple auras on yourself."],
     )],
+    // Nobody can do this in a fight, and the dummy may well strike back.
+    &[
+        (ANN, "stand", &[]),
+        (
+            ANN,
+            "hypnotize propcid",
+            &["You can't cast offensive spells on this person"],
+        ),
+        (ANN, "hypnotize dummy", HYPNOSIS),
+    ],
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
@@ -2585,6 +2601,7 @@ fn skills(seed: u64) -> History {
     let ann = [
         Skill::Adrenalize,
         Skill::GreatSight,
+        Skill::Hypnosis,
         Skill::IllusionaryShroud,
         Skill::Levitate,
         Skill::Meditate,

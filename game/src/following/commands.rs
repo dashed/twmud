@@ -44,12 +44,15 @@ pub fn follow(game: &mut impl Stage, who: CharacterId, argument: &[u8], manner: 
     begin(game, who, leader, manner).expect("both are here, and it is no circle");
 }
 
+/// Nobody else can follow them.
+pub(crate) const NO_PLACE: &str =
+    "You can not possibly have any more followers than you do now!\n\r";
+
 /// Whether one more can follow a leader, who reads it if not: `CountFollowers`.
 pub fn has_place(game: &mut impl Stage, leader: CharacterId) -> bool {
     let has = has_place_for_more(game.world(), leader);
     if !has {
-        let text = "You can not possibly have any more followers than you do now!\n\r";
-        game.tell(leader, text);
+        game.tell(leader, NO_PLACE);
     }
     has
 }

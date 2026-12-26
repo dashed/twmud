@@ -22,7 +22,7 @@ use crate::fight::aims::{
     relieves_all, stabs,
 };
 use crate::fight::{Blow, Fate, Means, shown, stop, sure, whirls, wields};
-use crate::following::{by_magic, charm as charms};
+use crate::following::{by_magic, charm as charms, has_place_for_more};
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::shapes::Guise;
@@ -33,6 +33,7 @@ use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags
 use crate::world::live::{
     CannotFollow, CharacterId, Condition, Down, Gone, Here, ItemId, Place, Unbound, World,
 };
+use crate::world::template::Immunity;
 use rules::position::Position;
 
 /// One of the two whom a spell is about.
@@ -70,6 +71,7 @@ pub enum If {
     Marked(Who),
     More(Who, MoreAffectFlags),
     Immune(Who, Immunities),
+    Resists(Who, Immunities),
     Fights(Who),
     /// They sleep, or cannot even do that.
     Sleeps(Who),
@@ -88,6 +90,8 @@ pub enum If {
     Above,
     /// The same, than the caster.
     Outranked,
+    /// Nobody else can follow the caster: [`has_place_for_more`].
+    NoPlaceForMore,
     /// Whoever it is for leads the caster, or somebody who does.
     LeadsTheActor,
     /// The spell is of this level or a higher one.
@@ -98,6 +102,8 @@ pub enum If {
     Drunk,
     /// Whoever it is for saves themselves, with what helps them.
     Saved(Saving, i32),
+    /// The same with what helps them against somebody who wants to be the master of their mind.
+    KeepsTheirMind,
     /// They save themselves each time: once, and once more for each level that the spell is above
     /// theirs.
     HoldsOut(Saving),
@@ -111,6 +117,8 @@ pub enum If {
     Percent(i32),
     /// The better somebody is, the likelier: always for a level of 125.
     ByLevel(Who),
+    /// The better whoever it is for is, the likelier: always for one who is as good as the actor.
+    Dares,
     /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
     NoInstrument,
     Rides(Who),
@@ -262,8 +270,8 @@ pub enum Step {
     Flees,
     /// A monster no longer attacks whom it meets.
     Calms,
-    /// They follow the caster and do what that one says.
-    Charms,
+    /// They follow the caster and do what that one says, by this spell or skill.
+    Charms(Skill),
     /// No thing that they wear or carry is cursed any more.
     Purify,
     /// They have these flags from now on, and no effect that could end gives them: see [`sets`].
@@ -511,6 +519,21 @@ pub(crate) const fn sets(who: Who, affected: AffectFlags) -> Step {
         ..Flags::NONE
     });
     assert!(bonds.0 == 0, "it takes somebody whom they follow");
+    Step::Sets(who, flags)
+}
+
+/// Nobody wins over whoever sleeps, or a monster that a player has gone into: `pays_no_attention`.
+pub(crate) const PAYS_ATTENTION: Step = Step::Stop(
+    If::Either(&If::Sleeps(Target), &If::Borrowed(Target)),
+    &[tell(Actor, "They are not paying any attention to you.\n\r")],
+);
+
+/// From now on this is so whatever they wear and are under.
+pub(crate) const fn hardens(who: Who, immunity: Immunity) -> Step {
+    let (flags, _) = Unbound::split(Flags {
+        immunity,
+        ..Flags::NONE
+    });
     Step::Sets(who, flags)
 }
 
@@ -1795,7 +1818,7 @@ impl Step {
             | Step::Poison
             | Step::Flees
             | Step::Calms
-            | Step::Charms
+            | Step::Charms(_)
             | Step::Purify
             | Step::Sets(..)
             | Step::Clears(..)
@@ -1892,6 +1915,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         }
         If::More(who, flag) => flags(who).more.has(flag),
         If::Immune(who, against) => flags(who).immunity.immune.has(against),
+        If::Resists(who, against) => flags(who).immunity.resistant.has(against),
         If::Level(least) => both.working.level >= least,
         If::ActorLevel(least) => level_of(world, both.working.caster) >= least,
         If::Drunk => both.working.source == Source::Potion,
@@ -1917,11 +1941,16 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         }
         If::Above => level_of(world, both.target) > both.working.level,
         If::Outranked => level_of(world, both.target) > level_of(world, both.working.caster),
+        If::NoPlaceForMore => !has_place_for_more(world, both.working.caster),
         If::LeadsTheActor => {
             let follows = world.may_follow(both.target, both.working.caster);
             follows == Err(CannotFollow::Circle)
         }
         If::Saved(saving, bonus) => saves(stage, both.target, saving, bonus),
+        If::KeepsTheirMind => {
+            let hold = world.hold_of_their_mind(both.target, both.working.caster);
+            hold.is_none_or(|bonus| saves(stage, both.target, Saving::Spell, bonus))
+        }
         If::HoldsOut(saving) => {
             let theirs = level_of(world, both.target);
             (theirs..=both.working.level).all(|_| saves(stage, both.target, saving, 0))
@@ -1940,6 +1969,11 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         If::ByLevel(who) => {
             let level = level_of(world, both.who(who));
             stage.random().number(1, 125) <= level.into()
+        }
+        If::Dares => {
+            let level = level_of(world, both.target);
+            let most = level_of(world, both.working.caster);
+            stage.random().number(1, most.into()) <= level.into()
         }
         If::Unlucky(one_in) => stage.random().number(1, one_in) != 1,
         If::Percent(below) => stage.random().percent() < below,
@@ -2150,8 +2184,8 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             let _: Result<Here, Gone> = stage.flees(both.target);
         }
         Step::Calms => stage.world_mut().calms_down(both.target),
-        Step::Charms => {
-            let charm = by_magic(stage.world(), both.target, caster, Skill::Charm, 0);
+        Step::Charms(by) => {
+            let charm = by_magic(stage.world(), both.target, caster, by, 0);
             if let Some(charm) = charm {
                 // Nobody comes here who leads the caster.
                 let _: Result<(), CannotFollow> = charms(stage, both.target, caster, charm);

@@ -263,6 +263,19 @@ impl Stun {
     }
 }
 
+/// How much it helps somebody that another one wants to be the master of their mind, or, below 0, how much
+/// it does not: `do_hypnosis` in skills.c. They are so many levels above the other one, and have so much
+/// more intelligence.
+pub fn hold_of_their_mind(above: i32, more_wits: i32, immunity: &Immunity) -> i32 {
+    let by_nature = match Immunities::CHARM {
+        charm if immunity.immune.has(charm) => 6,
+        charm if immunity.resistant.has(charm) => 3,
+        charm if immunity.susceptible.has(charm) => -3,
+        _ => 0,
+    };
+    above / 5 + more_wits + by_nature
+}
+
 /// Whether somebody is safe from what another one does to them: [`World::escape`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Escape {
@@ -333,6 +346,17 @@ impl World {
         };
         let above = i32::from(one.level) - (i32::from(other.level) + bonus);
         Escape::new(self.chance_of(who, by), above, against, other.immunity)
+    }
+
+    /// [`hold_of_their_mind`] for `whom` against `who`. The intelligence that a race cannot use counts too,
+    /// as in the server. None if one of them is gone.
+    pub fn hold_of_their_mind(&self, whom: CharacterId, who: CharacterId) -> Option<i32> {
+        let level = |who| Some(i32::from(self.character(who)?.life().level()));
+        let wits = |who| Some(i32::from(self.numbers_of(who)?.intelligence));
+        let above = level(whom)? - level(who)?;
+        let more_wits = wits(whom)? - wits(who)?;
+        let immunity = self.flags_of(whom)?.immunity;
+        Some(hold_of_their_mind(above, more_wits, &immunity))
     }
 
     /// What of somebody counts when they use a skill or learn from it. None if they are gone.

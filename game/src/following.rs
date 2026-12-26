@@ -11,6 +11,7 @@ use crate::world::live::{CannotFollow, CharacterId, Charm, World};
 mod commands;
 mod orders;
 
+pub(crate) use commands::NO_PLACE;
 pub use commands::{follow, group, has_place, has_place_for_more, lose, split};
 pub use orders::{Obeying, order};
 

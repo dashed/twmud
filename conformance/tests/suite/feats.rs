@@ -7,7 +7,7 @@ use conformance::drive::Program;
 use conformance::places::Lowest;
 use conformance::spells::{
     At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Passes, Person, Place, Scene,
-    Seen, Shield, Thing,
+    Seen, Shield, Thing, against,
 };
 use conformance::world::{NOW, Seeded};
 use ephyra::Source;
@@ -28,7 +28,9 @@ use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::seldom::{Brings, Seldom};
-use crate::spells::{CHARMED, change, classes, in_a_field, person, rarely, read_in, rig, somebody};
+use crate::spells::{
+    CHARMED, IMMUNITY, change, classes, in_a_field, person, rarely, read_in, rig, somebody,
+};
 use crate::{cover, reaches};
 
 /// What somebody does in a fight in which others are.
@@ -401,9 +403,20 @@ pub(super) fn scene(
                 other.knows = vec![(Skill::BlindFighting, *g.pick(&[100, 50]))];
             }
         }
+        if skill == Skill::Hypnosis {
+            other.immunity = against(Immunities::CHARM, *g.weighted(&IMMUNITY));
+        }
         // No monster has power over a god.
         other.is_god &= other.body != Body::Monster;
         people.push(other);
+    }
+    // So many follow the user that nobody else can.
+    if skill == Skill::Hypnosis && rarely(g, 12) {
+        for _ in 0..50 {
+            let mut follower = person(g, &people).into_monster();
+            follower.follows = Some(0);
+            people.push(follower);
+        }
     }
     for person in &mut people {
         person.shield = *g.weighted(&[(6, Shield::None), (1, Shield::Rocks), (1, Shield::Kills)]);
@@ -496,7 +509,10 @@ pub(super) fn scene(
     let here: Vec<usize> = (1..people.len())
         .filter(|other| people[*other].place == Place::Here)
         .collect();
-    if takes_a_shape(skill) && people.len() > 1 && people[1].follows.is_none() && rarely(g, 3) {
+    if people.len() > 1
+        && people[1].follows.is_none()
+        && (takes_a_shape(skill) && rarely(g, 3) || skill == Skill::Hypnosis && rarely(g, 8))
+    {
         people[0].follows = Some(1);
     }
     if is_a_brawl {
@@ -1248,6 +1264,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Blast,
                 Skill::Combustion,
                 Skill::Constrict,
+                Skill::Hypnosis,
                 Skill::ThoughtThrow,
                 Skill::Awe,
                 Skill::Bind,
@@ -1294,6 +1311,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Form,
                 Skill::Gills,
                 Skill::GreatSight,
+                Skill::Hypnosis,
                 Skill::IllusionaryShroud,
                 Skill::Levitate,
                 Skill::Limb,
@@ -1513,6 +1531,15 @@ fn skills_do_what_they_do_in_the_server() {
             &["takes something off"],
         ),
         Brings::These(&[Skill::Form], &["hands are something else"]),
+        Brings::These(
+            &[Skill::Hypnosis],
+            &[
+                "obeys from now on",
+                "turns on whoever tried it",
+                "resists such charms from now on",
+                "is immune against such charms from now on",
+            ],
+        ),
         Brings::These(
             &[Skill::Cocoon, Skill::Melt],
             &[
@@ -1757,6 +1784,32 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "a monster turns on them",
             [Skill::Disarm, Skill::Feint, Skill::Fury].contains(&skill) && on_them == 1,
+        ),
+        (
+            "obeys from now on",
+            others
+                .clone()
+                .any(|who| seen.people[who].leader == 0 && is_given(who)),
+        ),
+        (
+            "turns on whoever tried it",
+            (seen.events.iter())
+                .any(|event| matches!(event, Event::StruckBack { who, whom: 0 } if *who != 0))
+                && skill == Skill::Hypnosis,
+        ),
+        (
+            "resists such charms from now on",
+            others.clone().any(|who| {
+                let (was, is) = (scene.people[who].immunity, seen.people[who].resistant);
+                is.has(Immunities::CHARM) && !was.resistant.has(Immunities::CHARM)
+            }),
+        ),
+        (
+            "is immune against such charms from now on",
+            others.clone().any(|who| {
+                let (was, is) = (scene.people[who].immunity, seen.people[who].immune);
+                is.has(Immunities::CHARM) && !was.immune.has(Immunities::CHARM)
+            }),
         ),
         ("refused", is_refused),
         ("for somebody else", others.clone().any(is_given)),

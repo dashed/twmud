@@ -14,6 +14,7 @@ mod doorbash;
 pub mod feats;
 mod fighters;
 mod lessons;
+mod mind;
 mod probing;
 pub(crate) mod shifter;
 mod shifting;
@@ -23,7 +24,8 @@ mod using;
 
 pub use chance::{Known, Learner, Learning};
 pub use contest::{
-    Ability, Chance, Contender, Contest, Escape, Race, Stun, dodging, outdoes, reaction, upper_hand,
+    Ability, Chance, Contender, Contest, Escape, Race, Stun, dodging, hold_of_their_mind, outdoes,
+    reaction, upper_hand,
 };
 pub use lessons::{Asked, Lesson, NoLesson, lesson};
 pub use table::{Aura, Modifiers, NOBODY, Skill, Targets, Terms};

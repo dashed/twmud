@@ -2,9 +2,9 @@
 //! the table of [`gives`](super::gives).
 
 use super::gives::Who::{Actor, Target};
-use super::gives::{Gives, If, Potion, Step, finds, seen, tell};
+use super::gives::{Gives, If, PAYS_ATTENTION, Potion, Step, finds, seen, tell};
 use super::saving::Saving;
-use crate::skills::{Ability, Contest};
+use crate::skills::{Ability, Contest, Skill};
 use crate::telling::To;
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags};
 
@@ -79,10 +79,7 @@ pub(super) const FRIENDS: Gives = Gives {
             If::Affected(Actor, AffectFlags::CHARM),
             &[tell(Actor, "They are already CHARMED!\n\r")],
         ),
-        Step::Stop(
-            If::Either(&If::Sleeps(Target), &If::Borrowed(Target)),
-            &[tell(Actor, "They are not paying any attention to you.\n\r")],
-        ),
+        PAYS_ATTENTION,
         Step::Stop(
             If::LeadsTheActor,
             &[tell(
@@ -130,7 +127,7 @@ pub(super) const FRIENDS: Gives = Gives {
             text: "$n is just charmed to pieces.",
             hidden: false,
         },
-        Step::Charms,
+        Step::Charms(Skill::Charm),
     ],
 };
 

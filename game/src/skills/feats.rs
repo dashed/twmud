@@ -8,7 +8,8 @@ use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use super::{
-    afar, around, attacks, auras, brewing, carving, doorbash, fighters, probing, shifter, shifting,
+    afar, around, attacks, auras, brewing, carving, doorbash, fighters, mind, probing, shifter,
+    shifting,
 };
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
@@ -630,6 +631,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::GreatSight => &GREAT_SIGHT,
         Skill::HeroicRescue => &fighters::HEROIC_RESCUE,
         Skill::Hide => &HIDE,
+        Skill::Hypnosis => &mind::HYPNOSIS,
         Skill::IllusionaryShroud => &ILLUSION,
         Skill::Kick => &attacks::KICK,
         Skill::Levitate => &LEVITATE,

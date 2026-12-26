@@ -1,6 +1,8 @@
 // WRONG resistance_as_good_as_immunity_there_is_noticed: s,chance /= 2,chance /= 4,
 // WRONG a_stun_half_as_long_there_is_noticed: s,duration ?/= ?4,duration /= 2,
 // WRONG one_wrong_border_there_is_noticed: s/border = 70/border = 65/
+// WRONG a_weakness_that_helps_there_is_noticed: s/mod ?\+= ?-3/mod += 3/
+// PART hypnosis.part: skills.c /int mod = 0;/,/^    }$/
 #define DRAWS 2
 #include "../chance.h"
 /* These two are answered here. */
@@ -87,4 +89,20 @@ extern "C" int cpp_outdoes(const struct contender *one, const struct contender *
     GET_LEVEL(who, clss) = level;
     drawn = chance;
     return SkillSave(clss, who, whom);
+}
+
+static int hold_of_their_mind(struct char_data *victim, struct char_data *ch)
+{
+#include "hypnosis.part"
+    return mod;
+}
+
+extern "C" int cpp_hold(const struct contender *one, const struct contender *other)
+{
+    ANYBODY(who);
+    ANYBODY(whom);
+
+    looks_like(who, one);
+    looks_like(whom, other);
+    return hold_of_their_mind(whom, who);
 }
