@@ -128,10 +128,6 @@ committed; with the patches applied some of them move by a few lines.
   `allow` (`act.wizard.c:5551`) a player with an alias `save` is not saved
   then. Two masters of classes would let a player keep on what they wear
   (`spec_mobs.c:5130, 5238`), but no monster has these procedures.
-- **Brainstorm shifts a negative number** (`englogic.c:607`):
-  `(10 - GET_AC(vict) / 10) << 1` shifts a negative number for an armor
-  class of 110 or more. The compiler gives the doubled value the code
-  expects, and UBSan reports it.
 - **`sstring.c:182`** shifts a negative hash left. The hash still works,
   and UBSan reports it in every session.
 - **`canibalize` with a huge number overflows an `int`**: `hit_points * 3`

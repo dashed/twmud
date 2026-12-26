@@ -174,6 +174,7 @@ that no pair is missing here.
 
 | Pair | What it is about | For which inputs it is proved | What is left, and where it is |
 |---|---|---|---|
+| `ability` | how much each of the 252 spells and skills is worth to a monster and when the judge asks to teach it disarm | one alone or two, 0 to 127 attackers each, hit points from −1,000,000,000 to 1,000,000,000 and maxima from 1 to 1,000,000,000, abilities cut as for a monster | the actual limits, room, lessons, effects and numbers of the two are compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where stun or pinch depends on a power of e, all 511 level differences are compared with the C++ judges |
 | `afar` | whether something that is thrown or fired hits | up to 1,000 rooms away | what a race makes of abilities: `effects::abilities`; what comes of a hit: `blows::afar` |
 | `alignment` | where somebody stands after a kill | up to 2,000,000,000 either way | nobody gets beyond 1,000 by playing |
 | `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
@@ -189,6 +190,7 @@ that no pair is missing here.
 | `left` | what is left of a blow when it gets to somebody | up to an eighth of an `int`; effects of up to a fifteenth on what they can have; nobody in a shape | the draws, what saves a life, falling off a mount: `blows::whole` |
 | `lesson` | whom a guild master teaches a skill, and how well they know it then | all, if they know no more than 255 percent before | how the skill is found by its name, and what they read: `stories::pupils_learn_the_same` |
 | `level` | who rises by a guild master, and what is left of their experience | all, in each class | what comes with a level, and what they read: the same story |
+| `mistake` | what a mistake teaches, and whether a number is drawn and between which limits | every percentage from 0 to 255 and every draw from 1 to 101, with the limit of 90 used by both callers | the skill and the messages, as in `doorbash::a_door_gives_way_as_in_the_server` |
 | `position` | what hit points make of a position | any hit points, any position from 0 on | - |
 | `recovery` | how much comes back in an hour, and how much one can have | hit points up to 18 below the end of an `int`; mana at an age of up to 4,096 years of the game, either way | which room, age and skill it is: `recovery::an_hour_does_the_same_to_everybody` |
 | `rested` | what comes back in the time away | any time; up to 3 points an hour, and the product alone for any number | that both together hold for more than 3 is read |
@@ -968,12 +970,14 @@ player who goes on changing, and may promise this and no more:
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
   those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
   driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
-  the choice (nothing better is left in a set of up to eleven, as many as the server allows) and, for
-  whatever numbers, that harm, saving throws, room, armor, dexterity and level make as much of a skill as
-  the lines of `englogic.c`, which are copied beside the proof by hand. Two things are not proved. What
-  the levels alone make of a stun has a power of e in the server: all 511 differences are tried. And the
-  proof assumes that nobody has more than a thousand million hit points, or lacks as many, where the sum
-  of the server goes round its end.
+  the choice (nothing better is left in a set of up to eleven, as many as the server allows), and that
+  each thing in the table of spells and skills is worth as much as the C++ server says, within the
+  bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
+  decides and `judging` looks up the numbers and the place. That both servers find the same there is
+  compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun
+  or pinch the server takes a power of e. Both games judge each skill at all 511 level differences
+  with exactly enough movement. Kani uses the resulting scores wherever the C++ judge reaches the
+  exponential and checks the whole decision, including who is able to stun.
   Ways around it: a skill takes its own price, as for a player, and a procedure that is no
   table has to ask by itself.
 - **B20** The dead are saved without what they had, and that is in a file as well, once. In the C++ server
