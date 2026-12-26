@@ -18,6 +18,7 @@ use serde_json::Value;
 
 mod abilities;
 mod afar;
+mod ambush;
 mod assurance;
 mod auction;
 mod auras;

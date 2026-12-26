@@ -1103,6 +1103,9 @@ fn both_timers_follow_the_model() {
         .gives(&[
             agrees("preparing_cpp"),
             agrees("preparing_rust"),
+            agrees("ambush_cpp"),
+            agrees("ambush_rust"),
+            differs("ambush_too_soon", "Spell::begin", &["running", "waiting"]),
             differs("preparation_still_linked", "Spell::lose_room", &["linked"]),
             differs("preparation_not_renewed", "Spell::finish", &["waiting"]),
             agrees("probe_joined"),

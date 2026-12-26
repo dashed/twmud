@@ -4,6 +4,7 @@
 //! | What | It begins when | It ends when |
 //! |---|---|---|
 //! | somebody waits for others who cast the same | they cast it alone | they are elsewhere, or somebody joins them |
+//! | a group prepares an ambush | they prepare | they are away at the next second, or a monk leads them |
 //! | somebody waits for others to probe a monster | they begin it alone | the same, or the monster is gone |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
@@ -250,10 +251,15 @@ impl World {
         self.takes_part_anew(who, Skill::Enforest, Does::Spreads { left: pulses });
     }
 
-    fn takes_part_anew(&mut self, who: CharacterId, spell: Skill, does: Does) {
+    /// Somebody led them, or nobody will.
+    pub(crate) fn waits_no_longer(&mut self, who: CharacterId, spell: Skill) {
         if let Some((before, _)) = self.own_part(who, spell) {
             self.rites.remove(before);
         }
+    }
+
+    fn takes_part_anew(&mut self, who: CharacterId, spell: Skill, does: Does) {
+        self.waits_no_longer(who, spell);
         if self.character(who).is_some() {
             let _ = self.rite_begins(Rite { of: who, does }, 1);
         }
@@ -261,9 +267,20 @@ impl World {
 
     fn rite_begins(&mut self, rite: Rite, pulses: i32) -> Option<RiteId> {
         // After 2^64 of them there are no more.
+        let does = rite.does;
         let rite = self.rites.insert(rite).ok()?;
-        self.waits(pulses, Timer::Rite(Performing { rite }));
+        self.next_part(Performing { rite }, does, pulses);
         Some(rite)
+    }
+
+    fn next_part(&mut self, timer: Performing, does: Does, pulses: i32) {
+        match does {
+            Does::Waits {
+                spell: Skill::GroupAttack,
+                ..
+            } => self.waits_one_second(timer),
+            _ => self.waits(pulses, Timer::Rite(timer)),
+        }
     }
 
     fn own_aura(&self, who: CharacterId, which: Aura) -> Option<RiteId> {
@@ -349,7 +366,7 @@ impl World {
         match (next, self.rites.get_mut(timer.rite)) {
             (Some(next), Some(rite)) => {
                 rite.does = next;
-                self.waits(1, Timer::Rite(timer));
+                self.next_part(timer, next, 1);
             }
             _ => {
                 self.end_rite(timer.rite);

@@ -155,6 +155,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
         holds: false,
         blows: 0,
         hunts: None,
+        is_ready: false,
         falls: None,
         grown: Vec::new(),
         under: under

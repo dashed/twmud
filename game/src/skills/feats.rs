@@ -8,8 +8,8 @@ use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
 use super::{
-    afar, around, attacks, auras, brewing, carving, doorbash, fighters, mind, probing, shifter,
-    shifting,
+    afar, around, attacks, auras, brewing, carving, doorbash, fighters, gattack, mind, probing,
+    shifter, shifting,
 };
 use crate::class::Class;
 use crate::commands::{Call, first_that_counts, whole};
@@ -750,6 +750,7 @@ pub fn use_skill<S: Played + Pages + Peace>(stage: &mut S, call: Call) -> Result
         Skill::Aura => with_skill(stage, call, auras::aura),
         Skill::Brew => with_skill(stage, call, brewing::brew),
         Skill::DoorBash => doorbash::bash(stage, call),
+        Skill::GroupAttack => with_skill(stage, call, gattack::attack),
         Skill::Probe => with_skill(stage, call, probing::probe),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),

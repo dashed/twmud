@@ -807,6 +807,11 @@ player who goes on changing, and may promise this and no more:
   join or take the monster out of the game, including while a timer is in hand. The same
   walks remove the caster and replace the room. `probing` separately compares the
   commands with C++, including the charges and the monster moving or dying.
+  A monk pays nothing to prepare an ambush. The `waiting_cast` walks drive the C++ and
+  Rust timers before and after the next second. They include losing the room or caster.
+  Withholding the next second must leave a pending timer when the model expects it to run.
+  `ambush` compares the two games through the last attacker, including a leader who dies
+  on the first blow and group members who spend mana only if they rush out.
   Three more ask for themselves. `doorbash` spends movement according to the door and the
   outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
   price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up

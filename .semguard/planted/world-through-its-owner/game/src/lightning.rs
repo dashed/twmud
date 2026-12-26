@@ -14,6 +14,7 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.builds(who, planted()); //~ world-through-its-owner
     world.comes_to_life(who); //~ world-through-its-owner
     world.calms_down(who); //~ world-through-its-owner
+    world.waits_no_longer(who, Skill::GroupAttack); //~ world-through-its-owner
     let _ = world.are_areas_deadly(); //~ world-through-its-owner
     world.sets_hit_points(who, 1); //~ world-through-its-owner
     let _ = world.has_gold(Purse::Hand(who), 1); //~ world-through-its-owner

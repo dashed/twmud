@@ -194,6 +194,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Grab => |play, given| wearing::grab(play, given.who, given.argument),
         Handler::GreatSight => uses_a_skill,
         Handler::Group => |play, given| following::group(play, given.who, given.argument),
+        Handler::GroupAttack => uses_a_skill,
         Handler::Guard => |play, given| guard::guard(play, given.who, given.argument),
         Handler::Guild => |play, given| guilds::commands::guild(play, given.who, given.argument),
         Handler::Help => |play, given| {
@@ -564,7 +565,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Edit
         | Handler::Events
         | Handler::Gateway
-        | Handler::GroupAttack
         | Handler::HolyWarcry
         | Handler::Hunt
         | Handler::Ident

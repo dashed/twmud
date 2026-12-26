@@ -250,6 +250,24 @@ test preparing_rust {
     args = ["--magic-rust"];
 }
 
+// A group waits one second even if the game processes a pulse sooner.
+test ambush_cpp {
+    ..preparing_cpp;
+    args = ["--magic-group"];
+}
+
+test ambush_rust {
+    ..preparing_rust;
+    args = ["--magic-ambush"];
+}
+
+// The clock has not reached that second yet.
+test ambush_too_soon {
+    ..ambush_rust;
+    args = ["--magic-early"];
+    expect = diverges;
+}
+
 // The old room keeps the registration.
 test preparation_still_linked {
     ..preparing_cpp;

@@ -2369,11 +2369,15 @@ const DISARMS: &[&str] = &["You try to disarm", "You send "];
 const MONK_KICKS: &[&str] = &["You attempt to kick ", "a swift kick to the face!"];
 const DOORBASHES: &[&str] = &["and it bursts open!", "with no effect"];
 const KICKS: &[&str] = &["You kick ", "You fail your kick."];
+const READY: &[&str] = &["You are now ready to group attack", FAILS];
+const AMBUSHES: &[&str] = &["You rush out to ambush ", FAILS];
+const FAILS: &str = "You try to execute an ambush, but fail utterly.";
 
 /// The same for what throws somebody down. Dee is a warrior, Eve a monk, and both have a sword. Whoever fails
 /// may sit there themselves then, and is not asked for anything more.
 const THROWS: &[Uses] = &[
     &[
+        (EVE, "gattack", READY),
         (EVE, "disarm dummy", UNTRAINED),
         (DEE, "bash nobody", &["Nobody here"]),
         (DEE, "trip dummy", UNTRAINED),
@@ -2383,7 +2387,10 @@ const THROWS: &[Uses] = &[
         (FAY, "close hatch", &["Ok."]),
         (DEE, "doorbash hatch", UNTRAINED),
     ],
-    &[(FAY, "doorbash hatch", DOORBASHES)],
+    &[
+        (FAY, "doorbash hatch", DOORBASHES),
+        (EVE, "gattack dummy", AMBUSHES),
+    ],
     &[
         (CID, "bash dummy", BASHES),
         (EVE, "mkick nobody", &["Nobody here by that name."]),
@@ -2541,7 +2548,12 @@ fn throws(seed: u64) -> History {
         CAFE,
         EVE,
         Class::Monk,
-        &[Skill::Kick, Skill::MonkKick, Skill::Trip],
+        &[
+            Skill::Kick,
+            Skill::MonkKick,
+            Skill::Trip,
+            Skill::GroupAttack,
+        ],
     );
     eve.objects = vec![sword()];
     let cid = expert(CAFE, CID, Class::Warrior, &[Skill::Bash]);

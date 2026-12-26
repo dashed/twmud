@@ -6,6 +6,8 @@
 //! [`Heart::next`] takes it from there before anything else happens. That order matters: of two that are due
 //! together, the one that began last comes first.
 
+use std::num::NonZeroU32;
+
 use super::{CharacterId, Moved, Performing, World};
 use crate::decay::Decaying;
 use crate::effects::EffectId;
@@ -109,6 +111,8 @@ impl From<Next> for Timer {
 enum News {
     /// This goes off after so many pulses.
     Begun(i32, Timer),
+    /// On the next second of the clock.
+    NextSecond(Performing),
     /// Effects have other names, and their timers go on.
     Moved(Moved),
 }
@@ -141,6 +145,10 @@ impl World {
     pub(crate) fn waits(&mut self, pulses: i32, what: impl Into<Timer>) {
         self.begun.0.push(News::Begun(pulses, what.into()));
     }
+
+    pub(super) fn waits_one_second(&mut self, rite: Performing) {
+        self.begun.0.push(News::NextSecond(rite));
+    }
 }
 
 impl Heart<Timer> {
@@ -157,6 +165,14 @@ impl Heart<Timer> {
             match news {
                 News::Begun(pulses, what) => {
                     self.in_pulses(pulses, what);
+                }
+                News::NextSecond(rite) => {
+                    // A renewed timer cannot already be due, even at the last time there is.
+                    if self.now().0 == i64::MAX {
+                        self.in_pulses(1, Timer::Rite(rite));
+                    } else {
+                        self.in_seconds(NonZeroU32::MIN, Timer::Rite(rite));
+                    }
                 }
                 News::Moved(moved) => self.rename(|timer| {
                     if let Timer::Effect(Lasting { who, effect }) = timer {

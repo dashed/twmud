@@ -728,6 +728,7 @@ spells	live	suite	magic::magic_comes_out_of_things_as_in_the_server	ok	any
 spells	live	suite	magic::whoever_casts_learns_as_in_the_server	ok	any
 spells	live	suite	magic::every_shipped_thing_works_as_in_the_server	ok	any
 spells	live	suite	feats::skills_do_what_they_do_in_the_server	ok	any
+spells	live	suite	ambush::an_ambush_goes_as_in_the_server	ok	any
 spells	live	suite	shifting::a_corpse_gives_the_same_shape_as_in_the_server	ok	any
 spells	live	suite	shifting::the_second_one_can_be_palmed	ok	any
 spells	live	suite	doorbash::a_door_gives_way_as_in_the_server	ok	any

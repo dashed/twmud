@@ -70,6 +70,7 @@ owner("may_do", "game::gods::powers"). owner("has_office", "game::gods::powers")
 owner("turns_office", "game::gods::powers").
 % Magic for which several come together: whoever is in a room reads that it is itself again.
 owner("waits_for_others", "game::spells::together"). owner("spreads_forests", "game::spells::together").
+owner("waits_for_others", "game::skills::gattack"). owner("waits_no_longer", "game::skills::gattack").
 owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spells::together").
 % An aura is paid for when it begins, and what it does from then on is for it to say.
 owner("takes_aura", "game::skills::auras"). owner("drops_aura", "game::skills::auras").

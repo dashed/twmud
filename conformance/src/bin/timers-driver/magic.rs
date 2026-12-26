@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 pub(super) fn serve(which: &str) {
     match which {
-        "cpp" | "keeps" | "forest" | "aura" => {
+        "cpp" | "keeps" | "forest" | "aura" | "group" => {
             let path = std::env::var_os("PULSE").expect("PULSE is not set");
             let mut program = Program::new(path.as_ref());
             let kind = match which {
@@ -25,6 +25,7 @@ pub(super) fn serve(which: &str) {
                 "keeps" => 1,
                 "forest" => 2,
                 "aura" => 3,
+                "group" => 4,
                 _ => unreachable!(),
             };
             drive(|action| {
@@ -49,14 +50,15 @@ pub(super) fn serve(which: &str) {
                 })
             });
         }
-        "rust" | "skips" | "grows" | "burns" | "loses" | "stops" | "probe" | "target" | "alone" => {
+        "rust" | "skips" | "grows" | "burns" | "loses" | "stops" | "probe" | "target" | "alone"
+        | "ambush" | "early" => {
             let mut cast = None;
             drive(|action| {
                 if action == "reset" {
                     cast = Some(match which {
                         "burns" | "loses" | "stops" => Cast::player(false),
                         "probe" | "target" | "alone" => Cast::player(true),
-                        _ => Cast::new(which == "grows"),
+                        _ => Cast::new(which),
                     });
                 }
                 let cast = cast.as_mut().unwrap();
@@ -94,7 +96,7 @@ fn drive(mut step: impl FnMut(&str) -> Value) {
 }
 
 enum Spell {
-    Preparing(World),
+    Preparing(World, Skill),
     Forest(World),
     Fire(Box<FireAura>),
     Probe(Box<Probe>),
@@ -103,7 +105,7 @@ enum Spell {
 impl Spell {
     fn world(&mut self) -> &mut World {
         match self {
-            Self::Preparing(world) | Self::Forest(world) => world,
+            Self::Preparing(world, _) | Self::Forest(world) => world,
             Self::Fire(fire) => fire.world(),
             Self::Probe(probe) => probe.world(),
         }
@@ -126,7 +128,12 @@ struct Cast {
 }
 
 impl Cast {
-    fn new(forest: bool) -> Self {
+    fn new(which: &str) -> Self {
+        let forest = which == "grows";
+        let skill = match which {
+            "ambush" | "early" => Skill::GroupAttack,
+            _ => Skill::Enforest,
+        };
         let land = Land {
             rooms: vec![Room::default()],
             characters: vec![Character {
@@ -161,13 +168,13 @@ impl Cast {
             }
             assert_eq!(ours.world.takes_part(who, Skill::Enforest), None);
         } else {
-            ours.world.waits_for_others(who, Skill::Enforest, 0);
+            ours.world.waits_for_others(who, skill, 0);
         }
         Self {
             spell: if forest {
                 Spell::Forest(ours.world)
             } else {
-                Spell::Preparing(ours.world)
+                Spell::Preparing(ours.world, skill)
             },
             who,
             here,
@@ -209,8 +216,20 @@ impl Cast {
                     self.in_hand = Some(Held::Aura(fire.begin(&mut self.heart)));
                     return;
                 }
+                let ambush = matches!(self.spell, Spell::Preparing(_, Skill::GroupAttack));
                 let world = self.spell.world();
-                self.heart.begin(NOW);
+                let mut now = self.heart.now();
+                if ambush {
+                    self.heart.begin(now);
+                    while let Some(event) = self.heart.next(world) {
+                        assert!(matches!(event, Event::Phase(_)));
+                    }
+                    // In the control the pulse arrives without a new second.
+                    if which != "early" {
+                        now.0 += 1;
+                    }
+                }
+                self.heart.begin(now);
                 while let Some(event) = self.heart.next(world) {
                     if let Event::Timer {
                         what: Timer::Rite(timer),
@@ -252,7 +271,7 @@ impl Cast {
                     probe.retry(alone);
                 }
                 Spell::Fire(fire) => fire.world().drops_aura(who, Aura::Fire),
-                Spell::Preparing(world) | Spell::Forest(world) => {
+                Spell::Preparing(world, _) | Spell::Forest(world) => {
                     let _ = world.end_rites(who);
                 }
             },
@@ -299,6 +318,10 @@ impl Cast {
         let forest = matches!(self.spell, Spell::Forest(_));
         let probing = matches!(self.spell, Spell::Probe(_));
         let burns = matches!(self.spell, Spell::Fire(_));
+        let preparing = match self.spell {
+            Spell::Preparing(_, skill) => Some(skill),
+            _ => None,
+        };
         let world = self.spell.world();
         self.heart.hears(world);
         let room = world.room(self.here).is_some();
@@ -315,7 +338,7 @@ impl Cast {
                 .room(self.here)
                 .is_some_and(|room| room.sector == forest)
         } else {
-            world.takes_part(self.who, Skill::Enforest).is_some()
+            world.takes_part(self.who, preparing.unwrap()).is_some()
         };
         assert_eq!(world.check(), Vec::<String>::new());
         let timers = self.heart.timers().waiting();

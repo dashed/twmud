@@ -227,6 +227,8 @@ pub struct Person {
     pub blows: i16,
     /// Whom in another room they hunt already.
     pub hunts: Option<usize>,
+    /// They have made ready for an ambush.
+    pub is_ready: bool,
     /// How they sit or rest since then.
     pub falls: Option<Position>,
     /// Effects that they are under already, the oldest first.
@@ -432,6 +434,8 @@ pub enum Next {
     Dies(usize),
     /// So many pulses pass for what goes on by itself.
     Pulses(u32),
+    /// One pulse in the next second of the clock.
+    Second,
     /// Somebody is in another room from now on.
     GoesTo(usize, Place),
     /// The empty field is replaced by one with the same number.
@@ -531,6 +535,7 @@ pub fn somebody() -> Person {
         holds: false,
         blows: 0,
         hunts: None,
+        is_ready: false,
         falls: None,
         under: Vec::new(),
         grown: Vec::new(),
@@ -717,6 +722,8 @@ pub struct Seen {
     pub charges: Vec<(i64, i64)>,
     /// The spells for several that the caster takes part in now.
     pub rites: Vec<i64>,
+    /// Who is still ready for an ambush.
+    pub ready: Vec<usize>,
     /// Everyone waiting to probe, and the monster each of them chose.
     pub probes: Vec<(i64, i64)>,
     /// The players who are still there: who, their level in each class, and what their last death took,
@@ -1347,6 +1354,9 @@ impl Scene {
                     all.push(format!("{what} {who} {whom}"));
                 }
             }
+            if person.is_ready {
+                all.push(format!("ready {who}"));
+            }
             if let Some(position) = person.falls {
                 all.push(format!("falls {who} {}", position as i64));
             }
@@ -1570,6 +1580,7 @@ impl Scene {
                 Next::AlsoTypes(who, line) => format!("also_types {who} {line}"),
                 Next::Dies(who) => format!("dies {who}"),
                 Next::Pulses(pulses) => format!("pulses {pulses}"),
+                Next::Second => "second".to_owned(),
                 Next::GoesTo(who, place) => {
                     server.tell(&format!("goes_to {who} {}", place.room().0));
                     continue;
@@ -1605,6 +1616,11 @@ impl Scene {
                     let _ = ours.falls(ours.ids[*who]);
                 }
                 Next::Pulses(pulses) => (0..*pulses).for_each(|_| ours.pulse(&mut heart)),
+                Next::Second => {
+                    heart.hears(&mut ours.world);
+                    ours.now.0 += 1;
+                    ours.pulse(&mut heart);
+                }
                 Next::GoesTo(who, place) => {
                     let room = ours.world.find_room(place.room()).unwrap();
                     let _ = ours.world.enter(ours.ids[*who], room).unwrap();
@@ -1787,6 +1803,7 @@ impl Seen {
             sky: 0,
             charges: Vec::new(),
             rites: Vec::new(),
+            ready: Vec::new(),
             probes: Vec::new(),
             players: Vec::new(),
             known: Vec::new(),
@@ -1940,6 +1957,7 @@ impl Seen {
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
                 "rite" => seen.rites.push(number(0)),
+                "ready" => seen.ready.push(number(0).try_into().unwrap()),
                 "probe" => seen.probes.push((number(0), number(1))),
                 "player" => seen.players.push(numbers(rest)),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
@@ -1979,6 +1997,7 @@ impl Seen {
 /// The scene in a [`World`], and what `game::spells` asks of the rest of the game.
 struct Ours<'a> {
     scene: &'a Scene,
+    now: UnixTime,
     world: World,
     ids: Vec<CharacterId>,
     /// The own body of each, which is another one for whoever is in a monster.
@@ -2378,6 +2397,9 @@ impl<'a> Ours<'a> {
                 };
                 world.begins_to_hunt(*who, Quarry::Somebody(ids[whom]), range, 0);
             }
+            if person.is_ready {
+                world.waits_for_others(*who, Skill::GroupAttack, 0);
+            }
             if let Some(position) = person.falls {
                 let _ = world.take_position(*who, position);
             }
@@ -2443,6 +2465,7 @@ impl<'a> Ours<'a> {
         }
         Ours {
             scene,
+            now: NOW,
             owns: ids.iter().map(|id| world.who_is(*id)).collect(),
             world,
             ids,
@@ -2564,7 +2587,7 @@ impl<'a> Ours<'a> {
 
     /// Only what goes on by itself: nobody in such a scene may be under an effect that ends in it.
     fn pulse(&mut self, heart: &mut Heart<Timer>) {
-        heart.begin(NOW);
+        heart.begin(self.now);
         while let Some(due) = heart.next(&mut self.world) {
             if let Due::Timer {
                 what: Timer::Rite(rite),
@@ -2814,6 +2837,15 @@ impl<'a> Ours<'a> {
         let fights = pairs(&|who| self.world.opponent(who));
         let holds = pairs(&|who| self.world.captive(who));
         let probes = pairs(&|who| self.world.probes(who));
+        let ready = self
+            .ids
+            .iter()
+            .enumerate()
+            .filter_map(|(who, id)| {
+                self.world.room_of(*id)?;
+                self.world.takes_part(*id, Skill::GroupAttack).map(|_| who)
+            })
+            .collect();
         let blows = self.ids.iter().enumerate();
         let blows = blows.map(|(who, id)| (who as i64, self.world.more_blows(*id).into()));
         let blows = blows.filter(|(_, more)| *more != 0).collect();
@@ -2824,10 +2856,14 @@ impl<'a> Ours<'a> {
                 .map(thing)
                 .collect(),
             people: all.iter().map(after).collect(),
-            built: comers.iter().map(|id| built(&self.world, *id)).collect(),
+            built: comers
+                .iter()
+                .map(|id| built(&self.world, *id, self.now))
+                .collect(),
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
             rites: rites.collect(),
+            ready,
             probes,
             players,
             known,
@@ -2852,7 +2888,7 @@ fn texts_of(item: &Item) -> Vec<String> {
     own.into_iter().chain(more).map(read).collect()
 }
 
-fn built(world: &World, id: CharacterId) -> Built {
+fn built(world: &World, id: CharacterId, now: UnixTime) -> Built {
     let is = world.character(id).unwrap();
     let numbers = world.numbers_of(id).unwrap();
     let Kind::Monster(kind) = is.kind() else {
@@ -2875,7 +2911,7 @@ fn built(world: &World, id: CharacterId) -> Built {
             .to_vec(),
         most_mana: numbers.more_mana.into(),
         most_moves: numbers.more_movement.into(),
-        years: (NOW.0 - numbers.born) / SECONDS_IN_A_YEAR,
+        years: (now.0 - numbers.born) / SECONDS_IN_A_YEAR,
         names: String::from_utf8_lossy(world.name_of(id).unwrap()).into(),
         looks: String::from_utf8_lossy(is.about().long_description.as_bytes()).into(),
     }
@@ -3090,7 +3126,7 @@ impl Flees for Ours<'_> {
 
 impl Clock for Ours<'_> {
     fn now(&self) -> UnixTime {
-        NOW
+        self.now
     }
 }
 

@@ -478,6 +478,13 @@ committed; with the patches applied some of them move by a few lines.
   Rust server does the same.
 - **`explode` costs what `brainstorm` costs** (`do_explode`, `skills.c`): 50
   mana, though it asks for the 20 of its own. The Rust server does the same.
+- **In an ambush whoever leads deals every blow** (`do_group_attack`,
+  `skills.c`). Those who come along pay their mana and strike nobody. Whoever
+  leads and has made ready as well counts twice, so the dice have three sides
+  more than for the same people otherwise. If they die of the first blow, by a
+  shield, the others still read that they rush out, and pay for it. The Rust
+  server does the same. Both check each second whether someone who was
+  ready is still in the room.
 - **What leaves somebody against their will is still in their last save**
   (patch 0307): a weapon that is struck out of a hand, what falls out of a bag
   that breaks (`scrap.c`), and also what they throw. If somebody else takes it

@@ -33,6 +33,7 @@
  *   blows WHO MORE       they have so many blows more in their next turn
  *   rides WHO WHOM       they ride somebody
  *   hunts WHO WHOM       they hunt somebody in another room
+ *   ready WHO            they have made ready for an ambush
  *   falls WHO POSITION   they lie like this, also in a fight
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
  *                        there is something: thing 0, 1 and so on. It is as the file has this
@@ -105,6 +106,7 @@
  *   also_types WHO LINE  somebody else types this. The answer is the same
  *   dies WHO             a monster without items dies. The answer is the same
  *   pulses N             so many pulses pass for what goes on by itself. The answer is the same
+ *   second               another pulse in the next second of the clock. The answer is the same
  *   goes_to WHO ROOM     they are in another room from now on. The answer is "done"
  *   rebuild              replace the empty field under the same number
  *   rezone               the field itself is now in the far zone
@@ -178,6 +180,16 @@
 
 int get_from_q(struct txt_q *queue, char *dest, int max);
 void init_mm(void);
+
+/* The same start as drive/clock.c and NOW. No time passes between requests. */
+static const time_t start_of_scene = 1749999990;
+static time_t clock_of_scene = start_of_scene;
+
+time_t time(time_t *out) __THROW
+{
+    if (out) *out = clock_of_scene;
+    return clock_of_scene;
+}
 
 /* ---- The random numbers, as in drive/world.c ---- */
 
@@ -872,6 +884,7 @@ static void scene(void)
 {
     int sector = word();
     long flags = word();
+    clock_of_scene = start_of_scene;
     event_init();
     forget_texts();
     /* The log is told to whoever is on it, and those of the last scene are gone. */
@@ -1083,6 +1096,16 @@ static void under(void)
     af.location = word();
     af.bitvector = word();
     affect_to_char(ch, &af);
+}
+
+/* The preparation in do_group_attack. */
+static void ready(struct char_data *ch)
+{
+    struct spevent_type *se = spevent_new();
+    se->type = SKILL_GROUP_ATTACK;
+    se->caster = ch;
+    spevent_depend_char(se, ch);
+    spevent_wait_for_others(se, real_roomp(ch->in_room));
 }
 
 static void grown(void)
@@ -1349,11 +1372,14 @@ static void state(void)
     for (; all; all = all->next) {
         int spell = all->sp_event->type;
         if (spell == SKILL_PROBE) continue; /* on both of them, counted below */
+        if (spell == SKILL_GROUP_ATTACK) continue; /* for everybody below */
         /* What goes on by itself is an aura, or waits for others. */
         if (all->sp_event->is_pulse) printf("rite %d\n", spell);
         else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
     }
     for (int i = 0; i < persons; i++) {
+        if (person[i].ch->in_room != NOWHERE && spevent_on_char(person[i].ch, SKILL_GROUP_ATTACK))
+            printf("ready %d\n", i);
         struct spevent_list *first, *next;
         SPEVENT_CHECK_CHAR(first, next, person[i].ch, SKILL_PROBE) {
             SPEVENT_CAST(first, next, person[i].ch, SKILL_PROBE);
@@ -1426,11 +1452,12 @@ static void types(int who)
     state();
 }
 
-static void pulses(void)
+static void pulses(bool second)
 {
     drawn = 0;
     goes_off = true;
-    for (int n = word(); n > 0; n--) {
+    if (second) clock_of_scene++;
+    for (int n = second ? 1 : word(); n > 0; n--) {
         pulse = (pulse + 1) % PULSE_PER_MUD_HOUR;
         event_process(pulse);
     }
@@ -1616,7 +1643,8 @@ int main(int, char **file)
             wounds(ch, GET_HIT(ch) + 11);
             state();
         }
-        else if (is_next("pulses")) pulses();
+        else if (is_next("pulses")) pulses(false);
+        else if (is_next("second")) pulses(true);
         else if (is_next("returns")) returns();
         else if (is_next("passes")) passes();
         else if (is_next("suffers")) suffers();
@@ -1677,6 +1705,7 @@ int main(int, char **file)
                 struct char_data *ch = person[word()].ch;
                 ch->hunt_info = path_to_char(ch->in_room, person[word()].ch, 1000, HUNT_THRU_DOORS);
             }
+            else if (is_next("ready")) ready(person[word()].ch);
             else if (is_next("falls")) {
                 struct char_data *ch = person[word()].ch;
                 GET_POS(ch) = word();

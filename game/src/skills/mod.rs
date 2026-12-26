@@ -13,6 +13,7 @@ mod contest;
 mod doorbash;
 pub mod feats;
 mod fighters;
+mod gattack;
 mod lessons;
 pub mod mind;
 mod probing;

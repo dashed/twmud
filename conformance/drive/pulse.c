@@ -29,7 +29,8 @@
  *                      used `slownames`: answers with how many names were looked up each time
  *   s_reset 0     a druid starts to wait, in a room that can be removed and rebuilt.
  *                 With 1, keep its registration by mistake. 2 and 3 set up a room spell
- *                 and an aura. The other s_ lines are steps of Spell in room_magic.spock,
+ *                 and an aura. 4 waits for an ambush by the clock. The other s_ lines are steps of
+ *                 Spell in room_magic.spock,
  *                 including steps while s_begin is on the stack.
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
@@ -505,19 +506,21 @@ static void ends(void)
    took the timer out of its list and gives it back after this returns. */
 static struct char_data druid;
 static struct room_data origin, replacement, *standing;
-static int present, forest;
-enum watching { watches_wait, keeps_link, watches_forest, watches_aura };
+static int present, forest, ambush;
+enum watching { watches_wait, keeps_link, watches_forest, watches_aura, watches_ambush };
 static event_func check_origin;
 
 static void spell_state(void)
 {
     /* Only the forest itself shows on the room. */
     int grows = spevent_on_room(&origin, SPELL_ENFOREST, NULL) != NULL;
-    if (grows != (forest && origin.sp_list) || spevent_on_room(&origin, SKILL_FIRE_AURA, NULL))
+    if (grows != (forest && origin.sp_list) || spevent_on_room(&origin, SKILL_FIRE_AURA, NULL)
+        || spevent_on_room(&origin, SKILL_GROUP_ATTACK, NULL))
         exit(2);
     printf("%d %d %d %d %d %d %d %d\n",
            standing == &origin, standing == &replacement, present, origin.sp_list != NULL,
-           pulse_events[next_pulse(1)].first != NULL, in_turn, druid.sp_list == NULL,
+           (ambush ? real_events : pulse_events[next_pulse(1)]).first != NULL,
+           in_turn, druid.sp_list == NULL,
            freed[0] + freed[1]);
 }
 
@@ -547,13 +550,15 @@ static void spell_step(const char *action, int kind)
         druid.in_room = origin.number = replacement.number = 1531;
         struct spevent_type *spell = spevent_new();
         forest = kind == watches_forest;
-        spell->type = kind == watches_aura ? SKILL_FIRE_AURA : SPELL_ENFOREST;
+        ambush = kind == watches_ambush;
+        spell->type = ambush ? SKILL_GROUP_ATTACK :
+                      kind == watches_aura ? SKILL_FIRE_AURA : SPELL_ENFOREST;
         spell->caster = &druid;
-        spell->is_pulse = 1;
+        spell->is_pulse = !ambush;
         spell->free_func = noted_free;
         spevent_depend_char(spell, &druid);
         check_origin = NULL;
-        if (kind == watches_wait || kind == keeps_link) {
+        if (kind == watches_wait || kind == keeps_link || ambush) {
             spevent_wait_for_others(spell, &origin);
             check_origin = spell->expire_func;
             spell->expire_func = spell_turn;
@@ -570,6 +575,12 @@ static void spell_step(const char *action, int kind)
             spevent_start(spell);
         }
     } else if (!strcmp(action, "begin")) {
+        if (ambush) {
+            /* The first pulse before the second changes must not take it. */
+            pulse = next_pulse(1);
+            event_process(pulse);
+            now++;
+        }
         pulse = next_pulse(1);
         event_process(pulse);
     } else if (!strcmp(action, "expire")) {
