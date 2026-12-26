@@ -2,7 +2,7 @@
 //! `game::hero_ring` and `game::monsters::wraiths` beside `mob_hero_ring`, `obj_hero_ring` and `herohunter`
 //! of the server.
 
-use conformance::hero::{Powers, Visit};
+use conformance::hero::{Powers, Visit, Whereabouts};
 use conformance::land::Room as Ground;
 use conformance::movement::flag::{GOD_RM, IMMORT_RM};
 use conformance::places::Place::{Carried, Inside, Room, Worn};
@@ -13,7 +13,6 @@ use conformance::shops::Goods;
 use conformance::world::NOW;
 use game::effects::numbers::Numbers;
 use game::fame::is_the_first_hero;
-use game::world::live::ItemId;
 
 use super::fame::lay_out;
 use super::*;
@@ -287,11 +286,18 @@ const SILENCE: i64 = 1 << 10;
 const AFF_SILENCE: i64 = 1 << 21;
 const SITTING: i64 = 6;
 
-/// The wraith has a turn, or somebody does something to a ring in between.
+/// The wraith has a turn, or somebody does something to a ring in between, or there are other heroes.
 #[derive(Clone, Debug)]
 enum Step {
     Turn,
     Typed(Visit),
+    Known(Vec<Save>),
+}
+
+fn some_saves(g: &mut Source) -> Vec<Save> {
+    let is_known = |_: &&&str| g.bool_with(0.6);
+    let known: Vec<_> = PLAYERS.iter().filter(is_known).copied().collect();
+    known.iter().map(|name| some_save(g, name)).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -319,7 +325,7 @@ fn some_hunting(g: &mut Source) -> Hunting {
         who.room = Some(g.int(0..ROOMS));
         who.position = *g.weighted(&[(6, STANDING), (1, SITTING), (2, SLEEPING)]);
     }
-    characters[WRAITH].position = STANDING;
+    characters[WRAITH].position = *g.weighted(&[(8, STANDING), (1, SITTING), (1, SLEEPING)]);
     let mut scene = scene(characters);
     // The wraith is not somebody who reads.
     scene.connections = (0..WRAITH).map(Some).collect();
@@ -347,14 +353,13 @@ fn some_hunting(g: &mut Source) -> Hunting {
     }
     scene.land.items = items;
     scene.land.ask_monsters();
-    let is_known = |_: &&&str| g.bool_with(0.6);
-    let known: Vec<_> = PLAYERS.iter().filter(is_known).copied().collect();
-    let some_step = |g: &mut Source| match g.bool_with(0.85) {
-        true => Step::Turn,
-        false => Step::Typed(some_visit(g, &[0, 1, 2])),
+    let some_step = |g: &mut Source| match g.int(0..20) {
+        0 => Step::Known(some_saves(g)),
+        1..4 => Step::Typed(some_visit(g, &[0, 1, 2])),
+        _ => Step::Turn,
     };
     Hunting {
-        saves: known.iter().map(|name| some_save(g, name)).collect(),
+        saves: some_saves(g),
         steps: (0..14).map(|_| some_step(g)).collect(),
         scene,
     }
@@ -377,6 +382,16 @@ const HUNTED: [(&str, &str); 11] = [
     ("it destroys a ring", "grimaces happily."),
 ];
 
+/// Whether the hero has a ring.
+fn is_kept(ours: &Ours) -> bool {
+    let world = &ours.land.world;
+    ours.land.items.iter().any(|item| {
+        let is_ring = world.item(*item).is_some_and(|is| is.number().0 == RING);
+        let holder = world.holder(*item).filter(|_| is_ring);
+        holder.is_some_and(|holder| is_the_first_hero(world, holder, NOW))
+    })
+}
+
 /// The wraith goes where it goes in the server, says the same, wakes the same people, and has the same rings.
 #[test]
 fn the_wraith_hunts_for_the_rings_as_in_the_server() {
@@ -389,6 +404,8 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
         "it wakes somebody",
         "nothing for it",
         "the hero keeps it",
+        "it gets up",
+        "the one who has it is the hero now",
     ];
     reaches(
         &[&seen[..], &others].concat(),
@@ -407,7 +424,15 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
             ours.chances(1);
             for (n, step) in case.steps.iter().enumerate() {
                 let before = ours.whereabouts();
+                let wraith = ours.land.characters[WRAITH];
+                let sought = ours.land.world.search_of(wraith);
                 let (theirs, our) = match step {
+                    Step::Known(saves) => {
+                        lay_out(&lib, saves);
+                        server.knows_everybody_in(&lib);
+                        ours.knows_everybody(saves);
+                        continue;
+                    }
                     Step::Turn => (server.lets_hunt(WRAITH), ours.lets_hunt(WRAITH)),
                     // The emperor is not here.
                     Step::Typed(Visit {
@@ -435,15 +460,20 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
                 cover(is_turn && after[WRAITH][0] == 0, "it is at home");
                 let woke = (0..WRAITH).any(|who| before[who][1] < after[who][1]);
                 cover(is_turn && woke, "it wakes somebody");
-                cover(is_turn && !our.1 && our.0.is_empty(), "nothing for it");
+                let does_nothing = is_turn && !our.1 && our.0.is_empty();
+                cover(does_nothing, "nothing for it");
+                let position = |of: &Whereabouts| of[WRAITH][1];
+                cover(
+                    is_turn && position(&before) < position(&after),
+                    "it gets up",
+                );
+                let gives_up = sought.is_some() && ours.land.world.search_of(wraith).is_none();
+                cover(
+                    does_nothing && gives_up && is_kept(&ours),
+                    "the one who has it is the hero now",
+                );
             }
-            let world = &ours.land.world;
-            let is_kept = |item: &ItemId| {
-                let is_ring = world.item(*item).is_some_and(|is| is.number().0 == RING);
-                let holder = world.holder(*item).filter(|_| is_ring);
-                holder.is_some_and(|holder| is_the_first_hero(world, holder, NOW))
-            };
-            cover(ours.land.items.iter().any(is_kept), "the hero keeps it");
+            cover(is_kept(&ours), "the hero keeps it");
         },
     );
 }
