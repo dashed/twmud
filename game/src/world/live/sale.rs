@@ -383,6 +383,11 @@ impl World {
         lot
     }
 
+    /// Whoever has won a vote gets a point.
+    pub(crate) fn owes_a_hero_point(&mut self, to: Name) -> LotId {
+        self.owe(to, None, None, 1)
+    }
+
     /// The oldest first.
     pub(crate) fn all_owed(&self) -> Vec<LotId> {
         let owed = self

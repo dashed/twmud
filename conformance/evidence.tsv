@@ -888,6 +888,7 @@ auction	live	suite	telling::debts::a_debt_goes_with_the_save	ok	any
 auction	live	suite	telling::debts::a_sale_follows_a_new_name	ok	any
 auction	live	suite	stories::an_auction_ends_the_same	ok	any
 auction	live	suite	stories::sales_in_any_order_end_the_same	ok	any
+auction	live	suite	stories::a_vote_ends_the_same	ok	any
 auction	proof	kani	game::world::live::sale::proofs::one_read_settles_one_attempt	proved	linux
 auction	proof	kani	game::world::live::sale::proofs::retrying_an_installed_payment_is_noticed	refuted	linux
 auction	proof	kani	game::world::live::money::proofs::what_does_not_fit_is_in_the_pile	proved	linux
@@ -898,6 +899,9 @@ auction	proof	kani	rules::auction::proofs::a_lost_item_at_shutdown_is_noticed	re
 auction	proof	kani	rules::auction::proofs::whatever_is_typed_makes_no_gold	proved	linux
 auction	proof	kani	rules::auction::proofs::a_sum_without_room_is_noticed	refuted	linux
 auction	proof	kani	rules::auction::proofs::all_gold_of_a_sale_is_somebodys	proved	linux
+auction	proof	kani	rules::votes::proofs::each_nominee_can_join_or_take_the_lead	proved	linux
+auction	proof	kani	rules::votes::proofs::everybody_with_the_most_votes_has_one_chance	proved	linux
+auction	proof	kani	rules::votes::proofs::a_tie_that_the_first_one_wins_is_noticed	refuted	linux
 auction	proof	kani	equal::bids::a_bid_counts_in_both	proved	linux
 auction	proof	kani	equal::bids::a_price_may_be_asked_in_both	proved	linux
 auction	proof	kani	equal::bids::a_coin_too_few_here_is_noticed	refuted	linux

@@ -140,10 +140,12 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // It is for a corpse that is called after them.
     ("returns", "cast 'resurrection' propann"),
     ("returns", "cast 'resurrection' propdee"),
+    // Bob is at the menu, and they can still win.
+    ("vote", "vote propbob"),
 ];
 
-/// A line that begins with this finds somebody in its own way. Its story says who reads what of it.
-const FINDS_BY_ITSELF: &str = "page ";
+/// A line that begins with one of these finds somebody in its own way. Its story says who reads what of it.
+const FIND_BY_THEMSELVES: [&str; 3] = ["nominate ", "page ", "vote "];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 1] = ["do_insult"];
@@ -291,6 +293,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("typo", &[(GOD, "typo dore"), (ANN, "typo two words")]),
     ("use", &[(ANN, "use wand propbob"), (ANN, "affects")]),
+    ("vote", &[(ANN, "vote"), (ANN, "vote propbob")]),
     (
         "wear",
         &[
@@ -1088,6 +1091,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "nohassle"),
         ],
     ),
+    ("nominate", &[(GOD, "nominate"), (GOD, "nominate propann")]),
     (
         "noshout",
         &[
@@ -3839,7 +3843,8 @@ fn finds_whom_it_names(history: &History, there: &Record) {
     let players = history.players.iter().map(|player| player.name.as_str());
     let players: Vec<_> = players.collect();
     let lines = history.commands();
-    let lines = lines.filter(|line| !line.starts_with(FINDS_BY_ITSELF));
+    let by_itself = |line: &str| FIND_BY_THEMSELVES.iter().any(|one| line.starts_with(one));
+    let lines = lines.filter(|line| !by_itself(line));
     let mut wrong = finds_nobody(&players, lines, &there.log);
     let name = history.name;
     let of_it = NOBODY_THERE.iter().filter(|(story, _)| *story == name);
@@ -5959,7 +5964,7 @@ fn wishes(seed: u64) -> History {
 /// So many pulses has a round of the auction, and one more.
 const ROUND: usize = 81;
 
-/// They hear the auctioneer.
+/// They hear the auctioneer, and whoever tells of a vote.
 fn hears_all(name: &str) -> Save {
     Save {
         channels: 0,
@@ -6216,6 +6221,93 @@ fn any_sales(seed: u64) -> History {
         story = story.step(&step.to_string(), &[(does.0, &does.1)], pulses);
     }
     story.stop()
+}
+
+/// A god has two nominated, and then one of them alone. Each has a vote, and there is a tie.
+fn vote(seed: u64) -> History {
+    let god = |name| Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..hears_all(name)
+    };
+    let nominated = [
+        (GOD, "nominate propann"),
+        (GOD, "nominate propbob"),
+        (GOD, "vote start"),
+    ];
+    let both = [
+        (ANN, "vote propbob"),
+        (BOB, "vote propbob"),
+        (BOB, "vote propann"),
+    ];
+    let mut ann = hears_all(ANN);
+    ann.objects = vec![key()];
+    // What Bob carries is read again when the game awards the point at the menu.
+    let mut bob = hears_all(BOB);
+    bob.objects = vec![item(1, -1), item(2, -1)];
+    History::new("vote", seed, city)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(GOD, god(GOD), false)
+        .log_in(GOD)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "nobody is nominated",
+            &[
+                (GOD, "vote"),
+                (GOD, "vote start"),
+                (GOD, "vote stop"),
+                (GOD, "vote clear"),
+                (GOD, "vote help"),
+                (GOD, "nominate"),
+                (GOD, "nominate propgus"),
+                (GOD, "nominate dummy"),
+                (ANN, "vote"),
+                (ANN, "vote help"),
+                (ANN, "vote start"),
+                (ANN, "vote propbob"),
+            ],
+            9,
+        )
+        .step("two are nominated", &nominated, 6)
+        .step("a tie", &both, 4)
+        .step(
+            "all have voted",
+            &[
+                (GOD, "vote"),
+                (GOD, "vote start"),
+                (GOD, "vote clear"),
+                (GOD, "vote propgod"),
+                (GOD, "vote propann the great"),
+                (GOD, "vote stop"),
+                (ANN, "vote"),
+                (ANN, "vote propbob"),
+                (BOB, "vote propbob"),
+            ],
+            24,
+        )
+        .step("two are nominated again", &nominated, 6)
+        .step("another tie", &both, 4)
+        .step("chance decides", &[], 6 * ROUND)
+        .step("and a third time", &nominated, 6)
+        .step("bob leads", &both[..1], 4)
+        .step("bob goes to the menu", &[(BOB, "quit")], 4)
+        .step(
+            "bob can still win",
+            &[(GOD, "vote propbob"), (GOD, "vote")],
+            3,
+        )
+        .step("bob wins", &[], 6 * ROUND)
+        .step("bob is back", &[(BOB, "1"), (BOB, "score")], 4)
+        .step("only bob", &nominated[1..], 6)
+        .step("ann votes for bob", &both[..1], 3)
+        .hangs_up(BOB, 6 * ROUND)
+        // Losing the link leaves a body. A purge removes the body too.
+        .step("ann is nominated", &[nominated[0], nominated[2]], 6)
+        .step("ann is gone", &[(GOD, "purge propann")], 6 * ROUND)
+        .stop()
 }
 
 /// Something breaks in the server. Everybody in the game has a new save beside their last one: whoever
@@ -7573,6 +7665,29 @@ fn sales_in_any_order_end_the_same() {
     ] {
         assert!(reads(text), "nobody reads {text}");
     }
+}
+
+#[test]
+fn a_vote_ends_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let told = tell_all(vote, &not_yet);
+    told.are_read_in(
+        &[
+            ("nobody is nominated", GOD, "But no candidates"),
+            ("nobody is nominated", GOD, "is not present in this world"),
+            ("nobody is nominated", ANN, "No vote in session"),
+            ("a tie", BOB, "You cannot vote for yourself!"),
+            ("all have voted", GOD, "a vote is already in progress"),
+            ("all have voted", GOD, "cancelled by the Gods"),
+            ("all have voted", ANN, "you have already voted once"),
+            ("chance decides", ANN, "Winner chosen by random"),
+            ("bob can still win", GOD, "1 votes: Propbob"),
+            ("bob wins", ANN, "Winner Propbob Winner"),
+            ("propbob loses the link", ANN, "Winner Propbob Winner"),
+            ("ann is gone", GOD, "The Winner has left TW"),
+        ],
+        &[("bob can still win", GOD, "Thank you for your vote")],
+    );
 }
 
 #[test]

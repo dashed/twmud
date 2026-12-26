@@ -417,7 +417,7 @@ impl<P> game::gods::purging::Scene for Play<'_, P> {
 
     fn purged(&mut self, _: CharacterId, player: &Name) {
         let sent = self.sessions.purged(player, self.game);
-        auction::is_left_by(self, player);
+        auction::is_gone(self, player);
         let _ = self.whole_save(player);
         self.game.sends(sent);
     }
@@ -860,7 +860,7 @@ impl<P> presence::Scene for Play<'_, P> {
         match self.sessions.left_the_world(account, self.game) {
             Some(sent) => self.game.sends([sent]),
             // Nobody is at the menu with them.
-            None => auction::is_left_by(self, &player),
+            None => auction::is_gone(self, &player),
         }
     }
 

@@ -28,7 +28,7 @@ use game::world::number::{Direction, RoomNumber};
 use game::{
     aliases, asking, attacking, auction, carrying, drinking, fame, fight, giving, guilds, idle,
     looking, mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings,
-    shapes, tag, tells, wearing, who,
+    shapes, tag, tells, votes, wearing, who,
 };
 
 use crate::missing::Part;
@@ -311,6 +311,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Nohassle => |play, given| judging::nohassle(play, given.who, given.argument),
         Handler::Noshout => |play, given| judging::noshout(play, given.who, given.argument),
+        Handler::Nominate => |play, given| votes::nominate(play, given.who, given.argument),
         Handler::NotHere => |play, given| {
             let text = "Sorry, but you cannot do that here!\n\r";
             play.tell(given.who, text);
@@ -511,6 +512,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let texts = play.texts();
             notes::view(play, given.who, given.argument, &texts.writings);
         },
+        Handler::Vote => |play, given| votes::vote(play, given.who, given.argument),
         Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
@@ -573,7 +575,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston
-        | Handler::Nominate
         | Handler::Palm
         | Handler::Path
         | Handler::Peek
@@ -593,7 +594,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::String
         | Handler::Swapzone
         | Handler::Track
-        | Handler::Vote
         | Handler::Vprint
         | Handler::Zexit
         | Handler::Zreset => return None,

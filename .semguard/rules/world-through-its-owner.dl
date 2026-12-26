@@ -85,6 +85,9 @@ owner("give_item", "game::player::saving"). owner("give_gold", "game::player::sa
 owner("offers", "game::auction"). owner("gives_back_the_bid", "game::auction").
 owner("bids", "game::auction"). owner("sale_ends", "game::auction").
 owner("hands_over_what_is_owed", "game::auction"). owner("is_in_their_save", "game::auction").
+% Only the vote changes the ballot, except to remove a nominee who has left the game.
+owner("election_mut", "game::votes"). owner("election_mut", "game::auction::is_gone").
+owner("owes_a_hero_point", "game::votes").
 owner("expects_to_see", "game::player::away"). owner("sees_payment", "game::player::away").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").

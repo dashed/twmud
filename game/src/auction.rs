@@ -401,6 +401,13 @@ pub fn is_left_by(game: &mut impl Auctioning, player: &Name) {
     }
 }
 
+/// Nobody is there any more with this character: at the menu the connection is gone, and in the game the body
+/// of somebody without one. They win no vote either: `forget_char`.
+pub fn is_gone(game: &mut impl Auctioning, player: &Name) {
+    is_left_by(game, player);
+    game.world_mut().election_mut().is_left_by(player);
+}
+
 /// The thing goes back to the seller, and then the bid to whoever has bid.
 fn ends(game: &mut impl Auctioning, why: Over) {
     let ended = game.world_mut().sale_ends(why, Others::default());
