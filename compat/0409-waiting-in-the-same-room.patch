@@ -107,7 +107,7 @@ diff --git a/src/skills.c b/src/skills.c
  void probe_info(char_data *ch, char_data *vict) {
    int lvl=GetMaxLevel(ch);
    char buf[MAX_STRING_LENGTH];
-@@ -7390,7 +7383,6 @@
+@@ -7392,7 +7385,6 @@
    se = spevent_new();
  
    se->type = SKILL_PROBE;
@@ -115,7 +115,7 @@ diff --git a/src/skills.c b/src/skills.c
    se->caster = ch;
  
    if(casters) {
-@@ -7404,27 +7396,13 @@
+@@ -7406,27 +7398,13 @@
    }
  
    se->is_pulse = 1;
@@ -144,7 +144,7 @@ diff --git a/src/skills.c b/src/skills.c
  
  ACMD(do_group_attack) {
    char buf[MAX_STRING_LENGTH];
-@@ -7523,24 +7501,10 @@
+@@ -7525,24 +7503,10 @@
    se = spevent_new();
  
    se->type = SKILL_GROUP_ATTACK;

@@ -80,6 +80,7 @@ mod play;
 mod players;
 mod port;
 mod position;
+mod probing;
 mod procedures;
 mod program_list;
 mod programs;

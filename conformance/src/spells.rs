@@ -42,7 +42,7 @@ use game::riding;
 use game::save::record::{self, Skill as Learned};
 use game::save::{InFile, Installed, Writable};
 use game::scraps::{self, Harm};
-use game::session::Name;
+use game::session::{Name, Pager, Reader};
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
@@ -50,7 +50,7 @@ use game::skills::{Aura, Known, Played, Skill, auras};
 use game::slot::Slot;
 use game::spells::working::{Fate, Goal, Magic, Source, Working, work};
 use game::spells::{due, together, use_magic};
-use game::telling::{Attention, Connections, Noticed, Stage};
+use game::telling::{Attention, Connections, Line, Noticed, Pages, Stage, Telling};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
@@ -426,6 +426,10 @@ impl Thing {
 pub enum Next {
     /// The first one types this.
     Types(String),
+    /// Somebody else types this.
+    AlsoTypes(usize, String),
+    /// A monster without items dies.
+    Dies(usize),
     /// So many pulses pass for what goes on by itself.
     Pulses(u32),
     /// Somebody is in another room from now on.
@@ -1552,6 +1556,8 @@ impl Scene {
         for next in all {
             let request = match next {
                 Next::Types(line) => format!("types {line}"),
+                Next::AlsoTypes(who, line) => format!("also_types {who} {line}"),
+                Next::Dies(who) => format!("dies {who}"),
                 Next::Pulses(pulses) => format!("pulses {pulses}"),
                 Next::GoesTo(who, place) => {
                     server.tell(&format!("goes_to {who} {}", place.room().0));
@@ -1583,6 +1589,10 @@ impl Scene {
         for next in all {
             match next {
                 Next::Types(line) => ours.reads(line),
+                Next::AlsoTypes(who, line) => ours.reads_as(*who, line),
+                Next::Dies(who) => {
+                    let _ = ours.falls(ours.ids[*who]);
+                }
                 Next::Pulses(pulses) => (0..*pulses).for_each(|_| ours.pulse(&mut heart)),
                 Next::GoesTo(who, place) => {
                     let room = ours.world.find_room(place.room()).unwrap();
@@ -1956,7 +1966,8 @@ struct Ours<'a> {
     ids: Vec<CharacterId>,
     /// The own body of each, which is another one for whoever is in a monster.
     owns: Vec<CharacterId>,
-    /// Of what the first one does now.
+    /// Who is typing now, and whose rights count.
+    typing: usize,
     whose: Whose,
     things: Vec<ItemId>,
     corpses: Vec<ItemId>,
@@ -2331,6 +2342,7 @@ impl<'a> Ours<'a> {
             owns: ids.iter().map(|id| world.who_is(*id)).collect(),
             world,
             ids,
+            typing: 0,
             whose: Whose::HANDED_ON,
             things,
             corpses: Vec::new(),
@@ -2404,7 +2416,12 @@ impl<'a> Ours<'a> {
 
     /// Something happens, after all that was read until now.
     fn reads(&mut self, line: &str) {
-        let me = self.ids[0];
+        self.reads_as(0, line);
+    }
+
+    fn reads_as(&mut self, who: usize, line: &str) {
+        self.typing = who;
+        let me = self.ids[who];
         let is = self.world.character(me).unwrap();
         let flags = self.world.flags_of(me).unwrap().affected;
         let actor = Actor {
@@ -2413,7 +2430,7 @@ impl<'a> Ours<'a> {
             ..typed::somebody(
                 is.life().position().known().unwrap(),
                 is.life().level(),
-                self.scene.people[0].is_god.into(),
+                self.scene.people[who].is_god.into(),
             )
         };
         types(self, actor, me, line, Ours::come_out, |ours, call| {
@@ -2431,7 +2448,8 @@ impl<'a> Ours<'a> {
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }
         });
-        self.comes_home(0);
+        self.comes_home(who);
+        self.typing = 0;
     }
 
     /// Only what goes on by itself: nobody in such a scene may be under an effect that ends in it.
@@ -2808,9 +2826,27 @@ fn is_a_chameleon(world: &World, who: CharacterId) -> bool {
     effects.any_of(Skill::ChameleonSkin.number() as i16)
 }
 
+impl Pages for Ours<'_> {
+    fn page(&mut self, who: CharacterId, text: &[u8]) {
+        if self.attention(who) == Attention::Away {
+            return;
+        }
+        if self.world.has_chosen(who, PlayerFlags::CONTINUOUS) {
+            return self.tell(who, Line::Colored(text));
+        }
+        let reader = Reader {
+            colors: self.world.sees_colors(who),
+            pages: true,
+            compact: false,
+        };
+        let (page, _) = Pager::show(text.into(), reader);
+        self.send(who, &page);
+    }
+}
+
 impl Played for Ours<'_> {
     fn player(&self) -> CharacterId {
-        self.ids[0]
+        self.ids[self.typing]
     }
 
     fn whose(&self) -> Whose {

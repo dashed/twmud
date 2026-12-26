@@ -1,0 +1,20 @@
+Let a probe say which monster runs
+
+A probe tells from level 30 on whether the monster runs when it is nearly
+dead. It asked for the setting that a player makes with "wimpy", which no
+monster has, and so it said "Won't run!" of every one. Whether a monster runs
+is in its record, and the fight has always asked for that.
+
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -7242,7 +7242,9 @@
+   }
+ 
+   if(lvl >= 30) {
+-    if(!IS_SET(vict->specials.flags, PLR_WIMPY)) {
++    /* Either is enough to make them run: DamageMessages. */
++    if(!IS_SET(vict->specials.mob_act, ACT_WIMPY) &&
++       !IS_SET(vict->specials.flags, PLR_WIMPY)) {
+       cprintf(ch, "Wimpy: $CBWon't run!$CN\n\r");
+     } else {
+       cprintf(ch, "Wimpy: $CBDefault$CN\n\r");

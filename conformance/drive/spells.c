@@ -102,6 +102,8 @@
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
+ *   also_types WHO LINE  somebody else types this. The answer is the same
+ *   dies WHO             a monster without items dies. The answer is the same
  *   pulses N             so many pulses pass for what goes on by itself. The answer is the same
  *   goes_to WHO ROOM     they are in another room from now on. The answer is "done"
  *   rebuild              replace the empty field under the same number
@@ -1395,14 +1397,14 @@ static void comes_home(struct person *one)
     if (one->own && one->ch->orig != one->own) one->ch = one->own;
 }
 
-static void types(void)
+static void types(int who)
 {
     drawn = 0;
     goes_off = true;
-    who_is_behind(&person[0]);
-    typed_line(person[0].ch, rest + 1);
+    who_is_behind(&person[who]);
+    typed_line(person[who].ch, rest + 1);
     check_bottle();
-    comes_home(&person[0]);
+    comes_home(&person[who]);
     goes_off = false;
     told();
     state();
@@ -1590,7 +1592,14 @@ int main(int, char **file)
         request[strcspn(request, "\n")] = 0;
         rest = request;
         if (is_next("spell")) spell();
-        else if (is_next("types")) types();
+        else if (is_next("types")) types(0);
+        else if (is_next("also_types")) types(word());
+        else if (is_next("dies")) {
+            struct char_data *ch = person[word()].ch;
+            drawn = 0;
+            wounds(ch, GET_HIT(ch) + 11);
+            state();
+        }
         else if (is_next("pulses")) pulses();
         else if (is_next("returns")) returns();
         else if (is_next("passes")) passes();
