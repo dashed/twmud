@@ -102,6 +102,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
+| `one-behind-each-handle` | Whoever comes into the world gets a handle of their own, and so does each item: the files that have the tables make no second one, and swap no two (A4, B1, B2) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
@@ -231,7 +232,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole`, `rules::things::what_is_met_is_listed`, `game::player::item::proofs::no_number_is_cut` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed`, `rules::things::what_is_said_to_be_in_the_next_is_noticed`, `game::player::item::proofs::a_number_that_is_cut_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
 | A2 | `rules::install::there_is_always_a_whole_save`, `rules::install::installed_is_true`, `rules::install::failed_says_how_far`, `rules::install::the_rest_is_finished`, `rules::install::what_is_read_stays`, `rules::install::proofs::a_whole_save_is_there_whenever_it_stops`, `rules::recovery::proofs::a_readable_save_becomes_name`, `rules::recovery::proofs::who_was_deleted_stays_deleted`, `rules::recovery::proofs::no_readable_save_is_thrown_away` | `rules::install::a_name_before_the_bytes_is_noticed`, `rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::a_cut_save_that_is_taken_is_noticed`, `rules::install::proofs::a_swap_before_the_flush_is_noticed`, `rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed`, `rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed` | `install::Installed - compile fail #1`, `save::install::Installed - compile fail #1` |
 | A3 | `rules::things::each_is_in_one_place`, `rules::things::what_it_is_in_is_there`, `rules::things::one_in_a_slot`, `rules::things::what_is_added_is_first`, `rules::things::what_is_put_is_first`, `rules::things::what_is_in_it_goes_too`, `rules::things::all_are_handed_over`, `rules::within::both_ends_agree`, `rules::within::nothing_is_in_itself`, `rules::within::one_thing_moves`, `rules::within::what_is_taken_is_nowhere`, `rules::within::clear_takes_all`, `game::world::live::within::proofs::every_holder_is_read_as_it_was` | `rules::things::who_forgets_what_is_inside_is_noticed`, `rules::things::two_in_a_slot_are_noticed`, `rules::within::who_stays_with_the_old_holder_is_noticed`, `rules::within::whoever_goes_into_themselves_is_noticed`, `game::world::live::within::proofs::two_places_with_one_number_are_noticed` | `things::Things - compile fail #1`, `within::Within - compile fail #1`, `world::live::World::add_item - compile fail #1`, `world::live::World::add_item - compile fail #2`, `world::live::World::add_item - compile fail #3`, `world::live::item::Item - compile fail #1`, `world::live::item::Item - compile fail #2`, `world::live::item::Item - compile fail #3` |
-| A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
+| A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2`, `world::live::character::Character - compile fail #4` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
 | A7 | `rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels`, `rules::progress::proofs::a_robber_gives_nothing`, `rules::progress::proofs::what_was_given_can_come_back`, `rules::progress::proofs::a_death_costs_once`, `rules::progress::proofs::a_level_is_one_of_one_class`, `rules::progress::proofs::a_level_costs_its_experience`, `rules::progress::proofs::experience_comes_home_and_no_level_does`, `game::world::live::character::reward::proofs::nobody_loses_by_a_kill` | `rules::progress::proofs::a_death_that_costs_twice_is_noticed`, `rules::progress::proofs::a_level_for_nothing_is_noticed`, `game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed` | `progress - compile fail #1`, `progress::Given - compile fail #1`, `progress::Given - compile fail #2` |
@@ -242,6 +243,29 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
 | B9 | `game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it`, `game::skills::using::proofs::a_skill_is_drawn_and_paid_once`, `game::skills::using::proofs::a_skill_that_draws_first_is_paid_once` | `game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed` | `skills::using - compile fail #1`, `skills::using - compile fail #2`, `skills::using - compile fail #3`, `skills::using - compile fail #4` |
 | B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself`, `game::channels::log::proofs::it_is_read_as_in_the_server`, `game::channels::entry::proofs::a_switch_is_for_one_subject` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said. A line for the log without which gods may read it: `channels::entry::Entry - compile fail #1`. A line for its file from anywhere else: `channels::entry::LogLine - compile fail #1` |
+
+### Who goes through it
+
+A proof about code that the game goes around is worth nothing. This says of each of them what makes the game
+go through the code that is proved: a type, so that the way around it does not compile, or a rule of semguard,
+which sees names and is no proof. `proved-is-used` sees besides that what is proved in `rules` has a caller.
+
+| | What makes the game go through it |
+|---|---|
+| A1 | Clippy refuses the reader and the writer of `savefile` outside of `game::save` and `tw::saves`, and only a `Writable` there, or a `Whole`, has bytes for a file; `whole-saves-in-tw` for `tw` |
+| A2 | `files-in-one-place`: beside `server::files`, only `machine::install` touches files, by the steps that are proved. Types: only they give an `Installed`, without which no player leaves who is not deleted for good. Nothing refuses one that is older than what the player did last |
+| A3 | Types: `rules::things::Things` has the items and their places, both private, and `World` has the only one |
+| A4 | Types: only an `Arena` gives an `Id`, and only for what goes into it; `one-behind-each-handle` for the files that have the tables |
+| A5 | Types: what somebody has is an `Account`, which only `World::pay` changes; `gold-for-a-reason` for whoever makes gold or destroys it. How much a mortal may have in hand and in the bank is for whoever pays them: nothing makes them ask |
+| A7 | Types: the fields of `Progress` are private; `levels-in-one-place`, so that nobody begins a second one |
+| A11 | The same as for A1: there is one reader, and all who read a save come through it |
+| B1 | Types: only `rules::timers` makes a `Timer`, and has what waits; `one-list-of-what-waits`, so that what begins has one |
+| B2 | Types: `World` hands out effects and numbers to look at, and changes them only by the steps of `rules::effects`; clippy for `Effects::of_save` |
+| B4 | Types: the one number of a `Date` is private, and it comes only from a time or from the date before it; `one-clock`, so that a pulse has one time |
+| B5 | `same-every-time`: what runs has one kind of `Random`, and the start of the server makes it |
+| B6 | `commands-through-interpret`: whatever somebody types, orders or writes in a script comes to its command by the one function that asks. For whom a script or an order is carried out is said by whoever does so, and that is only read |
+| B9 | Types: only `skills::using` gives an `Able`, to whoever may, and one draw uses it up; `skills-through-their-table` for the skills, and `magic-through-its-caster` for the spells, which are only compared |
+| B14 | `news-through-channels`: whoever tells something to all who play asks `who_hears`, or has a line there with the reason |
 
 ### What is trusted
 
@@ -421,8 +445,10 @@ player who goes on changing, and may promise this and no more:
 ### A4 A handle finds what it was made for, or nothing
 
 - **Ways around it:** none from outside: `World` gives a `&mut` to no whole character, item or room. The
-  files in `game/src/world/live/` own the tables, and could still put something else behind an `Id`. The
-  theorem would call that a change of the thing. None of them does, by reading.
+  files in `game/src/world/live/` own the tables, and the theorem would call it a change of the thing if one of
+  them put something else behind an `Id`. For that it needs a second one, and no character and no item can be
+  copied. The rule `one-behind-each-handle` sees that they make none and swap no two. Of rooms, which are made
+  once, when the world begins, that is only read.
 - **Closed:** writing an `Id` or a `Birth`; putting another character, item or room behind an `Id`:
   whoever changes an item or a room gets all about it but its number; copying `Handles`, and so a
   whole world, after which two things could have the same number. Examples that go these ways do not
@@ -672,8 +698,8 @@ player who goes on changing, and may promise this and no more:
   ends takes its own flags and numbers with it and nothing else; what has ended does nothing; each effect
   of a save counts once; and no order of the changes matters for a number, as long as only one of them is
   about the guild. Two wrong ends are refuted: one that takes a flag away that something else still
-  gives, as the server did, and one that brings back what an attack took away. Missing for the whole:
-  nothing stops a file in `live/` that puts a whole character in the place of another; and what `World`
+  gives, as the server did, and one that brings back what an attack took away. Nobody can put
+  a whole character with other effects in the place of another: see A4. Missing for the whole: what `World`
   does with the effects when somebody comes and goes is only compared. In C++ the tests cover what 0062
   and the patches after it mended. Continual light and continual darkness take each other away when somebody
   comes into a room: `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to

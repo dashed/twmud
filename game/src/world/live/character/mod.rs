@@ -112,9 +112,15 @@ pub use start::Beginner;
 /// }
 /// ```
 ///
-/// A copy is for looking at. What could bring it into the world, a player's [`Login`], does not come
-/// out of it.
-#[derive(Clone, Debug)]
+/// Nor is there ever a second one of anybody, whom one could put in the place of the first:
+///
+/// ```compile_fail,E0277
+/// use game::world::live::Character;
+/// fn twin(who: &Character) -> Character {
+///     Clone::clone(who)
+/// }
+/// ```
+#[derive(Debug)]
 pub struct Character {
     who: Who,
     about: About,

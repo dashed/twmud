@@ -79,6 +79,11 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
         names.map(str::to_owned).collect()
     };
     let mut wrong = Vec::new();
+    let through = self::lines::<2>(text);
+    let through = through.iter().filter(|line| line[0] == row.id).count();
+    if through != 1 {
+        wrong.push(format!("{through} lines say who goes through it"));
+    }
     if row.now[1] == Some(6) && !names(proved).iter().any(|name| name.ends_with(REFINES)) {
         wrong.push("nothing shows that each step is one of the model".to_owned());
     }
@@ -170,6 +175,7 @@ fn each_level_has_its_evidence() {
     // Nor is there anything about a level that nobody claims.
     let proved = rows.iter().filter(|row| row.now[1] >= Some(5)).count();
     assert_eq!(lines::<4>(&text).len(), proved);
+    assert_eq!(lines::<2>(&text).len(), proved);
     let found = problems(&text, &evidence());
     assert_eq!(found, Vec::<String>::new());
 }
@@ -243,6 +249,11 @@ fn a_claim_too_many_is_noticed() {
             "A10: is done when its goal is reached, and not before",
         ),
         ("### A9 ", "### ", "A9: has no text"),
+        (
+            "| B6 | `commands-through-interpret`",
+            "| `commands-through-interpret`",
+            "B6: 0 lines say who goes through it",
+        ),
         ("| A4 | A handle", "| A3 | A handle", "A3: is there twice"),
     ] {
         let found = changed(from, to);

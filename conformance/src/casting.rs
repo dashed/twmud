@@ -471,8 +471,9 @@ impl<'a> Ours<'a> {
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let things = Things::Go;
         let (pattern, left) = world.extract_character(pattern, things).unwrap();
+        let pattern = pattern.with(left.money);
         let mut body = |name: &str, room: i64, position: Position, classes: ClassSet| {
-            let mut one = pattern.clone().with(left.money);
+            let mut one = pattern.clone();
             one.about.short_description = name.into();
             one.life = Life::new(1, position.into(), 0, Levels::one(Class::Warrior, 1));
             let mut player = Player::default();

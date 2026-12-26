@@ -803,7 +803,16 @@ fn describe_living(lines: &mut Lines, world: &World, monster: CharacterId, place
     let gold = world.money(monster).unwrap();
     let chosen = world.chosen(monster);
     let is = world.character(monster).unwrap();
-    let made = is.clone().with(gold);
+    let made = Newcomer {
+        about: is.about().clone(),
+        traits: is.traits().clone(),
+        conditions: *is.conditions(),
+        feelings: is.feelings().clone(),
+        causes: is.causes().clone(),
+        energy: *is.energy(),
+        life: *is.life(),
+        money: gold,
+    };
     describe_monster(lines, is.name(), &made, classes.set, chosen, place);
 }
 

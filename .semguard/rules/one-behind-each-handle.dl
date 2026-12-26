@@ -1,0 +1,15 @@
+% Nobody is put in the place of somebody else: whoever comes into the world gets a handle of their own, and so does
+% each item.
+%
+% What a handle finds is proved to be what it was made for, with the changes since (A4), and a change could be
+% another whole character, with other effects than those that have their timers (B1, B2). The files of
+% `game::world::live` have the tables, so no type stops them. But for that one needs a second whole character or
+% item, and neither can be copied. So a character is made only where it gets its handle, `live` makes no item but
+% is given each, and no two are swapped.
+other(F, File, Line) :- ref(F, "game::world::live::character::Character::new", _, File, Line),
+  F != "game::world::live::World::enter_character".
+other(F, File, Line) :- ref(F, To, _, File, Line), an_item(To), live(F), !within(F, "game::world::live::item").
+an_item("game::world::live::item::Item::new"). an_item("game::world::live::item::Item::by").
+other(F, File, Line) :- ref(F, "std::mem::swap", _, File, Line), live(F).
+live(F) :- symbol(F, function, _), within(F, "game::world::live").
+other(F, File, Line), runs(F, _)
