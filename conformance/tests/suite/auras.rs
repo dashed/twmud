@@ -1,7 +1,7 @@
 //! `aura`: somebody gets one or gets rid of it, and pulses pass, in which it does something to everybody
 //! around or to all that is dead there. The server's own skills.c and events beside `game::skills::auras`.
 
-use conformance::spells::{At, Event, Next, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{At, Event, Next, Person, Place, Scene, Seen, Shield, Thing};
 use ephyra::Source;
 use game::class::Class;
 use game::skills::Skill;
@@ -86,8 +86,10 @@ fn line(g: &mut Source, name: &str) -> Next {
     Next::Types(line)
 }
 
+type Encounter = (Scene, Vec<Next>, u64);
+
 /// Whoever knows it has people and things around, and goes on for a few minutes.
-fn scenes(g: &mut Source) -> (Scene, Vec<Next>, u64) {
+fn scenes(g: &mut Source) -> Encounter {
     let melt = feat(Skill::Melt).expect("it is in the table");
     let (mut scene, _, seed) = feats::scene(g, Skill::Aura, melt, "aura");
     for one in &mut scene.people {
@@ -186,6 +188,51 @@ fn scenes(g: &mut Source) -> (Scene, Vec<Next>, u64) {
     (scene, all, seed)
 }
 
+/// Each broad scene has a companion where the first beat is sure to come. The five
+/// that burn find a monster and a god, except where peace ends them. The other three
+/// have just enough mana to start and run out at different beats.
+fn encounters(g: &mut Source) -> [Encounter; 2] {
+    [scenes(g), first_beat(g)]
+}
+
+fn first_beat(g: &mut Source) -> Encounter {
+    let name = *g.pick(&NAMES);
+    let mut me = somebody();
+    me.is_also(Class::Paladin, *g.pick(&[100, 110, 127]));
+    me.knows = vec![(Skill::Aura, *g.pick(&[1, 101]))];
+    let mut all = vec![Next::Types(format!("aura {name}"))];
+    let seed = g.int(0..u64::MAX);
+    if matches!(name, "decompose" | "protection" | "reflection") {
+        me.mana = 20;
+        all.push(Next::Pulses(220));
+        return (in_a_field(vec![me]), all, seed);
+    }
+
+    me.mana = 200;
+    me.chosen = me.chosen.with(PlayerFlags::SHOW_DAM);
+    let monster = somebody().into_monster();
+    let mut god = somebody();
+    god.is_god = true;
+    let mut scene = in_a_field(vec![me, monster, god]);
+    match g.weighted(&[(1, 0), (2, 1), (2, 2), (3, 3)]) {
+        0 => scene.flags = scene.flags.with(RoomFlags::PEACEFUL),
+        1 => scene.people[1].shield = Shield::Kills,
+        2 => {
+            scene.people[0].is_god = true;
+            scene.people[1].place = Place::Far;
+            scene.people[2].place = Place::Far;
+            all.push(Next::GoesTo(0, Place::Far));
+        }
+        // First it burns somebody. Then it ends at the next beat, in another zone.
+        _ => {
+            all.push(Next::Pulses(20));
+            all.push(Next::GoesTo(0, Place::Far));
+        }
+    }
+    all.push(Next::Pulses(28));
+    (scene, all, seed)
+}
+
 const DIES: &str = "whoever has it dies of it";
 const ABROAD: &str = "it ends in another zone";
 const STAYS: &str = "and not for a god";
@@ -196,14 +243,16 @@ const OUTCOMES: [&str; 4] = [DIES, ABROAD, STAYS, SPARED];
 fn an_aura_does_the_same_as_in_the_server() {
     let outcomes = [&TEXTS[..], &OUTCOMES].concat();
     let mut server = rig();
-    reaches(&outcomes, 2_000, scenes, |(scene, all, seed)| {
-        let theirs = scene.server_goes_on(&mut server, &all, seed);
-        let ours = scene.ours_goes_on(&all, seed);
-        for (place, (ours, theirs)) in ours.iter().zip(&theirs).enumerate() {
-            assert_eq!(ours, theirs, "{place} of {all:?}");
+    reaches(&outcomes, 2_000, encounters, |both| {
+        for (scene, all, seed) in both {
+            let theirs = scene.server_goes_on(&mut server, &all, seed);
+            let ours = scene.ours_goes_on(&all, seed);
+            for (place, (ours, theirs)) in ours.iter().zip(&theirs).enumerate() {
+                assert_eq!(ours, theirs, "{place} of {all:?}");
+            }
+            assert_eq!(ours.len(), theirs.len());
+            notes(&scene, &all, &theirs);
         }
-        assert_eq!(ours.len(), theirs.len());
-        notes(&scene, &all, &theirs);
     });
 
     let mut one = somebody();
