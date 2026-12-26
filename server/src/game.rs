@@ -46,6 +46,22 @@ use crate::play::Play;
 use crate::specials::Procedure;
 use crate::texts::Texts;
 
+/// On a new login the connection is still at the menu until after the mail check.
+/// On a return to a waiting body it already counts as playing.
+#[derive(Clone, Copy, Debug)]
+pub enum Arrival {
+    Enters(CharacterId),
+    Reconnects(CharacterId),
+}
+
+impl Arrival {
+    pub fn who(self) -> CharacterId {
+        match self {
+            Self::Enters(who) | Self::Reconnects(who) => who,
+        }
+    }
+}
+
 pub struct Game {
     pub world: World,
     pub heart: Heart<Timer>,
@@ -64,7 +80,7 @@ pub struct Game {
     pub clients: BTreeMap<game::session::Id, Client>,
     /// Somebody who comes in or comes back, and what they have read since. No connection controls
     /// them until that is over: [`Outside::enter`] and [`Outside::back`].
-    pub arrives: Option<(CharacterId, Vec<u8>)>,
+    pub arrives: Option<(Arrival, Vec<u8>)>,
     pub absent: Absent,
     pub messages: Messages,
     /// `questinfo`
@@ -479,7 +495,7 @@ impl Outside for Game {
             game: self,
             by: (),
         };
-        play.game.arrives = Some((who, Vec::new()));
+        play.game.arrives = Some((Arrival::Reconnects(who), Vec::new()));
         let host = presence::is_back(&mut play, who, from);
         idle::is_back(&mut play, who);
         Back {

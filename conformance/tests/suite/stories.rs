@@ -9,8 +9,8 @@
 //! it (`Part::Gmcp`); the files in [`KNOWN`]; and the bounds where the C++ server names none, as in
 //! `random() % 3`. What else a story came to and is not ported is in the list beside it.
 //!
-//! In each story one god reads all that the servers say to gods of themselves, but for what is wrong in a
-//! program. The file of the log is not compared: the server in Rust has more to say there.
+//! In stories with gods their choice of subjects decides which lines of the log they read. We compare
+//! those lines as they arrive. The server in Rust says more in the file, which we leave out.
 //!
 //! A command that the server in Rust does now gets an entry in [`COMMANDS`], where its name stands in the
 //! alphabet, or in [`OF_GODS`]:
@@ -1580,8 +1580,7 @@ fn cup(number: i16, name: &str, has: i32, liquid: i32) -> Object {
     }
 }
 
-/// `LOG_ALL` but for `LOG_MPROG`: what is wrong in a program each server says in words of its own. So whatever a
-/// server says to the gods in any story, this god reads.
+/// All subjects except `LOG_MPROG`. Each server describes faults in the older language in its own words.
 const ALL_OF_THE_LOG: i32 = 0b11_1110;
 
 /// Three mortals and a god who slept in these rooms for an hour. One has the key of the guards, and one
@@ -5422,6 +5421,23 @@ fn messages(seed: u64) -> History {
 /// What gods read of the log: one of some things and one of others, one who listens to no log, and one in a
 /// monster. Whom others do not see comes without the knowledge of those below.
 fn the_log(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = city_of_gods(label);
+        fs::write(
+            world.lib().join("progs/roomprog.ini"),
+            format!("{GUARDS} bell\n"),
+        )
+        .unwrap();
+        let file = world.lib().join("progs/roomprogs/bell.prg");
+        // The second line fills the whole buffer of WriteToImmort.
+        let long = "Ding ".repeat(110);
+        let text = format!(
+            ">command_prog(knock, ch=$n) {{\n Log(\"Bell\")\n Log(\"{long}\")\n return 1\n}}\n"
+        );
+        fs::write(file, text).unwrap();
+        world
+    }
+
     let god = |name, trust, invis_level| Save {
         trust,
         invis_level,
@@ -5487,6 +5503,15 @@ fn the_log(seed: u64) -> History {
                 (BOB, "page Any you do"),
             ],
         ),
+        // The newest connection goes first. The first knock comes before either switch, the next after both.
+        (
+            "the bell",
+            &[(DEE, "knock"), (GOD, "setlog error"), (EVE, "setlog error")],
+        ),
+        (
+            "it rings again",
+            &[(DEE, "knock"), (GOD, "setlog error"), (EVE, "setlog error")],
+        ),
         (
             "in a monster",
             &[
@@ -5506,11 +5531,13 @@ fn the_log(seed: u64) -> History {
     let mut people = people([GUARDS, PARK, GUARDS, GUARDS]);
     // No log yet, unlike in the other stories.
     people[3].log_flags = 0;
-    let story = History::new("the log", seed, city_of_gods);
+    let story = History::new("the log", seed, world);
+    let mut fay = god(FAY, 10, 10);
+    fay.log_flags = 0b1010; // player and error
     let story = with(story, people)
         .player(DEE, god(DEE, 10, 0), false)
         .player(EVE, god(EVE, 3, 0), false)
-        .player(FAY, god(FAY, 10, 10), false)
+        .player(FAY, fay, false)
         .log_in(ANN)
         .log_in(BOB)
         .log_in(GOD)
@@ -5529,6 +5556,8 @@ fn the_log(seed: u64) -> History {
         .log_in(CID)
         .step("cid goes", &[(CID, "quit"), (CID, "0")], 5)
         .connects(CID, &[CID, "a", "b", "c", "d"])
+        .hangs_up(DEE, 5)
+        .connects(DEE, &[DEE, PASSWORD])
         .stop()
 }
 
@@ -6200,6 +6229,7 @@ fn a_message_is_for_whom_it_names() {
 fn gods_read_of_the_log_what_they_want() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let any = "[Page: Propann any who reads $n]";
+    let bell = "[Bell [Room #3110]]";
     let (cid, fay) = (
         "[Loading Propcid's equipment]",
         "[Loading Propfay's equipment]",
@@ -6216,6 +6246,9 @@ fn gods_read_of_the_log_what_they_want() {
         ("for any god", DEE, any),
         ("with the channel", EVE, "Turning log channel on."),
         ("with the channel", EVE, "[Page: Propbob any you do]"),
+        ("the bell", GOD, bell),
+        ("the bell", EVE, bell),
+        ("it rings again", DEE, bell),
         ("in a monster", DEE, "[Page: Propann any or you]"),
         ("in a monster", GOD, "PLAYER ERROR \n"),
         ("propcid answers", GOD, cid),
@@ -6262,12 +6295,22 @@ fn gods_read_of_the_log_what_they_want() {
             "[Too many attempts: Propcid (127.0.0.1)]",
         ),
         ("propfay answers", FAY, "Last connected from"),
+        ("propfay answers", FAY, "[Adding Propfay to "),
+        (
+            "propdee answers",
+            DEE,
+            "[Propdee(127.0.0.1) has reconnected.]",
+        ),
     ];
     let reads_not = [
         ("of nothing yet", GOD, "[Page"),
         ("a mortal asks", BOB, "log"),
         ("for any god", EVE, any),
         ("in a monster", GOD, "[Page"),
+        ("the bell", ANN, bell),
+        ("it rings again", GOD, bell),
+        ("it rings again", EVE, bell),
+        ("propfay answers", FAY, fay),
         ("propfay answers", GOD, fay),
         ("propfay answers", EVE, fay),
         ("propfay answers", GOD, "[Propfay"),

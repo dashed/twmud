@@ -65,7 +65,7 @@ use game::{
 use rules::install::Disk;
 
 use crate::acting::Acting;
-use crate::game::Game;
+use crate::game::{Arrival, Game};
 use crate::missing::Part;
 use crate::texts::Texts;
 
@@ -132,7 +132,7 @@ impl<P> Play<'_, P> {
 
     fn arrives(&self, who: CharacterId) -> bool {
         let arrives = self.game.arrives.as_ref();
-        arrives.is_some_and(|(one, _)| *one == who)
+        arrives.is_some_and(|(one, _)| one.who() == who)
     }
 
     pub fn has_flag(&self, who: CharacterId, flag: MonsterFlags) -> bool {
@@ -274,15 +274,19 @@ impl<P> Connections for Play<'_, P> {
         let mut played: Vec<(Id, &Name)> =
             bodies.filter_map(|(name, id)| Some((id?, name))).collect();
         played.sort_by_key(|(played, _)| std::cmp::Reverse(*played));
-        let played = played.into_iter();
-        played
-            .filter_map(|(_, name)| self.game.body(name))
-            .collect()
+        let back = match &self.game.arrives {
+            Some((Arrival::Reconnects(who), _)) => Some(*who),
+            _ => None,
+        };
+        let played = played
+            .into_iter()
+            .filter_map(|(_, name)| self.game.body(name));
+        back.into_iter().chain(played).collect()
     }
 
     fn send(&mut self, who: CharacterId, text: &[u8]) {
         if let Some((one, read)) = &mut self.game.arrives
-            && *one == who
+            && one.who() == who
         {
             return read.extend_from_slice(text);
         }
@@ -819,7 +823,7 @@ impl<P> Paging for Play<'_, P> {
 
 impl<P> presence::Scene for Play<'_, P> {
     fn begins_to_read(&mut self, who: CharacterId) {
-        self.game.arrives = Some((who, Vec::new()));
+        self.game.arrives = Some((Arrival::Enters(who), Vec::new()));
     }
 
     fn has_left(&mut self, account: Account) {
