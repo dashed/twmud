@@ -1,0 +1,60 @@
+Say an hour before that what was lent fades
+
+- `reimb_timer` said "$p begins to fade." in the same moment as "$p fades away
+  in your hands.", and to whoever wore the thing at times not at all.  It says
+  so an hour before now, whoever has the thing meanwhile.
+- The list of `give_reimb_items` ended at level 61.  For a higher level it read
+  on behind its end.
+- How long a thing is lent for is one number, LENT_FOR.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -580,12 +580,20 @@
+ }
+ 
+ 
++/* What is lent has so many hours.  Each hour takes 2 of them here, and update_char_objects takes 1 more of
++   what a player carries and 2 of what they wear: with 4 or less it can be gone within the hour. */
++#define LENT_FOR 240
++#define LAST_HOURS 4
++
+ int reimb_timer(object_event* event, long now)
+ {
+     struct obj_data* j = event->object;
+ 
+-    if(--j->obj_flags.timer == 1)
++    j->obj_flags.timer -= 2;
++    if((j->obj_flags.timer > 0) && (j->obj_flags.timer <= LAST_HOURS))
+     {
++      /* it goes in the next hour, whoever has it then */
++      j->obj_flags.timer = 1;
+       if(j->carried_by)
+ 	act("$p begins to fade.",
+ 	    FALSE, j->carried_by, j, 0, TO_CHAR);
+@@ -601,7 +609,7 @@
+ 	    TRUE, real_roomp(j->in_room)->people, j, 0, TO_CHAR);
+       }
+     }
+-    if(--j->obj_flags.timer <= 0)
++    if(j->obj_flags.timer <= 0)
+     {
+         if(j->carried_by)
+ 	    act("$p fades away in your hands.",
+@@ -704,13 +712,13 @@
+ 	{ 175,  40 },	/* bracelet */
+ 	{ 178,	40 },	/* throw dagger */
+ 	{ 180,	40 },	/* crystal */
+-	{ -1,	61 },	/* end of list marker */
++	{ -1,	0 },	/* end of list marker */
+     };
+ 
+-    for(reimb = reimbs ; reimb->level <= level ; reimb++)
++    for(reimb = reimbs ; (reimb->item >= 0) && (reimb->level <= level) ; reimb++)
+       if((obj = make_object(reimb->item, VIRTUAL)))
+       {
+-	obj->obj_flags.timer=240;
++	obj->obj_flags.timer=LENT_FOR;
+         CREATE(event, object_event, 1);
+ 	event->object = obj;
+ 

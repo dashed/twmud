@@ -349,10 +349,6 @@ committed; with the patches applied some of them move by a few lines.
   the save, and they stay until they have let go of enough. Known from reading
   the code only. To lend only what somebody does not have would change the game,
   so that is the owner's to decide.
-- **For a level above 60 the C++ server lends what is no list** (`@set fountlev`,
-  `give_reimb_items`, `act.wizard.c`): in a night of chaos it reads on behind the
-  end of its list, which is marked with level 61. The Rust server stops there.
-  Patch 0353 is to mend it.
 - **Some monsters never do all that they could** (`engine.c`, `englogic.c`).
   A monster with spells and skills does the best thing of the first set in
   which anything is of use. For twenty that its tables name, such as `bless`,

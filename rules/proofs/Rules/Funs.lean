@@ -6294,6 +6294,83 @@ def effects.numbers.strength_steps
   (changes : Slice effects.change.Change) : Result Std.I64 := do
   effects.numbers.strength_steps_loop changes 0#i64 0#usize
 
+/-- [rules::effects::numbers::other_sex]:
+ -/
+def effects.numbers.other_sex (sex : Std.I8) : Result Std.I8 := do
+  match sex with
+  | 1#iscalar => ok 2#i8
+  | 2#iscalar => ok 1#i8
+  | _ => ok sex
+
+/-- [rules::effects::numbers::turn]: loop body 0:
+ -/
+@[rust_loop_body]
+def effects.numbers.turn_loop.body
+  (changes : Slice effects.change.Change) (turned : Bool) («at» : Std.Usize)
+  :
+  Result (ControlFlow (Bool × Std.Usize) Bool)
+  := do
+  let i := Slice.len changes
+  if «at» < i
+  then
+    let c ← Slice.index_usize changes «at»
+    let o ← effects.change.On.of c.on
+    let turned1 ←
+      match o with
+      | effects.change.On.Strength => ok turned
+      | effects.change.On.Dexterity => ok turned
+      | effects.change.On.Intelligence => ok turned
+      | effects.change.On.Wisdom => ok turned
+      | effects.change.On.Constitution => ok turned
+      | effects.change.On.Charisma => ok turned
+      | effects.change.On.Sex => ok (¬ turned)
+      | effects.change.On.Age => ok turned
+      | effects.change.On.Weight => ok turned
+      | effects.change.On.Height => ok turned
+      | effects.change.On.MostMana => ok turned
+      | effects.change.On.MostHitPoints => ok turned
+      | effects.change.On.MostMovement => ok turned
+      | effects.change.On.Armor => ok turned
+      | effects.change.On.HitBonus => ok turned
+      | effects.change.On.DamageBonus => ok turned
+      | effects.change.On.HitAndDamage => ok turned
+      | effects.change.On.SavingThrow _ => ok turned
+      | effects.change.On.SavingThrows => ok turned
+      | effects.change.On.Dice => ok turned
+      | effects.change.On.Sides => ok turned
+      | effects.change.On.DiceAndSides => ok turned
+      | effects.change.On.Guild => ok turned
+      | effects.change.On.Skill _ => ok turned
+      | effects.change.On.Affected => ok turned
+      | effects.change.On.More => ok turned
+      | effects.change.On.Resistant => ok turned
+      | effects.change.On.Immune => ok turned
+      | effects.change.On.Susceptible => ok turned
+      | effects.change.On.FlagsOfMore => ok turned
+      | effects.change.On.Nothing => ok turned
+    let at1 ← «at» + 1#usize
+    ok (cont (turned1, at1))
+  else ok (done turned)
+
+/-- [rules::effects::numbers::turn]: loop 0:
+ -/
+@[rust_loop]
+def effects.numbers.turn_loop
+  (changes : Slice effects.change.Change) (turned : Bool) («at» : Std.Usize)
+  :
+  Result Bool
+  := do
+  loop
+    (fun (turned1, at1) => effects.numbers.turn_loop.body changes turned1 at1)
+    (turned, «at»)
+
+/-- [rules::effects::numbers::turn]:
+ -/
+@[reducible]
+def effects.numbers.turn
+  (changes : Slice effects.change.Change) : Result Bool := do
+  effects.numbers.turn_loop changes false 0#usize
+
 /-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::is_woman]:
 
     Visibility: public -/
@@ -6373,10 +6450,8 @@ def effects.numbers.Numbers.add
     let i ← lift (core.num.I8.wrapping_add self.charisma byte)
     ok { self with charisma := i }
   | effects.change.On.Sex =>
-    match self.sex with
-    | 1#iscalar => ok { self with sex := 2#i8 }
-    | 2#iscalar => ok { self with sex := 1#i8 }
-    | _ => ok self
+    let i ← effects.numbers.other_sex self.sex
+    ok { self with sex := i }
   | effects.change.On.Age =>
     let i ← effects.numbers.YEAR
     let i1 ← lift (core.num.I64.wrapping_mul «by» i)
@@ -6554,6 +6629,157 @@ def effects.numbers.Numbers.armed
     let s ←
       effects.numbers.Strength.before { n.strength with points := i } i1
     ok { self with strength := s }
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as::long]:
+ -/
+def effects.numbers.Numbers.seen_as.long
+  (own : Std.I32) (was : Std.I32) (now : Std.I32) : Result Std.I32 := do
+  let i ← lift (core.num.I32.wrapping_sub now was)
+  ok (core.num.I32.wrapping_add own i)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as::word]:
+ -/
+def effects.numbers.Numbers.seen_as.word
+  (own : Std.I16) (was : Std.I16) (now : Std.I16) : Result Std.I16 := do
+  let i ← lift (core.num.I16.wrapping_sub now was)
+  ok (core.num.I16.wrapping_add own i)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as::byte]:
+ -/
+def effects.numbers.Numbers.seen_as.byte
+  (own : Std.I8) (was : Std.I8) (now : Std.I8) : Result Std.I8 := do
+  let i ← lift (core.num.I8.wrapping_sub now was)
+  ok (core.num.I8.wrapping_add own i)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.numbers.Numbers.seen_as_loop.body
+  (was : effects.numbers.Numbers) (now : effects.numbers.Numbers)
+  (saving_throws : Array Std.I16 5#usize) (which : Std.Usize) :
+  Result (ControlFlow ((Array Std.I16 5#usize) × Std.Usize)
+    (effects.numbers.Numbers × effects.numbers.Numbers × (Array Std.I16
+    5#usize)))
+  := do
+  let s ← lift (Array.to_slice saving_throws)
+  let i := Slice.len s
+  if which < i
+  then
+    let own ← Array.index_usize saving_throws which
+    let was1 ← Array.index_usize was.saving_throws which
+    let now1 ← Array.index_usize now.saving_throws which
+    let i1 ← effects.numbers.Numbers.seen_as.word own was1 now1
+    let a ← Array.update saving_throws which i1
+    let which1 ← which + 1#usize
+    ok (cont (a, which1))
+  else ok (done (was, now, saving_throws))
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.numbers.Numbers.seen_as_loop
+  (was : effects.numbers.Numbers) (now : effects.numbers.Numbers)
+  (saving_throws : Array Std.I16 5#usize) (which : Std.Usize) :
+  Result (effects.numbers.Numbers × effects.numbers.Numbers × (Array Std.I16
+    5#usize))
+  := do
+  loop
+    (fun (saving_throws1, which1) => effects.numbers.Numbers.seen_as_loop.body
+      was now saving_throws1 which1)
+    (saving_throws, which)
+
+/-- [rules::effects::numbers::{rules::effects::numbers::Numbers}::seen_as]:
+
+    Visibility: public -/
+def effects.numbers.Numbers.seen_as
+  (self : effects.numbers.Numbers) (was : effects.numbers.Numbers)
+  (now : effects.numbers.Numbers) (changes : Slice effects.change.Change) :
+  Result effects.numbers.Numbers
+  := do
+  let (was1, now1, saving_throws) ←
+    effects.numbers.Numbers.seen_as_loop was now self.saving_throws 0#usize
+  let is_as_strong ←
+    if was1.strength.points = now1.strength.points
+    then ok (was1.strength.percent = now1.strength.percent)
+    else ok false
+  let s ←
+    if is_as_strong
+    then ok self.strength
+    else
+      do
+      let i ← effects.numbers.strength_steps changes
+      effects.numbers.Strength.before now1.strength i
+  let i ←
+    effects.numbers.Numbers.seen_as.byte self.dexterity was1.dexterity
+      now1.dexterity
+  let i1 ←
+    effects.numbers.Numbers.seen_as.byte self.intelligence was1.intelligence
+      now1.intelligence
+  let i2 ←
+    effects.numbers.Numbers.seen_as.byte self.wisdom was1.wisdom now1.wisdom
+  let i3 ←
+    effects.numbers.Numbers.seen_as.byte self.constitution was1.constitution
+      now1.constitution
+  let i4 ←
+    effects.numbers.Numbers.seen_as.byte self.charisma was1.charisma
+      now1.charisma
+  let i5 ←
+    effects.numbers.Numbers.seen_as.long self.weight was1.weight now1.weight
+  let i6 ←
+    effects.numbers.Numbers.seen_as.long self.height was1.height now1.height
+  let i7 ←
+    effects.numbers.Numbers.seen_as.word self.more_mana was1.more_mana
+      now1.more_mana
+  let i8 ←
+    effects.numbers.Numbers.seen_as.word self.more_movement was1.more_movement
+      now1.more_movement
+  let i9 ←
+    effects.numbers.Numbers.seen_as.long self.most_hit_points
+      was1.most_hit_points now1.most_hit_points
+  let i10 ←
+    effects.numbers.Numbers.seen_as.word self.armor was1.armor now1.armor
+  let i11 ←
+    effects.numbers.Numbers.seen_as.word self.hit_bonus was1.hit_bonus
+      now1.hit_bonus
+  let i12 ←
+    effects.numbers.Numbers.seen_as.word self.damage_bonus was1.damage_bonus
+      now1.damage_bonus
+  let i13 ←
+    effects.numbers.Numbers.seen_as.byte self.dice was1.dice now1.dice
+  let i14 ←
+    effects.numbers.Numbers.seen_as.byte self.sides was1.sides now1.sides
+  let b ← effects.numbers.turn changes
+  let i15 ← if b
+              then effects.numbers.other_sex now1.sex
+              else ok now1.sex
+  let i16 ← lift (core.num.I64.wrapping_sub now1.born was1.born)
+  let i17 ← lift (core.num.I64.wrapping_add self.born i16)
+  ok
+    {
+      self
+        with
+        strength := s,
+        dexterity := i,
+        intelligence := i1,
+        wisdom := i2,
+        constitution := i3,
+        charisma := i4,
+        sex := i15,
+        born := i17,
+        weight := i5,
+        height := i6,
+        more_mana := i7,
+        more_movement := i8,
+        most_hit_points := i9,
+        armor := i10,
+        hit_bonus := i11,
+        damage_bonus := i12,
+        saving_throws,
+        dice := i13,
+        sides := i14
+    }
 
 /-- [rules::effects::numbers::skill]: loop body 0:
 
@@ -10582,6 +10808,105 @@ def progress.Progress.Insts.CoreCmpEq : core.cmp.Eq progress.Progress := {
  -/
 @[global_simps, irreducible] def progress.AN_HOUR : Std.I64 := 1200#i64
 
+/-- [rules::progress::NEEDS_NOTHING]
+ -/
+@[global_simps, irreducible]
+def progress.NEEDS_NOTHING : Std.I64 := 150000000#i64
+
+/-- [rules::progress::{impl core::clone::Clone for rules::progress::TooEarly}::clone]:
+
+    Visibility: public -/
+def progress.TooEarly.Insts.CoreCloneClone.clone
+  (self : progress.TooEarly) : Result progress.TooEarly := do
+  ok self
+
+/-- Trait implementation: [rules::progress::{impl core::clone::Clone for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreCloneClone : core.clone.Clone progress.TooEarly
+  := {
+  clone := progress.TooEarly.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::Copy for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreMarkerCopy : core.marker.Copy progress.TooEarly
+  := {
+  cloneInst := progress.TooEarly.Insts.CoreCloneClone
+}
+
+/-- [rules::progress::{impl core::fmt::Debug for rules::progress::TooEarly}::fmt]:
+
+    Visibility: public -/
+def progress.TooEarly.Insts.CoreFmtDebug.fmt
+  (self : progress.TooEarly) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | progress.TooEarly.IsOfThatClass =>
+    core.fmt.Formatter.write_str f (toStr "IsOfThatClass")
+  | progress.TooEarly.Level __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Level") __self_01
+
+/-- Trait implementation: [rules::progress::{impl core::fmt::Debug for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreFmtDebug : core.fmt.Debug progress.TooEarly
+  := {
+  fmt := progress.TooEarly.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::progress::{impl core::cmp::PartialEq<rules::progress::TooEarly> for rules::progress::TooEarly}::eq]:
+
+    Visibility: public -/
+def progress.TooEarly.Insts.CoreCmpPartialEqTooEarly.eq
+  (self : progress.TooEarly) (other : progress.TooEarly) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | progress.TooEarly.IsOfThatClass => ok true
+    | progress.TooEarly.Level __self_0 =>
+      match other with
+      | progress.TooEarly.IsOfThatClass => ok true
+      | progress.TooEarly.Level __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::TooEarly> for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreCmpPartialEqTooEarly : core.cmp.PartialEq
+  progress.TooEarly progress.TooEarly := {
+  eq := progress.TooEarly.Insts.CoreCmpPartialEqTooEarly.eq
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq progress.TooEarly := {
+}
+
+/-- [rules::progress::{impl core::cmp::Eq for rules::progress::TooEarly}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def progress.TooEarly.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : progress.TooEarly) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::Eq for rules::progress::TooEarly}]
+ -/
+@[reducible]
+def progress.TooEarly.Insts.CoreCmpEq : core.cmp.Eq progress.TooEarly := {
+  partialEqInst := progress.TooEarly.Insts.CoreCmpPartialEqTooEarly
+  assert_fields_are_eq :=
+    progress.TooEarly.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
 /-- [rules::progress::{impl core::clone::Clone for rules::progress::Before}::clone]:
 
     Visibility: public -/
@@ -11012,6 +11337,82 @@ def progress.Progress.begins_with
   if is_new
   then ok (is_new, { self1 with experience := alms })
   else ok (is_new, self1)
+
+/-- [rules::progress::{rules::progress::Progress}::is_granted]:
+
+    Visibility: public -/
+def progress.Progress.is_granted
+  (self : progress.Progress) («by» : Std.I64) :
+  Result (Bool × progress.Progress)
+  := do
+  let sum ← lift (core.num.I64.saturating_add self.experience «by»)
+  let is_granted ←
+    if 0#i64 <= sum
+    then ok (sum < progress.NEEDS_NOTHING)
+    else ok false
+  if is_granted
+  then ok (is_granted, { self with experience := sum })
+  else ok (is_granted, self)
+
+/-- [rules::progress::{rules::progress::Progress}::begins_again]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def progress.Progress.begins_again_loop.body
+  (i : Std.I64) (levels : Array Std.U8 11#usize) (new : Std.Usize)
+  (levels1 : Array Std.U8 11#usize) («class» : Std.Usize) :
+  Result (ControlFlow ((Array Std.U8 11#usize) × Std.Usize)
+    ((core.result.Result Unit progress.TooEarly) × Std.I64 × (Array Std.U8
+    11#usize)))
+  := do
+  if «class» < experience.CLASSES
+  then
+    let i1 ← Array.index_usize levels1 «class»
+    match i1 with
+    | 0#uscalar =>
+      let class1 ← «class» + 1#usize
+      ok (cont (levels1, class1))
+    | 125#uscalar =>
+      let a ← Array.update levels1 «class» 1#u8
+      let class1 ← «class» + 1#usize
+      ok (cont (a, class1))
+    | _ =>
+      ok (done (core.result.Result.Err (progress.TooEarly.Level i1), i,
+        levels))
+  else
+    let levels2 ← Array.update levels1 new 1#u8
+    ok (done (core.result.Result.Ok (), 0#i64, levels2))
+
+/-- [rules::progress::{rules::progress::Progress}::begins_again]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def progress.Progress.begins_again_loop
+  (i : Std.I64) (levels : Array Std.U8 11#usize) (new : Std.Usize)
+  (levels1 : Array Std.U8 11#usize) («class» : Std.Usize) :
+  Result ((core.result.Result Unit progress.TooEarly) × Std.I64 × (Array
+    Std.U8 11#usize))
+  := do
+  loop
+    (fun (levels2, class1) => progress.Progress.begins_again_loop.body i levels
+      new levels2 class1)
+    (levels1, «class»)
+
+/-- [rules::progress::{rules::progress::Progress}::begins_again]:
+
+    Visibility: public -/
+def progress.Progress.begins_again
+  (self : progress.Progress) (new : Std.Usize) :
+  Result ((core.result.Result Unit progress.TooEarly) × progress.Progress)
+  := do
+  let i ← Array.index_usize self.levels new
+  if i != 0#u8
+  then ok (core.result.Result.Err progress.TooEarly.IsOfThatClass, self)
+  else
+    let (r, i1, a) ←
+      progress.Progress.begins_again_loop self.experience self.levels new
+        self.levels 0#usize
+    ok (r, { experience := i1, levels := a })
 
 /-- [rules::progress::{rules::progress::Progress}::rises]:
 

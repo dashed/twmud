@@ -70,6 +70,17 @@ pub(super) struct Decrees {
     /// `CHAOS`
     chaos: bool,
     alms: Alms,
+    most_granted: MostGranted,
+}
+
+/// No god gives anybody more experience than this at once: `MAX_EXP_REIMB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MostGranted(i32);
+
+impl Default for MostGranted {
+    fn default() -> MostGranted {
+        MostGranted(100_000)
+    }
 }
 
 /// What a fountain gives whoever begs there and has learned nothing yet.
@@ -211,6 +222,15 @@ impl World {
     /// `set fountlev` and `set fountgold`
     pub fn set_alms(&mut self, alms: Alms) {
         self.decrees.alms = alms;
+    }
+
+    /// `exp auth`
+    pub fn lets_gods_grant(&mut self, most: i32) {
+        self.decrees.most_granted = MostGranted(most);
+    }
+
+    pub fn most_granted(&self) -> i32 {
+        self.decrees.most_granted.0
     }
 
     pub fn alms(&self) -> Alms {

@@ -583,6 +583,14 @@ structure progress.Progress where
   experience : Std.I64
   levels : Array Std.U8 11#usize
 
+/-- [rules::progress::TooEarly]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive progress.TooEarly where
+| IsOfThatClass : progress.TooEarly
+| Level : Std.U8 → progress.TooEarly
+
 /-- [rules::progress::Before]
 
     Visibility: public -/

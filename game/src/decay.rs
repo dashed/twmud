@@ -7,7 +7,7 @@
 //! they do so alone, and it is never over: the server starts no timer for what comes out of a save.
 
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{ItemId, MORGUE, Perishing, Place, World};
+use crate::world::live::{HoursLeft, ItemId, MORGUE, Perishing, Place, World};
 
 pub use crate::world::live::HowItPerishes as How;
 
@@ -48,18 +48,15 @@ pub fn due(timer: Decaying, game: &mut impl Stage) {
     let Some(how) = game.world().item(item).and_then(|item| item.perishes()) else {
         return;
     };
-    // The original counts what the gods gave twice in each hour.
-    let hours = if how == How::Fades { 2 } else { 1 };
-    let Some(left) = game.world_mut().lets_perish(&timer.what, hours) else {
-        return;
-    };
-    // It means to say so an hour before, and does in the last one.
-    if how == How::Fades && left == 0 {
-        say(game, item, "$p begins to fade.", "$p begins to fade.");
-    }
-    if left > 0 {
-        game.world_mut().waits(0, timer);
-        return;
+    match game.world_mut().lets_perish(&timer.what) {
+        None => return,
+        Some(HoursLeft::Nothing) => {}
+        Some(left) => {
+            if left == HoursLeft::LastHour {
+                say(game, item, "$p begins to fade.", "$p begins to fade.");
+            }
+            return game.world_mut().waits(0, timer);
+        }
     }
     let (in_your_hands, there) = match how {
         How::Rots | How::RotsAsPlayer => ("$p dissolves.", "$p dissolves."),

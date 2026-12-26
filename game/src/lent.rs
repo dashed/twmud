@@ -37,9 +37,10 @@ const THINGS: [(i32, u8); 19] = [
     (180, 40),
 ];
 
-/// So many hours a thing has when it is lent. In each hour of the game [`decay`] takes 2 of them, and
-/// `recovery` 1 more from what a player carries and 2 from what they wear. So it is there for 120 hours if it
-/// lies somewhere, for 80 if it is carried and for 60 if it is worn.
+/// So many hours a thing has when it is lent: `LENT_FOR` in act.wizard.c. In each hour of the game [`decay`]
+/// takes 2 of them, and `recovery` 1 more from what a player carries and 2 from what they wear. So it is there
+/// for 119 hours if it lies somewhere, for 80 if it is carried and for 60 if it is worn, and in the hour
+/// before the last one it says so.
 const HOURS: i32 = 240;
 
 /// They carry all things for somebody of this level from now on, whatever they have already. What no file

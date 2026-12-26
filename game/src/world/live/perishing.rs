@@ -28,6 +28,21 @@ pub enum How {
     Fades,
 }
 
+/// What is left of something after an hour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "nobody else takes out of the world what is gone"]
+pub enum HoursLeft {
+    Nothing,
+    /// It is gone in the next hour, and whoever has it is to know that.
+    LastHour,
+    More,
+}
+
+/// What fades has two hours less after each one, and whoever wears it takes as many again. With no more than
+/// these it can be gone within the hour.
+const AN_HOUR_AT_MOST: i32 = FADING + Wear::Worn as i32;
+const FADING: i32 = 2;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Hours {
     left: i32,
@@ -48,10 +63,19 @@ impl Hours {
         true
     }
 
-    /// The server's number goes round below its smallest, too.
-    fn pass(&mut self, hours: i32) -> i32 {
-        self.left = self.left.wrapping_sub(hours);
-        self.left
+    /// An hour passes for what perishes. The server's number goes round below its smallest, too.
+    fn pass(&mut self) -> HoursLeft {
+        let fades = self.perishes == Some(How::Fades);
+        self.left = self.left.wrapping_sub(if fades { FADING } else { 1 });
+        match self.left {
+            ..=0 => HoursLeft::Nothing,
+            ..=AN_HOUR_AT_MOST if fades => {
+                // Whoever has it, and whoever takes or leaves it now, has one hour.
+                self.left = 1;
+                HoursLeft::LastHour
+            }
+            _ => HoursLeft::More,
+        }
     }
 
     /// What has none left has none to lose.
@@ -136,10 +160,10 @@ impl World {
         begins.then_some(Perishing { item })
     }
 
-    /// Hours pass for something that perishes. How many are left: with none or less it is over, and
-    /// whoever asks takes it out of the world. None if it is gone already.
-    pub fn lets_perish(&mut self, what: &Perishing, hours: i32) -> Option<i32> {
-        Some(self.things.get_mut(what.item)?.hours.pass(hours))
+    /// An hour passes for something that perishes. Once nothing is left, whoever asks takes it out of the
+    /// world. None if it is gone already.
+    pub fn lets_perish(&mut self, what: &Perishing) -> Option<HoursLeft> {
+        Some(self.things.get_mut(what.item)?.hours.pass())
     }
 
     /// An hour in which somebody has the item on them. Whether it perishes does not matter.
@@ -170,12 +194,41 @@ mod proofs {
     #[kani::proof]
     fn every_hour_brings_the_end_closer() {
         let mut hours = any();
-        let (before, by) = (hours.left, kani::any_where(|by: &i32| (1..=2).contains(by)));
-        kani::assume(before >= i32::MIN + by);
-        let left = hours.pass(by);
-        kani::cover!(left == 0, "the last hour");
-        assert!(left <= 0 || left < before);
-        assert!(left == hours.left);
+        let before = hours.left;
+        kani::assume(before >= i32::MIN + FADING);
+        let left = hours.pass();
+        kani::cover!(left == HoursLeft::Nothing && before > 0, "the last hour");
+        assert!((left == HoursLeft::Nothing) == (hours.left <= 0));
+        assert!(left == HoursLeft::Nothing || hours.left < before);
+    }
+
+    fn any_wear() -> Option<Wear> {
+        match kani::any() {
+            0 => Some(Wear::Worn),
+            1 => Some(Wear::Carried),
+            _ => None,
+        }
+    }
+
+    /// Nothing that was lent is gone without a word an hour before, whoever has it meanwhile, and after that
+    /// word it is.
+    #[kani::proof]
+    fn what_fades_says_so_an_hour_before() {
+        let mut hours = Hours {
+            left: kani::any(),
+            perishes: Some(How::Fades),
+        };
+        let left = hours.pass();
+        if let Some(by) = any_wear() {
+            hours.wear(by);
+        }
+        kani::cover!(left == HoursLeft::LastHour, "it says so");
+        kani::cover!(left == HoursLeft::More, "there is time");
+        match left {
+            HoursLeft::Nothing => {}
+            HoursLeft::LastHour => assert!(hours.pass() == HoursLeft::Nothing),
+            HoursLeft::More => assert!(hours.pass() != HoursLeft::Nothing),
+        }
     }
 
     #[kani::proof]

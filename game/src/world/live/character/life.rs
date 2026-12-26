@@ -78,7 +78,7 @@
 use rules::experience::Learned;
 use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
-use rules::progress::{Before, CannotRise, Given, Progress};
+use rules::progress::{Before, CannotRise, Given, Progress, TooEarly};
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
@@ -298,6 +298,16 @@ impl Life {
     /// The highest that they have in a class.
     pub fn level(&self) -> u8 {
         self.progress.learner().highest()
+    }
+
+    /// See [`Progress::is_granted`].
+    pub(super) fn is_granted(&mut self, by: i64) -> bool {
+        self.progress.is_granted(by)
+    }
+
+    /// See [`Progress::begins_again`].
+    pub(super) fn begins_again(&mut self, new: Class) -> Result<(), TooEarly> {
+        self.progress.begins_again(new as usize)
     }
 
     /// One level more in this class for nothing, and which level it is now.

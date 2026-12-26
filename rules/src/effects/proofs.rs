@@ -183,6 +183,55 @@ fn whoever_is_armed_can_wield_it() {
     kani::cover!(now.points == 18 && weight == 23, "with all percent");
 }
 
+/// Any numbers but those of strength, whose steps have proofs of their own.
+fn any_numbers() -> Numbers {
+    Numbers {
+        strength: Strength::default(),
+        dexterity: kani::any(),
+        intelligence: kani::any(),
+        wisdom: kani::any(),
+        constitution: kani::any(),
+        charisma: kani::any(),
+        sex: kani::any(),
+        born: kani::any(),
+        weight: kani::any(),
+        height: kani::any(),
+        more_mana: kani::any(),
+        more_movement: kani::any(),
+        most_hit_points: kani::any(),
+        armor: kani::any(),
+        hit_bonus: kani::any(),
+        damage_bonus: kani::any(),
+        saving_throws: kani::any(),
+        dice: kani::any(),
+        sides: kani::any(),
+        guild: kani::any(),
+    }
+}
+
+/// What is set is what is seen, if nothing else changes it. And one change more, whichever it is, makes no
+/// difference to the own numbers that this takes. So it holds for any number of changes.
+#[kani::proof]
+#[kani::unwind(12)]
+fn what_is_set_is_what_is_seen() {
+    let (own, was, now) = (any_numbers(), any_numbers(), any_numbers());
+    let seen = own.seen_as(own, now, &[]);
+    let stays = Numbers {
+        guild: own.guild,
+        ..now
+    };
+    assert!(seen == stays);
+    let (change, other) = (any_change(), any_change());
+    for change in [change, other] {
+        kani::assume(!matches!(On::of(change.on), On::Strength));
+    }
+    let (was_then, now_then) = (was.changed(&[change]), now.changed(&[change]));
+    kani::cover!(was_then != was && now_then != now, "it changes both");
+    kani::cover!(now_then.sex != now.sex, "it changes their sex");
+    let then = own.seen_as(was_then, now_then, &[other, change]);
+    assert!(then == own.seen_as(was, now, &[other]));
+}
+
 /// How well somebody can do something is what they have learned with all that changes it, in any
 /// order, and only then what is less than nothing or more than 255 is cut off. So whoever takes one
 /// thing off can do what the others leave them, and without any of them what they have learned.

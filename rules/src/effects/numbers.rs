@@ -138,6 +138,28 @@ fn strength_steps(changes: &[Change]) -> i64 {
     all
 }
 
+/// The other one of the two. Whoever is neither has none.
+const fn other_sex(sex: i8) -> i8 {
+    match sex {
+        1 => 2,
+        2 => 1,
+        neither => neither,
+    }
+}
+
+/// Whether all of these together give somebody the other sex.
+fn turn(changes: &[Change]) -> bool {
+    let mut turned = false;
+    let mut at = 0;
+    while at < changes.len() {
+        if let On::Sex = On::of(changes[at].on) {
+            turned = !turned;
+        }
+        at += 1;
+    }
+    turned
+}
+
 impl Numbers {
     /// Whether they are called "she", and have the titles of a woman. Everybody is who is neither a man
     /// nor without a sex: a save can hold any number.
@@ -183,6 +205,72 @@ impl Numbers {
         }
     }
 
+    /// The own numbers of somebody who is seen like this from now on, if these were theirs and they were
+    /// seen like that. All of this changes them, before and after, and counts in what is seen. So nothing is
+    /// left of it when it ends.
+    ///
+    /// Their guild stays. Strength has the points that are wanted, and maybe other percents: see
+    /// [`Strength::before`].
+    #[must_use]
+    pub fn seen_as(self, was: Numbers, now: Numbers, changes: &[Change]) -> Numbers {
+        const fn byte(own: i8, was: i8, now: i8) -> i8 {
+            own.wrapping_add(now.wrapping_sub(was))
+        }
+        const fn word(own: i16, was: i16, now: i16) -> i16 {
+            own.wrapping_add(now.wrapping_sub(was))
+        }
+        const fn long(own: i32, was: i32, now: i32) -> i32 {
+            own.wrapping_add(now.wrapping_sub(was))
+        }
+        let mut saving_throws = self.saving_throws;
+        let mut which = 0;
+        while which < saving_throws.len() {
+            let (own, was, now) = (
+                saving_throws[which],
+                was.saving_throws[which],
+                now.saving_throws[which],
+            );
+            saving_throws[which] = word(own, was, now);
+            which += 1;
+        }
+        let is_as_strong = was.strength.points == now.strength.points
+            && was.strength.percent == now.strength.percent;
+        Numbers {
+            strength: if is_as_strong {
+                self.strength
+            } else {
+                now.strength.before(strength_steps(changes))
+            },
+            dexterity: byte(self.dexterity, was.dexterity, now.dexterity),
+            intelligence: byte(self.intelligence, was.intelligence, now.intelligence),
+            wisdom: byte(self.wisdom, was.wisdom, now.wisdom),
+            constitution: byte(self.constitution, was.constitution, now.constitution),
+            charisma: byte(self.charisma, was.charisma, now.charisma),
+            weight: long(self.weight, was.weight, now.weight),
+            height: long(self.height, was.height, now.height),
+            more_mana: word(self.more_mana, was.more_mana, now.more_mana),
+            more_movement: word(self.more_movement, was.more_movement, now.more_movement),
+            most_hit_points: long(
+                self.most_hit_points,
+                was.most_hit_points,
+                now.most_hit_points,
+            ),
+            armor: word(self.armor, was.armor, now.armor),
+            hit_bonus: word(self.hit_bonus, was.hit_bonus, now.hit_bonus),
+            damage_bonus: word(self.damage_bonus, was.damage_bonus, now.damage_bonus),
+            saving_throws,
+            dice: byte(self.dice, was.dice, now.dice),
+            sides: byte(self.sides, was.sides, now.sides),
+            sex: if turn(changes) {
+                other_sex(now.sex)
+            } else {
+                now.sex
+            },
+            born: self.born.wrapping_add(now.born.wrapping_sub(was.born)),
+            guild: self.guild,
+        }
+    }
+
     /// All but strength and the skills.
     fn add(&mut self, on: On, by: i64) {
         let (byte, word, long) = (by as i8, by as i16, by as i32);
@@ -192,14 +280,7 @@ impl Numbers {
             On::Wisdom => self.wisdom = self.wisdom.wrapping_add(byte),
             On::Constitution => self.constitution = self.constitution.wrapping_add(byte),
             On::Charisma => self.charisma = self.charisma.wrapping_add(byte),
-            // The other one of the two. Whoever is neither has none.
-            On::Sex => {
-                self.sex = match self.sex {
-                    1 => 2,
-                    2 => 1,
-                    neither => neither,
-                }
-            }
+            On::Sex => self.sex = other_sex(self.sex),
             On::Age => self.born = self.born.wrapping_sub(by.wrapping_mul(YEAR)),
             On::Weight => self.weight = self.weight.wrapping_add(long),
             On::Height => self.height = self.height.wrapping_add(long),

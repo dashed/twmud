@@ -216,6 +216,19 @@ impl World {
         }
     }
 
+    /// They are seen like this from now on, for good. The C++ server writes what is seen: whatever changes it
+    /// at the moment counts in that already, and is taken off again when it ends.
+    pub(super) fn is_seen_as(&mut self, who: CharacterId, now: Numbers) {
+        let Some(was) = self.numbers_of(who) else {
+            return;
+        };
+        let worn = self.worn_changes(who);
+        if let Some(who) = self.characters.get_mut(who) {
+            let changes = who.causes.effects.changes(&worn);
+            who.causes.own = who.causes.own.seen_as(was, now, &changes);
+        }
+    }
+
     /// Some of their constitution is gone for good, as after `clone`.
     pub fn weakens(&mut self, who: CharacterId) {
         if let Some(who) = self.characters.get_mut(who) {

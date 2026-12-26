@@ -122,7 +122,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  }
  
  void do_deny( struct char_data *ch, char *argument, int cmd )
-@@ -2778,11 +2768,11 @@
+@@ -2786,11 +2776,11 @@
  
      only_argument(argument, namefile);
      if(!strcmp(namefile,"bug"))
@@ -137,7 +137,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      else if(!strcmp(namefile,"wizreport"))
      {
        if (TRUST(ch) < TRUST_LORD)
-@@ -2790,7 +2780,7 @@
+@@ -2798,7 +2788,7 @@
  	send_to_char("You cannot look at that file!\n\r",ch);
  	return;
        }

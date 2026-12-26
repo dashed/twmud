@@ -31,30 +31,8 @@ impl World {
         is.life.is_another(now.levels, now.experience);
         is.traits.attacks = now.attacks;
         is.energy = Energy::new(now.energy, now.energy);
-        // The C++ server writes what is seen. Whatever changes it at the moment counts in that already, and
-        // is taken off again when it ends.
-        let (own, has) = (is.causes.own_mut(), now.numbers);
-        let byte = |own: &mut i8, was: i8, now: i8| *own = own.wrapping_add(now.wrapping_sub(was));
-        let word =
-            |own: &mut i16, was: i16, now: i16| *own = own.wrapping_add(now.wrapping_sub(was));
-        let long =
-            |own: &mut i32, was: i32, now: i32| *own = own.wrapping_add(now.wrapping_sub(was));
-        byte(&mut own.dice, seen.dice, has.dice);
-        byte(&mut own.sides, seen.sides, has.sides);
-        word(&mut own.hit_bonus, seen.hit_bonus, has.hit_bonus);
-        word(&mut own.damage_bonus, seen.damage_bonus, has.damage_bonus);
-        word(&mut own.more_mana, seen.more_mana, has.more_mana);
-        word(
-            &mut own.more_movement,
-            seen.more_movement,
-            has.more_movement,
-        );
-        word(&mut own.armor, seen.armor, has.armor);
-        long(
-            &mut own.most_hit_points,
-            seen.most_hit_points,
-            has.most_hit_points,
-        );
+        let has = now.numbers;
+        self.is_seen_as(monster, has);
 
         let all = Living::nearest(has.most_hit_points.into(), has.most_hit_points);
         // Whoever is just dying does not come back by it.

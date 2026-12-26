@@ -1,8 +1,8 @@
 //! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
 //! others see them ([`seen`]), their connections ([`links`]), acting through others ([`through`]),
-//! listening to them ([`snoop`]), reading what is programmed ([`listings`]) and what others have left for
-//! them ([`messages`]), and bringing something new ([`loading`]). And here, what they can set: the fields of
-//! `@set`, and which numbers go there.
+//! listening to them ([`snoop`]), what they do for players ([`favors`]), reading what is programmed
+//! ([`listings`]) and what others have left for them ([`messages`]), and bringing something new ([`loading`]).
+//! And here, what they can set: the fields of `@set`, and which numbers go there.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
 //! what is sensible, which is for the gods to say. `set_bounds` in act.wizard.c is the same table, with
@@ -16,6 +16,7 @@
 //! ```
 
 pub mod admission;
+pub mod favors;
 pub mod judging;
 pub mod links;
 pub mod listings;
@@ -110,7 +111,7 @@ pub struct Number {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use = "the god reads it"]
 pub struct Refused {
-    field: Field,
+    name: &'static str,
     goes: RangeInclusive<i64>,
 }
 
@@ -252,15 +253,19 @@ impl Field {
     }
 
     fn between(self, typed: &[u8], goes: RangeInclusive<i64>) -> Result<Number, Refused> {
-        let number = whole(typed).filter(|number| goes.contains(number));
-        match number.and_then(|number| i32::try_from(number).ok()) {
-            Some(number) => Ok(Number {
-                field: self,
-                number,
-            }),
-            None => Err(Refused { field: self, goes }),
-        }
+        let number = between(self.name(), typed, goes)?;
+        Ok(Number {
+            field: self,
+            number,
+        })
     }
+}
+
+/// The number that a god typed for this, as one word, if it is one of these: `typed_between`.
+fn between(name: &'static str, typed: &[u8], goes: RangeInclusive<i64>) -> Result<i32, Refused> {
+    let number = whole(typed).filter(|number| goes.contains(number));
+    let number = number.and_then(|number| i32::try_from(number).ok());
+    number.ok_or(Refused { name, goes })
 }
 
 /// A number and nothing else. One that is too large is the largest that there is, as `strtol` has it.
@@ -292,6 +297,6 @@ impl Number {
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (least, most) = (self.goes.start(), self.goes.end());
-        write!(f, "{} goes from {least} to {most}.\n\r", self.field.name())
+        write!(f, "{} goes from {least} to {most}.\n\r", self.name)
     }
 }

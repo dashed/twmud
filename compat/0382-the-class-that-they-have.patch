@@ -1,0 +1,77 @@
+Let nobody lose 125 levels for nothing
+
+- `reincarnate NAME CLASS` took the class that somebody has for a new one.  They
+  lost all of their levels, and most of what goes with them, and got nothing.
+  The god reads that they have it already.
+- Whoever had fewer than ten hit points then lay there stunned.  They keep one.
+- `reroll NAME` said "Rerolled..." and did nothing, and the player read that it
+  is broken.  The god reads that now, and the player nothing.
+- After `restore` of a god and after `reincarnate` the points of strength stay
+  as they are when something that changes strength begins or ends.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4908,8 +4908,8 @@
+     else if (IS_NPC(victim))
+            send_to_char("You can not reroll mobs.\n\r", ch);
+          else {
+-               send_to_char("Rerolled...\n\r", ch);
+-               roll_abilities(victim);
++               /* nobody has written it yet: the god reads so, and not the player */
++               roll_abilities(ch);
+          }
+ }
+ 
+@@ -4962,16 +4962,21 @@
+ 	send_to_char("That's not an acceptible class\n\r", ch);
+ 	return;
+     }
++    if (HasClass(victim, newclss) || GET_LEVEL(victim, ind)) {
++	send_to_char("They have that class already.\n\r", ch);
++	return;
++    }
+     for (j = 0; j <= MAX_LEVEL_IND; j++)
+-    	if(GET_LEVEL(victim, j)==MAX_MORT) {
+-	    GET_LEVEL(victim, j) = 1;
+-	    GET_HIGH_LEVEL(victim, j) = 1;
+-	}
+-        else if(GET_LEVEL(victim, j)) {
++	if (GET_LEVEL(victim, j) && GET_LEVEL(victim, j) != MAX_MORT) {
+ 	    sprintf(buf, "Target must be level %i, not %i\n\r", MAX_MORT, GET_LEVEL(victim, j));
+ 	    send_to_char(buf, ch);
+ 	    return;
+ 	}
++    for (j = 0; j <= MAX_LEVEL_IND; j++)
++	if (GET_LEVEL(victim, j)) {
++	    GET_LEVEL(victim, j) = 1;
++	    GET_HIGH_LEVEL(victim, j) = 1;
++	}
+ 
+     victim->player.clss |= newclss;
+ 
+@@ -4988,7 +4993,7 @@
+     victim->specials.spells_to_learn = 0;
+ 
+     ratio = 10;
+-    GET_HIT(victim) /= ratio;
++    GET_HIT(victim) = MAX(1, GET_HIT(victim) / ratio);
+     victim->points.max_hit /= ratio;
+ 
+     ratio = 5;
+@@ -4999,6 +5004,7 @@
+     ratio = 2;
+     victim->abilities.str /= ratio;
+     victim->abilities.str_add = 1;
++    keep_strength(victim);
+     victim->abilities.intel /= ratio;
+     victim->abilities.wis /= ratio;
+     victim->abilities.dex /= ratio;
+@@ -5055,6 +5061,7 @@
+ 		    victim->abilities.wis = 25;
+ 		    victim->abilities.dex = 25;
+ 		    victim->abilities.str = 25;
++		    keep_strength(victim);
+ 		    victim->abilities.con = 25;
+ 		    victim->abilities.cha = 25;
+ 		}

@@ -98,6 +98,8 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("commands", "hey propbob"),
     ("commands", "hi propbob"),
     ("commands", "kil propbob"),
+    ("favors", "exp propann"),
+    ("favors", "reincarnate propbob thief"),
     ("gods", "force propann"),
     ("gods", "force propann !"),
     // It is not for them: Ann is no god, and Eve may load no players.
@@ -123,6 +125,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // Not even by two words of which one is a name.
     ("fights", "assist propcid now"),
     ("fights", "assist the propcid"),
+    ("favors", "restore the propcid"),
     // Whoever sleeps looks for nobody.
     ("positions", "wake propbob"),
     // It is for a corpse that is called after them.
@@ -536,6 +539,24 @@ const SKILLS: &[Uses] = &[
 /// one above them, Dee, who came last. Bob is in the park with Eve, a god who may do little.
 const OF_GODS: &[(&str, Lines)] = &[
     (
+        "absolve",
+        &[
+            (GOD, "absolve"),
+            (GOD, "absolve nobody"),
+            (GOD, "absolve dummy"),
+            (GOD, "absolve propann"),
+        ],
+    ),
+    (
+        "advance",
+        &[
+            (GOD, "advance"),
+            (GOD, "advance nobody mage 22"),
+            (GOD, "advance dummy mage 22"),
+            (GOD, "advance propann mage 22"),
+        ],
+    ),
+    (
         "allow",
         &[
             (GOD, "allow"),
@@ -646,6 +667,16 @@ const OF_GODS: &[(&str, Lines)] = &[
             (ANN, "echo"),
             (ANN, "say here"),
             (ANN, "echo"),
+        ],
+    ),
+    (
+        "exp",
+        &[
+            (GOD, "exp"),
+            (GOD, "exp amount"),
+            (GOD, "exp nobody 500"),
+            (GOD, "exp dummy 500"),
+            (GOD, "exp propbob 500"),
         ],
     ),
     (
@@ -909,6 +940,41 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "questup dummy 0"),
             // No number at all is 1.
             (GOD, "questup dummy sixty"),
+        ],
+    ),
+    (
+        "reimb",
+        &[
+            (GOD, "reimb"),
+            (GOD, "reimb nobody"),
+            (GOD, "reimb dummy"),
+            (GOD, "reimb propann"),
+        ],
+    ),
+    (
+        "reincarnate",
+        &[
+            (GOD, "reincarnate"),
+            (GOD, "reincarnate nobody mage"),
+            (GOD, "reincarnate propann mage"),
+        ],
+    ),
+    (
+        "reroll",
+        &[
+            (GOD, "reroll"),
+            (GOD, "reroll nobody"),
+            (GOD, "reroll dummy"),
+            (GOD, "reroll propbob"),
+        ],
+    ),
+    (
+        "restore",
+        &[
+            (GOD, "restore"),
+            (GOD, "restore nobody"),
+            (GOD, "restore dummy"),
+            (GOD, "restore propbob"),
         ],
     ),
     ("rewiz", &[(GOD, "rewiz"), (GOD, "herolist")]),
@@ -2228,6 +2294,203 @@ const POSTURES: [(Posture, &str); 5] = [
     (Posture::Wake, "wake"),
 ];
 
+/// What a god does for players: levels, experience, health, things that are lent, and a second life. Ann has a
+/// few levels and cursed things, Bob the highest level of mortals and a spell on his strength, Hal one level
+/// less, Cid is nearly dead, Dee may create things, and Eve is a wolf. Fay is a god whom nobody trusts with
+/// levels.
+fn favors(seed: u64) -> History {
+    const STRENGTH: u8 = 1;
+    const NODROP: i32 = 1 << 7;
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, name)
+    };
+    let of = |name, class: Class, level, highest| {
+        let mut save = knows(in_room(GUARDS, name), class, &[]);
+        (save.level, save.max_level) = ([0; 16], [0; 16]);
+        (save.level[class as usize], save.max_level[class as usize]) = (level, highest);
+        save
+    };
+    let cursed = |number, position| Object {
+        extra_flags: NODROP,
+        ..item(number, position)
+    };
+    let stronger = |modifier| Affect {
+        kind: Skill::Strength.number() as i16,
+        duration: 100,
+        modifier,
+        location: STRENGTH,
+        bitvector: 0,
+    };
+    // Three levels were lost by dying, and bring nothing for the second time.
+    let mut ann = of(ANN, Class::Mage, 5, 8);
+    ann.points.exp = 1_000;
+    ann.objects = vec![cursed(1, HELD), item(2, -1), cursed(3, -1)];
+    let mut bob = of(BOB, Class::Warrior, 125, 125);
+    (bob.points.hit, bob.points.max_hit) = (1_005, 1_234);
+    (bob.points.mana, bob.points.max_mana, bob.practices) = (77, 33, 9);
+    (bob.affects, bob.objects) = (vec![stronger(2)], vec![item(4, HELD)]);
+    let mut cid = of(CID, Class::Thief, 9, 9);
+    (cid.points.hit, cid.points.max_hit) = (1, 90);
+    (cid.points.mana, cid.points.moves, cid.conditions) = (0, 0, [7, 1, 2]);
+    let mut dee = god(DEE, 3);
+    (dee.affects, dee.points.hit) = (vec![stronger(-3)], 1);
+    let mut eve = knows(in_room(GUARDS, EVE), Class::Mage, &[Skill::PolymorphSelf]);
+    (eve.level, eve.max_level) = ([60; 16], [60; 16]);
+    (eve.points.mana, eve.points.max_mana) = (9_000, 9_000);
+    let shape = &[(EVE, "cast 'polymorph self' wolf"); 3];
+    let hal = of(HAL, Class::Cleric, 124, 124);
+    let everybody = [ANN, BOB, CID, DEE, EVE, HAL, FAY, GOD];
+    let saves = [ann, bob, cid, dee, eve, hal, god(FAY, 7), god(GOD, 10)];
+    let story = History::new("favors", seed, city);
+    let story = (everybody.into_iter().zip(saves))
+        .fold(story, |story, (name, save)| story.player(name, save, false));
+    let story = everybody.into_iter().fold(story, History::log_in);
+    let steps: &[(&str, Lines)] = &[
+        ("eve is a wolf", shape),
+        (
+            "experience",
+            &[
+                (GOD, "exp"),
+                (GOD, "exp help"),
+                (GOD, "exp propann"),
+                (GOD, "exp amount"),
+                (GOD, "exp nobody 5"),
+                (GOD, "exp dummy 5"),
+                (GOD, "exp propann some"),
+                (GOD, "exp propann 100001"),
+                (GOD, "exp propann 5000"),
+                (GOD, "exp propann -3000"),
+                (GOD, "exp propann -99999999"),
+                (GOD, "exp wolf 500"),
+                (FAY, "exp auth 5"),
+                (GOD, "exp auth -5"),
+                (GOD, "exp auth 200000000"),
+                (GOD, "exp propcid 149000000"),
+                (GOD, "exp propcid 149000000"),
+                (GOD, "exp propcid -100000000"),
+                (GOD, "exp auth 100000"),
+                (GOD, "exp amount"),
+                (ANN, "score"),
+                (CID, "score"),
+            ],
+        ),
+        (
+            "levels",
+            &[
+                (GOD, "advance"),
+                (GOD, "advance nobody m 5"),
+                (GOD, "advance dummy m 5"),
+                (GOD, "advance wolf m 61"),
+                (GOD, "advance propann"),
+                (GOD, "advance propann x 6"),
+                (GOD, "advance propann warrior 6"),
+                (GOD, "advance propann mage"),
+                (GOD, "advance propann mage more"),
+                (GOD, "advance propann mage 5"),
+                (GOD, "advance propann mage 256"),
+                (FAY, "advance propann mage 11"),
+                (GOD, "advance propann mage 11"),
+                (GOD, "advance the propcid in thief 10 levels"),
+                (GOD, "advance propdee cleric 23"),
+            ],
+        ),
+        (
+            "what they are now",
+            &[(ANN, "score"), (ANN, "attribute"), (ANN, "save")],
+        ),
+        (
+            "health",
+            &[
+                (GOD, "restore"),
+                (GOD, "restore nobody"),
+                (GOD, "restore the propcid"),
+                (GOD, "restore propcid"),
+                (GOD, "restore dummy"),
+                (GOD, "restore wolf"),
+                (GOD, "restore propdee"),
+                (GOD, "reroll"),
+                (GOD, "reroll nobody"),
+                (GOD, "reroll dummy"),
+                (GOD, "reroll propann"),
+            ],
+        ),
+        (
+            "how they are now",
+            &[
+                (CID, "score"),
+                (CID, "save"),
+                (DEE, "score"),
+                (DEE, "attribute"),
+                (DEE, "save"),
+            ],
+        ),
+        (
+            "curses",
+            &[
+                (ANN, "drop 2.thing"),
+                (GOD, "absolve"),
+                (GOD, "absolve nobody"),
+                (GOD, "absolve propann"),
+                (GOD, "absolve propann"),
+                (ANN, "remove thing"),
+                (ANN, "drop thing"),
+                (ANN, "drop thing"),
+                (ANN, "drop thing"),
+            ],
+        ),
+        (
+            "nobody begins again",
+            &[
+                (GOD, "reincarnate"),
+                (FAY, "reincarnate propbob thief"),
+                (GOD, "reincarnate nobody thief"),
+                (GOD, "reincarnate dummy thief"),
+                (GOD, "reincarnate wolf thief"),
+                (GOD, "reincarnate propdee thief"),
+                (GOD, "reincarnate propbob"),
+                (GOD, "reincarnate propbob nothing"),
+                (GOD, "reincarnate propbob warrior"),
+                (GOD, "reincarnate prophal thief"),
+                (HAL, "score"),
+                (HAL, "save"),
+                (BOB, "score"),
+                (BOB, "save"),
+            ],
+        ),
+        (
+            "bob begins again",
+            &[
+                (GOD, "reincarnate propbob t"),
+                (GOD, "reincarnate propbob mage"),
+                (BOB, "score"),
+                (BOB, "attribute"),
+                (BOB, "inventory"),
+                (BOB, "save"),
+            ],
+        ),
+        (
+            "things",
+            &[
+                (GOD, "reimb"),
+                (GOD, "reimb nobody"),
+                (GOD, "reimb dummy"),
+                (GOD, "reimb wolf"),
+                (GOD, "reimb propdee"),
+                (GOD, "reimb propbob"),
+                (GOD, "reimb propann"),
+                (GOD, "reimb prophal"),
+                (BOB, "inventory"),
+                (HAL, "inventory"),
+            ],
+        ),
+    ];
+    let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    story.step("time passes", &[], 150).stop()
+}
+
 /// Each command about a position from each position that it can be typed in. One does it on their feet and
 /// in the saddle, one in a fight, and one is kept asleep by a spell. One looks on, and one is blind. A god
 /// does it in monsters that float: the position in their file, 10, means nothing.
@@ -2469,7 +2732,8 @@ fn finds_nobody<'a>(
     lines: impl Iterator<Item = &'a str>,
     log: &'a str,
 ) -> BTreeMap<&'a str, &'static str> {
-    let is_player = |word: &str| players.contains(&word);
+    // Some commands look for all that stands behind them, with the space before it.
+    let is_player = |word: &str| players.contains(&word.trim_start());
     let mut wrong = BTreeMap::new();
     let mut found: BTreeMap<&str, usize> = BTreeMap::new();
     let (mut line, mut is_found) = ("", false);
@@ -5662,6 +5926,43 @@ fn the_game_ends_when_a_god_says_so() {
         "Reboot by Propgod.",
         "Shutdown by Propgod.",
     ]);
+}
+
+#[test]
+fn gods_do_players_a_favor() {
+    let told = tell_all(favors, &["Part(Gmcp)", "Part(Readings)"]);
+    let (well, again) = ("how they are now", "bob begins again");
+    let reads = [
+        ("experience", GOD, "Max exp reimb is 100000."),
+        ("experience", GOD, "Value is too high."),
+        (
+            "experience",
+            GOD,
+            "That character doesn't need reimbursing!",
+        ),
+        ("experience", GOD, "Only players need to be reimbursed"),
+        ("experience", FAY, "That player is not around"),
+        ("levels", GOD, "Character is now advanced."),
+        ("levels", FAY, "Thou art not godly enough."),
+        ("levels", BOB, "welcomes Propann to level 11!"),
+        ("health", CID, "You have been fully healed by Propgod!"),
+        ("health", GOD, "reroll is broken."),
+        ("curses", ANN, "You can't let go of it"),
+        ("curses", GOD, "briefly glows blue"),
+        ("nobody begins again", GOD, "They have that class already."),
+        (
+            "nobody begins again",
+            GOD,
+            "Target must be level 125, not 124",
+        ),
+        (again, BOB, "You find yourself suddenly weaker"),
+        (again, ANN, "Propbob is suddenly filled with potential."),
+        (again, GOD, "The char must be a pure class."),
+        ("things", BOB, "The gods take pity and reequip you."),
+    ];
+    let reads_not = [("health", ANN, "reroll"), (well, DEE, "You are hungry.")];
+    told.are_read_in(&reads, &reads_not);
+    told.are_logged(&["Propbob was just remorted by Propgod"]);
 }
 
 /// And a command of gods to this one.

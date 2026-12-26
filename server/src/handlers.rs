@@ -6,8 +6,8 @@ use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::loading::{self, NotYet};
 use game::gods::{
-    admission, judging, links, listings, messages, meteor, places, powers, raising, seen, shutdown,
-    snoop, system, through,
+    admission, favors, judging, links, listings, messages, meteor, places, powers, raising, seen,
+    shutdown, snoop, system, through,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -68,11 +68,13 @@ type Does = fn(&mut Play<'_, Doer>, Given<'_>);
 /// None: nothing does it yet. Every new handler has to be named here.
 pub fn doing(handler: Handler) -> Option<Does> {
     let does: Does = match handler {
+        Handler::Absolve => |play, given| favors::absolve(play, given.who, given.argument),
         Handler::Action => |play, given| {
             let texts = play.texts();
             socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
         },
         Handler::Adrenalize => uses_a_skill,
+        Handler::Advance => |play, given| favors::advance(play, given.who, given.argument),
         Handler::Affect => |play, given| oneself::affects(play, given.who),
         Handler::Afk => |play, given| idle::goes_away(play, given.who),
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
@@ -141,6 +143,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Explode => uses_a_skill,
+        Handler::Expset => |play, given| favors::exp(play, given.who, given.argument),
         Handler::Farlook => |play, given| looking::far_look(play, given.who, given.argument),
         Handler::Fedit => |play, given| notices::edits(play, given.who, given.argument),
         Handler::Feint => uses_a_skill,
@@ -327,14 +330,18 @@ pub fn doing(handler: Handler) -> Option<Does> {
             reading::read(play, given.who, &texts.writings.today);
         },
         Handler::Recite => lets_out_magic,
+        Handler::Reimburse => |play, given| favors::reimburse(play, given.who, given.argument),
+        Handler::Remort => |play, given| favors::reincarnate(play, given.who, given.argument),
         Handler::Remove => |play, given| wearing::remove(play, given.who, given.argument),
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
         Handler::Report => |play, given| {
             let now = play.game.heart.now();
             speech::report(play, given.who, given.argument, now);
         },
+        Handler::Reroll => |play, given| favors::reroll(play, given.who, given.argument),
         Handler::Rescue => uses_a_skill,
         Handler::Rest => |play, given| posture::takes(play, given.who, Posture::Rest),
+        Handler::Restore => |play, given| favors::restore(play, given.who, given.argument),
         Handler::Restring => |play, given| {
             play.tell(given.who, "You may only restring in a clan shop\n\r");
             if play.game.world.rank(given.who).trust > 0 {
@@ -466,9 +473,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Absolve
-        | Handler::Advance
-        | Handler::AnimalFriendship
+        Handler::AnimalFriendship
         | Handler::Appraise
         | Handler::Auction
         | Handler::Aura
@@ -487,7 +492,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Dup
         | Handler::Edit
         | Handler::Events
-        | Handler::Expset
         | Handler::Fiddle
         | Handler::Find
         | Handler::Fire
@@ -520,10 +524,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Push
         | Handler::Qfunction
         | Handler::Read
-        | Handler::Reimburse
-        | Handler::Remort
-        | Handler::Reroll
-        | Handler::Restore
         | Handler::Rload
         | Handler::Rsave
         | Handler::Run

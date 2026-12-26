@@ -60,7 +60,7 @@ pub use character::{
     About, Aliases, Asked, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm,
     Condition, Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels,
     Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, Player, Poof, Reward,
-    Search, Settled, Strikes, Trace, Traits, Unbound,
+    Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{life, player};
 pub use copied::Stale;
@@ -73,7 +73,7 @@ pub use known::{Known, Renown};
 pub use listeners::{CannotListen, Listeners};
 pub use lodging::Lodged;
 pub use money::Money;
-pub use perishing::{How as HowItPerishes, Perishing, Wear};
+pub use perishing::{HoursLeft, How as HowItPerishes, Perishing, Wear};
 pub use places::EndsWithThem;
 pub(crate) use places::Faded;
 pub use places::Things;

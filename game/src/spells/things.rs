@@ -253,7 +253,7 @@ fn lift_curse(stage: &mut impl Magic, caster: CharacterId, item: ItemId) -> bool
 }
 
 /// All that somebody wears, and then all that they carry, but not what is inside of it.
-pub(super) fn purify(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) {
+pub(crate) fn purify(stage: &mut impl Magic, caster: CharacterId, who: CharacterId) {
     let world = stage.world();
     let worn = Slot::ALL.iter().filter_map(|slot| world.worn(who, *slot));
     let all: Vec<_> = worn.chain(world.items_in(Place::Carried(who))).collect();

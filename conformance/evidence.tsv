@@ -505,6 +505,7 @@ experience	proof	kani	rules::progress::proofs::a_level_is_one_of_one_class	prove
 experience	proof	kani	rules::progress::proofs::experience_comes_home_and_no_level_does	proved	linux
 experience	proof	kani	rules::progress::proofs::a_level_costs_its_experience	proved	linux
 experience	proof	kani	rules::progress::proofs::a_level_for_nothing_is_noticed	refuted	linux
+experience	proof	kani	rules::progress::proofs::nobody_begins_again_for_nothing	proved	linux
 experience	proof	kani	game::world::live::character::reward::proofs::nobody_loses_by_a_kill	proved	linux
 experience	proof	kani	game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed	refuted	linux
 experience	refused	doc-tests of rules	progress - compile fail #1	ok	any
@@ -771,6 +772,7 @@ effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on
 effects	proof	kani	rules::effects::proofs::a_skill_is_the_whole_sum	proved	linux
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	linux
 effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	linux
+effects	proof	kani	rules::effects::proofs::what_is_set_is_what_is_seen	proved	linux
 effects	proof	kani	rules::effects::proofs::luck_is_asked_when_it_matters	proved	linux
 effects	proof	kani	rules::effects::proofs::no_order_matters_for_flags	proved	linux
 effects	proof	kani	game::world::live::character::energy::proofs::nobody_gets_anything_by_paying	proved	linux
@@ -1207,6 +1209,7 @@ decay	live	suite	players::hours::hours_go_on_from_save_to_save	ok	any
 decay	proof	kani	game::world::live::perishing::proofs::every_hour_brings_the_end_closer	proved	linux
 decay	proof	kani	game::world::live::perishing::proofs::nothing_begins_to_perish_twice	proved	linux
 decay	proof	kani	game::world::live::perishing::proofs::wear_only_takes	proved	linux
+decay	proof	kani	game::world::live::perishing::proofs::what_fades_says_so_an_hour_before	proved	linux
 decay	refused	doc-tests of game	decay::Decaying - compile fail #1	ok	any
 decay	refused	doc-tests of game	world::live::perishing::Perishing - compile fail #1	ok	any
 decay	refused	doc-tests of game	world::live::perishing::Perishing - compile fail #2	ok	any
@@ -1623,6 +1626,7 @@ experience	live	suite	stories::pupils_learn_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
 shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any
 gods	live	suite	stories::the_game_ends_when_a_god_says_so	ok	any
+gods	live	suite	stories::gods_do_players_a_favor	ok	any
 walk	live	suite	gateways::every_pool_leads_where_it_does_in_the_server	ok	any
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
 counters	live	suite	telling::counters::a_dump_thanks_as_the_servers_does	ok	any

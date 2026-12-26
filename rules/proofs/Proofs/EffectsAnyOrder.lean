@@ -155,18 +155,20 @@ theorem add_is (n : Numbers) (on : change.On) (much : I64)
   cases on <;> simp only [Step.of, Step.on, nothing, plus_nothing, ite_true, Bool.false_eq_true, ite_false, Option.getD]
   all_goals try rfl
   case Sex =>
-    unfold otherSex
-    split
-    · rename_i h
-      have h : n.sex = 1#i8 := h
-      simp only [h, ite_true]
-    · rename_i h
-      have h : n.sex = 2#i8 := h
-      simp only [h, show ¬ (2#i8 : I8) = 1#i8 by decide, ite_true, ite_false]
-    · rename_i h h'
-      have h : ¬ n.sex = 1#i8 := h
-      have h' : ¬ n.sex = 2#i8 := h'
-      simp only [h, h', ite_false]
+    have same : other_sex n.sex = ok (otherSex n.sex) := by
+      unfold other_sex otherSex
+      split
+      · rename_i h
+        have h : n.sex = 1#i8 := h
+        simp only [h, ite_true]
+      · rename_i h
+        have h : n.sex = 2#i8 := h
+        simp only [h, show ¬ (2#i8 : I8) = 1#i8 by decide, ite_true, ite_false]
+      · rename_i h h'
+        have h : ¬ n.sex = 1#i8 := h
+        have h' : ¬ n.sex = 2#i8 := h'
+        simp only [h, h', ite_false]
+    simp only [same, bind_ok]
   case Age =>
     rw [year_is.choose_spec]
     simp only [bind_ok]

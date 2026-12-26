@@ -23,6 +23,18 @@ pub struct Progress {
 /// Whoever waits learns so much in an hour.
 const AN_HOUR: i64 = 1200;
 
+/// No god gives anything to whoever has so much, or would have by it.
+const NEEDS_NOTHING: i64 = 150_000_000;
+
+/// Why nobody begins again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TooEarly {
+    /// They have a level in the new class.
+    IsOfThatClass,
+    /// They have this level in one of theirs, and not the highest of mortals.
+    Level(u8),
+}
+
 /// What somebody had before a death took it, for whoever brings them back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Before {
@@ -186,6 +198,39 @@ impl Progress {
         is_new
     }
 
+    /// A god gives or takes so much. False, and nothing changes, if it leaves less than none, or as much as
+    /// nobody needs.
+    #[must_use = "the god reads whether they got it"]
+    pub const fn is_granted(&mut self, by: i64) -> bool {
+        let sum = self.experience.saturating_add(by);
+        let is_granted = 0 <= sum && sum < NEEDS_NOTHING;
+        if is_granted {
+            self.experience = sum;
+        }
+        is_granted
+    }
+
+    /// Whoever has the highest level of mortals in all of their classes begins with level 1 in each of them
+    /// and in a new one, and has learned nothing. Nothing changes if they cannot.
+    pub fn begins_again(&mut self, new: usize) -> Result<(), TooEarly> {
+        if self.levels[new] != 0 {
+            return Err(TooEarly::IsOfThatClass);
+        }
+        let mut levels = self.levels;
+        let mut class = 0;
+        while class < CLASSES {
+            match levels[class] {
+                0 => {}
+                HIGHEST_MORTAL => levels[class] = 1,
+                level => return Err(TooEarly::Level(level)),
+            }
+            class += 1;
+        }
+        levels[new] = 1;
+        (self.experience, self.levels) = (0, levels);
+        Ok(())
+    }
+
     /// One level more in this class, for the experience that it takes, and which level it is now.
     ///
     /// # Errors
@@ -257,6 +302,11 @@ mod proofs {
             4 => after.forgets(kani::any()),
             5 => after.is_robbed(kani::any()),
             6 => after.loses_all(),
+            7 => {
+                let (by, had) = (kani::any(), after.experience());
+                let is_granted = after.is_granted(by);
+                assert!(after.experience() == if is_granted { had + by } else { had });
+            }
             _ => {
                 let alms = kani::any();
                 kani::assume(alms >= 0);
@@ -269,7 +319,8 @@ mod proofs {
         kani::cover!(step == 0 && has > before.experience(), "they learn");
         kani::cover!(step == 0 && has < before.experience(), "beyond the limit");
         kani::cover!(step == 5 && 0 < has && has < before.experience(), "robbed");
-        kani::cover!(step == 7 && has != before.experience(), "alms");
+        kani::cover!(step == 7 && has != before.experience(), "granted");
+        kani::cover!(step > 7 && has != before.experience(), "alms");
         assert!(has >= 0);
         assert!(after.levels() == before.levels());
         // Nobody gets any by what takes some.
@@ -455,6 +506,30 @@ mod proofs {
             who.experience = had;
             earned
         });
+    }
+
+    /// Whoever begins again had the highest level of mortals wherever they had one, and has 1 in just these
+    /// classes and the new one. Nobody else loses anything.
+    #[kani::proof]
+    fn nobody_begins_again_for_nothing() {
+        let (before, new, class) = (anybody(), any_class(), any_class());
+        let mut after = before;
+        let begins = after.begins_again(new);
+        let had = before.levels()[class];
+        kani::cover!(
+            begins == Err(TooEarly::IsOfThatClass),
+            "the class that they have"
+        );
+        kani::cover!(begins == Err(TooEarly::Level(124)), "one level is missing");
+        kani::cover!(begins.is_ok() && had > 0, "again");
+        if begins.is_err() {
+            assert!(after == before);
+            return;
+        }
+        assert!(after.experience() == 0 && before.levels()[new] == 0);
+        assert!(had == 0 || had == HIGHEST_MORTAL);
+        let is_of_it = had > 0 || class == new;
+        assert!(after.levels()[class] == u8::from(is_of_it));
     }
 
     #[kani::proof]

@@ -1,9 +1,10 @@
 //! What happens to somebody who plays for the first time: `do_start` in act.wizard.c.
 
 use super::Scene;
+use crate::class::Class;
 use crate::class::rise::first_levels;
 use crate::movement::come_into;
-use crate::newcomers::Parts;
+use crate::newcomers::{Making, Parts};
 use crate::recovery;
 use crate::telling::{Audience, Line, Telling};
 use crate::world::live::{Beginner, CharacterId};
@@ -17,11 +18,9 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
     game.tell(who, welcome);
     let set = game.world().classes_of(who).unwrap_or_default().set;
     for class in first_levels(set) {
-        let Parts { world, random, .. } = game.parts();
-        let Some(level) = world.gains_a_level(who, class, random) else {
+        if gains(game, who, class).is_none() {
             return;
-        };
-        tells_of_a_level(game, who, level);
+        }
     }
     let now = game.now();
     let Parts { world, random, .. } = game.parts();
@@ -36,8 +35,21 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
     }
 }
 
+/// They have one level more in this class, with all that comes of it, and everybody who plays reads of it:
+/// `advance_level`. Nothing happens to whoever is gone or no player in their own body.
+pub(crate) fn gains(
+    game: &mut (impl Telling + Making),
+    who: CharacterId,
+    class: Class,
+) -> Option<u8> {
+    let Parts { world, random, .. } = game.parts();
+    let level = world.gains_a_level(who, class, random)?;
+    tells_of_a_level(game, who, level);
+    Some(level)
+}
+
 /// Everybody who plays reads of each level that somebody reaches: `advance_level`.
-pub(crate) fn tells_of_a_level(game: &mut impl Scene, who: CharacterId, level: u8) {
+pub(crate) fn tells_of_a_level(game: &mut impl Telling, who: CharacterId, level: u8) {
     let name = game
         .world()
         .character(who)
