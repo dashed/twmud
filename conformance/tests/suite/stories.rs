@@ -3147,17 +3147,17 @@ fn by_hand(seed: u64) -> History {
         (
             "guilds of a monster and a shape",
             &[
+                // Read the whole report, including the lines below the first page.
+                (GOD, "more"),
                 (GOD, "@set glevel dummy 3"),
                 (GOD, "@set gnumber dummy 5"),
                 (GOD, "@set gflags dummy 6"),
                 (GOD, "stat dummy"),
-                (GOD, "0"),
                 (GOD, "@set glevel wolf 4"),
                 (GOD, "@set gnumber wolf 7"),
                 (GOD, "stat wolf"),
-                (GOD, "0"),
                 (GOD, "stat grocer"),
-                (GOD, "0"),
+                (GOD, "more"),
             ],
         ),
         (
