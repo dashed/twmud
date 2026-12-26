@@ -11,6 +11,7 @@ use conformance::spells::{
     against_poison, start,
 };
 use conformance::spells::{BARE, Shield};
+pub(super) use conformance::spells::{SATED, in_a_field, somebody};
 use conformance::world::Seeded;
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
@@ -26,7 +27,6 @@ use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
     AffectFlags, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags, RoomFlags,
 };
-use game::world::live::Conditions;
 use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, MOST_EFFECTS};
 use rules::position::Position;
@@ -42,9 +42,6 @@ pub(super) fn rig() -> Program {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();
     start(DRIVER.get_or_init(|| driver("spells", Build::Normal)))
 }
-
-/// Neither hungry nor thirsty nor drunk.
-pub(super) const SATED: Conditions = Conditions::new(0, 20, 20);
 
 /// One time in `many`.
 pub(super) fn rarely(g: &mut Source, many: u32) -> bool {
@@ -963,78 +960,6 @@ fn no_spell_misses_what_it_is_for() {
         }
     }
     assert!(gone.is_empty(), "{gone:#?}");
-}
-
-/// A player without anything special.
-pub(super) fn somebody() -> Person {
-    Person {
-        place: Place::Here,
-        body: Body::Player,
-        is_away: false,
-        writes: false,
-        is_god: false,
-        classes: Classes::default(),
-        constitution: 10,
-        abilities: [10; 5],
-        race: 0,
-        alignment: 0,
-        knows: Vec::new(),
-        immunity: against_poison(0),
-        saving_throws: [0; 5],
-        hit_points: 100_000,
-        most: Most {
-            hit_points: 100_000,
-            mana: 100,
-            moves: 100,
-        },
-        experience: 0,
-        last_death: None,
-        sex: Sex::Neutral,
-        sees_colors: false,
-        kills: false,
-        flees: false,
-        shield: Shield::None,
-        hands: BARE,
-        avenged: false,
-        frail: false,
-        gold: 0,
-        affected: AffectFlags::default(),
-        more: MoreAffectFlags::default(),
-        mana: 100,
-        moves: 100,
-        conditions: SATED,
-        position: Position::Standing,
-        follows: None,
-        rides: None,
-        fights: None,
-        holds: false,
-        blows: 0,
-        hunts: None,
-        falls: None,
-        under: Vec::new(),
-        grown: Vec::new(),
-        home: 0,
-        chosen: PlayerFlags::default(),
-        nature: MonsterFlags::default(),
-        is_lord: false,
-    }
-}
-
-pub(super) fn in_a_field(people: Vec<Person>) -> Scene {
-    Scene {
-        sector: Sector::Field,
-        flags: RoomFlags::default(),
-        rooms: Vec::new(),
-        without: None,
-        doors: Vec::new(),
-        sky: 0,
-        sun: 2,
-        is_dark: false,
-        snows: false,
-        people,
-        things: Vec::new(),
-        kinds: Kinds::Some,
-    }
 }
 
 /// Nobody has a flag by hand that an effect gives them as well. The server forgets that a skill gave it

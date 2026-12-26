@@ -3,12 +3,13 @@
 use conformance::drive::{Program, numbers};
 use conformance::land::{Character, Land, Ours, Room};
 use conformance::movement::flag::ACT_ISNPC;
+use conformance::spells::{FireAura, Place};
 use conformance::steps;
 use conformance::world::NOW;
 use game::pulse::{Event, Heart};
-use game::skills::Skill;
+use game::skills::{Aura, Skill};
 use game::world::code::Sector;
-use game::world::live::{CharacterId, Performing, RoomId, Things, Timer, World};
+use game::world::live::{Beat, CharacterId, Performing, RoomId, Things, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template;
 use rules::position::Position;
@@ -48,14 +49,17 @@ pub(super) fn serve(which: &str) {
                 })
             });
         }
-        "rust" | "skips" | "grows" => {
+        "rust" | "skips" | "grows" | "burns" | "loses" | "stops" => {
             let mut cast = None;
             drive(|action| {
                 if action == "reset" {
-                    cast = Some(Cast::new(which == "grows"));
+                    cast = Some(match which {
+                        "burns" | "loses" | "stops" => Cast::lit(),
+                        _ => Cast::new(which == "grows"),
+                    });
                 }
                 let cast = cast.as_mut().unwrap();
-                cast.step(action, which == "skips");
+                cast.step(action, which);
                 cast.state()
             });
         }
@@ -88,15 +92,34 @@ fn drive(mut step: impl FnMut(&str) -> Value) {
     });
 }
 
+enum Spell {
+    Preparing(World),
+    Forest(World),
+    Fire(Box<FireAura>),
+}
+
+impl Spell {
+    fn world(&mut self) -> &mut World {
+        match self {
+            Self::Preparing(world) | Self::Forest(world) => world,
+            Self::Fire(fire) => fire.world(),
+        }
+    }
+}
+
+enum Held {
+    Timer(Performing),
+    Aura(Beat),
+}
+
 struct Cast {
-    world: World,
+    spell: Spell,
     who: CharacterId,
     here: RoomId,
     number: RoomNumber,
     removed: Option<template::Room>,
     heart: Heart<Timer>,
-    in_hand: Option<Performing>,
-    forest: bool,
+    in_hand: Option<Held>,
 }
 
 impl Cast {
@@ -138,22 +161,47 @@ impl Cast {
             ours.world.waits_for_others(who, Skill::Enforest, 0);
         }
         Self {
-            world: ours.world,
+            spell: if forest {
+                Spell::Forest(ours.world)
+            } else {
+                Spell::Preparing(ours.world)
+            },
             who,
             here,
             number,
             removed: None,
             heart,
             in_hand: None,
-            forest,
         }
     }
 
-    fn step(&mut self, action: &str, skips: bool) {
-        let (world, who, here) = (&mut self.world, self.who, self.here);
+    fn lit() -> Self {
+        let mut heart = Heart::start(NOW);
+        let mut fire = FireAura::lit(&mut heart);
+        let who = fire.who();
+        let here = fire.world().room_of(who).unwrap();
+        Self {
+            spell: Spell::Fire(Box::new(fire)),
+            who,
+            here,
+            number: Place::Here.room(),
+            removed: None,
+            heart,
+            in_hand: None,
+        }
+    }
+
+    fn step(&mut self, action: &str, which: &str) {
+        let (who, here) = (self.who, self.here);
+        let burns = matches!(self.spell, Spell::Fire(_));
         match action {
             "reset" => {}
             "begin" => {
+                if let Spell::Fire(fire) = &mut self.spell {
+                    self.in_hand = Some(Held::Aura(fire.begin(&mut self.heart)));
+                    return;
+                }
+                let world = self.spell.world();
                 self.heart.begin(NOW);
                 while let Some(event) = self.heart.next(world) {
                     if let Event::Timer {
@@ -161,36 +209,70 @@ impl Cast {
                         ..
                     } = event
                     {
-                        self.in_hand = Some(timer);
+                        self.in_hand = Some(Held::Timer(timer));
                         break;
                     }
                 }
             }
             "finish" => {
-                let timer = self.in_hand.take().unwrap();
-                if !skips || world.room(here).is_none() {
-                    assert_eq!(world.rite_goes_on(timer), None);
+                match self.in_hand.take().unwrap() {
+                    Held::Timer(timer) => {
+                        let world = self.spell.world();
+                        if which != "skips" || world.room(here).is_none() {
+                            assert_eq!(world.rite_goes_on(timer), None);
+                        }
+                    }
+                    Held::Aura(beat) => {
+                        let Spell::Fire(fire) = &mut self.spell else {
+                            unreachable!()
+                        };
+                        if which != "stops" || !fire.world().has_aura(who, Aura::Fire) {
+                            fire.finish(beat);
+                        }
+                    }
                 }
-                while let Some(event) = self.heart.next(world) {
+                while let Some(event) = self.heart.next(self.spell.world()) {
                     assert!(matches!(event, Event::Phase(_)));
                 }
             }
             "expire" => {
-                let _ = world.end_rites(who);
+                let world = self.spell.world();
+                if burns {
+                    world.drops_aura(who, Aura::Fire);
+                } else {
+                    let _ = world.end_rites(who);
+                }
             }
             "lose_caster" => {
-                let _ = world.extract_character(who, Things::Go).unwrap();
+                let world = self.spell.world();
+                if burns {
+                    // This fixture player has never had a file.
+                    let _ = world.extract_unsaved(who, Things::Go).unwrap();
+                } else {
+                    let _ = world.extract_character(who, Things::Go).unwrap();
+                }
             }
             "lose_room" => {
+                let world = self.spell.world();
                 if world.character(who).is_some() {
-                    assert_eq!(world.leave(who), Some(here));
+                    if burns {
+                        let near = world.find_room(Place::Near.room()).unwrap();
+                        let _ = world.enter(who, near).unwrap();
+                    } else {
+                        assert_eq!(world.leave(who), Some(here));
+                    }
                 }
                 let removed = world.remove_room(here).unwrap();
                 assert_ne!(removed.sector, Sector::Forest.into());
                 self.removed = Some(removed);
+                if which == "loses" && self.in_hand.is_some() {
+                    world.drops_aura(who, Aura::Fire);
+                }
             }
             "rebuild" => {
+                let world = self.spell.world();
                 let new = world.enter_room(self.removed.take().unwrap()).unwrap();
+                assert_ne!(new, here);
                 if world.character(who).is_some() {
                     let _ = world.enter(who, new).unwrap();
                 }
@@ -200,13 +282,17 @@ impl Cast {
     }
 
     fn state(&mut self) -> Value {
-        let world = &mut self.world;
+        let forest = matches!(self.spell, Spell::Forest(_));
+        let burns = matches!(self.spell, Spell::Fire(_));
+        let world = self.spell.world();
         self.heart.hears(world);
         let room = world.room(self.here).is_some();
         let new_room = world
             .find_room(self.number)
             .is_some_and(|id| id != self.here);
-        let live = if self.forest {
+        let live = if burns {
+            world.has_aura(self.who, Aura::Fire)
+        } else if forest {
             let forest = Sector::Forest.into();
             world
                 .room(self.here)

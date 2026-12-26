@@ -281,3 +281,22 @@ test aura_cpp {
     model = caster_spell;
     args = ["--magic-aura"];
 }
+
+test aura_rust {
+    ..aura_cpp;
+    args = ["--magic-burns"];
+}
+
+// Somebody drops the aura together with the original room mid-beat.
+test aura_left_behind {
+    ..aura_rust;
+    args = ["--magic-loses"];
+    expect = diverges;
+}
+
+// The handler fails to return a live beat.
+test aura_not_renewed {
+    ..aura_rust;
+    args = ["--magic-stops"];
+    expect = diverges;
+}

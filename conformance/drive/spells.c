@@ -104,6 +104,8 @@
  *   types LINE           the first one types this. The answer is the same
  *   pulses N             so many pulses pass for what goes on by itself. The answer is the same
  *   goes_to WHO ROOM     they are in another room from now on. The answer is "done"
+ *   rebuild              replace the empty field under the same number
+ *   rezone               the field itself is now in the far zone
  *   returns WHO KIND     they type "return" in the body that they are in, which is of this kind of
  *                        monster. The answer is the same
  *   suffers WHO TYPE DAMAGE PKILLABLE
@@ -1378,6 +1380,17 @@ static void goes_to(void)
     char_to_room(ch, word());
 }
 
+/* Only this empty field, between two beats. Reuse its number and even
+ * its address, after the server has detached the spell. */
+static void rebuild_field(void)
+{
+    struct room_data *room = room_db[HERE];
+    if (!room || room->people || room->contents || !room->sp_list) abort();
+    spevent_remove_all_room(room);
+    if (room->sp_list) abort();
+    new_room(HERE, room->zone, room->sector_type, room->room_flags);
+}
+
 static void returns(void)
 {
     struct person *one = &person[word()];
@@ -1545,6 +1558,8 @@ int main(int, char **file)
             else if (is_next("room")) set_room();
             else if (is_next("gone")) room_db[word()] = 0;
             else if (is_next("goes_to")) goes_to();
+            else if (is_next("rebuild")) rebuild_field();
+            else if (is_next("rezone")) room_db[HERE]->zone = room_db[FAR]->zone;
             else if (is_next("door")) new_door();
             else if (is_next("person")) new_person();
             else if (is_next("under")) under();

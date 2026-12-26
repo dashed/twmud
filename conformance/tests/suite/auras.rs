@@ -206,7 +206,6 @@ fn an_aura_does_the_same_as_in_the_server() {
         notes(&scene, &all, &theirs);
     });
 
-    // A real head breaks down. Something without a kind stays.
     let mut one = somebody();
     one.is_also(Class::Paladin, 60);
     one.knows = vec![(Skill::Aura, 100)];
@@ -218,6 +217,42 @@ fn an_aura_does_the_same_as_in_the_server() {
         .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains("create an ice aura")));
     assert!(ice, "{:?}", active.events);
     assert_eq!(scene.ours_reads("aura ice", 4), active);
+
+    // A replacement under the same number is a different room. If the
+    // original is still there its zone now is the one that counts.
+    for (change, place) in [(Next::Rebuild, Place::Here), (Next::Rezone, Place::Near)] {
+        let all = [
+            Next::Types("aura fire".to_owned()),
+            Next::GoesTo(0, Place::Near),
+            change,
+            Next::GoesTo(0, place),
+            Next::Pulses(19),
+            Next::Pulses(1),
+            Next::Pulses(39),
+            Next::Pulses(1),
+        ];
+        for god in [false, true] {
+            let mut field = scene.clone();
+            field.people[0].is_god = god;
+            let seen = field.server_goes_on(&mut server, &all, 4);
+            assert_eq!(field.ours_goes_on(&all, 4), seen, "{all:?}, god {god}");
+            assert_eq!(seen.len(), 5);
+            let ended = |is: &Seen| {
+                is.events
+                    .iter()
+                    .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(TEXTS[18])))
+            };
+            assert!(!ended(&seen[1]));
+            assert_eq!(seen[1].rites.len(), 1);
+            assert_eq!(ended(&seen[2]), !god);
+            assert_eq!(seen[2].rites.len(), usize::from(god));
+            assert_eq!(seen[3].people[0].mana, 95);
+            assert_eq!(seen[4].people[0].mana, if god { 90 } else { 95 });
+            assert_eq!(seen[4].rites.len(), usize::from(god));
+        }
+    }
+
+    // A real head breaks down. Something without a kind stays.
     let floor = At::OnTheFloor(Place::Here);
     scene.things = vec![
         Thing::new(floor, ItemNumber::NONE),

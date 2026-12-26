@@ -57,6 +57,7 @@ use game::world::flags::{
     AffectFlags, DoorFlags, Immunities, ItemFlags, MonsterFlags, MoreAffectFlags, PlayerFlags,
     RoomFlags,
 };
+use game::world::live::Beat;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Home;
 use game::world::live::trail::{Quarry, Range, Ways};
@@ -86,7 +87,7 @@ use crate::repo;
 use crate::session::login;
 use crate::shapes::in_shape;
 use crate::shops::Goods;
-use crate::typed::{somebody, types};
+use crate::typed::{self, types};
 use crate::waits::Waits;
 use crate::world::{NOW, Seeded, parts, with_rooms};
 
@@ -429,6 +430,10 @@ pub enum Next {
     Pulses(u32),
     /// Somebody is in another room from now on.
     GoesTo(usize, Place),
+    /// The empty field is replaced by one with the same number.
+    Rebuild,
+    /// The original field is now in another zone.
+    Rezone,
 }
 
 /// Whether the first one is gone by now.
@@ -470,6 +475,81 @@ pub struct Scene {
     pub people: Vec<Person>,
     pub things: Vec<Thing>,
     pub kinds: Kinds,
+}
+
+/// Neither hungry nor thirsty nor drunk.
+pub const SATED: Conditions = Conditions::new(0, 20, 20);
+
+/// A player without anything special.
+pub fn somebody() -> Person {
+    Person {
+        place: Place::Here,
+        body: Body::Player,
+        is_away: false,
+        writes: false,
+        is_god: false,
+        classes: Classes::default(),
+        constitution: 10,
+        abilities: [10; 5],
+        race: 0,
+        alignment: 0,
+        knows: Vec::new(),
+        immunity: against_poison(0),
+        saving_throws: [0; 5],
+        hit_points: 100_000,
+        most: Most {
+            hit_points: 100_000,
+            mana: 100,
+            moves: 100,
+        },
+        experience: 0,
+        last_death: None,
+        sex: Sex::Neutral,
+        sees_colors: false,
+        kills: false,
+        flees: false,
+        shield: Shield::None,
+        hands: BARE,
+        avenged: false,
+        frail: false,
+        gold: 0,
+        affected: AffectFlags::default(),
+        more: MoreAffectFlags::default(),
+        mana: 100,
+        moves: 100,
+        conditions: SATED,
+        position: Position::Standing,
+        follows: None,
+        rides: None,
+        fights: None,
+        holds: false,
+        blows: 0,
+        hunts: None,
+        falls: None,
+        under: Vec::new(),
+        grown: Vec::new(),
+        home: 0,
+        chosen: PlayerFlags::default(),
+        nature: MonsterFlags::default(),
+        is_lord: false,
+    }
+}
+
+pub fn in_a_field(people: Vec<Person>) -> Scene {
+    Scene {
+        sector: Sector::Field,
+        flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
+        sky: 0,
+        sun: 2,
+        is_dark: false,
+        snows: false,
+        people,
+        things: Vec::new(),
+        kinds: Kinds::Some,
+    }
 }
 
 /// A room to which a spell can lead. It can be the one where it goes off.
@@ -1459,6 +1539,15 @@ impl Scene {
                     server.tell(&format!("goes_to {who} {}", place.room().0));
                     continue;
                 }
+                Next::Rebuild | Next::Rezone => {
+                    let what = if *next == Next::Rebuild {
+                        "rebuild"
+                    } else {
+                        "rezone"
+                    };
+                    server.tell(what);
+                    continue;
+                }
             };
             seen.push(Seen::read(&server.lines(&request)).0);
             if is_over(&seen) {
@@ -1480,6 +1569,19 @@ impl Scene {
                 Next::GoesTo(who, place) => {
                     let room = ours.world.find_room(place.room()).unwrap();
                     let _ = ours.world.enter(ours.ids[*who], room).unwrap();
+                    continue;
+                }
+                Next::Rebuild => {
+                    let here = ours.world.find_room(Place::Here.room()).unwrap();
+                    let room = ours.world.remove_room(here).unwrap();
+                    assert_ne!(ours.world.enter_room(room).unwrap(), here);
+                    continue;
+                }
+                Next::Rezone => {
+                    let here = ours.world.find_room(Place::Here.room()).unwrap();
+                    let far = ours.world.find_room(Place::Far.room()).unwrap();
+                    let zone = ours.world.room(far).unwrap().zone;
+                    ours.world.room_mut(here).unwrap().zone = zone;
                     continue;
                 }
             }
@@ -1852,6 +1954,86 @@ struct Ours<'a> {
     can_all: bool,
 }
 
+/// A single god with a fire aura. The timer driver can remove the room,
+/// drop the aura or take the caster away before handing a beat back.
+pub struct FireAura {
+    stage: Ours<'static>,
+    finished: u32,
+}
+
+impl FireAura {
+    /// The first beat in a walk will be the one that costs mana.
+    pub fn lit(heart: &mut Heart<Timer>) -> Self {
+        static FIELD: OnceLock<Scene> = OnceLock::new();
+        let scene = FIELD.get_or_init(|| {
+            let mut one = somebody();
+            one.is_god = true;
+            one.is_also(Class::Paladin, 60);
+            one.knows = vec![(Skill::Aura, 100)];
+            let mut scene = in_a_field(vec![one]);
+            scene.kinds = Kinds::None;
+            scene
+        });
+        let mut stage = Ours::new(scene, 4);
+        stage.reads("aura fire");
+        let who = stage.ids[0];
+        assert!(stage.world.has_aura(who, Aura::Fire));
+        let mut fire = Self { stage, finished: 0 };
+        for _ in 0..2 {
+            let beat = fire.begin(heart);
+            fire.finish(beat);
+            while let Some(due) = heart.next(fire.world()) {
+                assert!(matches!(due, Due::Phase(_)));
+            }
+        }
+        fire
+    }
+
+    pub fn who(&self) -> CharacterId {
+        self.stage.ids[0]
+    }
+
+    pub fn world(&mut self) -> &mut World {
+        &mut self.stage.world
+    }
+
+    /// The actual delay and the handover from the timer to the spell.
+    pub fn begin(&mut self, heart: &mut Heart<Timer>) -> Beat {
+        for pulse in 1..=20 {
+            heart.begin(NOW);
+            while let Some(due) = heart.next(self.world()) {
+                if let Due::Timer {
+                    what: Timer::Rite(rite),
+                    ..
+                } = due
+                {
+                    assert_eq!(pulse, 20);
+                    return together::goes_on(&mut self.stage, rite).unwrap();
+                }
+            }
+        }
+        panic!("no fire aura after twenty pulses")
+    }
+
+    /// Even a beat interrupted by cancellation is returned to the spell.
+    pub fn finish(&mut self, beat: Beat) {
+        let who = self.who();
+        let live = self.world().has_aura(who, Aura::Fire);
+        let mana = |world: &World| world.character(who).map(|is| is.energy().mana());
+        let before = mana(self.world());
+        auras::goes_on(&mut self.stage, beat);
+        if live {
+            self.finished += 1;
+        }
+        let cost = if live && self.finished.is_multiple_of(3) {
+            5
+        } else {
+            0
+        };
+        assert_eq!(mana(self.world()), before.map(|left| left - cost));
+    }
+}
+
 /// As `SKY_*` in structs.h count them.
 pub const SKIES: [Sky; 4] = [Sky::Cloudless, Sky::Cloudy, Sky::Raining, Sky::Lightning];
 
@@ -2209,7 +2391,7 @@ impl<'a> Ours<'a> {
         let actor = Actor {
             hidden: flags.has(AffectFlags::HIDE) && !is_a_chameleon(&self.world, me),
             paralysed: flags.has(AffectFlags::PARALYSIS),
-            ..somebody(
+            ..typed::somebody(
                 is.life().position().known().unwrap(),
                 is.life().level(),
                 self.scene.people[0].is_god.into(),

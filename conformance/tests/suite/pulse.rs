@@ -1108,6 +1108,9 @@ fn both_timers_follow_the_model() {
             agrees("forest_cpp"),
             agrees("forest_rust"),
             agrees("aura_cpp"),
+            agrees("aura_rust"),
+            differs("aura_left_behind", "Spell::lose_room", &["ended"]),
+            differs("aura_not_renewed", "Spell::finish", &["waiting"]),
         ]);
 }
 
