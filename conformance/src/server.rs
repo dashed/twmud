@@ -38,7 +38,7 @@ const POLL: Duration = Duration::from_millis(50);
 /// server reads and every world would have a copy of.
 const CORE_DUMP: &str = "vgcore.1539";
 
-/// The repository's game data without its characters, copied once per test process.
+/// The repository's game data without characters or their addresses, copied once per test process.
 pub(crate) fn template() -> &'static Path {
     static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
@@ -47,10 +47,14 @@ pub(crate) fn template() -> &'static Path {
         for entry in fs::read_dir(repo().join("lib")).expect("read the repository's lib/") {
             let entry = entry.unwrap();
             let name = entry.file_name();
-            if !["players.d", "gods.d", "CVS", CORE_DUMP].contains(&&*name.to_string_lossy()) {
+            if !["players.d", "gods.d", "trackchar.list", "CVS", CORE_DUMP]
+                .contains(&&*name.to_string_lossy())
+            {
                 clone(&entry.path(), &lib.join(name));
             }
         }
+        // Find lists everyone in this file. Only characters created in the test belong here.
+        fs::write(lib.join("trackchar.list"), b"$\n").unwrap();
         for dir in ["players.d", "gods.d"] {
             for letter in 'a'..='z' {
                 fs::create_dir_all(lib.join(dir).join(letter.to_string())).unwrap();
