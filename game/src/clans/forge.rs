@@ -3,10 +3,10 @@
 use super::{LIST, named, pays, tell_others};
 use crate::commands::{CommandNumber, first_that_counts};
 use crate::find::{self, Things, Wanted};
-use crate::newcomers::Gives;
+use crate::newcomers::{self, Making, Parts};
 use crate::random::Random;
 use crate::sight::is_immortal;
-use crate::telling::{Line, Making, Telling};
+use crate::telling::{Line, Telling};
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
 use crate::world::live::{CharacterId, Edge, ItemId, ItemTraits, Place};
@@ -36,7 +36,7 @@ const HOW: &str = "In order to forge, type:\n\r\tforge <weapon1 name> <weapon2 n
 
 /// `forge sword katana`, for two things that somebody carries. Whether the forger takes a command.
 pub fn command(
-    game: &mut (impl Making + Gives),
+    game: &mut impl Making,
     who: CharacterId,
     command: CommandNumber,
     argument: &[u8],
@@ -132,11 +132,7 @@ fn dice(
 }
 
 /// The new weapon, or what somebody reads instead. Nothing has changed then, unless there is no workpiece.
-fn forge(
-    game: &mut (impl Making + Gives),
-    who: CharacterId,
-    argument: &[u8],
-) -> Result<(), Vec<u8>> {
+fn forge(game: &mut impl Making, who: CharacterId, argument: &[u8]) -> Result<(), Vec<u8>> {
     let (first, rest) = first_that_counts(argument);
     let (second, _) = first_that_counts(rest);
     if first.is_empty() || second.is_empty() {
@@ -214,7 +210,8 @@ fn forge(
     }
     let effects = drawn(effects, game.random());
     let (piece, title, word) = piece(edges[0]);
-    let Some(made) = game.gets_new(who, piece) else {
+    let made = newcomers::item(piece, Place::Carried(who), &mut game.parts());
+    let Ok(made) = made else {
         game.log(b"screwup in clan_forger");
         return Err("The Forger screwed up...".into());
     };
@@ -279,7 +276,7 @@ fn adds_a_jewel(game: &mut impl Making, who: CharacterId, weapon: ItemId) {
     let Some(jewel) = jewel else {
         return;
     };
-    let (world, random) = game.parts();
+    let Parts { world, random, .. } = game.parts();
     if let Some(weapon) = world.item_mut(weapon) {
         add_property(weapon, random);
     }

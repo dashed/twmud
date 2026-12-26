@@ -1,7 +1,6 @@
 //! Plants for spells grow wild, twice a day: `GrowPlants` in utility.c.
 
-use crate::newcomers::{self, CannotMake};
-use crate::pulse::Heart;
+use crate::newcomers::{self, CannotMake, Parts};
 use crate::random::Random;
 use crate::world::code::Sector;
 use crate::world::flags::RoomFlags;
@@ -80,20 +79,16 @@ impl Grown {
 }
 
 /// Each of them may grow, somewhere in the wild. Of one that cannot this says why.
-pub fn grow<T>(
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
-) -> Vec<Result<Grown, (ItemNumber, CannotMake)>> {
+pub fn grow(parts: &mut Parts<'_, impl Random>) -> Vec<Result<Grown, (ItemNumber, CannotMake)>> {
     let mut all = Vec::new();
     for (number, one_in) in PLANTS {
-        if random.number(1, one_in) != 1 {
+        if parts.random.number(1, one_in) != 1 {
             continue;
         }
         let kind = ItemNumber(number);
         let place = |world: &World, random: &mut _| somewhere(world, random).map(Place::Room);
-        match newcomers::item_somewhere(kind, place, world, heart, random) {
-            Ok(plant) => all.extend(Grown::of(plant, world).map(Ok)),
+        match newcomers::item_somewhere(kind, place, parts) {
+            Ok(plant) => all.extend(Grown::of(plant, parts.world).map(Ok)),
             Err(why) => all.push(Err((kind, why))),
         }
     }

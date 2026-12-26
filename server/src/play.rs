@@ -38,9 +38,7 @@ use game::skills::{Played, Skill};
 use game::spells::saving::{Saver, Saving};
 use game::spells::together;
 use game::spells::working::Magic;
-use game::telling::{
-    Act, Attention, Connections, Making, Noticed, Pages, Stage, Target, Telling, To,
-};
+use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
 use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
@@ -54,7 +52,8 @@ use game::world::template::{Notice, Trigger};
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
     carrying, drinking, feelings, following, hunt, inn, leaving, lightning, monsters, movement,
-    newcomers, presence, recovery, sounds, speech,
+    newcomers::{self, Making, Parts},
+    presence, recovery, sounds, speech,
 };
 use rules::install::Disk;
 
@@ -136,14 +135,8 @@ impl<P> Play<'_, P> {
     /// All that has begun in the zones is done, up to its end.
     pub fn go_on(&mut self, going: Going) {
         loop {
-            let Game {
-                zones,
-                world,
-                heart,
-                random,
-                ..
-            } = &mut *self.game;
-            match zones.advance(&going, world, heart, random) {
+            let (zones, mut parts) = self.game.zones_and_parts();
+            match zones.advance(&going, &mut parts) {
                 None => return,
                 Some(Event::Reset(event)) => self.is_reset(event),
                 Some(Event::Sweep(event)) => self.is_swept(event),
@@ -202,14 +195,8 @@ impl<P> Play<'_, P> {
                 let mut players = world.players_in(zone);
                 let empty = !players.any(|who| self.attention(who) != Attention::Away);
                 drop(players);
-                let Game {
-                    zones,
-                    world,
-                    heart,
-                    random,
-                    ..
-                } = &mut *self.game;
-                let going = zones.due(waiting, empty, world, heart, random);
+                let (zones, mut parts) = self.game.zones_and_parts();
+                let going = zones.due(waiting, empty, &mut parts);
                 self.go_on(going);
             }
             Timer::Sound(sounding) => {
@@ -361,21 +348,15 @@ impl<P> Stage for Play<'_, P> {
 }
 
 impl<P> Making for Play<'_, P> {
-    fn parts(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.game.world, &mut self.game.random)
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        self.game.parts()
     }
 }
 
 impl<P> Sweeps for Play<'_, P> {
     fn wake(&mut self, zone: ZoneNumber) {
-        let Game {
-            zones,
-            world,
-            heart,
-            random,
-            ..
-        } = &mut *self.game;
-        if let Some(going) = zones.visit(zone, world, heart, random) {
+        let (zones, mut parts) = self.game.zones_and_parts();
+        if let Some(going) = zones.visit(zone, &mut parts) {
             self.go_on(going);
         }
     }
@@ -717,8 +698,7 @@ impl<P> Magic for Play<'_, P> {
     }
 
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, live::Missing> {
-        let game = &mut *self.game;
-        newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random)
+        newcomers::monster(kind, &mut self.parts())
     }
 
     fn says(&mut self, who: CharacterId, words: &'static str) {
@@ -726,9 +706,7 @@ impl<P> Magic for Play<'_, P> {
     }
 
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
-        let game = &mut *self.game;
-        let place = Place::Carried(for_whom);
-        newcomers::copy(item, place, &mut game.world, &game.heart, &mut game.random)
+        newcomers::copy(item, Place::Carried(for_whom), &mut self.parts())
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {
@@ -816,13 +794,7 @@ impl<P> Mailing for Play<'_, P> {
     }
 
     fn puts_back(&mut self, item: Item, to: Place) -> Result<ItemId, CannotPut> {
-        let Game {
-            world,
-            heart,
-            random,
-            ..
-        } = &mut *self.game;
-        newcomers::known_item(item, to, world, heart, random)
+        newcomers::known_item(item, to, &mut self.parts())
     }
 }
 
@@ -851,14 +823,8 @@ impl<P> presence::Scene for Play<'_, P> {
     }
 
     fn gets(&mut self, who: CharacterId, item: ItemNumber) {
-        let Game {
-            world,
-            heart,
-            random,
-            ..
-        } = &mut *self.game;
         let to = Place::Carried(who);
-        if let Err(why) = newcomers::item(item, to, world, heart, random) {
+        if let Err(why) = newcomers::item(item, to, &mut self.parts()) {
             self.game
                 .log(format!("No {item} for a newcomer: {why:?}").as_bytes());
         }

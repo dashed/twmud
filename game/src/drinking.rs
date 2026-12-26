@@ -16,12 +16,12 @@ use crate::find::{self, Among, Found, Things, Wanted};
 use crate::gods::Field;
 use crate::lent::lends;
 use crate::looking::Eyes;
-use crate::newcomers::Gives;
+use crate::newcomers::Making;
 use crate::random::Random;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::spells::harm::DRAINS_LIFE;
-use crate::telling::{Act, Making, Phrase, Telling, To};
+use crate::telling::{Act, Phrase, Telling, To};
 use crate::world::code::{ItemKind, Liquid};
 use crate::world::flags::AffectFlags;
 use crate::world::live::money::{Outside, Purse};
@@ -68,7 +68,7 @@ pub const FOUNTAINS: [RoomNumber; 15] = [
 const FROM_A_FOUNTAIN: i32 = 12;
 
 /// What else happens when somebody eats.
-pub trait Scene: Making + Eyes + Gives {
+pub trait Scene: Making + Eyes {
     /// Food has a spell with this number, which begins for whoever has eaten it. After it anybody and
     /// anything can be gone.
     fn begins(&mut self, who: CharacterId, spell: i64, food: ItemId);
@@ -96,7 +96,7 @@ pub fn drink(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     game.act(&Act::new(others, who).with(item).hidden(), To::Room);
     game.tell(who, &format!("You drink the {}.\n\r", drink.called));
     let wanted = drink.at_once(feels(game, who, Condition::Quenched));
-    let amount = wanted.unwrap_or_else(|| game.parts().1.number(3, 10));
+    let amount = wanted.unwrap_or_else(|| game.random().number(3, 10));
     let amount = amount.min(has);
     for which in [Condition::Drunk, Condition::Full, Condition::Quenched] {
         gains(

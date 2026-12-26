@@ -2,6 +2,7 @@
 //! go there. What a step does there is done here by `game`, and how things are is read from its world.
 
 use game::calendar::EPOCH;
+use game::newcomers::Parts;
 use game::pulse::Heart;
 use game::world::live::{CannotEnter, CharacterId, RoomId, Things, Timer, World};
 use game::world::number::{RoomNumber, ZoneNumber};
@@ -62,7 +63,8 @@ impl Waking {
         let heart = Heart::start(EPOCH);
         let mut random = Seeded::new(1);
         let start = zones.start();
-        while let Some(event) = zones.advance(&start, &mut world, &heart, &mut random) {
+        let mut parts = Parts::new(&mut world, &heart, &mut random);
+        while let Some(event) = zones.advance(&start, &mut parts) {
             drop(event);
         }
         Waking {
@@ -128,9 +130,9 @@ impl Waking {
                 Event::Sweep(Sweeps::Banishes(who)) if void => {
                     // `movement::come_into`
                     let zone = self.zone();
-                    let (world, heart, random) = (&self.world, &self.heart, &mut self.random);
                     let sweep = self.going.take();
-                    self.going = self.zones.visit(zone, world, heart, random);
+                    let (zones, mut parts) = self.zones_and_parts();
+                    self.going = zones.visit(zone, &mut parts);
                     self.sweeps_and_keeps(void, told);
                     self.going = sweep;
                     let _ = self.world.enter(who, self.here).unwrap();
@@ -192,10 +194,11 @@ impl Waking {
             Err(CannotEnter::Gone) => panic!("{} is gone", PLAYERS[who]),
             Err(CannotEnter::Asleep(zone)) => {
                 self.waits[who] = true;
-                let (world, heart, random) = (&self.world, &self.heart, &mut self.random);
-                self.going = match self.begins_again {
-                    true => Some(self.zones.reset(zone, world, heart, random)),
-                    false => self.zones.visit(zone, world, heart, random),
+                let begins_again = self.begins_again;
+                let (zones, mut parts) = self.zones_and_parts();
+                self.going = match begins_again {
+                    true => Some(zones.reset(zone, &mut parts)),
+                    false => zones.visit(zone, &mut parts),
                 };
                 assert!(self.going.is_some(), "it can be woken");
                 if self.left == 0 {
@@ -233,10 +236,17 @@ impl Waking {
         true
     }
 
+    fn zones_and_parts(&mut self) -> (&mut Zones, Parts<'_, Seeded>) {
+        let parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
+        (&mut self.zones, parts)
+    }
+
     fn advance(&mut self) -> Option<Event> {
-        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
-        self.zones
-            .advance(self.going.as_ref()?, world, heart, random)
+        let going = self.going.take()?;
+        let (zones, mut parts) = self.zones_and_parts();
+        let event = zones.advance(&going, &mut parts);
+        self.going = Some(going);
+        event
     }
 
     fn goes_on(&mut self) -> bool {
@@ -283,8 +293,8 @@ impl Waking {
             let timer = all.find(|(_, what)| its(what)).map(|(timer, _)| timer);
             drop(all);
             if timer.is_none() {
-                self.zones
-                    .hour(&mut self.world, &self.heart, &mut self.random);
+                let (zones, mut parts) = self.zones_and_parts();
+                zones.hour(&mut parts);
             }
             timer
         });
@@ -292,8 +302,8 @@ impl Waking {
         let Some(Timer::Zone(waiting)) = what else {
             unreachable!("it is the timer of the zone")
         };
-        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
-        self.going = Some(self.zones.due(waiting, true, world, heart, random));
+        let (zones, mut parts) = self.zones_and_parts();
+        self.going = Some(zones.due(waiting, true, &mut parts));
         true
     }
 }

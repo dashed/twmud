@@ -5,9 +5,8 @@
 //! login" in compat/README.md.
 
 use crate::decay::{self, How};
-use crate::newcomers::Gives;
-use crate::telling::Stage;
-use crate::world::live::CharacterId;
+use crate::newcomers::{self, Making};
+use crate::world::live::{CharacterId, Place};
 use crate::world::number::ItemNumber;
 
 /// The number of each thing, and the level from which on somebody gets it. The levels only rise.
@@ -45,9 +44,10 @@ const HOURS: i32 = 240;
 
 /// They carry all things for somebody of this level from now on, whatever they have already. What no file
 /// describes is left out.
-pub fn lends(game: &mut (impl Stage + Gives), who: CharacterId, level: u8) {
+pub fn lends(game: &mut impl Making, who: CharacterId, level: u8) {
     for (kind, _) in THINGS.iter().take_while(|(_, from)| *from <= level) {
-        let Some(item) = game.gets_new(who, ItemNumber(*kind)) else {
+        let place = Place::Carried(who);
+        let Ok(item) = newcomers::item(ItemNumber(*kind), place, &mut game.parts()) else {
             continue;
         };
         let begins = decay::begin(item, How::Fades, HOURS, game.world_mut());

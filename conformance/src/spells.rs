@@ -30,7 +30,7 @@ use game::monsters::abilities::{self, goes_off};
 use game::monsters::guard;
 use game::monsters::procedures;
 use game::movement::Arrives;
-use game::newcomers;
+use game::newcomers::{self, Making, Parts};
 use game::peace::Peace;
 use game::player::ToWrite;
 use game::player::saving::Saving;
@@ -48,7 +48,7 @@ use game::skills::{Known, Played, Skill};
 use game::slot::Slot;
 use game::spells::use_magic;
 use game::spells::working::{Fate, Goal, Magic, NotHere, Source, Working, work};
-use game::telling::{Attention, Connections, Making, Noticed, Stage};
+use game::telling::{Attention, Connections, Noticed, Stage};
 use game::wearing;
 use game::world::code::{Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
@@ -63,7 +63,7 @@ use game::world::live::{
     Here, Item, ItemId, Life, Money, Monster, OwnFlags, Remains,
 };
 use game::world::live::{
-    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Timer, Unbound, World,
+    Kind, Missing, Place as ItemPlace, Player, RoomId, Things, Unbound, World,
 };
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
@@ -87,7 +87,7 @@ use crate::shapes::in_shape;
 use crate::shops::Goods;
 use crate::typed::{somebody, types};
 use crate::waits::Waits;
-use crate::world::{NOW, Seeded, with_rooms};
+use crate::world::{NOW, Seeded, parts, with_rooms};
 
 /// Where somebody is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1518,7 +1518,6 @@ struct Ours<'a> {
     whose: Whose,
     things: Vec<ItemId>,
     corpses: Vec<ItemId>,
-    heart: Heart<Timer>,
     /// What each has read since the last event.
     read: Vec<String>,
     flees: Vec<bool>,
@@ -1785,7 +1784,6 @@ impl<'a> Ours<'a> {
             whose: Whose::HANDED_ON,
             things,
             corpses: Vec::new(),
-            heart: Heart::start(NOW),
             read: vec![String::new(); scene.people.len()],
             flees: scene.people.iter().map(|person| person.flees).collect(),
             shields: scene.people.iter().map(|person| person.shield).collect(),
@@ -2217,8 +2215,8 @@ impl Handling for Ours<'_> {
 }
 
 impl Making for Ours<'_> {
-    fn parts(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.world, &mut self.random)
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        parts(&mut self.world, &mut self.random)
     }
 }
 
@@ -2465,7 +2463,7 @@ impl Magic for Ours<'_> {
 
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut> {
         let place = ItemPlace::Carried(for_whom);
-        newcomers::copy(item, place, &mut self.world, &self.heart, &mut self.random)
+        newcomers::copy(item, place, &mut self.parts())
     }
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Skill) {

@@ -43,10 +43,9 @@ use std::fmt;
 use rules::install::{Failed, Step, install};
 
 use crate::mail::Mailing;
-use crate::newcomers::known_item;
+use crate::newcomers::{Parts, known_item};
 use crate::player::away::Saves;
 use crate::player::{item, pack};
-use crate::pulse::Heart;
 use crate::random::Random;
 use crate::save::{Corpse, Damage, Holder, Items, LongText, NotAdded, Note, TooLong};
 use crate::save::{read_corpse, write_corpse};
@@ -196,22 +195,21 @@ impl<E: fmt::Display> fmt::Display for NotBack<E> {
 /// there is no copy.
 ///
 /// The copy stays, for the next crash. Of one that is damaged nothing comes.
-pub fn comes_back<F: Corpses, T>(
-    world: &mut World,
+pub fn comes_back<F: Corpses>(
     files: &mut F,
-    heart: &Heart<T>,
-    random: &mut impl Random,
+    parts: &mut Parts<'_, impl Random>,
 ) -> Result<Option<Back>, NotBack<F::Error>> {
     let Some(bytes) = files.corpse().map_err(NotBack::Disk)? else {
         return Ok(None);
     };
     let (copy, notes) = read_corpse(&bytes).map_err(NotBack::Damaged)?;
-    let room = world.find_room(RoomNumber(copy.room.into()));
-    let room = room.or_else(|| world.find_room(MORGUE));
+    let room = parts.world.find_room(RoomNumber(copy.room.into()));
+    let room = room.or_else(|| parts.world.find_room(MORGUE));
     let floor = Place::Room(room.ok_or(NotBack::NoPlace(CannotPut::Gone))?);
     let mut came = BTreeMap::new();
     for (index, holder, saved) in copy.items.iter() {
-        let mut item = item::from_save(saved, item::kind(saved, world.item_kinds()), random);
+        let kind = item::kind(saved, parts.world.item_kinds());
+        let mut item = item::from_save(saved, kind, parts.random);
         if came.is_empty() {
             item.rent = Rent::NONE;
             item.remains = Some(Remains {
@@ -225,10 +223,10 @@ pub fn comes_back<F: Corpses, T>(
             Holder::Carried | Holder::Worn(_) => None,
         };
         let place = holder.map_or(floor, Place::Inside);
-        let item = known_item(item, place, world, heart, random).map_err(NotBack::NoPlace)?;
+        let item = known_item(item, place, parts).map_err(NotBack::NoPlace)?;
         came.insert(index, item);
     }
     let corpse = *came.values().next().ok_or(NotBack::Empty)?;
-    world.is_copied(corpse);
+    parts.world.is_copied(corpse);
     Ok(Some(Back { corpse, notes }))
 }

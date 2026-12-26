@@ -275,14 +275,8 @@ impl<H: Host> Server<H> {
                 monsters::turns(&mut self.play(), now);
             }
             Phase::Zones => {
-                let Game {
-                    zones,
-                    world,
-                    heart,
-                    random,
-                    ..
-                } = &mut self.game;
-                zones.hour(world, heart, random);
+                let (zones, mut parts) = self.game.zones_and_parts();
+                zones.hour(&mut parts);
             }
             Phase::DrainedLife => {
                 let now = self.game.heart.tick().of_the_hour();
@@ -573,13 +567,7 @@ impl<H: Host> Server<H> {
     // ---- An hour ----
 
     fn plants_grow(&mut self) {
-        let Game {
-            heart,
-            random,
-            world,
-            ..
-        } = &mut self.game;
-        for plant in plants::grow(world, heart, random) {
+        for plant in plants::grow(&mut self.game.parts()) {
             match plant {
                 Ok(grown) => {
                     self.play().tell_room(grown.room, &grown.line(), &[]);

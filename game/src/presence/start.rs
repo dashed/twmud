@@ -3,6 +3,7 @@
 use super::Scene;
 use crate::class::rise::first_levels;
 use crate::movement::come_into;
+use crate::newcomers::Parts;
 use crate::recovery;
 use crate::telling::{Audience, Line, Telling};
 use crate::world::live::{Beginner, CharacterId};
@@ -16,14 +17,14 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
     game.tell(who, welcome);
     let set = game.world().classes_of(who).unwrap_or_default().set;
     for class in first_levels(set) {
-        let (world, random) = game.parts();
+        let Parts { world, random, .. } = game.parts();
         let Some(level) = world.gains_a_level(who, class, random) else {
             return;
         };
         tell_everybody(game, who, level);
     }
     let now = game.now();
-    let (world, random) = game.parts();
+    let Parts { world, random, .. } = game.parts();
     world.begins(who, Beginner { now, sees_colors }, random);
     for thing in THINGS {
         game.gets(who, ItemNumber(thing));

@@ -10,8 +10,7 @@
 use std::fmt;
 
 use super::limit::{is_item_wanted, is_monster_wanted};
-use crate::newcomers;
-use crate::pulse::Heart;
+use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::slot::Slot;
 use crate::world::flags::{DoorFlags, MonsterFlags};
@@ -161,28 +160,23 @@ impl Reset {
     }
 
     /// The next step, and what is to be done about it. None: the reset is over.
-    pub(super) fn advance<T>(
-        &mut self,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
-    ) -> Option<Event> {
+    pub(super) fn advance(&mut self, parts: &mut Parts<'_, impl Random>) -> Option<Event> {
         loop {
             let event = match std::mem::replace(&mut self.rest, Rest::Nothing) {
                 Rest::Everything => Some(Event::Begins(self.zone, self.start)),
                 Rest::Nothing => {
-                    let zone = world.zones().get(usize::from(self.zone.0))?;
+                    let zone = parts.world.zones().get(usize::from(self.zone.0))?;
                     let command = *zone.commands.get(self.worked.len())?;
                     let (worked, event) = if self.is_wanted(command) {
-                        self.carry_out(command, world, heart, random)
+                        self.carry_out(command, parts)
                     } else {
                         (false, None)
                     };
                     self.worked.push(worked);
                     event
                 }
-                Rest::Enters { room, charm } => self.enters(room, charm, world),
-                Rest::Follows(leader, flags) => self.follows(leader, flags, world),
+                Rest::Enters { room, charm } => self.enters(room, charm, parts.world),
+                Rest::Follows(leader, flags) => self.follows(leader, flags, parts.world),
             };
             if event.is_some() {
                 return event;
@@ -202,14 +196,13 @@ impl Reset {
     }
 
     /// Does a command, or the first step of it, and says whether it did something.
-    fn carry_out<T>(
+    fn carry_out(
         &mut self,
         command: Command,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
+        parts: &mut Parts<'_, impl Random>,
     ) -> (bool, Option<Event>) {
         let complain = |complaint| (false, Some(Event::Complaint(complaint)));
+        let world = &mut *parts.world;
         let newest = self.newest.filter(|who| world.character(*who).is_some());
         match command.action {
             Action::Monster {
@@ -227,7 +220,7 @@ impl Reset {
                     self.leader = None;
                     return (false, None);
                 }
-                let made = self.make(monster, world, heart, random);
+                let made = self.make(monster, parts);
                 self.leader = self.newest;
                 self.rest = Rest::Enters { room, charm: None };
                 (made.is_some(), made)
@@ -245,7 +238,7 @@ impl Reset {
                 if !count.is_some_and(|count| is_monster_wanted(limit, count.all())) {
                     return (false, None);
                 }
-                let made = self.make(monster, world, heart, random);
+                let made = self.make(monster, parts);
                 let charm = Some((leader, flags));
                 self.rest = Rest::Enters { room, charm };
                 (made.is_some(), made)
@@ -254,7 +247,7 @@ impl Reset {
                 None => complain(Complaint::ItemWithoutRoom(room)),
                 Some(room) => {
                     let place = Place::Room(room);
-                    let made = self.item(item, limit, place, world, heart, random);
+                    let made = self.item(item, limit, place, parts);
                     (made.is_some(), None)
                 }
             },
@@ -265,18 +258,18 @@ impl Reset {
                     return (false, None);
                 }
                 let Ok(container) = world.newest_item(into) else {
-                    newcomers::item_for_nobody(item, world, heart, random);
+                    newcomers::item_for_nobody(item, parts);
                     return complain(Complaint::NoContainer(into));
                 };
                 let place = Place::Inside(container);
-                let made = self.item(item, limit, place, world, heart, random);
+                let made = self.item(item, limit, place, parts);
                 (made.is_some(), None)
             }
             Action::Give { item, limit } => match newest {
                 None => complain(Complaint::NobodyToGive(known_item(world, item))),
                 Some(who) => {
                     let place = Place::Carried(who);
-                    let made = self.item(item, limit, place, world, heart, random);
+                    let made = self.item(item, limit, place, parts);
                     (made.is_some(), None)
                 }
             },
@@ -304,9 +297,9 @@ impl Reset {
                     return complain(Complaint::SlotTaken(monster, slot));
                 }
                 let hands = Place::Carried(who);
-                match self.item(item, limit, hands, world, heart, random) {
+                match self.item(item, limit, hands, parts) {
                     None => (false, None),
-                    Some(item) => (true, wear(who, slot, item, world)),
+                    Some(item) => (true, wear(who, slot, item, parts.world)),
                 }
             }
             Action::Door { room, exit, state } => {
@@ -336,7 +329,7 @@ impl Reset {
                 }
                 (true, None)
             }
-            Action::Chance { percent } => (random.number(0, 99) < percent, None),
+            Action::Chance { percent } => (parts.random.number(0, 99) < percent, None),
             Action::Limit { .. } => (true, None),
             Action::Hate { what, which } => match newest {
                 Some(who) => (world.learns_to_hate(who, what, which), None),
@@ -351,14 +344,12 @@ impl Reset {
     }
 
     /// A new monster, who gets what the next commands have for one.
-    fn make<T>(
+    fn make(
         &mut self,
         monster: MonsterNumber,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
+        parts: &mut Parts<'_, impl Random>,
     ) -> Option<Event> {
-        let who = newcomers::monster(monster, world, heart, random).ok()?;
+        let who = newcomers::monster(monster, parts).ok()?;
         self.newest = Some(who);
         Some(Event::Made(who))
     }
@@ -390,18 +381,24 @@ impl Reset {
     }
 
     /// A new item at this place, if there are not too many of its kind with it.
-    fn item<T>(
+    fn item(
         &self,
         number: ItemNumber,
         limit: i32,
         place: Place,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
+        parts: &mut Parts<'_, impl Random>,
     ) -> Option<ItemId> {
-        let id = newcomers::item(number, place, world, heart, random).ok()?;
+        let id = newcomers::item(number, place, parts).ok()?;
+        let world = &mut *parts.world;
         let (item, count) = (world.item(id)?, world.item_count(number)?.all());
-        if is_item_wanted(limit, count, self.start, item.kind, item.level, random) {
+        if is_item_wanted(
+            limit,
+            count,
+            self.start,
+            item.kind,
+            item.level,
+            parts.random,
+        ) {
             Some(id)
         } else {
             world.remove_item(id);

@@ -10,11 +10,10 @@ use std::{fs, io};
 
 use game::calendar::UnixTime;
 use game::class::ClassSet;
-use game::newcomers;
+use game::newcomers::{self, Parts};
 use game::pulse::Heart;
 use game::random::Random;
 use game::skills::Skill;
-use game::sounds::Sounding;
 use game::world::code::Code;
 use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
@@ -32,6 +31,11 @@ use crate::shops::Goods;
 
 /// The time in tests that need one, and in `drive/world.c`. An hour of the game begins.
 pub const NOW: UnixTime = UnixTime(1_749_999_990);
+
+/// What something new takes at [`NOW`], for a world without a heart.
+pub fn parts<'a, R: Random>(world: &'a mut World, random: &'a mut R) -> Parts<'a, R> {
+    Parts::new(world, &Heart::<()>::start(NOW), random)
+}
 
 /// The rooms of [`small`] that a test uses have the numbers from here on.
 pub(crate) const FIRST_ROOM: usize = 3001;
@@ -359,8 +363,7 @@ pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
     let mut world = World::new(world);
     let beginner = |kind: MonsterNumber| {
         let mut random = Seeded::new(seed.wrapping_add_signed(kind.0.into()));
-        let heart: &mut Heart<Sounding> = &mut Heart::start(NOW);
-        let Ok(who) = newcomers::monster(kind, &mut world, heart, &mut random) else {
+        let Ok(who) = newcomers::monster(kind, &mut parts(&mut world, &mut random)) else {
             return format!("{} is not found", kind.0);
         };
         let is = world.character(who).unwrap();

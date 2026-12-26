@@ -3,11 +3,10 @@
 
 use game::clans;
 use game::commands::CommandNumber;
-use game::newcomers::Gives;
 use game::sight::View;
 use game::world::live::money::Purse;
 use game::world::live::{CharacterId, ItemId, Place};
-use game::world::making::{exact_item, varied_item};
+use game::world::making::exact_item;
 use game::world::number::ItemNumber;
 use game::world::text::Text;
 
@@ -108,14 +107,6 @@ impl Server {
             serde_json::from_str(&answer).unwrap_or_else(|why| panic!("{why}: {answer}"));
         let read = |texts: [String; 3]| texts.map(|text| Text::from(unhex(&text)));
         (people, things.into_iter().map(read).collect())
-    }
-}
-
-impl Gives for Ours<'_> {
-    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId> {
-        let kind = self.land.world.item_kinds().find(kind)?.clone();
-        let item = varied_item(&kind, &mut self.random);
-        self.land.world.add_item(item, Place::Carried(who)).ok()
     }
 }
 

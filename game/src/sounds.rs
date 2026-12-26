@@ -3,7 +3,7 @@
 //! Each has a timer all the time, and when it goes off there is a sound one time in six. Whoever
 //! makes a monster or an item asks for the first one; [`crate::newcomers`] does so.
 
-use crate::pulse::Heart;
+use crate::newcomers::Parts;
 use crate::random::{Chances, Random};
 use crate::sight::{View, is_immortal};
 use crate::world::code::ItemKind;
@@ -114,16 +114,11 @@ impl Sounding {
 
 /// After how many pulses something new makes its first sound, if it makes one every so many. As a server
 /// starts, and in the first pulse of an hour, not all begin together.
-pub(crate) fn first<T>(
-    pulses: Option<i32>,
-    heart: &Heart<T>,
-    random: &mut impl Random,
-) -> Option<i32> {
+pub(crate) fn first(pulses: Option<i32>, parts: &mut Parts<'_, impl Random>) -> Option<i32> {
     let pulses = pulses?;
-    let is_later = heart.has_begun() && heart.tick().of_the_hour().number() != 0;
-    Some(match is_later {
-        true => pulses,
-        false => random.number(0, pulses),
+    Some(match parts.much_comes() {
+        true => parts.random.number(0, pulses),
+        false => pulses,
     })
 }
 

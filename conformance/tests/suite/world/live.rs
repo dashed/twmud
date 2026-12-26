@@ -1,7 +1,7 @@
 //! What is in the game: who comes and goes, and what an old handle then finds.
 
 use conformance::spock::{agrees, differs};
-use conformance::world::NOW;
+use conformance::world::{NOW, parts};
 use std::collections::BTreeMap;
 
 use conformance::life::with_record;
@@ -13,14 +13,13 @@ use game::class::{Class, Levels};
 use game::moment::Holds;
 use game::newcomers::CannotMake;
 use game::plants;
-use game::pulse::Heart;
 use game::random::Random;
 use game::world::code::Sector;
 use game::world::live::money::{Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{
     CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, CannotRemove, CharacterId,
-    Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, Timer, World,
+    Item, ItemId, Kind, Missing, NumberTaken, Place, Slot, Things, World,
 };
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
@@ -131,8 +130,7 @@ fn where_nothing_is_wild_no_plant_grows() {
         .find_room(RoomNumber(0))
         .and_then(|void| world.room(void));
     assert_eq!(void.unwrap().sector.known(), Some(Sector::Field));
-    let heart = Heart::<Timer>::start(NOW);
-    let grown = plants::grow(&mut world, &heart, &mut Lowest);
+    let grown = plants::grow(&mut parts(&mut world, &mut Lowest));
     assert_eq!(grown.len(), 32);
     for plant in grown {
         assert_eq!(plant.map_err(|(_, why)| why), Err(CannotMake::NoPlace));

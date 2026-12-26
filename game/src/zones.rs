@@ -14,7 +14,7 @@
 //! `spec/zones.spock` says what must hold of it, and `spec/waking.spock` who comes in when.
 
 use crate::calendar::UnixTime;
-use crate::pulse::Heart;
+use crate::newcomers::Parts;
 use crate::random::Random;
 use crate::sight::{View, is_immortal, is_player};
 use crate::world::live::{CharacterId, RoomId, World};
@@ -159,30 +159,25 @@ impl Zones {
 
     /// The next step of what is `going`, and what is to be done about it. None: it is over.
     #[expect(clippy::disallowed_methods, reason = "this is who says it")]
-    pub fn advance<T>(
-        &mut self,
-        going: &Going,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
-    ) -> Option<Event> {
+    pub fn advance(&mut self, going: &Going, parts: &mut Parts<'_, impl Random>) -> Option<Event> {
         loop {
             while self.going.len() > going.from {
                 let event = match self.going.last_mut()? {
-                    Step::Reset(reset) => reset.advance(world, heart, random).map(Event::Reset),
-                    Step::Sweep(sweep) => sweep.advance(world).map(Event::Sweep),
+                    Step::Reset(reset) => reset.advance(parts).map(Event::Reset),
+                    Step::Sweep(sweep) => sweep.advance(parts.world).map(Event::Sweep),
                 };
                 if event.is_some() {
                     return event;
                 }
                 match self.going.pop() {
-                    Some(Step::Reset(reset)) => world.wakes(reset.zone()),
+                    Some(Step::Reset(reset)) => parts.world.wakes(reset.zone()),
                     Some(Step::Sweep(sweep)) => {
                         let zone = sweep.zone();
                         // Nobody could come in, and whoever was there had to go. But if somebody
                         // should still be there, they get everything back at once.
-                        if world.falls_asleep(zone).is_err() && self.reset_of(zone).is_none() {
-                            self.begin(zone, Start::Later, world, heart, random);
+                        if parts.world.falls_asleep(zone).is_err() && self.reset_of(zone).is_none()
+                        {
+                            self.begin(zone, Start::Later, parts);
                         }
                     }
                     None => {}
@@ -191,8 +186,8 @@ impl Zones {
             if going.from > 0 {
                 return None;
             }
-            let zone = self.next_to_start(world)?;
-            self.begin(zone, Start::First, world, heart, random);
+            let zone = self.next_to_start(parts.world)?;
+            self.begin(zone, Start::First, parts);
         }
     }
 
@@ -210,15 +205,16 @@ impl Zones {
 
     /// An hour begins, with `Phase::Zones`: `zone_update`. Each zone that is too old now is due at
     /// some pulse of it.
-    pub fn hour<T>(&mut self, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
+    pub fn hour(&mut self, parts: &mut Parts<'_, impl Random>) {
         // The server draws a pulse of the hour, and not how long to wait.
-        debug_assert_eq!(heart.tick().of_the_hour().number(), 0, "not a new hour");
+        debug_assert!(parts.much_comes(), "not a new hour");
         for (which, state) in self.states.iter_mut().enumerate() {
-            let (next, is_due) = state.after_an_hour(rules(&world.zones()[which]));
+            let (next, is_due) = state.after_an_hour(rules(&parts.world.zones()[which]));
             *state = next;
             if is_due {
                 let waiting = Waiting(ZoneNumber(which as u16));
-                world.waits(random.number(0, 300), waiting);
+                let pulses = parts.random.number(0, 300);
+                parts.world.waits(pulses, waiting);
             }
         }
     }
@@ -229,20 +225,19 @@ impl Zones {
     /// No timer goes off while something else is going on. So what somebody has left halfway comes
     /// now, too.
     #[expect(clippy::disallowed_methods, reason = "this is who says it")]
-    pub fn due<T>(
+    pub fn due(
         &mut self,
         waiting: Waiting,
         empty: bool,
-        world: &mut World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
+        parts: &mut Parts<'_, impl Random>,
     ) -> Going {
         let zone = waiting.0;
         let which = usize::from(zone.0);
+        let world = &mut *parts.world;
         let rules = rules(&world.zones()[which]);
         match State::when_due(rules, world.is_asleep(zone), empty) {
             Due::Reset => {
-                self.begin(zone, Start::Later, world, heart, random);
+                self.begin(zone, Start::Later, parts);
             }
             Due::Sweep => {
                 self.states[which] = State::Rests;
@@ -258,14 +253,8 @@ impl Zones {
     }
 
     /// Resets a zone that is not due, because a god wants it.
-    pub fn reset<T>(
-        &mut self,
-        zone: ZoneNumber,
-        world: &World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
-    ) -> Going {
-        let from = self.begin(zone, Start::Later, world, heart, random);
+    pub fn reset(&mut self, zone: ZoneNumber, parts: &mut Parts<'_, impl Random>) -> Going {
+        let from = self.begin(zone, Start::Later, parts);
         Going { from }
     }
 
@@ -274,18 +263,12 @@ impl Zones {
     ///
     /// [`CannotEnter::Asleep`]: crate::world::live::CannotEnter::Asleep
     #[must_use]
-    pub fn visit<T>(
-        &mut self,
-        zone: ZoneNumber,
-        world: &World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
-    ) -> Option<Going> {
-        if world.is_open(zone) {
+    pub fn visit(&mut self, zone: ZoneNumber, parts: &mut Parts<'_, impl Random>) -> Option<Going> {
+        if parts.world.is_open(zone) {
             return None;
         }
         let on_its_way = self.reset_of(zone).map(|from| Going { from });
-        Some(on_its_way.unwrap_or_else(|| self.reset(zone, world, heart, random)))
+        Some(on_its_way.unwrap_or_else(|| self.reset(zone, parts)))
     }
 
     /// The place in [`Zones::going`] of the reset that a zone waits for.
@@ -296,22 +279,20 @@ impl Zones {
 
     /// The place of the reset in [`Zones::going`]. It goes first, but not before a sweep of the same
     /// zone, which would take everything away again.
-    fn begin<T>(
+    fn begin(
         &mut self,
         zone: ZoneNumber,
         start: Start,
-        world: &World,
-        heart: &Heart<T>,
-        random: &mut impl Random,
+        parts: &mut Parts<'_, impl Random>,
     ) -> usize {
         const HOUR: i32 = 3600;
         let which = usize::from(zone.0);
-        let now = heart.now();
+        let now = parts.now();
         if now > self.cycles[which] {
-            let more = random.number(2 * HOUR, 8 * HOUR);
+            let more = parts.random.number(2 * HOUR, 8 * HOUR);
             self.cycles[which] = UnixTime(now.0 + i64::from(more));
         }
-        self.states[which] = State::after_reset(rules(&world.zones()[which]));
+        self.states[which] = State::after_reset(rules(&parts.world.zones()[which]));
         let is_swept = |step: &Step| matches!(step, Step::Sweep(sweep) if sweep.zone() == zone);
         let sweep = self.going.iter().position(is_swept);
         let at = sweep.unwrap_or(self.going.len());

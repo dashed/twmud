@@ -13,6 +13,7 @@ use game::client::Client;
 use game::commands::{Command, Handler};
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
+use game::newcomers::{self, Parts};
 use game::notices::Ready;
 use game::player::away::{self, Plays};
 use game::player::{self, NotInstalled};
@@ -32,7 +33,7 @@ use game::world::number::RoomNumber;
 use game::world::template::Notice;
 use game::world::text::Text;
 use game::zones::Zones;
-use game::{find, guilds, last_corpse, newcomers, presence};
+use game::{find, guilds, last_corpse, presence};
 
 use crate::crash::LastLines;
 use crate::files::{self, Files};
@@ -92,6 +93,17 @@ impl Called {
 impl Game {
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);
+    }
+
+    /// The zones, and all that they take to bring something new.
+    pub fn zones_and_parts(&mut self) -> (&mut Zones, Parts<'_, Generators>) {
+        let parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
+        (&mut self.zones, parts)
+    }
+
+    /// All that something new takes.
+    pub fn parts(&mut self) -> Parts<'_, Generators> {
+        self.zones_and_parts().1
     }
 
     /// From here on there are the guilds of the two files.
@@ -200,9 +212,8 @@ impl Game {
     pub fn brings_back_the_corpse(&mut self) {
         self.log(b"Loading saved corpse.");
         let mut files = self.files.of_players(self.heart.now());
-        let came =
-            last_corpse::comes_back(&mut self.world, &mut files, &self.heart, &mut self.random);
-        match came {
+        let mut parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
+        match last_corpse::comes_back(&mut files, &mut parts) {
             Ok(None) => self.log(b"No corpse file present... corpses not loaded."),
             Ok(Some(back)) => {
                 for note in back.notes {
@@ -358,7 +369,7 @@ impl Outside for Game {
         for adjustment in adjustments {
             self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
         }
-        newcomers::player(who, &mut self.world, &self.heart, &mut self.random);
+        newcomers::player(who, &mut self.parts());
         Ok(self.has_read())
     }
 

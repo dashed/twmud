@@ -3,58 +3,92 @@
 //!
 //! A monster is nowhere yet, and an item comes to a place at once.
 
+use crate::calendar::UnixTime;
 use crate::decay;
 use crate::monsters::procedures;
 use crate::pulse::Heart;
 use crate::random::Random;
 use crate::shops;
 use crate::sounds::{self, Source};
+use crate::telling::Stage;
 use crate::world::flags::MonsterFlags;
 use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
 
-/// Whoever gives somebody something new.
-pub trait Gives {
-    /// A new one of this kind comes to somebody, as [`item`] makes it. None if there is no such kind.
-    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId>;
+/// Whoever can make something new in the world, which draws while it changes that.
+pub trait Making: Stage {
+    fn parts(&mut self) -> Parts<'_, impl Random>;
 }
 
-pub fn monster<T>(
+/// All that something new takes: the world that it comes into, luck, and the pulse in which it comes.
+///
+/// Only a [`Heart`] says which pulse that is, so nothing new begins at another time:
+///
+/// ```compile_fail,E0451
+/// use game::{calendar::UnixTime, newcomers::Parts, random::Random, world::live::World};
+/// fn long_ago<'a, R: Random>(world: &'a mut World, random: &'a mut R) -> Parts<'a, R> {
+///     Parts { world, random, now: UnixTime(0), much_comes: false }
+/// }
+/// ```
+#[derive(Debug)]
+pub struct Parts<'a, R> {
+    pub world: &'a mut World,
+    pub random: &'a mut R,
+    /// When this pulse began.
+    now: UnixTime,
+    /// The server starts, or an hour begins: whole zones come at once.
+    much_comes: bool,
+}
+
+impl<'a, R: Random> Parts<'a, R> {
+    pub fn new<T>(world: &'a mut World, heart: &Heart<T>, random: &'a mut R) -> Parts<'a, R> {
+        Parts {
+            world,
+            random,
+            now: heart.now(),
+            much_comes: !heart.has_begun() || heart.tick().of_the_hour().number() == 0,
+        }
+    }
+
+    pub(crate) fn now(&self) -> UnixTime {
+        self.now
+    }
+
+    pub(crate) fn much_comes(&self) -> bool {
+        self.much_comes
+    }
+}
+
+pub fn monster(
     number: MonsterNumber,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
+    parts: &mut Parts<'_, impl Random>,
 ) -> Result<CharacterId, Missing> {
-    let who = world.new_monster(number, heart.now(), random)?;
+    let who = parts.world.new_monster(number, parts.now, parts.random)?;
     let source = Source::Monster(who);
-    let first = sounds::first(source.pulses(world), heart, random);
-    sounds::wait(source, first, world);
-    let is = world.character(who);
+    let first = sounds::first(source.pulses(parts.world), parts);
+    sounds::wait(source, first, parts.world);
+    let is = parts.world.character(who);
     if is.is_some_and(|is| is.traits().flags.has(MonsterFlags::SPEC)) {
-        opens(who, world, heart, random);
-        procedures::start(world, who);
+        opens(who, parts);
+        procedures::start(parts.world, who);
     }
     Ok(who)
 }
 
 /// A keeper has one of each thing that their shop always has, and its gold: `init_shop_keeper`. Nobody
 /// else gets anything.
-pub fn opens<T>(
-    keeper: CharacterId,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
-) {
-    let Some(shop) = shops::kept_by(world, keeper) else {
+pub fn opens(keeper: CharacterId, parts: &mut Parts<'_, impl Random>) {
+    let Some(shop) = shops::kept_by(parts.world, keeper) else {
         return;
     };
     let (sells, gold) = (shop.sells, shop.gold.max(0).unsigned_abs());
     for number in sells {
         // Some shops have less than five such things.
-        let _ = item(number, Place::Carried(keeper), world, heart, random);
+        let _ = item(number, Place::Carried(keeper), parts);
     }
+    let world = &mut *parts.world;
     let (hand, new) = (Purse::Hand(keeper), Purse::Outside(Outside::New));
     let has = world.gold_in(hand).unwrap_or_default() as u32;
     let paid = world.pay(hand, new, has);
@@ -66,32 +100,30 @@ pub fn opens<T>(
 ///
 /// The server draws for the first sound of each thing as it makes it, and here all are made before. That
 /// is another order only in the first pulse of an hour, and only if something of theirs makes sounds.
-pub fn player<T>(who: CharacterId, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
-    for item in world.belongings(who) {
-        for item in world.with_all_inside(item) {
-            is_heard(item, world, heart, random);
+pub fn player(who: CharacterId, parts: &mut Parts<'_, impl Random>) {
+    for item in parts.world.belongings(who) {
+        for item in parts.world.with_all_inside(item) {
+            is_heard(item, parts);
         }
     }
 }
 
 /// An item comes back into the world as it was written down in a letter.
-pub fn known_item<T>(
+pub fn known_item(
     item: Item,
     place: Place,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
+    parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
-    let id = world.add_item(item, place)?;
-    is_heard(id, world, heart, random);
+    let id = parts.world.add_item(item, place)?;
+    is_heard(id, parts);
     Ok(id)
 }
 
 /// From now on, if it makes sounds.
-fn is_heard<T>(item: ItemId, world: &mut World, heart: &Heart<T>, random: &mut impl Random) {
-    let pulses = world.item(item).and_then(sounds::of_item);
-    let first = sounds::first(pulses, heart, random);
-    sounds::wait(Source::Item(item), first, world);
+fn is_heard(item: ItemId, parts: &mut Parts<'_, impl Random>) {
+    let pulses = parts.world.item(item).and_then(sounds::of_item);
+    let first = sounds::first(pulses, parts);
+    sounds::wait(Source::Item(item), first, parts.world);
 }
 
 /// Why there is no new item.
@@ -107,44 +139,39 @@ pub enum CannotMake {
 
 /// One that differs a little from others of its kind, and comes to this place: `make_object`
 /// without `NORAND`.
-pub fn item<T>(
+pub fn item(
     number: ItemNumber,
     place: Place,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
+    parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotMake> {
-    item_somewhere(number, |_, _| Some(place), world, heart, random)
+    item_somewhere(number, |_, _| Some(place), parts)
 }
 
 /// The same for one whose place is looked for only when it is made.
-pub fn item_somewhere<T, R: Random>(
+pub fn item_somewhere<R: Random>(
     number: ItemNumber,
     place: impl FnOnce(&World, &mut R) -> Option<Place>,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut R,
+    parts: &mut Parts<'_, R>,
 ) -> Result<ItemId, CannotMake> {
-    let rolled = roll(number, world, heart, random).map_err(CannotMake::Missing)?;
-    let place = place(world, random).ok_or(CannotMake::NoPlace)?;
-    let added = world.add_item(rolled.item, place);
+    let rolled = roll(number, parts).map_err(CannotMake::Missing)?;
+    let place = place(parts.world, parts.random).ok_or(CannotMake::NoPlace)?;
+    let added = parts.world.add_item(rolled.item, place);
     let id = added.map_err(CannotMake::Put)?;
-    sounds::wait(Source::Item(id), rolled.first_sound, world);
+    sounds::wait(Source::Item(id), rolled.first_sound, parts.world);
     Ok(id)
 }
 
 /// Another one like this, which comes to this place: `copy_object`, for the spell `clone`. What it has of
 /// this one is for [`making::copy_of`] to say. A pile has as many coins as this one, and nobody pays for
 /// them. If this one rots or fades away, so does the other, in as many hours.
-pub fn copy<T>(
+pub fn copy(
     of: ItemId,
     place: Place,
-    world: &mut World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
+    parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
-    let copy = making::copy_of(world, of, random).ok_or(CannotPut::Gone)?;
-    let first_sound = sounds::first(sounds::of_item(&copy), heart, random);
+    let copy = making::copy_of(parts.world, of, parts.random).ok_or(CannotPut::Gone)?;
+    let first_sound = sounds::first(sounds::of_item(&copy), parts);
+    let world = &mut *parts.world;
     let id = world.add_item(copy, place)?;
     sounds::wait(Source::Item(id), first_sound, world);
     if let Some(coins) = world.gold_in(Purse::Pile(of)) {
@@ -162,14 +189,9 @@ pub fn copy<T>(
 
 /// Luck decides about an item that nobody gets: the server makes some before it looks where they
 /// go, and throws them away.
-pub fn item_for_nobody<T>(
-    number: ItemNumber,
-    world: &World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
-) {
+pub fn item_for_nobody(number: ItemNumber, parts: &mut Parts<'_, impl Random>) {
     // Nothing is made of a kind that there is not.
-    let _ = roll(number, world, heart, random);
+    let _ = roll(number, parts);
 }
 
 /// All that luck has to say about a new item.
@@ -178,14 +200,10 @@ struct Rolled {
     first_sound: Option<i32>,
 }
 
-fn roll<T>(
-    number: ItemNumber,
-    world: &World,
-    heart: &Heart<T>,
-    random: &mut impl Random,
-) -> Result<Rolled, Missing> {
-    let kind = world.item_kinds().find(number).ok_or(Missing::Unknown)?;
-    let item = making::varied_item(kind, random);
-    let first_sound = sounds::first(sounds::of_item(&item), heart, random);
+fn roll(number: ItemNumber, parts: &mut Parts<'_, impl Random>) -> Result<Rolled, Missing> {
+    let kinds = parts.world.item_kinds();
+    let kind = kinds.find(number).ok_or(Missing::Unknown)?;
+    let item = making::varied_item(kind, parts.random);
+    let first_sound = sounds::first(sounds::of_item(&item), parts);
     Ok(Rolled { item, first_sound })
 }

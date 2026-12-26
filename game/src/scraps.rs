@@ -6,10 +6,11 @@
 
 use crate::decay::{self, How};
 use crate::fight::{Breath, Means, Strike};
+use crate::newcomers::{Making, Parts};
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::slot::Slot;
-use crate::telling::{Act, Making, Telling, To};
+use crate::telling::{Act, Telling, To};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, Place};
@@ -294,7 +295,7 @@ pub fn breaks(scene: &mut impl Making, who: CharacterId, item: ItemId, by: Harm)
     }
     is_seen(scene, "$p falls to the ground in scraps.", who, item);
 
-    let (world, random) = scene.parts();
+    let Parts { world, random, .. } = scene.parts();
     let Some(mut scraps) = making::scraps(world.item_kinds(), random) else {
         return;
     };

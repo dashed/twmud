@@ -2,7 +2,8 @@
 
 use crate::commands::{halves, without_sign};
 use crate::find::{self, People, Wanted};
-use crate::telling::{Making, Telling};
+use crate::newcomers::{Making, Parts};
+use crate::telling::Telling;
 use crate::world::live::{Character, CharacterId};
 use crate::world::making::GivenLevel;
 
@@ -23,7 +24,7 @@ pub fn raise(game: &mut impl Making, who: CharacterId, argument: &[u8]) {
     if game.world().character(whom).is_none_or(is_player) {
         return game.tell(who, NO_SUCH);
     }
-    let (world, random) = game.parts();
+    let Parts { world, random, .. } = game.parts();
     let text = match world.gets_level(whom, GivenLevel::nearest(asked), random) {
         true => "Mobile has been updated\n\r",
         false => FAILED,

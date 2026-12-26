@@ -4,14 +4,14 @@
 use game::carrying::{self, Handling, Loot};
 use game::commands::CommandNumber;
 use game::decay::How;
+use game::newcomers::{Making, Parts};
 use game::program::Handled;
 use game::pulse::Heart;
 use game::random::Random;
 use game::sight::View;
 use game::slot::Slot;
-use game::telling::Making;
 use game::world::live::money::Purse;
-use game::world::live::{Alms, CharacterId, Condition, ItemId, Place, Timer, World};
+use game::world::live::{Alms, CharacterId, Condition, ItemId, Place, Timer};
 
 use game::drinking;
 
@@ -19,6 +19,7 @@ use crate::bank::Visit;
 use crate::commands::hex;
 use crate::places::NO_SKILL;
 use crate::telling::{Event, Ours, Server};
+use crate::world::parts;
 
 /// What lies in each room, what each character carries, what they wear from the first slot to the last,
 /// and what is in each item, each from the first to the last. What is new is -1 minus the first of its
@@ -93,8 +94,8 @@ impl Server {
 }
 
 impl Making for Ours<'_> {
-    fn parts(&mut self) -> (&mut World, &mut impl Random) {
-        (&mut self.land.world, &mut self.random)
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        parts(&mut self.land.world, &mut self.random)
     }
 }
 

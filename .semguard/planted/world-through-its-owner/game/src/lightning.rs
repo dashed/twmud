@@ -31,7 +31,7 @@ fn planted_allowed(door: &mut Door, world: &mut crate::world::live::World, who: 
     door.opens();
     world.get_up(who);
 }
-fn planted_newcomer(number: ItemNumber, place: Place, world: &mut World, heart: &Heart<Timer>, random: &mut impl Random) {
-    let _ = crate::newcomers::item(number, place, world, heart, random);
+fn planted_newcomer(number: ItemNumber, place: Place, parts: &mut Parts<'_, impl Random>) {
+    let _ = crate::newcomers::item(number, place, parts);
 }
 fn planted_another(door: &mut Door) { door.enter(); door.follow(); }

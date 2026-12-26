@@ -4,15 +4,14 @@
 use std::fmt::Debug;
 
 use game::last_corpse::{Back, Corpses, comes_back, keep, settle};
-use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::world::code::ItemKind;
-use game::world::live::{Item, ItemId, Place, Remains, Rent, Timer, World};
+use game::world::live::{Item, ItemId, Place, Remains, Rent, World};
 use game::world::making;
 use game::world::template::Definitions;
 
 use crate::disk::{Files, New};
-use crate::world::{FIRST_ROOM, NOW, room_number, small};
+use crate::world::{FIRST_ROOM, NOW, parts, room_number, small};
 
 /// Its file.
 pub const COPY: &str = "corpsedata.dat";
@@ -52,7 +51,6 @@ impl Within {
 pub struct Ours {
     fresh: Definitions,
     pub world: World,
-    heart: Heart<Timer>,
     random: Generators,
     pub files: Files,
 }
@@ -63,7 +61,6 @@ impl Default for Ours {
         Ours {
             world: World::new(fresh.clone()),
             fresh,
-            heart: Heart::start(NOW),
             random: Generators::at(NOW),
             files: Files::default(),
         }
@@ -76,12 +73,8 @@ impl Ours {
     pub fn dies(&mut self, copy: &[u8]) -> ItemId {
         let mut theirs = Files::default();
         theirs.all.insert(COPY.to_owned(), copy.to_vec());
-        let corpse = told(comes_back(
-            &mut self.world,
-            &mut theirs,
-            &self.heart,
-            &mut self.random,
-        ));
+        let parts = &mut parts(&mut self.world, &mut self.random);
+        let corpse = told(comes_back(&mut theirs, parts));
         let corpse = corpse.expect("there is a copy");
         for around in self.world.with_all_inside(corpse) {
             let inside: Vec<_> = self.world.items_in(Place::Inside(around)).collect();
@@ -165,13 +158,8 @@ impl Ours {
     /// It was killed, and starts again: what lies there, and in which room.
     pub fn restarts(&mut self) -> Option<(usize, ItemId)> {
         self.world = World::new(self.fresh.clone());
-        let came = comes_back(
-            &mut self.world,
-            &mut self.files,
-            &self.heart,
-            &mut self.random,
-        );
-        let corpse = told(came)?;
+        let parts = &mut parts(&mut self.world, &mut self.random);
+        let corpse = told(comes_back(&mut self.files, parts))?;
         let Some(Place::Room(room)) = self.world.place(corpse) else {
             panic!("a corpse comes back into a room");
         };
@@ -181,13 +169,8 @@ impl Ours {
 
     /// What a start makes of the file. The corpse is there, or why not.
     pub fn comes_back(&mut self) -> Result<Option<ItemId>, String> {
-        let came = comes_back(
-            &mut self.world,
-            &mut self.files,
-            &self.heart,
-            &mut self.random,
-        );
-        let came = came.map_err(|why| why.to_string())?;
+        let parts = &mut parts(&mut self.world, &mut self.random);
+        let came = comes_back(&mut self.files, parts).map_err(|why| why.to_string())?;
         Ok(came.map(|back| back.corpse))
     }
 

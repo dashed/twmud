@@ -13,7 +13,7 @@ pub use crate::color::colored;
 use crate::color::sign::{Sign, sign};
 use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
-use crate::random::{Chances, Random};
+use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
@@ -57,11 +57,6 @@ pub trait Pages: Connections {
 /// [`Connections`], and changes nothing.
 pub trait Stage: Connections + Chances {
     fn world_mut(&mut self) -> &mut World;
-}
-
-/// Whoever can make something new in the world, which draws while it changes that.
-pub trait Making: Stage {
-    fn parts(&mut self) -> (&mut World, &mut impl Random);
 }
 
 /// Text for one or many.

@@ -10,10 +10,11 @@ use crate::find::{self, Asked, Each, Things, Wanted, first_letters};
 use crate::following;
 use crate::gold;
 use crate::looking::{self, Eyes};
+use crate::newcomers::{Making, Parts};
 use crate::player::saving::{Saving, save};
 use crate::program::{Handled, is_number};
 use crate::sight::{can_see_item, is_immortal};
-use crate::telling::{Act, Making, Other, Phrase, Stage, Telling, To};
+use crate::telling::{Act, Other, Phrase, Stage, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags, WearFlags};
 use crate::world::live::money::{Coins, Purse};
@@ -334,7 +335,7 @@ fn drop_coins(game: &mut impl Scene, who: CharacterId, coins: i32, what: &[u8]) 
         return game.tell(who, "OK.\n\r");
     }
     let floor = game.world().room_of(who).map(Place::Room);
-    let (world, random) = game.parts();
+    let Parts { world, random, .. } = game.parts();
     let pile = Coins::new(coins)
         .zip(floor)
         .map(|(coins, floor)| world.new_pile(Purse::Hand(who), coins, floor, random));

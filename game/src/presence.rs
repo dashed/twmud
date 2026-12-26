@@ -16,13 +16,14 @@ use crate::gods::snoop;
 use crate::leaving::{self, Leaver};
 use crate::looking::{self, Eyes};
 use crate::movement::{self, come_into};
+use crate::newcomers::{Making, Parts};
 use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep, save};
 use crate::player::{self, Adjustment};
 use crate::recovery;
 use crate::save::{InFile, Writable};
 use crate::session::{self, Account, Arrival, Name, Standing};
 use crate::sight;
-use crate::telling::{Act, Attention, Making, Telling, To};
+use crate::telling::{Act, Attention, Telling, To};
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Kind, RoomId};
@@ -98,7 +99,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> (CharacterId, Vec<Adj
     let left = UnixTime(save.save().character.times.logon.into());
     save.is_back();
 
-    let (world, random) = game.parts();
+    let Parts { world, random, .. } = game.parts();
     let entered = player::enter(world, arrival, save, random);
     let who = entered.who;
     if let Some(mut effects) = world.effects_mut(who) {

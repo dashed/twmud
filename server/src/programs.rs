@@ -16,6 +16,7 @@ use std::rc::Rc;
 use game::commands::Words;
 use game::find::{self, Things, Wanted, unseen};
 use game::moment::{self, Deaths, Holds, Moment};
+use game::newcomers::{self, Making};
 use game::program::deeds::{self, Scene as _};
 use game::program::{
     self, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
@@ -33,7 +34,7 @@ use game::world::live::{
 };
 use game::world::number::{self, Direction, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::text::Text;
-use game::{effects::change::Flags, fight, hunt, movement::come_into, newcomers, recovery};
+use game::{effects::change::Flags, fight, hunt, movement::come_into, recovery};
 use rules::position::Position;
 
 use crate::acting::Acting;
@@ -680,23 +681,11 @@ impl<P> program::World for Play<'_, P> {
 /// What the commands need that only monsters have.
 impl<P> deeds::Scene for Play<'_, P> {
     fn makes_item(&mut self, number: number::ItemNumber, place: Place) -> Option<ItemId> {
-        let Game {
-            world,
-            heart,
-            random,
-            ..
-        } = &mut *self.game;
-        newcomers::item(number, place, world, heart, random).ok()
+        newcomers::item(number, place, &mut self.parts()).ok()
     }
 
     fn makes_monster(&mut self, number: MonsterNumber) -> Option<CharacterId> {
-        let Game {
-            world,
-            heart,
-            random,
-            ..
-        } = &mut *self.game;
-        newcomers::monster(number, world, heart, random).ok()
+        newcomers::monster(number, &mut self.parts()).ok()
     }
 
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]) {

@@ -4,13 +4,11 @@
 use std::path::Path;
 
 use game::commands::CommandNumber;
-use game::newcomers;
-use game::pulse::Heart;
+use game::newcomers::{self, Making};
 use game::random::generators::{Generators, Library, MitchellMoore};
 use game::shops;
 use game::sight::View;
 use game::socials::{self, Acting};
-use game::sounds::Sounding;
 use game::telling::Stage;
 use game::world::code::Coded;
 use game::world::flags::ItemFlags;
@@ -165,8 +163,7 @@ impl Ours<'_> {
 
     pub fn opens(&mut self, keeper: usize) {
         let keeper = self.land.characters[keeper];
-        let heart: &mut Heart<Sounding> = &mut Heart::start(NOW);
-        newcomers::opens(keeper, &mut self.land.world, heart, &mut self.random);
+        newcomers::opens(keeper, &mut self.parts());
     }
 
     pub fn carries(&mut self, who: usize, ware: &Ware) {

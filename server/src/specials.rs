@@ -13,15 +13,15 @@ use game::gateways::{self, Gateway};
 use game::monsters::procedures::{self, Compiled};
 use game::morgue::MORGUE;
 use game::movement::come_into;
+use game::newcomers;
 use game::pawnshop::PAWNSHOP;
 use game::player::saving::Kept;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
-use game::world::live::{CharacterId, Item, ItemId, Place, World};
-use game::world::number::{ItemNumber, RoomNumber};
+use game::world::live::{CharacterId, Item, World};
+use game::world::number::RoomNumber;
 use game::{
-    bank, carrying, clans, drinking, dump, guilds, inn, morgue, newcomers, pawnshop, presence,
-    shops, socials,
+    bank, carrying, clans, drinking, dump, guilds, inn, morgue, pawnshop, presence, shops, socials,
 };
 
 use crate::acting::Owner;
@@ -236,7 +236,7 @@ impl<P> bank::Scene for Play<'_, P> {
         let Some(hall) = game.world.find_room(GUARD_HALL) else {
             return self.game.log(b"No guard hall for bounty hunters");
         };
-        let made = newcomers::monster(kind, &mut game.world, &game.heart, &mut game.random);
+        let made = newcomers::monster(kind, &mut game.parts());
         let Ok(hunter) = made else {
             let text = format!("Problem loading bounty hunter: {kind}");
             return self.game.log(text.as_bytes());
@@ -246,14 +246,6 @@ impl<P> bank::Scene for Play<'_, P> {
         self.act(&Act::new("You hear a soft 'pop!'", hunter), To::Room);
         let text = format!("Launching bounty hunter {kind}");
         self.game.log(text.as_bytes());
-    }
-}
-
-impl<P> newcomers::Gives for Play<'_, P> {
-    fn gets_new(&mut self, who: CharacterId, kind: ItemNumber) -> Option<ItemId> {
-        let game = &mut *self.game;
-        let to = Place::Carried(who);
-        newcomers::item(kind, to, &mut game.world, &game.heart, &mut game.random).ok()
     }
 }
 

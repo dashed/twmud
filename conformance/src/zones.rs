@@ -8,6 +8,7 @@ use std::fmt;
 use game::calendar::{EPOCH, UnixTime};
 use game::class::{Class, Levels};
 use game::effects::change::Flags;
+use game::newcomers::Parts;
 use game::pulse::timers::Due;
 use game::pulse::{Event, Heart, Phase};
 use game::random::Random;
@@ -158,8 +159,8 @@ impl EmptyZones {
 
     /// Whether it did sleep.
     pub fn wake(&mut self, zone: ZoneNumber, world: &mut World) -> bool {
-        let (heart, random) = (&self.heart, &mut self.random);
-        let visit = self.zones.visit(zone, world, heart, random);
+        let mut parts = Parts::new(world, &self.heart, &mut self.random);
+        let visit = self.zones.visit(zone, &mut parts);
         let slept = visit.is_some();
         if let Some(going) = visit {
             self.goes_on(going, world);
@@ -168,8 +169,8 @@ impl EmptyZones {
     }
 
     fn goes_on(&mut self, going: Going, world: &mut World) {
-        let (heart, random) = (&self.heart, &mut self.random);
-        while let Some(event) = self.zones.advance(&going, world, heart, random) {
+        let mut parts = Parts::new(world, &self.heart, &mut self.random);
+        while let Some(event) = self.zones.advance(&going, &mut parts) {
             drop(event);
         }
     }
@@ -240,8 +241,8 @@ impl Game {
                 self.goes_on(going);
             }
             Step::Reset(zone) => {
-                let (world, random) = (&self.world, &mut self.random);
-                let reset = self.zones.reset(zone, world, &self.heart, random);
+                let (zones, mut parts) = self.zones_and_parts();
+                let reset = zones.reset(zone, &mut parts);
                 self.goes_on(reset);
             }
             Step::Beat(pulses) => (0..pulses).for_each(|_| self.beat()),
@@ -351,9 +352,14 @@ impl Game {
         }
     }
 
+    fn zones_and_parts(&mut self) -> (&mut Zones, Parts<'_, Seeded>) {
+        let parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
+        (&mut self.zones, parts)
+    }
+
     fn hour(&mut self) {
-        let (world, random) = (&mut self.world, &mut self.random);
-        self.zones.hour(world, &self.heart, random);
+        let (zones, mut parts) = self.zones_and_parts();
+        zones.hour(&mut parts);
     }
 
     fn hear(&mut self, heard: Vec<Heard>) {
@@ -373,8 +379,8 @@ impl Game {
         let plays = |who| self.players.values().any(|p| p.is == who && p.connected);
         let empty = !self.world.players_in(zone).any(plays);
         let empty = empty || self.mistake == Mistake::LooksForNobody;
-        let (world, heart, random) = (&mut self.world, &self.heart, &mut self.random);
-        let going = self.zones.due(waiting, empty, world, heart, random);
+        let (zones, mut parts) = self.zones_and_parts();
+        let going = zones.due(waiting, empty, &mut parts);
         self.goes_on(going);
     }
 
@@ -412,8 +418,8 @@ impl Game {
         let Err(CannotEnter::Asleep(zone)) = self.world.enter(who, room) else {
             return;
         };
-        let (world, random) = (&self.world, &mut self.random);
-        let reset = self.zones.visit(zone, world, &self.heart, random);
+        let (zones, mut parts) = self.zones_and_parts();
+        let reset = zones.visit(zone, &mut parts);
         self.goes_on(reset.expect("it sleeps"));
         if self.mistake != Mistake::StopsHalfway {
             let _ = self.world.enter(who, room).unwrap();
@@ -422,8 +428,8 @@ impl Game {
 
     fn goes_on(&mut self, going: Going) {
         loop {
-            let (world, heart) = (&mut self.world, &self.heart);
-            match self.zones.advance(&going, world, heart, &mut self.random) {
+            let (zones, mut parts) = self.zones_and_parts();
+            match zones.advance(&going, &mut parts) {
                 None => return,
                 Some(zones::Event::Reset(reset::Event::Begins(zone, start))) => {
                     let first = i32::from(start == Start::First);
