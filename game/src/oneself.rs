@@ -116,15 +116,22 @@ pub(crate) fn attributes_for(
     reader: CharacterId,
     now: UnixTime,
 ) {
-    if let Some(pieces) = describe(game, who, now) {
+    if let Some(pieces) = describe(game, who, reader, now) {
         pieces.tell(game, reader);
     }
 }
 
-fn describe(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Pieces> {
+fn describe(
+    game: &impl View,
+    who: CharacterId,
+    reader: CharacterId,
+    now: UnixTime,
+) -> Option<Pieces> {
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
-    let (levels, level) = (they.life().levels(), they.life().level());
+    // show_attr reveals more to an experienced reader. The throws are the subject's.
+    let level = world.character(reader)?.life().level();
+    let levels = they.life().levels();
 
     let played = Played::seconds(they.plays().seconds(now));
     let age = Span::between(UnixTime(numbers.born), now);

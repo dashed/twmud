@@ -87,7 +87,7 @@ fn sheet(
         let after = format!(" $Cwa level $CG{level} $Cc{titles}$CN. \n\r");
         pieces.colored(named("$CwYou are $CY", &after));
     }
-    if count > 1 && !is_god {
+    if count > 1 && !they.is_immortal() {
         pieces.colored(named("$CwYou are $CY", "$Cw, a multiclass player.$CN\n\r"));
     }
     if count > 1 || is_god {

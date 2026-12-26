@@ -443,8 +443,19 @@ fn examining(trust: i64) -> Scene {
 fn gods_read_the_same_of_everything() {
     let mut server = Server::new(program());
     for trust in [5, 6, 7, 8, 9] {
-        let scene = examining(trust);
+        let mut scene = examining(trust);
+        // Which details to print is for the reader's level. Try both ways round.
+        let (reader, subject) = if trust == 8 { (2, 20) } else { (20, 2) };
+        scene.land.characters[GOD].level = reader;
+        scene.land.characters[PLAYER].level = subject;
+        scene.land.characters[PLAYER].own = Some(Own::default());
         let mut ours = both(&mut server, &scene, 1);
+        let read = player(&mut server, &mut ours, GOD, " attr alia");
+        let [Event::Read(GOD, text)] = read.as_slice() else {
+            panic!("the god alone reads the attributes");
+        };
+        let text = String::from_utf8_lossy(text.as_bytes());
+        assert_eq!(text.contains("You are immune to:"), reader == 20);
         for asked in [
             "",
             " list",

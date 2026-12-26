@@ -2,7 +2,6 @@
 
 use std::io::Write;
 
-use super::TRUST_LORD;
 use crate::commands::whole;
 use crate::commands::whole_number;
 use crate::find::unseen::{number_of, real_names};
@@ -11,7 +10,7 @@ use crate::sight::{can_see, can_see_item};
 use crate::telling::{Pages, Telling, name, padded};
 use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::ItemNumber;
-use crate::world::trust::Trust;
+use crate::world::trust::{LORD, Trust};
 
 /// What somebody asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,7 +55,7 @@ pub fn whereabouts(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     let word = whole(argument);
     let text = if !word.is_empty() {
         match Asks::read(word) {
-            Asks::Kind(kind) if rank.trust >= TRUST_LORD => of_kind(game, who, kind),
+            Asks::Kind(kind) if rank.trust >= LORD => of_kind(game, who, kind),
             Asks::Kind(_) => Vec::new(),
             Asks::Named { name, nth } => named(game, who, name, nth),
         }
