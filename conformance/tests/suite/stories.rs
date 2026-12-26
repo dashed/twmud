@@ -3862,9 +3862,9 @@ fn trade(seed: u64) -> History {
             "the pawnshop",
             &[
                 (ANN, "buy crown"),
-                (ANN, "value beer"),
-                (ANN, "sell beer"),
-                (ANN, "sell beer"),
+                (ANN, "value cup"),
+                (ANN, "sell cup"),
+                (ANN, "sell cup"),
                 (ANN, "down"),
             ],
             7,
