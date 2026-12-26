@@ -7,6 +7,7 @@ use conformance::steps;
 use conformance::world::NOW;
 use game::pulse::{Event, Heart};
 use game::skills::Skill;
+use game::world::code::Sector;
 use game::world::live::{CharacterId, Performing, RoomId, Things, Timer, World};
 use game::world::number::RoomNumber;
 use game::world::template;
@@ -15,12 +16,18 @@ use serde_json::{Value, json};
 
 pub(super) fn serve(which: &str) {
     match which {
-        "cpp" | "keeps" => {
+        "cpp" | "keeps" | "forest" | "aura" => {
             let path = std::env::var_os("PULSE").expect("PULSE is not set");
             let mut program = Program::new(path.as_ref());
-            let keeps = i32::from(which == "keeps");
+            let kind = match which {
+                "cpp" => 0,
+                "keeps" => 1,
+                "forest" => 2,
+                "aura" => 3,
+                _ => unreachable!(),
+            };
             drive(|action| {
-                let read = program.ask(&format!("s_{action} {keeps}"));
+                let read = program.ask(&format!("s_{action} {kind}"));
                 let &[
                     room,
                     new_room,
@@ -41,11 +48,11 @@ pub(super) fn serve(which: &str) {
                 })
             });
         }
-        "rust" | "skips" => {
+        "rust" | "skips" | "grows" => {
             let mut cast = None;
             drive(|action| {
                 if action == "reset" {
-                    cast = Some(Cast::new());
+                    cast = Some(Cast::new(which == "grows"));
                 }
                 let cast = cast.as_mut().unwrap();
                 cast.step(action, which == "skips");
@@ -89,10 +96,11 @@ struct Cast {
     removed: Option<template::Room>,
     heart: Heart<Timer>,
     in_hand: Option<Performing>,
+    forest: bool,
 }
 
 impl Cast {
-    fn new() -> Self {
+    fn new(forest: bool) -> Self {
         let land = Land {
             rooms: vec![Room::default()],
             characters: vec![Character {
@@ -108,15 +116,36 @@ impl Cast {
         let mut ours = Ours::new(&land);
         let (who, here) = (ours.characters[0], ours.rooms[0]);
         let number = ours.world.room(here).unwrap().number();
-        ours.world.waits_for_others(who, Skill::Enforest, 0);
+        let mut heart = Heart::start(NOW);
+        if forest {
+            // Make one forest, then end the druid's own part. The room has its own timer,
+            // with more pulses left than any walk here.
+            for left in [100, -1] {
+                ours.world.spreads_forests(who, left);
+                heart.begin(NOW);
+                while let Some(event) = heart.next(&mut ours.world) {
+                    if let Event::Timer {
+                        what: Timer::Rite(timer),
+                        ..
+                    } = event
+                    {
+                        let _ = ours.world.rite_goes_on(timer);
+                    }
+                }
+            }
+            assert_eq!(ours.world.takes_part(who, Skill::Enforest), None);
+        } else {
+            ours.world.waits_for_others(who, Skill::Enforest, 0);
+        }
         Self {
             world: ours.world,
             who,
             here,
             number,
             removed: None,
-            heart: Heart::start(NOW),
+            heart,
             in_hand: None,
+            forest,
         }
     }
 
@@ -156,7 +185,9 @@ impl Cast {
                 if world.character(who).is_some() {
                     assert_eq!(world.leave(who), Some(here));
                 }
-                self.removed = Some(world.remove_room(here).unwrap());
+                let removed = world.remove_room(here).unwrap();
+                assert_ne!(removed.sector, Sector::Forest.into());
+                self.removed = Some(removed);
             }
             "rebuild" => {
                 let new = world.enter_room(self.removed.take().unwrap()).unwrap();
@@ -175,7 +206,15 @@ impl Cast {
         let new_room = world
             .find_room(self.number)
             .is_some_and(|id| id != self.here);
-        let live = world.takes_part(self.who, Skill::Enforest).is_some();
+        let live = if self.forest {
+            let forest = Sector::Forest.into();
+            world
+                .room(self.here)
+                .is_some_and(|room| room.sector == forest)
+        } else {
+            world.takes_part(self.who, Skill::Enforest).is_some()
+        };
+        assert_eq!(world.check(), Vec::<String>::new());
         let timers = self.heart.timers().waiting();
         let waiting = timers.filter(|(_, t)| matches!(t, Timer::Rite(_)) && t.is_there(world));
         let waiting = waiting.count();

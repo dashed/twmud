@@ -263,3 +263,21 @@ test preparation_not_renewed {
     args = ["--magic-skips"];
     expect = diverges;
 }
+
+// The room itself has the spell. A damaging aura instead stays with its caster.
+test forest_cpp {
+    ..preparing_cpp;
+    model = room_spell;
+    args = ["--magic-forest"];
+}
+
+test forest_rust {
+    ..forest_cpp;
+    args = ["--magic-grows"];
+}
+
+test aura_cpp {
+    ..preparing_cpp;
+    model = caster_spell;
+    args = ["--magic-aura"];
+}

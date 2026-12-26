@@ -28,8 +28,9 @@
  *                      on the next port (whod_loop), and then the same once more after a god has
  *                      used `slownames`: answers with how many names were looked up each time
  *   s_reset 0     a druid starts to wait, in a room that can be removed and rebuilt.
- *                 With 1, keep its registration by mistake. The other s_ lines are steps
- *                 of Spell in room_magic.spock, including steps while s_begin is on the stack.
+ *                 With 1, keep its registration by mistake. 2 and 3 set up a room spell
+ *                 and an aura. The other s_ lines are steps of Spell in room_magic.spock,
+ *                 including steps while s_begin is on the stack.
  *   renew TIMES        a spell with a timer starts, and starts it again so many times: answers
  *                      with how many labels that took (spell_events.c)
  *   ends               what a spell does in its turn ends it, as when it takes the one who cast it
@@ -504,13 +505,15 @@ static void ends(void)
    took the timer out of its list and gives it back after this returns. */
 static struct char_data druid;
 static struct room_data origin, replacement, *standing;
-static int present;
+static int present, forest;
+enum watching { watches_wait, keeps_link, watches_forest, watches_aura };
 static event_func check_origin;
 
 static void spell_state(void)
 {
-    /* A preparation is visible on the druid, never as a forest. */
-    if (spevent_on_room(&origin, SPELL_ENFOREST, NULL))
+    /* Only the forest itself shows on the room. */
+    int grows = spevent_on_room(&origin, SPELL_ENFOREST, NULL) != NULL;
+    if (grows != (forest && origin.sp_list) || spevent_on_room(&origin, SKILL_FIRE_AURA, NULL))
         exit(2);
     printf("%d %d %d %d %d %d %d %d\n",
            standing == &origin, standing == &replacement, present, origin.sp_list != NULL,
@@ -523,13 +526,17 @@ static int spell_turn(event_t *event, long now)
     in_turn = 1;
     spell_state();
     obey("s_finish");
-    if (druid.sp_list)
-        check_origin(event, now);
+    if (druid.sp_list) {
+        if (check_origin)
+            check_origin(event, now);
+        else
+            spevent_renew(druid.sp_list->sp_event);
+    }
     in_turn = 0;
     return 0;
 }
 
-static void spell_step(const char *action, int keeps)
+static void spell_step(const char *action, int kind)
 {
     if (!strcmp(action, "reset")) {
         spevent_remove_all_char(&druid);
@@ -539,14 +546,29 @@ static void spell_step(const char *action, int keeps)
         standing = &origin;
         druid.in_room = origin.number = replacement.number = 1531;
         struct spevent_type *spell = spevent_new();
-        spell->type = SPELL_ENFOREST;
+        forest = kind == watches_forest;
+        spell->type = kind == watches_aura ? SKILL_FIRE_AURA : SPELL_ENFOREST;
         spell->caster = &druid;
         spell->is_pulse = 1;
         spell->free_func = noted_free;
         spevent_depend_char(spell, &druid);
-        spevent_wait_for_others(spell, &origin);
-        check_origin = spell->expire_func;
-        spell->expire_func = spell_turn;
+        check_origin = NULL;
+        if (kind == watches_wait || kind == keeps_link) {
+            spevent_wait_for_others(spell, &origin);
+            check_origin = spell->expire_func;
+            spell->expire_func = spell_turn;
+        } else {
+            /* Only the lifetime of the event. gods.rs checks the actual spells. */
+            spell->duration = 1;
+            spell->expire_func = spell_turn;
+            if (forest) {
+                spell->in_room = origin.number;
+                spevent_depend_room(spell, &origin);
+            } else {
+                spevent_origin(spell, &origin);
+            }
+            spevent_start(spell);
+        }
     } else if (!strcmp(action, "begin")) {
         pulse = next_pulse(1);
         event_process(pulse);
@@ -558,7 +580,7 @@ static void spell_step(const char *action, int keeps)
     } else if (!strcmp(action, "lose_room")) {
         standing = NULL;
         druid.in_room = NOWHERE;
-        if (!keeps)
+        if (kind != keeps_link)
             spevent_remove_all_room(&origin);
     } else if (!strcmp(action, "rebuild")) {
         standing = &replacement;

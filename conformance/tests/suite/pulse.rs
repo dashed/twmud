@@ -1105,6 +1105,9 @@ fn both_timers_follow_the_model() {
             agrees("preparing_rust"),
             differs("preparation_still_linked", "Spell::lose_room", &["linked"]),
             differs("preparation_not_renewed", "Spell::finish", &["waiting"]),
+            agrees("forest_cpp"),
+            agrees("forest_rust"),
+            agrees("aura_cpp"),
         ]);
 }
 
