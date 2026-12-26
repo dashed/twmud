@@ -4078,7 +4078,7 @@ fn on_the_second(story: History, every: u64, after: u64) -> History {
 
 /// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
 /// corpse lies there again, but not once somebody has taken something out of it.
-fn slayings(seed: u64) -> History {
+fn slayings(seed: u64, setup: fn(&str) -> World) -> History {
     let mut ann = in_room(GUARDS, ANN);
     ann.objects = vec![item(1, -1), key()];
     ann.points.gold = 1000;
@@ -4088,7 +4088,7 @@ fn slayings(seed: u64) -> History {
         log_flags: 0,
         ..in_room(GUARDS, name)
     };
-    History::new("slayings", seed, city)
+    History::new("slayings", seed, setup)
         .player(ANN, ann, false)
         .player(GOD, god(GOD, 9), false)
         .player(DEE, god(DEE, 5), false)
@@ -6295,8 +6295,34 @@ fn arms_do_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
+    fn missing(label: &str) -> World {
+        let world = city(label);
+        edit(&world, "tinyworld.obj", 21, |_| String::new());
+        world
+    }
+    // A sounding item 21. The first interval comes from its file despite its becoming a container.
+    fn with_sounds(label: &str) -> World {
+        let world = city(label);
+        edit(&world, "tinyworld.obj", 21, |item| {
+            let old = "\n~\n25 1209979008 16385\n0 0 0 0\n";
+            assert!(item.contains(old), "{item}");
+            item.replace(old, "\nA quiet rattle.\n~\n23 1209979008 16385\n45 0 0 0\n")
+        });
+        world
+    }
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    let told = tell_all(slayings, &not_yet);
+    let without = tell_all(|seed| slayings(seed, missing), &not_yet);
+    without.are_logged(&["Object (V) 21 does not exist in database."]);
+    without.are_read_in(
+        &[("her corpse is there again", GOD, " from the corpse of ")],
+        &[],
+    );
+    let sounding = tell_all(|seed| slayings(seed, with_sounds), &not_yet);
+    // The timer draws even if nothing is heard.
+    for telling in &sounding.tellings {
+        assert!(telling.drawn.contains(&("time passes".to_owned(), (0, 5))));
+    }
+    let told = tell_all(|seed| slayings(seed, city), &not_yet);
     told.are_read(&[
         "The corpse of Propann is lying here.",
         " from the corpse of ",

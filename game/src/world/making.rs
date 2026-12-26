@@ -241,9 +241,10 @@ pub fn saved_item(
     }
 }
 
+pub(crate) const CORPSE: ItemNumber = ItemNumber(21);
+
 /// What becomes a corpse: of the kind that the files have for it or, if they have none, of no kind.
 pub fn corpse(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Item {
-    const CORPSE: ItemNumber = ItemNumber(21);
     match kinds.find(CORPSE) {
         Some(kind) => exact_item(kind, random),
         None => Item::new(ItemNumber::NONE),

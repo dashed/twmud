@@ -223,7 +223,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
     };
     let Parts { world, random, .. } = scene.parts();
     let corpse = corpse_of(world, who, rent, random)?;
-    let laid = world.lay_out(lost, corpse, hours, random)?;
+    let laid = newcomers::lay_out(scene, lost, corpse, hours)?;
     if let Some(most) = restores {
         recovery::lacks_nothing(scene.world_mut(), who, most);
     }

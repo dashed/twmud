@@ -37,6 +37,9 @@ impl PlantedPuts for PlantedBox {
         let _ = self.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
     }
 }
+fn planted_corpse(parts: &mut Parts<'_, impl Random>, corpse: Item, lost: Lost) {
+    let _ = parts.world.lay_out(lost, corpse, 1, parts.random); //~ world-through-its-owner
+}
 fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
     world.is_copied(corpse); //~ world-through-its-owner
     let _ = world.stale_copy(); //~ world-through-its-owner

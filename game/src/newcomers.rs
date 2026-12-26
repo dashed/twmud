@@ -13,6 +13,7 @@ use crate::shops;
 use crate::sounds::{self, Source};
 use crate::telling::Stage;
 use crate::world::flags::MonsterFlags;
+use crate::world::live::life::{LaidOut, Lost};
 use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use crate::world::making;
@@ -137,12 +138,27 @@ pub fn known_item(
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
-    // object_from_data calls make_object before it restores the values in the save. Only
-    // something made from whole cloth already has its saved interval when it first enters.
-    let kind = parts.world.item_kinds().find(item.number());
-    let pulses = kind.map_or_else(|| sounds::of_item(&item), sounds::of_kind);
-    let first_sound = sounds::first(pulses, parts);
-    Rolled { item, first_sound }.put(place, parts.world)
+    Rolled::changed(item, parts).put(place, parts.world)
+}
+
+/// A corpse comes with its contents and has to go through the world's death sequence.
+/// It can still be made when its kind is missing.
+pub(crate) fn lay_out(
+    game: &mut impl Making,
+    lost: Lost,
+    corpse: Item,
+    hours: i32,
+) -> Option<LaidOut> {
+    if corpse.number() == ItemNumber::NONE {
+        all_gods_read(game, &missing_kind(making::CORPSE));
+    }
+    let mut parts = game.parts();
+    let Rolled { item, first_sound } = Rolled::changed(corpse, &mut parts);
+    let laid = parts.world.lay_out(lost, item, hours, parts.random)?;
+    if let Some(id) = laid.corpse() {
+        sounds::wait(Source::Item(id), first_sound, parts.world);
+    }
+    Some(laid)
 }
 
 /// Why there is no new item.
@@ -263,6 +279,15 @@ struct Rolled {
 }
 
 impl Rolled {
+    /// The kind sounded before a save gave the item its values, or a death made a container of it.
+    /// Only something made from whole cloth starts with its own interval.
+    fn changed(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
+        let kind = parts.world.item_kinds().find(item.number());
+        let pulses = kind.map_or_else(|| sounds::of_item(&item), sounds::of_kind);
+        let first_sound = sounds::first(pulses, parts);
+        Self { item, first_sound }
+    }
+
     fn new(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
         let first_sound = sounds::first(sounds::of_item(&item), parts);
         Self { item, first_sound }
