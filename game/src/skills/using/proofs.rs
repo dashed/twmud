@@ -40,10 +40,8 @@ fn any_user() -> User {
     }
 }
 
-/// Of any skill that there could be: whoever may use it knows it, is
-/// under nobody's charm but a god's, starts no fight in a peaceful room, and has all the mana that
-/// it can cost. So nobody is left with less than nothing, but for whoever pays twice: they are asked
-/// for the price once, and can lack the second. And whoever may not use it lacks one of these.
+/// Whoever may use a skill has its base price in mana. A second limb costs the same again,
+/// even if that takes them below zero.
 #[kani::proof]
 fn whoever_may_use_a_skill_can_pay_for_it() {
     let terms = any_terms();
@@ -52,21 +50,40 @@ fn whoever_may_use_a_skill_can_pay_for_it() {
     let (mana, asked): (Mana, i32) = (kani::any(), terms.mana.into());
     let price = mana.of(&terms);
     let lacks = if mana == Mana::Twice { asked } else { 0 };
-    assert!((0..=asked + lacks).contains(&price));
 
     let is_violent = terms.targets.has(Targets::VIOLENT);
     let is_free = !user.is_charmed || user.is_a_gods;
     let has_level = user.is_a_monsters || user.classes.levels.reach(&terms.levels);
     let has_mana = user.mana >= asked;
     let may = user.may_use(&terms, known);
-    let all = is_free && known.0 > 0 && has_level && !(is_violent && user.in_peace) && has_mana;
-    assert!(may.is_ok() == all);
-    assert!(may.is_err() || user.mana - price >= -lacks);
+    let refused = match (
+        is_free,
+        known.0,
+        has_level,
+        is_violent && user.in_peace,
+        has_mana,
+    ) {
+        (false, ..) => Some(Refusal::Charmed),
+        (_, 0, ..) => Some(Refusal::Untrained),
+        (_, _, false, ..) => Some(Refusal::Lost),
+        (_, _, _, true, _) => Some(Refusal::InPeace),
+        (_, _, _, _, false) => Some(Refusal::NoMana),
+        _ => None,
+    };
     kani::cover!(may == Err(Refusal::Lost));
     kani::cover!(may == Err(Refusal::InPeace));
     kani::cover!(may == Err(Refusal::NoMana) && user.mana >= 0);
     kani::cover!(may.is_ok() && price > 0 && user.mana == price);
     kani::cover!(may.is_ok() && user.mana < price);
+    let expected = match mana {
+        Mana::Twice => asked + asked,
+        Mana::All => asked,
+        Mana::Half => asked / 2,
+        Mana::Nothing => 0,
+    };
+    assert!(price == expected);
+    assert!(may.err() == refused);
+    assert!(may.is_err() || user.mana - price >= -lacks);
 }
 
 /// Somebody who uses a skill, and all that comes of it for them. Whatever a use asks beyond that is
@@ -76,30 +93,37 @@ struct Alone {
     known: Known,
     /// What they draw, whenever they do.
     number: i32,
+    highest: i32,
     draws: u32,
     /// How often they have paid, and how much in all.
     payments: u32,
     paid: i32,
     waits: u32,
     waited: u32,
-    /// How often they were told something.
-    told: std::cell::Cell<u32>,
+    /// How often the game checked the connection for a refusal.
+    checks: std::cell::Cell<u32>,
 }
 
 impl Alone {
-    fn any() -> Alone {
+    fn any(draw: Draw) -> Alone {
+        let highest = match draw {
+            Draw::Known | Draw::KnownOrPure => 101,
+            Draw::KnownOfAHundred => 100,
+            Draw::Nothing => 0,
+        };
         let number = kani::any();
-        kani::assume(1 <= number && number <= 101);
+        kani::assume(highest == 0 || (1 <= number && number <= highest));
         Alone {
             user: any_user(),
             known: kani::any(),
             number,
+            highest,
             draws: 0,
             payments: 0,
             paid: 0,
             waits: 0,
             waited: 0,
-            told: std::cell::Cell::new(0),
+            checks: std::cell::Cell::new(0),
         }
     }
 
@@ -120,7 +144,7 @@ impl View for Alone {
 impl Connections for Alone {
     /// Whoever is told something is asked for this first, and with nobody connected that is all.
     fn attention(&self, _: CharacterId) -> Attention {
-        self.told.set(self.told.get() + 1);
+        self.checks.set(self.checks.get() + 1);
         Attention::Away
     }
     fn playing(&self) -> Vec<CharacterId> {
@@ -135,7 +159,7 @@ impl Connections for Alone {
     fn noticed(&mut self, _: CharacterId, _: Noticed) {
         unreachable!("who uses a skill")
     }
-    fn log(&mut self, _: &[u8]) {
+    fn keep(&mut self, _: crate::channels::entry::LogLine<'_>) {
         unreachable!("who uses a skill")
     }
 }
@@ -145,7 +169,7 @@ impl Around for Alone {
         unreachable!("who uses a skill")
     }
     fn myself(&self) -> CharacterId {
-        kani::any()
+        CharacterId::for_proof()
     }
     fn enemy(&self) -> Option<CharacterId> {
         unreachable!("who uses a skill")
@@ -157,9 +181,8 @@ impl Around for Alone {
 
 impl Random for Alone {
     fn number(&mut self, from: i32, to: i32) -> i32 {
-        assert!(from == 1 && (to == 100 || to == 101));
+        assert!(from == 1 && to == self.highest);
         self.draws += 1;
-        kani::assume(self.number <= to);
         self.number
     }
     fn number_range(&mut self, _: i32, _: i32) -> i32 {
@@ -191,25 +214,34 @@ impl Scene for Alone {
 }
 
 /// Whoever may use a skill draws once for it, if it is drawn at all, pays once, what the entry says for how
-/// it went, and waits once if it says so. Whoever may not reads one reason, and nothing else has happened.
+/// it went, and waits once if it says so. A refusal checks the connection once and spends nothing.
 /// A skill can ask after a draw that went well what comes of it, and `asks` is the answer to that. If it is
 /// None, it has cost nothing.
 fn is_paid_once(
     asks: Option<Drawn>,
     draws: impl FnOnce(Able<'_>, &mut Alone, &Trial) -> Option<Drawn>,
 ) {
-    let (mut scene, trial) = (Alone::any(), kani::any::<Trial>());
-    let terms: &Terms = Box::leak(Box::new(any_terms()));
+    let trial = kani::any::<Trial>();
+    let mut scene = Alone::any(trial.draw);
+    let terms = &any_terms();
     let may = scene.user.may_use(terms, scene.known).is_ok();
     kani::cover!(!may, "may not");
     kani::cover!(may && trial.draw == Draw::Nothing, "nothing to draw");
+    kani::cover!(
+        may && trial.draw == Draw::Known && scene.number == 101,
+        "one in 101"
+    );
+    kani::cover!(
+        may && trial.draw == Draw::KnownOfAHundred && scene.number == 100,
+        "one in 100"
+    );
     kani::cover!(may && trial.well.rounds == 2 && terms.mana > 0, "as usual");
     // Which one it is only says how well they know it, and that can be anything here.
     let Some(able) = decides_by(&mut scene, Skill::Kick, terms, b"") else {
-        assert!(!may && scene.told.get() == 1 && scene.has_done_nothing());
+        assert!(!may && scene.checks.get() == 1 && scene.has_done_nothing());
         return;
     };
-    assert!(may && scene.told.get() == 0 && scene.has_done_nothing());
+    assert!(may && scene.checks.get() == 0 && scene.has_done_nothing());
 
     let drawn = draws(able, &mut scene, &trial);
     let (known, is_pure) = (scene.known.0.into(), scene.user.classes.is_pure());
@@ -220,7 +252,7 @@ fn is_paid_once(
     };
     assert!(drawn == if goes_well { asks } else { Some(Drawn::Badly) });
     assert!(scene.draws == u32::from(trial.draw != Draw::Nothing));
-    assert!(scene.told.get() == 0);
+    assert!(scene.checks.get() == 0);
     let cost = match drawn {
         Some(Drawn::Well) => trial.well,
         Some(Drawn::Badly) => trial.badly,
@@ -250,6 +282,7 @@ fn a_skill_that_draws_first_is_paid_once() {
     };
     is_paid_once(answer, |able, scene, trial| {
         let drawn = able.draw_first(scene, trial, |scene| {
+            assert!(scene.draws == u32::from(trial.draw != Draw::Nothing));
             assert!(scene.payments == 0 && scene.waits == 0);
             answer
         });

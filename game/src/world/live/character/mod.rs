@@ -210,16 +210,6 @@ impl Monster {
     }
 }
 
-impl Clone for Who {
-    fn clone(&self) -> Who {
-        match self {
-            Who::Player(login, player) => Who::Player(login.of_a_copy(), player.clone()),
-            Who::Monster(monster) => Who::Monster(monster.clone()),
-            Who::Shape(monster) => Who::Shape(monster.clone()),
-        }
-    }
-}
-
 /// What kind of body it is. The shape of a player is a monster here: see [`Character::is_player`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {

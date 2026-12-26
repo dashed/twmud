@@ -161,13 +161,13 @@ impl<T> Arena<T> {
     }
 }
 
-/// A proof about somebody needs no arena with them in it.
+/// One fixed handle for the user in a proof that never looks them up.
 #[cfg(kani)]
 mod proofs {
     use super::*;
 
-    impl<T> kani::Arbitrary for Id<T> {
-        fn any() -> Id<T> {
+    impl super::super::CharacterId {
+        pub(crate) fn for_proof() -> Self {
             let first = Handles::new().insert(());
             Id::new(first.unwrap_or_else(|()| unreachable!()))
         }

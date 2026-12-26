@@ -64,14 +64,6 @@ impl Login {
         }
     }
 
-    /// For the copy of a character, which only the files around this one can take apart.
-    pub(super) fn of_a_copy(&self) -> Login {
-        Login {
-            name: self.name.clone(),
-            password: self.password.clone(),
-        }
-    }
-
     /// It says whose file a save is, and is the only name that a player has: see
     /// [`World::name_of`]. [`World::rename_player`] changes it, and nothing else.
     pub fn name(&self) -> &Name {

@@ -80,9 +80,11 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
     };
     let mut wrong = Vec::new();
     let through = self::lines::<2>(text);
-    let through = through.iter().filter(|line| line[0] == row.id).count();
-    if through != 1 {
-        wrong.push(format!("{through} lines say who goes through it"));
+    let through: Vec<_> = through.iter().filter(|line| line[0] == row.id).collect();
+    match through[..] {
+        [line] if line[1].is_empty() => wrong.push("who goes through it is blank".to_owned()),
+        [_] => {}
+        _ => wrong.push(format!("{} lines say who goes through it", through.len())),
     }
     if row.now[1] == Some(6) && !names(proved).iter().any(|name| name.ends_with(REFINES)) {
         wrong.push("nothing shows that each step is one of the model".to_owned());
@@ -189,6 +191,10 @@ fn a_claim_too_many_is_noticed() {
         assert_eq!(text.matches(from).count(), 1, "{from}");
         problems(&text.replacen(from, to, 1), &evidence)
     };
+    let route = text
+        .lines()
+        .find(|line| line.starts_with("| B6 | `commands-through-interpret`"))
+        .unwrap();
     let client = "| `client` | L3 part | - | L5 | 4 |";
     for (from, to, expected) in [
         (
@@ -254,6 +260,7 @@ fn a_claim_too_many_is_noticed() {
             "| `commands-through-interpret`",
             "B6: 0 lines say who goes through it",
         ),
+        (route, "| B6 |  |", "B6: who goes through it is blank"),
         ("| A4 | A handle", "| A3 | A handle", "A3: is there twice"),
     ] {
         let found = changed(from, to);

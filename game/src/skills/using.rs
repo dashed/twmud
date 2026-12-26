@@ -200,7 +200,7 @@ impl Mana {
 pub struct Able<'a> {
     skill: Skill,
     /// By these they were asked, and by these they pay.
-    terms: &'static Terms,
+    terms: &'a Terms,
     /// What they typed behind the command.
     argument: &'a [u8],
 }
@@ -232,7 +232,7 @@ pub(crate) fn decides<'a, S: Scene>(
 fn decides_by<'a, S: Scene>(
     scene: &mut S,
     skill: Skill,
-    terms: &'static Terms,
+    terms: &'a Terms,
     argument: &'a [u8],
 ) -> Option<Able<'a>> {
     match scene.user().may_use(terms, scene.known(skill)) {

@@ -1,11 +1,7 @@
-% Nobody is put in the place of somebody else: whoever comes into the world gets a handle of their own, and so does
-% each item.
+% Keep the construction of each character where it gets its handle (A4, B1, B2).
 %
-% What a handle finds is proved to be what it was made for, with the changes since (A4), and a change could be
-% another whole character, with other effects than those that have their timers (B1, B2). The files of
-% `game::world::live` have the tables, so no type stops them. But for that one needs a second whole character or
-% item, and neither can be copied. So a character is made only where it gets its handle, `live` makes no item but
-% is given each, and no two are swapped.
+% Also flag item constructors outside `item` in the files that hold the tables, and calls to
+% `std::mem::swap` there. A reader still checks what happens to a whole body or item taken out.
 other(F, File, Line) :- ref(F, "game::world::live::character::Character::new", _, File, Line),
   F != "game::world::live::World::enter_character".
 other(F, File, Line) :- ref(F, To, _, File, Line), an_item(To), live(F), !within(F, "game::world::live::item").
