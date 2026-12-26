@@ -24,6 +24,7 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.has_energy(who, planted()); //~ world-through-its-owner
     world.has_level(who, None, 1); //~ world-through-its-owner
     world.makes_areas_deadly(true); //~ world-through-its-owner
+    world.set_wimpy(who, Some(15)); //~ world-through-its-owner
     world.casino_has(100); //~ world-through-its-owner
     world.waits_to_probe(who, whom); //~ world-through-its-owner
     world.probes_no_more(who); //~ world-through-its-owner

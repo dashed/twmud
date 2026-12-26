@@ -10,8 +10,7 @@ use crate::recovery;
 use crate::skills::dodging;
 use crate::tag::is_it;
 use crate::telling::{Act, Connections, Line, Telling, To, name};
-use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, Condition, Player, World};
+use crate::world::live::{CharacterId, Condition, World};
 
 use super::Pieces;
 
@@ -177,16 +176,11 @@ fn does_now(game: &mut impl Connections, who: CharacterId, reader: CharacterId) 
     game.tell(reader, Line::Colored(text.as_bytes()));
 }
 
-/// When they flee. The choice to do so goes along into another shape, but not at how many hit points:
-/// there they flee when the game says.
+/// Whether they flee goes along into a shape. The number of hit points belongs to the body.
 fn courage(world: &World, who: CharacterId) -> String {
-    let flees = |player: &Player| player.settings.flags.has(PlayerFlags::WIMPY);
-    if !world.player_of(who).is_some_and(flees) {
-        return "$CgYou are being a brave adventurer today.$CN\n\r".to_owned();
-    }
-    let player = world.character(who).and_then(|is| is.player());
-    match player.map_or(0, |player| player.settings.wimpy) {
-        0 => "$CYYou are a coward.$CN\n\r".to_owned(),
-        at => format!("$CyYou are a coward and will flee at$Cg {at}$Cy hit points.$CN\n\r"),
+    match world.flees_at(who) {
+        None => "$CgYou are being a brave adventurer today.$CN\n\r".to_owned(),
+        Some(0) => "$CYYou are a coward.$CN\n\r".to_owned(),
+        Some(at) => format!("$CyYou are a coward and will flee at$Cg {at}$Cy hit points.$CN\n\r"),
     }
 }

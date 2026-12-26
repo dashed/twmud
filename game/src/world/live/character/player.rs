@@ -131,7 +131,7 @@ pub struct Settings {
     pub prompt: ShortText,
     /// The channels to which they do not listen.
     pub channels: Blocked,
-    /// The hit points at which they flee.
+    /// The hit points at which they flee in their own body.
     pub wimpy: i16,
     pub aliases: Aliases,
 }

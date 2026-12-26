@@ -300,6 +300,23 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("who", &[(ANN, "who"), (BOB, "whozone"), (GOD, "who")]),
     ("wield", &[(ANN, "wield thing"), (ANN, "equipment")]),
+    // A number of 64 bits, of which the server keeps 32, and one that has no place in 16.
+    (
+        "wimpy",
+        &[
+            (ANN, "wimpy"),
+            (ANN, "score"),
+            (ANN, "wimpy"),
+            (ANN, "wimpy 20 of all"),
+            (ANN, "score"),
+            (BOB, "wimpy -5"),
+            (BOB, "wimpy coward"),
+            (BOB, "wimpy 4294967297"),
+            (BOB, "wimpy 40000"),
+            (BOB, "score"),
+            (BOB, "wimpy"),
+        ],
+    ),
     ("wizlist", &[(ANN, "wizlist")]),
     ("world", &[(ANN, "world"), (GOD, "world")]),
 ];
@@ -392,7 +409,12 @@ const SKILLS: &[Uses] = &[
             &["You hide in the shadows.", "You think you are hidden"],
         ),
         (CID, "chameleon", CHAMELEON),
-        (DEE, "score", &[]),
+        (
+            DEE,
+            "wimpy 37",
+            &["your wimpy level is set to 37 hit points."],
+        ),
+        (DEE, "score", &["You are a coward and will flee at"]),
     ],
     &[
         (
@@ -439,6 +461,8 @@ const SKILLS: &[Uses] = &[
             "return",
             &["You return to your original form.", "Arglebargle"],
         ),
+        // If the spell worked, the wolf's threshold stays behind.
+        (DEE, "score", &["You are a coward"]),
         (EVE, "layhands propann", HANDS),
     ],
     &[
@@ -3491,12 +3515,13 @@ fn positions(seed: u64) -> History {
         });
         world
     }
-    let god = Save {
+    let mut god = Save {
         trust: 10,
         god_info: [1, -1],
         log_flags: 0,
         ..in_room(GUARDS, GOD)
     };
+    god.flags |= PlayerFlags::CONTINUOUS.0 as i32;
     let someone = |name, class, known: &[Skill]| {
         let mut save = knows(in_room(GUARDS, name), class, known);
         (save.level, save.max_level) = ([60; 16], [60; 16]);
@@ -3631,9 +3656,12 @@ fn positions(seed: u64) -> History {
                 (GOD, "sit"),
                 (GOD, "sit"),
                 (GOD, "stand"),
+                (GOD, "wimpy 31"),
+                (GOD, "score"),
                 (GOD, "return"),
+                (GOD, "stat beardog"),
             ],
-            9,
+            13,
         )
         .step(
             "another one floats",
@@ -3676,6 +3704,7 @@ fn in_other_bodies(seed: u64) -> History {
         .player(BOB, in_room(GUARDS, BOB), false)
         .log_in(CID)
         .log_in(BOB)
+        .step("a threshold", &[(CID, "wimpy 40"), (CID, "score")], 9)
         .step("melt", &[(CID, "melt"), (CID, "melt")], 60)
         .step(
             "in a pool",
@@ -3704,7 +3733,20 @@ fn in_other_bodies(seed: u64) -> History {
             ],
             100,
         )
-        .step("out again", &[(CID, "score"), (CID, "return")], 40)
+        // The cocoon refuses wimpy. They can still ask for their score.
+        .step(
+            "out again",
+            &[
+                (CID, "wimpy 30"),
+                (CID, "score"),
+                (CID, "wimpy"),
+                (CID, "return"),
+                (CID, "score"),
+                (CID, "wimpy"),
+                (CID, "score"),
+            ],
+            60,
+        )
         .stop()
 }
 
@@ -7059,12 +7101,28 @@ fn commands_do_the_same() {
     );
     // From the berry of bob.
     told.are_read(&["You make a face like a fish."]);
+    told.are_read_in(
+        &[
+            ("wimpy", ANN, "your wimpy level is set to 20 hit points."),
+            ("wimpy", BOB, "your wimpy level is set to 1 hit points."),
+            ("wimpy", BOB, "your wimpy level is set to 32767 hit points."),
+            ("wimpy", BOB, "your now in default wimpy mode."),
+        ],
+        &[],
+    );
     let seen = &mut told.seen;
     shoots.are_read(&["roars angrily and charges!"]);
     let wrong = unread(&shoots, AFAR);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     seen.called.extend(shoots.seen.called);
     let told = by_positions;
+    told.are_read_in(
+        &[
+            ("one floats", GOD, "You are a coward and will flee at"),
+            ("one floats", GOD, "Wimpy Value: 31"),
+        ],
+        &[("one floats", GOD, "being a brave adventurer")],
+    );
     seen.called.extend(told.seen.called.clone());
     let floats = None;
     let rows = (Position::ALL.iter().copied().map(Some).chain([floats]))

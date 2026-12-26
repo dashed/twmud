@@ -524,6 +524,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             who::who(play, given.who, given.argument, in_zone);
         },
         Handler::Wield => |play, given| wearing::wield(play, given.who, given.argument),
+        Handler::Wimp => |play, given| settings::wimpy(play, given.who, given.argument),
         Handler::Wings => uses_a_skill,
         Handler::Wizcomm => |play, given| powers::show(play, given.who, given.argument),
         Handler::Wizhelp => |play, given| asking::gods_commands(play, given.who),
@@ -594,7 +595,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Track
         | Handler::Vote
         | Handler::Vprint
-        | Handler::Wimp
         | Handler::Zexit
         | Handler::Zreset => return None,
     };

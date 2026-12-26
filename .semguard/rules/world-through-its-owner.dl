@@ -50,6 +50,8 @@ owner("calms_down", "game::spells").
 owner("are_areas_deadly", "game::spells::harm::may_hurt").
 % World reports this choice to a god.
 owner("are_areas_deadly", "game::asking::world::world").
+% Only the command toggles the choice and sets the threshold of the body.
+owner("set_wimpy", "game::settings::wimpy").
 % Only the gods' commands assign numbers directly. These check the bounds and the actor's rights.
 owner("sets_hit_points", "game::gods::setting").
 owner("has_gold", "game::gods::setting"). owner("turns_mark", "game::gods::setting").

@@ -304,7 +304,7 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
     sheet.line(format_args!("NPC flags: {}", is.traits().flags.names()));
     sheet.line(format_args!("PC flags: {}", world.chosen(other).names()));
     sheet.line(format_args!("Timer [{}] ", game.idle(other)));
-    let wimpy = player.map_or(0, |player| player.settings.wimpy);
+    let wimpy = world.weak_at(other);
     sheet.line(format_args!("Wimpy Value: {wimpy} "));
     if place_of_kind(world, is.kind()).is_some() {
         let has = game.has_procedure(Owner::Character(other));

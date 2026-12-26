@@ -1,8 +1,8 @@
-//! What people choose for themselves with one word: `brief`, `color`, `more`, `mask` and the like, and what
-//! they have chosen. `do_plrtog`, `do_color`, `do_mask` and `do_flags` in act.other.c, and `do_more` in
+//! What people choose for themselves with one word: `brief`, `color`, `more`, `mask` and the like, when they
+//! flee, and what they have chosen. `do_plrtog`, `do_color`, `do_mask` and `do_flags` in act.other.c, and `do_more` in
 //! act.comm.c.
 
-use crate::commands::CommandNumber;
+use crate::commands::{CommandNumber, number};
 use crate::telling::{Stage, Telling};
 use crate::world::flags::{PlayerFlags, Worded};
 use crate::world::live::{CharacterId, Poof};
@@ -127,6 +127,23 @@ const SWITCHES: [Switch; 13] = [
         ],
     ),
 ];
+
+/// `do_wimp`. A number sets the threshold. Zero or a word lets the game choose. An empty
+/// argument or a negative number toggles the setting.
+pub fn wimpy(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    let typed = (!argument.is_empty()).then(|| number(argument).unwrap_or(0));
+    if !game.world_mut().set_wimpy(who, typed) {
+        return;
+    }
+    match game.world().flees_at(who) {
+        None => game.tell(who, "Ok, you are no longer a wimp...\n\r"),
+        Some(0) => game.tell(who, "Ok, your now in default wimpy mode.\n\r"),
+        Some(at) => {
+            let text = format!("Ok, your wimpy level is set to {at} hit points.\n\r");
+            game.tell(who, &*text);
+        }
+    }
+}
 
 /// Somebody types one of these. Any other command changes nothing.
 pub fn turns(game: &mut impl Stage, who: CharacterId, command: CommandNumber) {

@@ -564,9 +564,7 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
     if blow > much {
         scene.act(&Act::new("That Really $CRHURT!$CN", who), To::Actor);
     }
-    // In another shape it is the game that says when they are weak: `SwitchStuff` leaves this behind.
-    let player = scene.world().character(who).and_then(|is| is.player());
-    let is_weak = match player.map_or(0, |player| player.settings.wimpy) {
+    let is_weak = match scene.world().weak_at(who) {
         0 => hit_points < much && hit_points > 0,
         weak_at => hit_points <= weak_at.into(),
     };

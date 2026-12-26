@@ -665,6 +665,8 @@ blows	proof	kani	equal::scraps::one_wrong_effect_here_is_noticed	refuted	linux
 blows	proof	kani	equal::scraps::one_wrong_throw_there_is_noticed	refuted	linux
 blows	proof	kani	equal::scraps::a_slash_too_weak_there_is_noticed	refuted	linux
 blows	proof	kani	equal::scraps::another_die_there_is_noticed	refuted	linux
+blows	proof	kani	game::world::live::character::chosen::proofs::only_a_number_sets_the_threshold	proved	linux
+blows	proof	kani	game::world::live::character::chosen::proofs::a_threshold_that_wraps_is_noticed	refuted	linux
 skills	live	suite	feats::as_many_are_safe_as_in_the_server	ok	any
 skills	live	suite	feats::a_contest_turns_on_the_same_number_as_in_the_server	ok	any
 effects	live	suite	feats::luck_lets_go	ok	any
