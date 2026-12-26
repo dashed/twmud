@@ -77,7 +77,12 @@ fn some_monster(g: &mut Source, name: &str, room: usize) -> Character {
     vitals.hit_points = g.int(3..=10);
     let sounds = [
         format!("You hear {name}.\n\r"),
-        format!("{name} is near.\n\r"),
+        // Some files have nothing here, or an empty line.
+        match g.int(0..=9) {
+            0 | 1 => String::new(),
+            2 | 3 => "\n\r".to_owned(),
+            _ => format!("{name} is near.\n\r"),
+        },
     ];
     // Whoever is charmed by their file obeys nobody, and is not tame.
     let affected = match g.int(0..=19) {

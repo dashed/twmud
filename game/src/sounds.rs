@@ -3,6 +3,7 @@
 //! Each has a timer all the time, and when it goes off there is a sound one time in six. Whoever
 //! makes a monster or an item asks for the first one; [`crate::newcomers`] does so.
 
+use crate::commands::is_space;
 use crate::newcomers::Parts;
 use crate::random::{Chances, Random};
 use crate::sight::{View, is_immortal};
@@ -167,7 +168,6 @@ fn heard(what: Source, world: &World) -> Vec<Heard> {
             let text = world
                 .item(item)
                 .map(|item| item.action_description.as_bytes().to_vec());
-            let text = text.filter(|text| !text.is_empty());
             world
                 .room_around(item)
                 .zip(text.map(|text| (text.clone(), text)))
@@ -204,7 +204,7 @@ fn noise(who: CharacterId, world: &World) -> Option<(Vec<u8>, Vec<u8>)> {
 }
 
 /// `MakeNoise`: it is heard in the room, and in each room that an exit leads to, once for each of
-/// the exits.
+/// the exits. Nobody hears a text with nothing in it, or only the end of a line (compat/0373).
 fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
     let hears = |who: CharacterId| {
         let position = world.character(who).map(|who| who.life().position());
@@ -212,8 +212,9 @@ fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
         !flags.affected.has(AffectFlags::SILENCE)
             && position.is_some_and(|now| now.is_above(Position::Sleeping))
     };
+    let is_sound = |text: &[u8]| !text.iter().all(|byte| is_space(*byte));
     let mut all = Vec::new();
-    for by in world.people(room) {
+    for by in world.people(room).filter(|_| is_sound(near)) {
         let who = world.character(by);
         if who.is_some_and(|who| who.kind() == Kind::Player) && hears(by) {
             all.push(Heard {
@@ -222,7 +223,7 @@ fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
             });
         }
     }
-    let Some(room) = world.room(room) else {
+    let Some(room) = world.room(room).filter(|_| is_sound(far)) else {
         return all;
     };
     for direction in Direction::ALL {

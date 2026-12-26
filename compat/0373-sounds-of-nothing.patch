@@ -1,0 +1,59 @@
+Let nobody hear a sound of nothing
+
+A thing that makes sounds sent an empty line, with a new prompt, to everybody in
+the room and in the rooms around it, one time in six that it was due, if its file
+has no text for the sound. obj_sound_timer asks whether there is a text, and one
+with nothing in it is there. All five shipped things that make sounds are so:
+4169, 7822, 7827, 22012 and 22027.
+
+Three monsters of the parade, 7805, 7807 and 7824, can be heard in their room, and
+their file has an empty line for the rooms around it. Whoever stood there read it
+again and again.
+
+MakeNoise is the only one that sends a sound. It asks now whether there is
+anything to hear. Chance is asked as before, so nothing else changes.
+
+diff --git a/src/Sound.c b/src/Sound.c
+--- a/src/Sound.c
++++ b/src/Sound.c
+@@ -7,6 +7,7 @@
+ 
+ #include <stdio.h>
+ #include <string.h>
++#include <ctype.h>
+ 
+ #include "structs.h"
+ #include "utils.h"
+@@ -15,6 +16,15 @@
+ #include "comm.h"
+ #include "utility.h"
+ 
++/* A text may be there and have nothing in it, or only the end of a line. */
++static int is_heard(const char *sound)
++{
++    for (; sound && *sound; sound++)
++	if (!isspace((unsigned char) *sound))
++	    return 1;
++    return 0;
++}
++
+ void MakeNoise(int room, char *local_snd, char *distant_snd)
+ {
+     int door;
+@@ -24,14 +34,14 @@
+     rp = real_roomp(room);
+     
+     if (rp) {
+-	for (ch = rp->people; ch; ch = ch->next_in_room) {
++	for (ch = is_heard(local_snd) ? rp->people : 0; ch; ch = ch->next_in_room) {
+ 	    if (!IS_NPC(ch) &&
+ 		!IS_AFFECTED(ch, AFF_SILENCE) &&
+ 		(GET_POS(ch) > POSITION_SLEEPING)) {
+ 		send_to_char(local_snd, ch);
+ 	    }
+ 	}
+-	for (door = 0; door <= 5; door++) {
++	for (door = 0; door <= 5 && is_heard(distant_snd); door++) {
+ 	    if (rp->dir_option[door] &&
+ 		(orp = real_roomp(rp->dir_option[door]->to_room)) ) {
+ 		for (ch = orp->people; ch; ch = ch->next_in_room) {
