@@ -596,6 +596,30 @@ fn snap(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
     vec![Step::Strikes(Blow::Backstab, 0, 1)]
 }
 
+/// The first of two spells in a weapon takes whoever is struck to another room, and the second one finds
+/// them there. Two blows in ten let them out.
+fn sends_away(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    for one in &mut setting.people[..2] {
+        plain(one);
+    }
+    setting.flags = RoomFlags(0);
+    // Players may do it to each other.
+    setting.is_free_for_all = true;
+    let one = &mut setting.people[0];
+    one.hit_bonus = 40;
+    one.damage_bonus = 0;
+    setting.people[1].flight = Flight::Gets(Where::Near);
+    let things = &mut setting.things;
+    things.retain(|thing| (thing.by, thing.on) != (0, Slot::Wielded));
+    let mut weapon = weapon(g, 0, Slot::Wielded, false);
+    weapon.kind = ItemKind::Weapon;
+    // The last kind of damage counts as bare hands, and those let nothing out.
+    weapon.values = [0, 1, 4, g.int(0..13)];
+    weapon.effects = [5, 32].map(|by| Effect { on: SPELL, by }).to_vec();
+    things.push(weapon);
+    vec![Step::Strikes(Blow::Plain, 0, 1); 8]
+}
+
 /// The second one has a thing that saves their life, and as many hit points as this says.
 fn a_life_to_save(g: &mut Source, setting: &mut Setting) -> i32 {
     for one in &mut setting.people[..2] {
@@ -751,12 +775,13 @@ fn a_whole_blow_is_as_in_the_server() {
     outcomes.extend([OWN_DEATH, OWN_FALL, OWN_LIFE]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
-        let steps = match g.int(0..32) {
+        let steps = match g.int(0..33) {
             0..4 => duel(g, &mut setting),
             4 | 5 => crowd(g, &mut setting),
             6 => snap(g, &mut setting),
             7..12 => last_point(g, &mut setting),
             12..17 => shards(g, &mut setting),
+            17 => sends_away(g, &mut setting),
             _ => {
                 let mut steps = steps(g, &setting.people);
                 somebody_has_a_shape(g, &mut setting, &mut steps);
