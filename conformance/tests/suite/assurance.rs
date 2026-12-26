@@ -259,6 +259,31 @@ fn a_claim_too_many_is_noticed() {
     );
 }
 
+/// A pair is proved for the inputs that it takes, and ASSURANCE.md says for each which these are, and
+/// what looks at the others.
+#[test]
+fn each_pair_says_for_which_inputs_it_is_proved() {
+    let document = document();
+    let table = document.split("\n| Pair |").nth(1).unwrap();
+    let lines: Vec<&str> = (table.lines().skip(2))
+        .map_while(|line| line.strip_prefix("| `"))
+        .collect();
+    let said: Vec<&str> = (lines.iter())
+        .map(|line| line.split('`').next().unwrap())
+        .collect();
+    let mut pairs: Vec<String> = files("conformance/equal/src", ".c")
+        .into_iter()
+        .map(|(path, _)| path.with_extension("").to_str().unwrap().to_owned())
+        .collect();
+    pairs.sort();
+    assert_eq!(said, pairs);
+    let evidence = fs::read_to_string(repo().join("conformance/evidence.tsv")).unwrap();
+    for name in lines.iter().flat_map(|line| line.split('`')) {
+        let is_there = !name.contains("::") || evidence.contains(&format!("\t{name}"));
+        assert!(is_there, "{name} is gone");
+    }
+}
+
 /// The files below `folder` that end with `end`, by their path in it, and what is in them.
 fn files(folder: &str, end: &str) -> Vec<(PathBuf, String)> {
     let top = repo().join(folder);

@@ -157,9 +157,34 @@ beside the other. `spock test` drives both servers with the same steps.
 tables, [`conformance/equal.sh`](conformance/equal/README.md) proves with Kani that the function of the
 patched C++ server and the rule in Rust give the same. The C++ text is cut out of the patched source
 each time, and g++ has to make the same machine code of it as in the server. Then no comparison of
-generated cases is needed. A loop is proved for so many rounds as the name of the proof says:
-`equal::strength::up_to_12_steps_are_the_same` begins at every strength, so more steps than 12 are the
-same as long as each loop only repeats its step. That is read, and no tool shows it.
+generated cases is needed.
+
+"Every input" has its ends, and they are here for each pair. Mostly the sum of the server does not fit its
+number there, and C++ does not say what comes out. The code beside each bound gives its reason. A test sees
+that no pair is missing here.
+
+| Pair | What it is about | For which inputs it is proved | What is left, and where it is |
+|---|---|---|---|
+| `alignment` | where somebody stands after a kill | up to 2,000,000,000 either way | nobody gets beyond 1,000 by playing |
+| `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
+| `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
+| `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
+| `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
+| `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
+| `duels` | who may attack whom | all, if only a player is ever in the body of another | that the `World` finds the same people: `duels::who_may_attack_whom_is_as_in_the_server` |
+| `experience` | what somebody keeps of what they learn or forget | up to 2^40 before, up to half an `int` more, any loss but the lowest `int` | what they read is compared |
+| `flee` | what running away costs | any levels of both | whether they get away is compared |
+| `hits` | how likely a blow hits | up to 127 attackers, whoever can defend themselves and does not dodge | `blows::tables::everybody_dodges_as_often_as_in_the_server` |
+| `left` | what is left of a blow when it gets to somebody | up to an eighth of an `int`; effects of up to a fifteenth on what they can have; nobody in a shape | the draws, what saves a life, falling off a mount: `blows::whole` |
+| `position` | what hit points make of a position | any hit points, any position from 0 on | - |
+| `recovery` | how much comes back in an hour, and how much one can have | hit points up to 18 below the end of an `int`; mana at an age of up to 4,096 years of the game, either way | which room, age and skill it is: `recovery::an_hour_does_the_same_to_everybody` |
+| `rested` | what comes back in the time away | any time; up to 3 points an hour, and the product alone for any number | that both together hold for more than 3 is read |
+| `saving` | who escapes a spell | all | - |
+| `scraps` | what breaks when somebody is hurt | one try, for any thing | up to 76 tries: see below |
+| `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
+| `skill` | how well somebody can do something | two changes, up to a quarter of a `long` each | that more are added one by one is read |
+| `strength` | steps of strength, and what it lets a monster wield | up to 12 steps, from every strength | that more only repeat the step is read; a loop around them: `effects::armed` |
+| `worth` | what a monster is worth to whoever kills it | any monster below level 10; at any level, one that has nothing but attacks | the two together above level 9, where the factor is a fraction: each shipped monster at one level, some at every level, `world::the_shipped_world_is_as_in_the_original` |
 
 **One loop is compared and not proved**: how often armor and a weapon are tried when they are harmed, up to
 76 times (`DamagedByAttack` in scrap.c, `harms` in `game::scraps`). One try is proved for any thing
