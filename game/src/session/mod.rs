@@ -507,6 +507,7 @@ impl Sessions {
         let mut answer = login::Answer::new(id);
         let who = stage.loses();
         let was_playing = matches!(stage, Stage::Playing(..));
+        let at_menu = stage.at_menu().map(|player| player.name().clone());
         let (stage, heard) = match stage {
             Stage::Playing(seat, busy) => {
                 let (busy, heard) = playing(&seat, busy, line, &mut answer, outside);
@@ -525,9 +526,6 @@ impl Sessions {
             }
         };
         let closed = stage.is_none();
-        if closed {
-            self.logs_who_is_lost(who, outside);
-        }
         if let Some(stage) = stage {
             let enters = !was_playing && matches!(stage, Stage::Playing(..));
             let session = Session {
@@ -540,6 +538,11 @@ impl Sessions {
             if enters {
                 self.peak = self.peak.max(self.playing_count());
             }
+        } else {
+            if let Some(player) = at_menu {
+                outside.left_the_menu(self, &player);
+            }
+            self.logs_who_is_lost(who, outside);
         }
         match heard {
             None => Heard::Done(answer.finish(closed)),
@@ -586,6 +589,9 @@ impl Sessions {
             return;
         };
         let who = session.stage.loses();
+        if let Some(player) = session.stage.at_menu() {
+            outside.left_the_menu(self, player.name());
+        }
         match session.stage {
             Stage::Playing(seat, busy) => {
                 // Nobody reads any more what there is to say of it.
@@ -606,6 +612,21 @@ impl Sessions {
         let line = [b"Losing player: ", name.as_bytes()].concat();
         let hidden = Gods::From(unseen_below);
         outside.logs(self, entry::Entry::new(Subject::Connections, hidden, &line));
+    }
+
+    /// Whoever is at the menu with this character reads this. None if nobody is.
+    #[must_use]
+    pub fn tells_at_the_menu(
+        &self,
+        player: &Name,
+        text: impl FnOnce(Reader) -> Vec<u8>,
+    ) -> Option<Sent> {
+        let mut all = self.all.iter();
+        let (to, reader) = all.find_map(|(id, session)| {
+            let at_menu = session.stage.at_menu()?;
+            (at_menu.name() == player).then(|| (*id, at_menu.account().reader))
+        })?;
+        Some(Sent::text(to, text(reader)))
     }
 
     /// Whether a god may bring this character into the world, without its player: `load player`.
@@ -1178,15 +1199,29 @@ impl Stage {
             Stage::Behavior(classed) => Some(&classed.sized.raced.rolled.who.name),
             Stage::Approval(newcomer, _) => Some(&newcomer.name),
             Stage::Password { account, .. } | Stage::TakeOver(Some(account)) => Some(&account.name),
+            Stage::News(_)
+            | Stage::Menu(_)
+            | Stage::Describing(..)
+            | Stage::ChangePassword(_)
+            | Stage::RetypeChange(..)
+            | Stage::Deleting(_)
+            | Stage::City(_) => self.at_menu().map(Player::name),
+            Stage::Playing(seat, _) => Some(seat.body()),
+            Stage::Refused(name, _) => name.as_ref(),
+        }
+    }
+
+    /// Who is let in, with a character that is not in the world.
+    fn at_menu(&self) -> Option<&Player> {
+        match self {
             Stage::News(player)
             | Stage::Menu(player)
             | Stage::Describing(player, ..)
             | Stage::ChangePassword(player)
             | Stage::RetypeChange(player, _)
             | Stage::Deleting(player)
-            | Stage::City(player) => Some(player.name()),
-            Stage::Playing(seat, _) => Some(seat.body()),
-            Stage::Refused(name, _) => name.as_ref(),
+            | Stage::City(player) => Some(player),
+            _ => None,
         }
     }
 
@@ -1198,16 +1233,7 @@ impl Stage {
 
     /// Let in, with a character that is not in the world.
     fn is_at_menu(&self) -> bool {
-        matches!(
-            self,
-            Stage::News(_)
-                | Stage::Menu(_)
-                | Stage::Describing(..)
-                | Stage::ChangePassword(_)
-                | Stage::RetypeChange(..)
-                | Stage::Deleting(_)
-                | Stage::City(_)
-        )
+        self.at_menu().is_some()
     }
 }
 

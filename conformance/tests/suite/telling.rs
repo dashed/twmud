@@ -35,6 +35,7 @@ mod clans;
 mod consider;
 mod counters;
 mod crowds;
+mod debts;
 mod fame;
 mod far;
 mod guildhall;

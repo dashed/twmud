@@ -192,6 +192,7 @@ fn thing(game: &impl Pages, who: CharacterId, item: ItemId, text: &mut Vec<u8>) 
             let outer = outer.map_or(&b""[..], |is| is.short_description.as_bytes());
             [b"in ", outer].concat()
         }
+        Place::Lot(_) => b"god doesn't even know where...".to_vec(),
     };
     padded(text, is.short_description.as_bytes(), 30);
     text.extend([b"- ", &there[..], b"\n\r"].concat());
@@ -203,7 +204,7 @@ fn around(game: &impl Pages, who: CharacterId, item: ItemId, text: &mut Vec<u8>)
     // Nothing is in itself, so this ends.
     while let Some(place) = game.world().place(inner) {
         match place {
-            Place::Room(_) => return,
+            Place::Room(_) | Place::Lot(_) => return,
             Place::Carried(by) | Place::Worn(by, _) => return person(game, who, by, text),
             Place::Inside(outer) => {
                 thing(game, who, outer, text);

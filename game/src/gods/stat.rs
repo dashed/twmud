@@ -512,14 +512,14 @@ fn of_something(game: &impl Scene, item: ItemId) -> Option<Sheet> {
     let at = world.place(item)?;
     let room = match at {
         Place::Room(room) => world.room(room).map(|room| room.number()),
-        Place::Carried(_) | Place::Worn(..) | Place::Inside(_) => None,
+        Place::Carried(_) | Place::Worn(..) | Place::Inside(_) | Place::Lot(_) => None,
     };
     let room = room.map_or("Nowhere".to_owned(), |room| room.to_string());
     sheet.form(format_args!("In room: {room} ,In object: "));
     let first = |item: ItemId| world.item(item).map(|is| first_letters(is.name.as_bytes()));
     sheet.put(match at {
         Place::Inside(other) => first(other)?,
-        Place::Room(_) | Place::Carried(_) | Place::Worn(..) => b"None",
+        Place::Room(_) | Place::Carried(_) | Place::Worn(..) | Place::Lot(_) => b"None",
     });
     let mut numbers = is.values;
     if let Some(coins) = world.gold_in(Purse::Pile(item)) {
@@ -529,7 +529,7 @@ fn of_something(game: &impl Scene, item: ItemId) -> Option<Sheet> {
     sheet.line(format_args!(
         "\n\rEquipment Status: {}",
         match at {
-            Place::Room(_) | Place::Inside(_) => "NONE",
+            Place::Room(_) | Place::Inside(_) | Place::Lot(_) => "NONE",
             Place::Carried(_) => "Inventory",
             Place::Worn(_, slot) => worn_on(slot),
         }

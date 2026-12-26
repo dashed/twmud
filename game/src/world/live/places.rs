@@ -21,7 +21,7 @@ use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
 use super::super::number::ZoneNumber;
 use super::within::{Circle, Within};
-use super::{CharacterId, ItemId, Money, RoomId, World};
+use super::{CharacterId, ItemId, LotId, Money, RoomId, World};
 use crate::effects::cuts;
 use crate::slot::Slot;
 
@@ -44,6 +44,8 @@ pub enum Place {
     Carried(CharacterId),
     Worn(CharacterId, Slot),
     Inside(ItemId),
+    /// It is for sale, or owed to somebody, and nobody has it: see [`sale`](super::sale).
+    Lot(LotId),
 }
 
 /// Something has gone from somebody to somebody else, and both have it in their last save, or neither
@@ -101,6 +103,8 @@ pub enum CannotPut {
     SlotTaken,
     /// As many items have come as there are numbers for them.
     Full,
+    /// The auction has it, and nobody else says where it goes: see [`sale`](super::sale).
+    InTheAuction,
 }
 
 /// Why somebody stays in the world. Nothing has changed, and nothing of theirs has moved.
@@ -552,7 +556,18 @@ impl World {
     /// monster is as strong as a weapon needs: `World::gives_strength`. Armor and what an item gives are
     /// worked out anew each time that somebody asks, so this strength is the only thing that stays
     /// when the item goes.
+    ///
+    /// What the auction has stays there, and nothing else comes to it: [`World::offers`].
     pub fn put(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
+        self.may_come(place)?;
+        if let Some(Place::Lot(_)) = self.place(item) {
+            return Err(CannotPut::InTheAuction);
+        }
+        self.goes(item, place)
+    }
+
+    /// The same, also from and to the auction, for whoever sees to that: [`sale`](super::sale).
+    pub(super) fn goes(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
         self.is_there(place)?;
         let before = self.things.put(item, place)?;
         self.is_put_on(item, place);
@@ -593,14 +608,23 @@ impl World {
             Place::Room(room) => self.room(room).is_some(),
             Place::Carried(who) | Place::Worn(who, _) => self.character(who).is_some(),
             Place::Inside(_) => true,
+            Place::Lot(lot) => self.is_lot(lot),
         };
         is_there.then_some(()).ok_or(CannotPut::Gone)
+    }
+
+    /// Whether anybody can put something there.
+    pub(super) fn may_come(&self, place: Place) -> Result<(), CannotPut> {
+        match place {
+            Place::Lot(_) => Err(CannotPut::InTheAuction),
+            place => self.is_there(place),
+        }
     }
 
     /// All that these have goes to this place, in the order of [`World::belongings`], or none of it
     /// does.
     pub(super) fn hand_over(&mut self, who: &[CharacterId], to: Place) -> Result<(), CannotPut> {
-        self.is_there(to)?;
+        self.may_come(to)?;
         self.things.hand_over(who, to)
     }
 
@@ -629,7 +653,7 @@ impl World {
     pub fn holder(&self, item: ItemId) -> Option<CharacterId> {
         match self.outermost(self.place(item)?) {
             Place::Carried(who) | Place::Worn(who, _) => Some(who),
-            Place::Room(_) | Place::Inside(_) => None,
+            Place::Room(_) | Place::Inside(_) | Place::Lot(_) => None,
         }
     }
 
@@ -639,7 +663,7 @@ impl World {
         match self.outermost(self.place(item)?) {
             Place::Room(room) => Some(room),
             Place::Carried(who) | Place::Worn(who, _) => self.room_of(who),
-            Place::Inside(_) => None,
+            Place::Inside(_) | Place::Lot(_) => None,
         }
     }
 }

@@ -50,6 +50,8 @@ const ROOM: u8 = 0;
 const CARRIED: u8 = 1;
 /// And the slots from here on. Each takes one item.
 pub(super) const WORN: u8 = 2;
+/// Behind the slots, and so it takes one item as well.
+const LOT: u8 = WORN + Slot::ALL.len() as u8;
 
 /// An item is somewhere.
 impl Holds<ItemId> for Place {
@@ -58,6 +60,7 @@ impl Holds<ItemId> for Place {
             Place::Room(room) => Holder::Other(ROOM, room.birth()),
             Place::Carried(who) => Holder::Other(CARRIED, who.birth()),
             Place::Worn(who, slot) => Holder::Other(WORN + slot as u8, who.birth()),
+            Place::Lot(lot) => Holder::Other(LOT, lot.birth()),
             Place::Inside(container) => Holder::Member(container.birth()),
         }
     }
@@ -67,6 +70,7 @@ impl Holds<ItemId> for Place {
             Holder::Member(birth) => Place::Inside(Id::new(birth)),
             Holder::Other(ROOM, birth) => Place::Room(Id::new(birth)),
             Holder::Other(CARRIED, birth) => Place::Carried(Id::new(birth)),
+            Holder::Other(LOT, birth) => Place::Lot(Id::new(birth)),
             Holder::Other(kind, birth) => match Slot::from_number((kind - WORN).into()) {
                 Some(slot) => Place::Worn(Id::new(birth), slot),
                 None => unreachable!("there is no such slot"),
@@ -174,6 +178,7 @@ mod proofs {
             0u8 => Place::Room(any_id()),
             1 => Place::Carried(any_id()),
             2 => Place::Worn(any_id(), Slot::ALL[slot]),
+            3 => Place::Lot(any_id()),
             _ => Place::Inside(any_id()),
         }
     }
@@ -184,7 +189,7 @@ mod proofs {
         assert!(Place::read(place.holder()) == place);
         // `Things` lets one item alone into a place of these kinds.
         let takes_one = matches!(place.holder(), Holder::Other(WORN.., _));
-        assert!(takes_one == matches!(place, Place::Worn(..)));
+        assert!(takes_one == matches!(place, Place::Worn(..) | Place::Lot(_)));
         let leader: CharacterId = any_id();
         assert!(CharacterId::read(leader.holder()) == leader);
         let room: RoomId = any_id();
@@ -199,6 +204,7 @@ mod proofs {
             matches!(place, Place::Worn(_, slot) if slot.number() == Slot::ALL.len() - 1),
             "the last slot"
         );
+        kani::cover!(matches!(place, Place::Lot(_)), "for sale");
         kani::cover!(matches!(place, Place::Inside(_)), "in an item");
     }
 

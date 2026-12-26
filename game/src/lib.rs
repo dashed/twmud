@@ -6,6 +6,7 @@
 pub mod aliases;
 pub mod asking;
 pub mod attacking;
+pub mod auction;
 pub mod bank;
 pub mod bans;
 pub mod behind;
