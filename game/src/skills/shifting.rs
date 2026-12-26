@@ -10,7 +10,7 @@ use crate::find::{Things, Wanted, item};
 use crate::newcomers;
 use crate::shapes;
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{CharacterId, Corpse, ItemId, World};
+use crate::world::live::{Corpse, ItemId, World};
 use crate::world::number::MonsterNumber;
 
 /// What they and the others read when it goes badly.
@@ -24,14 +24,6 @@ const TOO_WEAK: Fails = [
     "You skill is not powerful enough, yet.\n\r",
     "$n attempts to shift but is not powerful enough.",
 ];
-
-/// Why nobody can have this shape, though the draw went well.
-enum Cannot {
-    /// It has cost as much as if that had gone badly.
-    Fail(Fails),
-    /// It costs nothing.
-    Try(&'static str),
-}
 
 /// Somebody types `shift`, and what comes of it happens.
 pub(super) fn shift(stage: &mut impl Played, call: Call) {
@@ -54,28 +46,38 @@ pub(super) fn shift(stage: &mut impl Played, call: Call) {
         return stage.tell(me, "That's not a corpse.\n\r");
     };
 
-    let (mut shape, mut fails) = (None, LOST);
-    let drawn = able.draw_first(stage, &INTO_A_SHAPE, |stage| match can_be(stage, me, of) {
-        Ok(new) => {
-            shape = Some(new);
-            Some(Drawn::Well)
+    let mut shape = None;
+    let drawn = able.draw_first(stage, &INTO_A_SHAPE, |stage| {
+        if of.is_a_sample && of.kind == MonsterNumber(0) {
+            return Some(Drawn::Badly);
         }
-        Err(Cannot::Fail(how)) => {
-            fails = how;
+        let Some(new) = newcomers::monster_or_log(stage, of.kind) else {
+            all_gods_read(stage, "screwup in shift skill.");
+            stage.tell(me, shapes::NO_SUCH_BODY);
+            return None;
+        };
+        // Even a shape too strong to take can light the room while they try.
+        shapes::stands_by(stage, new, me);
+        shape = Some(new);
+        if stage.world().level_of(new) > stage.world().level_of(me) {
             Some(Drawn::Badly)
-        }
-        Err(Cannot::Try(why)) => {
-            stage.tell(me, why);
+        } else if of.is_used_up {
+            stage.tell(
+                me,
+                "It seems that you cannot find enough material to shift into.\n\r",
+            );
             None
+        } else {
+            Some(Drawn::Well)
         }
     });
     if drawn == Some(Drawn::Badly) {
-        let [own, others] = fails;
+        let [own, others] = if shape.is_some() { TOO_WEAK } else { LOST };
         stage.tell(me, own);
         stage.act(&Act::new(others, me).hidden(), To::Room);
     }
     if let Some(shape) = shape
-        && shapes::shifts_into(stage, me, shape, remains).is_err()
+        && (drawn != Some(Drawn::Well) || shapes::shifts_into(stage, me, shape, remains).is_err())
     {
         shapes::is_not_needed(stage, shape);
     }
@@ -112,25 +114,4 @@ impl Of {
             is_used_up: item.values[2] >= 3,
         })
     }
-}
-
-/// A new body of that kind, which is nowhere yet, if they can have it.
-fn can_be(stage: &mut impl Played, me: CharacterId, of: Of) -> Result<CharacterId, Cannot> {
-    if of.is_a_sample && of.kind == MonsterNumber(0) {
-        return Err(Cannot::Fail(LOST));
-    }
-    let Some(shape) = newcomers::monster_or_log(stage, of.kind) else {
-        all_gods_read(stage, "screwup in shift skill.");
-        return Err(Cannot::Try(shapes::NO_SUCH_BODY));
-    };
-    let world = stage.world();
-    let cannot = if world.level_of(shape) > world.level_of(me) {
-        Cannot::Fail(TOO_WEAK)
-    } else if of.is_used_up {
-        Cannot::Try("It seems that you cannot find enough material to shift into.\n\r")
-    } else {
-        return Ok(shape);
-    };
-    shapes::is_not_needed(stage, shape);
-    Err(cannot)
 }

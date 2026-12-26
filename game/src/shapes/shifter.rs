@@ -68,7 +68,7 @@ pub(crate) fn becomes(
 }
 
 /// A player becomes what this corpse was, or what this sample is of. Nothing is left of that. The shape was
-/// just made and is nowhere yet. It has the race and all abilities of its kind. If it is one of those
+/// just made and stands beside them. It has the race and all abilities of its kind. If it is one of those
 /// that wear armor and wield weapons, it has none of what its kind has without them.
 pub(crate) fn shifts_into(
     game: &mut (impl Saving + Sweeps),
@@ -79,7 +79,6 @@ pub(crate) fn shifts_into(
     let now = game.now();
     let own = leaves_all(game, who, shape, now)?;
     let store = store_for(game, own)?;
-    stands_by(game, shape, own);
     let act = |text| Act::new(text, own).with(remains).hidden();
     game.act(&act("You liquify and flow over $p, shifting!"), To::Actor);
     game.act(&act("$n shifts into $p!"), To::Room);

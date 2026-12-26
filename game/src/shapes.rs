@@ -100,7 +100,10 @@ fn begins(game: &mut impl Stage, shape: CharacterId, taking: Taking, built: Opti
 /// A monster that was made just now for somebody who did not take its shape.
 pub(crate) fn is_not_needed(game: &mut impl Stage, monster: CharacterId) {
     let gone = leaving::leaves(game, Leaver::Monster(monster));
-    debug_assert!(gone.is_ok(), "nobody has seen it, and it has nothing");
+    debug_assert!(
+        gone.is_ok(),
+        "the new monster is still there and has nothing"
+    );
 }
 
 /// Where the own body waits. Its zone wakes for them, as for whoever goes there on foot.
@@ -112,7 +115,7 @@ fn store_for(game: &mut impl Sweeps, own: CharacterId) -> Result<Store, CannotCh
 }
 
 /// The new monster comes into the room of whoever takes its shape.
-fn stands_by(game: &mut (impl Stage + Sweeps), monster: CharacterId, own: CharacterId) {
+pub(crate) fn stands_by(game: &mut (impl Stage + Sweeps), monster: CharacterId, own: CharacterId) {
     if let Some(room) = game.world().room_of(own) {
         let came = come_into(game, monster, room);
         debug_assert!(came.is_ok(), "no zone sleeps for a monster");

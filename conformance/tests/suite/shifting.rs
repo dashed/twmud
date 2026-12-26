@@ -11,7 +11,7 @@ use game::world::flags::{AffectFlags, ItemFlags};
 use game::world::number::{ItemNumber, MonsterNumber};
 use rules::position::Position;
 
-use crate::spells::{rarely, rig};
+use crate::spells::{in_a_field, rarely, rig, somebody};
 use crate::{cover, feats, reaches};
 
 /// What a sample is: `do_sample` makes them of this kind, with this mark. They are an apple here by their name.
@@ -141,6 +141,31 @@ fn a_corpse_gives_the_same_shape_as_in_the_server() {
         "somebody fights them",
     ];
     let mut server = rig();
+    // A crystal spider sheds light even while an apprentice tries in vain to become one.
+    for (level, words) in [
+        (8, "Person0 attempts to shift but is not powerful enough."),
+        (50, "Person0 stops following you."),
+    ] {
+        let mut shifter = somebody();
+        shifter.is_also(Class::Shifter, level);
+        shifter.knows = vec![(Skill::Shift, 102)];
+        shifter.follows = Some(1);
+        let mut dark = in_a_field(vec![shifter, somebody()]);
+        dark.is_dark = true;
+        let mut crystal = Thing::new(At::OnTheFloor(Place::Here), SAMPLE);
+        crystal.values = [0, 0, 66, OF_A_CORPSE];
+        dark.things.push(crystal);
+        let line = "shift apple";
+        let (seen, _) = dark.server_reads(&mut server, line, 1);
+        assert!(
+            seen.events
+                .iter()
+                .any(|e| { matches!(e, Event::Reads { who: 1, text } if text.contains(words)) }),
+            "{:?}",
+            seen.events
+        );
+        assert_eq!(dark.ours_reads(line, 1), seen);
+    }
     reaches(&outcomes, 3_000, scene, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
