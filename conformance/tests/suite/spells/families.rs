@@ -19,8 +19,8 @@ use game::world::template::Immunity;
 use rules::experience::for_next;
 
 use super::{
-    all_that_is_read, around, change, company, copies, first_hurt, forms, gives_each_flag_once,
-    moves, noted, rarely, rig, scene, sings, takes_things,
+    CHARMED, all_that_is_read, around, change, company, copies, first_hurt, forms,
+    gives_each_flag_once, moves, noted, rarely, rig, scene, sings, takes_things,
 };
 use crate::seldom::{Brings, Seldom};
 
@@ -780,7 +780,7 @@ fn of_any_mood(g: &mut Source, scene: &mut Scene) {
         // Nobody follows who follows them.
         singer.follows = Some(1);
         if g.bool() {
-            singer.affected = singer.affected.with(AffectFlags::CHARM);
+            singer.under.push(CHARMED);
         }
         (other.hit_points, other.flees) = (100_000, false);
     }

@@ -21,7 +21,7 @@ use game::world::template::Immunity;
 use rules::position::Position;
 
 use crate::seldom::{Brings, Seldom};
-use crate::spells::{change, classes, person, rarely, read_in, rig};
+use crate::spells::{CHARMED, change, classes, person, rarely, read_in, rig};
 use crate::{cover, reaches};
 
 /// What somebody does in a fight in which others are.
@@ -109,11 +109,14 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         (AffectFlags::BERSERK, 8),
         (AffectFlags::BLIND, 20),
         (AffectFlags::PARALYSIS, 40),
-        (AffectFlags::CHARM, 40),
     ] {
         if rarely(g, one_in) {
             user.affected = user.affected.with(flag);
         }
+    }
+    // Somebody can be charmed and follow nobody: items 6723 and 6760 of the shipped world do that.
+    if rarely(g, 40) {
+        user.under.push(CHARMED);
     }
     if rarely(g, 6) {
         user.more = user.more.with(MoreAffectFlags::TOLERANCE);

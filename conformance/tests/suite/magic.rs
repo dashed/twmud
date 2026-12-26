@@ -17,7 +17,7 @@ use game::world::number::ItemNumber;
 use game::world::template::{Effect as Property, ItemTemplate, MOST_EFFECTS};
 use rules::position::Position;
 
-use crate::spells::{rarely, rig};
+use crate::spells::{CHARMED, rarely, rig};
 use crate::{cover, feats, reaches, spells};
 
 /// Those that both servers can do.
@@ -44,13 +44,14 @@ fn around(g: &mut Source, spell: Skill) -> Scene {
         Body::Player | Body::Monster => one.most,
         _ => user.most,
     };
+    let charm = user.under.iter().filter(|effect| **effect == CHARMED);
     *one = Person {
         affected,
         rides: one.rides,
         fights: one.fights,
         hit_points: one.hit_points.max(1),
         most,
-        under: one.under.clone(),
+        under: one.under.iter().chain(charm).copied().collect(),
         flees: one.flees,
         ..user
     };
@@ -181,6 +182,7 @@ fn a_cast(g: &mut Source) -> (Scene, String, u64) {
         caster.is_also(class, 50);
         caster.position = Position::Standing;
         caster.affected = AffectFlags::default();
+        caster.under.retain(|effect| *effect != CHARMED);
         caster.mana = match has_mana {
             true => 200,
             false => i16::try_from(terms.mana).unwrap() - 1,

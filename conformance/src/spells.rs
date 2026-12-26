@@ -195,7 +195,7 @@ pub struct Person {
     pub avenged: bool,
     /// In hand.
     pub gold: u32,
-    /// Flags of their own.
+    /// Flags of their own. What charms a player is no such flag, but an effect: see [`Person::under`].
     pub affected: AffectFlags,
     pub more: MoreAffectFlags,
     pub mana: i16,
@@ -1700,6 +1700,11 @@ impl<'a> Ours<'a> {
             all_bonds.push(bonds);
         }
         for ((id, person), bonds) in ids.iter().zip(&scene.people).zip(all_bonds) {
+            // An effect goes along into another body, and a flag of their own does not.
+            assert!(
+                person.is_monster() || !bonds.has(AffectFlags::CHARM),
+                "no flag of their own charms a player: see `Person::under`"
+            );
             if let Some(leader) = person.follows {
                 world.follow(*id, ids[leader]).unwrap();
             }

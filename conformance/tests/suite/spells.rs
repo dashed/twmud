@@ -165,7 +165,12 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
     }
 }
 
-pub(super) fn change(on: i8, by: i64, flags: u64) -> Change {
+/// What charms somebody. It is an effect: of all players in the game, none is charmed by a flag of
+/// their own.
+pub(super) const CHARMED: (Skill, u8, Change) =
+    (Skill::Charm, 5, change(0, 0, AffectFlags::CHARM.0));
+
+pub(super) const fn change(on: i8, by: i64, flags: u64) -> Change {
     Change {
         on,
         by,

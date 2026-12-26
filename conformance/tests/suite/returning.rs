@@ -14,7 +14,7 @@ use game::world::number::ItemNumber;
 use rules::position::Position;
 
 use crate::feats::grown;
-use crate::spells::{change, classes, person, rarely, rig};
+use crate::spells::{CHARMED, change, classes, person, rarely, rig};
 use crate::{cover, reaches};
 
 /// Some hide, are not seen or are in a rage, and that ends as a fight goes along.
@@ -75,8 +75,7 @@ fn in_a_body(g: &mut Source, others: &[Person]) -> Person {
     if !others.is_empty() && g.bool() {
         who.follows = Some(g.int(0..others.len()));
         if g.bool() {
-            let charmed = change(0, 0, AffectFlags::CHARM.0);
-            who.under.push((Skill::Charm, 5, charmed));
+            who.under.push(CHARMED);
         }
     }
     who
