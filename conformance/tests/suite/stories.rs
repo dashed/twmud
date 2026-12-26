@@ -6336,13 +6336,28 @@ fn crash(seed: u64) -> History {
 /// table, but changing rooms, even to the same room, gives up the seat.
 fn blackjack(seed: u64) -> History {
     const ROOM: i32 = 2629;
+    const APPLY_SPELL: i16 = 29;
+    fn with_a_view(label: &str) -> World {
+        let world = empty_world(label);
+        edit(&world, "tinyworld.wld", ROOM, |room| {
+            with_ways(room, "1", &[('1', BANK)])
+        });
+        edit(&world, "tinyworld.wld", BANK, |room| {
+            room.replacen('\n', "\nBeyond the table. ", 1)
+        });
+        world
+    }
+    let mut lens = item(1, HELD);
+    let sight = AffectFlags::SCRYING.0 | AffectFlags::TRUE_SIGHT.0;
+    lens.affects[0] = (APPLY_SPELL, sight as i32);
     let [mut ann, mut bob, mut cid, god] = people([ROOM; 4]);
     ann.points.gold = i32::MAX;
     ann.points.bank = 0;
+    bob.objects = vec![lens];
     bob.points.gold = 10_000;
     cid.points.gold = 99;
     let mut story = with(
-        History::new("blackjack", seed, empty_world),
+        History::new("blackjack", seed, with_a_view),
         [ann, bob, cid, god],
     );
     for name in [DEE, EVE, FAY, GUS, HAL, IDA, JAN] {
@@ -6393,7 +6408,7 @@ fn blackjack(seed: u64) -> History {
         // Four aces in one pack. By the fifth attempt there must be a hand
         // still in play, even if four rounds ended on the deal.
         .step("a hand", &[(BOB, "bet +101coins"); 5], 7)
-        .step("the same hand", &[(BOB, "peek")], 3)
+        .step("the same hand", &[(BOB, "look east"), (BOB, "peek")], 4)
         .hangs_up(BOB, 4)
         .step("still full", &[(GOD, "sit")], 3)
         .log_in(BOB)
@@ -7532,6 +7547,8 @@ fn the_same_hands_and_gold_at_blackjack() {
             ("before a wager", ANN, "Bet how many coins?"),
             ("before a wager", ANN, "Your bets must be positive"),
             ("before a wager", ANN, "Minimum bet is 100 coins"),
+            ("the same hand", BOB, "Beyond the table."),
+            ("the same hand", BOB, "You peek at your hand:"),
             ("still full", GOD, "table seems to be full"),
             ("on return", BOB, "You peek at your hand:"),
             ("on return", BOB, "Its too late to change your bet"),
