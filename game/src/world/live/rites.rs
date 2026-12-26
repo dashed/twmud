@@ -4,6 +4,7 @@
 //! | What | It begins when | It ends when |
 //! |---|---|---|
 //! | somebody waits for others who cast the same | they cast it alone | they are elsewhere, or somebody joins them |
+//! | somebody waits for others to probe a monster | they begin it alone | the same, or the monster is gone |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
 //! | an aura is around somebody | they want it | they want it no longer, or whoever has the [`Beat`] says so |
@@ -27,6 +28,21 @@ pub struct Rite {
     does: Does,
 }
 
+impl Rite {
+    /// Only the caster has chosen somebody to probe.
+    fn probe_by(&self, who: CharacterId) -> Option<CharacterId> {
+        match self.does {
+            Does::Probes { whom, .. } if self.of == who => Some(whom),
+            _ => None,
+        }
+    }
+
+    /// A probe is tied to both the caster and the monster.
+    fn depends_on(&self, who: CharacterId) -> bool {
+        self.of == who || matches!(self.does, Does::Probes { whom, .. } if whom == who)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Does {
     Waits {
@@ -35,10 +51,19 @@ enum Does {
         /// How many had cast it before them.
         place: usize,
     },
+    Probes {
+        whom: CharacterId,
+        room: RoomId,
+    },
     /// So many pulses are left, and one more in which it ends.
-    Spreads { left: i32 },
+    Spreads {
+        left: i32,
+    },
     /// The same for a room.
-    Grows { room: RoomId, left: i32 },
+    Grows {
+        room: RoomId,
+        left: i32,
+    },
     Surrounds {
         aura: Aura,
         /// Where they were when it began.
@@ -170,7 +195,7 @@ impl World {
                 spell: of, place, ..
             } => (of == spell).then_some((id, place)),
             Does::Spreads { .. } => (spell == Skill::Enforest).then_some((id, 0)),
-            Does::Grows { .. } | Does::Surrounds { .. } => None,
+            Does::Grows { .. } | Does::Surrounds { .. } | Does::Probes { .. } => None,
         });
         parts.next()
     }
@@ -181,6 +206,43 @@ impl World {
             return;
         };
         self.takes_part_anew(who, spell, Does::Waits { spell, room, place });
+    }
+
+    fn own_probe(&self, who: CharacterId) -> Option<(RiteId, CharacterId)> {
+        self.rites
+            .iter()
+            .find_map(|(id, rite)| Some((id, rite.probe_by(who)?)))
+    }
+
+    /// Whoever is being probed cannot start or join a probe either.
+    pub(crate) fn in_probe(&self, who: CharacterId) -> bool {
+        self.rites
+            .iter()
+            .any(|(_, rite)| matches!(rite.does, Does::Probes { .. }) && rite.depends_on(who))
+    }
+
+    /// Whom they want to probe, and wait for somebody to help them with it.
+    pub fn probes(&self, who: CharacterId) -> Option<CharacterId> {
+        self.own_probe(who).map(|(_, whom)| whom)
+    }
+
+    /// Wait where they are. Leaving this room ends the wait on the next pulse.
+    /// The monster can move while they wait, but leaving the game ends it at once.
+    pub(crate) fn waits_to_probe(&mut self, who: CharacterId, whom: CharacterId) {
+        let Some(room) = self.room_of(who) else {
+            return;
+        };
+        if self.in_probe(who) || self.room_of(whom) != Some(room) {
+            return;
+        }
+        let does = Does::Probes { whom, room };
+        let _ = self.rite_begins(Rite { of: who, does }, 1);
+    }
+
+    pub(crate) fn probes_no_more(&mut self, who: CharacterId) {
+        if let Some((own, _)) = self.own_probe(who) {
+            self.rites.remove(own);
+        }
     }
 
     /// From the next pulse on, each room where they are becomes a forest, for so many pulses.
@@ -265,6 +327,10 @@ impl World {
         let here = self.room_of(of);
         let (next, over) = match does {
             Does::Waits { room, .. } => ((here == Some(room)).then_some(does), None),
+            Does::Probes { whom, room } => {
+                let goes_on = here == Some(room) && self.character(whom).is_some();
+                (goes_on.then_some(does), None)
+            }
             Does::Spreads { left } if left >= 0 => {
                 let left = left - 1;
                 if let Some(room) = here {
@@ -341,7 +407,11 @@ impl World {
     /// is there reads of it.
     #[must_use = "whoever is in these rooms has to read of it"]
     pub fn end_rites(&mut self, who: CharacterId) -> Vec<RoomId> {
-        let of_them = self.rites.iter().rev().filter(|(_, rite)| rite.of == who);
+        let of_them = self
+            .rites
+            .iter()
+            .rev()
+            .filter(|(_, rite)| rite.depends_on(who));
         let of_them: Vec<RiteId> = of_them.map(|(id, _)| id).collect();
         of_them
             .into_iter()
@@ -356,6 +426,11 @@ impl World {
         for (id, rite) in self.rites.iter() {
             if self.character(rite.of).is_none() {
                 wrong.push(format!("{id:?} goes on by {:?}, who is gone", rite.of));
+            }
+            if let Does::Probes { whom, .. } = rite.does
+                && self.character(whom).is_none()
+            {
+                wrong.push(format!("{id:?} waits to probe {whom:?}, who is gone"));
             }
             if let Does::Grows { room, .. } = rite.does {
                 if self.room(room).is_none() {

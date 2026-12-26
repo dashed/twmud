@@ -712,6 +712,8 @@ pub struct Seen {
     pub charges: Vec<(i64, i64)>,
     /// The spells for several that the caster takes part in now.
     pub rites: Vec<i64>,
+    /// Everyone waiting to probe, and the monster each of them chose.
+    pub probes: Vec<(i64, i64)>,
     /// The players who are still there: who, their level in each class, and what their last death took,
     /// as the driver has it.
     pub players: Vec<Vec<i64>>,
@@ -1776,6 +1778,7 @@ impl Seen {
             sky: 0,
             charges: Vec::new(),
             rites: Vec::new(),
+            probes: Vec::new(),
             players: Vec::new(),
             known: Vec::new(),
             drawn: 0,
@@ -1924,6 +1927,7 @@ impl Seen {
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
                 "rite" => seen.rites.push(number(0)),
+                "probe" => seen.probes.push((number(0), number(1))),
                 "player" => seen.players.push(numbers(rest)),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "door" => seen.doors.push([0, 1, 2].map(number)),
@@ -1982,6 +1986,82 @@ struct Ours<'a> {
     sky: Sky,
     /// Nothing has been missing so far of what a monster has chosen.
     can_all: bool,
+}
+
+/// A real `probe` with one failed attempt to help. The pulse driver
+/// can now try again, take either party away or replace the room.
+pub struct Probe(Ours<'static>);
+
+impl Probe {
+    /// Also driven against skills.c in `probing`.
+    pub fn field() -> &'static Scene {
+        static FIELD: OnceLock<Scene> = OnceLock::new();
+        FIELD.get_or_init(|| {
+            let mut psi = somebody();
+            psi.is_also(Class::Psionicist, 15);
+            psi.knows = vec![(Skill::Probe, 90)];
+            psi.mana = 30;
+            let mut other = psi.clone();
+            other.is_also(Class::Psionicist, 115);
+            other.mana = 45;
+            let mut target = somebody();
+            target.is_also(Class::Warrior, 15);
+            target.nature = MonsterFlags::WIMPY;
+            target.experience = 3_000_000_001;
+            psi.hit_points = 300_000_000;
+            in_a_field(vec![psi, other, target.into_monster()])
+        })
+    }
+
+    pub fn waiting() -> Self {
+        let mut stage = Ours::new(Self::field(), 88);
+        stage.reads("probe person2");
+        assert_eq!(stage.world.probes(stage.ids[0]), Some(stage.ids[2]));
+        stage.reads_as(1, "probe");
+        let seen = stage.seen();
+        assert_eq!(seen.probes, [(0, 2)]);
+        for psi in &seen.people[..2] {
+            assert_eq!((psi.mana, psi.waits), (30, 0));
+        }
+
+        // Their absence from the room never ends the first psi's wait.
+        let far = stage.world.find_room(Place::Far.room()).unwrap();
+        for who in &stage.ids[1..3] {
+            let _ = stage.world.enter(*who, far).unwrap();
+        }
+        Self(stage)
+    }
+
+    pub fn who(&self) -> CharacterId {
+        self.0.ids[0]
+    }
+
+    pub fn world(&mut self) -> &mut World {
+        &mut self.0.world
+    }
+
+    pub fn lose_target(&mut self) {
+        let target = self.0.ids[2];
+        assert_eq!(self.0.falls(target), Fate::Died);
+    }
+
+    pub fn retry(&mut self, alone: bool) {
+        let stage = &mut self.0;
+        if alone {
+            // The mistake in `probe_without_help`.
+            stage.reads("probe");
+            return;
+        }
+        let here = stage.world.room_of(stage.ids[0]).unwrap();
+        let _ = stage.world.enter(stage.ids[1], here).unwrap();
+        stage.reads_as(1, "probe");
+        // The original room can be gone now, so do not ask for its exits.
+        stage.waits.take(&mut stage.world);
+        for &who in &stage.ids[..2] {
+            let mana = stage.world.character(who).unwrap().energy().mana();
+            assert_eq!((mana, stage.waits.of(&stage.world, who, true)), (-30, 24));
+        }
+    }
 }
 
 /// A single god with a fire aura. The timer driver can remove the room,
@@ -2703,6 +2783,7 @@ impl<'a> Ours<'a> {
         };
         let fights = pairs(&|who| self.world.opponent(who));
         let holds = pairs(&|who| self.world.captive(who));
+        let probes = pairs(&|who| self.world.probes(who));
         let blows = self.ids.iter().enumerate();
         let blows = blows.map(|(who, id)| (who as i64, self.world.more_blows(*id).into()));
         let blows = blows.filter(|(_, more)| *more != 0).collect();
@@ -2717,6 +2798,7 @@ impl<'a> Ours<'a> {
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
             rites: rites.collect(),
+            probes,
             players,
             known,
             drawn: std::mem::take(&mut self.random.drawn),

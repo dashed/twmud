@@ -43,6 +43,11 @@ pub trait Eyes: Pages + Sweeps + Chances + Clock {
     fn follow_trail(&mut self, who: CharacterId);
 }
 
+/// All that is there, one line for each kind, and nothing if there is nothing: `list_obj_in_heap`.
+pub(crate) fn list(game: &mut impl Pages, who: CharacterId, place: Place) {
+    items::list(game, who, place, false);
+}
+
 /// Somebody types `look` and this behind it: `do_look`.
 pub fn look(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
     if game.attention(who) == Attention::Away {

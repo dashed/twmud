@@ -2113,6 +2113,7 @@ spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_f
 spells	proof	kani	game::skills::using::proofs::a_missile_flies_before_the_wait	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_spoiled_brew_costs_half_before_and_all_after	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::each_third_beat_costs_one_upkeep	proved	linux
+spells	proof	kani	game::world::live::rites::proofs::a_probe_depends_on_both_people	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_is_drawn_and_paid_once	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_that_draws_first_is_paid_once	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed	refuted	linux

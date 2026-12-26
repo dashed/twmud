@@ -1338,11 +1338,17 @@ static void state(void)
     struct spevent_list *all = person[0].ch->in_room == NOWHERE ? 0 : person[0].ch->sp_list;
     for (; all; all = all->next) {
         int spell = all->sp_event->type;
+        if (spell == SKILL_PROBE) continue; /* on both of them, counted below */
         /* What goes on by itself is an aura, or waits for others. */
         if (all->sp_event->is_pulse) printf("rite %d\n", spell);
         else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
     }
     for (int i = 0; i < persons; i++) {
+        struct spevent_list *first, *next;
+        SPEVENT_CHECK_CHAR(first, next, person[i].ch, SKILL_PROBE) {
+            SPEVENT_CAST(first, next, person[i].ch, SKILL_PROBE);
+            printf("probe %d %d\n", i, number_of(first->sp_event->victim));
+        }
         if (person[i].ch->in_room == NOWHERE || IS_NPC(person[i].ch)) continue;
         printf("player %d", i);
         for (int which = 0; which <= MAX_LEVEL_IND; which++)

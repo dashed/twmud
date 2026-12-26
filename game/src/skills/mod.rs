@@ -14,6 +14,7 @@ mod doorbash;
 pub mod feats;
 mod fighters;
 mod lessons;
+mod probing;
 pub(crate) mod shifter;
 mod shifting;
 mod table;

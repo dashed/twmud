@@ -264,6 +264,25 @@ test preparation_not_renewed {
     expect = diverges;
 }
 
+// The first probe starts and its helper misses before each walk.
+// For expire the same helper succeeds, or the monster leaves the game.
+test probe_joined {
+    ..preparing_rust;
+    args = ["--magic-probe"];
+}
+
+test probe_target_gone {
+    ..preparing_rust;
+    args = ["--magic-target"];
+}
+
+// In the original room between pulses, the first psi tries to join their own probe.
+test probe_without_help {
+    ..preparing_rust;
+    args = ["--magic-alone"];
+    expect = diverges;
+}
+
 // The room itself has the spell. A damaging aura instead stays with its caster.
 test forest_cpp {
     ..preparing_cpp;

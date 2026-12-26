@@ -325,6 +325,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             socials::pose(play, &texts.deeds, given.who);
         },
         Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
+        Handler::Probe => uses_a_skill,
         Handler::Practice => |play, given| masters::practice(play, given.who, given.argument),
         Handler::PsiAttack => uses_a_skill,
         Handler::Purge => |play, given| {
@@ -535,7 +536,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::PhantasmalKiller
         | Handler::Pick
         | Handler::Player
-        | Handler::Probe
         | Handler::PulseSkill
         | Handler::Push
         | Handler::Read

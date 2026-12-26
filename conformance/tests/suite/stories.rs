@@ -337,7 +337,8 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 ];
 
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
-/// psionicist, Bob a thief, Cid a shifter, Dee a mage, and Eve a warrior who is a paladin, a monk and a druid as well.
+/// psionicist, Bob a thief, Cid a shifter, Dee a mage, and Eve a warrior who is also a paladin,
+/// monk, druid and psionicist.
 /// Nobody is let into the game with more than 90 percent of a skill, so each use fails once in ten, and
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
@@ -483,6 +484,17 @@ const SKILLS: &[Uses] = &[
         (BOB, "look", &[]),
         (CID, "limb", LIMB),
     ],
+    // A second psi can join without naming the monster.
+    &[(
+        ANN,
+        "probe dummy",
+        &["Waiting for another psi to probe", "You try to probe"],
+    )],
+    &[(
+        EVE,
+        "probe",
+        &["Probing ", "You try to probe", "Syntax is: probe"],
+    )],
     // Whoever meditates sits.
     &[
         (
@@ -2576,6 +2588,7 @@ fn skills(seed: u64) -> History {
         Skill::IllusionaryShroud,
         Skill::Levitate,
         Skill::Meditate,
+        Skill::Probe,
         Skill::SpellShield,
         Skill::Tolerance,
         Skill::Vanish,
@@ -2591,6 +2604,7 @@ fn skills(seed: u64) -> History {
         Skill::Aura,
         Skill::Brew,
         Skill::HeroicRescue,
+        Skill::Probe,
         Skill::Rescue,
         Skill::Taunt,
     ];
@@ -2630,7 +2644,7 @@ fn skills(seed: u64) -> History {
     thief.objects = vec![dagger()];
     // No single class has all of what she does.
     let mut fighter = someone(EVE, Class::Warrior, &eve);
-    for class in [Class::Paladin, Class::Monk, Class::Druid] {
+    for class in [Class::Paladin, Class::Monk, Class::Druid, Class::Psionicist] {
         fighter.class |= 1 << class as i32;
     }
     fighter.objects = vec![Object {

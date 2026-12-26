@@ -49,6 +49,8 @@ owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spell
 % An aura is paid for when it begins, and what it does from then on is for it to say.
 owner("takes_aura", "game::skills::auras"). owner("drops_aura", "game::skills::auras").
 owner("aura_goes_on", "game::skills::auras"). owner("aura_is_over", "game::skills::auras").
+% A probe ends for everyone who read its result and paid for it.
+owner("waits_to_probe", "game::skills::probing"). owner("probes_no_more", "game::skills::probing").
 % What goes from hand to hand (A3): both are saved, and first whoever has it now.
 owner("give_item", "game::player::saving"). owner("give_gold", "game::player::saving").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.

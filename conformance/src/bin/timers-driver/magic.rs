@@ -3,7 +3,7 @@
 use conformance::drive::{Program, numbers};
 use conformance::land::{Character, Land, Ours, Room};
 use conformance::movement::flag::ACT_ISNPC;
-use conformance::spells::{FireAura, Place};
+use conformance::spells::{FireAura, Place, Probe};
 use conformance::steps;
 use conformance::world::NOW;
 use game::pulse::{Event, Heart};
@@ -49,12 +49,13 @@ pub(super) fn serve(which: &str) {
                 })
             });
         }
-        "rust" | "skips" | "grows" | "burns" | "loses" | "stops" => {
+        "rust" | "skips" | "grows" | "burns" | "loses" | "stops" | "probe" | "target" | "alone" => {
             let mut cast = None;
             drive(|action| {
                 if action == "reset" {
                     cast = Some(match which {
-                        "burns" | "loses" | "stops" => Cast::lit(),
+                        "burns" | "loses" | "stops" => Cast::player(false),
+                        "probe" | "target" | "alone" => Cast::player(true),
                         _ => Cast::new(which == "grows"),
                     });
                 }
@@ -96,6 +97,7 @@ enum Spell {
     Preparing(World),
     Forest(World),
     Fire(Box<FireAura>),
+    Probe(Box<Probe>),
 }
 
 impl Spell {
@@ -103,6 +105,7 @@ impl Spell {
         match self {
             Self::Preparing(world) | Self::Forest(world) => world,
             Self::Fire(fire) => fire.world(),
+            Self::Probe(probe) => probe.world(),
         }
     }
 }
@@ -175,13 +178,18 @@ impl Cast {
         }
     }
 
-    fn lit() -> Self {
+    fn player(probing: bool) -> Self {
         let mut heart = Heart::start(NOW);
-        let mut fire = FireAura::lit(&mut heart);
-        let who = fire.who();
-        let here = fire.world().room_of(who).unwrap();
+        let (who, mut spell) = if probing {
+            let probe = Probe::waiting();
+            (probe.who(), Spell::Probe(Box::new(probe)))
+        } else {
+            let fire = FireAura::lit(&mut heart);
+            (fire.who(), Spell::Fire(Box::new(fire)))
+        };
+        let here = spell.world().room_of(who).unwrap();
         Self {
-            spell: Spell::Fire(Box::new(fire)),
+            spell,
             who,
             here,
             number: Place::Here.room(),
@@ -193,7 +201,7 @@ impl Cast {
 
     fn step(&mut self, action: &str, which: &str) {
         let (who, here) = (self.who, self.here);
-        let burns = matches!(self.spell, Spell::Fire(_));
+        let player = matches!(self.spell, Spell::Fire(_) | Spell::Probe(_));
         match action {
             "reset" => {}
             "begin" => {
@@ -235,17 +243,22 @@ impl Cast {
                     assert!(matches!(event, Event::Phase(_)));
                 }
             }
-            "expire" => {
-                let world = self.spell.world();
-                if burns {
-                    world.drops_aura(who, Aura::Fire);
-                } else {
+            "expire" => match &mut self.spell {
+                Spell::Probe(probe) if which == "target" => probe.lose_target(),
+                Spell::Probe(probe) => {
+                    let alone = which == "alone"
+                        && self.in_hand.is_none()
+                        && probe.world().room(here).is_some();
+                    probe.retry(alone);
+                }
+                Spell::Fire(fire) => fire.world().drops_aura(who, Aura::Fire),
+                Spell::Preparing(world) | Spell::Forest(world) => {
                     let _ = world.end_rites(who);
                 }
-            }
+            },
             "lose_caster" => {
                 let world = self.spell.world();
-                if burns {
+                if player {
                     // This fixture player has never had a file.
                     let _ = world.extract_unsaved(who, Things::Go).unwrap();
                 } else {
@@ -255,7 +268,7 @@ impl Cast {
             "lose_room" => {
                 let world = self.spell.world();
                 if world.character(who).is_some() {
-                    if burns {
+                    if player {
                         let near = world.find_room(Place::Near.room()).unwrap();
                         let _ = world.enter(who, near).unwrap();
                     } else {
@@ -283,6 +296,7 @@ impl Cast {
 
     fn state(&mut self) -> Value {
         let forest = matches!(self.spell, Spell::Forest(_));
+        let probing = matches!(self.spell, Spell::Probe(_));
         let burns = matches!(self.spell, Spell::Fire(_));
         let world = self.spell.world();
         self.heart.hears(world);
@@ -290,7 +304,9 @@ impl Cast {
         let new_room = world
             .find_room(self.number)
             .is_some_and(|id| id != self.here);
-        let live = if burns {
+        let live = if probing {
+            world.probes(self.who).is_some()
+        } else if burns {
             world.has_aura(self.who, Aura::Fire)
         } else if forest {
             let forest = Sector::Forest.into();

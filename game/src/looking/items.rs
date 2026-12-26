@@ -1,6 +1,6 @@
 //! How items are shown, alone and in lists.
 
-use super::Eyes;
+use super::{Eyes, Pages};
 use crate::random::Random;
 use crate::sight::can_see_item;
 use crate::skills::Skill;
@@ -30,14 +30,14 @@ const MOST_KINDS: usize = 50;
 /// The fourth value of a trap: `TRAP_CHARGES`.
 const CHARGES: usize = 3;
 
-pub(super) fn show(game: &mut impl Eyes, who: CharacterId, item: ItemId, words: Words) {
+pub(super) fn show(game: &mut impl Pages, who: CharacterId, item: ItemId, words: Words) {
     show_some(game, who, item, words, 1, false);
 }
 
 /// One item that stands for so many of its kind: `show_obj_to_char_info` for one, and
 /// `show_mult_obj_to_char_info` for more, which leaves out what may differ among them.
 fn show_some(
-    game: &mut impl Eyes,
+    game: &mut impl Pages,
     who: CharacterId,
     id: ItemId,
     words: Words,
@@ -152,7 +152,7 @@ impl Kinds {
     /// All that `who` sees there. `text` is what has to be the same, or nothing if each stands for
     /// itself.
     fn seen(
-        game: &impl Eyes,
+        game: &impl Pages,
         who: CharacterId,
         place: Place,
         text: Option<fn(&Item) -> &Text>,
@@ -218,7 +218,7 @@ pub(super) fn list_on_the_floor(game: &mut impl Eyes, who: CharacterId, room: Ro
 }
 
 /// What somebody carries, or what is in something: `list_obj_in_heap_info`.
-pub(super) fn list(game: &mut impl Eyes, who: CharacterId, place: Place, with_levels: bool) {
+pub(super) fn list(game: &mut impl Pages, who: CharacterId, place: Place, with_levels: bool) {
     let text: fn(&Item) -> &Text = |item| &item.short_description;
     let kinds = Kinds::seen(game, who, place, (!with_levels).then_some(text));
     for id in kinds.beyond {

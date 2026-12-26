@@ -1445,7 +1445,7 @@ fn who_joins_a_probe_can_fail() {
     let (mut failed, mut probed) = (false, false);
     for tried in 0..TRIES {
         if tried % 100 == 99 {
-            // One that goes well takes 30 of their 9,000 mana.
+            // Each of them pays twice for a completed probe, 60 of their 9,000 mana.
             shown(&mut god, &format!("restore {MORTAL}"));
             shown(&mut god, &format!("restore {JOINS}"));
         }

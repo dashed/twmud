@@ -539,6 +539,13 @@ fn breaks_what_is_brittle(scene: &mut impl Scene, by: CharacterId) {
     scene.breaks(by, item);
 }
 
+/// Whether they try to flee once their wounds are bad enough. A probe tells this too.
+pub(crate) fn runs_when_hurt(world: &World, who: CharacterId) -> bool {
+    let is = world.character(who);
+    is.is_some_and(|is| is.traits().flags.has(MonsterFlags::WIMPY))
+        || world.has_chosen(who, PlayerFlags::WIMPY)
+}
+
 /// What is read of the state that somebody is in who lives, and what comes of it: they may flee, or
 /// fall from their mount.
 fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
@@ -546,7 +553,6 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
         return;
     };
     let hit_points = is.life().hit_points();
-    let is_wimpy = is.traits().flags.has(MonsterFlags::WIMPY);
     let texts = match is.life().position().known() {
         Some(Position::MortallyWounded) => {
             Some(("$n is mortally wounded.", "You are mortally wounded."))
@@ -576,7 +582,7 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
             let text = "You wish that your wounds would stop $CRBLEEDING$CN so much!";
             scene.act(&Act::new(text, who), To::Actor);
         }
-        if is_wimpy || scene.world().has_chosen(who, PlayerFlags::WIMPY) {
+        if runs_when_hurt(scene.world(), who) {
             // Whoever asked for the damage finds out if they are gone.
             let _: Result<Here, Gone> = scene.flees(who);
         }
