@@ -24,6 +24,7 @@ use crate::skills::{self, dodging};
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, WearFlags};
+use crate::world::live::life::before_death;
 use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
@@ -243,12 +244,11 @@ fn read_player(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Player, Levels, 
     let (effects, lost) = saved::of_save(&c.effects.0);
     adjusted.extend(lost.into_iter().map(Adjustment::Effect));
 
-    let known = |death: &crate::save::record::Death| (0..16).contains(&death.class);
     if player
         .learned
         .death
         .as_ref()
-        .is_some_and(|death| !known(death))
+        .is_some_and(|death| before_death(death).is_none())
     {
         player.learned.death = None;
         adjusted.push(Adjustment::Death);

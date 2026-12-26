@@ -85,15 +85,11 @@ impl Writable {
     /// whoever plays.
     pub(crate) fn undo_the_last_death(&mut self) -> bool {
         let is = &mut self.0.character;
-        let Some(death) = is.death.take() else {
-            return false;
-        };
-        is.points.experience = death.experience;
-        let class = usize::from(death.class.unsigned_abs());
-        if let Some(level) = is.levels.now.get_mut(class) {
-            *level = death.level;
-        }
-        true
+        crate::world::live::life::undo_in_save(
+            &mut is.death,
+            &mut is.points.experience,
+            &mut is.levels.now,
+        )
     }
 
     /// What somebody has changed at the menu.

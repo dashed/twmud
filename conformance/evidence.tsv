@@ -514,6 +514,8 @@ experience	proof	kani	rules::progress::proofs::experience_comes_home_and_no_leve
 experience	proof	kani	rules::progress::proofs::a_level_costs_its_experience	proved	linux
 experience	proof	kani	rules::progress::proofs::a_level_for_nothing_is_noticed	refuted	linux
 experience	proof	kani	rules::progress::proofs::nobody_begins_again_for_nothing	proved	linux
+experience	proof	kani	game::world::live::character::life::proofs::one_death_gives_back_one_level_once	proved	linux
+experience	proof	kani	game::world::live::character::life::proofs::a_death_that_stays_on_the_record_is_noticed	refuted	linux
 experience	proof	kani	game::world::live::character::reward::proofs::nobody_loses_by_a_kill	proved	linux
 experience	proof	kani	game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed	refuted	linux
 experience	refused	doc-tests of rules	progress - compile fail #1	ok	any

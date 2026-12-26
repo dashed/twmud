@@ -70,8 +70,9 @@ impl Body {
     /// of none.
     fn of(world: &World, who: CharacterId) -> Option<Body> {
         let shape = world.character(world.body_of(who))?.is_shape();
-        let has_died = world.player_of(who)?.learned.death.is_some();
-        (has_died && !shape).then_some(Body {
+        let death = world.player_of(who)?.learned.death.as_ref()?;
+        crate::world::live::life::before_death(death)?;
+        (!shape).then_some(Body {
             level: level_of(world, who),
             constitution: world.abilities_of(who)?.constitution(),
         })
@@ -103,7 +104,9 @@ impl Soul {
     fn returns(self, stage: &mut impl Magic) -> bool {
         match self {
             Soul::Plays(who) => {
-                stage.world_mut().undo_the_last_death(who);
+                if !stage.world_mut().undo_the_last_death(who) {
+                    return false;
+                }
                 may_be_weaker(stage, level_of(stage.world(), who));
                 saving::save(stage, who, false);
                 true

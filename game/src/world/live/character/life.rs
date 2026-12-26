@@ -358,6 +358,55 @@ impl Life {
     }
 }
 
+/// What the last death took. A saved player has sixteen places for levels, including five
+/// for classes that there are not. Outside these the server disregards the death.
+pub(crate) fn before_death(death: &record::Death) -> Option<Before> {
+    let class = usize::try_from(death.class).ok()?;
+    (class < 16).then_some(Before {
+        class,
+        level: death.level,
+        experience: death.experience.into(),
+    })
+}
+
+/// The last death gives back its experience and one level, once.
+fn gives_back(
+    death: &mut Option<record::Death>,
+    progress: &mut Progress,
+    of_no_class: &mut [u8],
+) -> bool {
+    let Some(before) = death.as_ref().and_then(before_death) else {
+        return false;
+    };
+    if let Some(spare) = before.class.checked_sub(Class::ALL.len()) {
+        let Some(level) = of_no_class.get_mut(spare) else {
+            return false;
+        };
+        *level = before.level;
+    }
+    progress.is_brought_back(before);
+    *death = None;
+    true
+}
+
+/// The same for somebody who is away. Only these three parts of their save can change.
+pub(crate) fn undo_in_save(
+    death: &mut Option<record::Death>,
+    experience: &mut u32,
+    levels: &mut [u8; 16],
+) -> bool {
+    let Some((of_classes, of_no_class)) = levels.split_first_chunk_mut() else {
+        return false;
+    };
+    let mut progress = Progress::new((*experience).into(), *of_classes);
+    if !gives_back(death, &mut progress, of_no_class) {
+        return false;
+    }
+    *experience = progress.experience() as u32;
+    *of_classes = progress.levels();
+    true
+}
+
 /// Where somebody is who is not on their feet, and whom no wound holds down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Down {
@@ -658,21 +707,11 @@ impl World {
         let Who::Player(_, player) = &mut who.who else {
             return false;
         };
-        let Some(death) = player.learned.death.take() else {
-            return false;
-        };
-        let before = Before {
-            class: death.class.unsigned_abs().into(),
-            level: death.level,
-            experience: death.experience.into(),
-        };
-        who.life.progress.is_brought_back(before);
-        // The class may be one of those that there are not, if the save says so.
-        let no_class = before.class.checked_sub(Class::ALL.len());
-        if let Some(level) = no_class.and_then(|no| player.learned.of_no_class.get_mut(no)) {
-            *level = before.level;
-        }
-        true
+        gives_back(
+            &mut player.learned.death,
+            &mut who.life.progress,
+            &mut player.learned.of_no_class,
+        )
     }
 
     /// Whoever has brought somebody back from the dead lies there stunned, with one hit point, and one
@@ -883,5 +922,59 @@ impl World {
         let dead = self.characters.iter().filter(|(_, one)| one.life.is_dead());
         dead.map(|(id, _)| format!("nobody saw to the death of {id:?}"))
             .collect()
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// One place chosen freely tells it for every place of the save, also beyond the last class.
+    fn restores_once(
+        restore: impl Fn(&mut Option<record::Death>, &mut u32, &mut [u8; 16]) -> bool,
+    ) {
+        let class: i8 = kani::any();
+        let level = kani::any();
+        let experience = kani::any();
+        let mut death = Some(record::Death {
+            class,
+            level,
+            experience,
+        });
+        let original = death.clone();
+        let mut levels: [u8; 16] = kani::any();
+        let mut points = kani::any();
+        let at: usize = kani::any();
+        kani::assume(at < levels.len());
+        let had = (points, levels[at]);
+        let valid = (0..16).contains(&class);
+        let same = at as i8 == class;
+        kani::cover!(same && at < Class::ALL.len() && level != had.1, "a class");
+        kani::cover!(
+            same && at >= Class::ALL.len() && level != had.1,
+            "a spare place"
+        );
+        kani::cover!(class < 0, "a negative number");
+        kani::cover!(class >= 16, "past the last place");
+        assert_eq!(restore(&mut death, &mut points, &mut levels), valid);
+        let expected = if valid { None } else { original };
+        assert_eq!(death, expected);
+        assert_eq!(points, if valid { experience } else { had.0 });
+        assert_eq!(levels[at], if same { level } else { had.1 });
+        let restored = (points, levels[at]);
+        assert!(!restore(&mut death, &mut points, &mut levels));
+        assert_eq!((points, levels[at]), restored);
+        assert_eq!(death, expected);
+    }
+
+    #[kani::proof]
+    fn one_death_gives_back_one_level_once() {
+        restores_once(undo_in_save);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_death_that_stays_on_the_record_is_noticed() {
+        restores_once(|death, points, levels| undo_in_save(&mut death.clone(), points, levels));
     }
 }
