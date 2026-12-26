@@ -107,6 +107,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // It is not for them: Ann is no god, and Eve may load no players.
     ("gods", "force propbob smile"),
     ("gods", "load player propann"),
+    // Cid cannot give himself the commands, or freeze anyone after losing them.
+    ("by-hand", "wizset all propcid"),
+    ("by-hand", "freeze propann"),
     // The game knows them in another way: by their file, by their connection, by who is in the room.
     ("commands", "post thing propbob"),
     ("commands", "post thing propdee"),
@@ -3353,10 +3356,10 @@ fn by_hand(seed: u64) -> History {
                 (GOD, "wizset position propcid builder"),
                 (GOD, "wizcomm propcid"),
                 (CID, "wizset all propcid"),
-                (GOD, "wizset all propcid"),
+                (GOD, "wizset al propcid"),
                 (CID, "freeze propbob"),
                 (GOD, "wizset off propcid"),
-                (CID, "freeze propbob"),
+                (CID, "freeze propann"),
             ],
         ),
         (
