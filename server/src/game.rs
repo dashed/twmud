@@ -229,7 +229,8 @@ impl<P> Play<'_, P> {
             if part == Read::Lists {
                 let file = files::player_file(&file);
                 let start = format!("{file}: file contains wrong player (");
-                log::all_gods_read(self, &[start.as_bytes(), is, b")"].concat());
+                let line = player::reading_notice(&[start.as_bytes(), is, b")"]);
+                log::all_gods_read(self, &line);
                 return Err(Unreadable);
             }
             let start = format!("The save {} has the name ", file.as_str());
@@ -253,7 +254,8 @@ impl<P> Play<'_, P> {
                 continue;
             };
             let short = save.save().character.names.short_description.as_bytes();
-            log::all_gods_read(self, &[b"Loading Player: ", short].concat());
+            let line = player::reading_notice(&[b"Loading Player: ", short]);
+            log::all_gods_read(self, &line);
             known.add(save.save());
             count += 1;
         }
@@ -508,7 +510,7 @@ impl Outside for Game {
         let adjustments = presence::comes(&mut play, coming);
         for adjustment in adjustments {
             // What read_player told the gods was said with the character, before the equipment.
-            if adjustment.lines(&shown(&name)).is_empty() {
+            if adjustment.lines(name.as_bytes()).is_empty() {
                 play.game
                     .log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
             }

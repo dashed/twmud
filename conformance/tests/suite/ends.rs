@@ -579,8 +579,10 @@ fn a_god_sees_each_effect_of_a_damaged_save() {
             applies_to: place.cast_signed(),
             flags: 0,
         });
-        let line = lost.line("Korbath").unwrap();
-        assert!(log.contains(&line), "{line}");
+        let lines = game::player::Adjustment::Effect(lost).lines(b"Korbath");
+        assert_eq!(lines.len(), 1);
+        let line = std::str::from_utf8(&lines[0]).unwrap();
+        assert!(log.contains(line), "{line}");
     }
     game.types(player, "save");
     let file = fs::read(game.lib().join("players.d/k/korbath")).unwrap();

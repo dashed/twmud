@@ -84,28 +84,39 @@ pub enum Adjustment {
     LeftOut(ItemNumber, CannotPut),
 }
 
+/// The 256-byte buffers of read_player, ReadPlayer and boot_players leave room for a final zero.
+/// The name and the short description in old files can be any bytes.
+pub fn reading_notice(parts: &[&[u8]]) -> Vec<u8> {
+    parts
+        .iter()
+        .flat_map(|part| part.iter().copied())
+        .take(255)
+        .collect()
+}
+
 impl Adjustment {
     /// What gods read of it, if the server tells them: `read_player` in db.player.c.
-    pub fn lines(&self, name: &str) -> Vec<String> {
+    pub fn lines(&self, name: &[u8]) -> Vec<Vec<u8>> {
+        let about = |detail: &str| reading_notice(&[name, b" ", detail.as_bytes()]);
         match self {
             Adjustment::Skill { number, was, now } => {
                 let Some(skill) = skills::Skill::from_number(*number as i32) else {
-                    return vec![format!("{name} knows non-existent skill: {number}, {was}")];
+                    return vec![about(&format!("knows non-existent skill: {number}, {was}"))];
                 };
                 let called = skill.terms().name;
                 let mut lines = Vec::new();
                 if *was > skill.most() {
-                    lines.push(format!("{name} skill has illegal value: {called} ({was})"));
+                    lines.push(about(&format!("skill has illegal value: {called} ({was})")));
                 }
                 if *now == 0 {
-                    lines.push(format!("{name} has skill outside of class: {called}"));
+                    lines.push(about(&format!("has skill outside of class: {called}")));
                 }
                 lines
             }
-            Adjustment::Effect(lost) => lost.line(name).into_iter().collect(),
+            Adjustment::Effect(lost) => lost.detail().as_deref().map(about).into_iter().collect(),
             Adjustment::HitPointRule => vec![
-                "Bug in read_player: ch->player.hpsystem==0".to_owned(),
-                "Changing to make current".to_owned(),
+                b"Bug in read_player: ch->player.hpsystem==0".to_vec(),
+                b"Changing to make current".to_vec(),
             ],
             _ => Vec::new(),
         }
@@ -209,13 +220,13 @@ impl Unpacking for Alone {
 }
 
 /// What the gods hear on each read of the character, even before a password is given.
-pub fn warnings(save: &Save) -> Vec<String> {
+pub fn warnings(save: &Save) -> Vec<Vec<u8>> {
     let mut changes = Vec::new();
     let _ = read_player(save, &mut changes);
-    let name = String::from_utf8_lossy(save.character.names.name.as_bytes());
+    let name = save.character.names.name.as_bytes();
     changes
         .iter()
-        .flat_map(|change| change.lines(&name))
+        .flat_map(|change| change.lines(name))
         .collect()
 }
 

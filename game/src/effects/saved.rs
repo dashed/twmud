@@ -20,9 +20,8 @@ pub enum Lost {
 }
 
 impl Lost {
-    /// The line that the log gets, for the next save has not got it any more. Nobody is told of an
-    /// effect that was over.
-    pub fn line(&self, name: &str) -> Option<String> {
+    /// What follows the player's name in the log. Nobody is told of an effect that was over.
+    pub(crate) fn detail(&self) -> Option<String> {
         let Lost::Unknown(effect) = self else {
             return None;
         };
@@ -34,7 +33,7 @@ impl Lost {
             flags,
         } = effect;
         Some(format!(
-            "{name} has an unknown effect, which is lost: spell {spell} for {duration} hours, \
+            "has an unknown effect, which is lost: spell {spell} for {duration} hours, \
              {applies_to} by {modifier}, flags {flags}"
         ))
     }
