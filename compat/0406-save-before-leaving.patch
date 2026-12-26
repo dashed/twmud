@@ -25,7 +25,7 @@ diff --git a/src/act.other.c b/src/act.other.c
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -3823,7 +3823,7 @@
+@@ -3830,7 +3830,7 @@
    END_AITER(iter);
  }
  
@@ -34,7 +34,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  {
    struct char_data *per;
  
-@@ -3874,8 +3874,14 @@
+@@ -3881,8 +3881,14 @@
      trans_fights(ch, per);
  
      extract_char(ch);
@@ -51,7 +51,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  }
  
  
-@@ -4525,7 +4531,7 @@
+@@ -4532,7 +4538,7 @@
    room_count--;
  }
  
@@ -60,7 +60,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  
  /* clean a room of all mobiles and objects */
  void do_purge(struct char_data *ch, char *argument, int cmd)
-@@ -4553,16 +4559,10 @@
+@@ -4560,16 +4566,10 @@
  	  return;
  	}
  
@@ -80,7 +80,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
        } else if ((obj = get_obj_in_list_vis
  		         (ch, name, real_roomp(ch->in_room)->contents))) {
          if(cmd!=349)
-@@ -4632,26 +4632,37 @@
+@@ -4639,26 +4639,37 @@
      }
  }
  

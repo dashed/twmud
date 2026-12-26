@@ -7,7 +7,7 @@ including when they have lost their link.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -4477,7 +4477,7 @@
+@@ -4484,7 +4484,7 @@
  }
  
  
@@ -16,7 +16,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  {
    struct char_data	*ch;
    struct obj_data	*obj;
-@@ -4547,7 +4547,7 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
+@@ -4554,7 +4554,7 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
  	purge_char(vict);
        } else if ((obj = get_obj_in_list_vis
  		         (ch, name, real_roomp(ch->in_room)->contents))) {
@@ -25,7 +25,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  	  act("$n destroys $p.", FALSE, ch, obj, 0, TO_ROOM);
  	else
  	  act("$n chomps $p.  BURP!", FALSE, ch, obj, 0, TO_ROOM);
-@@ -4617,17 +4617,20 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
+@@ -4624,17 +4624,20 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
  void purge_char(struct char_data* vict)
  {
      int is_poly = IS_SET(vict->specials.mob_act, ACT_POLYSELF);

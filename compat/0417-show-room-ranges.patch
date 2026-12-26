@@ -7,7 +7,7 @@ way out, and name the filter that the command actually takes.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -5266,8 +5266,9 @@
+@@ -5273,8 +5273,9 @@
      append_to_string_block(srzs->sb, buf);
      srzs->blank = 0;
    }
@@ -19,7 +19,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      if (!srzs->blank) {
        srzs->startblank = srzs->lastblank;
        srzs->blank = 1;
-@@ -5303,7 +5304,7 @@
+@@ -5310,7 +5311,7 @@
  
      if (TRUST(ch) <  TRUST_DEMIGOD) {
        send_to_char("You cannot show zones.\n\r", ch);
@@ -28,7 +28,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      }
      append_to_string_block(&sb, "# Zone   name                   lifespan age     rooms     reset    swapped\n\r");
  
-@@ -5350,7 +5351,7 @@
+@@ -5357,7 +5358,7 @@
  
      if ((is_abbrev(buf, "objects")) && (TRUST(ch) < TRUST_LRGOD)) {
        send_to_char ("You cannot show objects (yet).\n\r",ch);
@@ -37,7 +37,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      }
  
      only_argument(argument, zonenum);
-@@ -5358,7 +5359,7 @@
+@@ -5365,7 +5366,7 @@
      if (1==sscanf(zonenum,"%i", &zone) &&
  	( zone<0 || zone>top_of_zone_table )) {
        append_to_string_block(&sb, "That is not a valid zone_number\n\r");
@@ -46,7 +46,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      }
      if (zone>=0) {
        bottom = zone ? (zone_table[zone-1].top+1) : 0;
-@@ -5383,7 +5384,7 @@
+@@ -5390,7 +5391,7 @@
  
      if (TRUST(ch) < TRUST_LRGOD) {
        send_to_char("You cannot show rooms (yet).\n\r",ch);
@@ -55,7 +55,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      }
  
      only_argument(argument, zonenum);
-@@ -5419,9 +5420,11 @@
+@@ -5426,9 +5427,11 @@
      append_to_string_block(&sb,"Usage:\n\r"
  		 "  show zones\n\r"
  		 "  show (objects|mobiles) (zone#|name)\n\r"

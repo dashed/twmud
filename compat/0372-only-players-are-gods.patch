@@ -1,0 +1,36 @@
+Keep god commands on player characters
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2920,6 +2920,9 @@
+   return typed_between(ch, field, typed, bound->least, bound->most, number);
+ }
+ 
++/* A rank belongs to the player in their own body. */
++static const char ONLY_PLAYERS[] = "Only a player in their own body can be a god.\n\r";
++
+ void do_set(struct char_data *ch, char *argument, int cmd)
+ {
+   char field[MAX_INPUT_LENGTH], name[MAX_INPUT_LENGTH], parmstr[MAX_INPUT_LENGTH], buf[80], buf2[MAX_INPUT_LENGTH], str[MAX_INPUT_LENGTH];
+@@ -3409,6 +3412,10 @@
+       }
+       if (!typed_number(ch, "trust", parmstr, &parm))
+ 	return;
++      if (IS_NPC(mob)) {
++	send_to_char(ONLY_PLAYERS, ch);
++	return;
++      }
+       mob->player.trust = MIN(TRUST(ch), parm);
+       sprintf(buf, "%s trust set to %d.\n\r", GET_NAME(mob), TRUST(mob));
+       send_to_char(buf, ch);
+@@ -6087,6 +6094,9 @@
+     if (!(vict = get_char_vis(ch, name))) {
+       do_wizset(ch,"help",666);
+       return;
++    } else if (IS_NPC(vict)) {
++      send_to_char(ONLY_PLAYERS, ch);
++      return;
+     } else {
+       valive = true;
+     }

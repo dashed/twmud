@@ -113,7 +113,7 @@ fn both_have_the_same_bounds() {
     game.end();
 }
 
-/// Whatever a god types is what the field then has, or they read the bounds and nothing is changed.
+/// Each field takes a number that fits. A monster cannot be made a god.
 #[test]
 fn what_does_not_go_there_changes_nothing() {
     let mut game = Game::start(Build::Sanitize);
@@ -135,12 +135,15 @@ fn what_does_not_go_there_changes_nothing() {
                 match reads(field, &typed, &before) {
                     Ok(number) => {
                         assert!(!read.contains(" goes from "), "{line}: {read:?}");
-                        let has = if field == Field::Age {
-                            before["age"]
-                        } else {
-                            0
+                        let typed = i64::from(number.number());
+                        let number = match field {
+                            Field::Age => typed + before["age"],
+                            Field::Trust if who == "sailor" => {
+                                assert!(read.contains("Only a player"), "{line}: {read:?}");
+                                before["trust"]
+                            }
+                            _ => typed,
                         };
-                        let number = i64::from(number.number()) + has;
                         then.insert(field.name().to_owned(), number);
                         match field {
                             Field::Mana => drop(then.insert("maxmana".to_owned(), number)),

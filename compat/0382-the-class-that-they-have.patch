@@ -12,7 +12,7 @@ Let nobody lose 125 levels for nothing
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -4933,8 +4933,8 @@
+@@ -4940,8 +4940,8 @@
      else if (IS_NPC(victim))
             send_to_char("You can not reroll mobs.\n\r", ch);
           else {
@@ -23,7 +23,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
           }
  }
  
-@@ -4987,16 +4987,21 @@
+@@ -4994,16 +4994,21 @@
  	send_to_char("That's not an acceptible class\n\r", ch);
  	return;
      }
@@ -50,7 +50,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  
      victim->player.clss |= newclss;
  
-@@ -5013,7 +5018,7 @@
+@@ -5020,7 +5025,7 @@
      victim->specials.spells_to_learn = 0;
  
      ratio = 10;
@@ -59,7 +59,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      victim->points.max_hit /= ratio;
  
      ratio = 5;
-@@ -5024,6 +5029,7 @@
+@@ -5031,6 +5036,7 @@
      ratio = 2;
      victim->abilities.str /= ratio;
      victim->abilities.str_add = 1;
@@ -67,7 +67,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
      victim->abilities.intel /= ratio;
      victim->abilities.wis /= ratio;
      victim->abilities.dex /= ratio;
-@@ -5080,6 +5086,7 @@
+@@ -5087,6 +5093,7 @@
  		    victim->abilities.wis = 25;
  		    victim->abilities.dex = 25;
  		    victim->abilities.str = 25;

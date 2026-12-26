@@ -7067,6 +7067,26 @@ fn gods_do_players_a_favor() {
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
+    let [_, _, _, mut god] = people([GUARDS; 4]);
+    god.trust = 10;
+    god.log_flags = 0;
+    let history = History::new("check-settings", 1, city)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step(
+            "rank",
+            &[(GOD, "wizset all dummy"), (GOD, "@set trust dummy 5")],
+            4,
+        )
+        .stop();
+    let there = record(&history, &Side::of(Build::Normal));
+    let rank = (0..history.steps.len())
+        .map(|step| there.text_of(GOD, step))
+        .collect::<String>();
+    there.world.delete();
+    let refusal = "Only a player in their own body can be a god.";
+    assert_eq!(rank.matches(refusal).count(), 2);
+
     let told = tell_all(gods, &NOT_YET_IN_GODS);
     // An immortal monster still shows its levels, without calling itself a player.
     told.are_read_in(

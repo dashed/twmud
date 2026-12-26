@@ -435,6 +435,7 @@ so whether there were any is not known.
 | The server listened on whatever address the machine's name pointed to. | It accepts connections only from your own machine unless you use `--bind`. | [0005](compat/0005-bind-address.patch) |
 | While a god was in the body of a monster, what others had that monster do was done with the rights of the god. | Only what the god types is. For whatever else a body does, its own rights count, `force` asks for the trust of the player in it, and nobody makes a pet of it meanwhile. | [0357](compat/0357-whose-line-it-is.patch) |
 | Gods in the body of a monster or in another shape were protected from other gods as if they had no trust: a lesser one could move, freeze or delete them. | It is asked who the player in the body is, and how far they are trusted. | [0363](compat/0363-trust-of-the-player.patch) |
+| The game accepted some invalid assignments of god powers. | It checks the recipient before changing their powers. | [0372](compat/0372-only-players-are-gods.patch) |
 | What was left for a god with `page` was shown without asking whether they are in the game. | That is asked for. Otherwise they read it when they come in. | [0365](compat/0365-whom-a-message-is-for.patch) |
 | Nothing said how long the files of `bug`, `idea`, `typo` and `wizrep` may get. | Each takes a MiB. After that you read that the file could not be opened, and what is in it stays. | [0366](compat/0366-notes-have-an-end.patch) |
 

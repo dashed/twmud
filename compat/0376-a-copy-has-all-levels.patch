@@ -5,7 +5,7 @@ Copy the level of each class in turn, for every monster made.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -6025,7 +6025,7 @@ void do_dup(struct char_data *ch, char *arg, int cmd)
+@@ -6032,7 +6032,7 @@ void do_dup(struct char_data *ch, char *arg, int cmd)
        clone->player.title = 0;
  
        for(int j=0; j<=MAX_LEVEL_IND; j++)
