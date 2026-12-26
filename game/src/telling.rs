@@ -9,7 +9,7 @@
 //! else it takes is asked of [`Connections`]. A part of the game that tells somebody something
 //! asks for that, and has all of [`Telling`].
 
-use crate::channels::log::{LogLine, the_file_has};
+use crate::channels::entry::{LogLine, file_only};
 pub use crate::color::colored;
 use crate::color::sign::{Sign, sign};
 use crate::color::{NORMAL, code_in_act};
@@ -425,7 +425,7 @@ pub trait Telling: Connections + Sized {
                     show(self, act, who, false);
                 }
                 let text = expand(self, act, act.actor);
-                the_file_has(self, &text);
+                file_only(&text, |line| self.keep(line));
             }
         }
     }

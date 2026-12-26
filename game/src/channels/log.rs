@@ -118,7 +118,7 @@ pub fn all_gods_read(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)
 
 /// Only the file has this: `slog`.
 pub fn the_file_has(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)) {
-    logs(game, Entry::of_the_file(text));
+    super::entry::file_only(text.as_ref(), |line| game.keep(line));
 }
 
 /// Only gods as trusted as a grunt read this. It stays out of the file.

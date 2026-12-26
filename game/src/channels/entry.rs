@@ -144,6 +144,13 @@ impl<'a> Entry<'a> {
     }
 }
 
+/// A copy for the file alone. Also used by an act that has already gone to its audience.
+pub(crate) fn file_only(text: &[u8], keep: impl FnOnce(LogLine<'_>)) {
+    if let Some(line) = Entry::of_the_file(text).kept() {
+        keep(line);
+    }
+}
+
 /// Only an [`Entry`] for the file can give [`logs`](super::log::logs) a line to keep.
 ///
 /// ```compile_fail,E0603
