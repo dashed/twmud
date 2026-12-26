@@ -1,0 +1,172 @@
+Count rooms, monsters and players for world and show the time zone
+
+Count a room when it enters the world, a monster beside the count of
+its kind, and a player in the same list that keeps the names. The
+number at boot still has its own use when admitting new players.
+
+diff --git a/src/act.info.c b/src/act.info.c
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4104,13 +4104,19 @@
+   send_to_char("\n\rFor a listing of spells/skills, type practice <class> or go to your guild.\n\r", ch);
+ }
+ 
++static void world_time(struct char_data *ch, const char *heading, time_t when)
++{
++  char date[96], line[128];
++  struct tm *tm = localtime(&when);
++  if (!tm || !strftime(date, sizeof date, "%a %b %e %H:%M:%S %Y (%Z)", tm))
++    strcpy(date, "unknown");
++  snprintf(line, sizeof line, "%s%s\n\r", heading, date);
++  send_to_char(line, ch);
++}
++
+ void do_world(struct char_data *ch, char *argument, int cmd)
+ {
+-  static char buf[100];
+-  long ct, ot;
+-  char *tmstr, *otmstr;
+-  struct tm* tm;
+-  char* tz;
++  char buf[100];
+ 
+   //Tell them if pkill is on or not
+   switch(PKILLABLE) {
+@@ -4125,18 +4131,8 @@
+       break;
+   }
+ 
+-  ot = Uptime;
+-  otmstr = asctime(tm = localtime(&ot));
+-  tz = "MDT";
+-  *(otmstr + strlen(otmstr) - 1) = '\0';
+-  sprintf(buf, "Start time was: %s (%s)\n\r", otmstr, tz);
+-  send_to_char(buf, ch);
+-
+-  ct = time(0);
+-  tmstr = asctime(tm = localtime(&ct));
+-  *(tmstr + strlen(tmstr) - 1) = '\0';
+-  sprintf(buf, "Current time is: %s (%s)\n\r", tmstr, tz);
+-  send_to_char(buf, ch);
++  world_time(ch, "Start time was: ", Uptime);
++  world_time(ch, "Current time is: ", time(0));
+ #if HASH
+ #if 0
+   sprintf(buf, "Total number of rooms in world: %d\n\r", room_db.klistlen);
+@@ -4151,7 +4147,7 @@
+ 	  top_of_zone_table + 1);
+   send_to_char(buf, ch);
+ 
+-  sprintf(buf,"Total number of registered players: %d\n\r",player_count);
++  sprintf(buf,"Total number of registered players: %lu\n\r",players_known());
+   send_to_char(buf, ch);
+ 
+   sprintf(buf, "Total number of monsters in game: %ld\n\r", mob_count);
+diff --git a/src/hero.h b/src/hero.h
+--- a/src/hero.h
++++ b/src/hero.h
+@@ -15,6 +15,7 @@
+ void is_known(struct char_data *ch);
+ void is_forgotten(const char *name);
+ void nobody_is_known();
++unsigned long players_known();
+ 
+ /** Inspect hero lists **/
+ int assign_hero_status(struct char_data *ch);
+diff --git a/src/hero.c b/src/hero.c
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -131,6 +131,11 @@
+ 
+ typedef std::map<std::string, known> all_known;
+ static all_known everybody;
++
++unsigned long players_known()
++{
++    return everybody.size();
++}
+ 
+ static std::string in_small_letters(const char *name)
+ {
+diff --git a/src/db.mobile.c b/src/db.mobile.c
+--- a/src/db.mobile.c
++++ b/src/db.mobile.c
+@@ -140,6 +140,7 @@
+ 	has_come(mob);
+ 
+ 	mob_index[rl].number++;
++	mob_count++;
+ 
+ 	if (mob_index[mob->nr].func && IS_SET(mob->specials.mob_act, ACT_SPEC))
+ 	    (*mob_index[mob->nr].func)(mob, NULL, 0, "", SPEC_INIT);
+@@ -371,7 +372,6 @@
+   if (mob_tick_count == TICK_WRAP_COUNT-1)
+     mob_tick_count=0;
+ #endif  
+-  mob_count++;  
+   return(clone);
+ }
+ 
+@@ -867,7 +867,6 @@
+ #endif
+ 
+ 
+-    mob_count++;  
+     return(mob);
+ }
+ 
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -244,7 +244,6 @@
+ 		fprintf(stderr, "Byte count for this room[%ld]: %d\n",rp->number,  bc);
+ #endif
+ 	    total_bc += bc;
+-	    room_count++;
+ 	    return 1;
+ 
+ 	default:
+@@ -1187,7 +1186,8 @@
+   }
+ 
+ #if HASH
+-  return hash_enter(&room_db, key, rv);
++  if (!hash_enter(&room_db, key, rv))
++    return 0;
+ #else
+   
+   if(room_db[key])
+@@ -1196,8 +1196,9 @@
+   room_db[key] = rv;
+   if(key > top_of_world)
+     top_of_world = key;
++#endif
++  room_count++;
+   return 1;
+-#endif
+ }
+ 
+ int room_remove(room_num key)
+@@ -1214,8 +1215,10 @@
+    room_db[key] = 0;
+ #endif
+ 
+-   if (tmp)
++   if (tmp) {
++     room_count--;
+      FREE(tmp);
++   }
+ 
+    return(0);
+ }
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4528,7 +4528,6 @@
+   }
+ 
+   room_remove(rnum);
+-  room_count--;
+ }
+ 
+ static bool purge_one_char(struct char_data *ch, struct char_data *vict, int cmd);

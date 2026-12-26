@@ -6449,6 +6449,36 @@ fn throws_and_holds_do_the_same() {
 /// [`SKILLS`] or [`ATTACKS`].
 #[test]
 fn commands_do_the_same() {
+    let [_, _, _, god] = people([GUARDS; 4]);
+    let history = History::new("world", 1, |label| {
+        world_with(label, &[&format!("M 0 {DUMMY} 1 {GUARDS}")])
+    })
+    .player(GOD, god, false)
+    .newcomer(GUS)
+    .log_in(GOD)
+    .makes(GUS)
+    .step("a new player", &[(GUS, "1"), (GUS, "save")], 8)
+    .step("world", &[(GOD, "world")], 4)
+    .stop();
+    let there = record(&history, &Side::of(Build::Normal));
+    let text: String = (0..history.steps.len())
+        .map(|step| there.text_of(GOD, step))
+        .collect();
+    // A line beginning with # can be part of an exit description. Count the
+    // rooms the other server can actually load, once per room number.
+    let rooms = crate::world::load(&there.world.lib())
+        .definitions
+        .rooms
+        .len();
+    there.world.delete();
+    let checks = [
+        text.contains(&format!("Total number of rooms in world: {rooms}\n")),
+        text.contains("Total number of monsters in game: 1\n"),
+        text.contains("Total number of registered players: 2\n"),
+        text.matches("(UTC)").count() == 2,
+    ];
+    assert_eq!(checks, [true; 4]);
+
     for all in [COMMANDS, OF_GODS] {
         assert!(
             all.is_sorted_by_key(|(name, _)| name),
