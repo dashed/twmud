@@ -6294,7 +6294,10 @@ fn deaths_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let run = "bob runs there";
     tell_all(deaths, &not_yet).are_read_in(
-        &[(run, BOB, "You take off, running"), (run, BOB, "Pick one: ")],
+        &[
+            (run, BOB, "You take off, running"),
+            (run, BOB, "Pick one: "),
+        ],
         &[
             (run, BOB, "you can not run in this direction"),
             (run, BOB, "too tired to run any further"),
