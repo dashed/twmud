@@ -3769,9 +3769,11 @@ fn arms(seed: u64) -> History {
 /// god in a monster, and one lies there and cannot move.
 fn ends(seed: u64) -> History {
     let god = |name| Save {
-        trust: 10,
+        trust: if name == DEE { 9 } else { 10 },
+        invis_level: if name == GOD { 10 } else { 0 },
         god_info: [1, -1],
-        log_flags: 0,
+        // Both readers ask for these notices. Only Fay can see who started it.
+        log_flags: if name == GOD { 0 } else { 1 << 3 },
         ..in_room(GUARDS, name)
     };
     let under = |name, spell: Skill, location, modifier, flag: AffectFlags| Save {
@@ -5937,7 +5939,15 @@ fn programs_of_fights(seed: u64) -> History {
         wear_flags: 1 | 2,
         ..item(0, 1)
     }];
+    // A god elsewhere hears of a killing and a saved corpse through the log.
+    let reader = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 1 << 3,
+        ..in_room(GUARDS, GOD)
+    };
     History::new("programs-of-fights", seed, world)
+        .player(GOD, reader, false)
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
         .player(CID, healthy(CID), false)
@@ -5956,6 +5966,7 @@ fn programs_of_fights(seed: u64) -> History {
             40,
         )
         .step("one leaves", &[(CID, "hit leaver")], 40)
+        .log_in(GOD)
         .log_in(DEE)
         .step("dee dies", &[(DEE, "hit bystander")], 100)
         .step("dee goes on", &[(DEE, "score")], 5)
@@ -5997,7 +6008,15 @@ fn programs_of_fights_do_the_same() {
     let told = tell_all(programs_of_fights, &not_yet);
     let menu = "Pick one: ";
     told.are_read_in(
-        &[("fay dies", FAY, menu)],
+        &[
+            ("fay dies", FAY, menu),
+            ("fay dies", GOD, "[Propfay killed by "),
+            (
+                "fay dies",
+                GOD,
+                "[Saving player corpse: the corpse of Propfay]",
+            ),
+        ],
         &[("dee dies", DEE, menu), ("eve dies", EVE, menu)],
     );
     told.are_read(&[
@@ -6069,6 +6088,11 @@ fn the_game_ends_when_a_god_says_so() {
     let everybody = "but nobody is gone";
     let reads = [
         ("in twelve minutes", BOB, "in 12 minutes."),
+        (
+            "in twelve minutes",
+            FAY,
+            "[Automatic shutdown started by Propgod for 12 minutes.]",
+        ),
         ("in twelve minutes", GOD, "There is already a shutdown"),
         ("in twelve minutes", GOD, "in 12.0 minutes."),
         ("a quarter of one later", GOD, "in 11.8 minutes."),
@@ -6088,7 +6112,10 @@ fn the_game_ends_when_a_god_says_so() {
         (everybody, BOB, "has been canceled."),
     ];
     // Without the patch an early warning came, and whoever could not move got up.
-    let reads_not = [(everybody, HAL, "forced you to 'wake'")];
+    let reads_not = [
+        (everybody, HAL, "forced you to 'wake'"),
+        ("in twelve minutes", DEE, "[Automatic shutdown started by"),
+    ];
     told.are_read_in(&reads, &reads_not);
     told.are_logged(&[
         "Automatic shutdown started by Propgod for 12 minutes.",
