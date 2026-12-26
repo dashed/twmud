@@ -1,0 +1,64 @@
+Find the second one on the floor
+
+`shift 2.corpse` found nothing, however many corpses lay there: "There's no
+corpse of that here." Nor did `palm 2.sword` find the second sword. Both looked
+for the name as it was typed, with the space before it, and " 2" is no number.
+They take that space off now, as other commands do. No other command looks for a
+thing with all that was typed.
+
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1614,20 +1614,23 @@
+   struct char_data *to;
+   struct obj_data *object;
+   int success, roll, success_tmp;
+-  char buf[MAX_STRING_LENGTH];
++  char buf[MAX_STRING_LENGTH], name[MAX_INPUT_LENGTH];
+   bool seesit;
+ 
+   if (!can_do(ch, SKILL_PALM))
+     return;
+ 
+-  if(!*argument)
++  /* without the space before it, so that a number in it is read */
++  only_argument(argument, name);
++
++  if(!*name)
+     {
+       send_to_char("Yes, but palm what?\n\r",ch);
+       return;
+     }
+ 
+   rp = real_roomp(ch->in_room);
+-  object=get_obj_in_list_vis(ch, argument, rp->contents);
++  object=get_obj_in_list_vis(ch, name, rp->contents);
+ 
+   if(!object)
+     {
+@@ -5305,7 +5308,7 @@
+ {
+   struct obj_data  *corpse;
+   struct char_data *mob, *temp_ch;
+-  char buf[256];
++  char buf[256], name[MAX_INPUT_LENGTH];
+ 
+   if (!IS_PC(ch))
+     return;
+@@ -5313,12 +5316,15 @@
+   if (!can_do(ch, SKILL_SHIFT))
+     return;
+ 
+-  if (!*argument) {
++  /* without the space before it, so that a number in it is read */
++  only_argument(argument, name);
++
++  if (!*name) {
+     send_to_char("What corpse do you wish to shift into?\n\r", ch);
+     return;
+   }
+ 
+-  corpse=get_obj_in_list_vis(ch, argument,
++  corpse=get_obj_in_list_vis(ch, name,
+ 			     real_roomp(ch->in_room)->contents);
+ 
+   if (!corpse) {
