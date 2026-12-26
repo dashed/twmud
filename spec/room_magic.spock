@@ -1,0 +1,190 @@
+// One spell that remembers a room. A forest or a pulse belongs to the room.
+// A damaging aura follows its caster. Take away either room or caster first,
+// even while a timer is going off. A room built with the same number is new.
+//
+// spell_events.c: spevent_run, spevent_destroy and spevent_remove_all_room.
+// In game/src/world/live/rites.rs a timer has a handle instead of a pointer.
+// Here "waiting" means it can still go off (see timers.spock and handles.spock).
+// No clock or damage here. Only the return of a callback is assumed fair.
+
+const FOLLOWS: Bool;
+const KEEPS_AURA: Bool;
+const UNLINKS: Bool;
+const DEFERS: Bool;
+const CHECKS: Bool;
+
+struct Spell {
+    room: Bool,
+    new_room: Bool,
+    caster: Bool,
+    linked: Bool,
+    waiting: Bool,
+    running: Bool,
+    ended: Bool,
+    frees: Nat,
+}
+
+impl Spell {
+    action init() -> Spell {
+        Spell {
+            room: true,
+            new_room: false,
+            caster: true,
+            linked: true,
+            waiting: true,
+            running: false,
+            ended: false,
+            frees: 0,
+        }
+    }
+
+    action begin(self) -> Spell {
+        require self.waiting;
+        Self {
+            ..self,
+            waiting: false,
+            running: true,
+        }
+    }
+
+    // Final destruction takes a running callback out of the lists at once.
+    fn end(self) -> Spell {
+        let now = !self.ended && (!self.running || !DEFERS);
+        Self {
+            ..self,
+            linked: false,
+            waiting: false,
+            ended: true,
+            frees: if now { self.frees + 1 } else { self.frees },
+        }
+    }
+
+    action finish(self) -> Spell {
+        require self.running;
+        Self {
+            ..self,
+            running: false,
+            waiting: !self.ended || !CHECKS,
+            frees: if self.ended { self.frees + 1 } else { self.frees },
+        }
+    }
+
+    action expire(self) -> Spell {
+        require !self.ended;
+        self.end()
+    }
+
+    action lose_caster(self) -> Spell {
+        require self.caster;
+        Self {
+            ..self.end(),
+            caster: false,
+        }
+    }
+
+    action lose_room(self) -> Spell {
+        require self.room;
+        let left = if FOLLOWS && KEEPS_AURA { self } else { self.end() };
+        Self {
+            ..left,
+            room: false,
+            linked: self.linked && !UNLINKS,
+        }
+    }
+
+    action rebuild(self) -> Spell {
+        require !self.room && !self.new_room;
+        Self {
+            ..self,
+            new_room: true,
+        }
+    }
+
+    action next(self) -> Spell {
+        any {
+            self.begin(),
+            self.finish(),
+            self.expire(),
+            self.lose_caster(),
+            self.lose_room(),
+            self.rebuild(),
+        }
+    }
+
+    fn no_old_link(self) -> Bool {
+        self.linked == (self.room && !self.ended)
+    }
+
+    fn one_end(self) -> Bool {
+        self.frees == (if self.ended && !self.running { 1 } else { 0 })
+    }
+
+    fn only_a_live_spell_waits(self) -> Bool {
+        self.waiting == (!self.ended && !self.running)
+        && (!self.ended ==> self.caster && (self.room || FOLLOWS))
+    }
+
+    fn only_aura_goes_on(self, next: Spell) -> Bool {
+        self.room && !next.room && !self.ended ==> next.ended == !FOLLOWS
+    }
+
+    fn released() -> Temporal {
+        leads_to(fn(s: Spell) { s.ended }, fn(s: Spell) { s.frees == 1 })
+    }
+}
+
+model room_spell {
+    const FOLLOWS = false;
+    const KEEPS_AURA = true;
+    const UNLINKS = true;
+    const DEFERS = true;
+    const CHECKS = true;
+    init = Spell::init;
+    next = Spell::next;
+    invariants = [
+        Spell::no_old_link,
+        Spell::one_end,
+        Spell::only_a_live_spell_waits,
+    ];
+    step_properties = [Spell::only_aura_goes_on];
+    properties = [Spell::released];
+    fairness = [strongly_fair(fn(s: Spell) { s.finish() })];
+    deadlock = false;
+}
+
+model caster_spell {
+    ..room_spell;
+    const FOLLOWS = true;
+}
+
+model bug_spell_remembers_the_room {
+    ..caster_spell;
+    const UNLINKS = false;
+    properties = [];
+    fairness = [];
+    expect = invariant(Spell::no_old_link);
+}
+
+model bug_free_during_callback {
+    ..room_spell;
+    const DEFERS = false;
+    properties = [];
+    fairness = [];
+    expect = invariant(Spell::one_end);
+}
+
+model bug_renew_after_end {
+    ..room_spell;
+    const CHECKS = false;
+    properties = [];
+    fairness = [];
+    expect = invariant(Spell::only_a_live_spell_waits);
+}
+
+model bug_aura_lost_with_room {
+    ..caster_spell;
+    const KEEPS_AURA = false;
+    properties = [];
+    fairness = [];
+    expect = step_property(Spell::only_aura_goes_on);
+}

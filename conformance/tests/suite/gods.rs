@@ -471,6 +471,14 @@ fn a_monster_like_another_has_its_levels() {
 /// Whoever is purged is gone in every body, and the next command finds nobody. So is a room.
 #[test]
 fn whoever_is_purged_is_quite_gone() {
+    for (action, message, spell) in [
+        ("cast 'enforest'", "convert every room", 343),
+        ("pulse", "a rather large pulse", 337),
+        ("aura fire", "You create a fire aura", 339),
+    ] {
+        while_magic_lasts(action, message, spell);
+    }
+
     let mut game = Game::start(Build::Sanitize);
     let god = god(&mut game);
     game.see("set zorbane trust 10");
@@ -492,6 +500,59 @@ fn whoever_is_purged_is_quite_gone() {
     game.types(god, "return");
     game.types(god, "purge zorbane");
     game.see("run 40");
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
+/// The room disappears with a spell still on it. The druid can keep making forests, the
+/// pulse ends, and an aura stays with its caster until the next check of the zone.
+fn while_magic_lasts(action: &str, message: &str, spell: i32) {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    for line in [
+        "place zorbane 1531",
+        "set zorbane aura 100",
+        "set zorbane scrying 100",
+        "learns zorbane 337 100",
+        "learns zorbane 343 100",
+    ] {
+        game.see(line);
+    }
+    game.see("set zorbane mana 1000");
+    game.see(&format!("do zorbane {}", hex(action.as_bytes())));
+    let read = game.see("pulse").clients[&god].text();
+    assert!(read.contains(message), "{action}: {read}");
+    game.see("run 3");
+    let before = game.ask("magic zorbane");
+    assert!(before.contains(&format!("{spell} 1")), "{before:?}");
+    game.see("place zorbane 1530");
+    game.see("raze 1531");
+    assert_eq!(game.ask("room 1531")[0], "0");
+    let remaining = match spell {
+        343 => vec!["343 0"],
+        339 => vec!["339 0"],
+        _ => vec![],
+    };
+    assert_eq!(game.ask("magic zorbane"), remaining);
+    game.see("set zorbane trust 0");
+    game.see("clock 5");
+    let read = game.see("run 28").clients[&god].text();
+    if spell == 339 {
+        assert!(
+            read.contains("Your fire aura has been extinguished."),
+            "{read}"
+        );
+    }
+    let left = game.ask("magic zorbane");
+    if spell == 343 {
+        assert!(left.contains(&"343 1".to_owned()), "{left:?}");
+    } else {
+        assert!(left.is_empty(), "{left:?}");
+    }
+    game.see("clock 5");
+    game.see("run 28");
+    game.see("ends zorbane purge");
+    game.see("run 20");
     assert_eq!(found(&game), Vec::<String>::new());
     game.end();
 }

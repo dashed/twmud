@@ -1,4 +1,12 @@
 
+static void planted_room(struct room_data *room, struct spevent_type *spell)
+{
+    completely_cleanout_room(room); //~ one-way-out
+    spevent_remove_all_room(room); //~ one-way-out
+    leave_rooms(spell); //~ one-way-out
+    room_remove(room->number);
+}
+
 static void planted_end(struct char_data* ch, struct obj_data* obj)
 {
     struct char_data* read = LoadChar(0, "planted", READ_ALL);

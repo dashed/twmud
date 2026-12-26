@@ -9,6 +9,10 @@ only("empty_char", "free_char"). only("empty_char", "read_again").
 only("release_char", "extract_char").
 only("has_left", "extract_char"). only("has_left", "extract_obj").
 only("raw_kill", "die"). only("extract_dead_char", "raw_kill"). only("arena_die", "die").
+% A room's spells and timers go while the room can still be found.
+only("completely_cleanout_room", "room_remove").
+only("spevent_remove_all_room", "completely_cleanout_room").
+only("leave_rooms", "spevent_destroy"). only("leave_rooms", "spevent_remove_all_room").
 step(How) :- only(How, _).
 allowed(C) :- call(C, How, _), only(How, In), in(C, In).
 % One that was read for a moment, or never came into the game, has no holder.

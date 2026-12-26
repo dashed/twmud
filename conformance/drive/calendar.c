@@ -353,7 +353,6 @@ static void set_pier(int there)
             CREATE(room, struct room_data, 1);
             room_enter(rooms[i], room);
         } else if (!there && room) {
-            FREE(room->dir_option[1]);
             room_remove(rooms[i]);
         }
     }

@@ -1,0 +1,317 @@
+End the spells of a room while it is still here. A caster can
+keep a spell after losing the room where it began.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4524,7 +4524,6 @@
+     obj_to_room(obj, 0);	/* send item to the void */
+   }
+ 
+-  completely_cleanout_room(rp); /* clear out the pointers */
+   room_remove(rnum);
+   room_count--;
+ }
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -90,7 +90,6 @@
+ char *fread_string(FILE *fl);
+ char *fread_string_or_null(FILE *fl);
+ extern int texts_cut;	/* how many were too long for fread_string */
+-void completely_cleanout_room(struct room_data* rp);
+ void cleanout_room(struct room_data* rp);
+ void set_title(struct char_data* ch);
+ void reset_zone(int zone, int init);
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -20,6 +20,7 @@
+ #include "utility.h"
+ #include "opinion.h"
+ #include "spell_util.h"
++#include "spell_events.h"
+ #include "act.h"
+ #include "proto.h"
+ #include "statistic.h"
+@@ -86,7 +87,7 @@
+     rp->river_event = 0;
+ }
+ 
+-void completely_cleanout_room(struct room_data *rp)
++static void completely_cleanout_room(struct room_data *rp)
+ {
+     struct char_data	*ch;
+     struct obj_data	*obj;
+@@ -105,6 +106,8 @@
+ 	obj_to_room(obj, 0);	/* send item to the void */
+     }
+     
++    /* Spell cleanup still needs to find the room. */
++    spevent_remove_all_room(rp);
+     cleanout_room(rp);
+ }
+ 
+@@ -1199,12 +1202,15 @@
+ 
+ int room_remove(room_num key)
+ {
+-   struct room_data *tmp;
++   struct room_data *tmp = real_roomp(key);
++
++   if (!tmp || key == 0)
++     return 0;
++   completely_cleanout_room(tmp);
+ 
+ #if HASH
+    tmp = hash_remove(&room_db, key);
+ #else
+-   tmp = room_db[key];
+    room_db[key] = 0;
+ #endif
+ 
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -6205,7 +6205,7 @@
+    if(sex->left-- >= 0) {
+       rm = real_roomp(se->caster->in_room);
+       
+-      if(!spevent_on_room(rm,SPELL_ENFOREST)) {
++      if(rm && !spevent_on_room(rm,SPELL_ENFOREST)) {
+ 	 senew=spevent_new();
+ 	 
+ 	 senew->in_room = se->caster->in_room;
+@@ -6252,10 +6252,13 @@
+ int enforest_free(spevent_type *se, long now) {
+    enforest_extra *sex = (enforest_extra *) se->extra;
+    
++   room_data *rm = se->in_room == NOWHERE ? NULL : real_roomp(se->in_room);
++   if(!rm)
++     return 0;
+    send_to_room("The room suddenly returns back to it's original form.\n\r",se->in_room);
+-   real_roomp(se->in_room)->sector_type = sex->prev_sector;
++   rm->sector_type = sex->prev_sector;
+    if(IS_SET(sex->prev_bits, INDOORS))
+-     SET_BIT(real_roomp(se->in_room)->room_flags, INDOORS);
++     SET_BIT(rm->room_flags, INDOORS);
+    
+    return 0;
+ }
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -6349,9 +6349,14 @@
+   int dam=0;
+   char buf[MAX_INPUT_LENGTH];
+   struct char_data *vict;
++  if(!ps) return 0;
+   struct pulse_extra *psex = (pulse_extra *) ps->extra;
+-
+-  if(!ps) return 0;
++  room_data *origin = real_roomp(ps->in_room);
++  if(!origin) {
++    spevent_destroy(ps);
++    return 0;
++  }
++  int zone = origin->zone;
+ 
+   switch(psex->left) {
+   case 1:
+@@ -6374,6 +6379,9 @@
+   }
+ 
+   EACH_CHARACTER(iter, vict) {
++    /* Damage can end the event while this wave is running. */
++    if(!ps->room_list)
++      break;
+     if (ps->in_room == vict->in_room) {
+ 	if(can_hurt(ps->caster,vict))
+ 	  switch(psex->left) {
+@@ -6473,7 +6481,8 @@
+ 	  } // end of switch
+     } else {
+       /* Show Pulse effect in zone */
+-      if(real_roomp(ps->in_room)->zone == real_roomp(vict->in_room)->zone) {
++      room_data *there = real_roomp(vict->in_room);
++      if(there && zone == there->zone) {
+ 	if(psex->left > 0)
+ 	  act("You hear a deafening boom in the distance.",
+ 	      FALSE,vict,0,0,TO_CHAR);
+@@ -6488,6 +6497,9 @@
+   }
+ 
+   END_AITER(iter);
++
++  if(!ps->room_list)
++    return 0;
+ 
+   switch(psex->left) {
+   case 1:
+@@ -6517,8 +6529,10 @@
+   if(!(can_do(ch, SKILL_PULSE)))
+     return;
+ 
+-
+-  if(IS_SET(RM_FLAGS(ch->in_room), PEACEFUL)) {
++  room_data *origin = real_roomp(ch->in_room);
++  if(!origin)
++    return;
++  if(IS_SET(origin->room_flags, PEACEFUL)) {
+     send_to_char_formatted("$CWIt's way too peaceful here for such an action.$CN\n\r", ch);
+     return;
+   }
+@@ -6548,6 +6562,7 @@
+     sex->left = 1;
+ 
+     spevent_depend_char(se, ch);
++    spevent_depend_room(se, origin);
+     spevent_start(se);
+   }
+ 
+@@ -6806,6 +6821,13 @@
+   send_to_room_except(buf, ch->in_room, ch);
+ 
+   spevent_depend_char(asp, ch);
++  if(aspex->dam_func) {
++    asp->follows_caster = TRUE;
++    if(room_data *origin = real_roomp(asp->in_room))
++      spevent_depend_room(asp, origin);
++    else
++      asp->in_room = NOWHERE;
++  }
+   spevent_start(asp);
+ }
+ 
+@@ -6813,28 +6835,28 @@
+   struct char_data *vict=NULL;
+   char buf[MAX_INPUT_LENGTH];
+   int dam;
+-  struct aura_skill_struct *asex = (aura_skill_struct *) as->extra;
+-
+   if(!as) {
+     log_msg("For some reason, as = NULL (general_aura_event)");
+     return 0;
+   }
+ 
+-  if(as->caster->in_room < 0) {
++  struct aura_skill_struct *asex = (aura_skill_struct *) as->extra;
++  room_num room = as->caster->in_room;
++  room_data *here = room < 0 ? NULL : real_roomp(room);
++  if(!here)
+     return 0;
+-  }
+ 
+   if(GET_MANA(as->caster) < asex->leech) {
+     cprintf(as->caster, "You no longer have enough mana to upkeep your %s aura.\n\r", asex->name);
+     return 0;
+   }
+ 
+-  if((real_roomp(as->caster->in_room)->zone != real_roomp(as->in_room)->zone) && !IS_IMMORTAL(as->caster))
++  room_data *origin = as->in_room == NOWHERE ? NULL : real_roomp(as->in_room);
++  if((!origin || here->zone != origin->zone) && !IS_IMMORTAL(as->caster))
+     return 0;
+ 
+   if(!is_peaceful_around(as->caster)) {
+-    long room = as->caster->in_room;
+-    People there(real_roomp(room));
++    People there(here);
+     while(as->caster->in_room == room && (vict = there.Next())) {
+ 	if(can_hurt(as->caster, vict)) {
+ 	  if(asex->dam_func)
+diff --git a/src/spell_events.c b/src/spell_events.c
+--- a/src/spell_events.c
++++ b/src/spell_events.c
+@@ -77,11 +77,12 @@
+    spevent_start(se);
+ }
+ 
++static void leave_rooms(struct spevent_type *se);
++
+ void spevent_destroy(struct spevent_type *se) {
+    struct spevent_list *next;
+    struct char_data *ch;
+    struct obj_data *obj;
+-   struct room_data *room;
+    struct generic_list *gnode=NULL, *gnext=NULL;
+    struct spevent_list *snode=NULL, *sprev=NULL;
+    
+@@ -139,6 +140,20 @@
+       }
+    }
+    
++   se->char_list = se->obj_list = NULL;
++   leave_rooms(se);
++
++   if(se == running)
++     has_ended = TRUE;
++   else
++     spevent_free(se);
++}
++
++static void leave_rooms(struct spevent_type *se) {
++   struct room_data *room;
++   struct generic_list *gnode, *gnext;
++   struct spevent_list *snode, *sprev, *next;
++
+    if(se->room_list) {
+       for(gnode=se->room_list;gnode;gnode=gnext) {
+ 	 room = (room_data *)gnode->item;
+@@ -166,12 +181,7 @@
+       }
+    }
+    
+-   se->char_list = se->obj_list = se->room_list = NULL;
+-
+-   if(se == running)
+-     has_ended = TRUE;
+-   else
+-     spevent_free(se);
++   se->room_list = NULL;
+ }
+ 
+ static void spevent_free(struct spevent_type *se) {
+@@ -230,6 +240,21 @@
+      spevent_destroy(snode->sp_event);
+ }
+ 
++void spevent_remove_all_room(struct room_data *rm) {
++   while(rm->sp_list) {
++      struct spevent_type *se = rm->sp_list->sp_event;
++      if(se->follows_caster) {
++         se->in_room = NOWHERE;
++         leave_rooms(se);
++      } else {
++         /* A running event finishes after the room is gone. */
++         if(se == running)
++           se->in_room = NOWHERE;
++         spevent_destroy(se);
++      }
++   }
++}
++
+ void spevent_depend_char(struct spevent_type *se, struct char_data *ch) {
+    struct spevent_list *snode;
+    struct generic_list *gnode;
+diff --git a/src/spell_events.h b/src/spell_events.h
+--- a/src/spell_events.h
++++ b/src/spell_events.h
+@@ -13,6 +13,7 @@
+ spevent_list *spevent_on_obj (obj_data *obj, short shill, spevent_list *sl=NULL);
+ void spevent_remove_all_char(char_data *ch);
+ void spevent_remove_all_obj (obj_data *obj);
++void spevent_remove_all_room(room_data *rm);
+ void spevent_depend_char(spevent_type *se, char_data *ch);
+ void spevent_depend_room(spevent_type *se, room_data *rm);
+ void spevent_depend_obj (spevent_type *se, obj_data *obj);
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1174,6 +1174,7 @@
+    short is_pulse;              /* Run on pulse, or real? */
+    short type;                  /* The type of spell that caused this      */
+    sh_int duration;             /* For how long its effects will last      */
++   bool follows_caster;         /* Losing the room only clears the origin. */
+    struct char_data* caster;    /* who cast the spell */
+    struct char_data* victim;    /* who the event is on */
+    room_num in_room;            /* what room it was cast in... */

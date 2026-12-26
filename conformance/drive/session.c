@@ -106,6 +106,7 @@
  *   guilds                 the game has the guilds of guilds.dat: bootguilds(), which nothing calls
  *   chest N                the gold and the experience that guild N has
  *   stirs ROOM             1 if the river there flows, or whoever is there will be moved on, or 0
+ *   magic NAME             for each waiting spell its number and how many rooms it holds
  *   timers                 how many timers wait for a pulse, and how many for a time (events.c)
  *   items                  what does not fit together about the items in the game, see items() below
  *   bounds                 each field of @set, with the least and the most that goes there
@@ -1105,6 +1106,15 @@ static void answer(char *request)
         typed_line(body(word[1]), unhex(word[2]));
     } else if (IS("room", 1)) {
         fprintf(answers, "%d\n", !!real_roomp(atoi(word[1])));
+        return;
+    } else if (IS("magic", 1)) {
+        struct char_data *who = curr_character(player(word[1]));
+        for (spevent_list *s = who->sp_list; s; s = s->next) {
+            int rooms = 0;
+            for (generic_list *r = s->sp_event->room_list; r; r = r->next)
+                rooms++;
+            fprintf(answers, "%d %d\n", s->sp_event->type, rooms);
+        }
         return;
     } else if (IS("timers", 0)) {
         extern list_head pulse_events[PULSE_PER_MUD_HOUR], real_events;
