@@ -1066,6 +1066,9 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "player list"),
             (GOD, "player score propann"),
             (EVE, "player attr propgod"),
+            (FAY, "load m 6828"),
+            (FAY, "player score lich"),
+            (FAY, "purge lich"),
         ],
     ),
     (
@@ -6975,28 +6978,12 @@ fn gods_do_players_a_favor() {
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
-    // An immortal monster still shows its levels, without calling itself a player.
-    let lich = |seed| {
-        let god = Save {
-            trust: 10,
-            god_info: [1, -1],
-            log_flags: 0,
-            ..in_room(PARK, GOD)
-        };
-        History::new("an immortal monster", seed, empty_world)
-            .player(GOD, god, false)
-            .log_in(GOD)
-            .step("summoned", &[(GOD, "load m 6828")], 3)
-            .step("score", &[(GOD, "player score lich")], 3)
-            .stop()
-    };
-    let report = tell_all(lich, &NOT_YET_IN_GODS);
-    report.are_read_in(
-        &[("score", GOD, "Your levels:"), ("score", GOD, "Ma:125")],
-        &[("score", GOD, "a multiclass player.")],
-    );
-
     let told = tell_all(gods, &NOT_YET_IN_GODS);
+    // An immortal monster still shows its levels, without calling itself a player.
+    told.are_read_in(
+        &[("player", FAY, "Your levels:"), ("player", FAY, "Ma:125")],
+        &[("player", FAY, "a multiclass player.")],
+    );
     // The steps on which more depends than that both servers say the same.
     let finds_dee = "a lesser god finds dee in the drunk";
     let reads = [
