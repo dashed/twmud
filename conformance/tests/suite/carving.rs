@@ -1,17 +1,15 @@
 //! `sample`, `ration` and `tan`: what somebody makes of a corpse. Whose it can be and how much is left of it,
 //! what it costs, and all that the new thing is, with the server's own functions beside `game::skills`.
 
-use conformance::spells::{At, Body, CORPSE, Dead, Event, Left, Place, Scene, Seen, Thing};
+use conformance::spells::{At, Body, CORPSE, Dead, Left, Place, Scene, Seen, Thing};
 use ephyra::Source;
 use game::class::Class;
 use game::skills::Skill;
-use game::skills::feats::feat;
-use game::world::flags::AffectFlags;
 use game::world::number::{ItemNumber, MonsterNumber};
-use rules::position::Position;
 
+use crate::cover;
+use crate::feats::{goes_alike, learned};
 use crate::spells::{in_a_field, rarely, rig, somebody};
-use crate::{cover, feats, reaches};
 
 const BAG: ItemNumber = ItemNumber(3032);
 /// The corpse of a frost giant, from a file of the world. It was nobody's.
@@ -34,20 +32,8 @@ pub(super) fn corpse(g: &mut Source, at: At) -> Thing {
 
 /// Somebody has learned this, and there are corpses and other things on the floor, or they carry one.
 fn scene(g: &mut Source, skill: Skill, command: &str) -> (Scene, u64) {
-    let melt = feat(Skill::Melt).expect("it is in the table");
-    let (mut scene, _, seed) = feats::scene(g, skill, melt, command);
+    let (mut scene, seed) = learned(g, skill, command);
     let me = &mut scene.people[0];
-    if !rarely(g, 6) {
-        (me.position, me.mana, me.fights) = (Position::Standing, 200, None);
-        for flag in [
-            AffectFlags::BLIND,
-            AffectFlags::CHARM,
-            AffectFlags::PARALYSIS,
-        ] {
-            me.affected = me.affected.without(flag);
-        }
-        scene.is_dark = false;
-    }
     if skill == Skill::Sample && g.bool() {
         // From 40 and from 50 on they get one more out of each.
         me.is_also(Class::Shifter, *g.pick(&[39, 40, 49, 50]));
@@ -98,29 +84,19 @@ fn line(g: &mut Source, scene: &Scene, command: &str) -> String {
     }
 }
 
-/// All goes the same way in both servers, and what comes of it.
 fn alike(
     outcomes: &[&str],
     (skill, command): (Skill, &'static str),
     line: fn(&mut Source, &Scene, &str) -> String,
-    mut notes: impl FnMut(&Scene, &Seen, &dyn Fn(&str) -> bool),
+    notes: impl FnMut(&Scene, &Seen, &dyn Fn(&str) -> bool),
 ) {
-    let mut server = rig();
     let scenes = move |g: &mut Source| {
         let (scene, seed) = scene(g, skill, command);
         let line = line(g, &scene, command);
         (scene, line, seed)
     };
-    reaches(outcomes, 1_500, scenes, |(scene, line, seed)| {
-        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
-        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
-        let reads = |what: &str| {
-            let mut events = theirs.events.iter();
-            events
-                .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(what)))
-        };
-        notes(&scene, &theirs, &reads);
-    });
+    let mut server = rig();
+    goes_alike(&mut server, outcomes, scenes, notes);
 
     // A good roll costs the full price, but if make_object fails the command returns
     // before WAIT_STATE. A bad roll never asks for the missing kind and still waits.

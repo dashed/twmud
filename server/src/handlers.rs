@@ -99,6 +99,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Bash => uses_a_skill,
         Handler::Beep => |play, given| play.tell(given.who, "\x07"),
         Handler::Berserk => uses_a_skill,
+        Handler::Brew => uses_a_skill,
         Handler::Bind => uses_a_skill,
         Handler::Brainstorm => uses_a_skill,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
@@ -507,7 +508,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Bet
         | Handler::Blessing
         | Handler::Breath
-        | Handler::Brew
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements

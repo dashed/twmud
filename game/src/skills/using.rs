@@ -329,6 +329,23 @@ impl<'a> Able<'a> {
         Some(drawn)
     }
 
+    /// `do_brew` takes half the cost before a mishap and the full cost afterwards.
+    /// A god rolls too but cannot spoil the brew.
+    pub(super) fn pay_for_brew<S: Scene>(
+        self,
+        scene: &mut S,
+        is_god: bool,
+        wait: u32,
+        mishap: impl FnOnce(&mut S),
+    ) {
+        if self.number(scene, Draw::Known) == Drawn::Badly && !is_god {
+            scene.takes_mana(Mana::Half.of(self.terms));
+            mishap(scene);
+            scene.waits(wait);
+        }
+        scene.takes_mana(Mana::All.of(self.terms));
+    }
+
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {
         let known = i32::from(scene.known(self.skill).0);
         let is_pure = scene.user().classes.is_pure();

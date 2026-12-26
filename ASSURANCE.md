@@ -242,7 +242,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::an_hour_later_is_the_next_date`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_draws_24_bits`, `game::random::generators::proofs::the_second_generator_finds_each_number` | `game::random::generators::proofs::one_too_many_is_noticed`, `game::random::generators::proofs::a_number_that_never_comes_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
-| B9 | `game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it`, `game::skills::using::proofs::a_skill_is_drawn_and_paid_once`, `game::skills::using::proofs::a_missile_flies_before_the_wait`, `game::skills::using::proofs::a_skill_that_draws_first_is_paid_once` | `game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed` | `skills::using - compile fail #1`, `skills::using - compile fail #2`, `skills::using - compile fail #3`, `skills::using - compile fail #4` |
+| B9 | `game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it`, `game::skills::using::proofs::a_skill_is_drawn_and_paid_once`, `game::skills::using::proofs::a_missile_flies_before_the_wait`, `game::skills::using::proofs::a_spoiled_brew_costs_half_before_and_all_after`, `game::skills::using::proofs::a_skill_that_draws_first_is_paid_once` | `game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed` | `skills::using - compile fail #1`, `skills::using - compile fail #2`, `skills::using - compile fail #3`, `skills::using - compile fail #4` |
 | B14 | `game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is`, `game::channels::blocked::proofs::a_channel_is_blocked_by_itself`, `game::channels::log::proofs::it_is_read_as_in_the_server`, `game::channels::entry::proofs::a_switch_is_for_one_subject` | `game::channels::hearing::proofs::a_blocked_channel_that_is_heard_is_noticed`, `game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed` | nothing is kept of who hears whom: it is asked for each word that is said. A line for the log without which gods may read it: `channels::entry::Entry - compile fail #1`. A line for its file from anywhere else: `channels::entry::LogLine - compile fail #1` |
 
 ### Who goes through it
@@ -790,6 +790,11 @@ player who goes on changing, and may promise this and no more:
   number and costs no mana. Kani checks the upkeep on each third continuing beat and the
   floor of zero after payment. The comparisons in `auras`, `stories` and `blows` cover
   the request before the words and the blow after them.
+  `brew` needs the base price. It spends the reagent and rolls between 1 and 101, even
+  for a god. Kani checks both charges of a spoiled brew. The brewer pays half the price
+  before the mishap and the full price after it. The wait is two rounds. On success
+  the wait starts only once the bottle is made. The comparison in `brewing` checks
+  the mana at the explosion, what is in the bottle and what the brewer has left.
   Three more ask for themselves. `doorbash` spends movement according to the door and the
   outcome, with no mana charge. An open door needs no skill roll. `shift` takes the full
   price for a new shape and half for a failed roll or an unsuitable shape. Missing or used-up

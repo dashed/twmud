@@ -54,7 +54,7 @@
  *                        it is what somebody of this name and level left: a corpse, a carcass or remains
  *   limit NUMBER MOST    the zones allow so many things of this kind, and there is none yet
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
- *   unknown N            whether the server knows no kind of thing any more
+ *   unknown N            0 for all kinds, 1 for none, 2 to omit only the bottle of a druid
  *   seed N               the random numbers start again from here
  *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
  *                        the first one lets out this spell, as SPELL_TYPE_* says. WHO is -1 for
@@ -425,7 +425,7 @@ int note_damage(struct char_data *ch, struct char_data *victim, int points, int 
     /* As in DamCheckDeny. */
     if (ch->gone || victim->gone) return FALSE;
     told();
-    printf("hurt %d %d %d %d\n", number_of(ch), who, points, type);
+    printf("hurt %d %d %d %d %d\n", number_of(ch), who, points, type, (int)GET_MANA(ch));
     if (victim->in_room == NOWHERE) exit(6);
     /* As in DamDetailsOk. */
     if (ch == victim) return FALSE;
@@ -538,7 +538,7 @@ void note_joins(struct char_data *ch, struct char_data *victim)
 void note_own_hurt(struct char_data *ch, int points, int type)
 {
     told();
-    printf("hurt %d %d %d %d\n", number_of(ch), number_of(ch), points, type);
+    printf("hurt %d %d %d %d %d\n", number_of(ch), number_of(ch), points, type, (int)GET_MANA(ch));
     wounds(ch, points);
 }
 
@@ -599,8 +599,6 @@ void note_peace(struct char_data *ch, int room)
 #define special_affect_type special_affect_type_for_skills
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
-#define hurt_oneself note_own_hurt
-#define DamageTrivia note_aura
 /* Check all brews, including a failure that still produces a bottle. */
 static obj_data *bottle;
 static sstring_t *labels[3];
@@ -856,6 +854,7 @@ static void new_room(int number, int zone, int sector, long flags)
 /* How many kinds of things there are. */
 static int kinds;
 static int kinds_of_monsters;
+static int hidden_bottle = -1;
 
 static void scene(void)
 {
@@ -884,6 +883,10 @@ static void scene(void)
     memset(program, 0, sizeof program);
     memset(&away, 0, sizeof away);
     persons = things = comers = 0;
+    if (hidden_bottle >= 0) {
+        obj_index[hidden_bottle].virt = BREW_INDEX;
+        hidden_bottle = -1;
+    }
     top_of_objt = kinds;
     top_of_mobt = kinds_of_monsters;
     /* Each is the first of its kind again, for which there are more draws. */
@@ -1654,7 +1657,14 @@ int main(int, char **file)
                 GET_POS(ch) = word();
             }
             else if (is_next("unknown")) {
-                if (word()) top_of_objt = top_of_mobt = -1;
+                int omit = word();
+                if (omit == 1) top_of_objt = top_of_mobt = -1;
+                if (omit == 2) {
+                    hidden_bottle = real_object(BREW_INDEX);
+                    if (hidden_bottle <= 0) exit(6);
+                    /* Keep the table in order for real_object and restore the number next scene. */
+                    obj_index[hidden_bottle].virt = obj_index[hidden_bottle - 1].virt;
+                }
             }
             else if (is_next("seed")) {
                 seed = strtoull(rest, 0, 10);

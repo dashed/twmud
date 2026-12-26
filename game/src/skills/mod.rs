@@ -5,6 +5,7 @@ mod afar;
 mod around;
 mod attacks;
 pub mod auras;
+mod brewing;
 mod carving;
 mod chance;
 mod command;

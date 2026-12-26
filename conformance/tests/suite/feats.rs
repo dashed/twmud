@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use conformance::drive::Program;
 use conformance::places::Lowest;
 use conformance::spells::{
     At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Passes, Person, Place, Scene,
@@ -592,6 +593,44 @@ pub(super) fn scene(
         kinds: Kinds::Some,
     };
     (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+}
+
+/// Somebody has learned this, and mostly nothing keeps them from it.
+pub(super) fn learned(g: &mut Source, skill: Skill, command: &str) -> (Scene, u64) {
+    let melt = feat(Skill::Melt).expect("it is in the table");
+    let (mut scene, _, seed) = scene(g, skill, melt, command);
+    let me = &mut scene.people[0];
+    if !rarely(g, 6) {
+        (me.position, me.mana, me.fights) = (Position::Standing, 200, None);
+        for flag in [
+            AffectFlags::BLIND,
+            AffectFlags::CHARM,
+            AffectFlags::PARALYSIS,
+        ] {
+            me.affected = me.affected.without(flag);
+        }
+        scene.is_dark = false;
+    }
+    (scene, seed)
+}
+
+/// All goes the same way in both servers, and what comes of it.
+pub(super) fn goes_alike(
+    server: &mut Program,
+    outcomes: &[&str],
+    scenes: impl Fn(&mut Source) -> (Scene, String, u64) + Send + Sync + 'static,
+    mut notes: impl FnMut(&Scene, &Seen, &dyn Fn(&str) -> bool),
+) {
+    reaches(outcomes, 1_500, scenes, |(scene, line, seed)| {
+        let (theirs, _) = scene.server_reads(server, &line, seed);
+        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+        let reads = |what: &str| {
+            let mut events = theirs.events.iter();
+            events
+                .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(what)))
+        };
+        notes(&scene, &theirs, &reads);
+    });
 }
 
 /// A monster that fights begins to know some skills, the better the higher its level is, and it

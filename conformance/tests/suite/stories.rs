@@ -337,11 +337,21 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 ];
 
 /// The same for whoever uses a skill, after which they get no other command for a while. Ann is a
-/// psionicist, Bob a thief, Cid a shifter, Dee a mage, and Eve a warrior who is a paladin and a monk as well.
+/// psionicist, Bob a thief, Cid a shifter, Dee a mage, and Eve a warrior who is a paladin, a monk and a druid as well.
 /// Nobody is let into the game with more than 90 percent of a skill, so each use fails once in ten, and
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
+    // Both need somebody who is standing. A bad potion can stun the brewer.
+    &[(EVE, "brew help", &["30 coldshield  A druidic cold shield"])],
+    &[(
+        EVE,
+        "brew healing",
+        &[
+            "You mix some reagents together and brew a blue vial marked by druids!",
+            "In fact, it blows up right in your face!",
+        ],
+    )],
     &[
         (
             ANN,
@@ -2579,6 +2589,7 @@ fn skills(seed: u64) -> History {
     ];
     let eve = [
         Skill::Aura,
+        Skill::Brew,
         Skill::HeroicRescue,
         Skill::Rescue,
         Skill::Taunt,
@@ -2619,7 +2630,14 @@ fn skills(seed: u64) -> History {
     thief.objects = vec![dagger()];
     // No single class has all of what she does.
     let mut fighter = someone(EVE, Class::Warrior, &eve);
-    fighter.class |= 1 << Class::Paladin as i32 | 1 << Class::Monk as i32;
+    for class in [Class::Paladin, Class::Monk, Class::Druid] {
+        fighter.class |= 1 << class as i32;
+    }
+    fighter.objects = vec![Object {
+        vnum: 8718,
+        name: b"reagent".to_vec(),
+        ..item(0, -1)
+    }];
     let story = History::new("skills", seed, city)
         .player(ANN, psionicist, false)
         .player(BOB, thief, false)

@@ -452,6 +452,8 @@ pub enum Kinds {
     Some,
     /// All of the shipped file.
     All,
+    /// The small set, without the bottle in which a druid brews a potion.
+    NoBottle,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -608,6 +610,8 @@ pub enum Event {
         who: i64,
         points: i64,
         with: i64,
+        /// The attacker’s mana at impact, before any further charge.
+        mana: i64,
     },
     /// All read of a blow, and nobody is hurt by it.
     Shown {
@@ -921,7 +925,7 @@ const OF_EACH: usize = 6;
 impl Kinds {
     /// All that the game knows then.
     pub fn known(self) -> &'static Definitions {
-        static KNOWN: [OnceLock<Definitions>; 3] = [const { OnceLock::new() }; 3];
+        static KNOWN: [OnceLock<Definitions>; 4] = [const { OnceLock::new() }; 4];
         KNOWN[self as usize].get_or_init(|| self.load())
     }
 
@@ -945,10 +949,13 @@ impl Kinds {
                 with_kinds(&own, entries[0].1)
             }
             Kinds::All => with_kinds(&called, &file),
-            Kinds::Some => {
+            Kinds::Some | Kinds::NoBottle => {
                 let mut left = BTreeMap::new();
                 let is_among = |(number, _): &(i32, &str)| {
                     let number = *number;
+                    if self == Kinds::NoBottle && number == 6649 {
+                        return false;
+                    }
                     let kind = Kinds::All.known().items.find(ItemNumber(number));
                     let left = left.entry(kind.unwrap().kind.number()).or_insert(OF_EACH);
                     let is_one = *left > 0;
@@ -1334,7 +1341,10 @@ impl Scene {
             }
         }
         for (kind, limit) in LIMITED {
-            let limit = if self.kinds == Kinds::Some { limit } else { -1 };
+            let limit = match self.kinds {
+                Kinds::Some | Kinds::NoBottle => limit,
+                Kinds::None | Kinds::All => -1,
+            };
             all.push(format!("limit {} {limit}", kind.0));
         }
         // Once all fights have begun.
@@ -1397,7 +1407,12 @@ impl Scene {
                 all.push(format!("arms {who} {}", slot.number()));
             }
         }
-        all.push(format!("unknown {}", u8::from(self.kinds == Kinds::None)));
+        let omit = match self.kinds {
+            Kinds::None => 1,
+            Kinds::NoBottle => 2,
+            Kinds::All | Kinds::Some => 0,
+        };
+        all.push(format!("unknown {omit}"));
         server.tell_all(&all);
     }
 
@@ -1792,6 +1807,7 @@ impl Seen {
                     who: number(1),
                     points: number(2),
                     with: number(3),
+                    mana: number(4),
                 }),
                 "hits" => seen.events.push(Event::Struck {
                     by: number(0),
@@ -3105,6 +3121,13 @@ impl Magic for Ours<'_> {
             who: self.number(who),
             points: points.into(),
             with: with.number().into(),
+            mana: self
+                .world
+                .character(by)
+                .expect("still there")
+                .energy()
+                .mana()
+                .into(),
         }));
         // As in the server, nobody hurts themselves.
         if by == who {
@@ -3128,6 +3151,13 @@ impl Magic for Ours<'_> {
             who: self.number(who),
             points: points.into(),
             with: with.number().into(),
+            mana: self
+                .world
+                .character(who)
+                .expect("still there")
+                .energy()
+                .mana()
+                .into(),
         }));
         if let Some(death) = self.world.hurt(who, points) {
             self.bury(death);

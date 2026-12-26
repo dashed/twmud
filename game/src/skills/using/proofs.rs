@@ -283,6 +283,38 @@ fn a_skill_is_drawn_and_paid_once() {
     });
 }
 
+/// The extra half is due before the brewer can be stunned. Check the balance
+/// at the mishap, including a brewer with just enough mana to start.
+#[kani::proof]
+fn a_spoiled_brew_costs_half_before_and_all_after() {
+    let mut scene = Alone::any(Draw::Known);
+    let terms = &any_terms();
+    let Some(able) = decides_by(&mut scene, Skill::Brew, terms, b"") else {
+        assert!(scene.has_done_nothing());
+        return;
+    };
+    let god: bool = kani::any();
+    let missed = scene.number > i32::from(scene.known.0);
+    let full = i32::from(terms.mana);
+    let mut spoiled = false;
+    able.pay_for_brew(&mut scene, god, 2 * ROUND, |scene| {
+        assert!(scene.draws == 1 && scene.waits == 0);
+        assert!(scene.payments == 1 && scene.paid == full / 2);
+        spoiled = true;
+    });
+    kani::cover!(missed && god && !spoiled, "a god cannot spoil a brew");
+    kani::cover!(
+        spoiled && full == 15 && scene.user.mana == full,
+        "just enough to begin"
+    );
+    kani::cover!(!missed && !god, "a good roll");
+    assert!(scene.draws == 1 && spoiled == (missed && !god));
+    assert!(scene.payments == 1 + u32::from(spoiled));
+    assert!(scene.paid == if spoiled { (full * 3) / 2 } else { full });
+    assert!(scene.waits == u32::from(spoiled));
+    assert!(scene.waited == if spoiled { 2 * ROUND } else { 0 });
+}
+
 #[kani::proof]
 fn a_missile_flies_before_the_wait() {
     is_paid_once(Some(Drawn::Well), |able, scene, trial| {

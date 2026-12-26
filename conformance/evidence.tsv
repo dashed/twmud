@@ -2110,6 +2110,7 @@ gods	model	spec/snoop.spock	bug_two_listen_to_one	invariant(Snoop::by_one_at_mos
 gods	live	suite	listeners::four_never_listen_in_a_circle	ok	any
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_missile_flies_before_the_wait	proved	linux
+spells	proof	kani	game::skills::using::proofs::a_spoiled_brew_costs_half_before_and_all_after	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::each_third_beat_costs_one_upkeep	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_is_drawn_and_paid_once	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_that_draws_first_is_paid_once	proved	linux
