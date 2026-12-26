@@ -885,12 +885,15 @@ pub fn start(program: &Path) -> Program {
 pub const CORPSE: ItemNumber = ItemNumber(6049);
 
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
-const WANTED: [i32; 52] = [
+const WANTED: [i32; 80] = [
     15, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314,
     32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1,
     61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
     // An apple, which becomes a sample or a ration, and what somebody tans.
     544, 6641, 6642, 6643, 6644, 6645, 6646, 6647, 6648,
+    // The bottle of a druid, and what they brew of.
+    6649, 8716, 8717, 8718, 8719, 8720, 8721, 8722, 8723, 8724, 8725, 8726, 8727, 8728, 8729, 8730,
+    8731, 8732, 8733, 8735, 8736, 8737, 8738, 8739, 8740, 8741, 8742, 8743,
 ];
 
 /// The kinds of monsters that a spell calls, and what shifters become by themselves.

@@ -1,0 +1,67 @@
+Call the bottles of druids by their own color
+
+The orange, the black, the green and the grey vial were each called purple or
+white, or lay there as if they were, though one takes them up as "orange",
+"black", "green" and "grey": the texts of another bottle had been copied. Two
+words were misspelled besides.
+
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1886,7 +1886,7 @@
+       { 24, "firebreath",        8739,     120,     "A druidic potion of dragonsbreath" },
+       { 25, "frostbreath",       8740,      95,     "A druidic potion of dragonsbreath" },
+       { 26, "acidbreath",        8741,     115,     "A druidic potion of dragonsbreath" },
+-      { 27, "poisongasbreath",   8742,      85,     "A druidic potion bof dragonsbreath" },
++      { 27, "poisongasbreath",   8742,      85,     "A druidic potion of dragonsbreath" },
+       { 28, "lightningbreath",   8743,     105,     "A druidic potion of dragonsbreath" },
+       { 0,			0,	 0,      0 }
+     };
+@@ -1995,8 +1995,8 @@
+       break;
+     case 4: //"fireshield":
+       obj->name = ss_make("potion vial orange");
+-      obj->description = ss_make("A small beautiful purple vial has been carelessly left here");
+-      obj->short_description = ss_make("a orange vial marked by druids");
++      obj->description = ss_make("A small beautiful orange vial has been carelessly left here");
++      obj->short_description = ss_make("an orange vial marked by druids");
+       obj->obj_flags.value[0] = ch->player.level[DRUID_LEVEL_IND] * druid_modifier;
+       obj->obj_flags.value[1] = SPELL_FIRESHIELD;
+       break;
+@@ -2024,7 +2024,7 @@
+     case 8: //"poisonshield":
+       obj->name = ss_make("potion vial black");
+       obj->description = ss_make("A small dark vial is lying here casting a very long dark shadow");
+-      obj->short_description = ss_make("a purple vial marked by druids");
++      obj->short_description = ss_make("a black vial marked by druids");
+       obj->obj_flags.value[0] = ch->player.level[DRUID_LEVEL_IND] * druid_modifier;
+       obj->obj_flags.value[1] = SPELL_POISONSHIELD;
+       break;
+@@ -2038,7 +2038,7 @@
+     case 10: //"moveshield":
+       obj->name = ss_make("potion vial green");
+       obj->description = ss_make("A small beautiful green vial is lying here, rumbling like it is going to explode!");
+-      obj->short_description = ss_make("a purple vial marked by druids");
++      obj->short_description = ss_make("a green vial marked by druids");
+       obj->obj_flags.value[0] = ch->player.level[DRUID_LEVEL_IND] * druid_modifier;
+       obj->obj_flags.value[1] = SPELL_MOVESHIELD;
+       break;
+@@ -2051,7 +2051,7 @@
+       break;
+     case 12: // sight
+       obj->name = ss_make("potion vial bright");
+-      obj->description = ss_make("A small bright vial is lying here, shining extremely brigthly");
++      obj->description = ss_make("A small bright vial is lying here, shining extremely brightly");
+       obj->short_description = ss_make("a bright vial marked by druids");
+       obj->obj_flags.value[0] = ch->player.level[DRUID_LEVEL_IND] * druid_modifier;
+ 
+@@ -2110,8 +2110,8 @@
+       break;
+     case 17: // Fly
+       obj->name = ss_make("potion vial grey");
+-      obj->description = ss_make("A small clear white vial has been carelessly left here");
+-      obj->short_description = ss_make("a clear white vial marked by druids");
++      obj->description = ss_make("A small grey vial has been carelessly left here");
++      obj->short_description = ss_make("a grey vial marked by druids");
+       obj->obj_flags.value[0] = ch->player.level[DRUID_LEVEL_IND] * druid_modifier;
+       obj->obj_flags.value[1] = SPELL_FLY;
+       break;

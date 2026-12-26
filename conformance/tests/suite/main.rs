@@ -24,6 +24,7 @@ mod auras;
 mod blows;
 mod boards;
 mod bodies;
+mod brewing;
 mod calendar;
 mod carving;
 mod casting;
