@@ -33,6 +33,7 @@ use crate::world::trust;
 
 pub mod rent;
 mod start;
+pub(crate) use start::tells_of_a_level;
 pub mod temple;
 
 /// What this needs besides walking and looking around.

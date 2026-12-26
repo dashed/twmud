@@ -26,41 +26,6 @@ fn server() -> Server {
     Server::new(PROGRAM.get_or_init(|| driver("combat", Build::Normal)))
 }
 
-/// Somebody alone in a room, of these levels.
-fn somebody(server: &mut Server, levels: Levels, experience: i64) {
-    for request in ["new", "room 0 0", "character 0"] {
-        server.set(request);
-    }
-    for (class, level) in levels.0.into_iter().enumerate() {
-        server.set(format_args!("be 0 level_{class} {level}"));
-    }
-    server.set(format_args!("be 0 experience {experience}"));
-}
-
-/// `exp_table`, entry by entry: what stops somebody of each level from learning more is the sum for
-/// their next two levels, and what a death leaves is one less than for the next one.
-#[test]
-fn every_level_needs_as_much_as_in_the_server() {
-    let mut server = server();
-    for level in 1..u8::MAX {
-        let levels = Levels::one(Class::Warrior, level);
-        let limit = experience::limit(levels.learner());
-        somebody(&mut server, levels, limit);
-        let full = server.does("gain 0 1");
-        assert_eq!(full.seen.body(0).experience, limit - 1, "level {level}");
-        let read = After::of(&full, 0).read;
-        assert!(read.contains("You must go gain"), "level {level}: {read}");
-        somebody(&mut server, levels, limit - 3);
-        let more = server.does("gain 0 1");
-        assert!(more.seen.body(0).experience > limit - 3, "level {level}");
-
-        somebody(&mut server, levels, limit);
-        let dead = server.does("die 0");
-        let left = experience::after_death(limit, levels.learner());
-        assert_eq!(dead.parts("dead"), [[0, left]], "level {level}");
-    }
-}
-
 const TWO: &str = "of two classes";
 const MANY: &str = "of three classes or more";
 const OTHER: &str = "somebody of a sex without a name has a title";

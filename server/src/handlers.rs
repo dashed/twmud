@@ -25,8 +25,8 @@ use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
     aliases, asking, attacking, carrying, drinking, fame, fight, giving, guilds, idle, looking,
-    mail, movement, notices, oneself, pkill, presence, reading, settings, shapes, tag, tells,
-    wearing, who,
+    mail, masters, movement, notices, oneself, pkill, presence, reading, settings, shapes, tag,
+    tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -303,6 +303,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             socials::pose(play, &texts.deeds, given.who);
         },
         Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
+        Handler::Practice => |play, given| masters::practice(play, given.who, given.argument),
         Handler::PsiAttack => uses_a_skill,
         Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
@@ -513,7 +514,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::PhantasmalKiller
         | Handler::Pick
         | Handler::Player
-        | Handler::Practice
         | Handler::Probe
         | Handler::PulseSkill
         | Handler::Purge

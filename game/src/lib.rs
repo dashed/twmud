@@ -48,6 +48,7 @@ pub mod lightning;
 pub mod looking;
 pub mod mail;
 pub mod map;
+pub mod masters;
 pub mod moment;
 pub mod monsters;
 pub mod morgue;

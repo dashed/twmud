@@ -28,6 +28,10 @@ mod flee;
 mod hits;
 #[cfg(kani)]
 mod left;
+#[cfg(all(kani, feature = "game"))]
+mod lesson;
+#[cfg(kani)]
+mod level;
 #[cfg(kani)]
 mod position;
 #[cfg(all(kani, feature = "game"))]

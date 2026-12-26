@@ -2,7 +2,9 @@
 //! `advance_level` in db.player.c and `do_start` in act.wizard.c.
 
 use super::super::World;
-use super::{CharacterId, Conditions, Player, Who};
+use rules::progress::CannotRise;
+
+use super::{CharacterId, Conditions, Life, Who};
 use crate::calendar::UnixTime;
 use crate::class::Class;
 use crate::class::rise::Riser;
@@ -26,54 +28,86 @@ pub struct Beginner {
 }
 
 impl World {
-    /// One level more in this class. What they never had before brings hit points and practices, and
-    /// a monk hits better. Says which level it is now, or nothing for whoever is gone or no player
-    /// in their own body.
+    /// One level more in this class for nothing, as for whoever begins to play, with all that comes of it. Says
+    /// which level it is now. None for whoever is gone or no player in their own body.
     pub fn gains_a_level(
         &mut self,
         who: CharacterId,
         class: Class,
         random: &mut impl Random,
     ) -> Option<u8> {
+        let life = self.own_life(who)?;
+        let highest = life.level();
+        let level = life.rises(class);
+        self.has_risen(who, class, (highest, level), random);
+        Some(level)
+    }
+
+    /// The same for the experience that it takes. Nothing changes if they cannot rise so.
+    pub fn earns_a_level(
+        &mut self,
+        who: CharacterId,
+        class: Class,
+        random: &mut impl Random,
+    ) -> Option<Result<u8, CannotRise>> {
+        let life = self.own_life(who)?;
+        let highest = life.level();
+        let earned = life.earns_a_level(class);
+        if let Ok(level) = earned {
+            self.has_risen(who, class, (highest, level), random);
+        }
+        Some(earned)
+    }
+
+    /// That of a player in their own body.
+    fn own_life(&mut self, who: CharacterId) -> Option<&mut Life> {
+        let is = self.characters.get_mut(who)?;
+        matches!(is.who, Who::Player(..)).then_some(&mut is.life)
+    }
+
+    /// They have this level in this class now, and the first number was the highest of all of theirs before.
+    /// What they never had before brings hit points and practices, and a monk hits better.
+    fn has_risen(
+        &mut self,
+        who: CharacterId,
+        class: Class,
+        (highest, level): (u8, u8),
+        random: &mut impl Random,
+    ) {
         let place = class as usize;
-        let character = self.characters.get_mut(who)?;
-        let highest = character.life.level();
+        let (classes, abilities) = (self.classes_of(who), self.abilities_of(who));
+        let (Some(classes), Some(abilities)) = (classes, abilities) else {
+            return;
+        };
+        let Some(character) = self.characters.get_mut(who) else {
+            return;
+        };
         let Who::Player(_, player) = &mut character.who else {
-            return None;
+            return;
         };
         let learned = &mut player.learned;
         if learned.hit_point_rule == 0 {
             learned.hit_point_rule = if highest < OLD_FROM { 1 } else { 2 };
         }
-        let level = character.life.rises(class);
-        let is_new = level > learned.highest[place];
-        let rule = learned.hit_point_rule;
-        if is_new {
+        if level > learned.highest[place] {
             learned.highest[place] = level;
-            let (classes, abilities) = (self.classes_of(who)?, self.abilities_of(who)?);
             let riser = Riser {
                 class,
                 level,
                 classes,
                 constitution: abilities.constitution(),
                 wisdom: abilities.wisdom(),
-                rule,
+                rule: learned.hit_point_rule,
             };
-            let points = riser.hit_points(random);
-            let character = self.characters.get_mut(who)?;
             let own = character.causes.own_mut();
-            own.most_hit_points = own.most_hit_points.wrapping_add(points);
-            if let Who::Player(_, player) = &mut character.who {
-                player.hands.train(class, level);
-                player.learned.practices = riser.practices(player.learned.practices);
-            }
+            own.most_hit_points = own.most_hit_points.wrapping_add(riser.hit_points(random));
+            player.hands.train(class, level);
+            learned.practices = riser.practices(learned.practices);
         }
-        let character = self.characters.get_mut(who)?;
-        if character.player().is_some_and(Player::is_god) {
+        if player.is_god() {
             character.conditions = Conditions::new(-1, -1, -1);
         }
         self.takes_title(who);
-        Some(level)
     }
 
     /// They have the first level of each of their classes by now, and get what everybody has who

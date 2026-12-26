@@ -21,7 +21,7 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
         let Some(level) = world.gains_a_level(who, class, random) else {
             return;
         };
-        tell_everybody(game, who, level);
+        tells_of_a_level(game, who, level);
     }
     let now = game.now();
     let Parts { world, random, .. } = game.parts();
@@ -37,7 +37,7 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
 }
 
 /// Everybody who plays reads of each level that somebody reaches: `advance_level`.
-fn tell_everybody(game: &mut impl Scene, who: CharacterId, level: u8) {
+pub(crate) fn tells_of_a_level(game: &mut impl Scene, who: CharacterId, level: u8) {
     let name = game
         .world()
         .character(who)

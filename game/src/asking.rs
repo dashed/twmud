@@ -98,23 +98,9 @@ pub fn levels(game: &mut impl Pages, who: CharacterId, argument: &[u8]) {
     let Some(letter) = argument.first() else {
         return game.tell(who, "You must supply a class!\n\r");
     };
-    let class = match letter.to_ascii_lowercase() {
-        b'c' => Class::Cleric,
-        b'w' => Class::Warrior,
-        b'm' => Class::Mage,
-        b't' => Class::Thief,
-        // As in "knight": the other names with these letters came first.
-        b'k' => Class::Paladin,
-        b'd' => Class::Druid,
-        b's' => Class::Psionicist,
-        b'r' => Class::Ranger,
-        b'h' => Class::Shifter,
-        b'o' => Class::Monk,
-        b'b' => Class::Bard,
-        _ => {
-            let text = [b"I don't recognize ", argument, b"\n\r"].concat();
-            return game.tell(who, &text);
-        }
+    let Some(class) = Class::by_letter(*letter) else {
+        let text = [b"I don't recognize ", argument, b"\n\r"].concat();
+        return game.tell(who, &text);
     };
     let mut table =
         "\n\r[Level]    Exp   | Para | Rod  | Petr | Brth | Spll | Title \n\r".to_string();

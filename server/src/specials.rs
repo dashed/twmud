@@ -13,6 +13,7 @@ use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
 use game::gateways::{self, Gateway};
+use game::masters::Master;
 use game::monsters::procedures::{self, Compiled};
 use game::morgue::MORGUE;
 use game::movement::come_into;
@@ -26,8 +27,8 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
 use game::world::number::RoomNumber;
 use game::{
-    bank, carrying, clans, drinking, dump, guilds, hero_ring, inn, lamp, pawnshop, prayers,
-    presence, shops, socials,
+    bank, carrying, clans, drinking, dump, guilds, hero_ring, inn, lamp, masters, pawnshop,
+    prayers, presence, shops, socials,
 };
 
 use crate::acting::Owner;
@@ -96,6 +97,8 @@ procedures! {
     Keeper,
     /// Whoever comes out of the item serves whoever wears it.
     Lamp,
+    /// The monster raises and teaches the people of its class.
+    GuildMaster,
     /// The room has the corpses of players behind it.
     Morgue,
     /// The room gives a little for anything.
@@ -119,6 +122,7 @@ enum Found {
     Emperor(CharacterId),
     Gateway(Gateway),
     Keeper(CharacterId),
+    GuildMaster(Master),
     Receptionist(CharacterId),
     Still(CharacterId, &'static Still),
 }
@@ -130,6 +134,7 @@ impl Found {
             Found::Emperor(_) => Procedure::Emperor,
             Found::Gateway(_) => Procedure::Gateway,
             Found::Keeper(_) => Procedure::Keeper,
+            Found::GuildMaster(_) => Procedure::GuildMaster,
             Found::Receptionist(_) => Procedure::Receptionist,
             Found::Still(..) => Procedure::Still,
         }
@@ -188,7 +193,10 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         Compiled::MobHeroRing => Some(Found::Emperor(who)),
-        _ => Gateway::of_monster(world, who).map(Found::Gateway),
+        _ => {
+            let master = Master::of(world, who).map(Found::GuildMaster);
+            master.or_else(|| Gateway::of_monster(world, who).map(Found::Gateway))
+        }
     }
 }
 
@@ -218,6 +226,7 @@ pub fn takes<P>(
     let takes = match found {
         Found::Emperor(emperor) => hero_ring::emperor(play, emperor, who, command),
         Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
+        Found::GuildMaster(master) => masters::command(play, master, who, command, argument),
         Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
         Found::Gateway(gateway) => gateways::hears(play, gateway, who, command, argument),
         Found::Still(it, still) => still.hears(play, it, who, command, argument),
@@ -243,6 +252,7 @@ pub fn takes<P>(
             Procedure::Renamer => clans::renames(play, who, command, argument),
             Procedure::Emperor
             | Procedure::Gateway
+            | Procedure::GuildMaster
             | Procedure::Keeper
             | Procedure::Receptionist
             | Procedure::Still => false,

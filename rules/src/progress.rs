@@ -10,7 +10,7 @@
 //! }
 //! ```
 
-use crate::experience::{self, CLASSES, Learned, Learner};
+use crate::experience::{self, CLASSES, HIGHEST_MORTAL, Learned, Learner};
 
 /// The experience and the levels of a player or a monster.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +30,15 @@ pub struct Before {
     pub class: usize,
     pub level: u8,
     pub experience: i64,
+}
+
+/// Why somebody cannot rise by what they have learned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotRise {
+    /// They have the highest level of a mortal, or more.
+    Highest,
+    /// They have less experience than the level costs.
+    TooLittle,
 }
 
 /// Somebody has given away so much experience. It can be theirs again once:
@@ -177,7 +186,26 @@ impl Progress {
         is_new
     }
 
-    /// One level more in this class, which it is now.
+    /// One level more in this class, for the experience that it takes, and which level it is now.
+    ///
+    /// # Errors
+    ///
+    /// Nothing changes for whoever has the highest level of a mortal, or too little experience.
+    pub fn earns_a_level(&mut self, class: usize) -> Result<u8, CannotRise> {
+        let level = self.levels[class];
+        if level >= HIGHEST_MORTAL {
+            return Err(CannotRise::Highest);
+        }
+        let costs = experience::for_next(level);
+        if self.experience < costs {
+            return Err(CannotRise::TooLittle);
+        }
+        self.experience -= costs;
+        Ok(self.rises(class))
+    }
+
+    /// One level more in this class for nothing, and which level it is now: for whoever begins to play, and
+    /// by a god.
     pub fn rises(&mut self, class: usize) -> u8 {
         self.levels[class] = self.levels[class].wrapping_add(1);
         self.levels[class]
@@ -383,6 +411,50 @@ mod proofs {
         kani::cover!(rises && other != class, "another");
         assert!(other == class || after.levels()[other] == before.levels()[other]);
         assert!(after.experience() == before.experience());
+    }
+
+    /// Whoever rises has paid just what the level costs, from what they have, and has one level more in this
+    /// class and in no other. Whoever does not has all that they had.
+    fn a_level_is_paid(earns: impl FnOnce(&mut Progress, usize) -> Result<u8, CannotRise>) {
+        let (before, class) = (anybody(), any_class());
+        let (had, level) = (before.experience(), before.levels()[class]);
+        let costs = experience::for_next(level);
+        kani::cover!(level > HIGHEST_MORTAL, "above all mortals");
+        kani::cover!(level == 10 && had == costs, "just enough");
+        kani::cover!(level == 10 && had == costs - 1, "one point is missing");
+        let mut after = before;
+        let earned = earns(&mut after, class);
+        let is_mortal = level < HIGHEST_MORTAL;
+        match earned {
+            Ok(now) => {
+                assert!(is_mortal && had >= costs);
+                assert!(after.experience() == had - costs && after.experience() >= 0);
+                assert!(now == level + 1 && after.levels()[class] == now);
+                let other = any_class();
+                assert!(other == class || after.levels()[other] == before.levels()[other]);
+            }
+            Err(why) => {
+                assert!(after == before);
+                assert!(!is_mortal || had < costs);
+                assert!(is_mortal == (why == CannotRise::TooLittle));
+            }
+        }
+    }
+
+    #[kani::proof]
+    fn a_level_costs_its_experience() {
+        a_level_is_paid(Progress::earns_a_level);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_level_for_nothing_is_noticed() {
+        a_level_is_paid(|who, class| {
+            let had = who.experience;
+            let earned = who.earns_a_level(class);
+            who.experience = had;
+            earned
+        });
     }
 
     #[kani::proof]

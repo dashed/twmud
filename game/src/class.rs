@@ -37,6 +37,25 @@ impl Class {
         Class::Monk,
         Class::Bard,
     ];
+
+    /// The class that somebody means by its first letter, or by another one for a class whose name begins as
+    /// that of an earlier one: a knight, a psionicist (`s`), a shifter (`h`) and a monk (`o`).
+    pub fn by_letter(letter: u8) -> Option<Class> {
+        Some(match letter.to_ascii_lowercase() {
+            b'm' => Class::Mage,
+            b'c' => Class::Cleric,
+            b'w' => Class::Warrior,
+            b't' => Class::Thief,
+            b'k' => Class::Paladin,
+            b'd' => Class::Druid,
+            b's' => Class::Psionicist,
+            b'r' => Class::Ranger,
+            b'h' => Class::Shifter,
+            b'o' => Class::Monk,
+            b'b' => Class::Bard,
+            _ => return None,
+        })
+    }
 }
 
 /// A level for each class: of somebody, 0 for a class that they do not have, or of what one can

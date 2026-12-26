@@ -22,6 +22,8 @@ known("game::gods::shutdown::Next").
 % What somebody writes for a board is with their connection until it ends, and only then a message there.
 known("game::boards::Draft"). known("game::boards::Ended"). known("game::boards::BoardNumber").
 known("game::boards::LONGEST_TEXT").
+% What a lesson brings somebody, which the world takes with one of the times that they can practice.
+known("game::skills::lessons::Lesson").
 % Parts that stand beside what they tell of.
 teller(From) :- tells(M), within(From, M).
 tells("game::effects::texts"). tells("game::calendar::hour").

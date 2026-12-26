@@ -42,6 +42,10 @@ owner("rite_goes_on", "game::spells::together"). owner("end_rites", "game::spell
 owner("give_item", "game::player::saving"). owner("give_gold", "game::player::saving").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
+% A level (A7): for nothing to whoever begins to play, and for their experience with a guild master. All read of it.
+owner("gains_a_level", "game::presence::start"). owner("earns_a_level", "game::masters").
+% A lesson takes one of the times that somebody can practice, and only the one that they asked for brings one.
+owner("has_a_lesson", "game::masters").
 % Whose body is whose (A12): a god who is let out of a monster is told so.
 owner("give_back", "game::shapes").
 % The way out of the world (B11, B12, B15): whom they followed, who followed, listened to and fought them read
