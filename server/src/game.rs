@@ -224,8 +224,11 @@ impl<P> Play<'_, P> {
         for line in player::warnings(save.save()) {
             log::all_gods_read(self, &line);
         }
-        let is = save.save().character.names.name.as_bytes();
-        if !is.eq_ignore_ascii_case(name.as_bytes()) {
+        // LoadChar takes the name from the file before this save can be used
+        // at the menu. ReadPlayer leaves a misnamed save out of the lists.
+        let (save, other) = save.out_of(name);
+        if let Some(other) = other {
+            let is = other.as_bytes();
             if part == Read::Lists {
                 let file = files::player_file(&file);
                 let start = format!("{file}: file contains wrong player (");

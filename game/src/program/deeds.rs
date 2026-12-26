@@ -113,13 +113,16 @@ fn refusal(world: &live::World, who: CharacterId) -> Option<&'static str> {
 
 /// A mistake, for whoever wrote the program: `mob_log`.
 fn complain(game: &mut impl Scene, who: CharacterId, what: &str) {
-    let world = game.world();
-    let Some(Kind::Monster(number)) = world.character(who).map(|is| is.kind()) else {
+    let Some(is) = game.world().character(who) else {
         return;
     };
-    let name = world.name_of(who).unwrap_or_default();
+    let Kind::Monster(number) = is.kind() else {
+        return;
+    };
+    let name = is.about().short_description.as_bytes();
     let place = format!(", VNum {number}): {what}");
-    let text = [b"Mob (", name, place.as_bytes()].concat();
+    let mut text = [b"Mob (", name, place.as_bytes()].concat();
+    text.truncate(1024 + 100 - 1); // MAX_INPUT_LENGTH + 100 with a final zero
     all_gods_read(game, &text);
 }
 

@@ -1227,7 +1227,7 @@ fn comings_and_goings(seed: u64) -> History {
         objects: vec![charm],
         ..in_room(TEMPLE, CID)
     };
-    History::new("comings", seed, empty_world)
+    let mut story = History::new("comings", seed, empty_world)
         .player(CID, cid, false)
         .newcomer(ANN)
         .newcomer(BOB)
@@ -1260,7 +1260,15 @@ fn comings_and_goings(seed: u64) -> History {
         .step("cid has another home", &[(CID, "temple")], 3)
         .step("time passes", &[], 320)
         .step("cid goes", &[(CID, "quit")], 3)
-        .stop()
+        .player(IDA, in_room(TEMPLE, IDA), false)
+        .player(JAN, in_room(TEMPLE, JAN), false)
+        .connects(JAN, &[JAN, PASSWORD, "", "2", "Jan is here.", "@", "0"])
+        .stop();
+    // Jan writes a description at the menu. The two saves used to have the same name.
+    let jan = story.players.iter_mut().find(|p| p.name == JAN).unwrap();
+    let save = jan.save.take().unwrap();
+    jan.save = Some(conformance::playable::named(save, IDA));
+    story
 }
 
 /// Three who own something that makes sounds, and behind it a bag. The first sound of a thing comes after as
@@ -5495,6 +5503,7 @@ fn the_log(seed: u64) -> History {
             ],
         ),
         ("a parcel", &[(ANN, "post ribbon propbob")]),
+        ("a monster", &[(GOD, "force dummy mpkill")]),
         // The newest connection goes first. The first knock comes before either switch, the next after both.
         (
             "the bell",
@@ -6254,6 +6263,11 @@ fn gods_read_of_the_log_what_they_want() {
         ("with the channel", EVE, "Turning log channel on."),
         ("with the channel", EVE, "[Page: Propbob any you do]"),
         ("a parcel", ANN, "She smiles and vanishes."),
+        (
+            "a monster",
+            GOD,
+            "VNum 545): mkill called with no argument]",
+        ),
         ("the bell", GOD, bell),
         ("the bell", EVE, bell),
         ("it rings again", DEE, bell),
