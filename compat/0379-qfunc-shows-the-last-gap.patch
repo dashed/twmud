@@ -1,0 +1,16 @@
+Show the last gap between rooms
+
+Include the last room in the search for unused numbers.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1564,7 +1564,7 @@ void do_qfunction(struct char_data *ch, char *arg, int cmd) {
+       send_to_char("Rooms:\n\r", ch);
+       sprintf(buf, "Start   End   (Range) Zone #\n\r");
+       send_to_char(buf, ch);
+-      for(i=0;i<top_of_world;i++) {
++      for(i=0;i<=top_of_world;i++) {
+          rm = real_roomp(i);
+          if(rm) {
+ 	    if(curcount>=count) {
