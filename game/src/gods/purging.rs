@@ -2,20 +2,54 @@
 //! whole rooms. `do_purge` in act.wizard.c.
 
 use super::places::is_a_monster;
+use super::snoop;
 use super::whom::{Purge, right, trust};
 use crate::commands::{first_that_counts, whole, without_sign};
 use crate::find::{self, People, Things, Wanted};
-use crate::gods::admission::Doorkeeping;
 use crate::leaving::{self, Leaver};
-use crate::looking;
+use crate::looking::{self, Eyes};
 use crate::movement::come_into;
-use crate::player::saving::{IN_THE_GAME, Kept, keep};
-use crate::presence::Scene;
+use crate::player::saving::{IN_THE_GAME, Kept, Saving, keep};
+use crate::presence;
+use crate::save::InFile;
+use crate::session::Name;
 use crate::shapes;
-use crate::telling::{Act, Telling, To};
+use crate::telling::{Act, Attention, Telling, To};
 use crate::world::live::{Character, CharacterId, Place, RoomId};
 use crate::world::number::RoomNumber;
 use crate::world::trust::{DEMIGOD, IMPLEMENTOR, SAINT};
+
+/// When a body leaves for good its player has no seat, even with no connection.
+pub trait Scene: Saving + Eyes {
+    fn leaves_the_auction(&mut self, who: CharacterId);
+    fn purged(&mut self, who: CharacterId, player: &Name);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target<T> {
+    Monster,
+    Shape,
+    Player(T),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stays {
+    NoSave,
+    NotSure(InFile),
+}
+
+impl<I> Target<Option<I>> {
+    /// Only a player leaving the game needs a receipt. The other two stay distinct even
+    /// when they are the bodies of players.
+    fn checked<T>(self, save: impl FnOnce(I) -> Result<T, InFile>) -> Result<Target<T>, Stays> {
+        match self {
+            Self::Monster => Ok(Target::Monster),
+            Self::Shape => Ok(Target::Shape),
+            Self::Player(None) => Err(Stays::NoSave),
+            Self::Player(Some(body)) => save(body).map(Target::Player).map_err(Stays::NotSure),
+        }
+    }
+}
 
 /// What the others read of it is all that is different.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +62,7 @@ const NO: &str = "I'm sorry, Dave.  I can't let you do that.\n\r";
 
 /// `purge`, `purge NAME` and `purge room FIRST [LAST]`. In a shape and in a borrowed monster a god does
 /// nothing by it.
-pub fn purge(game: &mut (impl Scene + Doorkeeping), who: CharacterId, argument: &[u8], how: How) {
+pub fn purge(game: &mut impl Scene, who: CharacterId, argument: &[u8], how: How) {
     if is_a_monster(game.world(), who) {
         return;
     }
@@ -58,13 +92,25 @@ pub fn purge(game: &mut (impl Scene + Doorkeeping), who: CharacterId, argument: 
     }
 }
 
-fn somebody(game: &mut (impl Scene + Doorkeeping), who: CharacterId, other: CharacterId, how: How) {
+fn somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId, how: How) {
     let world = game.world();
     let is_player = world.character(other).is_some_and(Character::is_player);
     let may = trust(world, who) >= SAINT && right::<Purge>(world, who, other).is_ok();
     if is_player && !may {
         return game.tell(who, NO);
     }
+    let target = if world.is_themselves(other) {
+        let has = world.has_theirs(other);
+        Target::Player(world.has_a_save(has).then_some(has))
+    } else if is_player {
+        Target::Shape
+    } else {
+        Target::Monster
+    };
+    let ready = target.checked(|body| keep(game, body, IN_THE_GAME));
+    let Ok(target) = ready else {
+        return game.tell(who, "!!! SAVE FAILED !!! They are still here.\n\r");
+    };
     let (theirs, others) = match how {
         How::Purge => (
             "$n disintegrates you! Ahhhh your molecules are ripping apart!",
@@ -74,44 +120,41 @@ fn somebody(game: &mut (impl Scene + Doorkeeping), who: CharacterId, other: Char
     };
     game.act(&Act::new(theirs, who).towards(other), To::Other);
     game.act(&Act::new(others, who).towards(other), To::Room);
-    ends(game, other);
-    // Nobody reads it who meant themselves.
-    game.tell(who, "Ok.\n\r");
-}
-
-/// A monster is gone with all that it has. A player in another body comes back out of it. If it was their
-/// own body that was meant, they are saved with all that they have and leave the game, and nobody plays them
-/// any more: `purge_char`.
-fn ends(game: &mut (impl Scene + Doorkeeping), who: CharacterId) {
-    let world = game.world();
-    if !world.character(who).is_some_and(Character::is_player) {
-        // Whoever is dead already leaves with their death.
-        let _ = leaving::leaves(game, Leaver::Monster(who));
-        return;
+    match target {
+        Target::Monster => {
+            let _ = leaving::leaves(game, Leaver::Monster(other));
+        }
+        Target::Shape => {
+            let now = game.now();
+            shapes::come_back(game, other, now);
+        }
+        Target::Player(kept) => {
+            let acting = game.world().body_of(other);
+            if acting != other && shapes::returns_after_save(game, acting, &kept).is_err() {
+                return game.tell(who, NO);
+            }
+            let Kept { file, account, .. } = kept;
+            let linked = game.attention(other) != Attention::Away;
+            if linked {
+                snoop::is_gone(game, other);
+            }
+            game.leaves_the_auction(other);
+            if linked {
+                presence::tells_of_the_link(game, other);
+            }
+            if leaving::leaves(game, Leaver::Player(other, file)).is_err() {
+                return game.tell(who, NO);
+            }
+            game.purged(other, &account.name);
+        }
     }
-    let (own, acting) = (world.who_is(who), world.body_of(who));
-    if acting != own {
-        let now = game.now();
-        shapes::come_back(game, acting, now);
-    }
-    if own != who {
-        return;
-    }
-    // Without a link hardly anybody sees them. That is not for their next login.
-    let seen = game.world().unseen_below(own);
-    game.turns_out(own, b"");
-    game.world_mut().hides_below(own, seen);
-    // If there is no save, what they have would be lost: they stay, without a link.
-    // What `find` says of them stays as it was, as with the dead.
-    if let Ok(Kept { file, account, .. }) = keep(game, own, IN_THE_GAME)
-        && leaving::leaves(game, Leaver::Player(own, file)).is_ok()
-    {
-        game.has_left(account);
+    if who != other {
+        game.tell(who, "Ok.\n\r");
     }
 }
 
 /// The room is empty but for the players.
-fn all_that_is_here(game: &mut (impl Scene + Doorkeeping), who: CharacterId, how: How) {
+fn all_that_is_here(game: &mut impl Scene, who: CharacterId, how: How) {
     let world = game.world();
     if trust(world, who) < DEMIGOD {
         return;
@@ -129,7 +172,7 @@ fn all_that_is_here(game: &mut (impl Scene + Doorkeeping), who: CharacterId, how
     let is_monster = |one: &CharacterId| world.character(*one).is_some_and(|is| !is.is_player());
     let monsters: Vec<_> = world.people(room).filter(is_monster).collect();
     for one in monsters {
-        ends(game, one);
+        let _ = leaving::leaves(game, Leaver::Monster(one));
     }
     let things: Vec<_> = game.world().items_in(Place::Room(room)).collect();
     for item in things {
@@ -138,7 +181,7 @@ fn all_that_is_here(game: &mut (impl Scene + Doorkeeping), who: CharacterId, how
 }
 
 /// The rooms with these numbers are gone, and whoever and whatever was there is in the void.
-fn rooms(game: &mut (impl Scene + Doorkeeping), who: CharacterId, argument: &[u8]) {
+fn rooms(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if trust(game.world(), who) < IMPLEMENTOR {
         return game.tell(who, NO);
     }
@@ -185,4 +228,55 @@ fn crumbles(game: &mut impl Scene, room: RoomId) {
     }
     let gone = game.world_mut().remove_room(room);
     debug_assert!(gone.is_ok(), "nobody and nothing is there any more");
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn only_a_certain_save_lets_a_player_leave() {
+        let body: u8 = kani::any();
+        let wanted = match kani::any::<u8>() {
+            0 => Target::Monster,
+            1 => Target::Shape,
+            2 => Target::Player(None),
+            _ => Target::Player(Some(body)),
+        };
+        let outcome = match kani::any::<u8>() {
+            0 => Err(InFile::Last),
+            1 => Err(InFile::This),
+            2 => Err(InFile::Unknown),
+            _ => Ok(body),
+        };
+        let mut wrote = None;
+        let ready = wanted.checked(|one| {
+            assert!(wrote.replace(one).is_none());
+            outcome
+        });
+        match wanted {
+            Target::Monster | Target::Shape => {
+                assert!(wrote.is_none());
+                assert!(matches!(
+                    (wanted, ready),
+                    (Target::Monster, Ok(Target::Monster)) | (Target::Shape, Ok(Target::Shape))
+                ));
+            }
+            Target::Player(None) => {
+                assert!(wrote.is_none() && ready == Err(Stays::NoSave));
+            }
+            Target::Player(Some(one)) => {
+                assert!(wrote == Some(one));
+                match outcome {
+                    Ok(receipt) => assert!(ready == Ok(Target::Player(receipt))),
+                    Err(which) => {
+                        kani::cover!(which == InFile::This, "the new file may not last");
+                        kani::cover!(which == InFile::Unknown, "neither file could be read");
+                        assert!(ready == Err(Stays::NotSure(which)));
+                        assert!(wanted.checked(Ok) == Ok(Target::Player(one)));
+                    }
+                }
+            }
+        }
+    }
 }

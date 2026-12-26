@@ -1,9 +1,9 @@
 //! The commands of gods: whom they may touch ([`whom`]), where somebody is ([`places`]), how
 //! others see them ([`seen`]), their connections ([`links`]), acting through others ([`through`]),
-//! listening to them ([`snoop`]), helping players ([`favors`]), reading what is programmed ([`listings`]), what others have left for
-//! them ([`messages`]) and which numbers are free ([`gaps`]), bringing something new ([`loading`]),
-//! changing it ([`tinkering`]) and taking it away ([`purging`]). And here, what they can set: the fields of
-//! `@set`, and which numbers go there.
+//! listening to them ([`snoop`]), helping players ([`favors`]), reading what is programmed
+//! ([`listings`]), what others have left for them ([`messages`]) and which numbers are free ([`gaps`]),
+//! bringing something new ([`loading`]), changing it ([`tinkering`]) and taking it away ([`purging`]).
+//! The fields of `@set` and which numbers go there are here too.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
 //! what is sensible, which is for the gods to say. `set_bounds` in act.wizard.c is the same table, with

@@ -718,16 +718,30 @@ impl Sessions {
             .map(|(id, _)| *id)
     }
 
-    /// A body has left the world: its player has quit, rented a room or died, or a god has taken it
-    /// out. Whoever controls it is at the menu again, with the character as it is now, but in no
-    /// room.
-    #[must_use]
-    pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
-        if self.adrift.gone(&account.name) {
+    /// The body has left the world. Take its one seat, wherever it was.
+    fn finished(&mut self, body: &Name) -> Option<(Id, Session)> {
+        if self.adrift.gone(body) {
             return None;
         }
-        let to = self.controller(&account.name)?;
-        let session = self.all.remove(&to)?;
+        let to = self.controller(body)?;
+        Some((to, self.all.remove(&to)?))
+    }
+
+    /// The player is already saved and gone. The connection ends without a menu.
+    #[must_use]
+    pub fn purged(&mut self, body: &Name, outside: &mut impl Outside) -> Option<Sent> {
+        let (to, session) = self.finished(body)?;
+        let Stage::Playing(_, busy) = session.stage else {
+            return None;
+        };
+        busy.ends(self, outside);
+        Some(Sent::end(to, ""))
+    }
+
+    /// Whoever quits, rents a room or dies is at the menu again, with the character as it is now.
+    #[must_use]
+    pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
+        let (to, session) = self.finished(&account.name)?;
         let Stage::Playing(seat, busy) = session.stage else {
             return None;
         };

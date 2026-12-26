@@ -237,11 +237,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     game.leaves_the_auction(who);
     save(game, who, false);
     if why == Lost::Link {
-        let act = Act::new("$n has lost $s link.", who).hidden();
-        game.act(&act, To::Room);
-        let name = game.world().name_of(game.world().who_is(who));
-        let text = [b"Closing link to: ", name.unwrap_or_default(), b"."].concat();
-        logs(game, Entry::new(Subject::Players, Gods::All, &text));
+        tells_of_the_link(game, who);
     }
     game.stops_writing(who);
     following::part(game, who);
@@ -253,6 +249,15 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
         1
     };
     game.world_mut().hides_below(who, below);
+}
+
+/// What the room and the log hear whenever a connection is closed.
+pub(crate) fn tells_of_the_link(game: &mut impl Telling, who: CharacterId) {
+    let act = Act::new("$n has lost $s link.", who).hidden();
+    game.act(&act, To::Room);
+    let name = game.world().name_of(game.world().who_is(who));
+    let text = [b"Closing link to: ", name.unwrap_or_default(), b"."].concat();
+    logs(game, Entry::new(Subject::Players, Gods::All, &text));
 }
 
 /// That of this body, which is 0 in another shape.

@@ -7,8 +7,8 @@ use game::following::{self, Manner};
 use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
-    admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising, seen,
-    shutdown, snoop, system, through, tinkering,
+    admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising,
+    seen, shutdown, snoop, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;

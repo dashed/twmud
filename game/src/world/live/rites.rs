@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | somebody waits for others who cast the same | they cast it alone | they are elsewhere, or somebody joins them |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
-//! | a room is a forest | one of those is in it | its time is over: it is again what it was |
+//! | a room is a forest | one of those is in it | its time is over, or the room goes |
 //!
 //! All that is somebody's ends with them, whichever way they go: [`Left`](super::Left) has the rooms.
 
@@ -40,6 +40,7 @@ enum Does {
 /// What of a room is not its own while it is a forest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Own {
+    rite: RiteId,
     sector: Coded<Sector>,
     is_indoors: bool,
 }
@@ -116,15 +117,15 @@ impl World {
             self.rites.remove(before);
         }
         if self.character(who).is_some() {
-            self.rite_begins(Rite { of: who, does });
+            let _ = self.rite_begins(Rite { of: who, does });
         }
     }
 
-    fn rite_begins(&mut self, rite: Rite) {
+    fn rite_begins(&mut self, rite: Rite) -> Option<RiteId> {
         // After 2^64 of them there are no more.
-        if let Ok(rite) = self.rites.insert(rite) {
-            self.waits(1, Timer::Rite(Performing { rite }));
-        }
+        let rite = self.rites.insert(rite).ok()?;
+        self.waits(1, Timer::Rite(Performing { rite }));
+        Some(rite)
     }
 
     /// A pulse of it is over. What it says if that was the last one. Nobody reads of it when whoever waited
@@ -166,18 +167,30 @@ impl World {
         if self.forests.0.contains_key(&room) {
             return;
         }
+        let does = Does::Grows { room, left };
+        let Some(rite) = self.rite_begins(Rite { of, does }) else {
+            return;
+        };
         let Some(is) = self.room_mut(room) else {
+            self.rites.remove(rite);
             return;
         };
         let own = Own {
+            rite,
             sector: is.sector,
             is_indoors: is.flags.has(RoomFlags::INDOORS),
         };
         is.sector = Sector::Forest.into();
         is.flags = is.flags.without(RoomFlags::INDOORS);
         self.forests.0.insert(room, own);
-        let does = Does::Grows { room, left };
-        self.rite_begins(Rite { of, does });
+    }
+
+    /// The empty room can now leave. End its spell while it can still be found.
+    /// The druid's own rite can go on in other rooms.
+    pub(super) fn ends_in(&mut self, room: RoomId) {
+        if let Some(own) = self.forests.0.get(&room) {
+            self.end_rite(own.rite);
+        }
     }
 
     /// The room that is no forest any more, if it was that.
@@ -215,6 +228,14 @@ impl World {
                 wrong.push(format!("{id:?} goes on by {:?}, who is gone", rite.of));
             }
             if let Does::Grows { room, .. } = rite.does {
+                if self.room(room).is_none() {
+                    wrong.push(format!("{id:?} still holds the lost room {room:?}"));
+                }
+                if let Some(own) = self.forests.0.get(&room)
+                    && own.rite != id
+                {
+                    wrong.push(format!("{room:?} holds another rite than {id:?}"));
+                }
                 match forests.iter().position(|one| *one == room) {
                     Some(at) => drop(forests.swap_remove(at)),
                     None => wrong.push(format!(

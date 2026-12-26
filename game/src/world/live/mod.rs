@@ -328,6 +328,7 @@ impl World {
         if self.is_in_use(id) {
             return Err(CannotRemove::InUse);
         }
+        self.ends_in(id);
         let room = self.rooms.remove(id).ok_or(CannotRemove::Gone)?;
         self.by_number.remove(&room.number());
         Ok(room)

@@ -409,6 +409,18 @@ impl<P> speech::Speaking for Play<'_, P> {
     }
 }
 
+impl<P> game::gods::purging::Scene for Play<'_, P> {
+    fn leaves_the_auction(&mut self, who: CharacterId) {
+        presence::Scene::leaves_the_auction(self, who);
+    }
+
+    fn purged(&mut self, _: CharacterId, player: &Name) {
+        let sent = self.sessions.purged(player, self.game);
+        let _ = self.whole_save(player);
+        self.game.sends(sent);
+    }
+}
+
 impl<P> Doorkeeping for Play<'_, P> {
     fn sessions(&mut self) -> &mut Sessions {
         self.sessions

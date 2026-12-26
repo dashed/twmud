@@ -6,12 +6,12 @@
 use crate::calendar::UnixTime;
 use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
-use crate::player::saving::{Saving, save};
+use crate::player::saving::{Kept, Saving, save};
 use crate::pulse::ROUND;
 use crate::recovery;
 use crate::sight::View;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{Built, CannotChange, CharacterId, Energy, Kind, Store, Taking};
+use crate::world::live::{Back, Built, CannotChange, CharacterId, Energy, Kind, Store, Taking};
 use crate::world::number::{MonsterNumber, RoomNumber};
 use crate::zones::{self, Sweeps};
 use crate::{fight, following};
@@ -211,6 +211,34 @@ fn goes_home(
     now: UnixTime,
     words: Option<Words>,
 ) -> Result<CharacterId, CannotChange> {
+    let back = returns(game, body, now, words)?;
+    if back.from.is_some() {
+        save(game, back.body, false);
+    }
+    Ok(back.body)
+}
+
+/// They have been saved with all that is theirs in this body, and now leave in their own.
+pub(crate) fn returns_after_save(
+    game: &mut impl Saving,
+    body: CharacterId,
+    kept: &Kept,
+) -> Result<(), CannotChange> {
+    let world = game.world();
+    if world.name_of(world.who_is(body)) != Some(kept.account.name.as_bytes()) {
+        return Err(CannotChange::NotTheirOwn);
+    }
+    let words = world.character(body).map(|is| words(is.kind()));
+    let now = game.now();
+    returns(game, body, now, words).map(drop)
+}
+
+fn returns(
+    game: &mut impl Stage,
+    body: CharacterId,
+    now: UnixTime,
+    words: Option<Words>,
+) -> Result<Back, CannotChange> {
     if game.world().character(body).is_some_and(|is| is.is_shape()) {
         following::part(game, body);
     }
@@ -230,11 +258,7 @@ fn goes_home(
         }
         fights_go_along(game, shape, own);
     }
-    let _ = game.world_mut().shape_ends(returned);
-    if shape.is_some() {
-        save(game, own, false);
-    }
-    Ok(own)
+    Ok(game.world_mut().shape_ends(returned))
 }
 
 /// Somebody goes on fighting in another body, and whoever fights them fights that one, from the newest

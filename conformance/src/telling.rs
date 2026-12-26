@@ -1010,6 +1010,17 @@ impl Clock for Ours<'_> {
     }
 }
 
+impl game::gods::purging::Scene for Ours<'_> {
+    fn leaves_the_auction(&mut self, _: CharacterId) {
+        assert_eq!(self.auction, [None; 2]);
+    }
+
+    fn purged(&mut self, who: CharacterId, _: &game::session::Name) {
+        assert!(self.land.world.character(who).is_none());
+        self.events.push(Event::Gone(self.land.number(who)));
+    }
+}
+
 impl Eyes for Ours<'_> {
     fn follow_trail(&mut self, who: CharacterId) {
         // They read it, and go nowhere by it.
