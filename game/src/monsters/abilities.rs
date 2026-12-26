@@ -35,7 +35,7 @@ pub mod table;
 
 pub use doing::{NotHere, goes_off};
 pub use judging::worth;
-pub use reckoning::{Occasion, Side, Surroundings, Under};
+pub use reckoning::{Occasion, Side, Surroundings, Under, stuns_by_level};
 pub use table::{Abilities, Start};
 
 /// What a monster asks of the rest of the game to do all this.

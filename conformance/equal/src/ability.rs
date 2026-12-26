@@ -8,7 +8,7 @@ use std::ptr::{from_ref, null};
 
 use game::class::Levels;
 use game::effects::change::Flags;
-use game::monsters::abilities::{Occasion, Side, Surroundings, Under};
+use game::monsters::abilities::{Occasion, Side, Surroundings, Under, stuns_by_level};
 use game::skills::{Contender, Skill};
 use game::world::code::Coded;
 use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
@@ -187,13 +187,16 @@ fn is_worth_as_much(
         reaches(&now, what, there);
         let given = what == Skill::Disarm && now.could_disarm();
         assert_eq!(i32::from(given), there.disarm);
-        if there.by_level != 0 {
-            // The comparison in stuns_at_every_level uses both servers and the real
-            // exponential function, for all 511 differences between two levels.
-            assert!(matches!(what, Skill::Stun | Skill::Pinch));
+        let expected = if there.by_level == 0 {
+            there.worth
         } else {
-            assert!(rule(&now, what) == there.worth);
-        }
+            // Check the whole decision even here. Only the exponential itself
+            // is supplied by the table checked against C++ at all 511 differences.
+            assert!(matches!(what, Skill::Stun | Skill::Pinch));
+            let on = other.expect("stunning requires a target");
+            stuns_by_level(i32::from(one.level) - i32::from(on.level))
+        };
+        assert!(rule(&now, what) == expected);
     }
 }
 

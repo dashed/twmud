@@ -383,7 +383,7 @@ impl Side {
 
 /// `logic_new_skill_saves`, in quarters. The comparison with the C++ power of e
 /// covers all 511 differences between two levels.
-const fn stuns_by_level(higher: i32) -> i32 {
+pub const fn stuns_by_level(higher: i32) -> i32 {
     match higher {
         ..-6 => 0,
         -6..7 => 1,
