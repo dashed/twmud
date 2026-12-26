@@ -1,0 +1,57 @@
+Heal whoever lies in a cocoon
+
+A shifter "can enter a hibernative state in which physical recovery is very
+rapid", as the help says. The program of the cocoon does that, but a monster
+that is somebody's shape has no turn: its program is asked only in a fight, and
+nobody fights in a cocoon. So whoever lay in one healed as slowly as anywhere
+else.
+
+It has its turn now, every 7.5 seconds, and no other shape has one. What it
+gives each time is as it was written, as much as an hour gives, and stands in
+one place.
+
+diff --git a/src/mobact.c b/src/mobact.c
+--- a/src/mobact.c
++++ b/src/mobact.c
+@@ -311,9 +311,12 @@
+       char_to_room(ch, 50);
+     }
+ 
+-  /* polies don't do auto actions */
+-  if(IS_SET(ch->specials.mob_act, ACT_POLYSELF))
++  /* polies don't do auto actions, but a cocoon heals whoever lies in it */
++  if(IS_SET(ch->specials.mob_act, ACT_POLYSELF)) {
++    if (mob_index[ch->nr].func == cocoon_proc && !no_specials)
++      cocoon_proc(ch, 0, 0, "", SPEC_IDLE);
+     return;
++  }
+   
+   if (IS_SET(ch->specials.mob_act, ACT_SPEC) && !no_specials && !ch->specials.fighting) {
+     if (!mob_index[ch->nr].func) {
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -5420,6 +5420,10 @@
+ }
+ 
+ 
++/* How much a cocoon heals each time, in percent of what an hour gives. Whoever
++   changes it changes HEALS of the Rust server, too: game/src/shapes/still.rs. */
++#define COCOON_HEALS 100
++
+ SPECIAL(cocoon_proc)
+ {
+     struct char_data *cocoon = (struct char_data *) me;
+@@ -5441,9 +5445,9 @@
+ 
+     if (!cmd)
+     {
+-	heal(cocoon, hit_gain(cocoon), GET_MAX_HIT(cocoon));
+-	mana_back(cocoon, mana_gain(cocoon));
+-	move_back(cocoon, move_gain(cocoon));
++	heal(cocoon, hit_gain(cocoon) * COCOON_HEALS / 100, GET_MAX_HIT(cocoon));
++	mana_back(cocoon, mana_gain(cocoon) * COCOON_HEALS / 100);
++	move_back(cocoon, move_gain(cocoon) * COCOON_HEALS / 100);
+ 	send_to_char("You regenerate...\n\r", cocoon);
+ 	return (TRUE);
+     }
