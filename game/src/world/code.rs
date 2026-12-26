@@ -250,8 +250,7 @@ impl Named for Position {
             Position::Sitting => "Sitting",
             Position::Fighting => "Fighting",
             Position::Standing => "Standing",
-            // The server's list ends before it.
-            Position::Mounted => UNDEFINED,
+            Position::Mounted => "Mounted",
         }
     }
 }

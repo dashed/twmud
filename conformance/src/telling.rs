@@ -19,6 +19,7 @@ use game::fame;
 use game::fight;
 use game::following::{by_magic, charm, part, stop};
 use game::giving;
+use game::gods::stat;
 use game::guilds::{self, File};
 use game::hunt;
 use game::looking::{self, Eyes};
@@ -65,6 +66,7 @@ use crate::rent::Auction;
 use crate::save::Save;
 use crate::shops::Goods;
 use crate::speech::{self, Voices};
+use crate::stat::More;
 use crate::world::NOW;
 use crate::zones::EmptyZones;
 
@@ -627,6 +629,8 @@ pub struct Ours<'a> {
     pub notebook: Notebook,
     /// For whom an [inn](crate::rent) has no room now.
     pub auction: Auction,
+    /// What only [`stat`](crate::stat) shows.
+    pub(crate) more: Option<&'a More>,
     pub random: Generators,
 }
 
@@ -658,6 +662,7 @@ impl<'a> Ours<'a> {
             cannot_write: Vec::new(),
             notebook: Notebook::default(),
             auction: [None; 2],
+            more: None,
             random: seeded(0),
         }
     }
@@ -754,6 +759,7 @@ impl<'a> Ours<'a> {
                 reading::topics(self, who, &help);
             }
             Handler::Score => oneself::score(self, who, NOW),
+            Handler::Stat => stat::stat(self, who, argument),
             Handler::Herolist => fame::heroes(self, who, NOW),
             Handler::Wizlist => fame::gods_by_trust(self, who),
             Handler::Wizlistnew => fame::gods_by_position(self, who),

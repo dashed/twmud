@@ -19,7 +19,7 @@ mod forms;
 pub mod gives;
 pub mod harm;
 pub mod heals;
-mod identify;
+pub(crate) mod identify;
 mod items;
 mod locate;
 pub mod makes;

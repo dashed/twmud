@@ -77,34 +77,38 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         }
         _ => (),
     }
-    let gives = |effect: &&Effect| !effect.is_on(On::Nothing) && effect.by != 0;
-    let mut effects = item.effects.iter().filter(gives).peekable();
+    let mut effects = changes(item).peekable();
     if effects.peek().is_some() {
         line(format_args!("Can affect you as :"));
     }
-    for Effect { on, by } in effects {
-        let what = name_of_change(*on);
-        match on {
-            51 => line(format_args!(
-                "    Contains text of : {}",
-                Skill::name_of(*by as i32)
-            )),
-            _ => line(format_args!("    Affects : {what} By {}", amount(*on, *by))),
+    for effect in effects {
+        let by = amount(effect);
+        if effect.is_on(On::Page) {
+            line(format_args!("    Contains text of : {by}"));
+        } else {
+            let what = name_of_change(effect.on);
+            line(format_args!("    Affects : {what} By {by}"));
         }
     }
     text
 }
 
-/// The number, or what it stands for.
-fn amount(on: i16, by: i64) -> String {
+/// Effects shown by both `identify` and `stat`, in the order on the item.
+pub(crate) fn changes(item: &ItemTraits) -> impl Iterator<Item = &Effect> {
+    item.effects
+        .iter()
+        .filter(|effect| !effect.is_on(On::Nothing) && effect.by != 0)
+}
+
+/// By how much a thing changes something, or what that number stands for.
+pub(crate) fn amount(effect: &Effect) -> String {
+    let by = effect.by;
     let bits = by.cast_unsigned();
-    match on {
-        // What it makes somebody resist, be immune to and suffer from.
-        26..=28 => names::<Immunities>(bits),
-        29 => names::<AffectFlags>(bits),
-        48 => names::<MoreAffectFlags>(bits),
-        // The spell that a weapon casts, and the one that something eats.
-        30 | 31 => Skill::name_of(by as i32),
+    match i8::try_from(effect.on).map(On::of) {
+        Ok(On::Resistant | On::Susceptible | On::Immune) => names::<Immunities>(bits),
+        Ok(On::Affected) => names::<AffectFlags>(bits),
+        Ok(On::More) => names::<MoreAffectFlags>(bits),
+        Ok(On::Weapon | On::Food | On::Page) => Skill::name_of(by as i32),
         _ => by.to_string(),
     }
 }

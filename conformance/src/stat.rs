@@ -1,10 +1,16 @@
-//! What a god can inspect through the original stat command.
+//! What only `stat` shows of a land, in the C++ server (`drive/stat.h`) and in the world of `game`.
 
 use game::effects::change::Change;
-use game::world::number::Direction;
+use game::effects::lasting::{Effect, Form, Lasts};
+use game::gods::stat;
+use game::program::Owner;
+use game::world::flags::{TeleportFlags, WearFlags};
+use game::world::live::{CharacterId, HowItPerishes, ItemId, RoomId};
+use game::world::number::{Direction, ItemNumber, RoomNumber};
+use game::world::template::Teleport;
 
 use crate::land::or_none;
-use crate::telling::{Scene, Server};
+use crate::telling::{Ours, Scene, Server};
 
 #[derive(Clone, Debug, Default)]
 pub struct More {
@@ -97,5 +103,67 @@ impl Server {
             requests.extend(keys.map(|(way, key)| format!("key {n} {} {key}", way.number())));
         }
         self.0.tell_all(&requests);
+    }
+}
+
+impl<'a> Ours<'a> {
+    pub fn shows(&mut self, more: &'a More) {
+        self.more = Some(more);
+        let land = &mut self.land;
+        for is in &more.effects {
+            let lasts = match is.mana {
+                0 => Lasts::Hours,
+                cost => Lasts::Mana {
+                    cost,
+                    form: Form::Unchanged,
+                },
+            };
+            let effect = Effect {
+                of: is.of,
+                left: is.left,
+                change: is.change,
+                lasts,
+                bonus: is.bonus,
+                caster: is.caster.map(|caster| land.characters[caster]),
+            };
+            let mut effects = land.world.effects_mut(land.characters[is.who]).unwrap();
+            effects.begin(effect);
+        }
+        for (id, is) in land.items.iter().zip(&more.worn) {
+            let item = land.world.item_mut(*id).unwrap();
+            item.wear = WearFlags(is.on);
+            (item.durability, item.encumbrance) = (is.durability, is.encumbrance);
+            if is.hours > 0 {
+                let perishes = land.world.perishes_in(*id, HowItPerishes::Fades, is.hours);
+                assert!(perishes.is_some(), "it stayed until now");
+            }
+        }
+        for (id, is) in land.rooms.iter().zip(&more.grounds) {
+            let room = land.world.room_mut(*id).unwrap();
+            room.teleport = Some(Teleport {
+                time: is.time,
+                to: RoomNumber::NOWHERE,
+                flags: TeleportFlags(is.flags),
+                count: 0,
+            });
+            for (way, key) in &is.keys {
+                let exit = room.exits[*way].as_mut().expect("a way with a key");
+                exit.key = ItemNumber(*key);
+            }
+        }
+    }
+}
+
+impl stat::Scene for Ours<'_> {
+    fn has_procedure(&self, of: Owner<CharacterId, ItemId, RoomId>) -> bool {
+        let more = self.more.expect("what else there is to show");
+        match of {
+            Owner::Character(who) => self.scene.special.contains(&self.land.number(who)),
+            Owner::Item(item) => {
+                let is = self.land.world.item(item);
+                more.is_special && is.is_some_and(|is| is.number() == ItemNumber(1))
+            }
+            Owner::Room(room) => more.grounds[self.land.room_number(room)].is_special,
+        }
     }
 }

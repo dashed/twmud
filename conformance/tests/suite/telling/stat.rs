@@ -1,4 +1,5 @@
-//! What a god reads in the original game when inspecting a person, a room or an item.
+//! All that a god reads of a room, of somebody or of something: `game::gods::stat` must show what
+//! `do_stat` in the server's own act.wizard.c shows.
 
 use conformance::land::Exit;
 use conformance::stat::{Ground, Lasting, More, Wear};
@@ -8,7 +9,7 @@ use game::slot::Slot;
 use game::world::number::Direction;
 use game::world::template::Extra;
 
-use super::looking::{does, in_one};
+use super::looking::{both, does, in_one};
 use super::oneself::some_own;
 use super::*;
 use crate::shapes::takes_shape;
@@ -393,15 +394,17 @@ fn gods_read_the_same_of_everything() {
         .collect();
     reaches(&outcomes, 1_500, some_case, |case| {
         let Case { scene, more, seed } = &case;
-        server.lay_out(scene);
-        server.seed(*seed);
+        let mut ours = both(&mut server, scene, *seed);
         server.shows(scene, more);
+        ours.shows(more);
         for asked in ASKED {
             let say = does(GOD, "stat", asked);
             let theirs = server.say(&say).into_iter().map(without_the_pointer);
             let theirs = in_one(theirs.collect());
-            let [Event::Read(GOD, read)] = &theirs[..] else {
-                panic!("only the god reads something, and once: {theirs:?}");
+            let our = in_one(ours.say(&say));
+            assert_eq!(our, theirs, "{asked}");
+            let [Event::Read(GOD, read)] = &our[..] else {
+                panic!("only the god reads something, and once: {our:?}");
             };
             let read = String::from_utf8_lossy(read.as_bytes());
             if read.contains("File version: ") {
@@ -432,5 +435,6 @@ fn gods_read_the_same_of_everything() {
             let coins = read.contains("Item type: MONEY") && !read.contains("Values 0-3 : [0]");
             cover(coins, "coins");
         }
+        assert_eq!(ours.land.world.check(), Vec::<String>::new());
     });
 }

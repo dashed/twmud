@@ -3,6 +3,7 @@
 //! listening to them ([`snoop`]), helping players ([`favors`]), reading what is programmed
 //! ([`listings`]), what others have left for them ([`messages`]) and which numbers are free ([`gaps`]),
 //! bringing something new ([`loading`]), changing it ([`tinkering`]) and taking it away ([`purging`]).
+//! A god can ask about a room, a creature or a thing ([`stat`]).
 //! The fields of `@set` and which numbers go there are here too.
 //!
 //! What a field changes can hold each of its numbers, and the game can reckon with it. They are not
@@ -32,6 +33,7 @@ pub mod raising;
 pub mod seen;
 pub mod shutdown;
 pub mod snoop;
+pub mod stat;
 pub mod system;
 pub mod through;
 pub mod tinkering;

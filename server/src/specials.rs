@@ -14,6 +14,7 @@ use game::channels::log::all_gods_read;
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
 use game::gateways::{self, Gateway};
+use game::gods::stat;
 use game::masters::Master;
 use game::monsters::procedures::{self, Compiled};
 use game::morgue::MORGUE;
@@ -258,6 +259,20 @@ pub fn takes<P>(
         play.game.called.insert(Called::Procedure(procedure));
     }
     takes
+}
+
+impl<P> stat::Scene for Play<'_, P> {
+    fn has_procedure(&self, of: Owner) -> bool {
+        let world = &self.game.world;
+        match of {
+            Owner::Character(who) => procedures::of(world, who).is_some(),
+            Owner::Item(item) => world.item(item).and_then(of_item).is_some(),
+            Owner::Room(room) => {
+                let room = world.room(room);
+                room.and_then(|room| of_room(room.number())).is_some()
+            }
+        }
+    }
 }
 
 impl<P> shops::Scene for Play<'_, P> {

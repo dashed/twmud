@@ -1228,6 +1228,20 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "stat",
+        &[
+            (GOD, "stat"),
+            (GOD, "stat nobody"),
+            (GOD, "stat room"),
+            (EVE, "stat room"),
+            // Their next input closes the page. Both gods still have commands to give.
+            (GOD, "0"),
+            (EVE, "0"),
+            (GOD, "stat board"),
+            (GOD, "stat fountain"),
+        ],
+    ),
+    (
         "stealth",
         &[
             (GOD, "stealth propann"),
@@ -6957,6 +6971,14 @@ fn commands_of_gods_do_the_same() {
         ("a monster goes and comes back", DEE, "% "),
         ("a monster bans", DEE, "*H:"),
         ("a monster bans", DEE, "Site banned."),
+        ("stat", GOD, "Stats on who or what?"),
+        ("stat", GOD, "Object name: [board"),
+        ("stat", EVE, "Room name: "),
+        (
+            "teleport",
+            EVE,
+            "You are not godly enough to use that room!",
+        ),
         ("nobody is there", EVE, "Trying to send a mortal"),
         ("two are there", EVE, "There's a private conversation"),
         ("load", GOD, "You load the secretary."),

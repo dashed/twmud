@@ -83,17 +83,21 @@ pub fn affects(game: &mut impl Connections, who: CharacterId) {
     let mut before = 0;
     for (_, effect) in effects {
         if effect.of != before {
-            let number = effect.of.into();
-            let is_skill = |skill: Skill| skill.terms().targets.has(Targets::SKILL);
-            let what = match Skill::from_number(number).is_some_and(is_skill) {
-                true => "Skill",
-                false => "Spell",
-            };
-            pieces.plain(format!("{what} : '{}'\n\r", Skill::name_of(number)));
+            pieces.plain(name_of_effect(effect.of));
             before = effect.of;
         }
     }
     pieces.tell(game, who);
+}
+
+/// The line for what somebody is under, by its number.
+pub(crate) fn name_of_effect(of: i16) -> String {
+    let skill = Skill::from_number(of.into());
+    let kind = match skill.is_some_and(|is| is.terms().targets.has(Targets::SKILL)) {
+        true => "Skill",
+        false => "Spell",
+    };
+    format!("{kind} : '{}'\n\r", Skill::name_of(of.into()))
 }
 
 /// What they are like. The higher their level, the more they learn.

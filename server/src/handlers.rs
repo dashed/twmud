@@ -8,7 +8,7 @@ use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
     admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising,
-    seen, shutdown, snoop, system, through, tinkering,
+    seen, shutdown, snoop, stat, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::guard;
@@ -436,6 +436,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
+        Handler::Stat => |play, given| stat::stat(play, given.who, given.argument),
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
         Handler::Suggestion => |play, given| mind::suggest(play, given.call),
@@ -549,7 +550,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::Show
         | Handler::Slownames
-        | Handler::Stat
         | Handler::Stats
         | Handler::Stay
         | Handler::Steal
