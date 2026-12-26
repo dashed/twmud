@@ -1632,6 +1632,7 @@ guilds	model	spec/treasury.spock	bug_is_not_tried_again	invariant(Treasury::the_
 guilds	model	spec/treasury.spock	bug_says_nothing	step_property(Treasury::the_log_says_when)	any
 guilds	trace	suite	treasury::the_treasury_conforms_to_its_model	ok	any
 guilds	live	suite	treasury::the_bank_of_the_guilds_loses_nothing	ok	any
+guilds	live	suite	telling::clans::a_clan_sells_the_same_copies	ok	any
 guilds	live	suite	telling::clans::the_forger_makes_the_same_weapons	ok	any
 guilds	live	suite	telling::clans::the_keeps_take_and_change_what_the_servers_do	ok	any
 guilds	proof	kani	game::guilds::commands::proofs::only_masters_and_gods_decide	proved	linux

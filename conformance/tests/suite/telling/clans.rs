@@ -1,5 +1,6 @@
-//! Whoever bows at the altar of a clan, has the shop there give a thing other words, or has the forger make
-//! one weapon of two: `game::clans` must say, take and change what the server's own spec_rooms.c does.
+//! Whoever bows at the altar of a clan, has the shop there give a thing other words, has the forger make one
+//! weapon of two, or buys a copy of what the clan has: `game::clans` must say, take and change what the
+//! server's own spec_rooms.c does.
 
 use conformance::bank::Visit;
 use conformance::keeps::{Keep, State};
@@ -534,4 +535,186 @@ fn the_forger_makes_the_same_weapons() {
             }
         },
     );
+}
+
+// ---- The shop with copies ----
+
+const BUY: u16 = 56;
+const DONATE: u16 = 419;
+/// Each guild, and the room where it keeps what it has. That of most is the void.
+const KEEPS: [(i32, i64); 4] = [(0, 0), (2, 10_423), (4, 10_321), (12, 10_623)];
+/// The keep comes first, and then the shop, where everybody is.
+const KEEP: usize = 0;
+const SHOP: usize = 1;
+/// No clan takes something with one of these numbers.
+const NOT_WANTED: [i32; 2] = [22_006, 22_051];
+
+#[derive(Clone, Debug)]
+struct Copying {
+    scene: Scene,
+    visits: Vec<Visit>,
+}
+
+fn some_treasure(g: &mut Source, place: Place) -> Thing {
+    let word = *g.pick(&["sword", "sword long", "ring", "ring sword", "cap"]);
+    let effects = (0..g.int(0..=5)).map(|_| (*g.pick(&[1, 18, 19]), *g.pick(&[1, 5, -3])));
+    Thing {
+        place,
+        effects: effects.collect(),
+        kind: *g.pick(&[5, 8, 9, 13]),
+        level: *g.pick(&[0, 10, 60]),
+        values: std::array::from_fn(|_| *g.pick(&[1, 4, 11, 30])),
+        cost: *g.pick(&[-1, 0, 1, 2, 100, 100, 5_000, 5_001, 90_000]),
+        rent: *g.pick(&[-1, 0, 1, 50, 50, 50]),
+        weight: g.int(0..=9),
+        invisible: g.bool_with(0.1),
+        flags: some_of(g, &[NODROP], 0.1),
+        board: g.bool_with(0.08).then(|| *g.pick(&NOT_WANTED)),
+        ..thing(word, &format!("a {word}"))
+    }
+}
+
+fn some_copying(g: &mut Source) -> Copying {
+    let (guild, keep) = *g.pick(&KEEPS);
+    let mut some_person = |name: &str| Character {
+        room: Some(SHOP),
+        words: name.to_lowercase().as_str().into(),
+        name: name.into(),
+        flags: some_of(g, &[PLR_COLOR], 0.5),
+        affected: some_of(g, &[AFF_BLIND], 0.05),
+        trust: *g.pick(&[0, 0, 0, 9]),
+        level: *g.pick(&[1, 1, 40]),
+        guild: match g.int(0..5) {
+            0 => *g.pick(&[0, 1, 2, 3, 12, 13, 25, 26, -1]),
+            _ => guild,
+        },
+        own: Some(Own {
+            gold: [*g.pick(&[0, 1, 99, 5_000, 2_000_000]), 0],
+            since: NOW.0,
+            ..Own::default()
+        }),
+        ..somebody(name)
+    };
+    let names = ["Ann", "Ben", "Wolf", "Cid"];
+    let mut characters: Vec<_> = names.into_iter().map(&mut some_person).collect();
+    let monster = &mut characters[SHAPE];
+    (monster.body, monster.own) = (ACT_ISNPC, None);
+    (monster.trust, monster.guild) = (0, 0);
+    let is_shape = g.bool();
+    if is_shape {
+        takes_shape(&mut characters, BEN, SHAPE, None);
+    }
+    let coming = COMING.into_iter().filter(|who| !is_shape || *who != BEN);
+    let coming: Vec<usize> = coming.collect();
+    let mut scene = scene(characters);
+    scene.land.rooms_before = keep - 1;
+    scene.land.rooms = vec![Room::default(), Room::default()];
+    scene.land.items.clear();
+    scene.land.ask_monsters();
+    let mut items = Vec::new();
+    for _ in 0..g.int(0..=6) {
+        items.push(some_treasure(g, Place::Room(KEEP)));
+    }
+    for who in &coming {
+        for _ in 0..g.int(0..=6) {
+            items.push(some_treasure(g, Place::Carried(*who)));
+        }
+    }
+    scene.land.items = items;
+    let play = (0..4).filter(|who| !is_shape || *who != BEN);
+    scene.connections = play.map(Some).collect();
+    let names = [
+        " sword", " sword", " ring", " cap", " 2.sword", " 2.ring", " long", " unicorn", " the", "",
+    ];
+    let visits = (0..12).map(|_| Visit {
+        who: *g.pick(&coming),
+        command: *g.pick(&[
+            LIST, BUY, BUY, BUY, BUY, DONATE, DONATE, DONATE, DONATE, BOW,
+        ]),
+        argument: (*g.pick(&names)).to_owned(),
+    });
+    let visits = visits.collect();
+    Copying { scene, visits }
+}
+
+const COPIED: [(&str, &str); 14] = [
+    ("a copy", "You buy "),
+    ("cursed", "It's cursed!"),
+    ("donated", "You generously donate "),
+    ("full hands", "You can't carry any more items!"),
+    ("no such guild", "Your clan number is invalid."),
+    ("no such keep", "has come up invalid"),
+    ("no such thing", "There is nothing by that name"),
+    ("not enough gold", "You can't afford that item!"),
+    ("not told what to buy", "You wanted to buy something?"),
+    ("not told what to donate", "What do you wish to donate?"),
+    ("not wanted", "You honestly think"),
+    (
+        "nothing like that to donate",
+        "You can't donate what you don't have.",
+    ),
+    ("what is there", "Your clan keep is holding"),
+    ("worth nothing", "Try donating something"),
+];
+
+/// Everybody reads the same, whoever donates something is saved, and all things and all gold are where they
+/// are in the server. A copy has the numbers and effects of what lies there, and the dice fall alike in both.
+#[test]
+fn a_clan_sells_the_same_copies() {
+    let mut server = server();
+    let outcomes = COPIED.map(|(outcome, _)| outcome);
+    let others = [
+        "a copy that costs nothing",
+        "nothing for the shop",
+        "one that luck would change",
+        "somebody in another shape",
+    ];
+    let outcomes = [&outcomes[..], &others].concat();
+    reaches(&outcomes, 2_000, some_copying, |case| {
+        let case = &case;
+        server.lay_out(&case.scene);
+        server.has_a_disk(true);
+        let mut ours = Ours::new(&case.scene);
+        let mut had = ours.state_of_forge();
+        for (seed, visit) in (1..).zip(&case.visits) {
+            server.chances(seed);
+            ours.chances(seed);
+            let (theirs, took) = server.visits_keep(Keep::Copies, visit);
+            let (our, we_took) = ours.visits_keep(Keep::Copies, visit);
+            let [events, our] = [theirs, our].map(in_one);
+            assert_eq!((&our, we_took), (&events, took), "{visit:?}");
+            assert_eq!(ours.stores(), server.stores(), "{visit:?}");
+            let [mut theirs, mut has] = [server.state_of_forge(), ours.state_of_forge()];
+            for state in [&mut theirs, &mut has] {
+                for (who, person) in state.0.iter_mut().enumerate() {
+                    if waits(&case.scene.land.characters, who) {
+                        person.0 = 0;
+                    }
+                }
+            }
+            assert_eq!(has, theirs, "{visit:?}");
+            assert_eq!(ours.land.world.check(), Vec::<String>::new());
+            let is_there = |text: &str| {
+                events.iter().any(|event| match event {
+                    Event::Read(who, read) if *who == visit.who => {
+                        String::from_utf8_lossy(read.as_bytes()).contains(text)
+                    }
+                    _ => false,
+                })
+            };
+            for (outcome, text) in COPIED {
+                cover(is_there(text), outcome);
+            }
+            if is_there("You buy ") {
+                let [(before, _), (after, all)] = [&had, &has].map(|state| &state.0[visit.who]);
+                assert_eq!(all[0].rent, -1);
+                cover(before == after, "a copy that costs nothing");
+                cover(all[0].cost > 5_000, "one that luck would change");
+            }
+            cover(!took, "nothing for the shop");
+            let is_shape = case.scene.land.characters[visit.who].shape_of.is_some();
+            cover(took && is_shape, "somebody in another shape");
+            had = has;
+        }
+    });
 }

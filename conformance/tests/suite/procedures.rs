@@ -81,7 +81,7 @@ fn rooms_and_items_have_the_procedures_of_the_server() {
         ("Fountain", Some(Fountain)),
         ("bank", Some(Bank)),
         ("clan_altar", Some(Altar)),
-        ("clan_donation_shop", None),
+        ("clan_donation_shop", Some(Copier)),
         ("clan_forger", Some(Forger)),
         ("clan_restring_shop", Some(Renamer)),
         ("dump", Some(Dump)),

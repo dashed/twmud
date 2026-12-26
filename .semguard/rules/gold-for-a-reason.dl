@@ -33,7 +33,7 @@ may("game::drinking::begs", "New").
 % A pile comes into the world as an item, from a file or a save, and takes its coins with it when it ends.
 may("game::world::live::World::add_item", "Item").
 may("game::world::live::World::remove_item", "Item").
-% What an altar, a renamer or the forger of the clans takes goes to nobody, and whoever wants a token made loses
+% What an altar, a renamer, the forger or a copy of the clans takes goes to nobody, and whoever wants a token made loses
 % all that they have.
 may("game::clans::pays", "Spent").
 may("game::clans::punish", "Spent").

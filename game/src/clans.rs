@@ -1,9 +1,11 @@
 //! What the keeps of the clans have for whoever stands there, member or not: an altar at which gold makes
 //! somebody better or worse, and a shop that gives a thing other words. `clan_altar` and
-//! `clan_restring_shop` in spec_rooms.c. The forger stands elsewhere: [`forge`].
+//! `clan_restring_shop` in spec_rooms.c. The forger stands elsewhere: [`forge`]. What a clan has for all of its
+//! own is in [`copies`].
 //!
 //! Each says whether it takes a command.
 
+pub mod copies;
 pub mod forge;
 
 use rules::morals::MOST;

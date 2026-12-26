@@ -21,13 +21,15 @@ pub enum Keep {
     /// The shop that gives a thing other words.
     Names = 1,
     Forger = 2,
+    /// The shop with copies of what a clan has in its keep.
+    Copies = 3,
 }
 
 /// Of each character the alignment, the coins in hand and in the bank, and the experience, and of each
 /// thing the words that mean it, its name, and how it lies there.
 pub type State = (Vec<[i64; 4]>, Vec<[Text; 3]>);
 
-/// Something that somebody carries, and all that the forger decides about it.
+/// Something that somebody carries, and all that is decided about it where it is made.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Forged {
     pub kind: i32,
@@ -157,6 +159,7 @@ impl Ours<'_> {
             Keep::Altar => clans::altar(self, who, command, argument),
             Keep::Names => clans::renames(self, who, command, argument),
             Keep::Forger => clans::forge::command(self, who, command, argument),
+            Keep::Copies => clans::copies::command(self, who, command, argument),
         };
         (self.happened(), took)
     }

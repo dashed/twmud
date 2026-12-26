@@ -1091,7 +1091,7 @@ fn city_with_an_inn(label: &str) -> World {
 
 /// Who is where a clan has its altar, where somebody gives a thing other words, and where the forger is,
 /// and what they type there. Nobody else comes there.
-const KEEPS: [(&str, i32, Lines); 3] = [
+const KEEPS: [(&str, i32, Lines); 4] = [
     (
         "propeve",
         10_620,
@@ -1103,6 +1103,15 @@ const KEEPS: [(&str, i32, Lines); 3] = [
         &[("propfay", "list"), ("propfay", "restring")],
     ),
     ("propgil", 9, &[("propgil", "list"), ("propgil", "forge")]),
+    (
+        "propkim",
+        10_622,
+        &[
+            ("propkim", "list"),
+            ("propkim", "buy"),
+            ("propkim", "donate key"),
+        ],
+    ),
 ];
 
 /// The inn, and who has the rooms there.

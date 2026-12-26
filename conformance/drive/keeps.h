@@ -2,8 +2,9 @@
  * keeps_obey().
  *
  *   keep WHICH C COMMAND TEXT   C types the command with this number and TEXT after it at the altar (0), in
- *                               the shop that gives a thing other words (1), or where the forger is (2):
- *                               what happens. `served` says whether it was taken
+ *                               the shop that gives a thing other words (1), where the forger is (2), or in
+ *                               the shop with copies of what a clan keeps (3): what happens. `served` says
+ *                               whether it was taken
  *   lies KIND                   one more thing of this kind lies in the room of the first character
  *   of_forge                    [for each character [coins in hand, [for each thing that they carry [its
  *                               kind, the words that mean it, its name, cost, rent, weight, level, flags,
@@ -31,11 +32,17 @@ static void of_keep(void)
     printf("]]\n");
 }
 
+/* The number of its kind, or -1. */
+static int number_of_kind(const struct obj_data *obj)
+{
+    return obj->item_number < 0 ? -1 : obj_index[obj->item_number].virt;
+}
+
 static void forged_thing(const struct obj_data *obj)
 {
     const struct obj_flag_data *is = &obj->obj_flags;
 
-    printf("[%d,", obj_index[obj->item_number].virt);
+    printf("[%d,", number_of_kind(obj));
     put_text(ss_data(obj->name));
     putchar(',');
     put_text(ss_data(obj->short_description));
@@ -63,7 +70,7 @@ static void of_forge(void)
     printf("],[");
     struct obj_data *first = real_roomp(who[0]->in_room)->contents;
     for (struct obj_data *obj = first; obj; obj = obj->next_content)
-        printf(obj == first ? "%d" : ",%d", obj_index[obj->item_number].virt);
+        printf(obj == first ? "%d" : ",%d", number_of_kind(obj));
     printf("]]\n");
 }
 
@@ -75,7 +82,7 @@ static bool keeps_obey(char *kind, void (*tell)(void))
         struct char_data *ch = who[number()];
         int command = number();
         char *argument = text();
-        spec_proc_func keeps[] = { clan_altar, clan_restring_shop, clan_forger };
+        spec_proc_func keeps[] = { clan_altar, clan_restring_shop, clan_forger, clan_donation_shop };
         /* Whoever waits for an answer reads that the program has ended, if the server does not come to one. */
         alarm(20);
         served = keeps[which](0, ch, command, argument, SPEC_CMD) != 0;

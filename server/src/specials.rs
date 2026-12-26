@@ -36,8 +36,9 @@ use crate::play::Play;
 
 /// In the first city, and in that of the dwarves.
 const BANKS: [RoomNumber; 2] = [RoomNumber(2638), RoomNumber(13521)];
-/// The altars of the clans, and the shops that give a thing other words.
+/// The altars of the clans, the shops with copies of what they have, and those that give a thing other words.
 const ALTARS: [RoomNumber; 2] = [RoomNumber(10620), RoomNumber(10657)];
+const COPIERS: [RoomNumber; 2] = [RoomNumber(10422), RoomNumber(10622)];
 const RENAMERS: [RoomNumber; 5] = [
     RoomNumber(3195),
     RoomNumber(10421),
@@ -75,6 +76,8 @@ procedures! {
     Board,
     /// The room has the chests for what somebody donates.
     Chests,
+    /// The room has copies of what a clan keeps.
+    Copier,
     /// Whatever lies in the room vanishes.
     Dump,
     /// The room has a fountain.
@@ -145,6 +148,7 @@ pub fn of_room(number: RoomNumber) -> Option<Procedure> {
         (Procedure::Altar, &ALTARS[..]),
         (Procedure::Bank, &BANKS),
         (Procedure::Chests, &[carrying::DONATIONS]),
+        (Procedure::Copier, &COPIERS),
         (Procedure::Dump, &DUMPS),
         (Procedure::Forger, &[FORGER]),
         (Procedure::Fountain, &drinking::FOUNTAINS),
@@ -214,6 +218,7 @@ pub fn takes<P>(
             Procedure::Berry => berry::hears(play, who, command, argument),
             Procedure::Board => boards::hears(play, who, command, argument),
             Procedure::Chests => carrying::is_too_much(play, who, command, argument),
+            Procedure::Copier => clans::copies::command(play, who, command, argument),
             Procedure::Dump => dump::command(play, who, command, argument),
             Procedure::Forger => clans::forge::command(play, who, command, argument),
             Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
