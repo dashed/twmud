@@ -1,6 +1,6 @@
 //! What Kani proves for every value: `conformance/prove.sh`.
 
-use super::{Saver, Saving, throw};
+use super::{HIGHEST_MORTAL, Saver, Saving, best_throw, throw};
 use crate::class::{Class, Levels};
 use crate::random::Random;
 
@@ -29,6 +29,10 @@ fn a_one_saves_nobody() {
     let bonus: i32 = kani::any_where(|bonus| (-1000..=1000).contains(bonus));
     let more: i32 = kani::any_where(|more| (0..=1000).contains(more));
     let drawn: i32 = kani::any_where(|drawn| (1..=20).contains(drawn));
+    // A saving throw itself stops at the last mortal level in each class.
+    let limited = Levels(levels.0.map(|level| level.min(HIGHEST_MORTAL)));
+    assert_eq!(best_throw(&levels, saving), best_throw(&limited, saving));
+    kani::cover!(limited.0 != levels.0 && best_throw(&levels, saving) > 0);
     let saver = Saver {
         levels,
         throws,
@@ -44,8 +48,7 @@ fn a_one_saves_nobody() {
     kani::cover!(!is_saved && drawn == 20);
 }
 
-/// No level makes a throw worse than a lower one, but for the last of the psionicists against rods,
-/// which is better than all.
+/// The raw table never gets worse. The unfilled tail is zero.
 #[kani::proof]
 fn levels_help() {
     let class: Class = kani::any();
@@ -54,5 +57,8 @@ fn levels_help() {
     let (now, next) = (throw(class, level, saving), throw(class, level + 1, saving));
     assert!(next <= now && (0..=18).contains(&next));
     kani::cover!(next < now);
-    kani::cover!(next == 0);
+    let short = class == Class::Psionicist && saving == Saving::Rod;
+    assert_eq!(next == 0, level >= HIGHEST_MORTAL - u8::from(short));
+    kani::cover!(level == HIGHEST_MORTAL && now > 0 && next == 0);
+    kani::cover!(level + 1 == HIGHEST_MORTAL && now > 0 && next == 0);
 }
