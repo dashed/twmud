@@ -828,12 +828,17 @@ fn a_whole_blow_is_as_in_the_server() {
             for (outcome, mark) in OUTCOMES {
                 cover(mark.is_in(&ours.events), outcome);
             }
-            let is_sent = |event: &&Event| match event {
-                Event::Part(part, about) => part == "spell" && about[2] == other as i64,
-                _ => false,
-            };
-            let spells = ours.events.iter().filter(is_sent).count();
-            cover(spells > 1 && matches!(to.flight, Flight::Gets(_)), AWAY);
+            // The room at each casting is observed on both sides. A wish to flee may leave them
+            // where they are. Only a second spell that really finds them elsewhere counts.
+            let mut rooms = ours.events.iter().filter_map(|event| match event {
+                Event::Part(part, about) if part == "spell" && about[2] == other as i64 => {
+                    Some(about[5])
+                }
+                _ => None,
+            });
+            if let Some(first) = rooms.next() {
+                cover(rooms.any(|room| room != first), AWAY);
+            }
             let is_saved = Mark::Part("look").is_in(&ours.events);
             cover(to.shape_of.is_some() && is_saved, SAVED);
             let then = ours.then;

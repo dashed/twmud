@@ -1330,7 +1330,9 @@ impl LetsOut for Ours<'_> {
             panic!("a weapon strikes somebody: {spell:?}");
         };
         let mut about = vec![level.into(), self.number(caster), self.number(on)];
-        about.extend([spell.number().into(), source as i64]);
+        let room = self.world.room_of(on).and_then(|id| self.world.room(id));
+        let room = room.map_or(-1, |room| in_the_driver(room.number()) as i64);
+        about.extend([spell.number().into(), source as i64, room]);
         self.part("spell", about);
         self.comes(on, self.setting.people[self.place(on)].flight);
     }

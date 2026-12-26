@@ -698,7 +698,8 @@ static void told_spell(ubyte level, struct char_data *ch, char *, int type, stru
                        struct obj_data *)
 {
     event("spell");
-    printf(",%d,%d,%d,%d,%d", level, character(ch), character(v), spell_number, type);
+    printf(",%d,%d,%d,%d,%d,%d", level, character(ch), character(v), spell_number, type,
+           v ? room(v->in_room) : -1);
     done();
     if (character(v) >= 0) comes(v, fate[character(v)].flees);
 }
