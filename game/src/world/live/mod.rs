@@ -33,6 +33,7 @@ mod perishing;
 mod places;
 mod rhythm;
 mod rites;
+mod sale;
 pub mod trail;
 mod within;
 
@@ -84,6 +85,8 @@ pub use places::{
 };
 pub(crate) use rites::ActiveAura;
 pub use rites::{Beat, Over, Performing, Rite, RiteId};
+pub use sale::{CannotBid, CannotOffer, ForSale, Lot, LotId};
+pub(crate) use sale::{Ended, Others};
 
 pub type RoomId = Id<Room>;
 pub type CharacterId = Id<Character>;
@@ -126,6 +129,7 @@ pub struct World {
     /// The magic that goes on by itself.
     rites: Arena<Rite>,
     forests: Forests,
+    lots: Arena<Lot>,
 }
 
 /// The kinds of monsters, or of items, and how many there are of each.
@@ -256,6 +260,7 @@ impl World {
             listeners: Listeners::default(),
             rites: Arena::default(),
             forests: Forests::default(),
+            lots: Arena::default(),
         };
         for (number, room) in definitions.rooms {
             let id = enter(&mut world.rooms, room);
@@ -672,7 +677,7 @@ impl World {
     /// }
     /// ```
     pub fn add_item(&mut self, mut item: Item, place: Place) -> Result<ItemId, CannotPut> {
-        self.is_there(place)?;
+        self.may_come(place)?;
         item.hours.come();
         let number = item.number();
         let coins = (item.kind.known() == Some(ItemKind::Money)).then(|| {
@@ -730,6 +735,7 @@ impl World {
     /// Takes an item out of the world, and with it all that is in it. They count no more. What
     /// should stay has to be put somewhere else before.
     pub fn remove_item(&mut self, id: ItemId) -> Option<Item> {
+        let before = self.place(id);
         let gone: Vec<_> = self.things.remove(id).collect();
         let mut end = |(id, mut item): (ItemId, Item)| {
             if let Some(coins) = self.melts(id, Outside::Item) {
@@ -743,6 +749,9 @@ impl World {
         let mut gone = gone.into_iter().map(&mut end);
         let item = gone.next();
         gone.for_each(drop);
+        if let Some(Place::Lot(lot)) = before {
+            self.has_lost_its_thing(lot);
+        }
         item
     }
 
@@ -842,6 +851,7 @@ impl World {
         wrong.extend(self.check_bodies());
         wrong.extend(self.check_fights());
         wrong.extend(self.check_gold());
+        wrong.extend(self.check_lots());
         wrong.extend(self.check_listeners());
         wrong.extend(self.check_rites());
         wrong

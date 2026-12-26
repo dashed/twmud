@@ -72,6 +72,23 @@ impl Writable {
         (points.gold, points.bank) = (gold, bank);
     }
 
+    /// They get so many coins into their hands, and these points of a hero. False, and nothing changes, if there
+    /// is no room for so many coins.
+    pub(crate) fn gets(&mut self, coins: u32, hero_points: i32) -> bool {
+        let points = &mut self.0.character.points;
+        let has_room = points.gold.max(0).checked_add_unsigned(coins);
+        if let Some(gold) = has_room {
+            points.gold = gold;
+            points.hero = points.hero.saturating_add(hero_points);
+        }
+        has_room.is_some()
+    }
+
+    /// Their equipment and inventory in the order of the new save.
+    pub(crate) fn items_mut(&mut self) -> &mut Items {
+        &mut self.0.items
+    }
+
     /// Their player is back. A mortal is unseen only while nobody plays them.
     pub(crate) fn is_back(&mut self) {
         let is = &mut self.0.character;

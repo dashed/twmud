@@ -81,6 +81,11 @@ owner("aura_goes_on", "game::skills::auras"). owner("aura_is_over", "game::skill
 owner("waits_to_probe", "game::skills::probing"). owner("probes_no_more", "game::skills::probing").
 % What goes from hand to hand (A3): both are saved, and first whoever has it now.
 owner("give_item", "game::player::saving"). owner("give_gold", "game::player::saving").
+% The auction checks what is eligible, charges bids and notifies the players in the same step.
+owner("offers", "game::auction"). owner("gives_back_the_bid", "game::auction").
+owner("bids", "game::auction"). owner("sale_ends", "game::auction").
+owner("hands_over_what_is_owed", "game::auction"). owner("is_in_their_save", "game::auction").
+owner("expects_to_see", "game::player::away"). owner("sees_payment", "game::player::away").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 % A level (A7): for nothing to whoever begins to play, and for their experience with a guild master. All read of it.

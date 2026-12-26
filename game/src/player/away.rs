@@ -10,11 +10,15 @@ use std::fmt;
 use rules::install::{Disk, Failed, Step};
 
 use super::item;
+use super::leave::pack;
 use crate::last_corpse::{Apart, settle};
 use crate::mail::{self, Letters};
-use crate::save::{FileName, InFile, Installed, Save, TooLong, Why, Writable};
+use crate::newcomers::{self, Parts};
+use crate::random::Random;
+use crate::save::{FileName, Holder, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
-use crate::world::live::{Known, Stale, World};
+use crate::world::live::money::{Outside, Purse, hand_or_pile};
+use crate::world::live::{Known, LotId, Place, Slot, Stale, World};
 
 /// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
 pub trait Saves {
@@ -142,6 +146,20 @@ pub struct NotInstalled<E> {
     pub file: InFile,
 }
 
+/// The first read after an uncertain swap decides whether the file already has the payment.
+/// Do this before login, a change at the menu or a further payment could change the file again.
+pub fn read(
+    world: &mut World,
+    name: &Name,
+    bytes: &[u8],
+) -> Result<crate::save::Reading, crate::save::Damage> {
+    let reading = crate::save::read(bytes)?;
+    if world.sees_payment(name, reading.save()) {
+        found(world, reading.save());
+    }
+    Ok(reading)
+}
+
 /// Their file has this. It was just read, or written.
 pub(crate) fn found(world: &mut World, is: &Save) {
     let name = is.character.names.name.as_bytes();
@@ -183,6 +201,59 @@ pub(crate) fn undo_the_last_death(
     mut save: Writable,
 ) -> Option<Result<ToWrite, Plays>> {
     save.undo_the_last_death().then(|| write(world, save))
+}
+
+/// Whoever is not in the game is to have what the auction owes them: `give_owed`. None if the save has no room
+/// for all of it, or if they are in the game. Then it goes to nobody's save, and waits.
+pub(crate) fn pay(
+    parts: &mut Parts<'_, impl Random>,
+    save: Writable,
+    lot: LotId,
+) -> Option<ToWrite> {
+    let due = parts.world.due(lot)?;
+    // A rename need not have reached the name inside the file yet.
+    let (mut save, _) = save.out_of(due.to);
+    let (gold, points) = (due.gold, due.hero_points);
+    let items = parts.world.kept_in(Place::Lot(lot));
+    let new_items = items.iter().filter(|it| it.is_kept).count();
+    let make = |saved: &crate::save::Item| {
+        // The whole-file reader has already passed on the item's notices.
+        let item = item::unpack(saved, parts, None, &mut Vec::new());
+        newcomers::for_the_menu(item, parts)
+    };
+    let (mut copy, who) = super::enter::with_their_things(save.save(), make);
+    let world = &mut *parts.world;
+    let has = save.save().character.points.gold.max(0).unsigned_abs();
+    let (fits, rest) = hand_or_pile(has, gold);
+    save.gets(fits, points).then_some(())?;
+    let carried = Place::Carried(who);
+    if let Some(rest) = rest {
+        // Only in the temporary copy. Its source in the live world remains the lot until the save is there.
+        let from = Purse::Outside(Outside::Save);
+        copy.new_pile(from, rest, carried, parts.random).ok()?;
+    }
+    let expected = save.take_items().len() + new_items + usize::from(rest.is_some());
+    let saved = save.items_mut();
+    for slot in Slot::ALL {
+        let worn = copy.kept_in(Place::Worn(who, slot));
+        pack(&copy, worn, |_| Holder::Worn(slot), saved, &mut 0).ok()?;
+    }
+    // obj_to_char puts the new item at the head of the carrying list.
+    pack(world, items, |_| Holder::Carried, saved, &mut 0).ok()?;
+    pack(
+        &copy,
+        copy.kept_in(carried),
+        |_| Holder::Carried,
+        saved,
+        &mut 0,
+    )
+    .ok()?;
+    if saved.len() != expected {
+        return None;
+    }
+    let written = write(world, save).ok()?;
+    world.expects_to_see(lot, written.save())?;
+    Some(written)
 }
 
 /// The file of this player is to go. Nobody else can say so:

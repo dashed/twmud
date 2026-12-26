@@ -573,6 +573,7 @@ fn refusal(why: Refused) -> &'static str {
         Refused::Mount(CannotMount::Riding) => OUTCOMES[3],
         Refused::Mount(CannotMount::Ridden) => OUTCOMES[4],
         Refused::Mount(CannotMount::Apart) => OUTCOMES[18],
+        Refused::Put(CannotPut::InTheAuction) => panic!("nobody sells anything here"),
         Refused::Put(CannotPut::Gone | CannotPut::Full)
         | Refused::Follow(CannotFollow::Gone)
         | Refused::Mount(CannotMount::Gone) => panic!("all of them are there, and few came"),

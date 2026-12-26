@@ -12,6 +12,8 @@ use conformance::save::{Object, Save};
 use conformance::server::{Client, Server, World, tail};
 use conformance::session::{self, Game, hex, state};
 use ephyra::Source;
+use serde_json::json;
+use spock_trace::{Spec, Trace};
 
 use crate::save_trace::SAVE;
 use crate::sweep::KNOWN_UNDEFINED;
@@ -373,6 +375,14 @@ fn until(game: &mut Game, who: u32, other: u32, read: &str) -> String {
     panic!("nobody reads {read:?}: {all}");
 }
 
+/// Both servers take these steps. The disk of the Rust one can also fail while checking the swap.
+pub(crate) fn paid_once(trace: &Trace) {
+    const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/debt.spock");
+    Spec::new(SPEC, Some("sale"))
+        .check(trace)
+        .unwrap_or_else(|why| panic!("{why}\n{}", trace.text()));
+}
+
 /// Whichever step of the save is refused, the buyer has what they paid for in the end, and once. And as
 /// soon as it is sold, neither the thing nor the gold is in the save of the other one.
 #[test]
@@ -383,6 +393,14 @@ fn what_a_save_cannot_take_waits() {
         hall.game.see(&format!("give {SELLER} {HELM}"));
         hall.sale("helm");
         let (seller, buyer) = (hall.seller, hall.buyer);
+        let trace = Trace::new();
+        let (gold, items) = hall.saved(BUYER);
+        trace.init(json!({"buyer": gold, "in_save": items}));
+        let amounts = |hall: &Hall| {
+            let (buyer, in_save) = hall.saved(BUYER);
+            let seller = hall.saved(SELLER).0 - 1000;
+            json!({"seller": seller, "buyer": buyer, "in_save": in_save})
+        };
         let (refused, read) = hall
             .game
             .refused(operation, |game| until(game, seller, buyer, CONCLUDED));
@@ -390,10 +408,13 @@ fn what_a_save_cannot_take_waits() {
         steps.extend(refused.clone());
         // When only the last step fails the new save is there.
         let is_there = refused.is_none() || steps.len() == SAVE.len();
+        trace.step("sold", [is_there, true], amounts(&hall));
         assert_eq!(hall.saved(SELLER), (1600, 0), "{refused:?}");
         assert_eq!(hall.saved(BUYER), (400, usize::from(is_there)), "{steps:?}");
         assert_eq!(read.contains(WAITS), !is_there, "{refused:?}: {read}");
         hall.waits();
+        trace.step("retry", (), amounts(&hall));
+        paid_once(&trace);
         assert_eq!(hall.saved(BUYER), (400, 1), "{refused:?}");
         hall.comes_back();
         hall.begins();

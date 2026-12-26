@@ -127,11 +127,14 @@ impl World {
             moved = Some((old, new));
             Ok(())
         })?;
+        let old = login.name.clone();
         login.is_called(new);
+        let name = login.name.clone();
         about.short_description = Text::from(login.name.as_bytes().to_vec());
         if let Some((old, new)) = moved {
             self.files_went_along(&old, &new);
         }
+        self.lots_are_of(&old, &name);
         Ok(())
     }
 }

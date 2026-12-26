@@ -175,10 +175,18 @@ pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writabl
 /// Somebody who is away, as they would be if they came now, with all that they wear and are under. They
 /// are in a world in which there is nothing else, so nobody hears of it and nothing counts.
 pub fn as_if_here(save: &Save) -> (World, CharacterId) {
+    with_their_things(save, item::to_look_at)
+}
+
+/// A payment also loads a player into an isolated copy. Only that read actually makes their items.
+pub(super) fn with_their_things(
+    save: &Save,
+    mut make: impl FnMut(&SavedItem) -> Item,
+) -> (World, CharacterId) {
     let changed = &mut Vec::new();
     let (newcomer, player) = character(save, changed);
     let (world, who) = World::with_only(newcomer, player);
-    let mut alone = Alone(world);
+    let mut alone = Alone(world, &mut make);
     bring_items(&mut alone, who, &save.items, changed);
     (alone.0, who)
 }
@@ -205,16 +213,16 @@ impl<R: Random> Unpacking for Parts<'_, R> {
     }
 }
 
-/// The world of [`as_if_here`]: luck decides nothing about an item there, and none makes a sound.
-struct Alone(World);
+/// Items in a copy never start a timer in the game.
+struct Alone<'a>(World, &'a mut dyn FnMut(&SavedItem) -> Item);
 
-impl Unpacking for Alone {
+impl Unpacking for Alone<'_> {
     fn world(&mut self) -> &mut World {
         &mut self.0
     }
 
     fn unpacks(&mut self, saved: &SavedItem, _: CharacterId, _: &mut Vec<Vec<u8>>) -> Item {
-        item::to_look_at(saved)
+        (self.1)(saved)
     }
 
     fn puts(&mut self, item: Item, place: Place) -> Result<ItemId, CannotPut> {

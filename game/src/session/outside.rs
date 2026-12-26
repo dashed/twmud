@@ -16,10 +16,7 @@ use crate::world::template::Notice;
 
 /// Whether the next login finds what [`Outside::change`] was to change. A loss of power may still take it back.
 pub(super) fn is_there(changed: Result<(), InFile>) -> bool {
-    match changed {
-        Ok(()) | Err(InFile::This) => true,
-        Err(InFile::Last | InFile::Unknown) => false,
-    }
+    changed.map_or_else(InFile::has_it, |()| true)
 }
 
 /// The name of a player's character. Whether letters are capital makes no difference, so there is
@@ -302,6 +299,9 @@ pub trait Outside: Chances {
     /// Nobody controls this body now. The world saves it and tells the others: that it has lost
     /// its link, or that somebody takes it over.
     fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool);
+    /// Whoever was at the menu with this character has closed the connection, or it is gone. The character is
+    /// not in the world, and so nobody has anything to do with them any more: `free_char`.
+    fn left_the_menu(&mut self, sessions: &mut Sessions, player: &Name);
     /// What somebody has written on a board has ended, in whatever way, and is a message from now on:
     /// [`Boards::add`](crate::boards::Boards::add). They may have to be told something.
     fn posted(&mut self, sessions: &mut Sessions, ended: Ended) -> Option<Vec<u8>>;

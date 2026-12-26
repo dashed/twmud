@@ -36,7 +36,7 @@ use game::world::number::RoomNumber;
 use game::world::template::Notice;
 use game::world::text::Text;
 use game::zones::Zones;
-use game::{find, guilds, last_corpse, presence};
+use game::{auction, find, guilds, last_corpse, presence};
 
 use crate::crash::LastLines;
 use crate::files::{self, Files};
@@ -201,7 +201,7 @@ impl<P> Play<'_, P> {
         })?;
         let Some(bytes) = bytes else { return Ok(None) };
         self.is_missing(Part::Readings);
-        let reading = save::read(&bytes).map_err(|damage| {
+        let reading = away::read(&mut self.game.world, name, &bytes).map_err(|damage| {
             log::the_file_has(
                 self,
                 &format!("The save of {} is damaged: {damage:?}", shown(name)),
@@ -564,6 +564,10 @@ impl Outside for Game {
         };
         let mut play = self.play(sessions);
         presence::loses_the_link(&mut play, who, why);
+    }
+
+    fn left_the_menu(&mut self, sessions: &mut Sessions, player: &Name) {
+        auction::is_left_by(&mut self.play(sessions), player);
     }
 
     fn written(&mut self, notice: Notice, text: Vec<u8>) {

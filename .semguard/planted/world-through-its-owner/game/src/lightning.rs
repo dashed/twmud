@@ -1,3 +1,8 @@
+fn planted_sale(world: &mut crate::world::live::World, who: CharacterId, item: crate::world::live::ItemId, least: rules::auction::Asked) {
+    let _ = world.offers(who, item, least); //~ world-through-its-owner
+    let _ = world.bids(who, 900); //~ world-through-its-owner
+    let _ = world.gives_back_the_bid(); //~ world-through-its-owner
+}
 fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom: CharacterId, room: RoomId) {
     let _ = world.enter(who, room); //~ world-through-its-owner
     let _ = world.follow(who, whom); //~ world-through-its-owner

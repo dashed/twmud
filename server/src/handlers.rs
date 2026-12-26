@@ -26,9 +26,9 @@ use game::telling::{Pages, Telling};
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
-    aliases, asking, attacking, carrying, drinking, fame, fight, giving, guilds, idle, looking,
-    mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings, shapes,
-    tag, tells, wearing, who,
+    aliases, asking, attacking, auction, carrying, drinking, fame, fight, giving, guilds, idle,
+    looking, mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings,
+    shapes, tag, tells, wearing, who,
 };
 
 use crate::missing::Part;
@@ -92,6 +92,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::attributes(play, given.who, now);
         },
+        Handler::Auction => |play, given| auction::auction(play, given.who, given.argument),
         Handler::Aura => uses_a_skill,
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
         Handler::Awe => uses_a_skill,
@@ -556,7 +557,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // from this whole `match`.
         Handler::AnimalFriendship
         | Handler::Appraise
-        | Handler::Auction
         | Handler::Bet
         | Handler::Blessing
         | Handler::Calculate

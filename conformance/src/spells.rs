@@ -2754,7 +2754,7 @@ impl<'a> Ours<'a> {
                     let place = self.things.iter().position(|id| *id == other);
                     place.map_or(LOST, |place| [-3, place as i64])
                 }
-                None => LOST,
+                Some(ItemPlace::Lot(_)) | None => LOST,
             },
             behind: match self.world.place(id) {
                 Some(place @ ItemPlace::Carried(_)) => {

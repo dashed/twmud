@@ -668,7 +668,7 @@ impl Rust {
                 let (who, _) = self.corpses.iter().find(|(_, other)| *other == corpse)?;
                 Some(Whose::InCorpseOf(*who))
             }
-            Place::Room(_) => None,
+            Place::Room(_) | Place::Lot(_) => None,
         };
         let corpse = |(who, corpse): &(Who, ItemId)| {
             let ours = |item| self.things.iter().position(|thing| *thing == item);

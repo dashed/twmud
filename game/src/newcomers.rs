@@ -140,6 +140,12 @@ pub fn known_item(
     Rolled::changed(item, parts).put(place, parts.world)
 }
 
+/// A payment at the menu loads what the player owns and frees it again before the next pulse.
+/// The first sound is drawn even though it can never be heard.
+pub(crate) fn for_the_menu(item: Item, parts: &mut Parts<'_, impl Random>) -> Item {
+    Rolled::changed(item, parts).item
+}
+
 /// A corpse comes with its contents and has to go through the world's death sequence.
 /// It can still be made when its kind is missing.
 pub(crate) fn lay_out(
