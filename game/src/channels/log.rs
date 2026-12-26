@@ -8,13 +8,12 @@ use std::fmt::Display;
 
 use rules::install::{Failed, Step};
 
-use super::entry::For;
 pub use super::entry::{Entry, Gods, LogLine, Subject, Wanted};
 use super::{Blocked, Channel};
 use crate::commands::{Group, Groups, begins, whole};
 use crate::telling::{Attention, Connections, Stage, Telling};
 use crate::world::live::{CharacterId, World};
-use crate::world::trust::Trust;
+use crate::world::trust::{GRUNT, Trust};
 
 /// What gods read of a file that could not be written, or that may not last: `install_save` in recept.c.
 pub fn not_written(file: impl Display, failed: &Failed<impl Display>) -> String {
@@ -86,14 +85,16 @@ impl Reader {
 
 /// This is said to whomever it is for.
 pub fn logs(game: &mut impl Telling, entry: Entry<'_>) {
-    let Entry { text, is_for } = entry;
-    if let For::TheFile | For::Gods { is_kept: true, .. } = is_for {
-        game.keep(LogLine(text));
+    if let Some(line) = entry.kept() {
+        game.keep(line);
     }
-    let For::Gods { subject, least, .. } = is_for else {
+    let Some((subject, least, text)) = entry.for_gods() else {
         return;
     };
-    let line = [b"[", text, b"]\n\r"].concat();
+    // WriteToImmort has 500 bytes including the final zero. Even the closing bracket can fall away.
+    let text = &text[..text.len().min(498)];
+    let mut line = [b"[", text, b"]\n\r"].concat();
+    line.truncate(499);
     for who in game.playing() {
         let reader = Reader::of(game, who);
         if reader.is_some_and(|reader| reader.reads(subject, least)) {
@@ -110,7 +111,13 @@ pub fn all_gods_read(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)
 
 /// Only the file has this: `slog`.
 pub fn the_file_has(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)) {
-    game.keep(LogLine::that_no_god_reads(text.as_ref()));
+    logs(game, Entry::of_the_file(text));
+}
+
+/// Only gods as trusted as a grunt read this. It stays out of the file.
+pub fn nolog(game: &mut impl Telling, text: &(impl AsRef<[u8]> + ?Sized)) {
+    let entry = Entry::new(Subject::Errors, Gods::From(GRUNT), text);
+    logs(game, entry.unwritten());
 }
 
 /// A god says of what they want to read: `do_setlog`.
@@ -187,7 +194,21 @@ mod proofs {
         let (attention, subject) = (attention[n], Subject::ALL[m]);
         let (log_flags, channels): (i64, i32) = (kani::any(), kani::any());
         let (cmdset, trust): (i64, i8) = (kani::any(), kani::any());
-        let level: i32 = kani::any();
+        let hidden: i32 = kani::any();
+        let (file_only, kept, restricted): (bool, bool, bool) = kani::any();
+        let level = if restricted { hidden } else { 0 };
+        let gods = if restricted {
+            Gods::From(hidden)
+        } else {
+            Gods::All
+        };
+        let text = b"a line";
+        let entry = if file_only {
+            Entry::of_the_file(text)
+        } else {
+            let entry = Entry::new(subject, gods, text);
+            if kept { entry } else { entry.unwritten() }
+        };
         let reader = Reader {
             wanted: Wanted::from_bits(log_flags),
             blocked: Blocked::from_bits(channels),
@@ -205,7 +226,8 @@ mod proofs {
         };
         let is_playing = attention != Attention::Away;
         let is_writing = attention == Attention::Writes;
-        let reads = is_playing
+        let reads = !file_only
+            && is_playing
             && cmdset & 1 != 0
             && i32::from(trust) >= level
             && channels & 0x020 == 0
@@ -217,6 +239,12 @@ mod proofs {
             "whoever has the commands needs no trust"
         );
         kani::cover!(!reads && is_writing, "they write");
-        assert!(reader.reads(subject, level) == reads);
+        kani::cover!(file_only, "the file alone");
+        kani::cover!(reads && !kept, "only the gods");
+        assert!(entry.kept().is_some() == (file_only || kept));
+        let told = entry
+            .for_gods()
+            .is_some_and(|(what, least, _)| reader.reads(what, least));
+        assert!(told == reads);
     }
 }

@@ -787,12 +787,11 @@ player who goes on changing, and may promise this and no more:
   another channel with it.
   Ways around it: whoever has the connections can tell somebody anything. A new part of the game that speaks
   to all has to ask here, which `news-through-channels` sees to: the news of a death, once it is ported.
-  What gods read of the log goes through `channels::log::logs` alone. Kani proves for every god, whatever
-  their save says, that they read a line exactly if the condition of `WriteToImmort`, written out in the
-  proof, holds, and that each switch of `setlog` is for one subject. Which lines are for gods, and of what
-  they are, is compared in stories of the whole server. Nobody else can
-  write a line to the file of the log, so whoever has something to say says there whether gods read it: a line
-  made elsewhere is refused by the compiler. In each story one god reads all that is for gods.
+  What gods read of the log goes through `channels::log::logs`. Kani proves which entries go to the
+  file, which go to gods, and which to both. For every reader and every subject it checks the condition
+  of `WriteToImmort` written out from the server. It also proves that each switch of `setlog` changes
+  one subject. Only an entry can give the game a `LogLine` to keep. Stories compare the bytes that
+  gods receive, including the subjects they choose and the order in which the lines arrive.
   Ways around it: the server's own words (`Game::log`) are only for the file, and what is wrong with a file of a
   save is said by `Game::all_gods_read`, which gods read when the pulse is over.
 - **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no

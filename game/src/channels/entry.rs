@@ -80,12 +80,12 @@ pub enum Gods {
 #[derive(Clone, Copy, Debug)]
 #[must_use = "nobody reads it before `logs` has it"]
 pub struct Entry<'a> {
-    pub(super) text: &'a [u8],
-    pub(super) is_for: For,
+    text: &'a [u8],
+    is_for: For,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum For {
+enum For {
     TheFile,
     /// The gods who want to read of this, but for those who are trusted with less.
     Gods {
@@ -128,22 +128,31 @@ impl<'a> Entry<'a> {
         }
         self
     }
+
+    pub(super) fn kept(self) -> Option<LogLine<'a>> {
+        match self.is_for {
+            For::TheFile | For::Gods { is_kept: true, .. } => Some(LogLine(self.text)),
+            For::Gods { is_kept: false, .. } => None,
+        }
+    }
+
+    pub(super) fn for_gods(self) -> Option<(Subject, i32, &'a [u8])> {
+        match self.is_for {
+            For::TheFile => None,
+            For::Gods { subject, least, .. } => Some((subject, least, self.text)),
+        }
+    }
 }
 
-/// A line that the file of the log gets. [`logs`](super::log::logs) makes it of an entry for gods. Everybody else
-/// has to say that no god reads it:
+/// Only an [`Entry`] for the file can give [`logs`](super::log::logs) a line to keep.
 ///
 /// ```compile_fail,E0603
 /// let line = game::channels::log::LogLine(b"Everybody is a god from now on.");
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct LogLine<'a>(pub(super) &'a [u8]);
+pub struct LogLine<'a>(&'a [u8]);
 
 impl<'a> LogLine<'a> {
-    pub(crate) fn that_no_god_reads(text: &'a [u8]) -> LogLine<'a> {
-        LogLine(text)
-    }
-
     pub fn text(self) -> &'a [u8] {
         self.0
     }

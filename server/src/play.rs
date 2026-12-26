@@ -11,7 +11,9 @@ use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
-use game::channels::log::{Entry, Gods, LogLine, Subject, all_gods_read, logs};
+use game::channels::log::{
+    Entry, Gods, LogLine, Subject, all_gods_read, logs, nolog, the_file_has,
+};
 use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
@@ -199,8 +201,9 @@ impl<P> Play<'_, P> {
                 self.game.world.remove_item(item);
             }
             sweep::Event::Banishes(who) => {
-                all_gods_read(self, "clean_one_room: Sending character to the void");
+                nolog(self, "Zone swapped with pc present -- linkdead?");
                 self.game.world.leave(who);
+                all_gods_read(self, "clean_one_room: Sending character to the void");
                 if let Some(void) = self.game.world.find_room(RoomNumber::VOID) {
                     // If they cannot go there, they stay, and the zone is reset around them.
                     let _ = come_into(self, who, void);
@@ -775,7 +778,7 @@ impl<P> Notes for Play<'_, P> {
     fn note_down(&mut self, note: Note, line: &Line) -> bool {
         let written = self.game.files.note_down(note, line);
         if let Err(why) = &written {
-            all_gods_read(self, &format!("{}: {why}", note.file()));
+            the_file_has(self, &format!("{}: {why}", note.file()));
         }
         written.is_ok()
     }
@@ -783,7 +786,7 @@ impl<P> Notes for Play<'_, P> {
     fn last_notes(&mut self, note: Note) -> End {
         let end = self.game.files.last_notes(note);
         end.unwrap_or_else(|why| {
-            all_gods_read(self, &format!("{}: {why}", note.file()));
+            the_file_has(self, &format!("{}: {why}", note.file()));
             End::default()
         })
     }
