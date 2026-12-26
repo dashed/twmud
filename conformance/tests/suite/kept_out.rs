@@ -108,7 +108,8 @@ fn summons(client: &mut Client, name: &str, whom: &str, god: &mut Client) -> Opt
     let collapses = "You collapse!";
     for _ in 0..40 {
         client.send(format!("cast 'summon' {whom}"));
-        let ends = [kept_out, collapses, "You failed", "You lost"];
+        // The last one comes once in a hundred times, however weak the other is.
+        let ends = [kept_out, collapses, "You failed", "You lost", "It is rude"];
         let (which, _) = client.wait_for(&ends, SOON).expect("an answer");
         match which {
             0 => return None,
