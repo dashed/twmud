@@ -493,6 +493,18 @@ experience	proof	kani	rules::experience::proofs::everybody_has_a_limit	proved	li
 experience	proof	kani	rules::experience::proofs::learning_costs_nothing	proved	linux
 experience	proof	kani	rules::experience::proofs::nobody_has_less_than_none	proved	linux
 experience	proof	kani	rules::experience::proofs::nobody_learns_by_dying	proved	linux
+experience	proof	kani	rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels	proved	linux
+experience	proof	kani	rules::progress::proofs::a_robber_gives_nothing	proved	linux
+experience	proof	kani	rules::progress::proofs::what_was_given_can_come_back	proved	linux
+experience	proof	kani	rules::progress::proofs::a_death_costs_once	proved	linux
+experience	proof	kani	rules::progress::proofs::a_death_that_costs_twice_is_noticed	refuted	linux
+experience	proof	kani	rules::progress::proofs::a_level_is_one_of_one_class	proved	linux
+experience	proof	kani	rules::progress::proofs::experience_comes_home_and_no_level_does	proved	linux
+experience	proof	kani	game::world::live::character::reward::proofs::nobody_loses_by_a_kill	proved	linux
+experience	proof	kani	game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed	refuted	linux
+experience	refused	doc-tests of rules	progress - compile fail #1	ok	any
+experience	refused	doc-tests of rules	progress::Given - compile fail #1	ok	any
+experience	refused	doc-tests of rules	progress::Given - compile fail #2	ok	any
 experience	proof	kani	rules::morals::proofs::a_kill_leads_away_from_the_dead	proved	linux
 experience	proof	kani	rules::morals::proofs::whoever_kills_evil_stays_good	proved	linux
 experience	proof	kani	equal::alignment::a_kill_moves_the_same_way	proved	linux

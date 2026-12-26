@@ -114,3 +114,41 @@ impl Hunters {
         experience::whole((even.trunc() * (part * part)) as i64)
     }
 }
+
+/// Proofs for every monster and every player, from the compiled code.
+#[cfg(kani)]
+mod proofs {
+    use rules::experience::MOST_AT_ONCE;
+
+    use super::*;
+
+    fn any_levels() -> Levels {
+        Levels(kani::any())
+    }
+
+    /// Whatever a monster is worth, nobody loses by killing it, and nobody gets more than there is at once:
+    /// no share goes round the end of a number. This is for three players of any levels; how many they are
+    /// counts only before the number is cut.
+    fn nobody_loses(share: impl FnOnce(Hunters, i64, Levels) -> i32) {
+        let (one, other, third) = (any_levels(), any_levels(), any_levels());
+        let hunters = Hunters::default().with(one).with(other).with(third);
+        let worth = kani::any();
+        kani::cover!(worth > MOST_AT_ONCE, "more than there is at once");
+        let share = i64::from(share(hunters, worth, one));
+        assert!((0..=MOST_AT_ONCE).contains(&share));
+    }
+
+    #[kani::proof]
+    fn nobody_loses_by_a_kill() {
+        nobody_loses(Hunters::share);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_share_that_goes_round_is_noticed() {
+        nobody_loses(|hunters, worth, _| {
+            let players = i64::from(hunters.players);
+            (worth.wrapping_mul(players * players - players + 4) / 3) as i32
+        });
+    }
+}

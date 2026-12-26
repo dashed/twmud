@@ -63,8 +63,7 @@ impl Levels {
 
     /// What counts of them for who learns.
     pub fn learner(&self) -> Learner {
-        let all = self.0.iter();
-        all.fold(Learner::NONE, |who, level| who.with(*level))
+        Learner::of(&self.0)
     }
 
     /// What somebody is called who has these: the title of each class, as in "Seer/Veteran"

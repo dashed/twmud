@@ -105,16 +105,17 @@ impl<G: Scene> Owner<G> for Customer {
 /// first of them cannot be written nothing has, and they read that. False, and nobody reads anything,
 /// if there is not so much of it, or no room for it.
 fn does(game: &mut impl Scene, who: CharacterId, guild: Guild, deed: Deed, amount: u32) -> bool {
-    if !game.world_mut().does_at_bank(who, guild, deed, amount) {
+    let done = game.world_mut().does_at_bank(who, guild, deed, amount);
+    let Some(done) = done else {
         return false;
-    }
+    };
     let customer = Customer(who);
     let written = match deed {
         Deed::BringsExperience | Deed::BringsGold => write_both(game, &customer, &All),
         Deed::TakesGold => write_both(game, &All, &customer),
     };
     if written.is_err() {
-        game.world_mut().undoes_at_bank(who, guild, deed, amount);
+        game.world_mut().undoes_at_bank(done);
         let text = "The bank cannot write this down now, so nothing has changed hands.\n\r";
         game.tell(who, text);
         return true;

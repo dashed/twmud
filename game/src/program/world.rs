@@ -166,8 +166,9 @@ pub trait World:
     /// dead: there is no [`Living`](rules::life::Living) for that.
     fn give_hit_points(&mut self, who: Here<Self::Character>, asked: i64);
     fn put_mana(&mut self, who: Here<Self::Character>, mana: i16);
-    /// There is no way for a program to give any.
-    fn lose_experience(&mut self, who: Here<Self::Character>, lost: u64);
+    /// They have no more experience than this from now on, and no less than none:
+    /// [`Progress::is_robbed`](rules::progress::Progress::is_robbed). There is no way for a program to give any.
+    fn lose_experience(&mut self, who: Here<Self::Character>, to: i64);
     /// Where they come into the game.
     fn put_home(&mut self, who: Here<Self::Character>, room: i32);
     fn stand_up(&mut self, who: Here<Self::Character>);

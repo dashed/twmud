@@ -23,6 +23,7 @@ use game::random::{Chances, Random};
 use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::{Habits, Unbound};
 use game::world::number::ZoneNumber;
+use rules::experience;
 use rules::life::Living;
 
 use super::complaint::Log;
@@ -1165,9 +1166,9 @@ impl World for Host<'_> {
         self.set_number_of(who.id(), CharacterNumber::Mana, mana.into());
     }
 
-    fn lose_experience(&mut self, who: Here<Who>, lost: u64) {
-        let left = self.number_of(who, CharacterNumber::Experience);
-        let left = left.wrapping_sub_unsigned(lost);
+    fn lose_experience(&mut self, who: Here<Who>, to: i64) {
+        let now = self.number_of(who, CharacterNumber::Experience);
+        let left = experience::robbed(now, to);
         self.set_number_of(who.id(), CharacterNumber::Experience, left);
     }
 

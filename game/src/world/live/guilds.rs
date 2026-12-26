@@ -17,6 +17,8 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+use rules::progress::Given;
+
 pub mod log;
 
 use self::log::{Deed, Log};
@@ -46,6 +48,22 @@ impl Guild {
     pub fn all() -> impl Iterator<Item = Guild> {
         NUMBERS.map(Guild)
     }
+}
+
+/// What somebody has just brought to a guild, or taken from it. It can be undone once.
+#[derive(Debug)]
+#[must_use = "it stays so once the files have it, and is undone if they cannot be written"]
+pub(crate) enum Moved {
+    Experience {
+        who: CharacterId,
+        guild: Guild,
+        given: Given,
+    },
+    Gold {
+        from: Purse,
+        to: Purse,
+        amount: u32,
+    },
 }
 
 /// What a guild is and has, but for its gold, which is in [`Purse::Guild`](super::money::Purse::Guild).
@@ -201,7 +219,7 @@ impl World {
         self.guilds.is_behind = !is_certain;
     }
 
-    /// Somebody brings a guild gold or experience, or takes gold of it. False, and nothing changes, if
+    /// Somebody brings a guild gold or experience, or takes gold of it. None, and nothing changes, if
     /// there is not so much, or no room for it, or if one of the two is not there.
     pub(crate) fn does_at_bank(
         &mut self,
@@ -209,45 +227,43 @@ impl World {
         guild: Guild,
         deed: Deed,
         amount: u32,
-    ) -> bool {
+    ) -> Option<Moved> {
         let (hand, purse) = (Purse::Hand(who), Purse::Guild(guild));
-        match deed {
-            Deed::BringsExperience => self.brings_experience(who, guild, amount),
-            Deed::BringsGold => self.pay(hand, purse, amount).is_ok(),
-            Deed::TakesGold => self.pay(purse, hand, amount).is_ok(),
-        }
+        let (from, to) = match deed {
+            Deed::BringsExperience => {
+                let given = self.brings_experience(who, guild, amount)?;
+                return Some(Moved::Experience { who, guild, given });
+            }
+            Deed::BringsGold => (hand, purse),
+            Deed::TakesGold => (purse, hand),
+        };
+        self.pay(from, to, amount).ok()?;
+        Some(Moved::Gold { from, to, amount })
     }
 
     /// It is as if they had not done that just now.
-    pub(crate) fn undoes_at_bank(
-        &mut self,
-        who: CharacterId,
-        guild: Guild,
-        deed: Deed,
-        amount: u32,
-    ) {
-        let (hand, purse) = (Purse::Hand(who), Purse::Guild(guild));
-        match deed {
-            Deed::BringsExperience => {
+    pub(crate) fn undoes_at_bank(&mut self, moved: Moved) {
+        match moved {
+            Moved::Experience { who, guild, given } => {
                 if let Some(about) = self.about_guild_mut(guild) {
-                    about.experience -= i64::from(amount);
+                    about.experience -= i64::from(given.amount());
                 }
-                self.has_back(who, amount);
+                self.has_back(who, given);
             }
-            Deed::BringsGold => self.pay_back(hand, purse, amount),
-            Deed::TakesGold => self.pay_back(purse, hand, amount),
+            Moved::Gold { from, to, amount } => self.pay_back(from, to, amount),
         }
     }
 
-    /// Somebody gives a guild so much of their experience. False, and nothing changes, if they have
-    /// less, or if one of the two is not there.
-    fn brings_experience(&mut self, who: CharacterId, to: Guild, amount: u32) -> bool {
-        let is_there = self.guilds.all.contains_key(&to);
-        let has_it = is_there && self.gives_away(who, amount);
-        if let Some(about) = self.about_guild_mut(to).filter(|_| has_it) {
-            about.experience = about.experience.saturating_add(amount.into());
+    /// Somebody gives a guild so much of their experience. None, and nothing changes, if they have
+    /// less, if there is no room for it, or if one of the two is not there.
+    fn brings_experience(&mut self, who: CharacterId, to: Guild, amount: u32) -> Option<Given> {
+        let has = self.about_guild(to)?.experience;
+        let will_have = has.checked_add(amount.into())?;
+        let given = self.gives_away(who, amount)?;
+        if let Some(about) = self.about_guild_mut(to) {
+            about.experience = will_have;
         }
-        has_it
+        Some(given)
     }
 
     /// A god takes so much from a guild, or gives it some with a number below 0. False, and nothing

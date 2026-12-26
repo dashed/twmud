@@ -576,6 +576,27 @@ inductive morals.Side where
 | Evil : morals.Side
 | Neither : morals.Side
 
+/-- [rules::progress::Progress]
+
+    Visibility: public -/
+structure progress.Progress where
+  experience : Std.I64
+  levels : Array Std.U8 11#usize
+
+/-- [rules::progress::Before]
+
+    Visibility: public -/
+structure progress.Before where
+  «class» : Std.Usize
+  level : Std.U8
+  experience : Std.I64
+
+/-- [rules::progress::Given]
+
+    Visibility: public -/
+@[reducible]
+def progress.Given := Std.U32
+
 /-- [rules::recovery::Found]
 
     Visibility: public -/

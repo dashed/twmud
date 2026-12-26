@@ -6643,8 +6643,9 @@ def effects.numbers.skill
     else ok 255#u8
 
 /-- [rules::experience::CLASSES]
- -/
-@[global_simps, irreducible] def experience.CLASSES : Std.U8 := 11#u8
+
+    Visibility: public -/
+@[global_simps, irreducible] def experience.CLASSES : Std.Usize := 11#usize
 
 /-- [rules::experience::{impl core::clone::Clone for rules::experience::Learner}::clone]:
 
@@ -6754,21 +6755,60 @@ def experience.Learner.with
   if level = 0#u8
   then ok self
   else
-    if self.classes >= experience.CLASSES
+    let i ← lift (UScalar.cast .Usize self.classes)
+    if i >= experience.CLASSES
     then ok self
     else
-      let i ← self.classes + 1#u8
-      let i1 ← lift (UScalar.cast .U16 level)
-      let i2 ← self.sum + i1
-      let i3 ←
+      let i1 ← self.classes + 1#u8
+      let i2 ← lift (UScalar.cast .U16 level)
+      let i3 ← self.sum + i2
+      let i4 ←
         if self.classes = 0#u8
         then ok level
         else if level < self.lowest
              then ok level
              else ok self.lowest
       if level > self.highest
-      then ok { classes := i, sum := i2, lowest := i3, highest := level }
-      else ok { self with classes := i, sum := i2, lowest := i3 }
+      then ok { classes := i1, sum := i3, lowest := i4, highest := level }
+      else ok { self with classes := i1, sum := i3, lowest := i4 }
+
+/-- [rules::experience::{rules::experience::Learner}::of]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def experience.Learner.of_loop.body
+  (levels : Array Std.U8 11#usize) (who : experience.Learner)
+  («class» : Std.Usize) :
+  Result (ControlFlow (experience.Learner × Std.Usize) experience.Learner)
+  := do
+  if «class» < experience.CLASSES
+  then
+    let i ← Array.index_usize levels «class»
+    let who1 ← experience.Learner.with who i
+    let class1 ← «class» + 1#usize
+    ok (cont (who1, class1))
+  else ok (done who)
+
+/-- [rules::experience::{rules::experience::Learner}::of]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def experience.Learner.of_loop
+  (levels : Array Std.U8 11#usize) (who : experience.Learner)
+  («class» : Std.Usize) :
+  Result experience.Learner
+  := do
+  loop
+    (fun (who1, class1) => experience.Learner.of_loop.body levels who1 class1)
+    (who, «class»)
+
+/-- [rules::experience::{rules::experience::Learner}::of]:
+
+    Visibility: public -/
+@[reducible]
+def experience.Learner.of
+  (levels : Array Std.U8 11#usize) : Result experience.Learner := do
+  experience.Learner.of_loop levels experience.Learner.NONE 0#usize
 
 /-- [rules::experience::{rules::experience::Learner}::highest]:
 
@@ -7076,6 +7116,21 @@ def experience.lost
   if left < 0#i64
   then ok 0#i64
   else ok left
+
+/-- [rules::experience::robbed]:
+
+    Visibility: public -/
+def experience.robbed
+  (before : Std.I64) («to» : Std.I64) : Result Std.I64 := do
+  let least ← if before < 0#i64
+                then ok before
+                else ok 0#i64
+  let to1 ← if «to» < least
+              then ok least
+              else ok «to»
+  if to1 < before
+  then ok to1
+  else ok before
 
 /-- [rules::experience::after_death]:
 
@@ -10434,6 +10489,469 @@ def position.Condition.Insts.CoreCmpEq : core.cmp.Eq position.Condition := {
   assert_fields_are_eq :=
     position.Condition.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [rules::progress::{impl core::clone::Clone for rules::progress::Progress}::clone]:
+
+    Visibility: public -/
+def progress.Progress.Insts.CoreCloneClone.clone
+  (self : progress.Progress) : Result progress.Progress := do
+  ok self
+
+/-- Trait implementation: [rules::progress::{impl core::clone::Clone for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreCloneClone : core.clone.Clone progress.Progress
+  := {
+  clone := progress.Progress.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::Copy for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreMarkerCopy : core.marker.Copy progress.Progress
+  := {
+  cloneInst := progress.Progress.Insts.CoreCloneClone
+}
+
+/-- [rules::progress::{impl core::fmt::Debug for rules::progress::Progress}::fmt]:
+
+    Visibility: public -/
+def progress.Progress.Insts.CoreFmtDebug.fmt
+  (self : progress.Progress) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI64 self.experience
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared (Array.Insts.CoreFmtDebug 11#usize
+      core.fmt.DebugU8)) self.levels
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Progress experience levels") dyn dyn1
+
+/-- Trait implementation: [rules::progress::{impl core::fmt::Debug for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreFmtDebug : core.fmt.Debug progress.Progress
+  := {
+  fmt := progress.Progress.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::progress::{impl core::cmp::PartialEq<rules::progress::Progress> for rules::progress::Progress}::eq]:
+
+    Visibility: public -/
+def progress.Progress.Insts.CoreCmpPartialEqProgress.eq
+  (self : progress.Progress) (other : progress.Progress) : Result Bool := do
+  if self.experience = other.experience
+  then
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.levels
+      other.levels
+  else ok false
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Progress> for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreCmpPartialEqProgress : core.cmp.PartialEq
+  progress.Progress progress.Progress := {
+  eq := progress.Progress.Insts.CoreCmpPartialEqProgress.eq
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq progress.Progress := {
+}
+
+/-- [rules::progress::{impl core::cmp::Eq for rules::progress::Progress}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def progress.Progress.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : progress.Progress) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::Eq for rules::progress::Progress}]
+ -/
+@[reducible]
+def progress.Progress.Insts.CoreCmpEq : core.cmp.Eq progress.Progress := {
+  partialEqInst := progress.Progress.Insts.CoreCmpPartialEqProgress
+  assert_fields_are_eq :=
+    progress.Progress.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::progress::AN_HOUR]
+ -/
+@[global_simps, irreducible] def progress.AN_HOUR : Std.I64 := 1200#i64
+
+/-- [rules::progress::{impl core::clone::Clone for rules::progress::Before}::clone]:
+
+    Visibility: public -/
+def progress.Before.Insts.CoreCloneClone.clone
+  (self : progress.Before) : Result progress.Before := do
+  ok self
+
+/-- Trait implementation: [rules::progress::{impl core::clone::Clone for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreCloneClone : core.clone.Clone progress.Before
+  := {
+  clone := progress.Before.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::Copy for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreMarkerCopy : core.marker.Copy progress.Before
+  := {
+  cloneInst := progress.Before.Insts.CoreCloneClone
+}
+
+/-- [rules::progress::{impl core::fmt::Debug for rules::progress::Before}::fmt]:
+
+    Visibility: public -/
+def progress.Before.Insts.CoreFmtDebug.fmt
+  (self : progress.Before) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugUsize self.class
+  let dyn1 := Dyn.mk _ core.fmt.DebugU8 self.level
+  let dyn2 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI64) self.experience
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Before class level experience") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::progress::{impl core::fmt::Debug for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreFmtDebug : core.fmt.Debug progress.Before := {
+  fmt := progress.Before.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::progress::{impl core::cmp::PartialEq<rules::progress::Before> for rules::progress::Before}::eq]:
+
+    Visibility: public -/
+def progress.Before.Insts.CoreCmpPartialEqBefore.eq
+  (self : progress.Before) (other : progress.Before) : Result Bool := do
+  if self.level = other.level
+  then
+    if self.experience = other.experience
+    then ok (self.class = other.class)
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Before> for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreCmpPartialEqBefore : core.cmp.PartialEq
+  progress.Before progress.Before := {
+  eq := progress.Before.Insts.CoreCmpPartialEqBefore.eq
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq progress.Before := {
+}
+
+/-- [rules::progress::{impl core::cmp::Eq for rules::progress::Before}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def progress.Before.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : progress.Before) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::Eq for rules::progress::Before}]
+ -/
+@[reducible]
+def progress.Before.Insts.CoreCmpEq : core.cmp.Eq progress.Before := {
+  partialEqInst := progress.Before.Insts.CoreCmpPartialEqBefore
+  assert_fields_are_eq := progress.Before.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::progress::{impl core::fmt::Debug for rules::progress::Given}::fmt]:
+
+    Visibility: public -/
+def progress.Given.Insts.CoreFmtDebug.fmt
+  (self : progress.Given) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU32) self
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Given") dyn
+
+/-- Trait implementation: [rules::progress::{impl core::fmt::Debug for rules::progress::Given}]
+ -/
+@[reducible]
+def progress.Given.Insts.CoreFmtDebug : core.fmt.Debug progress.Given := {
+  fmt := progress.Given.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::progress::{impl core::cmp::PartialEq<rules::progress::Given> for rules::progress::Given}::eq]:
+
+    Visibility: public -/
+def progress.Given.Insts.CoreCmpPartialEqGiven.eq
+  (self : progress.Given) (other : progress.Given) : Result Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Given> for rules::progress::Given}]
+ -/
+@[reducible]
+def progress.Given.Insts.CoreCmpPartialEqGiven : core.cmp.PartialEq
+  progress.Given progress.Given := {
+  eq := progress.Given.Insts.CoreCmpPartialEqGiven.eq
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Given}]
+ -/
+@[reducible]
+def progress.Given.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq progress.Given := {
+}
+
+/-- [rules::progress::{impl core::cmp::Eq for rules::progress::Given}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def progress.Given.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : progress.Given) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::Eq for rules::progress::Given}]
+ -/
+@[reducible]
+def progress.Given.Insts.CoreCmpEq : core.cmp.Eq progress.Given := {
+  partialEqInst := progress.Given.Insts.CoreCmpPartialEqGiven
+  assert_fields_are_eq := progress.Given.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::progress::{rules::progress::Given}::amount]:
+
+    Visibility: public -/
+def progress.Given.amount (self : progress.Given) : Result Std.U32 := do
+  ok self
+
+/-- [rules::progress::{rules::progress::Progress}::new]:
+
+    Visibility: public -/
+def progress.Progress.new
+  (experience : Std.I64) (levels : Array Std.U8 11#usize) :
+  Result progress.Progress
+  := do
+  ok { experience, levels }
+
+/-- [rules::progress::{rules::progress::Progress}::experience]:
+
+    Visibility: public -/
+def progress.Progress.impl.experience
+  (self : progress.Progress) : Result Std.I64 := do
+  ok self.experience
+
+/-- [rules::progress::{rules::progress::Progress}::levels]:
+
+    Visibility: public -/
+def progress.Progress.impl.levels
+  (self : progress.Progress) : Result (Array Std.U8 11#usize) := do
+  ok self.levels
+
+/-- [rules::progress::{rules::progress::Progress}::learner]:
+
+    Visibility: public -/
+def progress.Progress.learner
+  (self : progress.Progress) : Result experience.Learner := do
+  experience.Learner.of self.levels
+
+/-- [rules::progress::{rules::progress::Progress}::learns]:
+
+    Visibility: public -/
+def progress.Progress.learns
+  (self : progress.Progress) («by» : Std.I32) :
+  Result (experience.Learned × progress.Progress)
+  := do
+  let l ← progress.Progress.learner self
+  let learned ← experience.learned self.experience l «by»
+  ok (learned, { self with experience := learned.experience })
+
+/-- [rules::progress::{rules::progress::Progress}::learns_by_healing]:
+
+    Visibility: public -/
+def progress.Progress.learns_by_healing
+  (self : progress.Progress) («by» : Std.I32) :
+  Result (experience.Learned × progress.Progress)
+  := do
+  let l ← progress.Progress.learner self
+  let learned ← experience.learned_by_healing self.experience l «by»
+  ok (learned, { self with experience := learned.experience })
+
+/-- [rules::progress::{rules::progress::Progress}::is_worth_more]:
+
+    Visibility: public -/
+def progress.Progress.is_worth_more
+  (self : progress.Progress) («by» : Std.I32) :
+  Result progress.Progress
+  := do
+  let l ← progress.Progress.learner self
+  let learned ← experience.learned_by_healing self.experience l «by»
+  let i ← lift (core.num.I64.saturating_add self.experience learned.gained)
+  ok { self with experience := i }
+
+/-- [rules::progress::{rules::progress::Progress}::waits]:
+
+    Visibility: public -/
+def progress.Progress.waits
+  (self : progress.Progress) : Result progress.Progress := do
+  let i ← experience.for_next core.num.U8.MAX
+  if self.experience < i
+  then
+    let i1 ← self.experience + progress.AN_HOUR
+    ok { self with experience := i1 }
+  else ok self
+
+/-- [rules::progress::{rules::progress::Progress}::forgets]:
+
+    Visibility: public -/
+def progress.Progress.forgets
+  (self : progress.Progress) («by» : Std.I32) :
+  Result progress.Progress
+  := do
+  let i ← experience.lost self.experience «by»
+  ok { self with experience := i }
+
+/-- [rules::progress::{rules::progress::Progress}::is_robbed]:
+
+    Visibility: public -/
+def progress.Progress.is_robbed
+  (self : progress.Progress) («to» : Std.I64) :
+  Result progress.Progress
+  := do
+  let i ← experience.robbed self.experience «to»
+  ok { self with experience := i }
+
+/-- [rules::progress::{rules::progress::Progress}::dies]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def progress.Progress.dies_loop.body
+  (self : progress.Progress) (level : Std.U8) («class» : Std.Usize) :
+  Result (ControlFlow Std.Usize (progress.Progress × Std.Usize))
+  := do
+  let i ← «class» + 1#usize
+  if i < experience.CLASSES
+  then
+    let i1 ← Array.index_usize self.levels «class»
+    if i1 != level
+    then ok (cont i)
+    else ok (done (self, «class»))
+  else ok (done (self, «class»))
+
+/-- [rules::progress::{rules::progress::Progress}::dies]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def progress.Progress.dies_loop
+  (self : progress.Progress) (level : Std.U8) («class» : Std.Usize) :
+  Result (progress.Progress × Std.Usize)
+  := do
+  loop
+    (fun class1 => progress.Progress.dies_loop.body self level class1)
+    «class»
+
+/-- [rules::progress::{rules::progress::Progress}::dies]:
+
+    Visibility: public -/
+def progress.Progress.dies
+  (self : progress.Progress) :
+  Result ((Option progress.Before) × progress.Progress)
+  := do
+  let who ← progress.Progress.learner self
+  let b ← experience.Learner.pays_for_a_death who
+  if b
+  then
+    let level ← experience.Learner.impl.highest who
+    let (self1, «class») ← progress.Progress.dies_loop self level 0#usize
+    let i ← experience.after_death self1.experience who
+    ok (some { «class», level, experience := self1.experience },
+      { self1 with experience := i })
+  else ok (none, self)
+
+/-- [rules::progress::{rules::progress::Progress}::gives]:
+
+    Visibility: public -/
+def progress.Progress.gives
+  (self : progress.Progress) (amount : Std.U32) :
+  Result ((Option progress.Given) × progress.Progress)
+  := do
+  let i ← lift (UScalar.hcast .I64 amount)
+  if self.experience < i
+  then ok (none, self)
+  else
+    let i1 ← lift (UScalar.hcast .I64 amount)
+    let i2 ← self.experience - i1
+    ok (some amount, { self with experience := i2 })
+
+/-- [rules::progress::{rules::progress::Progress}::has_back]:
+
+    Visibility: public -/
+def progress.Progress.has_back
+  (self : progress.Progress) (g : progress.Given) :
+  Result progress.Progress
+  := do
+  let i ← lift (UScalar.hcast .I64 g)
+  let i1 ← lift (core.num.I64.saturating_add self.experience i)
+  ok { self with experience := i1 }
+
+/-- [rules::progress::{rules::progress::Progress}::loses_all]:
+
+    Visibility: public -/
+def progress.Progress.loses_all
+  (self : progress.Progress) : Result progress.Progress := do
+  ok { self with experience := 0#i64 }
+
+/-- [rules::progress::{rules::progress::Progress}::begins_with]:
+
+    Visibility: public -/
+def progress.Progress.begins_with
+  (self : progress.Progress) (alms : Std.I64) :
+  Result (Bool × progress.Progress)
+  := do
+  let l ← progress.Progress.learner self
+  let i ← experience.Learner.impl.highest l
+  let (self1, is_new) ←
+    if i <= 1#u8
+    then ok (self, self.experience <= 1#i64)
+    else ok (self, false)
+  if is_new
+  then ok (is_new, { self1 with experience := alms })
+  else ok (is_new, self1)
+
+/-- [rules::progress::{rules::progress::Progress}::rises]:
+
+    Visibility: public -/
+def progress.Progress.rises
+  (self : progress.Progress) («class» : Std.Usize) :
+  Result (Std.U8 × progress.Progress)
+  := do
+  let i ← Array.index_usize self.levels «class»
+  let i1 ← lift (core.num.U8.wrapping_add i 1#u8)
+  let a ← Array.update self.levels «class» i1
+  let i2 ← Array.index_usize a «class»
+  ok (i2, { self with levels := a })
+
+/-- [rules::progress::{rules::progress::Progress}::takes_up]:
+
+    Visibility: public -/
+def progress.Progress.takes_up
+  (self : progress.Progress) («class» : Std.Usize) :
+  Result progress.Progress
+  := do
+  let l ← progress.Progress.learner self
+  let i ← experience.Learner.impl.highest l
+  let a ← Array.update self.levels «class» i
+  ok { self with levels := a }
+
+/-- [rules::progress::{rules::progress::Progress}::comes_home]:
+
+    Visibility: public -/
+def progress.Progress.comes_home
+  (self : progress.Progress) (own : progress.Progress) :
+  Result progress.Progress
+  := do
+  ok { self with levels := own.levels }
 
 /-- [rules::recovery::{impl core::clone::Clone for rules::recovery::Found}::clone]:
 

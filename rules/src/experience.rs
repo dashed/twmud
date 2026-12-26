@@ -1,8 +1,8 @@
 //! What somebody learns and forgets: how much experience they keep of what they gain, what a death
 //! costs them, and what each of a group gets for a kill.
 
-/// There are no more classes than this.
-const CLASSES: u8 = 11;
+/// So many classes there are.
+pub const CLASSES: usize = 11;
 
 /// What counts of somebody who learns: how many classes they have, and the lowest, the highest and
 /// the sum of their levels in these.
@@ -23,10 +23,22 @@ impl Learner {
         highest: 0,
     };
 
-    /// They have this level in one class more. 0 is for a class that they do not have.
+    /// Of somebody who has these levels, 0 for a class that they do not have.
+    #[must_use]
+    pub fn of(levels: &[u8; CLASSES]) -> Learner {
+        let mut who = Learner::NONE;
+        let mut class = 0;
+        while class < CLASSES {
+            who = who.with(levels[class]);
+            class += 1;
+        }
+        who
+    }
+
+    /// They have this level in one class more.
     #[must_use]
     pub fn with(self, level: u8) -> Learner {
-        if level == 0 || self.classes >= CLASSES {
+        if level == 0 || self.classes as usize >= CLASSES {
             return self;
         }
         Learner {
@@ -168,6 +180,15 @@ pub fn lost(before: i64, by: i32) -> i64 {
     if left < 0 { 0 } else { left }
 }
 
+/// What is left if somebody takes all that is above `to`. Nobody has less than none by it, but for whoever
+/// had that already, and nobody gets any.
+#[must_use]
+pub fn robbed(before: i64, to: i64) -> i64 {
+    let least = if before < 0 { before } else { 0 };
+    let to = if to < least { least } else { to };
+    if to < before { to } else { before }
+}
+
 /// What a player has after a death, outside of an arena: whoever could have gained a level lacks one
 /// point for it now, and everybody else has nothing.
 #[must_use]
@@ -279,7 +300,7 @@ mod proofs {
 
     fn is_in_order(who: Learner) -> bool {
         let classes = who.classes as u32;
-        who.classes <= CLASSES
+        who.classes as usize <= CLASSES
             && who.lowest <= who.highest
             && (who.classes == 0) == (who.highest == 0)
             && (who.classes == 0) == (who.lowest == 0)
@@ -295,8 +316,8 @@ mod proofs {
         let level = kani::any();
         let after = before.with(level);
         assert!(is_in_order(after));
-        assert!(after.highest >= level || before.classes == CLASSES);
-        assert!(level == 0 || after.lowest <= level || before.classes == CLASSES);
+        assert!(after.highest >= level || before.classes as usize == CLASSES);
+        assert!(level == 0 || after.lowest <= level || before.classes as usize == CLASSES);
         kani::cover!(after.lowest < before.lowest, "a lower one");
         kani::cover!(
             after.highest > before.highest && before.classes > 0,

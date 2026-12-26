@@ -1,5 +1,6 @@
 //! What each function of the game does: `HandleSpecificFunc` in `mobprog2.c`.
 
+use rules::experience;
 use rules::life::Living;
 use rules::position::Position;
 
@@ -575,9 +576,8 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
                 }
             }
             CharacterNumber::Experience if new <= now => {
-                let gets = new.max(now.min(0));
-                self.says_what_they_get("experience", new, gets);
-                self.world.lose_experience(who, now.abs_diff(gets));
+                self.says_what_they_get("experience", new, experience::robbed(now, new));
+                self.world.lose_experience(who, new);
             }
             _ => self.complain(Wrong::Fixed),
         }

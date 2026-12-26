@@ -31,8 +31,8 @@
 //! From outside, nobody can write a life,
 //!
 //! ```compile_fail,E0616
-//! fn heal(life: &mut game::world::live::Life) {
-//!     life.experience = 1_000_000;
+//! fn teach(life: &mut game::world::live::Life) {
+//!     life.progress.learns(1_000_000);
 //! }
 //! ```
 //!
@@ -75,9 +75,10 @@
 //! }
 //! ```
 
-use rules::experience::{self, Learned, Learner};
+use rules::experience::Learned;
 use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
+use rules::progress::{Given, Progress};
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
@@ -101,8 +102,7 @@ pub struct Life {
     /// aunt" lies wounded with 4,300 of them, and three monsters are in position 10 of 0 to 9.
     /// Others see that until something happens to the monster that makes it another one.
     as_made: Option<Coded<Position>>,
-    experience: i64,
-    levels: Levels,
+    progress: Progress,
 }
 
 /// Up to this level, the gold that a player has in hand when they die goes to their bank.
@@ -269,8 +269,7 @@ impl Life {
         Life {
             now,
             as_made: (position != now.position().into()).then_some(position),
-            experience,
-            levels,
+            progress: Progress::new(experience, levels.0),
         }
     }
 
@@ -289,37 +288,35 @@ impl Life {
     }
 
     pub fn experience(&self) -> i64 {
-        self.experience
+        self.progress.experience()
     }
 
     pub fn levels(&self) -> Levels {
-        self.levels
+        Levels(self.progress.levels())
     }
 
     /// The highest that they have in a class.
     pub fn level(&self) -> u8 {
-        self.levels.learner().highest()
+        self.progress.learner().highest()
     }
 
     /// One level more in this class, which it is now.
     pub(super) fn rises(&mut self, class: Class) -> u8 {
-        let level = &mut self.levels.0[class as usize];
-        *level = level.wrapping_add(1);
-        *level
+        self.progress.rises(class as usize)
     }
 
     /// A monster has other levels from now on, and is worth so much to whoever kills it.
     pub(super) fn is_another(&mut self, levels: Levels, experience: i64) {
-        (self.levels, self.experience) = (levels, experience);
+        self.progress = Progress::new(experience, levels.0);
     }
 
     pub(super) fn has_learned_nothing(&mut self) {
-        self.experience = 0;
+        self.progress.loses_all();
     }
 
     /// A monster has the level of its file in this class as well: see [`World::takes_up`].
     pub(super) fn takes_up(&mut self, class: Class) {
-        self.levels.0[class as usize] = self.level();
+        self.progress.takes_up(class as usize);
     }
 
     /// Whether it is the position of who is down.
@@ -356,30 +353,31 @@ pub enum Down {
 
 /// Whoever is gone is not hurt and does not die, and whoever is dead does not die again.
 impl World {
-    /// They have less experience from now on, and somebody else has it. False, and nothing changes, if
+    /// They have less experience from now on, and somebody else has it. None, and nothing changes, if
     /// they do not have so much. No level goes with it.
-    pub(in crate::world::live) fn gives_away(&mut self, who: CharacterId, experience: u32) -> bool {
-        let Some(is) = self.characters.get_mut(who) else {
-            return false;
-        };
-        let left = is.life.experience - i64::from(experience);
-        if left >= 0 {
-            is.life.experience = left;
-        }
-        left >= 0
+    pub(in crate::world::live) fn gives_away(
+        &mut self,
+        who: CharacterId,
+        experience: u32,
+    ) -> Option<Given> {
+        self.characters
+            .get_mut(who)?
+            .life
+            .progress
+            .gives(experience)
     }
 
     /// What they gave away is theirs again.
-    pub(in crate::world::live) fn has_back(&mut self, who: CharacterId, experience: u32) {
+    pub(in crate::world::live) fn has_back(&mut self, who: CharacterId, given: Given) {
         if let Some(is) = self.characters.get_mut(who) {
-            is.life.experience += i64::from(experience);
+            is.life.progress.has_back(given);
         }
     }
 
     /// Nothing is left of their experience. No level goes with it.
     pub(crate) fn has_no_experience(&mut self, who: CharacterId) {
         if let Some(is) = self.characters.get_mut(who) {
-            is.life.experience = 0;
+            is.life.progress.loses_all();
         }
     }
 
@@ -498,9 +496,7 @@ impl World {
     /// their file is written, comes with [`crate::learning`].
     #[must_use = "they read it, and their file has to be written"]
     pub fn learn(&mut self, who: CharacterId, by: i32) -> Option<Learned> {
-        self.gains(who, |before, learner| {
-            experience::learned(before, learner, by)
-        })
+        Some(self.learner(who)?.learns(by))
     }
 
     /// The same for healing somebody by so much. A monster gets it as well, without any limit but the one
@@ -512,78 +508,51 @@ impl World {
             && matches!(one.who, Who::Monster(_))
         {
             if !one.is_immortal() {
-                let (before, learner) = (one.life.experience, one.life.levels.learner());
-                let learned = experience::learned_by_healing(before, learner, by);
-                one.life.experience = before.saturating_add(learned.gained);
+                one.life.progress.is_worth_more(by);
             }
             return None;
         }
-        self.gains(who, |before, learner| {
-            experience::learned_by_healing(before, learner, by)
-        })
-    }
-
-    fn gains(
-        &mut self,
-        who: CharacterId,
-        gain: impl FnOnce(i64, Learner) -> Learned,
-    ) -> Option<Learned> {
-        let life = self.learner(who)?;
-        let learned = gain(life.experience, life.levels.learner());
-        life.experience = learned.experience;
-        Some(learned)
+        Some(self.learner(who)?.learns_by_healing(by))
     }
 
     /// Whoever has learned nothing yet, in any class, has this experience from now on. False for everybody
     /// else, who keeps theirs.
     #[must_use = "whoever has learned something gets nothing"]
     pub(crate) fn begins_with(&mut self, who: CharacterId, experience: i64) -> bool {
-        let is_new = |life: &&mut Life| life.level() <= 1 && life.experience <= 1;
-        let life = self.characters.get_mut(who).map(|who| &mut who.life);
-        let Some(life) = life.filter(is_new) else {
-            return false;
-        };
-        life.experience = experience;
-        true
+        let who = self.characters.get_mut(who);
+        who.is_some_and(|who| who.life.progress.begins_with(experience))
     }
 
     /// Somebody loses experience, as for running away. False for monsters and gods, who keep theirs,
     /// and for whoever is gone.
     #[must_use = "their file has to be written"]
     pub(crate) fn forget(&mut self, who: CharacterId, by: i32) -> bool {
-        let Some(life) = self.learner(who) else {
-            return false;
-        };
-        life.experience = experience::lost(life.experience, by);
-        true
+        let progress = self.learner(who);
+        progress.map(|progress| progress.forgets(by)).is_some()
     }
 
-    /// A program takes experience from anybody, also from a monster and a god. Nobody gets any by it.
-    pub fn is_robbed_of_experience(&mut self, who: CharacterId, by: u64) {
+    /// A program leaves so much experience to anybody, also to a monster and a god. Nobody gets any by it.
+    pub fn is_robbed_of_experience(&mut self, who: CharacterId, to: i64) {
         if let Some(who) = self.characters.get_mut(who) {
-            let life = &mut who.life;
-            life.experience = life.experience.saturating_sub_unsigned(by);
+            who.life.progress.is_robbed(to);
         }
     }
 
     /// Whoever is away for long learns a little each hour, until they have what the highest level needs.
     pub(crate) fn learns_by_waiting(&mut self, who: CharacterId) {
-        const AN_HOUR: i64 = 1200;
-        if let Some(life) = self.learner(who)
-            && life.experience < experience::for_next(u8::MAX)
-        {
-            life.experience += AN_HOUR;
+        if let Some(progress) = self.learner(who) {
+            progress.waits();
         }
     }
 
-    /// The life of somebody who learns and forgets, which goes along with them from body to body.
-    fn learner(&mut self, id: CharacterId) -> Option<&mut Life> {
+    /// Of somebody who learns and forgets. It goes along with them from body to body.
+    fn learner(&mut self, id: CharacterId) -> Option<&mut Progress> {
         self.player_of(id)?;
         let own = self.character(id)?.player();
         if own.is_some_and(|own| own.is_god()) {
             return None;
         }
-        Some(&mut self.characters.get_mut(id)?.life)
+        Some(&mut self.characters.get_mut(id)?.life.progress)
     }
 
     /// The dead live on, with one hit point: in the arena.
@@ -651,16 +620,12 @@ impl World {
         self.is_forgiven(death.who);
         if let Some(who) = self.characters.get_mut(death.who)
             && let Who::Player(_, player) = &mut who.who
-            && who.life.levels.learner().pays_for_a_death()
+            && let Some(before) = who.life.progress.dies()
         {
-            let (levels, before) = (who.life.levels, who.life.experience);
-            let learner = levels.learner();
-            who.life.experience = experience::after_death(before, learner);
-            let highest = |class: &&Class| levels.of(**class) == learner.highest();
-            player.learned.death = Class::ALL.iter().find(highest).map(|class| record::Death {
-                class: *class as i8,
-                level: learner.highest(),
-                experience: before as u32,
+            player.learned.death = Some(record::Death {
+                class: before.class as i8,
+                level: before.level,
+                experience: before.experience as u32,
             });
             self.takes_title(death.who);
         }
@@ -681,7 +646,7 @@ impl World {
             && let Who::Player(_, player) = &mut who.who
         {
             let race = race::name(who.traits.race);
-            let title = format!("the {race} {}", who.life.levels.titles(is_woman));
+            let title = format!("the {race} {}", who.life.levels().titles(is_woman));
             player.title = LongText::cut(title.as_bytes()).0;
         }
     }
@@ -712,9 +677,7 @@ impl World {
         let corpse = lies.and_then(|floor| self.add_item(corpse, floor).ok());
         let into = corpse.map(Place::Inside).or(lies);
         let of_the_dead = self.character(who)?;
-        if of_the_dead.is_player()
-            && of_the_dead.life.levels.learner().highest() <= LAST_WITH_A_BANK
-        {
+        if of_the_dead.is_player() && of_the_dead.life.level() <= LAST_WITH_A_BANK {
             self.bring_to_the_bank(who);
         }
         let in_hand = Purse::Hand(who);
@@ -789,7 +752,7 @@ impl World {
     /// The room to which a demon takes the corpse of somebody. None if it lies where they died.
     fn is_taken_to(&self, who: CharacterId, for_the_morgue: bool) -> Option<RoomId> {
         let is = self.character(who)?;
-        let is_low = is.life.levels.learner().highest() <= LAST_FOR_THE_MORGUE;
+        let is_low = is.life.level() <= LAST_FOR_THE_MORGUE;
         if !is.is_player() || !(is_low || for_the_morgue) {
             return None;
         }
@@ -823,10 +786,10 @@ impl World {
         let Some(to) = self.characters.get_mut(to) else {
             return;
         };
-        to.life.experience = life.experience;
-        if to.player().is_none() {
-            to.life.levels = life.levels;
-        }
+        to.life.progress = match to.player() {
+            Some(_) => life.progress.comes_home(to.life.progress),
+            None => life.progress,
+        };
         if let Some(hit_points) = hit_points {
             (to.life.now, _) = to.life.now.with(hit_points.max(1), body);
         }

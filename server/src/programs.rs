@@ -469,8 +469,8 @@ impl<P> program::World for Play<'_, P> {
         }
     }
 
-    fn lose_experience(&mut self, who: Here<CharacterId>, lost: u64) {
-        self.game.world.is_robbed_of_experience(who.id(), lost);
+    fn lose_experience(&mut self, who: Here<CharacterId>, to: i64) {
+        self.game.world.is_robbed_of_experience(who.id(), to);
     }
 
     fn put_home(&mut self, who: Here<CharacterId>, room: i32) {
