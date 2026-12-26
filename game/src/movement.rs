@@ -14,6 +14,7 @@ use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::first_letters;
 use crate::pulse::ROUND;
+use crate::riding;
 use crate::sight::{View, can_see, is_immortal, is_player};
 use crate::skills::Skill;
 use crate::spells::saving::Saving;
@@ -268,12 +269,8 @@ pub trait Scene: Arrives {
     {
         saves(self, who, Saving::Paralysis, 0)
     }
-    /// Whether they stay on their mount when it goes its own way: `RideCheck`.
-    fn stays_mounted(&mut self, rider: CharacterId) -> bool;
     /// Where somebody drunk goes: one of the first four directions, by chance.
     fn stumble(&mut self) -> Direction;
-    /// Everybody reads how the rider falls: `FallOffMount`.
-    fn fall_off(&mut self, rider: CharacterId, mount: CharacterId);
     /// Run the program of a monster for coming into a room.
     fn run_entry(&mut self, who: CharacterId);
     /// Run the programs of the monsters that greet them.
@@ -450,11 +447,10 @@ const MOST_IN_A_GROUP: usize = 50;
 /// the rider does.
 pub fn walk(scene: &mut impl Scene, who: CharacterId, direction: Direction) {
     if let Some(rider) = scene.world().rider(who) {
-        if scene.stays_mounted(rider) {
+        if riding::stays_on(scene, rider, 0) {
             return walk(scene, rider, direction);
         }
-        scene.fall_off(rider, who);
-        scene.world_mut().dismount(rider, Position::Sitting);
+        riding::falls_off(scene, rider);
     }
     let Some(walker) = Walker::new(scene, who) else {
         return;

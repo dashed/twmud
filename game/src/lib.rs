@@ -73,6 +73,7 @@ pub mod random;
 pub mod reading;
 pub mod recovery;
 pub mod rent;
+pub mod riding;
 pub mod save;
 pub mod scraps;
 pub mod session;

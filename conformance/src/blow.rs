@@ -182,8 +182,6 @@ pub struct Person {
     pub bond: Bond,
     /// See [`Setting::mount_of`].
     pub rides: Option<Who>,
-    /// Whether they stay up, each time that it is asked.
-    pub stays_mounted: bool,
     pub flight: Flight,
     pub habits: Habits,
     pub estate: Estate,
@@ -913,7 +911,6 @@ impl<'a> Ours<'a> {
             ("mana", is.energy().mana().into()),
             ("move", is.energy().movement().into()),
             ("position", is.life().position().number().into()),
-            ("rides", person.stays_mounted.into()),
             ("flees", person.flight.number()),
             ("attacks", is.traits().attacks.into()),
             ("bonus", person.habits.more_blows.into()),
@@ -1265,12 +1262,6 @@ impl fight::Breaks for Ours<'_> {
 impl fight::Scene for Ours<'_> {
     fn texts(&self) -> &[template::Blow] {
         texts()
-    }
-
-    fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool {
-        let who = self.place(rider);
-        self.part("ride", vec![self.number(rider), by.into()]);
-        self.setting.people[who].stays_mounted
     }
 
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId) {

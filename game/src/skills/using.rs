@@ -247,7 +247,7 @@ fn decides_by<'a, S: Scene>(
 }
 
 /// It has gone badly, and that has taught them something: `LearnFromMistake` in utility.c.
-pub(super) fn learns_by_mistake(stage: &mut impl Stage, who: CharacterId, skill: Skill) {
+pub(crate) fn learns_by_mistake(stage: &mut impl Stage, who: CharacterId, skill: Skill) {
     let learned = stage.world().learned_of(who, skill);
     let Learning::Improved(now) = learned.after_a_mistake(stage.random()) else {
         return;

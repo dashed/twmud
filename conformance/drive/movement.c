@@ -13,7 +13,8 @@
  *   character ROOM          a player, standing. They come after those who are there
  *   be C WHAT VALUE         as be() has it
  *   fight C OTHER           C strikes at the other one, and is up for it; hold C: they hold that one
- *   follow C LEADER, mount C MOUNT
+ *   follow C LEADER, mount C MOUNT       `be C rides 1` before it: they stay on when it goes its own way,
+ *                           as they know how to in 101 percent and no draw is higher. With 0 they fall
  *   thing WHERE N NUMBER TYPE FLAGS KEY NAMES...  carried by or held by character N, or on the floor of
  *                           room N; NUMBER is that of its kind or -1, FLAGS are CONT_*
  *   swept ZONE              nothing is in this zone, and it waits for a player (swap_out_zone)
@@ -75,7 +76,7 @@ static struct obj_data *what_is_there[MOST];
 static struct char_data *who[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What the character is told to do, or has done to them. */
-static struct { long special, trap, saves, rides, stumbles; } fate[MOST];
+static struct { long special, trap, saves, stumbles; } fate[MOST];
 
 /* -1 is none. */
 static int character(struct char_data *ch)
@@ -184,13 +185,19 @@ static bool asked_save(struct char_data *ch, int type, int modifier)
     return asked("save", ch, 0, fate[character(ch)].saves);
 }
 
+static struct char_data *mover;
+
+/* The server's own. Its draw is the highest here or it does not matter: see `be C rides`. */
 static int asked_ride(struct char_data *ch, int modifier)
 {
-    return asked("ride", ch, modifier, fate[character(ch)].rides);
+    if (ch->skills) {
+        event("draw", mover);
+        done();
+    }
+    return RideCheck(ch, modifier);
 }
 
-/* Only somebody drunk needs a random number, and they are the one who moves. */
-static struct char_data *mover;
+/* Only somebody drunk needs one of these, and they are the one who moves. */
 static int asked_number(int from, int to)
 {
     if (from != 1 || to != 4) abort();
@@ -207,13 +214,6 @@ static int drawn(int from, int to)
     int number = draw;
     draw = 0;
     return number;
-}
-
-static void told_fall(struct char_data *ch, struct char_data *mount)
-{
-    event("fall", ch);
-    printf(",%d", character(mount));
-    done();
 }
 
 static void told_look(struct char_data *ch, char *, int) { event("look", ch); done(); }
@@ -259,6 +259,16 @@ static void read_by_all(struct char_data *ch)
 {
     read_by(ch);
     for (ch = real_roomp(ch->in_room)->people; ch; ch = ch->next_in_room) read_by(ch);
+}
+
+/* The server's own. The others read of it first, then the mount and then the rider. */
+static void told_fall(struct char_data *ch, struct char_data *mount)
+{
+    FallOffMount(ch, mount);
+    for (struct char_data *one = real_roomp(ch->in_room)->people; one; one = one->next_in_room)
+        if (one != ch && one != mount) read_by(one);
+    read_by(mount);
+    read_by(ch);
 }
 
 static void told_room(const char *text, int room)
@@ -617,6 +627,8 @@ static void be(void)
         for (int i = 0; i <= MAX_LEVEL_IND; i++) ch->player.level[i] = classes >> i & 1 ? value : 0;
     }
     else if (!strcmp(what, "retreating")) {                          /* in percent */
+        /* A monster that was taught nothing has no list of it. Whoever is in its shape has their own. */
+        if (!value && !IS_PC(ch)) return;
         CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
         learns(ch, SKILL_RETREAT, value);
     }
@@ -643,7 +655,10 @@ static void be(void)
     else if (!strcmp(what, "special")) fate[n].special = value;
     else if (!strcmp(what, "trap")) fate[n].trap = value;
     else if (!strcmp(what, "saves")) fate[n].saves = value;
-    else if (!strcmp(what, "rides")) fate[n].rides = value;
+    else if (!strcmp(what, "rides")) {                               /* 101 percent: always */
+        if (value && !ch->skills) CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
+        if (ch->skills) learns(ch, SKILL_RIDE, value ? 101 : 0);
+    }
     else if (!strcmp(what, "stumbles")) fate[n].stumbles = value;
     else {
         fprintf(stderr, "nobody can be %s\n", what);

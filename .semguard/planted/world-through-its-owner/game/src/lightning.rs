@@ -3,6 +3,8 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     let _ = world.follow(who, whom); //~ world-through-its-owner
     let _ = world.stop_following(who); //~ world-through-its-owner
     let _ = world.take_in(whom, who); //~ world-through-its-owner
+    let _ = world.ride(who, whom); //~ world-through-its-owner
+    world.dismount(who, Position::Standing); //~ world-through-its-owner
     world.put_out(who); //~ world-through-its-owner
     let _ = world.charm(who, whom, Charm::ForGood); //~ world-through-its-owner
     let _ = world.start_fight(who, whom); //~ world-through-its-owner

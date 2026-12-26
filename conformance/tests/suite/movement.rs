@@ -944,8 +944,7 @@ fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
     for text in texts {
         cover(reads(text), *text);
     }
-    let fall = |event: &Event| matches!(event, Event::Fall { .. });
-    cover(walked.events.iter().any(fall), others[0]);
+    cover(reads("loses control and falls off of"), others[0]);
     cover(part("death") > 0, others[1]);
     // Everybody who has gone looks around, and then somebody who is awake reads of it.
     let people = || land.characters.iter().enumerate();

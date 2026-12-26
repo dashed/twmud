@@ -72,11 +72,6 @@ impl<P> fight::Scene for Play<'_, P> {
         }
     }
 
-    fn stays_mounted(&mut self, _: CharacterId, _: i32) -> bool {
-        self.is_missing(Part::Riding);
-        true
-    }
-
     fn rushes(&mut self, _: CharacterId, _: Direction) {
         self.is_missing(Part::Charging);
     }

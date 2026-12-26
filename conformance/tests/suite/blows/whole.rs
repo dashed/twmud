@@ -108,6 +108,8 @@ pub(super) fn played(g: &mut Source) -> Played {
             (Skill::ShieldBlock, *g.pick(&[0, 50])),
             (Skill::Dodge, *g.pick(&[0, 40, 100])),
             (Skill::BlindFighting, *g.pick(&[0, 50])),
+            // A blow makes it harder, by as much as it does.
+            (Skill::Ride, *g.pick(&[0, 60, 95, 150, 255])),
         ],
     }
 }
@@ -217,7 +219,6 @@ fn person(g: &mut Source, who: usize, mounts: &mut Vec<usize>) -> Person {
         follows: (who > 0 && once(g, 4)).then(|| g.index(who)),
         bond: Bond::Follows,
         rides,
-        stays_mounted: g.bool(),
         flight: match g.int(0..5) {
             0 => Flight::Leaves,
             1 => Flight::OtherLeaves,
@@ -956,7 +957,6 @@ pub(super) fn monster() -> Person {
         follows: None,
         bond: Bond::Follows,
         rides: None,
-        stays_mounted: true,
         flight: Flight::Stays,
         habits: Habits::default(),
         estate: Estate::default(),

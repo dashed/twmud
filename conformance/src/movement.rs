@@ -267,6 +267,7 @@ pub struct Fate {
     pub special: bool,
     pub trap: bool,
     pub saves: bool,
+    /// Whether they stay on their mount whatever is drawn, or fall off whatever is drawn.
     pub rides: bool,
     /// From 0 to 3.
     pub stumbles: usize,
@@ -278,10 +279,6 @@ pub struct Fate {
 pub enum Event {
     /// Another part of the game does something for somebody, or is asked about them.
     Part(String, usize, i64),
-    Fall {
-        rider: usize,
-        mount: usize,
-    },
     /// Somebody reads this, colors and all.
     Tell(usize, String),
     /// A zone that was swept gets back what belongs there, and so many have come into it before. Those
@@ -648,10 +645,6 @@ pub(crate) fn event(event: &Value) -> Event {
     match name {
         "tell" => Event::Tell(who, read(&event[2])),
         "wake" => Event::Wake(event[2].as_i64().unwrap(), one(&event[3]).unwrap()),
-        "fall" => Event::Fall {
-            rider: who,
-            mount: one(&event[2]).unwrap(),
-        },
         _ => Event::Part(name.to_string(), who, event[2].as_i64().unwrap_or(0)),
     }
 }
@@ -689,7 +682,7 @@ pub(crate) struct Ours<'a> {
     pub(crate) things: Vec<ItemId>,
     numbers: BTreeMap<CharacterId, usize>,
     zones: EmptyZones,
-    /// Nothing on a walk draws one.
+    /// On a walk only riders need one, if their mount goes its own way.
     random: Prepared,
     /// Otherwise a zone sleeps on, whoever comes: a fault that must be noticed.
     wakes: bool,
@@ -836,7 +829,13 @@ impl Character {
                 world.add_item(item, theirs).unwrap();
             }
         }
-        world.teach(id, Skill::Retreat, Known(self.retreats as u8));
+        // A monster that was taught nothing has no list of skills in the driver, either.
+        let rides = if self.fate.rides { 101 } else { 0 };
+        for (skill, known) in [(Skill::Retreat, self.retreats as u8), (Skill::Ride, rides)] {
+            if known > 0 {
+                world.teach(id, skill, Known(known));
+            }
+        }
         if self.ring != 0 {
             let mut ring = blank(ItemNumber::NONE);
             ring.short_description = "a ring".into();
@@ -955,7 +954,8 @@ impl<'a> Ours<'a> {
                 false => BTreeSet::new(),
             },
             zones: EmptyZones::new(&mut world),
-            random: Prepared::new(&[]),
+            // The highest that there is, for each who may fall off.
+            random: Prepared::new(&[100; 64]),
             wakes: true,
             log: Vec::new(),
             world,
@@ -967,7 +967,7 @@ impl<'a> Ours<'a> {
         }
     }
 
-    fn number(&self, who: CharacterId) -> usize {
+    fn place(&self, who: CharacterId) -> usize {
         self.numbers[&who]
     }
 
@@ -992,7 +992,7 @@ impl<'a> Ours<'a> {
     }
 
     fn part(&mut self, name: &str, who: CharacterId, number: i64) -> Fate {
-        let who = self.number(who);
+        let who = self.place(who);
         self.event(Event::Part(name.to_string(), who, number));
         self.land.characters[who].fate
     }
@@ -1042,7 +1042,7 @@ impl<'a> Ours<'a> {
         waits.take(&mut self.world);
         let world = &self.world;
         assert_eq!(world.check(), Vec::<String>::new());
-        let number = |who| self.number(who);
+        let number = |who| self.place(who);
         let characters = self.characters.iter().map(|who| {
             let is = world.character(*who)?;
             let under = |(_, spell): &(&str, i16)| is.causes().effects().any_of(*spell);
@@ -1083,10 +1083,20 @@ impl View for Ours<'_> {
 }
 
 impl Chances for Ours<'_> {
-    /// Only whoever retreats asks for one.
+    /// Only whoever retreats asks for one, and whoever's mount goes its own way.
     fn random(&mut self) -> &mut impl Random {
+        self
+    }
+}
+
+impl Random for Ours<'_> {
+    fn number(&mut self, from: i32, to: i32) -> i32 {
         self.part("draw", self.characters[self.mover], 0);
-        &mut self.random
+        self.random.number(from, to)
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        self.random.number_range(from, to)
     }
 }
 
@@ -1179,18 +1189,9 @@ impl Scene for Ours<'_> {
         self.part("save", who, 0).saves
     }
 
-    fn stays_mounted(&mut self, rider: CharacterId) -> bool {
-        self.part("ride", rider, 0).rides
-    }
-
     fn stumble(&mut self) -> Direction {
         let mover = self.characters[self.mover];
         Direction::ALL[self.part("stumble", mover, 0).stumbles]
-    }
-
-    fn fall_off(&mut self, rider: CharacterId, mount: CharacterId) {
-        let (rider, mount) = (self.number(rider), self.number(mount));
-        self.event(Event::Fall { rider, mount });
     }
 
     // The server has two languages for programs, and asks for those of each.
@@ -1211,7 +1212,7 @@ impl Scene for Ours<'_> {
 
 impl Connections for Ours<'_> {
     fn attention(&self, who: CharacterId) -> Attention {
-        match self.land.characters[self.number(who)].connected {
+        match self.land.characters[self.place(who)].connected {
             true => Attention::Reads,
             false => Attention::Away,
         }
@@ -1224,7 +1225,7 @@ impl Connections for Ours<'_> {
     fn send(&mut self, who: CharacterId, text: &[u8]) {
         let text = String::from_utf8(text.to_vec()).unwrap();
         let fades = text.starts_with("Some magic fades away from ");
-        let tell = Event::Tell(self.number(who), text);
+        let tell = Event::Tell(self.place(who), text);
         match fades {
             // Whoever comes in is not yet done with it: nothing comes of what is read here.
             true => self.events.push(tell),
@@ -1268,7 +1269,8 @@ pub struct Typed<'a> {
 /// `game::attacking::retreat`.
 pub fn retreated(land: &Land, who: usize, typed: Typed) -> Walked {
     let mut ours = Ours::new(land, who);
-    ours.random = Prepared::new(&[typed.draws - 1]);
+    // And then the highest for whoever may fall off, as on a walk.
+    ours.random = Prepared::new(&[&[typed.draws - 1][..], &[100; 64]].concat());
     let line = format!("retreat{}", typed.behind);
     let actor = somebody(Position::Fighting, 1, 0);
     let me = ours.characters[who];

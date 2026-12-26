@@ -38,6 +38,7 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::recovery;
+use game::riding;
 use game::save::record::{self, Skill as Learned};
 use game::save::{InFile, Installed, Writable};
 use game::scraps::{self, Harm};
@@ -2124,6 +2125,7 @@ impl<'a> Ours<'a> {
                 Handler::Grab => wearing::grab(ours, me, argument),
                 Handler::QuickDraw => wearing::quick_draw(ours, me, argument),
                 Handler::Remove => wearing::remove(ours, me, argument),
+                Handler::Mount => riding::rides(ours, me, call.command().number(), argument),
                 _ if use_magic(ours, &call) => {}
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }

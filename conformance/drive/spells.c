@@ -638,7 +638,9 @@ void log_msg(const char *text, int level)
 #define specialaffects specialaffects_for_items
 #define attack_hit_type attack_hit_type_for_items
 #define log_msg(text) note_log(text)
+#define hit(ch, victim, type) note_hit(ch, victim, type)
 #include "act.other.c"
+#undef hit
 #undef SaveChar
 #undef ban_list_element
 #undef special_affect_type

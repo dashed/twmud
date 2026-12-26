@@ -25,4 +25,5 @@ pub use lessons::{Asked, Lesson, NoLesson, lesson};
 pub use table::{Modifiers, NOBODY, Skill, Targets, Terms};
 pub use user::Played;
 pub use using::Scene as UserScene;
+pub(crate) use using::learns_by_mistake;
 pub use using::{Able, Cost, Draw, Drawn, Mana, Refusal, Trial, User, ask};

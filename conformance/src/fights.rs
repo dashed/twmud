@@ -1,8 +1,10 @@
 //! Who fights and who charges whom, in the C++ server (`drive/combat.c`) and in the `World` of
 //! `game`: what somebody does, and what is so afterwards.
 
+use game::skills::Skill;
 use game::world::live::{CharacterId, RoomId, Settled, Things, Turn, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use rules::position::Position;
 
 use crate::combat::number::ACT_ISNPC;
 use crate::combat::{Answer, Event, Server};
@@ -207,7 +209,12 @@ impl Side for Cpp {
             Step::Ride(who, mount) => {
                 self.server.set(format_args!("mount {who} {mount}"));
                 // No blow makes them fall.
-                self.server.set(format_args!("be {who} rides 1"));
+                self.server
+                    .set(format_args!("be {who} skill_{} 255", Skill::Ride.number()));
+                self.server.set(format_args!(
+                    "be {who} position {}",
+                    Position::Mounted as i8
+                ));
             }
             Step::Die(_) => return Outcome::Refused,
             // Half of them leave as the dead do.

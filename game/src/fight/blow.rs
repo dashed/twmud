@@ -7,11 +7,12 @@ use rules::position::Position;
 
 use super::damage::{is_affected, name_of};
 use super::means::{backstabs, damage_of_strength};
-use super::{Breaks, Fate, Means, Scene, Strike, begin, damage, falls, shot, stop};
+use super::{Breaks, Fate, Means, Scene, Strike, begin, damage, shot, stop};
 use crate::class::Class;
 use crate::effects::lasting::Hands;
 use crate::find::unseen::real_names;
 use crate::random::Random;
+use crate::riding;
 use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::spells::within;
@@ -146,9 +147,9 @@ fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool
         (None, Some(rider)) => (rider, -10),
         (None, None) => return true,
     };
-    let stays = scene.stays_mounted(rider, ease);
+    let stays = riding::stays_on(scene, rider, ease);
     if !stays {
-        falls(scene, rider);
+        riding::falls_off(scene, rider);
     }
     stays
 }

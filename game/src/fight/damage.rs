@@ -10,9 +10,10 @@ use rules::position::Position;
 use super::death::is_taken_to;
 use super::killed::killed;
 use super::words::{MISSES, Said, of_a_hit};
-use super::{Fate, Means, Scene, Strike, begin, falls, shields, shown, stop};
+use super::{Fate, Means, Scene, Strike, begin, shields, shown, stop};
 use crate::pulse::ROUND;
 use crate::random::Random;
+use crate::riding;
 use crate::sight::is_immortal;
 use crate::skills::Skill;
 use crate::slot::Slot;
@@ -126,7 +127,7 @@ fn hurts(
         return Fate::Lives;
     }
     if world.mount(by) == Some(who) {
-        falls(scene, by);
+        riding::falls_off(scene, by);
     }
 
     let left = arrives_at(scene, by, who, points, with);
@@ -395,8 +396,8 @@ fn rocks(scene: &mut impl Scene, who: CharacterId, left: i32) {
         (None, Some(rider)) => (rider, left.wrapping_neg()),
         (None, None) => return,
     };
-    if !scene.stays_mounted(rider, by) {
-        falls(scene, rider);
+    if !riding::stays_on(scene, rider, by) {
+        riding::falls_off(scene, rider);
         scene.world_mut().holds_back(rider, TO_GET_UP);
     }
 }
@@ -568,14 +569,14 @@ fn tell_how_they_are(scene: &mut impl Scene, who: CharacterId, blow: i32) {
             let _: Result<Here, Gone> = scene.flees(who);
         }
     }
-    // Nobody falls from this. They only learn from it.
+    // Nobody falls from this, whatever comes of it. They only learn from it.
     let world = scene.world();
     let (rider, is_mounted) = (world.rider(who), world.mount(who).is_some());
     if is_mounted {
-        scene.stays_mounted(who, blow.wrapping_neg() / 2);
+        let _ = riding::stays_on(scene, who, blow.wrapping_neg() / 2);
     }
     if let Some(rider) = rider {
-        scene.stays_mounted(rider, blow.wrapping_neg());
+        let _ = riding::stays_on(scene, rider, blow.wrapping_neg());
     }
 }
 

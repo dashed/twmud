@@ -3,7 +3,7 @@
  * is told to somebody, whoever in the server asks for it, come through here, in the order in which
  * they come. What fight.c calls in parts of the server that are not about fighting is replaced by
  * functions that say so and answer what they were told to: fleeing, programs, special procedures,
- * spells, riding, hatred, wear of items, saving.
+ * spells, hatred, wear of items, saving.
  *
  * ---- What one round draws ----
  *
@@ -244,7 +244,7 @@ static bool falls[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What somebody is told to do, or has done to them. */
 static struct {
-    long rides, flees, clear, dozes, sees, dies, survives, wears, unsaved, loots;
+    long flees, clear, dozes, sees, dies, survives, wears, unsaved, loots;
     /* In a turn: with a special procedure, with one of three programs of a monster, and with the
      * programs of items. Then as they kill, and with two programs as they die. */
     long does[8];
@@ -482,13 +482,6 @@ static void told_brag(struct char_data *ch, struct char_data *vict)
     brag(ch, vict);
     if (listening) heard();
     if (get_from_q(&ear.output, text, sizeof text)) told("tell_all", -1, text);
-}
-
-static int asked_ride(struct char_data *ch, int modifier)
-{
-    int n = character(ch);
-    about_number("ride", ch, modifier);
-    return n < 0 ? 0 : fate[n].rides;
 }
 
 static void told_fall(struct char_data *ch, struct char_data *mount)
@@ -898,7 +891,6 @@ static void pass_hour(void)
 /* ---- The file itself ---- */
 
 #define brag told_brag
-#define RideCheck asked_ride
 #define FallOffMount told_fall
 #define DamageStuff told_wear
 #define MakeScrap told_scrap
@@ -1363,7 +1355,6 @@ static void be(void)
         listening = true;
     }
     else if (!strcmp(of, "flees")) fate[n].flees = value;
-    else if (!strcmp(of, "rides")) fate[n].rides = value;
     else if (!strncmp(of, "does_", 5)) fate[n].does[atoi(of + 5)] = value;
     else if (!strcmp(of, "clear")) fate[n].clear = value;
     else if (!strcmp(of, "dozes")) fate[n].dozes = value;

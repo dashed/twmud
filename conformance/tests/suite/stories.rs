@@ -2742,8 +2742,10 @@ fn favors(seed: u64) -> History {
 fn positions(seed: u64) -> History {
     fn world(label: &str) -> World {
         const BEARDOG: i32 = 9518;
+        const SMALL_HORSE: i32 = 3012;
         let comes = format!("M 0 {BEARDOG} 3 {GUARDS}");
-        let world = city_with(label, &[&comes[..]; 3]);
+        let horse = format!("M 0 {SMALL_HORSE} 1 {GUARDS}");
+        let world = city_with(label, &[&comes, &comes, &comes, &horse]);
         edit(&world, "tinyworld.mob", BEARDOG, |monster| {
             toughen(monster).replace("dummy~", "beardog~")
         });
@@ -2773,7 +2775,11 @@ fn positions(seed: u64) -> History {
         ..save
     };
     // A psionicist who is a ranger as well.
-    let mut ann = someone(ANN, Class::Ranger, &[Skill::Meditate, Skill::Mount]);
+    let mut ann = someone(
+        ANN,
+        Class::Ranger,
+        &[Skill::Meditate, Skill::Mount, Skill::Ride],
+    );
     ann.class |= 1 << Class::Psionicist as i32;
     ann.objects = vec![key()];
     let cid = someone(CID, Class::Thief, &[]);
@@ -2858,6 +2864,22 @@ fn positions(seed: u64) -> History {
                 (ANN, "rest"),
             ],
             8,
+        )
+        .step(
+            "another mount",
+            &[
+                (ANN, "mount small"),
+                (ANN, "dismount"),
+                (ANN, "dismount"),
+                (ANN, "mount small"),
+                (BOB, "mount"),
+                (BOB, "ride propcid"),
+                (BOB, "ride small"),
+                (ANN, "dismount"),
+                (BOB, "ride small"),
+                (ANN, "look"),
+            ],
+            15,
         )
         .log_in(GOD)
         .step(
@@ -6223,6 +6245,14 @@ fn commands_do_the_same() {
         text.trim_start_matches("$Cy").trim_end_matches("$CN")
     });
     told.are_read(&texts.collect::<Vec<_>>());
+    told.are_read(&[
+        "This creature is already riding.",
+        "You dismount from ",
+        "You hop on ",
+        "Mount what?",
+        "You can't ride that!",
+        "This beast is already ridden.",
+    ]);
     for one in &told.tellings {
         for step in ["up", "and wakes"] {
             let read = &one.read[&(step.to_owned(), ANN.to_owned())];

@@ -105,10 +105,8 @@ pub trait Scene: Breaks + Flees + Killing + LetsOut {
     /// What somebody does in their turn besides blows, if they have anything of the kind.
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId);
 
-    // Going and riding.
+    // Going.
 
-    /// Whether a rider stays up, who is that much better or worse at it now: `RideCheck`.
-    fn stays_mounted(&mut self, rider: CharacterId, by: i32) -> bool;
     /// They go this way to whom they charge, if it is clear: `clearpath` and `do_move`.
     fn rushes(&mut self, who: CharacterId, direction: Direction);
     /// They go their own way from now on: `stop_follower`.
@@ -230,19 +228,6 @@ pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
     };
     scene.act(&Act::new(text, who).hidden(), To::Room);
     scene.world_mut().get_up(who);
-}
-
-/// A rider falls off: `FallOffMount`, and `Dismount` in act.other.c.
-fn falls(scene: &mut impl Scene, rider: CharacterId) {
-    let Some(mount) = scene.world().mount(rider) else {
-        return;
-    };
-    let act = |text| Act::new(text, rider).towards(mount);
-    scene.act(&act("$n loses control and falls off of $N"), To::Room);
-    scene.act(&act("$n loses control and falls off of you"), To::Other);
-    scene.act(&act("You lose control and fall off of $N"), To::Actor);
-    let world = scene.world_mut();
-    world.dismount(rider, Position::Sitting);
 }
 
 /// A text for whoever strikes, with the number behind it if they want to know: `show_dam_check`.

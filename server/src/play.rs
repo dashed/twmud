@@ -562,18 +562,9 @@ impl<P> movement::Scene for Play<'_, P> {
         false
     }
 
-    fn stays_mounted(&mut self, _: CharacterId) -> bool {
-        self.is_missing(Part::Riding);
-        true
-    }
-
     fn stumble(&mut self) -> Direction {
         let number = self.game.random.number_range(1, 4);
         Direction::from_number(i64::from(number) - 1).unwrap_or(Direction::North)
-    }
-
-    fn fall_off(&mut self, _: CharacterId, _: CharacterId) {
-        self.is_missing(Part::Riding);
     }
 
     fn run_entry(&mut self, who: CharacterId) {

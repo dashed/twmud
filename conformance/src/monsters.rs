@@ -658,16 +658,8 @@ impl movement::Scene for Ours<'_> {
         false
     }
 
-    fn stays_mounted(&mut self, _: CharacterId) -> bool {
-        unreachable!("nobody rides");
-    }
-
     fn stumble(&mut self) -> Direction {
         unreachable!("nobody is drunk");
-    }
-
-    fn fall_off(&mut self, _: CharacterId, _: CharacterId) {
-        unreachable!("nobody rides");
     }
 
     fn run_entry(&mut self, _: CharacterId) {}

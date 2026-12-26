@@ -86,6 +86,7 @@ mod recovery;
 mod repairs;
 mod replay;
 mod returning;
+mod riding;
 mod roundtrip;
 mod runtime;
 mod save_faults;

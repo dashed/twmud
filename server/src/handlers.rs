@@ -26,7 +26,7 @@ use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::{Direction, RoomNumber};
 use game::{
     aliases, asking, attacking, carrying, drinking, fame, fight, giving, guilds, idle, looking,
-    mail, masters, movement, notices, oneself, pkill, presence, reading, settings, shapes, tag,
+    mail, masters, movement, notices, oneself, pkill, presence, reading, riding, settings, shapes, tag,
     tells, wearing, who,
 };
 
@@ -251,6 +251,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 movement::walk(play, given.who, way);
             }
         },
+        Handler::Mount => {
+            |play, given| riding::rides(play, given.who, given.number, given.argument)
+        }
         Handler::MailCheck => |play, given| mail::checks(play, given.who, true),
         Handler::MailReceive => |play, given| mail::receives(play, given.who),
         Handler::MailSend => |play, given| mail::sends(play, given.who, given.argument),
@@ -523,7 +526,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::LayOnHands
         | Handler::Load
-        | Handler::Mount
         | Handler::Nominate
         | Handler::Palm
         | Handler::Path
