@@ -496,6 +496,24 @@ fn whoever_is_purged_is_quite_gone() {
     game.end();
 }
 
+/// A thing that a god has fiddled with is still with whoever has it, and goes like any other.
+#[test]
+fn a_thing_with_other_numbers_can_go() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    for line in [
+        "load obj 3022",
+        "fiddle sword room 3001",
+        "fiddle sword weight -5",
+        "drop sword",
+        "purge",
+    ] {
+        game.types(god, line);
+    }
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
 /// These ask nobody's trust, as in C++: compat/README.md leaves it to the owner. No other command may
 /// get around the question like this.
 #[test]

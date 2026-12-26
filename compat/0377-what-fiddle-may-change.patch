@@ -1,0 +1,56 @@
+Keep item changes consistent
+
+Keep an item's location read-only. Count the new weight for the
+carrier and allow no negative pile of coins.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -215,6 +215,15 @@ void do_zap(struct char_data *ch, char *arg, int cmd)
+ }
+ 
+ 
++/* A number of a thing is another one now. What it holds counts in what it
++   weighs, and there is no pile with less than no coins. */
++static void is_fiddled_with(struct obj_data *obj)
++{
++  weigh_drinkcon(obj);
++  if (GET_ITEM_TYPE(obj) == ITEM_MONEY && obj->obj_flags.value[0] < 0)
++    obj->obj_flags.value[0] = 0;
++}
++
+ void do_fiddle(struct char_data *ch, char *argument, int cmd)
+ /* alex: am I cunning or what */
+ {
+@@ -262,6 +271,7 @@ void do_fiddle(struct char_data *ch, char *argument, int cmd)
+      sprintf(buf, "Value is %ld\n\r", (long)thing); \
+    }else{ \
+      thing = iparm;  \
++     is_fiddled_with(obj); \
+      sprintf(buf, "Value is is now %ld\n\r", (long)thing);  \
+      if (!priv) obj->obj_flags.cost_per_day = -1; \
+    }send_to_char(buf,ch); \
+@@ -272,6 +282,11 @@ void do_fiddle(struct char_data *ch, char *argument, int cmd)
+      send_to_char("sorry! - id field disabled\n\r",ch);
+   } else
+   if (is_abbrev(field,"room")){
++     /* it is with whoever carries it, and lies nowhere */
++     if (!list) {
++       send_to_char("sorry! - room field disabled\n\r",ch);
++       return;
++     }
+      FIDDLE(obj->in_room);
+   } else
+   if (is_abbrev(field,"restrictions")){
+@@ -290,6 +305,11 @@ void do_fiddle(struct char_data *ch, char *argument, int cmd)
+      FIDDLE(obj->obj_flags.value[3]);
+   } else
+   if (is_abbrev(field,"weight")){
++     if (!list) {
++       /* whoever carries it has as much more to carry */
++       iparm = MAX(1, iparm);
++       weight_change_object(obj, iparm - obj->obj_flags.weight);
++     }
+      FIDDLE(obj->obj_flags.weight);
+   } else
+   if (is_abbrev(field,"value")){
