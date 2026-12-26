@@ -104,11 +104,46 @@ diff --git a/src/db.relate.c b/src/db.relate.c
  #include "multiclass.h"
  #include "trap.h"
  #include "fight.h"
-@@ -277,6 +278,7 @@
+@@ -243,7 +244,7 @@
+ 
+ 
+ /* move a player out of a room */
+-void char_from_room(struct char_data *ch)
++static void char_from_room(struct char_data *ch, const Visit *visit)
+ {
+     char buf[MAX_INPUT_LENGTH];
+     struct char_data *i;
+@@ -277,8 +278,15 @@
  	}
      }
    
-+    leaves_blackjack(ch);
++    if (!visit)
++        leaves_blackjack(ch);
      ch->in_room = NOWHERE;
      ch->next_in_room = 0;
++}
++
++void char_from_room(struct char_data *ch)
++{
++    char_from_room(ch, 0);
  }
+ 
+ 
+@@ -592,7 +600,7 @@
+   visited = there->number;
+ 
+   fill_zone(ch, there);
+-  char_from_room(ch);
++  char_from_room(ch, this);
+   ch->next_in_room = there->people;
+   there->people = ch;
+   ch->in_room = visited;
+@@ -607,7 +615,7 @@
+ 
+   if (ch->in_room != visited || !rp)
+     return;
+-  char_from_room(ch);
++  char_from_room(ch, this);
+   for (place = &rp->people; *place && *place != behind;
+        place = &(*place)->next_in_room)
+     ;
