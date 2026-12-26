@@ -202,6 +202,9 @@ pub struct Thing {
     pub flags: ItemFlags,
     /// Nobody who kills them gets it.
     pub is_kept: bool,
+    /// Its program lays it on the floor when somebody takes it off. The driver runs none for a missile
+    /// that comes off with a bow.
+    pub falls: bool,
     /// What it costs to keep it. With less than 0 nobody can.
     pub rent: i32,
     pub effects: Vec<template::Effect>,
@@ -791,6 +794,9 @@ impl<'a> Ours<'a> {
             ));
             if thing.is_kept {
                 server.set(format_args!("kept {what}"));
+            }
+            if thing.falls {
+                server.set(format_args!("falls {what}"));
             }
             for effect in &thing.effects {
                 server.set(format_args!("apply {what} {} {}", effect.on, effect.by));

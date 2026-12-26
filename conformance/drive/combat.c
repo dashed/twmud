@@ -77,6 +77,7 @@
  *   put I J                 into another item
  *   called C TITLE, known C NAME     the name with which they log in, or the words that mean a monster
  *   kept I                  no killer takes it
+ *   falls I                 its program lays it on the floor when somebody takes it off
  *   loose I                 anybody can pick it up
  *   folder PATH             from now on the copy of a player's corpse is written, in this folder
  *   deaths PATH             from now on a death is the server's own to its end: corpses and heads are of
@@ -239,6 +240,7 @@ static int field = -1;
 static int rooms, characters, items, events, effects;
 static struct char_data *who[MOST];
 static struct obj_data *what[MOST];
+static bool falls[MOST];
 static struct { int after; bool gone; int who; long room; } effect[MOST];
 /* What somebody is told to do, or has done to them. */
 static struct {
@@ -555,6 +557,17 @@ static void told_loot(struct char_data *ch, const char *some, struct obj_data *f
     sprintf(text, "%s %s", some, OBJ_NAME(from));
     told("get", n, text);
     if (n >= 0 && fate[n].loots) get_out_of(ch, some, from);
+}
+static int told_off(struct char_data *ch, int slot, int verbose)
+{
+    struct obj_data *obj = ch->equipment[slot];
+    int is_off = remove_equip(ch, slot, verbose);
+    if (is_off && falls[item(obj)]) {
+        about_number("falls", ch, item(obj));
+        obj_from_char(obj);
+        obj_to_room(obj, ch->in_room);
+    }
+    return is_off;
 }
 static void told_hunt(struct char_data *ch, struct char_data *v)
 {
@@ -893,6 +906,7 @@ static void pass_hour(void)
 #define do_look told_look
 #define do_move told_move
 #define get_out_of told_loot
+#define remove_equip told_off
 #define SetHunting told_hunt
 #define StandUp told_stand
 #define SaveChar told_save
@@ -1145,6 +1159,7 @@ static void start_again(void)
     for (int kind = 0; kind < KINDS; kind++) mob_index[kind].proto = 0;
     more = 1;
     memset(fate, 0, sizeof fate);
+    memset(falls, 0, sizeof falls);
     top_of_world = FIELD;
 }
 
@@ -1444,6 +1459,8 @@ static bool sets(const char *kind)
         GET_OBJ_WEAR(something()) |= ITEM_TAKE;
     } else if (!strcmp(kind, "kept")) {
         something()->obj_flags.no_loot = 1;
+    } else if (!strcmp(kind, "falls")) {
+        falls[item(something())] = true;
     } else if (!strcmp(kind, "folder")) {
         char *path = strtok(0, " \n");
         if (!path || chdir(path)) exit(2);

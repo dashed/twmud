@@ -3,7 +3,7 @@
 
 use game::channels::Listening;
 use game::fight::{self, Killing, Loot, Moment};
-use game::world::live::{CharacterId, ItemId, Settled, Things};
+use game::world::live::{CharacterId, ItemId, Place, Settled, Things};
 
 use super::{Flight, Ours};
 use crate::combat::Event;
@@ -60,9 +60,19 @@ impl Killing for Ours<'_> {
         }
     }
 
-    // Nothing here has a program, and the driver does not see whether anybody asks for one.
+    // Whether anybody asks for a program that does nothing, the driver does not see.
     fn is_taken_off(&mut self, item: ItemId, by: CharacterId) {
-        assert!(self.world.item(item).is_some() && self.world.character(by).is_some());
+        let what = self.items.iter().position(|one| *one == item).unwrap();
+        if self
+            .setting
+            .things
+            .get(what)
+            .is_some_and(|thing| thing.falls)
+        {
+            self.part("falls", vec![self.number(by), what.try_into().unwrap()]);
+            let room = self.world.room_of(by).unwrap();
+            let _: Place = self.world.put(item, Place::Room(room)).unwrap();
+        }
     }
 
     // What they get is compared where things are: `telling::carrying`.

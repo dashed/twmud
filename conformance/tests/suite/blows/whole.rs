@@ -382,6 +382,7 @@ fn weapon(g: &mut Source, by: usize, on: Slot, comes_last: bool) -> Thing {
             ItemFlags(0)
         },
         is_kept: once(g, 6),
+        falls: false,
         rent: 0,
         effects,
         comes_last,
@@ -420,6 +421,7 @@ pub(super) fn setting(g: &mut Source) -> Setting {
                     _ => ItemFlags(0),
                 },
                 is_kept: once(g, 6),
+                falls: false,
                 rent: 0,
                 effects: if on != Slot::Shield && g.bool() {
                     vec![saves]
@@ -621,6 +623,7 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         weight: 1,
         flags: ItemFlags(0),
         is_kept: false,
+        falls: false,
         rent: 0,
         effects: vec![Effect {
             on: FLAGS,
