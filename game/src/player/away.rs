@@ -176,6 +176,15 @@ pub fn change(world: &World, mut save: Writable, change: Change<'_>) -> Result<T
     write(world, save)
 }
 
+/// Somebody brings them back from the dead while they are away: what their last death took is in their
+/// save again. None if nothing is left of one.
+pub(crate) fn undo_the_last_death(
+    world: &World,
+    mut save: Writable,
+) -> Option<Result<ToWrite, Plays>> {
+    save.undo_the_last_death().then(|| write(world, save))
+}
+
 /// The file of this player is to go. Nobody else can say so:
 ///
 /// ```compile_fail,E0423

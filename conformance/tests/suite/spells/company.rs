@@ -1,7 +1,8 @@
 //! Whom a spell calls: the dead, beings out of a stone or out of armor, and mounts.
 
-use conformance::spells::{At, Event, Person, Place, Scene, Seen, Thing};
+use conformance::spells::{At, Away, Dead, Event, Person, Place, Scene, Seen, Thing, Took};
 use ephyra::Source;
+use game::class::Class;
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind, Sector};
@@ -12,7 +13,7 @@ use super::{number, rarely};
 use crate::seldom::Brings;
 
 /// What there is afterwards, and why there is nobody.
-pub(super) const LEADS_TO: [Brings; 14] = [
+pub(super) const LEADS_TO: [Brings; 15] = [
     Brings::These(&[Skill::AnimateDead], &["a zombie"]),
     Brings::These(&[Skill::Possession], &["a possessed one"]),
     Brings::These(
@@ -87,6 +88,22 @@ pub(super) const LEADS_TO: [Brings; 14] = [
         &[Skill::Resurrection],
         &["it says thanks", "for gold", "for a god, who pays nothing"],
     ),
+    Brings::These(
+        &[Skill::Resurrection],
+        &[
+            "a player who is here",
+            "one who writes",
+            "one who has lost their link",
+            "one who is away",
+            "their own body",
+            "one who has lost no life",
+            "one whom the gods do not give back here",
+            "one for whom there is no altar",
+            "one who is too weak",
+            "a save that stays",
+            "nobody knows them",
+        ],
+    ),
 ];
 
 /// What the functions of the server say, as it stands there.
@@ -109,6 +126,17 @@ pub(super) fn texts(spell: Skill) -> Vec<&'static str> {
             "That's doesn't appear to be a real pc.\n\r",
             NO_MONSTER,
             "The gods are not happy with your sacrifice.\n\r",
+            "The gods like him dead...\n\r",
+            "The gods have no pity on this corpse.  Your sacrifice was in vain.\n\r",
+            "The gods of this temple are unable to retrieve this bodies soul.\n\r",
+            "The body does not have the strength to be recreated.\n\r",
+            "The gods cannot give this soul back now.\n\r",
+            "A clear bell rings throughout the heavens",
+            "A ghostly spirit smiles, and says 'Thank you'",
+            "$p dissappears in the blink of an eye.",
+            "$n collapses from the effort!",
+            "You collapse from the effort\n\r",
+            "You feel strangely disembodied as your world spins around you.\n\r",
             "With mystic power, $n resurrects a corpse.",
             "$N slowly rises from the ground.",
         ],
@@ -203,10 +231,11 @@ pub(super) fn likely(g: &mut Source, scene: &mut Scene) {
     caster.alignment = *g.pick(&[-1000, -350, -349, -3, 0, 1, 349, 350, 1000]);
     if !rarely(g, 4) {
         scene.sector = *g.pick(&[Sector::Forest, Sector::Hills, Sector::Mountain]);
-        scene.flags = match rarely(g, 4) {
-            true => RoomFlags::INDOORS,
-            false => RoomFlags::default(),
-        };
+        scene.flags = *g.weighted(&[
+            (3, RoomFlags::default()),
+            (1, RoomFlags::INDOORS),
+            (1, RoomFlags::TEMPLE),
+        ]);
     }
     if rarely(g, 4) {
         return;
@@ -223,9 +252,10 @@ pub(super) fn likely(g: &mut Source, scene: &mut Scene) {
         _ if scene.things.is_empty() => scene.things.push(Thing::new(at, a_corpse(g))),
         _ => scene.things[0] = Thing::new(at, a_corpse(g)),
     }
-    scene.things[0].died = (!rarely(g, 6)).then(|| MonsterNumber(*g.pick(&DEAD)));
-    // More and less than a thousand for each level.
-    scene.people[0].gold = *g.pick(&[0, 4_999, 5_000, 24_999, 25_000, 1_000_000]);
+    scene.things[0].died = somebody_dead(g, &mut scene.people);
+    // More and less than a thousand for each level, and than for a player.
+    let gold = [0, 4_999, 5_000, 14_999, 15_000, 24_999, 25_000, 1_000_000];
+    scene.people[0].gold = if g.bool() { 1_000_000 } else { *g.pick(&gold) };
     for thing in scene.things.iter_mut().skip(1) {
         if !matches!(thing.at, At::Worn(..)) && !rarely(g, 3) {
             thing.at = At::Inside(0);
@@ -252,6 +282,43 @@ pub(super) fn likely(g: &mut Source, scene: &mut Scene) {
             }
             scene.things.push(piece);
         }
+    }
+}
+
+/// A monster, or a player whose last death can be undone or not. Of those in the game one in four is the
+/// caster. Half of the others have lost their link, and most of the rest are writing something.
+fn somebody_dead(g: &mut Source, people: &mut [Person]) -> Option<Dead> {
+    let of = *g.weighted(&[(1, None), (4, Some(0)), (7, Some(1)), (3, Some(2))]);
+    let took = |g: &mut Source| {
+        (!rarely(g, 4)).then(|| Took {
+            class: *g.pick(&Class::ALL),
+            level: *g.pick(&[1, 21, 49, 50, 51, 120]),
+            experience: *g.pick(&[0, 2_600, 123_456_789, 2_000_000_000]),
+        })
+    };
+    let level = *g.pick(&[2, 48, 49, 50, 51, 60]);
+    match of? {
+        0 => Some(Dead::Monster(MonsterNumber(*g.pick(&DEAD)))),
+        1 => {
+            let who = match people.len() {
+                1 => 0,
+                _ if rarely(g, 4) => 0,
+                all => g.int(1..all),
+            };
+            if who > 0 {
+                (people[who].is_away, people[who].writes) = (g.bool(), !rarely(g, 3));
+            }
+            people[who].last_death = took(g);
+            people[who].is_also(Class::Warrior, level);
+            Some(Dead::Player(who))
+        }
+        _ => Some(Dead::Away((!rarely(g, 5)).then(|| Away {
+            level,
+            constitution: *g.weighted(&[(1, 3), (2, 4), (2, 18)]),
+            experience: *g.pick(&[0, 2_600, 1_000_000_000]),
+            last_death: took(g),
+            is_refused: rarely(g, 4),
+        }))),
     }
 }
 
@@ -283,6 +350,42 @@ pub(super) fn noted(seen: &Seen, before: &[Person]) -> Vec<&'static str> {
         ("nobody of that kind", "technical difficult"),
     ] {
         if read(part) {
+            noted.push(outcome);
+        }
+    }
+    let is_back = read("You collapse from the effort");
+    let is_kept = |event: &Event| matches!(event, Event::Kept { .. });
+    let is_kept = seen.events.iter().any(is_kept);
+    let is_unknown =
+        |event: &Event| matches!(event, Event::Logged(text) if text.contains("Ressing"));
+    let comes = |event: &Event| match event {
+        Event::Reads { who, text } => text.contains("strangely disembodied").then_some(*who),
+        _ => None,
+    };
+    let comes = seen.events.iter().find_map(comes);
+    for (outcome, is_so) in [
+        ("a player who is here", comes.is_some_and(|who| who > 0)),
+        (
+            "one who writes",
+            comes.is_some_and(|who| before[who as usize].writes),
+        ),
+        ("their own body", comes == Some(0)),
+        (
+            "one who has lost their link",
+            is_back && !is_kept && comes.is_none(),
+        ),
+        ("one who is away", is_back && is_kept),
+        ("a save that stays", read("cannot give this soul back now")),
+        ("one who has lost no life", read("The gods like him dead")),
+        (
+            "one whom the gods do not give back here",
+            read("no pity on this corpse"),
+        ),
+        ("one for whom there is no altar", read("unable to retrieve")),
+        ("one who is too weak", read("does not have the strength")),
+        ("nobody knows them", seen.events.iter().any(is_unknown)),
+    ] {
+        if is_so {
             noted.push(outcome);
         }
     }

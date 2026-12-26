@@ -33,7 +33,16 @@ pub fn kind<'a>(saved: &Saved, kinds: &'a Table<ItemTemplate>) -> Option<&'a Ite
 /// It is as the save has it, but for the place of what burns. Its price and what can be read on it come
 /// from its [kind].
 pub fn from_save(saved: &Saved, kind: Option<&ItemTemplate>, random: &mut impl Random) -> Item {
-    let mut item = making::saved_item(number(saved), kind, random);
+    filled_in(saved, making::saved_item(number(saved), kind, random))
+}
+
+/// The same for a look at the save of somebody who is away: nothing is drawn for it, and it has nothing
+/// that only its kind says.
+pub(super) fn to_look_at(saved: &Saved) -> Item {
+    filled_in(saved, making::of_no_kind(number(saved)))
+}
+
+fn filled_in(saved: &Saved, mut item: Item) -> Item {
     let text = |text: &LongText| Text::from(text.as_bytes());
     item.name = text(&saved.name);
     item.short_description = text(&saved.short_description);

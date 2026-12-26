@@ -31,6 +31,8 @@ use crate::fight::{Breaks, Flees, Means, Strikes};
 use crate::movement::Arrives;
 use crate::newcomers::Making;
 use crate::player;
+use crate::save::Writable;
+use crate::session::Name;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
@@ -137,6 +139,10 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, Missing>;
     /// Somebody has another one like this from now on: [`newcomers::copy`](crate::newcomers::copy).
     fn copies(&mut self, item: ItemId, for_whom: CharacterId) -> Result<ItemId, CannotPut>;
+
+    /// The save of a player who is not in the world. None if there is none that can be read: the log says
+    /// why. It goes back with [`away`](crate::player::away) only.
+    fn last_save(&mut self, name: &Name) -> Option<Writable>;
 
     /// They say this, in the room where they are: [`speech::say`](crate::speech::say).
     fn says(&mut self, who: CharacterId, words: &'static str);

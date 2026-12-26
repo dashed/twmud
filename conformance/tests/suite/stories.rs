@@ -119,6 +119,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("fights", "assist the propcid"),
     // Whoever sleeps looks for nobody.
     ("positions", "wake propbob"),
+    // It is for a corpse that is called after them.
+    ("returns", "cast 'resurrection' propann"),
+    ("returns", "cast 'resurrection' propdee"),
 ];
 
 /// A line that begins with this finds somebody in its own way. Its story says who reads what of it.
@@ -1686,6 +1689,65 @@ const ATTACKS: &[Uses] = &[
         ),
     ],
 ];
+
+/// A temple where the gods give back players up to level 100: `res_altar_rooms`.
+const ALTAR: i32 = 1083;
+
+/// Two priests bring back two players: one who is at the menu, and one who plays again. Both have died once
+/// before, and what that took is in their saves. A death by a god takes nothing more, and leaves the corpse
+/// of somebody above level 90 where it is.
+fn returns_from_the_dead(seed: u64) -> History {
+    let soul = |name| {
+        let mut save = in_room(ALTAR, name);
+        (save.level, save.max_level) = ([95; 16], [96; 16]);
+        save.reserve = Some((Class::Cleric as u8, 96, 123_456_789));
+        save.objects = vec![key()];
+        save
+    };
+    let priest = |name| {
+        let mut save = expert(ALTAR, name, Class::Cleric, &[Skill::Resurrection]);
+        save.points.gold = 100_000;
+        save
+    };
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(ALTAR, GOD)
+    };
+    let casts = |who, line| [(who, line); 6];
+    History::new("returns", seed, city)
+        .player(ANN, soul(ANN), false)
+        .player(DEE, soul(DEE), false)
+        .player(BOB, priest(BOB), false)
+        .player(CID, priest(CID), false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(DEE)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(GOD)
+        .step(
+            "a god kills them",
+            &[(GOD, "kill propann"), (GOD, "kill propdee"), (GOD, "look")],
+            9,
+        )
+        .step("dee plays again", &[(DEE, "1"), (DEE, "look")], 9)
+        // After it they lie there without any mana, so the others of these lines do nothing.
+        .step(
+            "one is away",
+            &casts(BOB, "cast 'resurrection' propann"),
+            200,
+        )
+        .step("one plays", &casts(CID, "cast 'resurrection' propdee"), 200)
+        .step(
+            "they are back",
+            &[(ANN, "1"), (ANN, "score"), (DEE, "look"), (DEE, "score")],
+            9,
+        )
+        .step("what is left", &[(GOD, "look"), (BOB, "score")], 9)
+        .stop()
+}
 
 /// They have a class and know these skills of it as well as anybody can, and they do not tire soon.
 fn expert(room: i32, name: &str, class: Class, known: &[Skill]) -> Save {
@@ -4626,6 +4688,32 @@ fn slayings_are_the_same() {
     ]);
     // The first of three servers says it.
     told.are_logged(&["Saving player corpse: the corpse of Propann"]);
+}
+
+#[test]
+fn the_dead_return_the_same() {
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let returns = "You collapse from the effort";
+    tell_all(returns_from_the_dead, &not_yet).are_read_in(
+        &[
+            (
+                "a god kills them",
+                GOD,
+                "The corpse of Propann is lying here.",
+            ),
+            (
+                "a god kills them",
+                GOD,
+                "The corpse of Propdee is lying here.",
+            ),
+            ("one is away", BOB, returns),
+            ("one plays", CID, returns),
+            ("one plays", DEE, "You feel strangely disembodied"),
+            ("they are back", ANN, "123456789"),
+            ("they are back", DEE, "123456789"),
+        ],
+        &[("what is left", GOD, "The corpse of")],
+    );
 }
 
 /// Players and gods read "Huh?!?" for these, so nobody can type them in [`commands`].

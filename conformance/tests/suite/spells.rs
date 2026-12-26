@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
-use conformance::drive::Program;
+use conformance::drive::{Program, numbers};
 use conformance::spells::{
     At, Body, Cast, Event, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD,
     against_poison, start,
@@ -20,6 +20,7 @@ use game::skills::{Skill, Targets};
 use game::slot::Slot;
 use game::spells::gives::{self, By, Gift, Potion, Step};
 use game::spells::harm::{Harm, InWater, Misses, Seen as Sight};
+use game::spells::returns::ALTARS;
 use game::spells::working::{self, Doing};
 use game::world::code::{Code as _, Coded, ItemKind, Sector, Sex};
 use game::world::flags::{
@@ -114,6 +115,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
             false => Body::Player,
         },
         is_away: rarely(g, 12),
+        writes: false,
         is_god: rarely(g, 10),
         classes: if is_monster { of_a_monster } else { classes },
         constitution: *g.pick(&[3, 10, 18]),
@@ -134,6 +136,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
             moves: g.int(0..150),
         },
         experience: *g.weighted(&[(2, 0), (2, 2_600), (2, 12_400), (1, 50_000_000)]),
+        last_death: None,
         sex: *g.pick(&[Sex::Male, Sex::Female, Sex::Neutral]),
         sees_colors: rarely(g, 2),
         kills: false,
@@ -764,6 +767,14 @@ fn a_gust_lifts_nobody() {
 
 /// Whether a weapon hardens depends on a throw and a little on the level of a ranger: around each
 /// level that counts, with each throw that could decide it.
+/// The families have a temple without an altar, and a story one with it. Here is what each altar is for.
+#[test]
+fn the_gods_have_the_same_altars() {
+    let there = numbers(&rig().ask("altars"));
+    let here = ALTARS.map(|(room, most)| [room.0, most.into()]);
+    assert_eq!(here.concat(), there);
+}
+
 #[test]
 fn a_weapon_hardens_as_in_the_server() {
     let mut server = rig();
@@ -948,6 +959,7 @@ pub(super) fn somebody() -> Person {
         place: Place::Here,
         body: Body::Player,
         is_away: false,
+        writes: false,
         is_god: false,
         classes: Classes::default(),
         constitution: 10,
@@ -964,6 +976,7 @@ pub(super) fn somebody() -> Person {
             moves: 100,
         },
         experience: 0,
+        last_death: None,
         sex: Sex::Neutral,
         sees_colors: false,
         kills: false,
@@ -1079,7 +1092,7 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Logged(_) => Some("logged"),
             Event::Flees { .. } => Some("flees"),
             // See `company`.
-            Event::Says(_) => None,
+            Event::Says(_) | Event::Kept { .. } => None,
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,

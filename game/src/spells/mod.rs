@@ -24,7 +24,7 @@ mod locate;
 pub mod makes;
 mod moods;
 pub mod moves;
-mod returns;
+pub mod returns;
 pub mod saving;
 mod skies;
 mod songs;

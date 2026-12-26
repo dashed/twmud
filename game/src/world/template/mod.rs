@@ -91,7 +91,7 @@ impl Files {
 }
 
 /// Everything that the files say.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Definitions {
     /// See [`Definitions::zone`].
     pub zones: Vec<Zone>,

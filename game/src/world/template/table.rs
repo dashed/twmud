@@ -17,6 +17,13 @@ pub struct Table<T> {
     entries: Vec<T>,
 }
 
+impl<T> Default for Table<T> {
+    fn default() -> Table<T> {
+        let entries = Vec::new();
+        Table { entries }
+    }
+}
+
 impl<T: Numbered> Table<T> {
     pub(super) fn of(entries: Vec<T>) -> Table<T> {
         Table { entries }

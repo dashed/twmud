@@ -138,6 +138,15 @@ impl Progress {
         })
     }
 
+    /// What a death took is theirs again, as somebody has kept it: the experience, and the level of that one
+    /// class. No level changes if there is no such class.
+    pub fn is_brought_back(&mut self, before: Before) {
+        self.experience = before.experience;
+        if before.class < CLASSES {
+            self.levels[before.class] = before.level;
+        }
+    }
+
     /// Somebody else has so much of it from now on. None, and nothing changes, if they have less.
     pub fn gives(&mut self, amount: u32) -> Option<Given> {
         if self.experience < amount as i64 {
@@ -311,6 +320,50 @@ mod proofs {
             who.dies();
             before
         });
+    }
+
+    /// Whoever is brought back is as if they had never died. If they have learned or risen in between, only
+    /// what was kept counts: the experience, and one class at most.
+    fn takes_nothing(is_brought_back: impl Fn(&mut Progress, Before)) {
+        let alive = anybody();
+        let mut who = alive;
+        if let Some(before) = who.dies() {
+            kani::cover!(who != alive, "a death took something");
+            is_brought_back(&mut who, before);
+            assert!(who == alive);
+        }
+        let (since, class, level) = (anybody(), kani::any(), kani::any());
+        let before = Before {
+            class,
+            level,
+            experience: kani::any(),
+        };
+        let mut who = since;
+        is_brought_back(&mut who, before);
+        assert!(who.experience() == before.experience);
+        let one = any_class();
+        kani::cover!(
+            one == class && level != since.levels()[one],
+            "another level"
+        );
+        kani::cover!(class >= CLASSES, "no such class");
+        let should_be = if one == class {
+            level
+        } else {
+            since.levels()[one]
+        };
+        assert!(who.levels()[one] == should_be);
+    }
+
+    #[kani::proof]
+    fn whoever_is_brought_back_has_lost_nothing() {
+        takes_nothing(Progress::is_brought_back);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_level_that_stays_lost_is_noticed() {
+        takes_nothing(|who, before| who.experience = before.experience);
     }
 
     /// One class changes, and nothing else.

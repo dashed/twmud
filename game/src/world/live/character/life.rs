@@ -78,7 +78,7 @@
 use rules::experience::Learned;
 use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
-use rules::progress::{Given, Progress};
+use rules::progress::{Before, Given, Progress};
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
@@ -87,7 +87,7 @@ use super::super::money::{Coins, Purse};
 use super::super::{
     Back, CannotLeave, EndsWithThem, Item, ItemId, Left, Money, Place, RoomId, Things,
 };
-use super::{Character, CharacterId, Who, World};
+use super::{Character, CharacterId, Energy, Who, World};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
@@ -631,6 +631,41 @@ impl World {
             self.takes_title(death.who);
         }
         Lost(death)
+    }
+
+    /// What their last death took from a player is theirs again: the experience, and the level of one
+    /// class. That is so once for each death. False if nothing is left of one, as for whoever is no
+    /// player.
+    pub(crate) fn undo_the_last_death(&mut self, who: CharacterId) -> bool {
+        let Some(who) = self.characters.get_mut(who) else {
+            return false;
+        };
+        let Who::Player(_, player) = &mut who.who else {
+            return false;
+        };
+        let Some(death) = player.learned.death.take() else {
+            return false;
+        };
+        let before = Before {
+            class: death.class.unsigned_abs().into(),
+            level: death.level,
+            experience: death.experience.into(),
+        };
+        who.life.progress.is_brought_back(before);
+        // The class may be one of those that there are not, if the save says so.
+        let no_class = before.class.checked_sub(Class::ALL.len());
+        if let Some(level) = no_class.and_then(|no| player.learned.of_no_class.get_mut(no)) {
+            *level = before.level;
+        }
+        true
+    }
+
+    /// Whoever has brought somebody back from the dead lies there stunned, with one hit point, and one
+    /// of mana and of movement.
+    pub(crate) fn gives_all_strength(&mut self, who: CharacterId) {
+        self.has_energy(who, Energy::new(1, 1));
+        self.has_hit_points(who, Living::nearest(1, 1));
+        self.stun(who);
     }
 
     /// A god has ended them, and they pay nothing for it. Whoever held something against them does so

@@ -34,7 +34,7 @@ use game::player::{self, ToWrite};
 use game::program;
 use game::program::Handled;
 use game::random::{Chances, Random};
-use game::save::{InFile, Installed};
+use game::save::{InFile, Installed, Writable};
 use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
 use game::shapes;
 use game::sight::View;
@@ -722,6 +722,10 @@ impl<P> Magic for Play<'_, P> {
 
     fn calls(&mut self, kind: MonsterNumber) -> Result<CharacterId, live::Missing> {
         newcomers::monster(kind, &mut self.parts())
+    }
+
+    fn last_save(&mut self, name: &Name) -> Option<Writable> {
+        self.game.save_of(name).ok().flatten()
     }
 
     fn says(&mut self, who: CharacterId, words: &'static str) {

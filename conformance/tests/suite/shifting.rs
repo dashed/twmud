@@ -2,7 +2,7 @@
 //! by what they type, what each corpse gives, what it costs, and what they have and are in their new body,
 //! with the server's own `do_shift` beside `game::skills`. And `palm`, which had the same fault.
 
-use conformance::spells::{At, Body, CORPSE, Event, Person, Place, Scene, Thing};
+use conformance::spells::{At, Body, CORPSE, Dead, Event, Person, Place, Scene, Thing};
 use ephyra::Source;
 use game::class::{Class, Classes};
 use game::skills::Skill;
@@ -38,7 +38,11 @@ fn corpse(g: &mut Source) -> Thing {
         0,
     ];
     let kind = kind(g);
-    corpse.died = *g.weighted(&[(10, Some(kind)), (1, None), (1, Some(NOBODY))]);
+    corpse.died = *g.weighted(&[
+        (10, Some(Dead::Monster(kind))),
+        (1, None),
+        (1, Some(Dead::Monster(NOBODY))),
+    ]);
     corpse
 }
 

@@ -10869,6 +10869,19 @@ def progress.Progress.dies
       { self1 with experience := i })
   else ok (none, self)
 
+/-- [rules::progress::{rules::progress::Progress}::is_brought_back]:
+
+    Visibility: public -/
+def progress.Progress.is_brought_back
+  (self : progress.Progress) (before : progress.Before) :
+  Result progress.Progress
+  := do
+  if before.class < experience.CLASSES
+  then
+    let a ← Array.update self.levels before.class before.level
+    ok { experience := before.experience, levels := a }
+  else ok { self with experience := before.experience }
+
 /-- [rules::progress::{rules::progress::Progress}::gives]:
 
     Visibility: public -/

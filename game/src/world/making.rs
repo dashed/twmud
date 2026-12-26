@@ -253,6 +253,11 @@ pub fn scraps(kinds: &Table<ItemTemplate>, random: &mut impl Random) -> Option<I
     Some(Item::by(ItemNumber::NONE, ItemTraits::clone(&pile)))
 }
 
+/// Something of which only the number is known.
+pub(crate) fn of_no_kind(number: ItemNumber) -> Item {
+    Item::new(number)
+}
+
 /// What is torn off somebody who dies, of no kind. Whoever tears it off says what it is:
 /// `make_fun_body_pieces` in fight.c.
 pub fn torn_off() -> Item {

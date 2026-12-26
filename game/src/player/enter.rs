@@ -12,7 +12,9 @@ use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
 use crate::gods::Field;
 use crate::random::Random;
-use crate::save::record::{Character as Saved, Conditions as SavedConditions, Skill};
+use crate::save::record::{
+    Character as Saved, Conditions as SavedConditions, Item as SavedItem, Skill,
+};
 use crate::save::{Holder, Items, LongText, Save, Skills, Writable};
 use crate::session::{Arrival, Name, Password};
 use crate::skills::{self, dodging};
@@ -23,8 +25,8 @@ use crate::world::live::player::{
     Account, GuildRank, Hands, Home, Learned, Player, Rank, Settings,
 };
 use crate::world::live::{
-    About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Life,
-    Login, Money, Newcomer, OwnFlags, Place, Traits, World,
+    About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Item,
+    Life, Login, Money, Newcomer, OwnFlags, Place, Traits, World,
 };
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
@@ -120,12 +122,26 @@ pub fn enter(
         away::found(world, save);
     }
     let who = world.enter_player(login, newcomer, player);
-    bring_items(world, who, &save.items, random, &mut adjustments);
+    let make = |world: &World, item: &SavedItem| {
+        item::from_save(item, item::kind(item, world.item_kinds()), random)
+    };
+    bring_items(world, who, &save.items, make, &mut adjustments);
     Entered {
         who,
         room: save.character.room,
         adjustments,
     }
+}
+
+/// Somebody who is away, as they would be if they came now, with all that they wear and are under. They
+/// are in a world in which there is nothing else, so nobody hears of it and nothing counts.
+pub fn as_if_here(save: &Save) -> (World, CharacterId) {
+    let changed = &mut Vec::new();
+    let (newcomer, player) = character(save, changed);
+    let (mut world, who) = World::with_only(newcomer, player);
+    let look = |_: &World, item: &SavedItem| item::to_look_at(item);
+    bring_items(&mut world, who, &save.items, look, changed);
+    (world, who)
 }
 
 /// The character by themselves: `read_player` and `reset_char` in db.player.c.
@@ -337,12 +353,12 @@ fn bring_items(
     world: &mut World,
     who: CharacterId,
     items: &Items,
-    random: &mut impl Random,
+    mut make: impl FnMut(&World, &SavedItem) -> Item,
     adjusted: &mut Vec<Adjustment>,
 ) {
     let mut brought = BTreeMap::new();
     for (index, holder, saved) in items.iter() {
-        let mut item = item::from_save(saved, item::kind(saved, world.item_kinds()), random);
+        let mut item = make(world, saved);
         let in_hand = WearFlags::WIELD.with(WearFlags::HOLD);
         let shoots = item.kind.known() == Some(ItemKind::Weapon) && item.values[3] == SHOOTS;
         if shoots && item.wear.has(in_hand) {

@@ -80,6 +80,22 @@ impl Writable {
         }
     }
 
+    /// What the last death took is theirs again, once: as
+    /// [`World::undo_the_last_death`](crate::world::live::World::undo_the_last_death) has it for
+    /// whoever plays.
+    pub(crate) fn undo_the_last_death(&mut self) -> bool {
+        let is = &mut self.0.character;
+        let Some(death) = is.death.take() else {
+            return false;
+        };
+        is.points.experience = death.experience;
+        let class = usize::from(death.class.unsigned_abs());
+        if let Some(level) = is.levels.now.get_mut(class) {
+            *level = death.level;
+        }
+        true
+    }
+
     /// What somebody has changed at the menu.
     pub(crate) fn has_changed(&mut self, change: Change<'_>) {
         let is = &mut self.0.character;

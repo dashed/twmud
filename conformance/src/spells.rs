@@ -38,9 +38,10 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::recovery;
-use game::save::record::Skill as Learned;
-use game::save::{InFile, Installed};
+use game::save::record::{self, Skill as Learned};
+use game::save::{InFile, Installed, Writable};
 use game::scraps::{self, Harm};
+use game::session::Name;
 use game::shapes;
 use game::sight::View;
 use game::skills::feats::use_skill;
@@ -81,6 +82,7 @@ use crate::following;
 use crate::land::strike;
 use crate::mail::whose;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank};
+use crate::playable::plain_character;
 use crate::repo;
 use crate::session::login;
 use crate::shapes::in_shape;
@@ -162,6 +164,8 @@ pub struct Person {
     pub body: Body,
     /// Nobody is connected to them: a player who has lost their link, or a monster like any other.
     pub is_away: bool,
+    /// Whoever plays is writing a text, and reads only what is for them alone.
+    pub writes: bool,
     pub is_god: bool,
     pub classes: Classes,
     pub constitution: i8,
@@ -181,6 +185,8 @@ pub struct Person {
     /// What they can have, before their age and what else counts.
     pub most: Most,
     pub experience: i64,
+    /// What the last death of a player took from them.
+    pub last_death: Option<Took>,
     pub sex: Sex,
     /// They read colors.
     pub sees_colors: bool,
@@ -230,6 +236,69 @@ pub struct Person {
     pub is_lord: bool,
 }
 
+/// What a death has taken from a player: a level of this class, and experience. They had so much.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Took {
+    pub class: Class,
+    pub level: u8,
+    pub experience: u32,
+}
+
+impl Took {
+    fn numbers(this: Option<Took>) -> [i64; 3] {
+        this.map_or([-1, 0, 0], |took| {
+            [took.class as i64, took.level.into(), took.experience.into()]
+        })
+    }
+
+    fn death(self) -> record::Death {
+        record::Death {
+            class: self.class as i8,
+            level: self.level,
+            experience: self.experience,
+        }
+    }
+}
+
+/// Whose corpse something is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dead {
+    Monster(MonsterNumber),
+    /// One of [`Scene::people`] whom somebody plays.
+    Player(usize),
+    /// A player who is not in the game, or never was.
+    Away(Option<Away>),
+}
+
+/// The save of somebody who is not in the game. The level is that of a mage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Away {
+    pub level: u8,
+    pub constitution: u8,
+    pub experience: u32,
+    pub last_death: Option<Took>,
+    /// No other save can take its place.
+    pub is_refused: bool,
+}
+
+impl Away {
+    fn save(&self, name: &Name) -> Writable {
+        let name = std::str::from_utf8(name.as_bytes()).unwrap();
+        let mut save = plain_character(name);
+        save.level = [0; 16];
+        save.level[Class::Mage as usize] = self.level;
+        save.max_level = save.level;
+        save.abilities[5] = self.constitution;
+        save.points.exp = self.experience.try_into().unwrap();
+        save.reserve = self.last_death.map(|took| {
+            let experience = took.experience.try_into().unwrap();
+            (took.class as u8, took.level, experience)
+        });
+        (save.objects, save.affects) = (Vec::new(), Vec::new());
+        game::save::read(&save.encode()).unwrap().exact().unwrap()
+    }
+}
+
 /// What a shifter has made of their body, by this skill.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grown {
@@ -263,8 +332,8 @@ pub struct Thing {
     /// So many hours are left. It is gone after them in this way, or stays.
     pub hours: i32,
     pub rots: Option<How>,
-    /// It is the corpse of a monster of this kind.
-    pub died: Option<MonsterNumber>,
+    /// It is somebody's corpse.
+    pub died: Option<Dead>,
     pub program: Option<Does>,
 }
 
@@ -439,6 +508,13 @@ pub enum Event {
     Saved {
         who: i64,
     },
+    /// The file of somebody who is not in the game is written. The class is the one that their last death
+    /// has cost a level, if that can still be undone.
+    Kept {
+        level: i64,
+        experience: i64,
+        class: i64,
+    },
     /// The programs of a thing run, for somebody who has put it on, or taken it off.
     Handled {
         thing: i64,
@@ -477,7 +553,10 @@ pub struct Seen {
     pub charges: Vec<(i64, i64)>,
     /// The spells for several that the caster takes part in now.
     pub rites: Vec<i64>,
-    /// What the players know who are still there: who, which skill, and how well in percent.
+    /// The players who are still there: who, their level in each class, and what their last death took,
+    /// as the driver has it.
+    pub players: Vec<Vec<i64>>,
+    /// What they know: who, which skill, and how well in percent.
     pub known: Vec<[i64; 3]>,
     pub drawn: u32,
     /// Who fights whom, new monsters aside.
@@ -791,6 +870,7 @@ impl Person {
         Person {
             body: Body::OfKind(kind),
             is_away: false,
+            writes: false,
             is_god: false,
             classes,
             constitution: numbers.constitution,
@@ -834,6 +914,7 @@ impl Person {
         Person {
             body: Body::ShapeOf(kind),
             is_away: own.is_away,
+            writes: own.writes,
             classes: own.classes,
             alignment: own.alignment,
             conditions: own.conditions,
@@ -1035,6 +1116,7 @@ impl Scene {
                 ("avenged", person.avenged.into()),
                 ("frail", person.frail.into()),
                 ("gold", person.gold.into()),
+                ("writes", person.writes.into()),
                 ("away", person.is_away.into()),
                 ("affected", person.affected.0.cast_signed()),
                 ("more", person.more.0.cast_signed()),
@@ -1085,6 +1167,10 @@ impl Scene {
             if let Some(position) = person.falls {
                 all.push(format!("falls {who} {}", position as i64));
             }
+            if person.last_death.is_some() {
+                let [class, level, experience] = Took::numbers(person.last_death);
+                all.push(format!("died {who} {class} {level} {experience}"));
+            }
         }
         for (kind, limit) in LIMITED {
             let limit = if self.kinds == Kinds::Some { limit } else { -1 };
@@ -1112,8 +1198,23 @@ impl Scene {
                 let how = thing.rots.map_or(-1, |how| how as i32);
                 all.push(format!("rots {which} {how} {}", thing.hours));
             }
-            if let Some(kind) = thing.died {
-                all.push(format!("dead {which} {}", kind.0));
+            match thing.died {
+                None => {}
+                Some(Dead::Monster(kind)) => all.push(format!("dead {which} {}", kind.0)),
+                Some(Dead::Player(who)) => all.push(format!("owner {which} {who}")),
+                Some(Dead::Away(save)) => {
+                    all.push(format!("owner {which} -1"));
+                    all.extend(save.map(|is| {
+                        let [class, level, experience] = Took::numbers(is.last_death);
+                        format!(
+                            "away {} {} {} {class} {level} {experience} {}",
+                            is.level,
+                            is.constitution,
+                            is.experience,
+                            u8::from(is.is_refused),
+                        )
+                    }));
+                }
             }
             if let At::Worn(who, slot) = thing.at
                 && self.people[who].is_monster()
@@ -1390,6 +1491,7 @@ impl Seen {
             sky: 0,
             charges: Vec::new(),
             rites: Vec::new(),
+            players: Vec::new(),
             known: Vec::new(),
             drawn: 0,
             fights: Vec::new(),
@@ -1453,6 +1555,11 @@ impl Seen {
                 }),
                 "peace" => seen.events.push(Event::Peace { who: number(0) }),
                 "saves" => seen.events.push(Event::Saved { who: number(0) }),
+                "keeps" => seen.events.push(Event::Kept {
+                    level: number(0),
+                    experience: number(1),
+                    class: number(2),
+                }),
                 "handled" => seen.events.push(Event::Handled {
                     thing: number(0),
                     who: number(1),
@@ -1515,6 +1622,7 @@ impl Seen {
                 }),
                 "charge" => seen.charges.push((number(0), number(1))),
                 "rite" => seen.rites.push(number(0)),
+                "player" => seen.players.push(numbers(rest)),
                 "knows" => seen.known.push([number(0), number(1), number(2)]),
                 "door" => seen.doors.push([0, 1, 2].map(number)),
                 "sky" => seen.sky = number(0),
@@ -1641,6 +1749,7 @@ impl<'a> Ours<'a> {
                     skills[place].learned = *percent;
                 }
                 player.learned.skills = skills.into_iter().collect();
+                player.learned.death = person.last_death.map(Took::death);
                 world.enter_player(login(name), newcomer, player)
             };
             let id = match person.body {
@@ -1804,10 +1913,18 @@ impl<'a> Ours<'a> {
             item.flags = thing.flags;
             item.values = thing.values;
             item.effects = thing.effects;
-            item.remains = thing.died.map(|kind| Remains {
-                name: None,
-                kind: Some(kind),
-                level: 0,
+            item.remains = thing.died.map(|died| {
+                let name = |who: CharacterId| world.character(who).unwrap().login().unwrap().name();
+                let (name, kind) = match died {
+                    Dead::Monster(kind) => (None, Some(kind)),
+                    Dead::Player(who) => (Some(name(world.who_is(ids[who])).as_bytes()), None),
+                    Dead::Away(_) => (Some(&b"away"[..]), None),
+                };
+                Remains {
+                    name: name.map(Text::from),
+                    kind,
+                    level: 0,
+                }
             });
             item.has_hours(thing.hours);
             let id = world.add_item(item, place).unwrap();
@@ -1833,6 +1950,17 @@ impl<'a> Ours<'a> {
             sky: SKIES[usize::from(scene.sky)],
             can_all: true,
         }
+    }
+
+    /// Whose save there is besides those who play.
+    fn away(&self) -> Option<Away> {
+        self.scene
+            .things
+            .iter()
+            .find_map(|thing| match thing.died? {
+                Dead::Away(save) => save,
+                Dead::Monster(_) | Dead::Player(_) => None,
+            })
     }
 
     fn place(&self, who: CharacterId) -> usize {
@@ -2101,6 +2229,21 @@ impl<'a> Ours<'a> {
             Some(known.map(|(skill, percent)| [whose(*id), skill.number().into(), percent.into()]))
         });
         let known = known.flatten().collect();
+        let players = self.ids.iter().filter_map(|id| {
+            let is = self.world.character(*id)?;
+            let mut all = vec![whose(*id)];
+            let death = &is.player()?.learned.death;
+            all.extend(is.life().levels().0.map(i64::from));
+            all.extend(death.as_ref().map_or([-1, 0, 0], |death| {
+                [
+                    death.class.into(),
+                    death.level.into(),
+                    death.experience.into(),
+                ]
+            }));
+            Some(all)
+        });
+        let players = players.collect();
         let items: Vec<_> = self.world.items().collect();
         let items = items.into_iter().rev();
         let doors = [Place::Here, Place::Near, Place::Far].map(Place::room);
@@ -2134,6 +2277,7 @@ impl<'a> Ours<'a> {
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
             rites: rites.collect(),
+            players,
             known,
             drawn: std::mem::take(&mut self.random.drawn),
             fights,
@@ -2201,9 +2345,12 @@ impl Connections for Ours<'_> {
         let is_left = self.world.character(who).is_some_and(is_left);
         let is_left = is_left && self.world.who_is(who) == who;
         let is_empty = is_left || self.world.body_of(who) != who;
-        match is_empty || self.person(who).is_away {
-            true => Attention::Away,
-            false => Attention::Reads,
+        if is_empty || self.person(who).is_away {
+            Attention::Away
+        } else if self.person(who).writes {
+            Attention::Writes
+        } else {
+            Attention::Reads
         }
     }
 
@@ -2337,9 +2484,22 @@ impl Clock for Ours<'_> {
     }
 }
 
-/// Nothing is written here, and nobody has to know.
+/// Nothing is written here. Only who is away has to know.
 impl Saving for Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
+        if let Some(away) = self.away() {
+            let is = &save.save().character;
+            let class = is.death.as_ref().map_or(-1, |death| death.class.into());
+            self.happens(Some(Event::Kept {
+                level: is.levels.now.into_iter().max().unwrap().into(),
+                experience: is.points.experience.into(),
+                class,
+            }));
+            return Err(match away.is_refused {
+                true => InFile::Last,
+                false => InFile::This,
+            });
+        }
         let who = whose(&self.world, &save);
         self.happens(Some(Event::Saved {
             who: self.number(who),
@@ -2424,6 +2584,10 @@ impl following::Commands for Ours<'_> {
 }
 
 impl Magic for Ours<'_> {
+    fn last_save(&mut self, name: &Name) -> Option<Writable> {
+        self.away().map(|away| away.save(name))
+    }
+
     fn sky(&self) -> Sky {
         self.sky
     }

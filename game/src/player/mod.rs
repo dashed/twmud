@@ -24,10 +24,11 @@ pub(crate) mod item;
 mod leave;
 pub mod saving;
 
+pub(crate) use account::level;
 pub use account::{account, reader, standing};
 pub use away::{NotInstalled, ToWrite};
 pub(crate) use enter::MOST_TRUST;
-pub use enter::{Adjustment, Entered, enter};
+pub use enter::{Adjustment, Entered, as_if_here, enter};
 pub use first::first;
 pub(crate) use leave::pack;
 pub use leave::{CannotSave, NotPacked, Saved, save, standing_of};

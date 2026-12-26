@@ -94,6 +94,7 @@ impl Both {
         }
         let mut adjustments = None;
         for (cycle, time) in [LEFT.1, LEFT.1 + 1_000].into_iter().enumerate() {
+            let (alone, away) = player::as_if_here(file.save());
             let entered = enter(&mut self.world, arrival(NAME.as_bytes()), file, &mut Lowest);
             let Entered {
                 who,
@@ -101,6 +102,8 @@ impl Both {
                 adjustments: now,
             } = entered;
             assert!(cycle > 0 || now.contains(&Adjustment::Debt) == owes);
+            let abilities = [alone.abilities_of(away), self.world.abilities_of(who)];
+            assert_eq!(abilities[0], abilities[1], "as they looked before");
             adjustments.get_or_insert(now);
             let there = self.server.login(NAME).unwrap();
             self.is_same(there, (who, room), &format!("login {cycle}"));

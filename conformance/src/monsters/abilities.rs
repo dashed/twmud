@@ -15,7 +15,8 @@ use game::player::ToWrite;
 use game::player::saving::Saving;
 use game::random::Random;
 use game::recovery;
-use game::save::{InFile, Installed};
+use game::save::{InFile, Installed, Writable};
+use game::session::Name;
 use game::skills::{Known, Skill};
 use game::spells::working::{Fate, Magic};
 use game::telling::Stage;
@@ -298,6 +299,10 @@ impl Magic for Ours<'_> {
     }
 
     fn says(&mut self, _: CharacterId, _: &'static str) {
+        unreachable!("nothing goes off");
+    }
+
+    fn last_save(&mut self, _: &Name) -> Option<Writable> {
         unreachable!("nothing goes off");
     }
 

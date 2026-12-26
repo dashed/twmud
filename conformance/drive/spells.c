@@ -42,6 +42,12 @@
  *   rots THING HOW HOURS it is gone after so many hours, as a corpse of a monster, one of a player,
  *                        scraps, or what a god gave. With HOW -1 it only has them, and stays
  *   dead THING KIND      it is the corpse of a monster of this kind
+ *   died WHO CLASS LEVEL EXPERIENCE
+ *                        their last death has taken this from them
+ *   owner THING WHO      it is the corpse of this player, or for -1 of somebody who is not in the game
+ *   away LEVEL CONSTITUTION EXPERIENCE CLASS LEVEL EXPERIENCE REFUSED
+ *                        that one has a save, with what their last death took behind their own, or a CLASS
+ *                        of -1. If it is REFUSED, no other one can take its place
  *   limit NUMBER MOST    the zones allow so many things of this kind, and there is none yet
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            whether the server knows no kind of thing any more
@@ -63,6 +69,7 @@
  *                          hates WHO WHOM
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
+ *                          keeps LEVEL EXPERIENCE CLASS, of who is away: CLASS is as in away
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
@@ -83,6 +90,7 @@
  *                          fights WHO WHOM, of all who fight, new monsters aside
  *                          sky SKY
  *                          charge SPELL WHOM
+ *                          player WHO LEVELx11 CLASS LEVEL EXPERIENCE, and what their last death took
  *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
@@ -92,6 +100,8 @@
  *   suffers WHO TYPE DAMAGE PKILLABLE
  *                        they were hurt so much by this, and what they have may break. The answer is
  *                        the same
+ *   altars               the answer is a ROOM and a LEVEL for each temple where players of up to that
+ *                        level come back from the dead
  *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
  *                        once do_abilities() has chosen that. The answer is the same
  *   turns KIND           the first one has its turn, by the procedure that spec_assign.c has for this kind
@@ -191,6 +201,7 @@ static int persons;
 static struct person {
     struct char_data *ch;
     struct descriptor_data line;
+    char *text; /* that they write */
     bool flees; /* to room 2, when they are hurt */
     int shield; /* whoever hurts them first cannot act for two rounds at 1, and dies at 2 */
     bool avenged; /* whoever kills them dies first, of their last wish */
@@ -325,6 +336,46 @@ int note_save(struct char_data *ch, int, int, enum flush_save = (enum flush_save
     told();
     printf("saves %d\n", number_of(ch));
     return 0;
+}
+
+/* Who is not in the game, as their save has them. */
+static struct {
+    bool is_there, is_refused;
+    int level, constitution, of, had;
+    long experience, before;
+} away;
+
+static void took(struct char_data *ch, int of, int level, long experience)
+{
+    ch->res_info.valid = of >= 0;
+    if (of < 0) return;
+    ch->res_info.clss = of;
+    ch->res_info.level = level;
+    ch->res_info.exp = experience;
+}
+
+static struct char_data *note_load(struct char_data *, const char *name, int)
+{
+    struct char_data *ch;
+    if (!away.is_there) return 0;
+    CREATE(ch, struct char_data, 1);
+    clear_char(ch);
+    ch->player.name = ch->player.short_descr = ss_make(name);
+    ch->player.level[0] = away.level;
+    UpdateMaxLevel(ch);
+    ch->abilities.con = away.constitution;
+    GET_EXP(ch) = away.experience;
+    took(ch, away.of, away.had, away.before);
+    ch->in_room = FAR;
+    return ch;
+}
+
+static int note_unplayed(struct char_data *ch)
+{
+    told();
+    printf("keeps %d %ld %d\n", GetMaxLevel(ch), (long)GET_EXP(ch),
+           ch->res_info.valid ? ch->res_info.clss : -1);
+    return away.is_refused;
 }
 
 static void runs(struct char_data *ch)
@@ -499,7 +550,13 @@ void note_peace(struct char_data *ch, int room)
 #define do_death_trap(ch) note_trap(ch)
 #define do_flee(ch, argument, cmd) note_flight(ch)
 #define do_say(ch, text, cmd) note_words(text)
+#define LoadChar note_load
+#define SaveChar note_save
+#define SaveUnplayedChar note_unplayed
 #include "magic.c"
+#undef SaveUnplayedChar
+#undef SaveChar
+#undef LoadChar
 #undef do_say
 #undef do_flee
 #undef dlog
@@ -705,6 +762,7 @@ static void scene(void)
     time_info.month = word() ? 1 : 6;
     memset(person, 0, sizeof person);
     memset(program, 0, sizeof program);
+    memset(&away, 0, sizeof away);
     persons = things = comers = 0;
     top_of_objt = kinds;
     top_of_mobt = kinds_of_monsters;
@@ -801,6 +859,7 @@ static void be(struct person *one)
     else if (is_next("avenged")) one->avenged = word();
     else if (is_next("frail")) one->frail = word();
     else if (is_next("gold")) GET_GOLD(ch) = word();
+    else if (is_next("writes")) { if (word()) begin_text(ch->desc, &one->text, 80); }
     else if (is_next("away")) { if (word()) ch->desc = 0; }
     else if (is_next("kills")) { if (word()) ch->specials.flags |= PLR_PKILLER; }
     else if (is_next("colors")) { if (word()) ch->specials.flags |= PLR_COLOR; }
@@ -986,6 +1045,32 @@ static void dead(void)
     obj->char_vnum = word();
 }
 
+static void died(void)
+{
+    struct char_data *ch = person[word()].ch;
+    int of = word(), level = word();
+    took(ch->orig ? ch->orig : ch, of, level, word());
+}
+
+static void owner(void)
+{
+    struct obj_data *obj = thing[word()];
+    int who = word();
+    obj->char_name = ss_make(who < 0 ? "away" : GET_REAL_NAME(person[who].ch));
+}
+
+static void is_away(void)
+{
+    away.is_there = true;
+    away.level = word();
+    away.constitution = word();
+    away.experience = word();
+    away.of = word();
+    away.had = word();
+    away.before = word();
+    away.is_refused = word();
+}
+
 static void limit(void)
 {
     struct index_data *kind = &obj_index[real_object(word())];
@@ -1105,6 +1190,13 @@ static void state(void)
     }
     for (int i = 0; i < persons; i++) {
         if (person[i].ch->in_room == NOWHERE || IS_NPC(person[i].ch)) continue;
+        printf("player %d", i);
+        for (int which = 0; which <= MAX_LEVEL_IND; which++)
+            printf(" %d", GET_LEVEL(person[i].ch, which));
+        bool has_died = person[i].ch->res_info.valid;
+        printf(" %d %d %ld\n", has_died ? person[i].ch->res_info.clss : -1,
+               has_died ? person[i].ch->res_info.level : 0,
+               has_died ? (long)person[i].ch->res_info.exp : 0);
         for (int skill = 0; skill < MAX_SKILLS; skill++) {
             int percent = person[i].ch->skills[skill].learned;
             if (percent) printf("knows %d %d %d\n", i, skill, percent);
@@ -1279,6 +1371,12 @@ static void lands(void)
     printf("%d", GetWeaponDam(ch, ch, wielded));
 }
 
+static void altars(void)
+{
+    for (int i = 0; res_altar_rooms[i].room; i++)
+        printf("%d %d ", res_altar_rooms[i].room, res_altar_rooms[i].maxlvl);
+}
+
 int main(int, char **file)
 {
     size_t size = 0;
@@ -1314,6 +1412,7 @@ int main(int, char **file)
         else if (is_next("turns")) turns();
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
+        else if (is_next("altars")) altars();
         else {
             if (is_next("scene")) scene();
             else if (is_next("room")) set_room();
@@ -1325,6 +1424,9 @@ int main(int, char **file)
             else if (is_next("thing")) new_thing();
             else if (is_next("rots")) rots();
             else if (is_next("dead")) dead();
+            else if (is_next("died")) died();
+            else if (is_next("owner")) owner();
+            else if (is_next("away")) is_away();
             else if (is_next("limit")) limit();
             else if (is_next("arms")) arms();
             else if (is_next("program")) {

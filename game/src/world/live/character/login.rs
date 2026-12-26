@@ -5,9 +5,10 @@
 //! [`Sessions`](crate::session::Sessions) has it once.
 
 use super::super::World;
-use super::{CharacterId, Who};
+use super::{CharacterId, Newcomer, Player, Who};
 use crate::save::FileName;
 use crate::session::{Arrival, Name, NewName, NotRenamed, Password, Sessions};
+use crate::world::template::Definitions;
 use crate::world::text::Text;
 
 /// What makes a character a player's. A login lets a body into the world once, with an
@@ -55,6 +56,14 @@ impl Login {
         }
     }
 
+    /// For somebody who is only looked at, in a world without anybody else.
+    fn of_nobody() -> Login {
+        Login {
+            name: Name::saved(Vec::new()),
+            password: Password::Missing,
+        }
+    }
+
     /// For the copy of a character, which only the files around this one can take apart.
     pub(super) fn of_a_copy(&self) -> Login {
         Login {
@@ -79,6 +88,14 @@ impl Login {
 }
 
 impl World {
+    /// A world in which there is nothing but this player, whose name nobody asks for. What a save makes
+    /// of somebody can be seen there, and nothing goes from there into the world of the game.
+    pub(crate) fn with_only(newcomer: Newcomer, player: Player) -> (World, CharacterId) {
+        let mut world = World::new(Definitions::default());
+        let who = world.enter_player(Login::of_nobody(), newcomer, player);
+        (world, who)
+    }
+
     /// The own body of the player with this name, if they are in the world.
     pub fn find_player(&self, name: &Name) -> Option<CharacterId> {
         let mut all = self.characters();
