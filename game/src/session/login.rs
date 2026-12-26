@@ -196,7 +196,7 @@ impl<O: Outside> Step<'_, O> {
             Stage::RetypeChange(player, hash) => Some(self.change_password(player, hash, line)),
             Stage::Deleting(player) => match first(line) {
                 b'y' => {
-                    self.outside.delete(player.account());
+                    self.outside.delete(self.sessions, player.account());
                     self.sessions.was_deleted(player.name(), self.outside);
                     None
                 }
@@ -357,7 +357,7 @@ impl<O: Outside> Step<'_, O> {
     /// All that is read of a save comes from here. Whose it is, the name of its file says, and not
     /// the one in it (compat/0178): else one body could have two seats.
     fn load(&mut self, name: &Name) -> Load {
-        let mut load = self.outside.load(name);
+        let mut load = self.outside.load(self.sessions, name);
         if let Load::Found(account) = &mut load
             && account.name != *name
         {
@@ -667,7 +667,7 @@ impl<O: Outside> Step<'_, O> {
             Asked::Left(left) => Some(left.saturating_sub(1)),
         };
         let Some(left) = left else {
-            self.outside.create(&newcomer, self.host);
+            self.outside.create(self.sessions, &newcomer, self.host);
             self.news(false, self.gmcp);
             self.answer.say(texts::PRESS_RETURN);
             return Some(Stage::News(Player::who_made(newcomer)));
@@ -802,7 +802,9 @@ impl<O: Outside> Step<'_, O> {
             return Stage::ChangePassword(player);
         }
         self.answer.echo.extend(ECHO_ON);
-        let done = self.outside.change(player.name(), Change::Password(&hash));
+        let done = self
+            .outside
+            .change(self.sessions, player.name(), Change::Password(&hash));
         self.answer.say(if is_there(done) {
             "\n\rDone.\n\r"
         } else {
@@ -833,7 +835,7 @@ impl<O: Outside> Step<'_, O> {
         }
         let text = editor.into_text();
         let change = Change::Description(&text);
-        if !is_there(self.outside.change(player.name(), change)) {
+        if !is_there(self.outside.change(self.sessions, player.name(), change)) {
             self.answer
                 .say("Your description could not be changed.\n\r");
         }

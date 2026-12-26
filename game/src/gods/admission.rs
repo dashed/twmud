@@ -28,7 +28,7 @@ pub trait Doorkeeping: Obeying + Stage + Dates {
     /// This connection ends. If somebody plays there, their body stays.
     fn closes(&mut self, connection: Id);
     /// The saves of those who do not play.
-    fn outside(&mut self) -> &mut impl Outside;
+    fn outside(&mut self) -> (&mut Sessions, &mut impl Outside);
     /// The files of this player, whose body nobody controls, are gone for good, and so is the player from
     /// every list. None if that cannot be, and then the log says why.
     fn deletes(&mut self, player: &Name) -> Option<Deleted>;
@@ -354,7 +354,9 @@ pub fn chpwd(game: &mut impl Doorkeeping, who: CharacterId, argument: &[u8]) {
     if world.find_player(&name).is_some() {
         return game.tell(who, "They're in the game.  Chomp them first...\n\r");
     }
-    match give_password(game.outside(), &name, typed) {
+    let (sessions, outside) = game.outside();
+    let result = give_password(sessions, outside, &name, typed);
+    match result {
         Ok(()) => {}
         Err(NoPassword::Nobody) => game.tell(who, "No such player\n\r"),
         Err(NoPassword::Illegal) => game.tell(who, "Illegal password\n\r"),

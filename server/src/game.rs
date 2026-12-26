@@ -92,8 +92,6 @@ pub struct Game {
     /// The pulse that it is now is the last one.
     pub end: Option<End>,
     pub files: Files,
-    /// What gods have not been told yet: [`Play::tells_gods`].
-    pub for_gods: Vec<Vec<u8>>,
 }
 
 /// What a line of a player can lead to.
@@ -126,13 +124,6 @@ impl Game {
     /// The server's own words. Only the file has them.
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);
-    }
-
-    /// The file has this, and all gods who want to read of errors are to read it. Who that is only the connections
-    /// know, so it waits for [`Play::tells_gods`].
-    pub fn all_gods_read(&mut self, text: &(impl AsRef<[u8]> + ?Sized)) {
-        self.log(text.as_ref());
-        self.for_gods.push(text.as_ref().to_vec());
     }
 
     /// The zones, and all that they take to bring something new.
@@ -173,23 +164,25 @@ impl Game {
         let who = self.world.find_player(name)?;
         Some(self.world.body_of(who))
     }
+}
 
+impl<P> Play<'_, P> {
     /// Their file, as far as it can be read.
     pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
-        let file = self.files.load(name).map_err(|why| {
-            self.all_gods_read(&format!(
-                "The save of {} cannot be read: {why}",
-                shown(name)
-            ));
+        let file = self.game.files.load(name).map_err(|why| {
+            log::all_gods_read(
+                self,
+                &format!("The save of {} cannot be read: {why}", shown(name)),
+            );
             Unreadable
         })?;
         let Some(file) = file else { return Ok(None) };
         self.is_missing(Part::Readings);
         let reading = save::read(&file).map_err(|damage| {
-            self.all_gods_read(&format!(
-                "The save of {} is damaged: {damage:?}",
-                shown(name)
-            ));
+            log::all_gods_read(
+                self,
+                &format!("The save of {} is damaged: {damage:?}", shown(name)),
+            );
             Unreadable
         })?;
         let (save, lost) = reading.accept_losses();
@@ -197,8 +190,8 @@ impl Game {
             let line = format!("The save of {}: {lost}", shown(name));
             match lost.change {
                 // Nobody has to do anything about it.
-                save::Change::Unusual => self.log(line.as_bytes()),
-                _ => self.all_gods_read(&line),
+                save::Change::Unusual => self.game.log(line.as_bytes()),
+                _ => log::all_gods_read(self, &line),
             }
         }
         Ok(Some(save))
@@ -211,7 +204,7 @@ impl Game {
     /// Nobody can say who has one. Then everybody is known as before.
     pub fn knows_everybody(&mut self) -> io::Result<()> {
         let mut known = Known::default();
-        for name in self.files.players()? {
+        for name in self.game.files.players()? {
             // The log says why one cannot be read.
             let Ok(Some(save)) = self.save_of(&name) else {
                 continue;
@@ -221,20 +214,20 @@ impl Game {
                 true => known.add(save.save()),
                 false => {
                     let [has, is] = [shown(&name), String::from_utf8_lossy(is).into()];
-                    self.all_gods_read(&format!("The save of {has} is that of {is}."));
+                    log::all_gods_read(self, &format!("The save of {has} is that of {is}."));
                 }
             }
         }
-        away::everybody_is_known(&mut self.world, known);
+        away::everybody_is_known(&mut self.game.world, known);
         Ok(())
     }
 
     /// The file of a player has this now. If it does not for certain, this is what it has. A god's save
     /// has a copy, whatever body they act in.
-    pub fn keep(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
+    pub fn keep_save(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
         let is_god = save.save().character.trust > 0;
-        let now = self.heart.now();
-        let installed = save.install(&mut self.world, &mut self.files.of_players(now));
+        let now = self.game.heart.now();
+        let installed = save.install(&mut self.game.world, &mut self.game.files.of_players(now));
         let installed = match installed {
             Ok(installed) => installed,
             Err(NotInstalled { why, file, save }) => {
@@ -246,33 +239,40 @@ impl Game {
                     }
                     (_, why) => format!("SaveChar: {why:?}"),
                 };
-                self.all_gods_read(&line);
-                self.log(format!("The file has: {file:?}").as_bytes());
+                log::all_gods_read(self, &line);
+                self.game.log(format!("The file has: {file:?}").as_bytes());
                 return Err(file);
             }
         };
-        if is_god && let Err(why) = self.files.copy_to_gods(&installed) {
-            self.all_gods_read(&why);
+        if is_god && let Err(why) = self.game.files.copy_to_gods(&installed) {
+            log::all_gods_read(self, &why);
         }
         Ok(installed)
     }
 
     /// The files of a player are gone for good. None if not all of them are, and then the log says why.
-    pub fn deletes(&mut self, player: &Name) -> Option<Deleted> {
+    pub fn delete_files(&mut self, player: &Name) -> Option<Deleted> {
         let name = FileName::of(player.as_bytes())?;
-        let goes = self.files.saves_of(&name);
-        let now = self.heart.now();
-        let gone = away::delete(&mut self.world, &name, &mut self.files.of_players(now));
+        let goes = self.game.files.saves_of(&name);
+        let now = self.game.heart.now();
+        let gone = away::delete(
+            &mut self.game.world,
+            &name,
+            &mut self.game.files.of_players(now),
+        );
         match gone.map_err(|why| why.to_string()) {
             Ok(gone) => {
                 for file in goes {
-                    self.all_gods_read(&format!("Deleting {file}"));
+                    log::all_gods_read(self, &format!("Deleting {file}"));
                 }
                 Some(gone)
             }
             Err(why) => {
                 let whose = shown(player);
-                self.all_gods_read(&format!("The save of {whose} cannot be deleted: {why}"));
+                log::all_gods_read(
+                    self,
+                    &format!("The save of {whose} cannot be deleted: {why}"),
+                );
                 None
             }
         }
@@ -280,24 +280,26 @@ impl Game {
 
     /// Whoever died in this room has left this corpse: `savecorpse`.
     pub fn keeps_the_corpse(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
-        let short = self.world.item(corpse).map(|is| &is.short_description);
+        let short = self.game.world.item(corpse).map(|is| &is.short_description);
         let short = short.map(Text::as_bytes).unwrap_or_default();
         let line = [b"Saving player corpse: ", short].concat();
-        self.all_gods_read(&line);
-        let now = self.heart.now();
-        let mut files = self.files.of_players(now);
-        let kept = last_corpse::keep(&mut self.world, &mut files, corpse, died_in);
+        log::all_gods_read(self, &line);
+        let now = self.game.heart.now();
+        let mut files = self.game.files.of_players(now);
+        let kept = last_corpse::keep(&mut self.game.world, &mut files, corpse, died_in);
         drop(files);
         if let Err(why) = kept {
             let why = match why {
                 last_corpse::NotKept::Disk(failed) => log::not_written("corpsedata.dat", &failed),
                 why => format!("{why:?}"),
             };
-            self.all_gods_read(&why);
-            self.all_gods_read("Error in saving corpse to file!");
+            log::all_gods_read(self, &why);
+            log::all_gods_read(self, "Error in saving corpse to file!");
         }
     }
+}
 
+impl Game {
     /// The last one lies again where it lay before the start: `loadcorpse`.
     pub fn brings_back_the_corpse(&mut self) {
         self.log(b"Loading saved corpse.");
@@ -352,37 +354,42 @@ impl Chances for Game {
 }
 
 impl Outside for Game {
-    fn load(&mut self, name: &Name) -> Load {
-        match self.save_of(name) {
+    fn load(&mut self, sessions: &mut Sessions, name: &Name) -> Load {
+        match self.play(sessions).save_of(name) {
             Ok(None) => Load::Nobody,
             Ok(Some(save)) => Load::Found(player::account(save.save())),
             Err(Unreadable) => Load::Unreadable,
         }
     }
 
-    fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
+    fn create(&mut self, sessions: &mut Sessions, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.heart.now());
         if let Ok(save) = away::write(&self.world, first) {
             // If it cannot be, choice 1 of the menu finds out.
-            let _ = self.keep(save);
+            let _ = self.play(sessions).keep_save(save);
         }
     }
 
-    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile> {
-        let Ok(Some(save)) = self.save_of(name) else {
+    fn change(
+        &mut self,
+        sessions: &mut Sessions,
+        name: &Name,
+        change: Change<'_>,
+    ) -> Result<(), InFile> {
+        let Ok(Some(save)) = self.play(sessions).save_of(name) else {
             return Err(InFile::Last);
         };
         let changed = away::change(&self.world, save, change);
         let save = changed.map_err(|Plays| InFile::Last)?;
-        self.keep(save).map(drop)
+        self.play(sessions).keep_save(save).map(drop)
     }
 
-    fn delete(&mut self, account: &Account) {
-        let _ = self.deletes(&account.name);
+    fn delete(&mut self, sessions: &mut Sessions, account: &Account) {
+        let _ = self.play(sessions).delete_files(&account.name);
     }
 
-    fn saved_standing(&mut self, name: &Name) -> Option<Standing> {
-        let save = self.save_of(name).ok()??;
+    fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing> {
+        let save = self.play(sessions).save_of(name).ok()??;
         Some(player::standing(save.save()))
     }
 
@@ -430,7 +437,7 @@ impl Outside for Game {
             host,
         } = entry;
         let name = arrival.body().clone();
-        let save = self.save_of(&name)?.ok_or(Unreadable)?;
+        let save = self.play(sessions).save_of(&name)?.ok_or(Unreadable)?;
         let coming = presence::Coming {
             arrival,
             room: self.world.find_room(RoomNumber(room.0)),
@@ -445,10 +452,11 @@ impl Outside for Game {
         for adjustment in adjustments {
             let lines = adjustment.lines(&shown(&name));
             if lines.is_empty() {
-                self.log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
+                play.game
+                    .log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
             }
             for line in lines {
-                self.all_gods_read(&line);
+                log::all_gods_read(&mut play, &line);
             }
         }
         Ok(self.has_read())
@@ -500,9 +508,7 @@ impl Outside for Game {
     }
 
     fn logs(&mut self, sessions: &mut Sessions, entry: log::Entry<'_>) {
-        let mut play = self.play(sessions);
-        play.tells_gods();
-        log::logs(&mut play, entry);
+        log::logs(&mut self.play(sessions), entry);
     }
 
     fn standing(&mut self, body: &Name) -> Standing {

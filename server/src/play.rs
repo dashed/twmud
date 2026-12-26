@@ -2,7 +2,6 @@
 //! here, from the world and from the connections. This is the one type that has all of these traits.
 
 use std::io;
-use std::mem;
 use std::rc::Rc;
 
 use game::bans::Bans;
@@ -11,9 +10,7 @@ use game::calendar::weather::{Sky, it_rains};
 use game::calendar::{Clock, Dates, Sunlight, UnixTime};
 use game::carrying::Handling;
 use game::channels::Listening;
-use game::channels::log::{
-    Entry, Gods, LogLine, Subject, all_gods_read, logs, nolog, the_file_has,
-};
+use game::channels::log::{LogLine, all_gods_read, nolog, the_file_has};
 use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
@@ -90,14 +87,6 @@ pub struct Doer {
 impl<P> Play<'_, P> {
     pub fn is_missing(&mut self, part: Part) {
         self.game.is_missing(part);
-    }
-
-    /// Gods read what the game had to say to them without anybody who could tell them: [`Game::all_gods_read`].
-    pub fn tells_gods(&mut self) {
-        for line in mem::take(&mut self.game.for_gods) {
-            let entry = Entry::new(Subject::Errors, Gods::All, &line);
-            logs(self, entry.unwritten());
-        }
     }
 
     /// They stay as the server has read them, whatever happens meanwhile.
@@ -440,12 +429,12 @@ impl<P> Doorkeeping for Play<'_, P> {
         self.game.sends([sent]);
     }
 
-    fn outside(&mut self) -> &mut impl Outside {
-        self.game
+    fn outside(&mut self) -> (&mut Sessions, &mut impl Outside) {
+        (self.sessions, self.game)
     }
 
     fn deletes(&mut self, player: &Name) -> Option<Deleted> {
-        let gone = self.game.deletes(player)?;
+        let gone = self.delete_files(player)?;
         self.sessions.was_deleted(player, self.game);
         Some(gone)
     }
@@ -697,7 +686,7 @@ impl<P> Magic for Play<'_, P> {
     }
 
     fn last_save(&mut self, name: &Name) -> Option<Writable> {
-        self.game.save_of(name).ok().flatten()
+        self.save_of(name).ok().flatten()
     }
 
     fn says(&mut self, who: CharacterId, words: &'static str) {
@@ -798,9 +787,7 @@ impl<P> Notes for Play<'_, P> {
 
 impl<P> saving::Saving for Play<'_, P> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
-        let kept = self.game.keep(save);
-        self.tells_gods();
-        kept
+        self.keep_save(save)
     }
 }
 
@@ -816,7 +803,7 @@ impl<P> Paging for Play<'_, P> {
     }
 
     fn trust_in_save(&mut self, who: &Name) -> Option<Trust> {
-        let save = self.game.save_of(who).ok()??;
+        let save = self.save_of(who).ok()??;
         Some(Trust::from_number(save.save().character.trust))
     }
 }

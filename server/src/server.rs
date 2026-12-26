@@ -23,7 +23,7 @@ use game::program::{Memory, Programs};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
-use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Outside, Prompt, Sessions, Site};
+use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Prompt, Sessions, Site};
 use game::telling::Telling;
 use game::world::live::World;
 use game::world::number::RoomNumber;
@@ -147,7 +147,6 @@ impl<H: Host> Server<H> {
             last_lines: LastLines::default(),
             end: None,
             files,
-            for_gods: Vec::new(),
         };
         if let Err(why) = game.files.is_ready_for_a_crash() {
             game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
@@ -176,19 +175,20 @@ impl<H: Host> Server<H> {
         if addresses.is_none() {
             game.log(b"There is no trackchar.list: who shares an address is not known.");
         }
-        game.knows_everybody().map_err(|why| failed(&why))?;
-        let addresses = addresses.unwrap_or_default();
-        let addresses = Addresses::read(&addresses, |name| game.saved_standing(name));
+        let mut sessions = Sessions::new(door, story, Addresses::default());
+        game.play(&mut sessions)
+            .knows_everybody()
+            .map_err(|why| failed(&why))?;
+        sessions.read_addresses(&addresses.unwrap_or_default(), &mut game);
         let mut server = Server {
             host,
-            sessions: Sessions::new(door, story, addresses),
+            sessions,
             game,
             connections: BTreeMap::new(),
             greeted: 0,
             cannot_write_addresses: false,
             cannot_let_in: false,
         };
-        server.sessions.tells_of_addresses(&mut server.game);
         if HAS_GUILDS {
             server.game.opens_guilds().map_err(|why| failed(&why))?;
         }
@@ -253,7 +253,6 @@ impl<H: Host> Server<H> {
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
-            self.play().tells_gods();
             self.game.settles_the_corpse();
         }
     }

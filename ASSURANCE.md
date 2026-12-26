@@ -792,8 +792,9 @@ player who goes on changing, and may promise this and no more:
   of `WriteToImmort` written out from the server. It also proves that each switch of `setlog` changes
   one subject. Only an entry can give the game a `LogLine` to keep. Stories compare the bytes that
   gods receive, including the subjects they choose and the order in which the lines arrive.
-  Ways around it: the server's own words (`Game::log`) are only for the file, and what is wrong with a file of a
-  save is said by `Game::all_gods_read`, which gods read when the pulse is over.
+  The server's own words (`Game::log`) are only for the file. A save has the current connections through
+  `Play`, so its errors reach the gods who are listening when it happens. No list of errors waits for a
+  later command or a later login.
 - **B15** `World::may_attack` answers with a reason, and an example that uses the answer as a yes or no
   is refused. What the gods have set can only be changed there, and `World::duels` tells it to whoever shows it, and who is in which guild comes from
   `World::guild_of` alone, whose `Guild` is not the older number that a save has as well. Shown: the

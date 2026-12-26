@@ -256,23 +256,27 @@ pub struct Unreadable;
 /// Each question is answered at once, so nothing can happen between a question and its answer, and
 /// no answer can come too late.
 ///
-/// What comes into the world, leaves it or stays there without a player is told to the others. The
-/// [`Sessions`] say who they are, so they come along; the connection it is about is not among them
-/// then.
+/// The [`Sessions`] come along whenever gods in the game may read of what happens, including
+/// errors in a save. Only those playing at the time can read it.
 pub trait Outside: Chances {
     // The saves (#14).
 
-    fn load(&mut self, name: &Name) -> Load;
+    fn load(&mut self, sessions: &mut Sessions, name: &Name) -> Load;
     /// The first save of a character, made from this host. If it cannot be written, choice 1 of
     /// the menu will find out.
-    fn create(&mut self, newcomer: &Newcomer, host: &[u8]);
+    fn create(&mut self, sessions: &mut Sessions, newcomer: &Newcomer, host: &[u8]);
     /// The save has it now. Nothing else in the save changes. If it is not there for certain, what a
     /// login would find is the error.
-    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile>;
+    fn change(
+        &mut self,
+        sessions: &mut Sessions,
+        name: &Name,
+        change: Change<'_>,
+    ) -> Result<(), InFile>;
     /// The save goes, with all items.
-    fn delete(&mut self, account: &Account);
+    fn delete(&mut self, sessions: &mut Sessions, account: &Account);
     /// What `find` says of this player, by their save, or nothing if they have none.
-    fn saved_standing(&mut self, name: &Name) -> Option<Standing>;
+    fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing>;
 
     // What the program around the game has.
 

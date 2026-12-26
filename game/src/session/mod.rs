@@ -43,6 +43,7 @@ mod player;
 mod texts;
 
 use std::collections::BTreeMap;
+use std::mem;
 
 pub use crate::color::colored;
 pub use addresses::{Addresses, Standing, Unsaved};
@@ -451,6 +452,12 @@ impl Sessions {
         }
     }
 
+    /// At the start, read the address list and look up what it lacks in the saves.
+    pub fn read_addresses(&mut self, file: &[u8], outside: &mut impl Outside) {
+        self.addresses = Addresses::read(file, |name| outside.saved_standing(self, name));
+        self.tells_of_addresses(outside);
+    }
+
     /// Somebody new, who reads this greeting.
     pub fn connect(&mut self, host: Vec<u8>, greeting: &[u8]) -> Sent {
         let to = Id(self.next);
@@ -686,7 +693,10 @@ impl Sessions {
     pub fn find(&mut self, line: &[u8], outside: &mut impl Outside) -> Vec<u8> {
         let there = self.bodies().into_iter().map(|(body, _)| body.clone());
         let there: Vec<Name> = there.collect();
-        let text = self.addresses.find(line, &there, outside);
+        // Looking up a save can speak to those playing, but does not use this list.
+        let mut addresses = mem::take(&mut self.addresses);
+        let text = addresses.find(line, &there, self, outside);
+        self.addresses = addresses;
         self.tells_of_addresses(outside);
         text
     }

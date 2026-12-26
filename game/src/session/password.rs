@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use super::decide;
 use super::outside::{Change, Load, Name, Outside, is_there};
+use super::{Sessions, decide};
 
 /// What `crypt` of the C library mixes into a password: two letters, which its answer begins with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,12 +131,17 @@ pub enum NoPassword {
 
 /// Somebody who does not play has another password from now on, without being asked for the old one.
 /// Only the letters of the hash that count are kept.
-pub fn give(outside: &mut impl Outside, name: &Name, typed: &[u8]) -> Result<(), NoPassword> {
-    let Load::Found(_) = outside.load(name) else {
+pub fn give(
+    sessions: &mut Sessions,
+    outside: &mut impl Outside,
+    name: &Name,
+    typed: &[u8],
+) -> Result<(), NoPassword> {
+    let Load::Found(_) = outside.load(sessions, name) else {
         return Err(NoPassword::Nobody);
     };
     let mut hash = hashed(outside, name, typed).ok_or(NoPassword::Illegal)?;
     hash.0.truncate(decide::COUNTED);
-    let changed = outside.change(name, Change::Password(&hash));
+    let changed = outside.change(sessions, name, Change::Password(&hash));
     is_there(changed).then_some(()).ok_or(NoPassword::NotSaved)
 }

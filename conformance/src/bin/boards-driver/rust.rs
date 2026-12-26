@@ -347,19 +347,19 @@ impl Chances for Rest {
 
 /// Everybody who comes has a save, and all have the same password.
 impl Outside for Rest {
-    fn load(&mut self, name: &Name) -> Load {
+    fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
         Load::Found(account(name))
     }
 
-    fn create(&mut self, newcomer: &Newcomer, _: &[u8]) {
+    fn create(&mut self, _: &mut Sessions, newcomer: &Newcomer, _: &[u8]) {
         panic!("nobody makes {:?}", newcomer.name);
     }
 
-    fn change(&mut self, name: &Name, _: Change<'_>) -> Result<(), InFile> {
+    fn change(&mut self, _: &mut Sessions, name: &Name, _: Change<'_>) -> Result<(), InFile> {
         panic!("nobody changes {name:?}");
     }
 
-    fn delete(&mut self, account: &Account) {
+    fn delete(&mut self, _: &mut Sessions, account: &Account) {
         panic!("nobody deletes {:?}", account.name);
     }
 
@@ -417,7 +417,7 @@ impl Outside for Rest {
         Back::default()
     }
 
-    fn saved_standing(&mut self, _: &Name) -> Option<Standing> {
+    fn saved_standing(&mut self, _: &mut Sessions, _: &Name) -> Option<Standing> {
         None
     }
 

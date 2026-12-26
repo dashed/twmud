@@ -355,7 +355,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             shapes::come_back(play, given.who, now);
         },
         Handler::Rewiz => |play, given| {
-            if let Err(why) = play.game.knows_everybody() {
+            if let Err(why) = play.knows_everybody() {
                 let why = format!("Nobody can say who has a save: {why}");
                 play.game.log(why.as_bytes());
             }

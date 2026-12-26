@@ -56,7 +56,6 @@ impl<P> Dying for Play<'_, P> {
     }
 
     fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
-        self.game.keeps_the_corpse(corpse, died_in);
-        self.tells_gods();
+        self.keeps_the_corpse(corpse, died_in);
     }
 }

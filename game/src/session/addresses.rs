@@ -13,6 +13,7 @@
 //! know of it. And only [`Sessions`](super::Sessions) has the list to change, so nobody enters the
 //! game, is deleted or gets another name without it.
 
+use super::Sessions;
 use super::outside::{Name, Outside};
 use crate::calendar::UnixTime;
 use crate::commands::first_that_counts;
@@ -388,6 +389,7 @@ impl Addresses {
         &mut self,
         line: &[u8],
         there: &[Name],
+        sessions: &mut Sessions,
         outside: &mut impl Outside,
     ) -> Vec<u8> {
         if line.iter().all(|byte| *byte == b' ') {
@@ -406,7 +408,7 @@ impl Addresses {
             _ if is("!disconnect") => self.disconnect(first),
             _ if is("!move") => self.moves(first, second),
             _ if is("!ignore") => self.ignore(first, second),
-            _ if is("!update") => self.update(first, outside),
+            _ if is("!update") => self.update(first, |name| outside.saved_standing(sessions, name)),
             _ => match self.of(&Name::saved(what.clone())) {
                 Some(id) => self.show(|group| group.id == id, there, outside),
                 None => says("Couldn't find ", &what, "'s group\n"),
@@ -487,13 +489,17 @@ impl Addresses {
         says("", &both, now)
     }
 
-    fn update(&mut self, who: Vec<u8>, outside: &mut impl Outside) -> Vec<u8> {
+    fn update(
+        &mut self,
+        who: Vec<u8>,
+        mut saved: impl FnMut(&Name) -> Option<Standing>,
+    ) -> Vec<u8> {
         if who.is_empty() {
             return b"Need to supply a character to update, or use 'all'\n".to_vec();
         }
         if who == b"all" {
             for name in self.names() {
-                self.looks_up(&name, outside.saved_standing(&name));
+                self.looks_up(&name, saved(&name));
             }
             return b"All characters in the database have been updated\n".to_vec();
         }
@@ -502,7 +508,7 @@ impl Addresses {
             return says("Couldn't find a group for ", name.as_bytes(), ".\n");
         };
         let name = member.name.clone();
-        if !self.looks_up(&name, outside.saved_standing(&name)) {
+        if !self.looks_up(&name, saved(&name)) {
             return Vec::new();
         }
         let now = "'s database information has been updated\n";

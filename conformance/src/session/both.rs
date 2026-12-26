@@ -168,7 +168,7 @@ impl Chances for World<'_> {
 }
 
 impl Outside for World<'_> {
-    fn load(&mut self, name: &Name) -> Load {
+    fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
         match self.facts.saves.get(name) {
             None => Load::Nobody,
             Some(save) if !save.readable => Load::Unreadable,
@@ -181,7 +181,7 @@ impl Outside for World<'_> {
         }
     }
 
-    fn create(&mut self, newcomer: &Newcomer, host: &[u8]) {
+    fn create(&mut self, _: &mut Sessions, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.now());
         let account = player::account(first.save());
         let save = Save {
@@ -191,7 +191,7 @@ impl Outside for World<'_> {
         self.facts.saves.insert(newcomer.name.clone(), save);
     }
 
-    fn change(&mut self, name: &Name, change: Change<'_>) -> Result<(), InFile> {
+    fn change(&mut self, _: &mut Sessions, name: &Name, change: Change<'_>) -> Result<(), InFile> {
         let Some(save) = self.facts.saves.get_mut(name).filter(|save| save.readable) else {
             return Err(InFile::Last);
         };
@@ -213,7 +213,7 @@ impl Outside for World<'_> {
         Ok(())
     }
 
-    fn delete(&mut self, account: &Account) {
+    fn delete(&mut self, _: &mut Sessions, account: &Account) {
         self.facts.saves.remove(&account.name);
     }
 
@@ -320,7 +320,7 @@ impl Outside for World<'_> {
         }
     }
 
-    fn saved_standing(&mut self, name: &Name) -> Option<Standing> {
+    fn saved_standing(&mut self, _: &mut Sessions, name: &Name) -> Option<Standing> {
         let save = self.facts.saves.get(name).filter(|save| save.readable)?;
         let mut standing = self.facts.listed.get(name).cloned().unwrap_or_default();
         standing.host = save.account.host.clone().unwrap_or_default();
