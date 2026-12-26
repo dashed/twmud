@@ -6,7 +6,7 @@ whoever does such work beside its owner. They read what is built, `src/` with al
 
 | Rule | What it is for |
 |---|---|
-| `saves-are-whole` | Only `install_save` puts a file in the place of another, and few functions take one away (0240) |
+| `saves-are-whole` | Only `install_save` puts a file in the place of another, and few functions take one away (0240). Entries in the player lists come from startup or an installed save (0420) |
 | `one-way-out` | Whoever leaves the game, and whatever is thrown away, stays readable until the pulse is over: only the steps of `extract_char`, `extract_obj` and `die` end somebody |
 | `leave-before-coming` | Whoever comes into a room, and whatever is given, was taken out of the last place, or is new |
 | `where-before-leaving` | Where somebody goes to somebody is asked before they leave, as they may go to themselves (0344, 0349) |

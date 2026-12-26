@@ -17,4 +17,6 @@ harmless(C) :- mode(C, "a"). harmless(C) :- mode(C, "ab"). harmless(C) :- mode(C
 found(How, In, Line) :- call(C, How, Line), opens(How), !harmless(C), in(C, In).
 found(How, In, Line) :- call(C, How, Line), other(How), in(C, In), In != "RenameChar".
 found(How, In, Line) :- call(C, How, Line), takes_away(How), in(C, In), !ends_saves(In).
+% Only the players read at startup and the result of installing a save may change the entries.
+found("is_known", In, Line) :- call(C, "is_known", Line), in(C, In), In != "save_char", In != "boot_players".
 found(How, In, Line), In != "install_save", cpp:file(File)

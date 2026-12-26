@@ -27,6 +27,12 @@ const PULSE_VIOLENCE: usize = 12;
 /// The operations of the server on a character's own files by the names of the spec, up to the deletion
 /// of the character. What the test does in the place of `tw` is there too.
 pub(super) fn trace(events: &[Value]) -> Trace {
+    with_listing(events, None)
+}
+
+/// For one attempt, take the last value of live from what players see instead.
+/// The recorder still says whether the new file is left over, also after a refused rename.
+fn with_listing(events: &[Value], new: Option<bool>) -> Trace {
     let trace = Trace::new();
     let mut known: Vec<(Value, usize)> = Vec::new();
     let mut count = 0;
@@ -41,7 +47,7 @@ pub(super) fn trace(events: &[Value]) -> Trace {
         }
     }
     let mut started = true;
-    for (before, event) in events.iter().zip(&events[1..]) {
+    for (at, (before, event)) in events.iter().zip(&events[1..]).enumerate() {
         let from = event["a"].as_str().unwrap_or_default();
         let ok = event["ok"] != json!(false);
         let of_the_file = from.ends_with(".tmp");
@@ -87,7 +93,13 @@ pub(super) fn trace(events: &[Value]) -> Trace {
             is_it.map_or(if file.is_null() { 0 } else { count }, |(_, n)| *n)
         };
         let files = &event["files"];
-        let state = json!({"live": file(&files["live"]), "fresh": file(&files["tmp"])});
+        let mut live = file(&files["live"]);
+        if at + 2 == events.len()
+            && let Some(new) = new
+        {
+            live = usize::from(!first.is_null()) + usize::from(new);
+        }
+        let state = json!({"live": live, "fresh": file(&files["tmp"])});
         trace.step(action, (), state);
     }
     trace
@@ -359,10 +371,60 @@ fn whoever_dies_stays_until_the_last_step_of_their_save() {
     }
 }
 
+fn checks_listing(events: &[Value], new: bool) {
+    let model = spec("trace_install");
+    model.assert_conforms(&trace(events));
+    model.assert_conforms(&with_listing(events, Some(new)));
+    model.assert_diverges(&with_listing(events, Some(!new)));
+}
+
 /// What somebody changes at the menu is changed if they are told so, and only then, whichever step of the save
 /// is refused.
 #[test]
 fn whoever_is_told_so_has_changed_it() {
+    // The first save decides whether the new name counts while its player is still at the menu.
+    for (step, known) in [(SAVE.len() - 1, 1), (SAVE.len(), 2)] {
+        let mut game = Game::recorded(Build::Normal, "corvin");
+        game.start_again(1);
+        let reader = game.make("rella");
+        game.types(reader, "1");
+        let (failed, _) = game.refused(step as u64, |game| game.make("corvin"));
+        let events = game.operations();
+        assert_eq!(failed.unwrap()["op"], SAVE[step - 1]);
+        let read = game.types(reader, "world").text();
+        let counted = read.contains("Total number of registered players: 2\n");
+        checks_listing(&events, counted);
+        let line = format!("Total number of registered players: {known}\n");
+        assert!(read.contains(&line), "{read}");
+        assert_eq!(game.lib().join("players.d/c/corvin").is_file(), known == 2);
+        game.end();
+    }
+
+    // Listwiz still reads the last save when the new one cannot take its place.
+    for (step, listed) in [(SAVE.len() - 1, false), (SAVE.len(), true)] {
+        let mut game = Game::recorded(Build::Normal, "corvin");
+        game.start_again(1);
+        let client = game.make("corvin");
+        game.types(client, "1");
+        game.see("set corvin trust 8");
+        let before = game.operations().len();
+        let (failed, answer) = game.refused(step as u64, |game| game.types(client, "save"));
+        assert_eq!(failed.unwrap()["op"], SAVE[step - 1]);
+        assert!(answer.text().contains("SAVE FAILED"));
+        let read = game.types(client, "listwiz").text();
+        let expected = usize::from(listed);
+        let counted = read.contains("Total Immortals: 1");
+        checks_listing(&game.operations()[before..], counted);
+        assert!(
+            read.contains(&format!("Total Immortals: {expected}")),
+            "{read}"
+        );
+        assert!(!game.types(client, "save").text().contains("SAVE FAILED"));
+        let read = game.types(client, "listwiz").text();
+        assert!(read.contains("Total Immortals: 1"), "{read}");
+        game.end();
+    }
+
     let mut game = Game::recorded(Build::Normal, "corvin");
     game.start_again(1);
     let client = game.make("corvin");

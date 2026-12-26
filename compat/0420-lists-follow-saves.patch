@@ -1,0 +1,188 @@
+Update the lists only when the save takes its place
+
+Keep the entry while equipment and affects are off. Use it after
+installation, including when the folder could not be flushed. A
+refused replacement leaves the previous entry in place.
+
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -171,7 +171,8 @@
+ void copy_mobile_texts(char_player_data& to, const char_player_data& from);
+ void becomes_a_shape(struct char_data *mob);
+ 
+-int write_player(struct char_data* ch, FILE* fp, FILE* eqfp);
++int write_player(struct char_data* ch, FILE* fp, FILE* eqfp,
++		 struct hero_entry* entry);
+ int read_player(struct char_data* ch, FILE* fp, int parts);
+ 
+ int putcorpse(const struct obj_data *obj, room_num room, FILE* fp);
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -1402,7 +1402,8 @@
+ }
+ 
+ /* new single file code */
+-int write_player(struct char_data* ch, FILE* fp, FILE *eqfp)
++int write_player(struct char_data* ch, FILE* fp, FILE *eqfp,
++		 struct hero_entry* entry)
+ {
+     int	i, status;
+     struct affected_type* af;
+@@ -1510,8 +1511,8 @@
+        putword(ch->drop_count, fp)
+        )
+ 	status = 10;
+-    else
+-	is_known(ch);
++    else if(entry)
++	entry->read(ch);
+ 
+  wrapup:
+     /* restore the affects */
+@@ -1926,7 +1927,9 @@
+ 	    log_msg(buf);
+ 	    
+ 	
+-	is_known(ch);
++	hero_entry entry;
++	entry.read(ch);
++	is_known(entry);
+ 
+ 	if(flags & READ_DO_COUNT)
+ 	    count_save(GET_IDENT(ch));
+diff --git a/src/hero.h b/src/hero.h
+--- a/src/hero.h
++++ b/src/hero.h
+@@ -6,13 +6,28 @@
+ *  Usage: Creating/Maintaining/Inspecting herolists.                      *
+ ************************************************************************* */
+ 
++#include <string>
+ #include "structs.h"
+ #include "vnum.h"
+ 
++/* What the lists of heroes and gods say of everybody who has a save, by the
++   name in small letters. */
++struct hero_entry
++{
++    std::string name, race, classes;
++    int level, trust, office;
++    int points;			/* but for those that are lost by absence */
++    time_t logon;
++
++    bool is_god() const { return trust > 0 || office > 0; }
++    int points_now() const;
++    void read(struct char_data *ch);
++};
++
+ #define MAX_HEROES 20
+ 
+-/** What the lists know, and when: each save that is read or written. **/
+-void is_known(struct char_data *ch);
++/** Only an existing save or one that has taken its place counts. **/
++void is_known(const hero_entry& entry);
+ void is_forgotten(const char *name);
+ void nobody_is_known();
+ unsigned long players_known();
+diff --git a/src/hero.c b/src/hero.c
+--- a/src/hero.c
++++ b/src/hero.c
+@@ -116,18 +116,12 @@
+   return (int)ret_val;
+ }
+ 
+-/* What the lists of heroes and gods say of everybody who has a save, by the
+-   name in small letters. */
+-struct known
+-{
+-    std::string name, race, classes;
+-    int level, trust, office;
+-    int points;			/* but for those that are lost by absence */
+-    time_t logon;
+-
+-    bool is_god() const { return trust > 0 || office > 0; }
+-    int points_now() const { return points - lost_by_absence(logon); }
+-};
++int hero_entry::points_now() const
++{
++    return points - lost_by_absence(logon);
++}
++
++typedef hero_entry known;
+ 
+ typedef std::map<std::string, known> all_known;
+ static all_known everybody;
+@@ -149,21 +143,27 @@
+ /* This is what their save has: they have just been read from it, or are being
+    written, without what things and spells give them.  Nobody else changes the
+    lists. */
+-void is_known(struct char_data *ch)
+-{
+-    struct known now;
+-    char race[64], classes[MAX_STRING_LENGTH] = "";
+-
+-    sprinttype(ch->race, RaceName, race);	/* bounded: "UNDEFINED" */
+-    now.name = GET_REAL_NAME(ch);
+-    now.race = race;
+-    now.classes = ClassNames(ch, classes);
+-    now.level = GetMaxLevel(ch);
+-    now.trust = TRUST(ch);
+-    now.office = ch->player.godinfo.position;
+-    now.logon = ch->player.time.logon;
+-    now.points = assign_hero_status(ch) + lost_by_absence(now.logon);
+-    everybody[in_small_letters(GET_REAL_NAME(ch))] = now;
++void hero_entry::read(struct char_data *ch)
++{
++    char race_name[64], class_names[MAX_STRING_LENGTH] = "";
++
++    sprinttype(ch->race, RaceName, race_name);	/* bounded: "UNDEFINED" */
++    name = GET_REAL_NAME(ch);
++    race = race_name;
++    classes = ClassNames(ch, class_names);
++    level = GetMaxLevel(ch);
++    trust = TRUST(ch);
++    office = ch->player.godinfo.position;
++    logon = ch->player.time.logon;
++    points = assign_hero_status(ch) + lost_by_absence(logon);
++}
++
++/* What was written says something about the player only when it has
++   taken the place of the old save. */
++void is_known(const hero_entry& entry)
++{
++    if(!entry.name.empty())
++	everybody[in_small_letters(entry.name.c_str())] = entry;
+ }
+ 
+ /* There is no save with this name any more. */
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -327,6 +327,7 @@
+ 
+ struct being_saved
+ {
++    hero_entry entry;
+     struct char_data* ch;
+     const char* eq_file;	/* for whoever wants to read it, or NULL */
+ };
+@@ -335,7 +336,7 @@
+ {
+     struct being_saved* save = (struct being_saved*) what;
+     FILE* eqfp = save->eq_file ? fopen(save->eq_file, "w") : 0;
+-    int failed = write_player(save->ch, fp, eqfp);
++    int failed = write_player(save->ch, fp, eqfp, panic_saving ? 0 : &save->entry);
+ 
+     if(eqfp)
+ 	fclose(eqfp);
+@@ -505,6 +506,8 @@
+     save.ch = rch;
+     save.eq_file = panic_saving ? 0 : eq_file;
+     status = install_save(file, write_save, &save, flush);
++    if(!panic_saving && (status == SAVED || status == SAVED_NOT_FLUSHED))
++	is_known(save.entry);
+ 
+     //spell events after save
+     for(sp=ch->sp_list;sp;sp=sp->next) {

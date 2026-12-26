@@ -123,7 +123,7 @@ void spell_faerie_fog(ubyte level, struct char_data *ch, int type, struct char_d
                       struct obj_data *obj);
 void spell_dispel_magic(ubyte level, struct char_data *ch, int type, struct char_data *victim,
                         struct obj_data *obj);
-int write_player(struct char_data *ch, FILE *fp, FILE *eqfp);
+int write_player(struct char_data *ch, FILE *fp, FILE *eqfp, struct hero_entry *);
 
 /* A new character begins in room 1800 (do_start). */
 enum { HERE = 3001, ELSEWHERE = 3002, HOME = 1800, HOUR = 300 };
@@ -398,7 +398,7 @@ static void save_and_read(bool login)
     struct char_data *again;
     FILE *file = tmpfile();
 
-    if (write_player(hero, file, 0)) exit(5);
+    if (write_player(hero, file, 0, 0)) exit(5);
     if (login) {
         /* what waited for the old one is gone, as after a new start */
         event_init();

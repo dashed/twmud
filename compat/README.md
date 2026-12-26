@@ -268,11 +268,6 @@ committed; with the patches applied some of them move by a few lines.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.
-- **The lists of heroes and gods can say what no save has** (patch 0347,
-  `write_player`, `db.player.c`), when a save was written but could not be put
-  in the place of the last one. That lasts until the next save of this player,
-  or `rewiz`. In the Rust server only what the file has counts, so there the
-  lists still say what the last save has.
 - **What else the server writes is not flushed, and most of it goes over the
   old file in place**, so that also a kill in the middle can harm it. This is
   known from reading the code only:

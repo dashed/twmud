@@ -732,10 +732,37 @@ struct Paper {
 }
 
 impl Paper {
+    /// The one new file, by what the writer asked, by the temporary file left over
+    /// and by whether the lists have the new name.
+    fn listing(&self, listed: bool) -> Trace {
+        let trace = Trace::new();
+        trace.init(json!({"live": 0, "fresh": 0}));
+        for (at, step) in self.asked.iter().copied().enumerate() {
+            let failed = Some(step) == self.fails;
+            let action = match step {
+                Step::Create => "open",
+                Step::Write if !failed => continue,
+                Step::Write => "fail",
+                Step::Flush => ["flush", "fail"][usize::from(failed)],
+                Step::Swap => ["swapped", "swap_fails"][usize::from(failed)],
+                Step::FlushFolder => ["flush_folder", "flush_folder_fails"][usize::from(failed)],
+            };
+            let mut observed = json!({});
+            if at + 1 == self.asked.len() {
+                observed = json!({
+                    "live": usize::from(listed),
+                    "fresh": usize::from(!self.new.is_empty()),
+                });
+            }
+            trace.step(action, (), observed);
+        }
+        trace
+    }
+
     fn does(&mut self, step: Step) -> Result<(), &'static str> {
         self.asked.push(step);
         if step == Step::Swap && (self.fails != Some(step) || self.did_it) {
-            self.file = Some(self.new.clone());
+            self.file = Some(std::mem::take(&mut self.new));
         }
         if self.fails == Some(step) {
             Err("it fails")
@@ -842,6 +869,13 @@ fn whoever_fails_has_the_save_back() {
             (done, _) => panic!("{fails:?} gives {done:?}"),
         }
         assert_eq!(paper.file.is_some(), did_it);
+        let listed = world.known().has(NAME.as_bytes());
+        if fails != Some(Step::Create) {
+            let model = spec("trace_install");
+            model.assert_conforms(&paper.listing(listed));
+            model.assert_diverges(&paper.listing(!listed));
+        }
+        assert_eq!(listed, did_it, "{fails:?}");
         let counts = world.item_count(kind).unwrap().in_files;
         assert_eq!(counts, u32::from(did_it), "{fails:?}");
         assert_eq!(world.check(), Vec::<String>::new());

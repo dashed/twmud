@@ -189,6 +189,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | `show rooms` could count too many blank rooms if the next name began with a different number. Its help listed a filter that did not work. The lists of objects and mobiles gave no answer for a bad zone. | The range ends at the last blank room. The help names `nomagic`. A bad zone gets an explanation and an unused list is released. | [0417](compat/0417-show-room-ranges.patch) |
 | `player list` left out `aff` and could show color codes. `player` did not always use the usual ranks. | The list includes effects, the colors follow the reader’s settings and the usual ranks apply. | [0418](compat/0418-player-list-and-ranks.patch) |
 | `world` could count a room twice and count the pattern of a monster as a living one. It counted players at startup and always printed MDT. | It counts rooms and monsters in the game and the names of current saves. Each time has its own time zone. | [0419](compat/0419-world-totals.patch) |
+| The lists of players, heroes and gods could show a change even when a save failed. | The lists follow the file the game can read, including when it has just been replaced. | [0420](compat/0420-lists-follow-saves.patch) |
 
 ## Characters and items that could be lost
 

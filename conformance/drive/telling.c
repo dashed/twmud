@@ -308,7 +308,7 @@ CharTrackerForOther TrackingSystemForOther;
 /* 0 if nobody can be saved: the files of players are not here. */
 static int disk_works;
 
-static int told_write(struct char_data *ch, FILE *, FILE *)
+static int told_write(struct char_data *ch, FILE *, FILE *, struct hero_entry *)
 {
     if (!disk_works) return 1;
     new_event("save", ch->in_room == AUTO_RENT ? "" : "here")->who = ch;

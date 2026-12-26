@@ -1,6 +1,9 @@
 
 static void planted_save(struct char_data* ch, const char* how)
 {
+    hero_entry entry;
+    entry.read(ch);
+    is_known(entry); //~ saves-are-whole
     FILE* fp = fopen(GET_IDENT(ch), "wb"); //~ saves-are-whole
 
     fp = freopen(GET_IDENT(ch), how, fp); //~ saves-are-whole
