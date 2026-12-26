@@ -221,6 +221,10 @@ const COMMANDS: &[(&str, Lines)] = &[
         ],
     ),
     ("quaff", &[(ANN, "quaff potion")]),
+    (
+        "quickdraw",
+        &[(ANN, "quickdraw thing"), (ANN, "quickdraw bread")],
+    ),
     ("receive", &[(BOB, "receive")]),
     ("recite", &[(ANN, "recite scroll propbob")]),
     (

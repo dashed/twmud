@@ -1,5 +1,5 @@
-//! What somebody puts on, takes in hand and takes off: `wear`, `wield`, `grab` and `remove` in
-//! act.obj2.c.
+//! What somebody puts on, takes in hand and takes off: `wear`, `wield`, `grab`, `quickdraw` and
+//! `remove` in act.obj2.c.
 //!
 //! Every command, and every program that dresses a monster, goes through two functions. [`put_on`]
 //! asks who may use an item and where it goes, and [`take_off`] whether they can let go of it.
@@ -17,13 +17,16 @@ use crate::class::{Class, ClassSet, Classes};
 use crate::commands::{first_that_counts, number, whole};
 use crate::effects::numbers::Strength;
 use crate::find::{self, Asked, Each, Things, Wanted, unseen};
+use crate::newcomers::{Making, Parts};
 use crate::program::Handled;
+use crate::pulse::ROUND;
+use crate::random::Random;
 use crate::sight::{can_see_item, is_immortal};
 use crate::skills::Skill;
 use crate::skills::shifter::{FORMED, PLATED, TWO_LIMBS_AT};
 use crate::slot::Slot;
 use crate::spells::working::is_under;
-use crate::telling::{Act, Telling, To, item_name};
+use crate::telling::{Act, Other, Telling, To, item_name};
 use crate::world::code::ItemKind;
 use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Place, World};
@@ -451,6 +454,49 @@ pub fn grab(stage: &mut impl Handling, who: CharacterId, argument: &[u8]) {
     } else {
         stage.tell(who, "You don't have such an object.\n\r");
     }
+}
+
+/// `quickdraw`: a weapon takes the place of what they have in their hand, or that hand is empty then.
+/// It costs nothing and teaches nothing.
+pub fn quick_draw(stage: &mut (impl Handling + Making), who: CharacterId, argument: &[u8]) {
+    let (name, _) = first_that_counts(argument);
+    if name.is_empty() {
+        return stage.tell(who, "Quick draw what?\n\r");
+    }
+    let Some(weapon) = find::item(stage, who, Wanted::read(&name), Things::Carried) else {
+        let act = Act::new("You don't seem to have the $T.", who).other(Other::Text(&name));
+        return stage.act(&act, To::Actor);
+    };
+    let is = stage.world().item(weapon);
+    if is.is_none_or(|item| item.kind.known() != Some(ItemKind::Weapon)) {
+        let act = Act::new("You can't wield $o.", who).with(weapon);
+        return stage.act(&act, To::Actor);
+    }
+    let is_quick = is_quick(stage, who);
+    take_off(stage, who, Slot::Wielded, true);
+    if !is_quick {
+        stage.tell(who, "You fumble the attempt to change weapons.\n\r");
+        let act = Act::new("$n fumbles an attempt to quickly change weapons.", who);
+        stage.act(&act.hidden(), To::Room);
+        return stage.world_mut().holds_back(who, 2 * ROUND);
+    }
+    // A program of what they had there can have taken this one from them.
+    let world = stage.world();
+    if world.worn(who, Slot::Wielded).is_none() && world.place(weapon) == Some(Place::Carried(who))
+    {
+        put_on(stage, who, weapon, Some(Part::Wielded));
+    }
+}
+
+/// Nothing is drawn for a monster that was never taught anything.
+fn is_quick(stage: &mut impl Making, who: CharacterId) -> bool {
+    /// From here on they are as quick as they have learned to be.
+    const QUICK: i32 = 20;
+    let Parts { world, random, .. } = stage.parts();
+    let dexterity = world.abilities_of(who).map_or(0, |has| has.dexterity());
+    let learned = world.skill_of(who, Skill::QuickDraw).unwrap_or(0);
+    let chance = i32::from(dexterity).min(QUICK) * i32::from(learned) / QUICK;
+    world.can_know(who) && random.number(1, 101) <= chance
 }
 
 /// `remove`: a thing, `all`, or the numbers of some places, as `5,6`.

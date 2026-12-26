@@ -2051,6 +2051,7 @@ impl<'a> Ours<'a> {
                 Handler::Wear => wearing::wear(ours, me, argument),
                 Handler::Wield => wearing::wield(ours, me, argument),
                 Handler::Grab => wearing::grab(ours, me, argument),
+                Handler::QuickDraw => wearing::quick_draw(ours, me, argument),
                 Handler::Remove => wearing::remove(ours, me, argument),
                 _ if use_magic(ours, &call) => {}
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),

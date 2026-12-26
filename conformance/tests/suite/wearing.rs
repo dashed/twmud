@@ -1,4 +1,4 @@
-//! `wear`, `wield`, `grab` and `remove`: a history of them that somebody types, with the server's own
+//! `wear`, `wield`, `grab`, `quickdraw` and `remove`: a history of them that somebody types, with the server's own
 //! act.obj2.c beside `game::wearing`. Where a thing goes and who may use it is proved there for every
 //! input: here both servers say the same, and it is asked of all shipped things.
 
@@ -84,6 +84,7 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
         who.classes.levels.0[Class::Shifter as usize] = g.int(48..=51);
         who.grown = grown(g, skill);
     }
+    who.knows = vec![(Skill::QuickDraw, *g.weighted(&[(1, 0), (2, 100), (2, 60)]))];
     if rarely(g, 5) {
         let (kind, ..) = *g.pick(&KINDS);
         who = match g.bool() {
@@ -150,9 +151,12 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
     // Whoever has an aim puts on one thing after the other first.
     let first = match aim {
         Aim::None => &[][..],
-        Aim::OnePart | Aim::FullHands => &carried,
+        Aim::OnePart | Aim::FullHands | Aim::Quick => &carried,
     };
-    let first = first.iter().map(|thing| puts_on(g, *thing));
+    let first = first.iter().enumerate().map(|(nth, thing)| match aim {
+        Aim::Quick if nth > 0 => format!("quickdraw {}", g.pick(&words_for(*thing))),
+        _ => puts_on(g, *thing),
+    });
     let mut lines: Vec<String> = first.collect();
     if aim != Aim::None && g.bool() {
         let words = words_for(*g.pick(&carried));
@@ -160,6 +164,13 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
     }
     let more = (0..g.int(1..12 - lines.len())).map(|_| line(g, &carried));
     lines.extend(more.collect::<Vec<_>>());
+    if lines.iter().any(|line| line.starts_with("quickdraw")) {
+        // The C++ server then goes on with a weapon that a program has taken from them. No shipped program
+        // does that.
+        for thing in &mut things {
+            thing.program = thing.program.filter(|does| *does != Does::DropAll);
+        }
+    }
     let mut scene = field(vec![who, onlooker], things);
     scene.is_dark = rarely(g, 5);
     (scene, lines)
@@ -173,6 +184,8 @@ enum Aim {
     OnePart,
     /// To have something in each hand.
     FullHands,
+    /// To draw one weapon after the other.
+    Quick,
 }
 
 /// Which parts the things are for that somebody has.
@@ -191,7 +204,12 @@ fn parts_for(g: &mut Source) -> (Aim, Vec<WearFlags>) {
         WearFlags::WEAR_NECK,
         WearFlags::WEAR_WRIST,
     ];
-    match g.weighted(&[(4, Aim::None), (3, Aim::OnePart), (2, Aim::FullHands)]) {
+    match g.weighted(&[
+        (4, Aim::None),
+        (3, Aim::OnePart),
+        (2, Aim::FullHands),
+        (2, Aim::Quick),
+    ]) {
         Aim::None => {
             // Half of what they have is for the hands.
             let part = |g: &mut Source| match g.bool() {
@@ -213,6 +231,7 @@ fn parts_for(g: &mut Source) -> (Aim, Vec<WearFlags>) {
             }
             (Aim::FullHands, in_hand.to_vec())
         }
+        Aim::Quick => (Aim::Quick, vec![WearFlags::WIELD; g.int(2..4)]),
     }
 }
 
@@ -244,6 +263,7 @@ fn line(g: &mut Source, things: &[ItemNumber]) -> String {
         (3, 5),
         (3, 6),
         (1, 7),
+        (4, 8),
     ]) {
         0 => format!("wear {name}"),
         1 => {
@@ -269,7 +289,8 @@ fn line(g: &mut Source, things: &[ItemNumber]) -> String {
                 g.pick(&["x", ",x", ",", ",,3", ",4294967297"])
             ),
         },
-        _ => (*g.pick(&["wear", "wield", "grab", "remove", "remove ,5"])).to_owned(),
+        8 => format!("quickdraw {name}"),
+        _ => (*g.pick(&["wear", "wield", "grab", "quickdraw", "remove", "remove ,5"])).to_owned(),
     }
 }
 
@@ -394,18 +415,15 @@ fn seldom() -> Vec<(Scene, Vec<String>)> {
     all
 }
 
-/// What the four commands say, from their own source: each piece between the names. `quickdraw`,
-/// which stands among them, is not here.
+/// What the commands say, from their own source: each piece between the names.
 fn texts() -> BTreeSet<String> {
     let lines = compile::lines(Build::Normal);
     let lines = lines.iter().filter(|(file, _)| file == "act.obj2.c");
     let mut texts = BTreeSet::new();
-    let (mut is_here, mut is_other) = (false, false);
+    let mut is_here = false;
     for (_, line) in lines {
         is_here |= line.starts_with("void perform_wear");
-        is_other = !line.starts_with("void do_grab")
-            && (is_other || line.starts_with("void do_quick_draw"));
-        if !is_here || is_other {
+        if !is_here {
             continue;
         }
         for literal in line.split('"').skip(1).step_by(2) {
@@ -442,6 +460,8 @@ fn both_servers_dress_everybody_alike() {
     let outcomes = [
         "worn",
         "taken off",
+        "quick",
+        "too slow",
         "zapped",
         "a program ends it",
         "a program takes the others",
@@ -488,11 +508,12 @@ fn both_servers_dress_everybody_alike() {
 
 fn notes(scene: &Scene, seen: &Seen) {
     let who = &scene.people[0];
-    let mut is_worn = false;
+    let (mut is_worn, mut is_on) = (false, [false; 2]);
     for event in &seen.events {
         match event {
             Event::Handled { thing, is_off, .. } => {
                 is_worn = true;
+                is_on[usize::from(*is_off)] = true;
                 cover(!is_off, "worn");
                 cover(*is_off, "taken off");
                 let program = scene.things[usize::try_from(*thing).unwrap()].program;
@@ -502,10 +523,13 @@ fn notes(scene: &Scene, seen: &Seen) {
             Event::Reads { text, .. } => {
                 cover(text.contains("You are zapped by"), "zapped");
                 cover(text.contains("something"), "in the dark");
+                cover(text.contains("fumble the attempt"), "too slow");
             }
             _ => {}
         }
     }
+    // No other line takes one thing off and puts another one on.
+    cover(is_on == [true; 2], "quick");
     cover(is_worn && who.is_monster(), "a monster");
     cover(is_worn && who.is_shape(), "a shape");
 }

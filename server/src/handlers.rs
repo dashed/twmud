@@ -314,6 +314,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Questup => |play, given| raising::raise(play, given.who, given.argument),
+        Handler::QuickDraw => |play, given| wearing::quick_draw(play, given.who, given.argument),
         Handler::Quit => |play, given| presence::quits(play, given.who),
         Handler::ReadImotd => |play, given| {
             let texts = play.texts();
@@ -515,7 +516,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Purge
         | Handler::Push
         | Handler::Qfunction
-        | Handler::QuickDraw
         | Handler::Ration
         | Handler::Read
         | Handler::Reimburse
