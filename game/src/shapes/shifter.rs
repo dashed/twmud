@@ -9,8 +9,7 @@ use crate::newcomers::{Making, Parts};
 use crate::player::saving::Saving;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::flags::MonsterFlags;
-use crate::world::live::money::{Coins, Purse};
-use crate::world::live::{CannotChange, Character, CharacterId, ItemId, Place};
+use crate::world::live::{CannotChange, Character, CharacterId, ItemId};
 use crate::world::number::MonsterNumber;
 use crate::zones::Sweeps;
 use crate::{fight, following};
@@ -41,6 +40,14 @@ pub(crate) fn becomes(
         fight::stop(game, who);
     }
     let own = leaves_all(game, who, shape, now)?;
+    // The pile's description comes before the store wakes, but the belongings stay with
+    // their owner until the handover succeeds.
+    let pile = if guise.drops_all {
+        let Parts { world, random, .. } = game.parts();
+        world.prepare_drop(own, random)
+    } else {
+        None
+    };
     let store = store_for(game, own)?;
     stands_by(game, shape, own);
     let taking = game.world_mut().steps_in(own, shape, store, now)?;
@@ -48,7 +55,9 @@ pub(crate) fn becomes(
     game.tell(own, reads);
     game.act(&Act::new(others, own).hidden(), To::Room);
     if guise.drops_all {
-        drops_all(game, shape);
+        let Parts { world, random, .. } = game.parts();
+        world.drops_all(shape);
+        world.drops_coins(shape, pile, random);
     }
     let built = built(game, own, shape, now, |is, it, body| {
         let has = is.causes().own();
@@ -133,18 +142,6 @@ fn leaves_all(
     game.world().can_go_into(own, shape)?;
     following::part(game, own);
     Ok(own)
-}
-
-/// All that somebody has lies on the floor, and their coins in a pile.
-fn drops_all(game: &mut impl Making, who: CharacterId) {
-    let Parts { world, random, .. } = game.parts();
-    world.drops_all(who);
-    let floor = world.room_of(who).map(Place::Room);
-    let has = world.money(who).and_then(|has| Coins::new(has.in_hand()));
-    if let Some((floor, coins)) = floor.zip(has) {
-        let pile = world.new_pile(Purse::Hand(who), coins, floor, random);
-        debug_assert!(pile.is_ok(), "they have as many, and the room is there");
-    }
 }
 
 /// What a shape has of the own body that waits, whichever it is, and what `of` makes of both. Whatever is

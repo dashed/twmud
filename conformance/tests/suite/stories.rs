@@ -3699,8 +3699,23 @@ fn in_other_bodies(seed: u64) -> History {
     );
     (shifter.level, shifter.max_level) = ([60; 16], [60; 16]);
     (shifter.points.hit, shifter.points.mana) = (50, 900);
-    shifter.objects = vec![key()];
-    History::new("bodies", seed, city)
+    shifter.points.gold = 4_600;
+    let token = Object {
+        name: b"token".to_vec(),
+        description: b"A copper token lies here.".to_vec(),
+        ..item(1, -1)
+    };
+    shifter.objects = vec![key(), token];
+    // Put the store in a zone of its own that sleeps until the player takes a shape.
+    fn asleep(label: &str) -> World {
+        let world = city(label);
+        let zones = world.lib().join("tinyworld.zon");
+        let mut files = b"#0\nStore~\n3 99 0\nS\n".to_vec();
+        files.extend(fs::read(&zones).unwrap());
+        fs::write(zones, files).unwrap();
+        world
+    }
+    History::new("bodies", seed, asleep)
         .player(CID, shifter, false)
         .player(BOB, in_room(GUARDS, BOB), false)
         .log_in(CID)
@@ -3717,6 +3732,7 @@ fn in_other_bodies(seed: u64) -> History {
                 (CID, "save"),
                 (BOB, "look propcid"),
                 (BOB, "examine propbob"),
+                (BOB, "look"),
             ],
             20,
         )
@@ -8210,6 +8226,22 @@ fn procedures_do_the_same() {
         (wishes, not_yet),
         (in_other_bodies, not_yet),
     ]);
+    for telling in &bodies.tellings {
+        assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
+        assert!(
+            telling
+                .drawn
+                .contains(&("melt".to_owned(), (7_200, 28_800)))
+        );
+        let floor = &telling.read[&("in a pool".to_owned(), BOB.to_owned())];
+        let (_, after_coins) = floor
+            .split_once("A pile of gold coins.")
+            .expect("the coins");
+        let (_, after_token) = after_coins
+            .split_once("A copper token lies here.")
+            .expect("the token");
+        assert!(after_token.contains("A thing lies here."), "{floor}");
+    }
     for telling in &told.tellings {
         let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
         let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
