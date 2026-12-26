@@ -14,6 +14,7 @@ pub mod berry;
 pub mod boards;
 pub mod calendar;
 pub mod carrying;
+pub mod casino;
 pub mod channels;
 pub mod clans;
 pub mod class;

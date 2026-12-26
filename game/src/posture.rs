@@ -208,13 +208,18 @@ const fn floats(does: Posture) -> Change {
 
 /// Somebody does it, by a command or because something makes them.
 pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
+    if does == Posture::Sit && stage.world().in_the_casino(who) && !crate::casino::sits(stage, who)
+    {
+        return;
+    }
     if does == Posture::Wake && is_kept_asleep(stage.world(), who) {
         return stage.tell(who, "You can't wake up!\n\r");
     }
     let Some(is) = stage.world().character(who) else {
         return;
     };
-    let Some(change) = change(is.life().position().known(), does) else {
+    let from = is.life().position().known();
+    let Some(change) = change(from, does) else {
         return;
     };
     if change.leads == Some(Leads::Up) {
@@ -224,6 +229,10 @@ pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
             stage.tell(who, text);
         }
     }
+    let at_table = from == Some(Position::Sitting) && stage.world().in_the_casino(who);
+    if at_table && matches!(does, Posture::Stand | Posture::Rest) {
+        crate::casino::leaves(stage, who);
+    }
     match change.own {
         Own::Act(text) => stage.act(&Act::new(text, who), To::Actor),
         Own::Told(text) => stage.tell(who, text),
@@ -232,6 +241,9 @@ pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
         Others::Nothing => {}
         Others::Seen(text) => stage.act(&Act::new(text, who).hidden(), To::Room),
         Others::Noticed(text) => stage.act(&Act::new(text, who), To::Room),
+    }
+    if at_table && does == Posture::Sleep {
+        crate::casino::leaves(stage, who);
     }
     let world = stage.world_mut();
     match change.leads {

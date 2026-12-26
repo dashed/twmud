@@ -104,6 +104,10 @@ owner("extract_saved", "game::leaving"). owner("let_go", "game::leaving").
 % A position (B7, B15): whoever goes down says so with `goes_down`, and whoever gets up with `get_up`, which
 % looks for a mount. Any position at all is for scenes in tests.
 owned("take_position").
+% Blackjack: only the commands arrange a shuffle and say what the turn brings.
+owner("blackjack", "game::casino").
+% Only the hour credits the bank separately from play.
+owner("casino_gets", "server::server::Server::an_hour_begins").
 % A player without a save (A2): only whoever is deleted for good. `Leaver::Deleted` has what `away::delete` alone
 % gives, after their file has gone. Whoever else has to do it gets a line here that says why their save does not
 % count.

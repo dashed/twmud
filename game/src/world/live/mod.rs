@@ -35,6 +35,7 @@ mod places;
 mod rhythm;
 mod rites;
 mod sale;
+pub mod tables;
 pub mod trail;
 mod within;
 
@@ -122,6 +123,7 @@ pub struct World {
     known: Known,
     fights: Fights,
     gold: Gold,
+    blackjack: tables::Table,
     decrees: Decrees,
     properties: u64,
     pawnshop: i32,
@@ -255,6 +257,7 @@ impl World {
             known: Known::default(),
             fights: Fights::default(),
             gold: Gold::default(),
+            blackjack: tables::Table::default(),
             decrees: Decrees::default(),
             properties: 0,
             pawnshop: 0,
@@ -856,6 +859,7 @@ impl World {
         wrong.extend(self.check_fights());
         wrong.extend(self.check_gold());
         wrong.extend(self.check_lots());
+        wrong.extend(self.check_table());
         wrong.extend(self.check_listeners());
         wrong.extend(self.check_rites());
         wrong

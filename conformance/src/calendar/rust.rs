@@ -8,6 +8,7 @@ use game::pulse::Heart;
 use game::random::Random;
 use game::random::generators::Generators;
 use game::telling::{Audience, Line};
+use game::world::live::money::house_takes;
 
 use super::{Answer, Clock, HOUR, Note, State, When};
 
@@ -163,7 +164,11 @@ impl Rust {
                 (0..pirates.following()).for_each(|_| world.a_pirate_comes(shown));
             }
             Event::PiratesLeave => world.way = None,
-            Event::CasinoEarns(gold) => world.casino += i64::from(gold),
+            Event::CasinoEarns(gold) => {
+                let has = i32::try_from(world.casino).expect("a capped balance");
+                let coins = u32::try_from(gold).expect("the hour gives gold");
+                world.casino += i64::from(house_takes(has, coins));
+            }
             Event::WeatherPrograms(stroke) => {
                 let hour = match self.mistake {
                     Mistake::None => stroke.number(),

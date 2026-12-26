@@ -26,7 +26,6 @@
 
 use crate::world::flags::{PlayerFlags, RoomFlags};
 
-use super::money::MOST as MOST_GOLD;
 use super::{Character, CharacterId, Guild, Player, World};
 
 #[cfg(kani)]
@@ -78,7 +77,6 @@ pub(super) struct Decrees {
     deadly_areas: bool,
     /// `PeacefulFlag` is down.
     no_peace: bool,
-    casino: Casino,
 }
 
 /// No god gives anybody more experience than this at once: `MAX_EXP_REIMB`.
@@ -88,16 +86,6 @@ struct MostGranted(i32);
 impl Default for MostGranted {
     fn default() -> MostGranted {
         MostGranted(100_000)
-    }
-}
-
-/// What the casino has, or owes: `CASINO_BANK`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Casino(i32);
-
-impl Default for Casino {
-    fn default() -> Casino {
-        Casino(300_000)
     }
 }
 
@@ -279,23 +267,6 @@ impl World {
     pub fn is_peaceful_around(&self, who: CharacterId) -> bool {
         let room = self.room_of(who).and_then(|room| self.room(room));
         !self.decrees.no_peace && room.is_some_and(|room| room.flags.has(RoomFlags::PEACEFUL))
-    }
-
-    /// `set casino`
-    pub fn casino_has(&mut self, gold: i32) {
-        self.decrees.casino = Casino(gold);
-    }
-
-    /// With the hours, and with each game that somebody loses there. It has room for no more than anybody
-    /// else.
-    pub fn casino_gets(&mut self, gold: i32) {
-        let Casino(had) = self.decrees.casino;
-        let has = i64::from(had) + i64::from(gold);
-        self.decrees.casino = Casino(has.min(MOST_GOLD.into()) as i32);
-    }
-
-    pub fn casino_gold(&self) -> i32 {
-        self.decrees.casino.0
     }
 
     pub fn alms(&self) -> Alms {

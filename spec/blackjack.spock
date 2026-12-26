@@ -1,0 +1,293 @@
+// A body at the blackjack table in casino.c and db.relate.c.
+// Rust keeps the same chairs by body in world/live/tables.rs.
+// One chair has one pack. A wager lasts until payment, a bust, a new pack
+// on sitting down again, or the end of the visit.
+// The link changes alone, as in close_socket. Movement or extraction ends
+// the visit. A refused move does nothing. Reentry counts as leaving first.
+// The values of cards and awards are for equal::blackjack. Gold itself
+// moves through the accounts of gold.spock.
+
+type Body;
+
+type Chair;
+
+type Fault =
+    | NoFault
+    | TakesAnOccupiedChair
+    | KeepsAChair
+    | EndsAtLinkLoss
+    | PaysTwice
+
+const FAULT: Fault;
+
+struct Table {
+    here: Set<Body>,
+    linked: Set<Body>,
+    seated: Set<(Body, Chair)>,
+    playing: Set<(Body, Chair)>,
+    #paid: Option<Body>,
+}
+
+impl Table {
+    action init() -> Table {
+        Table { here: {}, linked: {}, seated: {}, playing: {}, #paid: None, }
+    }
+
+    fn stands(self, b: Body) -> Table {
+        Self {
+            ..self,
+            seated: {(x, c) for x: Body, c: Chair if (x, c) in self.seated && x != b},
+            playing: {(x, c) for x: Body, c: Chair if (x, c) in self.playing && x != b},
+            #paid: None,
+        }
+    }
+
+    action sits(self, b: Body, c: Chair) -> Table {
+        require b in self.here;
+        require all d: Chair {
+            (b, d) in self.seated ==> c == d
+        };
+        require FAULT == TakesAnOccupiedChair
+        || all x: Body {
+            (x, c) in self.seated ==> x == b
+        };
+        Self {
+            ..self,
+            seated: self.seated | {(b, c)},
+            playing: self.playing - {(b, c)},
+            #paid: None,
+        }
+    }
+
+    action wagers(self, b: Body, c: Chair) -> Table {
+        require (b, c) in self.seated;
+        require !((b, c) in self.playing);
+        Self {
+            ..self,
+            playing: self.playing | {(b, c)},
+            #paid: None,
+        }
+    }
+
+    // A natural settles immediately. It has the same two steps together.
+    action settles(self, b: Body, c: Chair) -> Table {
+        require (b, c) in self.playing;
+        Self {
+            ..self,
+            playing: if FAULT == PaysTwice { self.playing } else { self.playing - {(b, c)} },
+            #paid: Some(b),
+        }
+    }
+
+    action enters(self, b: Body) -> Table {
+        let free = self.stands(b);
+        Self {
+            ..free,
+            here: self.here | {b},
+        }
+    }
+
+    action leaves(self, b: Body) -> Table {
+        require b in self.here;
+        let free = if FAULT == KeepsAChair { self } else { self.stands(b) };
+        Self {
+            ..free,
+            here: self.here - {b},
+            #paid: None,
+        }
+    }
+
+    action rises(self, b: Body, c: Chair) -> Table {
+        require (b, c) in self.seated;
+        self.stands(b)
+    }
+
+    action link(self, b: Body) -> Table {
+        if b in self.linked {
+            let after = if FAULT == EndsAtLinkLoss { self.stands(b) } else { self };
+            Self {
+                ..after,
+                linked: self.linked - {b},
+                #paid: None,
+            }
+        } else {
+            Self {
+                ..self,
+                linked: self.linked | {b},
+                #paid: None,
+            }
+        }
+    }
+
+    action next(self) -> Table {
+        any {
+            self.at_the_table(),
+            any b: Body {
+                self.link(b)
+            },
+        }
+    }
+
+    // Every command in this small land has a connected player. Leaving the room
+    // leaves that connection in place.
+    action connected() -> Table {
+        let start = Table::init();
+        Self {
+            ..start,
+            linked: {b for b: Body},
+        }
+    }
+
+    action at_the_table(self) -> Table {
+        any b: Body {
+            self.enters(b),
+            self.leaves(b),
+            any c: Chair {
+                self.sits(b, c),
+                self.rises(b, c),
+                self.wagers(b, c),
+                self.settles(b, c),
+            },
+        }
+    }
+
+    fn each_has_a_chair(self) -> Bool {
+        all b: Body,
+        c: Chair {
+            (b, c) in self.playing ==> (b, c) in self.seated
+        }
+    }
+
+    fn only_during_the_visit(self) -> Bool {
+        all b: Body,
+        c: Chair {
+            (b, c) in self.seated ==> b in self.here
+        }
+    }
+
+    fn one_seat_each(self) -> Bool {
+        all b: Body,
+        c: Chair,
+        d: Chair {
+            (b, c) in self.seated && (b, d) in self.seated ==> c == d
+        }
+    }
+
+    fn one_in_a_seat(self) -> Bool {
+        all b: Body,
+        x: Body,
+        c: Chair {
+            (b, c) in self.seated && (x, c) in self.seated ==> x == b
+        }
+    }
+
+    fn a_link_changes_no_hand(self, after: Table) -> Bool {
+        self.linked != after.linked ==> self.playing == after.playing && self.seated == after.seated
+    }
+
+    // Every settled hand is closed in the same step. No other one closes with it.
+    fn a_payment_ends_one_hand(self, after: Table) -> Bool {
+        all b: Body,
+        x: Body,
+        c: Chair {
+            after.#paid == Some(b)
+            ==> if x == b {
+                !((x, c) in after.playing)
+            } else {
+                ((x, c) in self.playing) == ((x, c) in after.playing)
+            }
+        }
+    }
+}
+
+model any_blackjack {
+    const FAULT = NoFault;
+    init = Table::init;
+    next = Table::next;
+    inductive = [
+        Table::each_has_a_chair,
+        Table::only_during_the_visit,
+        Table::one_seat_each,
+        Table::one_in_a_seat,
+    ];
+    step_properties = [
+        Table::a_link_changes_no_hand,
+        Table::a_payment_ends_one_hand,
+    ];
+    deadlock = false;
+}
+
+model blackjack {
+    ..any_blackjack;
+    type Body = {ann, bob, cid};
+    type Chair = {one, two};
+    inductive = [];
+    invariants = [
+        Table::each_has_a_chair,
+        Table::only_during_the_visit,
+        Table::one_seat_each,
+        Table::one_in_a_seat,
+    ];
+}
+
+model two_in_a_chair {
+    ..blackjack;
+    const FAULT = TakesAnOccupiedChair;
+    invariants = [Table::one_in_a_seat];
+    step_properties = [];
+    expect = invariant(Table::one_in_a_seat);
+}
+
+model a_chair_kept {
+    ..blackjack;
+    const FAULT = KeepsAChair;
+    invariants = [Table::only_during_the_visit];
+    step_properties = [];
+    expect = invariant(Table::only_during_the_visit);
+}
+
+model a_lost_hand {
+    ..blackjack;
+    const FAULT = EndsAtLinkLoss;
+    invariants = [];
+    step_properties = [Table::a_link_changes_no_hand];
+    expect = step_property(Table::a_link_changes_no_hand);
+}
+
+model a_prize_twice {
+    ..blackjack;
+    const FAULT = PaysTwice;
+    invariants = [];
+    step_properties = [Table::a_payment_ends_one_hand];
+    expect = step_property(Table::a_payment_ends_one_hand);
+}
+
+// Through the commands with all three players present. Who comes and goes
+// over a connection is checked separately in the story with a full table.
+model at_the_table {
+    ..blackjack;
+    init = Table::connected;
+    next = Table::at_the_table;
+}
+
+test blackjack_cpp {
+    model = at_the_table;
+    mode = drive;
+    runtime = exec;
+    entry = "blackjack-driver";
+    args = ["--cpp"];
+    seeds = 60;
+    steps = 48;
+    disabled_every = 5;
+}
+
+test blackjack_rust {
+    ..blackjack_cpp;
+    args = ["--rust"];
+}
+
+test blackjack_stays_open {
+    ..blackjack_cpp;
+    args = ["--stays-open"];
+    expect = diverges;
+}

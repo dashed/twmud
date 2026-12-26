@@ -490,6 +490,13 @@ player who goes on changing, and may promise this and no more:
   a monster, and near the end of the number. Of a player who dies both servers leave the same in
   hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
   refused changes nothing in the whole world.
+- **Blackjack** keeps one pack and at most one stake for each person at the table.
+  A departure releases the chair. A broken connection alone leaves the hand in play.
+  `spec/blackjack.spock` describes this for any number of chairs. With two chairs its
+  walks ask each server who is sitting and what changed in each purse. With all ten
+  chairs the story also observes the cards, shuffles, bank and reconnects. The paired
+  proofs in `equal::blackjack` compare the scores and payments from the C++ code.
+  `world::live::tables` checks that even the last ten prizes fit in the bank's range.
 - **The auction** keeps the last bid in `Purse::Lot` and the item in `Place::Lot`. A bid is at least 100
   above the current price and at most what the bidder has before paying. The rules for each way a sale
   can end are in `rules::auction`. After a sale, `spec/debt.spock` checks the seller's gold and the

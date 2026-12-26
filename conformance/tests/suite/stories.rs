@@ -169,6 +169,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ),
     ("assist", &[(BOB, "assist propcid")]),
     ("auction", &[(ANN, "auction"), (BOB, "auction bid 100")]),
+    ("bet", &[(ANN, "bet 100")]),
     ("breath", &[(ANN, "breath fire")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
@@ -232,6 +233,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
+    ("peek", &[(ANN, "peek")]),
     // Bob is there, and Dee is not.
     (
         "post",
@@ -277,6 +279,7 @@ const COMMANDS: &[(&str, Lines)] = &[
         "spells",
         &[(ANN, "spells"), (BOB, "spells"), (GOD, "spells")],
     ),
+    ("stay", &[(ANN, "stay")]),
     (
         "tag",
         &[
@@ -6429,14 +6432,16 @@ fn blackjack(seed: u64) -> History {
             6,
         );
     // At least 32 cards have gone by the start of the ninth round.
-    for _ in 0..9 {
+    // Give the dealer a turn even when drawing a third card would bust.
+    // Of the first five deals at least one must have no opening blackjack.
+    for round in 0..9 {
         story = story
             .step(
                 "another round",
                 &[
                     (ANN, "bet 101"),
                     (ANN, "peek"),
-                    (ANN, "hit"),
+                    (ANN, if round < 5 { "peek" } else { "hit" }),
                     (ANN, "stay"),
                     (ANN, "points"),
                     (ANN, "save"),
@@ -7509,50 +7514,79 @@ fn a_crash_leaves_the_same_saves() {
 
 #[test]
 fn the_same_hands_and_gold_at_blackjack() {
-    let history = blackjack(1);
-    let there = record(&history, &Side::of(Build::Normal));
-    let heard = |at: &str| {
-        history
-            .steps
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.name == at)
-            .map(|(i, _)| there.text_of(ANN, i))
-            .collect::<Vec<_>>()
-    };
-    let cards = heard("another round");
-    let hands: Vec<_> = cards
-        .iter()
-        .filter_map(|s| {
-            let showing = s
-                .split("The dealer is showing:")
-                .nth(1)?
-                .trim_start()
-                .lines()
-                .next()?
-                .trim();
-            let hidden = s
-                .split("The dealer's hole card is ")
-                .nth(1)?
-                .split('.')
-                .next()?
-                .trim();
-            Some((showing, hidden))
-        })
-        .collect();
-    let checks = [
-        heard("before a wager")[0]
-            .matches("Bet how many coins?")
-            .count()
-            == 2,
-        history.steps.iter().enumerate().any(|(i, s)| {
-            s.name == "after quitting" && there.text_of(GOD, i).contains("pull up a chair")
-        }),
-        heard("no chair")[0].contains("not sitting at the blackjack table yet."),
-        !hands.is_empty() && hands.iter().all(|(visible, hidden)| visible != hidden),
-    ];
-    there.world.delete();
-    assert_eq!(checks, [true; 4]);
+    let told = tell_all(blackjack, &["Part(Gmcp)", "Part(Readings)"]);
+    for one in &told.tellings {
+        let read = |step: &str| &one.read[&(step.to_owned(), ANN.to_owned())];
+        assert_eq!(
+            read("before a wager")
+                .matches("Bet how many coins?")
+                .count(),
+            2
+        );
+        // No card occurs twice in one pack. Even if the dealer busts, the
+        // hole card must differ from the card that was already showing.
+        let mut revealed = 0;
+        for deal in read("another round").split("You are dealt:").skip(1) {
+            let Some((before, after)) = deal.split_once("The dealer's hole card is ") else {
+                continue;
+            };
+            let (_, visible) = before.split_once("The dealer is showing:").unwrap();
+            let visible = visible.trim_start().lines().next().unwrap().trim();
+            let (hidden, _) = after.split_once('.').unwrap();
+            assert_ne!(visible, hidden, "a card appeared twice in {deal}");
+            revealed += 1;
+        }
+        assert!(revealed > 0);
+    }
+    told.are_read_in(
+        &[
+            (
+                "before play",
+                GOD,
+                "Current amount of gold in Casino Bank: 300000",
+            ),
+            (
+                "before play",
+                ANN,
+                "not sitting at the blackjack table yet!",
+            ),
+            (
+                "before play",
+                BOB,
+                "not sitting at the blackjack table yet.",
+            ),
+            ("no room", GOD, "table seems to be full"),
+            ("no room", ANN, "Great, you have returned."),
+            ("no room", CID, "You don't have that much money"),
+            ("before a wager", ANN, "Bet how many coins?"),
+            ("before a wager", ANN, "Your bets must be positive"),
+            ("before a wager", ANN, "Minimum bet is 100 coins"),
+            ("still full", GOD, "table seems to be full"),
+            ("on return", BOB, "You peek at your hand:"),
+            ("on return", BOB, "Its too late to change your bet"),
+            ("another round", ANN, "The dealer shuffles"),
+            ("no chair", ANN, "not sitting at the blackjack table yet."),
+            ("no chair", GOD, "pull up a chair"),
+            ("another sits", ANN, "table seems to be full"),
+            ("rests", GOD, "decide to leave the blackjack table"),
+            ("sleeps", ANN, "decide to leave the blackjack table"),
+            ("the last chair", GOD, "table seems to be full"),
+            ("after quitting", GOD, "pull up a chair"),
+            ("another sits", GOD, "left a table he was not at!"),
+            ("the seat waits", IVY, "table seems to be full"),
+            ("a god takes Dee out", IVY, "disintegrates"),
+            ("the seat is free", IVY, "pull up a chair"),
+            ("stands", BOB, "decide to leave the blackjack table"),
+            ("outside", BOB, "So you think you are in a casino?"),
+        ],
+        &[
+            ("still full", GOD, "shuffles"),
+            ("on return", BOB, "shuffles"),
+            ("no chair", GOD, "table seems to be full"),
+            ("another sits", ANN, "left a table he was not at!"),
+            ("the seat is free", IVY, "table seems to be full"),
+        ],
+    );
 }
 
 #[test]
