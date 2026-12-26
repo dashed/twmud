@@ -601,6 +601,49 @@ void note_peace(struct char_data *ch, int room)
 #define attack_hit_type attack_hit_type_for_skills
 #define hurt_oneself note_own_hurt
 #define DamageTrivia note_aura
+/* Check all brews, including a failure that still produces a bottle. */
+static obj_data *bottle;
+static sstring_t *labels[3];
+static int held[3];
+
+static obj_data *watch_bottle(int number, int type, int random = -2)
+{
+    obj_data *obj = make_object(number, type, random);
+    if (!obj || number != BREW_INDEX || !(type & VIRTUAL)) return obj;
+    if (bottle) exit(6);
+    bottle = obj;
+    labels[0] = obj->name;
+    labels[1] = obj->short_description;
+    labels[2] = obj->description;
+    for (int i = 0; i < 3; i++)
+        if (!labels[i] || ss_share(labels[i]) != labels[i]) exit(6);
+    for (int i = 0; i < 3; i++) held[i] = labels[i]->ref_count;
+    return obj;
+}
+
+static void check_bottle(void)
+{
+    if (!bottle) return;
+    sstring_t *after[] = {bottle->name, bottle->short_description, bottle->description};
+    for (int i = 0; i < 3; i++) {
+        int wanted = held[i];
+        for (int j = 0; j < 3; j++) {
+            wanted -= labels[j] == labels[i];
+            wanted += after[j] == labels[i];
+        }
+        if ((int)labels[i]->ref_count != wanted) {
+            fprintf(stderr, "brew label %d has %u references, expected %d\n",
+                    i, (unsigned)labels[i]->ref_count, wanted);
+            exit(6);
+        }
+    }
+    for (int i = 0; i < 3; i++) ss_free(labels[i]);
+    bottle = NULL;
+}
+
+#define make_object watch_bottle
+#define hurt_oneself note_own_hurt
+#define DamageTrivia note_aura
 /* The driver checks every table lookup made by skills.c. */
 static struct checked_items {
     struct index_data &operator[](int which) const
@@ -611,6 +654,7 @@ static struct checked_items {
 } checked_items;
 #define obj_index checked_items
 #include "skills.c"
+#undef make_object
 #undef obj_index
 #undef DamageTrivia
 #undef hurt_oneself
@@ -1354,6 +1398,7 @@ static void types(void)
     goes_off = true;
     who_is_behind(&person[0]);
     typed_line(person[0].ch, rest + 1);
+    check_bottle();
     comes_home(&person[0]);
     goes_off = false;
     told();
