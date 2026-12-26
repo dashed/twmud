@@ -6,9 +6,13 @@ include Makefile
 
 INCLUDED = $(patsubst %.c,%.o,$(shell sed -n 's/^\#include "\([A-Za-z0-9_.]*\.c\)"$$/\1/p' $(DRIVER)))
 
+# A driver ends at the first index beyond a list whose length the compiler knows, and says where. Its own lists
+# are as long as its tests need, and nothing else notices when a scene wants more.
+IN_BOUNDS = -fsanitize=bounds -fno-sanitize-recover=bounds
+
 # The directory comes last: the server has a limits.h, and a header of the system or of C++ wants its
 # own. (With -iquote it finds that of the server too, since GCC's goes on to the "next" one.)
 driver:
-	$(CC) $(CFLAGS) -idirafter . -c -o $(PROGRAM).o $(DRIVER)
+	$(CC) $(CFLAGS) $(IN_BOUNDS) -idirafter . -c -o $(PROGRAM).o $(DRIVER)
 	$(CC) $(CFLAGS) -c -o $(PROGRAM)-clock.o $(dir $(DRIVER))clock.c
-	$(LD) $(LDFLAGS) -o $(PROGRAM) $(PROGRAM).o $(PROGRAM)-clock.o $(filter-out $(INCLUDED),$(OBJS)) $(LIBRARIES)
+	$(LD) $(LDFLAGS) $(IN_BOUNDS) -o $(PROGRAM) $(PROGRAM).o $(PROGRAM)-clock.o $(filter-out $(INCLUDED),$(OBJS)) $(LIBRARIES)

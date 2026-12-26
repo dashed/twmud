@@ -151,6 +151,24 @@ fn reads(seen: &Seen, what: &str) -> bool {
         .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(what)))
 }
 
+/// It had room for 32 things, and somebody who has something in each place has more. It wrote behind its list
+/// then, and what became of that was chance.
+#[test]
+fn a_driver_ends_where_a_list_is_full() {
+    let mut scene = in_a_field(vec![somebody()]);
+    let bread = Thing::new(At::Carried(0), ItemNumber(3010));
+    let mut suffers = |things| {
+        scene.things = vec![bread.clone(); things];
+        let suffers =
+            || scene.server_suffers(&mut rig(), Means::Strike(Strike::Hit), 0, Duels::Off, 1);
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(suffers))
+    };
+    assert!(suffers(64).is_ok());
+    let why = suffers(65).unwrap_err();
+    let why = why.downcast_ref::<String>().unwrap();
+    assert!(why.contains("index 64 out of bounds"), "{why}");
+}
+
 #[test]
 fn what_breaks_is_what_breaks_in_the_server() {
     let mut server = rig();

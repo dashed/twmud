@@ -172,7 +172,7 @@ int gettimeofday(struct timeval *now, void *) __THROW
 
 /* ---- Who is there ---- */
 
-enum { MOST = 32, HERE = 1, NEAR = 2, FAR = 1000, LAST = 7650 };
+enum { MOST = 32, MOST_THINGS = 64, HERE = 1, NEAR = 2, FAR = 1000, LAST = 7650 };
 
 extern struct room_data *room_db[];
 extern struct zone_data *zone_table;
@@ -197,8 +197,8 @@ static int comers;
 static struct char_data *comer[MOST];
 
 static int things;
-static struct obj_data *thing[MOST];
-static int program[MOST];
+static struct obj_data *thing[MOST_THINGS];
+static int program[MOST_THINGS];
 
 static int number_of(struct char_data *ch)
 {
