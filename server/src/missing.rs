@@ -38,7 +38,7 @@ parts! {
     Loading "a god loads rooms or texts from their files, a player, or an item with a property that they pick (`load`)",
     Pirates "the pirates land and leave",
     ProgramNumbers "a program sets a state, the number of a quest or a variable of somebody (`mpset`)",
-    Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, and `rewiz` names each, for the gods",
+    Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG",
     Riding "whether a rider stays on their mount",
     SpecialProcedures "special procedures, but for those of boards and banks",
     Traps "traps",

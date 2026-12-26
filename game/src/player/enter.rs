@@ -9,6 +9,7 @@ use rules::position::Position;
 use crate::channels::Blocked;
 use crate::channels::entry::Wanted;
 use crate::class::{Class, Levels};
+use crate::effects::Effects;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
 use crate::gods::Field;
@@ -207,8 +208,19 @@ impl Unpacking for Alone {
     }
 }
 
-/// The character by themselves: `read_player` and `reset_char` in db.player.c.
-fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
+/// What the gods hear on each read of the character, even before a password is given.
+pub fn warnings(save: &Save) -> Vec<String> {
+    let mut changes = Vec::new();
+    let _ = read_player(save, &mut changes);
+    let name = String::from_utf8_lossy(save.character.names.name.as_bytes());
+    changes
+        .iter()
+        .flat_map(|change| change.lines(&name))
+        .collect()
+}
+
+/// What read_player in db.player.c checks even when the player will stay away.
+fn read_player(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Player, Levels, Effects) {
     let c = &save.character;
     let mut player = player(save);
     let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
@@ -249,6 +261,13 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
         player.rank.trust = 0;
         adjusted.push(Adjustment::Trust);
     }
+    (player, levels, effects)
+}
+
+/// The character by themselves, ready to enter the world.
+fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
+    let c = &save.character;
+    let (player, levels, effects) = read_player(save, adjusted);
     let is_god = player.is_god();
     let mut own = numbers(c, player.limit(c.race));
 

@@ -20,6 +20,6 @@ pub use savefile::{At, Change, Damage, Note, Problem, Section};
 pub use savefile::{Bounded, LongText, Private, ShortText, Unfit};
 pub use savefile::{Corpse, NotWhole, read_corpse, write_corpse};
 pub use savefile::{Holder, ItemIndex, Items, NotAdded};
-pub use savefile::{LONGEST, Save, TooLong};
+pub use savefile::{LONGEST, Save, TooLong, VERSION};
 pub use savefile::{read_item, write_item};
 pub use writable::Writable;

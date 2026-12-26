@@ -979,16 +979,7 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "restore propbob"),
         ],
     ),
-    (
-        "rewiz",
-        &[
-            // Which saves it reads is missing: `Part::Readings`.
-            (GOD, "setlog error"),
-            (GOD, "rewiz"),
-            (GOD, "setlog error"),
-            (GOD, "herolist"),
-        ],
-    ),
+    ("rewiz", &[(GOD, "rewiz"), (GOD, "herolist")]),
     (
         "rpstat",
         &[
@@ -6162,6 +6153,8 @@ fn commands_of_gods_do_the_same() {
         ("nohassle", DEE, "NOHASSLE removed."),
         ("nohassle", GOD, "You can now be hassled again."),
         ("poofin", GOD, "Mortals cannot see you now."),
+        ("rewiz", GOD, "[Loading Player: Prophal]"),
+        ("rewiz", GOD, "[Version 33 player files: "),
         ("shutdown", GOD, "in 40000000 minutes."),
     ];
     told.are_read_in(&reads, &[]);

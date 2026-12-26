@@ -166,33 +166,75 @@ impl Game {
     }
 }
 
+/// LoadChar reads the character at the name, the password and the menu. Only the last read,
+/// for equipment and aliases, leaves that character alone. ReadPlayer makes the lists of gods and heroes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    Character,
+    Equipment,
+    Lists,
+}
+
 impl<P> Play<'_, P> {
     /// Their file, as far as it can be read.
     pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
-        let file = self.game.files.load(name).map_err(|why| {
-            log::all_gods_read(
+        self.read_save(name, Read::Character)
+    }
+
+    fn read_save(&mut self, name: &Name, part: Read) -> Result<Option<Writable>, Unreadable> {
+        let Some(file) = FileName::of(name.as_bytes()) else {
+            return Ok(None);
+        };
+        let bytes = self.game.files.load(&file).map_err(|why| {
+            log::the_file_has(
                 self,
                 &format!("The save of {} cannot be read: {why}", shown(name)),
             );
             Unreadable
         })?;
-        let Some(file) = file else { return Ok(None) };
+        let Some(bytes) = bytes else { return Ok(None) };
         self.is_missing(Part::Readings);
-        let reading = save::read(&file).map_err(|damage| {
-            log::all_gods_read(
+        let reading = save::read(&bytes).map_err(|damage| {
+            log::the_file_has(
                 self,
                 &format!("The save of {} is damaged: {damage:?}", shown(name)),
             );
+            if part == Read::Lists {
+                let file = files::player_file(&file);
+                let what = match damage.at.section {
+                    save::Section::Header => "is not a player file",
+                    save::Section::Character => "error 10 parsing player file",
+                    save::Section::Items => "error 12 parsing player file",
+                    save::Section::Aliases => "error 14 parsing player file",
+                };
+                log::all_gods_read(self, &format!("{file}: {what}"));
+            } else {
+                log::all_gods_read(self, &[b"Error reading char ", name.as_bytes()].concat());
+            }
             Unreadable
         })?;
         let (save, lost) = reading.accept_losses();
         for lost in lost {
             let line = format!("The save of {}: {lost}", shown(name));
-            match lost.change {
-                // Nobody has to do anything about it.
-                save::Change::Unusual => self.game.log(line.as_bytes()),
-                _ => log::all_gods_read(self, &line),
+            log::the_file_has(self, &line);
+        }
+        if part == Read::Equipment {
+            return Ok(Some(save));
+        }
+        for line in player::warnings(save.save()) {
+            log::all_gods_read(self, &line);
+        }
+        let is = save.save().character.names.name.as_bytes();
+        if !is.eq_ignore_ascii_case(name.as_bytes()) {
+            if part == Read::Lists {
+                let file = files::player_file(&file);
+                let start = format!("{file}: file contains wrong player (");
+                log::all_gods_read(self, &[start.as_bytes(), is, b")"].concat());
+                return Err(Unreadable);
             }
+            let start = format!("The save {} has the name ", file.as_str());
+            let is = &is[..is.len().min(64)];
+            log::all_gods_read(self, &[start.as_bytes(), is, b" in it."].concat());
         }
         Ok(Some(save))
     }
@@ -204,19 +246,21 @@ impl<P> Play<'_, P> {
     /// Nobody can say who has one. Then everybody is known as before.
     pub fn knows_everybody(&mut self) -> io::Result<()> {
         let mut known = Known::default();
+        let mut count = 0_usize;
         for name in self.game.files.players()? {
             // The log says why one cannot be read.
-            let Ok(Some(save)) = self.save_of(&name) else {
+            let Ok(Some(save)) = self.read_save(&name, Read::Lists) else {
                 continue;
             };
-            let is = save.save().character.names.name.as_bytes();
-            match is.eq_ignore_ascii_case(name.as_bytes()) {
-                true => known.add(save.save()),
-                false => {
-                    let [has, is] = [shown(&name), String::from_utf8_lossy(is).into()];
-                    log::all_gods_read(self, &format!("The save of {has} is that of {is}."));
-                }
-            }
+            let short = save.save().character.names.short_description.as_bytes();
+            log::all_gods_read(self, &[b"Loading Player: ", short].concat());
+            known.add(save.save());
+            count += 1;
+        }
+        if count != 0 {
+            // Only saves of this version are read.
+            let version = save::VERSION;
+            log::all_gods_read(self, &format!("Version {version} player files: {count}"));
         }
         away::everybody_is_known(&mut self.game.world, known);
         Ok(())
@@ -234,8 +278,7 @@ impl<P> Play<'_, P> {
                 let whose = FileName::of(save.save().character.names.name.as_bytes());
                 let line = match (whose, why) {
                     (Some(of), save::Why::Disk(failed)) => {
-                        let file = format!("players.d/{}/{}", of.letter(), of.as_str());
-                        log::not_written(file, &failed)
+                        log::not_written(files::player_file(&of), &failed)
                     }
                     (_, why) => format!("SaveChar: {why:?}"),
                 };
@@ -437,7 +480,10 @@ impl Outside for Game {
             host,
         } = entry;
         let name = arrival.body().clone();
-        let save = self.play(sessions).save_of(&name)?.ok_or(Unreadable)?;
+        let save = self
+            .play(sessions)
+            .read_save(&name, Read::Equipment)?
+            .ok_or(Unreadable)?;
         let coming = presence::Coming {
             arrival,
             room: self.world.find_room(RoomNumber(room.0)),
@@ -450,13 +496,10 @@ impl Outside for Game {
         let mut play = self.play(sessions);
         let adjustments = presence::comes(&mut play, coming);
         for adjustment in adjustments {
-            let lines = adjustment.lines(&shown(&name));
-            if lines.is_empty() {
+            // What read_player told the gods was said with the character, before the equipment.
+            if adjustment.lines(&shown(&name)).is_empty() {
                 play.game
                     .log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
-            }
-            for line in lines {
-                log::all_gods_read(&mut play, &line);
             }
         }
         Ok(self.has_read())

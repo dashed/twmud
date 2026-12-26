@@ -32,6 +32,11 @@ const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
 const CORPSE: &str = "corpsedata.dat";
 
+/// The relative name used in messages about a player's save.
+pub fn player_file(name: &FileName) -> String {
+    format!("{PLAYERS}/{}/{}", name.letter(), name.as_str())
+}
+
 pub struct Files {
     lib: PathBuf,
     /// Something is broken, and no save goes over a last one any more.
@@ -72,11 +77,8 @@ impl Files {
     }
 
     /// The file of this player, if there is one.
-    pub fn load(&self, name: &Name) -> io::Result<Option<Vec<u8>>> {
-        let Some(name) = FileName::of(name.as_bytes()) else {
-            return Ok(None);
-        };
-        there(fs::read(self.place(&name).name))
+    pub fn load(&self, name: &FileName) -> io::Result<Option<Vec<u8>>> {
+        there(fs::read(self.place(name).name))
     }
 
     /// The one file of this player, which each save of theirs goes to.
@@ -163,6 +165,8 @@ impl Files {
                 players.extend(name.map(|name| Name::saved(name.as_str().into())));
             }
         }
+        // ReadPlayer visits the letters in order, and each directory in the order of readdir.
+        players.sort_by_key(|name| name.as_bytes()[0]);
         Ok(players)
     }
 
