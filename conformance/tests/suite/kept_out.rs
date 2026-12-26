@@ -123,14 +123,11 @@ fn summons(client: &mut Client, name: &str, whom: &str, god: &mut Client) -> Opt
     panic!("{name} cannot summon {whom}")
 }
 
-/// Whoever walks, uses magic or charges through a way comes into the same rooms. The spells that take
-/// somebody to somebody else asked the wrong way round: they kept gods out of a room for gods and the
-/// brotherhood out of its own, and let everybody else in. The words of recall did not ask for the
-/// brotherhood, nor for the others whom they take along, and a teleport asked nothing.
-#[test]
-fn magic_takes_nobody_where_they_may_not_walk() {
-    const WALKERS: [&str; 4] = [MORTAL, BROTHER, "propangel", GOD];
-    let world = hall("elsewhere");
+const WALKERS: [&str; 4] = [MORTAL, BROTHER, "propangel", GOD];
+
+/// Each destination needs a resident for nature walk, and the tunnel must be full even for teleport.
+fn from_hall(test: &str, check: impl FnOnce([Client; 4], &mut Vec<String>)) {
+    let world = hall(test);
     for (n, (who, _, _)) in ROOMS.iter().enumerate() {
         person(&world, who, |save| save.in_room = HALL + 1 + n as i32);
     }
@@ -139,69 +136,90 @@ fn magic_takes_nobody_where_they_may_not_walk() {
     }
     let server = start(&world);
     let _there = ROOMS.map(|(who, _, _)| enter(&server, who));
-    let mut walkers = WALKERS.map(|who| enter(&server, who));
-
+    let walkers = WALKERS.map(|who| enter(&server, who));
     let mut problems = Vec::new();
-    for (place, (name, walker)) in WALKERS.iter().zip(&mut walkers).enumerate() {
-        for (way, (who, _, may)) in ROOMS.iter().enumerate() {
-            let title = title(who);
-            let comes = [
-                WAYS[way].to_owned(),
-                format!("cast 'nature walk' {who}"),
-                format!("doorbash way {}", WAYS[way]),
-            ]
-            .map(|command| {
-                let refused = ["Who do you think", "ability", "no room", "force", "Alas"];
-                let is_there = until(walker, &command, &[&[&title[..]], &refused[..]].concat());
-                let is_there = is_there.contains(&title);
-                if is_there {
-                    shown(walker, WAYS[(way + 2) % 4]);
-                }
-                let look = shown(walker, "look");
-                assert!(look.contains(HERE), "{name}, {command}: {look}");
-                is_there
-            });
-            if comes != [may[place]; 3] {
-                problems.push(format!("{name}, to {who}: {comes:?}"));
-            }
-        }
-    }
-
-    // Of the six rooms to which magic leads at all, a mortal may be in two. That twelve teleports in
-    // a row find these by chance comes to about once in 500,000 times.
-    let [mortal, brother, ..] = &mut walkers;
-    let rooms: Vec<String> = ROOMS.iter().map(|(who, _, _)| title(who)).collect();
-    let mut anywhere: Vec<&str> = rooms.iter().map(String::as_str).collect();
-    anywhere.extend([HERE, HOUSE_TITLE]);
-    for _ in 0..12 {
-        let said = until(mortal, "cast 'teleport'", &anywhere);
-        if !said.contains(HERE) && !said.contains(HOUSE_TITLE) {
-            problems.push(format!("a teleport: {said}"));
-            break;
-        }
-    }
-    if shown(mortal, "look").contains(HOUSE_TITLE) {
-        shown(mortal, "down");
-    }
-
-    let stays = "An unknown force keeps you where you are.";
-    let brothers = title(ROOMS[1].0);
-    let said = until(mortal, "cast 'word of recall'", &[stays, &brothers]);
-    problems.extend(lacks(stays, &said));
-    shown(mortal, &format!("follow {BROTHER}"));
-    // Whoever leads a group is not in it by themselves.
-    for member in [BROTHER, MORTAL] {
-        shown(brother, &format!("group {member}"));
-    }
-    until(brother, "cast 'group recall'", &[&brothers]);
-    let said = shown(mortal, "look");
-    problems.extend(lacks(stays, &said));
-    problems.extend(lacks(HERE, &said));
-    drop(walkers);
+    check(walkers, &mut problems);
     server.stop();
     assert!(problems.is_empty(), "{problems:#?}");
-    world.shows_commands("kept_out::magic_takes_nobody_where_they_may_not_walk");
+    world.shows_commands(&format!("kept_out::{test}"));
     world.delete();
+}
+
+/// Whoever walks, uses nature walk or charges through a way comes into the same rooms. Nature walk
+/// used to ask the wrong way round, keeping gods out of a room for gods and the brotherhood out of
+/// its own, and letting everybody else in.
+#[test]
+fn magic_takes_nobody_where_they_may_not_walk() {
+    from_hall(
+        "magic_takes_nobody_where_they_may_not_walk",
+        |mut walkers, problems| {
+            for (place, (name, walker)) in WALKERS.iter().zip(&mut walkers).enumerate() {
+                for (way, (who, _, may)) in ROOMS.iter().enumerate() {
+                    let title = title(who);
+                    let comes = [
+                        WAYS[way].to_owned(),
+                        format!("cast 'nature walk' {who}"),
+                        format!("doorbash way {}", WAYS[way]),
+                    ]
+                    .map(|command| {
+                        let refused = ["Who do you think", "ability", "no room", "force", "Alas"];
+                        let is_there =
+                            until(walker, &command, &[&[&title[..]], &refused[..]].concat());
+                        let is_there = is_there.contains(&title);
+                        if is_there {
+                            shown(walker, WAYS[(way + 2) % 4]);
+                        }
+                        let look = shown(walker, "look");
+                        assert!(look.contains(HERE), "{name}, {command}: {look}");
+                        is_there
+                    });
+                    if comes != [may[place]; 3] {
+                        problems.push(format!("{name}, to {who}: {comes:?}"));
+                    }
+                }
+            }
+        },
+    );
+}
+
+/// A teleport asked nothing. Recall did not ask for the brotherhood, nor for the others in a group.
+#[test]
+fn teleport_and_recall_ask_who_may_enter() {
+    from_hall(
+        "teleport_and_recall_ask_who_may_enter",
+        |mut walkers, problems| {
+            // Of the six rooms to which magic leads at all, a mortal may be in two. That twelve teleports in
+            // a row find these by chance comes to about once in 500,000 times.
+            let [mortal, brother, ..] = &mut walkers;
+            let rooms: Vec<String> = ROOMS.iter().map(|(who, _, _)| title(who)).collect();
+            let mut anywhere: Vec<&str> = rooms.iter().map(String::as_str).collect();
+            anywhere.extend([HERE, HOUSE_TITLE]);
+            for _ in 0..12 {
+                let said = until(mortal, "cast 'teleport'", &anywhere);
+                if !said.contains(HERE) && !said.contains(HOUSE_TITLE) {
+                    problems.push(format!("a teleport: {said}"));
+                    break;
+                }
+            }
+            if shown(mortal, "look").contains(HOUSE_TITLE) {
+                shown(mortal, "down");
+            }
+
+            let stays = "An unknown force keeps you where you are.";
+            let brothers = title(ROOMS[1].0);
+            let said = until(mortal, "cast 'word of recall'", &[stays, &brothers]);
+            problems.extend(lacks(stays, &said));
+            shown(mortal, &format!("follow {BROTHER}"));
+            // Whoever leads a group is not in it by themselves.
+            for member in [BROTHER, MORTAL] {
+                shown(brother, &format!("group {member}"));
+            }
+            until(brother, "cast 'group recall'", &[&brothers]);
+            let said = shown(mortal, "look");
+            problems.extend(lacks(stays, &said));
+            problems.extend(lacks(HERE, &said));
+        },
+    );
 }
 
 /// Whoever is brought somewhere by somebody else is asked about, and not the one who brings them. A
