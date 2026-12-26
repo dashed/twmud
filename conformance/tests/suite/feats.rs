@@ -1575,12 +1575,23 @@ fn skills_do_what_they_do_in_the_server() {
 /// comes from CountFollowers itself, before the first draw, wait or charge.
 fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
     let skill = Skill::Hypnosis;
-    for many in [49, 50] {
+    // Just below the cap, let a monster save and either turn on the psionicist
+    // or stand down. The last draw is against the monster's level.
+    for (many, courage) in [(49, 20), (49, 21), (50, 21)] {
+        let seed = (0..100_000)
+            .find(|&seed| {
+                let mut draws = Seeded::new(seed);
+                draws.number(1, 101) <= 100
+                    && draws.number(1, 20) > 1
+                    && draws.number(1, 50) == courage
+            })
+            .unwrap();
         let mut user = somebody();
         user.is_also(Class::Psionicist, 50);
         user.knows.push((skill, 100));
         let mut beast = somebody();
         beast.is_also(Class::Warrior, 20);
+        beast.saving_throws = [-20; 5];
         beast.is_away = true;
         let beast = beast.into_monster();
         let mut people = vec![user, beast.clone()];
@@ -1592,8 +1603,12 @@ fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
         people.extend(std::iter::repeat_n(follower, many));
         let scene = in_a_field(people);
         let line = "hypnotize person1";
-        let (theirs, _) = scene.server_reads(server, line, 1);
-        assert_eq!(scene.ours_reads(line, 1), theirs, "{many} followers");
+        let (theirs, said) = scene.server_reads(server, line, seed);
+        assert_eq!(
+            scene.ours_reads(line, seed),
+            theirs,
+            "{many} followers, roll {courage}"
+        );
         let by = &theirs.people[0];
         assert_eq!(theirs.drawn == 0, many == 50);
         assert_eq!(by.waits == 0, many == 50);
@@ -1604,6 +1619,11 @@ fn at_the_follower_limit(server: &mut Program, seldom: &mut Seldom) {
             };
             // utility.c tells the player directly, outside the skill's own lines.
             seldom.notes(skill, std::slice::from_ref(text), Vec::new());
+        } else {
+            let came = what_came(&scene, skill, &theirs, &said);
+            assert!(came.contains(&"resists such charms from now on"));
+            assert_eq!(came.contains(&"turns on whoever tried it"), courage == 20);
+            seldom.notes(skill, &said, came);
         }
     }
 }
