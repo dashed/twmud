@@ -267,13 +267,14 @@ impl Cast {
             }
             "lose_room" => {
                 let world = self.spell.world();
-                if world.character(who).is_some() {
-                    if player {
-                        let near = world.find_room(Place::Near.room()).unwrap();
-                        let _ = world.enter(who, near).unwrap();
-                    } else {
-                        assert_eq!(world.leave(who), Some(here));
+                if player {
+                    // A second psi may have joined even if the first has since left.
+                    let near = world.find_room(Place::Near.room()).unwrap();
+                    for guest in world.people(here).collect::<Vec<_>>() {
+                        let _ = world.enter(guest, near).unwrap();
                     }
+                } else if world.character(who).is_some() {
+                    assert_eq!(world.leave(who), Some(here));
                 }
                 let removed = world.remove_room(here).unwrap();
                 assert_ne!(removed.sector, Sector::Forest.into());
