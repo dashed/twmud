@@ -18,6 +18,20 @@ fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
 fn planted_item(stage: &mut impl Stage, item: Item, room: RoomId) {
     let _ = stage.world_mut().add_item(item, Place::Room(room)); //~ world-through-its-owner
 }
+fn planted_parts(parts: &mut Parts<'_, impl Random>, item: Item, room: RoomId) {
+    let _ = parts.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
+}
+struct PlantedBox { world: crate::world::live::World }
+impl PlantedBox {
+    fn puts(&mut self, item: Item, room: RoomId) {
+        let _ = self.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
+    }
+}
+impl PlantedPuts for PlantedBox {
+    fn puts_as_asked(&mut self, item: Item, room: RoomId) {
+        let _ = self.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
+    }
+}
 fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
     world.is_copied(corpse); //~ world-through-its-owner
     let _ = world.stale_copy(); //~ world-through-its-owner

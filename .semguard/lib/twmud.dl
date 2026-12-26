@@ -24,7 +24,11 @@ of_machine(To, M) :- ref(_, To, _, _, _), machine(M), startsWith(To, M).
 
 % Who calls which method of `World`. A call of a method is found by its name alone, and others have an `enter`
 % too, so it counts only where a world that can be changed is in reach.
-has_world(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "mut ([a-z_]+::)*World\b").
+has_world(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "mut ([a-z_]+::)*(World|Parts)\b").
+% Also in a method of what holds one.
+holds_world(T) :- rust:field(T, _, _, Type), matchesRegex(Type, "^(&(.[a-z_]+ )?mut )?([a-z_]+::)*World$").
+has_world(F) :- holds_world(T), rust:inherent_impl(Impl, T), parent(F, Impl).
+has_world(F) :- holds_world(T), rust:trait_impl(Impl, T, _), parent(F, Impl).
 has_world(F) :- rust:method_call(F, "world_mut", _, _).
 has_world(F) :- rust:method_call(F, "parts", _, _).
 has_world(F) :- symbol(F, function, _), within(F, "server").
