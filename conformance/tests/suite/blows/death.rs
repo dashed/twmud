@@ -146,12 +146,13 @@ fn deaths(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
             },
         });
     }
-    let shaped = somebody_has_a_shape(g, &mut setting, &mut steps);
-    if let Some(shaped) = shaped
-        && once(g, 3)
-    {
-        for who in shaped {
-            setting.people[who].at = Where::Field;
+    if let Some(shaped) = somebody_has_a_shape(g, &mut setting, &mut steps) {
+        // A player who waits still does so when the shape is gone.
+        setting.people[shaped[0]].habits.held_back = *g.pick(&[0, 7]);
+        if once(g, 3) {
+            for who in shaped {
+                setting.people[who].at = Where::Field;
+            }
         }
     }
     let choices = (0..60).map(|_| g.int(0..100_000)).collect();
