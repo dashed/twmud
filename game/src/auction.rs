@@ -19,7 +19,7 @@ use crate::newcomers::{Making, Parts};
 use crate::player::away;
 use crate::player::saving::{Saving, save};
 use crate::save::Writable;
-use crate::session::Name;
+use crate::session::{Name, Rank, Reader};
 use crate::sight::{is_immortal, is_player};
 use crate::spells::identify;
 use crate::telling::{Act, Line, Telling, To};
@@ -39,7 +39,11 @@ pub trait Auctioning: Listening + Saving + Making {
     /// Their last save, as far as it can be read. The log says why if it cannot.
     fn save_of(&mut self, player: &Name) -> Option<Writable>;
     /// Whoever is at the menu with this character reads it. Nobody does if there is none.
-    fn tells_at_the_menu(&mut self, player: &Name, line: Line<'_>);
+    fn tells_at_the_menu(
+        &mut self,
+        player: &Name,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
+    );
 }
 
 /// Somebody types `auction` and this behind it.
@@ -268,7 +272,7 @@ fn reads(game: &mut impl Auctioning, player: &Name, line: Line<'_>) {
             let body = game.world().body_of(own);
             game.tell(body, line);
         }
-        None => game.tells_at_the_menu(player, line),
+        None => game.tells_at_the_menu(player, |reader, _| Some(line.sent(reader.colors))),
     }
 }
 
@@ -340,7 +344,12 @@ fn comes_to(
     room: &'static str,
 ) {
     let Some(own) = game.world().find_player(player) else {
-        return;
+        // At the menu there is no room. A god can still see the delivery.
+        let name = called(game, item);
+        return game.tells_at_the_menu(player, |reader, rank| {
+            crate::sight::sees_self_at_the_menu(rank)
+                .then(|| crate::telling::delivery(text, &name, reader.colors))
+        });
     };
     let body = game.world().body_of(own);
     game.act(&Act::new(text, body).with(item).hidden(), To::Actor);
@@ -501,5 +510,8 @@ fn into_their_save(game: &mut impl Auctioning, lot: LotId) -> bool {
         return false;
     };
     let kept = game.keeps(save);
-    game.world_mut().is_in_their_save(lot, &kept)
+    // The server reads the save again while keeping it. That read can have
+    // confirmed this very payment and closed the lot.
+    let world = game.world_mut();
+    world.due(lot).is_none() || world.is_in_their_save(lot, &kept)
 }
