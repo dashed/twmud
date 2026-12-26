@@ -52,11 +52,12 @@ fn each_kind_has_the_procedure_of_the_server() {
         };
         let own = of(&world, who);
         let name = own.map(|own| format!("{own:?}").to_lowercase());
-        // Of all these, three take commands so far.
+        // Of all these, five take commands so far.
         let takes = match name.as_deref() {
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool") => Some(Procedure::Gateway),
+            Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
             _ => None,
         };
         assert_eq!(specials::of_monster(&world, who), takes, "{kind}");

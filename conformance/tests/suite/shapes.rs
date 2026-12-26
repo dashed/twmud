@@ -173,6 +173,13 @@ impl Play {
         (counted.parse().unwrap(), there.parse().unwrap())
     }
 
+    /// What `@set` shows of the other one, in the body in which they act.
+    fn number(&mut self, field: &str) -> i64 {
+        let fields = self.0.ask(&format!("fields {OTHER}"));
+        let is_it = |line: &String| line.strip_prefix(field)?.strip_prefix(' ')?.parse().ok();
+        fields.iter().find_map(is_it).expect(field)
+    }
+
     /// The file with what is kept of the other one.
     fn save(&self) -> PathBuf {
         self.0.lib().join("players.d/m").join(OTHER)
@@ -745,15 +752,7 @@ fn what_is_upon_somebody_counts_once_in_each_shape() {
                     Skill::Strength.number()
                 ));
             }
-            let numbers = |play: &mut Play| {
-                let fields = play.0.ask(&format!("fields {OTHER}"));
-                GIVES.map(|(_, name, _)| {
-                    let line = fields
-                        .iter()
-                        .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '));
-                    line.expect(name).parse::<i64>().unwrap()
-                })
-            };
+            let numbers = |play: &mut Play| GIVES.map(|(_, name, _)| play.number(name));
             let own = numbers(&mut play);
             let read = play.see(&way) + &play.see("pulse");
             assert!(read.contains(says), "{way}: {read:?}");
@@ -785,6 +784,29 @@ fn what_is_upon_somebody_counts_once_in_each_shape() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whoever lies in a cocoon regenerates every thirty pulses, and nobody does in a pool. The program of
+/// the cocoon was never run, since no shape has a turn.
+#[test]
+fn a_cocoon_heals_whoever_lies_in_it() {
+    const TURNS: usize = 3;
+    let heals = |way: &str, says: &str| {
+        let mut play = Play::new(0);
+        play.see(&format!("set {OTHER} mana 200"));
+        play.see(&format!("set {OTHER} hit 9"));
+        let read = play.does(OTHER, way);
+        assert!(read.contains(says), "{read:?}");
+        let before = play.number("hitpts");
+        let read = play.see(&format!("run {}", TURNS * 30));
+        let after = play.number("hitpts");
+        play.end();
+        (read.matches("You regenerate...").count(), after - before)
+    };
+    assert_eq!(heals("melt", "into a formless pool"), (0, 0));
+    let (turns, more) = heals("cocoon", "into an opaque cocoon");
+    assert_eq!(turns, TURNS);
+    assert!(more >= 2 * TURNS as i64, "only {more} hit points");
 }
 
 /// Nor is a shape one of its kind, for the zones, as long as somebody has it and afterwards.

@@ -267,16 +267,18 @@ impl<'a> Able<'a> {
     }
 
     /// The same for a skill that draws before it asks what keeps them from it, and asks only if the
-    /// draw went well. None if something does. Then it has cost nothing.
+    /// draw went well. It may still go badly then, or cost nothing: None.
     pub fn draw_first<S: Scene>(
         self,
         scene: &mut S,
         trial: &Trial,
-        is_kept: impl FnOnce(&mut S) -> bool,
+        asks: impl FnOnce(&mut S) -> Option<Drawn>,
     ) -> Option<Drawn> {
-        let drawn = self.number(scene, trial.draw);
-        let goes_on = drawn == Drawn::Badly || !is_kept(scene);
-        goes_on.then(|| self.end(scene, trial, drawn))
+        let drawn = match self.number(scene, trial.draw) {
+            Drawn::Well => asks(scene)?,
+            Drawn::Badly => Drawn::Badly,
+        };
+        Some(self.end(scene, trial, drawn))
     }
 
     fn number<S: Scene>(&self, scene: &mut S, draw: Draw) -> Drawn {

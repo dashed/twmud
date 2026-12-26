@@ -35,6 +35,7 @@ use game::program::Handled;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed};
 use game::session::{Account, Id, Name, Outside, Pager, Reader, Sent, Sessions, Standing};
+use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::saving::{Saver, Saving};
@@ -744,8 +745,12 @@ impl<P> monsters::Scene for Play<'_, P> {
         let here = self.game.world.still_there(who)?;
         match procedures::of(&self.game.world, who) {
             None => return Ok(Procedure::Missing),
-            // A pool waits for whoever looks into it.
-            Some(Compiled::AstralPool) => {}
+            // A pool waits for whoever looks into it, and one that a shifter melted into, too.
+            Some(Compiled::AstralPool | Compiled::LiquidProc) => {}
+            Some(Compiled::CocoonProc) => {
+                shapes::regenerates(self, who);
+                return Ok(Procedure::Everything(here));
+            }
             // In peace a keeper has nothing to do but for whoever types a command. In a fight they call the
             // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
             // until `procedures` can do it.

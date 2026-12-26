@@ -4,24 +4,29 @@
 //! [`World::come_back`](crate::world::live::World::come_back).
 
 use crate::calendar::UnixTime;
+use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::player::saving::{Saving, save};
 use crate::pulse::ROUND;
 use crate::recovery;
 use crate::sight::View;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{Built, CannotChange, CharacterId, Energy, Kind, Store};
+use crate::world::live::{Built, CannotChange, CharacterId, Energy, Kind, Store, Taking};
 use crate::world::number::{MonsterNumber, RoomNumber};
 use crate::zones::{self, Sweeps};
 use crate::{fight, following};
 
 mod kinds;
+mod shifter;
+mod still;
 
 pub use kinds::Polymorph;
+pub(crate) use shifter::{Guise, NO_SUCH_BODY, becomes, shifts_into};
+pub use still::{Still, regenerates};
 
 /// What a shifter melts into, and what they heal in: `VMOB_68` and `VMOB_69` in vnum_mob.h.
-const POOL: MonsterNumber = MonsterNumber(29901);
-const COCOON: MonsterNumber = MonsterNumber(29902);
+pub(crate) const POOL: MonsterNumber = MonsterNumber(29901);
+pub(crate) const COCOON: MonsterNumber = MonsterNumber(29902);
 
 /// What is read when somebody goes back into their own body out of this one.
 struct Words {
@@ -78,13 +83,24 @@ pub fn polymorph(
         built.numbers.born = now.0 - into.age();
         built
     });
+    begins(game, monster, taking, built);
+    Ok(())
+}
+
+/// Nothing is left of the own body where it was, and they get used to the new one for two rounds.
+// TODO(#21): once programs of monsters keep a state for each player, it goes along: `mpstate`.
+fn begins(game: &mut impl Stage, shape: CharacterId, taking: Taking, built: Option<Built>) {
     let shaped = game.world_mut().shape_begins(taking, built);
     if let Some(entered) = shaped.entered {
         game.arrived(entered);
     }
-    game.world_mut().holds_back(monster, 2 * ROUND);
-    // TODO(#21): once programs of monsters keep a state for each player, it goes along: `mpstate`.
-    Ok(())
+    game.world_mut().holds_back(shape, 2 * ROUND);
+}
+
+/// A monster that was made just now for somebody who did not take its shape.
+pub(crate) fn is_not_needed(game: &mut impl Stage, monster: CharacterId) {
+    let gone = leaving::leaves(game, Leaver::Monster(monster));
+    debug_assert!(gone.is_ok(), "nobody has seen it, and it has nothing");
 }
 
 /// Where the own body waits. Its zone wakes for them, as for whoever goes there on foot.
@@ -157,6 +173,8 @@ fn better_of_both(
     let energy = it.energy();
     Some(Built {
         numbers,
+        race: it.traits().race,
+        flags: it.traits().flags,
         attacks,
         hit_points: hit_points.max(has),
         energy: Energy::new(energy.mana().saturating_sub(30).max(70), energy.movement()),
@@ -179,34 +197,44 @@ pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
 /// then, and nobody follows it, or it somebody, any more. Nothing happens in a monster that nobody
 /// is in.
 pub fn come_back(game: &mut impl Saving, body: CharacterId, now: UnixTime) {
-    let Some(is) = game.world().character(body) else {
-        return;
-    };
-    let words = words(is.kind());
-    if is.is_shape() {
+    let words = game.world().character(body).map(|is| words(is.kind()));
+    if goes_home(game, body, now, words) == Err(CannotChange::AtHome) {
+        game.tell(body, "Arglebargle, glop-glyf!?!\n\r");
+    }
+}
+
+/// Without any words nobody reads it, as when they take the next shape at once. Which one their own body is.
+/// The dead come back in another way: `fight::death`.
+fn goes_home(
+    game: &mut impl Saving,
+    body: CharacterId,
+    now: UnixTime,
+    words: Option<Words>,
+) -> Result<CharacterId, CannotChange> {
+    if game.world().character(body).is_some_and(|is| is.is_shape()) {
         following::part(game, body);
     }
-    let mut returned = match game.world_mut().steps_out(body, now) {
-        Ok(returned) => returned,
-        Err(CannotChange::AtHome) => return game.tell(body, "Arglebargle, glop-glyf!?!\n\r"),
-        // The dead come back in another way: fight::death.
-        Err(_) => return,
-    };
+    let mut returned = game.world_mut().steps_out(body, now)?;
     let own = returned.body;
-    game.tell(own, words.own);
+    if let Some(words) = &words {
+        game.tell(own, words.own);
+    }
     if let Some(entered) = returned.entered.take() {
         game.arrived(entered);
     }
     let shape = returned.shape();
     if let Some(shape) = shape {
-        let act = Act::new(words.others, shape).towards(own).hidden();
-        game.act(&act, To::Room);
+        if let Some(words) = &words {
+            let act = Act::new(words.others, shape).towards(own).hidden();
+            game.act(&act, To::Room);
+        }
         fights_go_along(game, shape, own);
     }
     let _ = game.world_mut().shape_ends(returned);
     if shape.is_some() {
         save(game, own, false);
     }
+    Ok(own)
 }
 
 /// Somebody goes on fighting in another body, and whoever fights them fights that one, from the newest

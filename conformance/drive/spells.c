@@ -975,7 +975,8 @@ static void state(void)
                ch->specials.conditions[2], number_of(ch->specials.mounted_on),
                number_of(ch->master),
                (int)(ch->specials.mob_act & (ACT_AGGRESSIVE | ACT_META_AGG | ACT_SENTINEL | ACT_GUARDIAN)),
-               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0, GET_GOLD(ch),
+               IS_NPC(ch) && IS_SET(ch->specials.mob_act, ACT_ROAM) != 0,
+               ch->curr ? 0 : GET_GOLD(ch),   /* the shape has it, and brings it back */
                (int)ch->abilities.con);
         for (struct affected_type *af = ch->affected; af; af = af->next)
             printf(" %d %d %ld %d %ld %d %d %d %d %d %d", af->type, af->duration,
@@ -1092,11 +1093,27 @@ static void spell(void)
 
 /* ---- A skill ---- */
 
+/* The own body of whoever types in a shape waits where the server puts it. What the shape has cast is from its
+ * player afterwards, whom the server looks for in the list. */
+static void who_is_behind(struct person *one)
+{
+    if (!one->own) return;
+    array_insert(&character_list, one->own);
+    char_to_room(one->own, 3);
+}
+
+static void comes_home(struct person *one)
+{
+    if (one->own && one->ch->orig != one->own) one->ch = one->own;
+}
+
 static void types(void)
 {
     drawn = 0;
     goes_off = true;
+    who_is_behind(&person[0]);
     typed_line(person[0].ch, rest + 1);
+    comes_home(&person[0]);
     goes_off = false;
     told();
     state();
@@ -1108,10 +1125,9 @@ static void returns(void)
     int kind = real_mobile(word());
     one->ch->nr = MAX(0, kind);
     drawn = 0;
-    /* What a shape has cast is from its player afterwards, whom the server looks for here. */
-    if (one->own) array_insert(&character_list, one->own);
+    who_is_behind(one);
     do_return(one->ch, (char *)"", 204);
-    if (one->own && one->own->in_room != NOWHERE) one->ch = one->own;
+    comes_home(one);
     told();
     state();
 }

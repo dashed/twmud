@@ -154,6 +154,16 @@ impl Item {
         };
         !self.flags.has(hates)
     }
+
+    /// The kind of monster that this is a sample of, as shifters take one from a corpse: `is_sample`. It is 0
+    /// for a sample of a player, or of a corpse that was nobody's. None if this is no sample.
+    pub fn sample(&self) -> Option<MonsterNumber> {
+        /// `VOBJ_SAMPLE` in structs.h, and `SAMPLE_CORPSE` for one that was taken from a corpse.
+        const SAMPLE: ItemNumber = ItemNumber(544);
+        const OF_A_CORPSE: i32 = 4;
+        let is_sample = self.number() == SAMPLE && self.values[3] == OF_A_CORPSE;
+        is_sample.then_some(MonsterNumber(self.values[2]))
+    }
 }
 
 impl ItemTraits {

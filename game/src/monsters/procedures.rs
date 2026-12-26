@@ -5,9 +5,9 @@
 //! a shop, for kinds whose files do not say that they have a procedure, and for one that there is not.
 
 use crate::class::Class;
-use crate::shops;
 use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
+use crate::{shapes, shops};
 
 use super::abilities::{self, Start, begins, table};
 use super::{Procedure, guards, habits, scavengers, thieves};
@@ -90,6 +90,10 @@ pub fn turn(
     match procedure {
         Fido => return scavengers::turn(scene, who),
         Thief => return Some(thieves::turn(scene, who)),
+        CocoonProc => {
+            shapes::regenerates(scene, who);
+            return Some(scene.world().still_there(who).map(Procedure::Everything));
+        }
         _ => (),
     }
     let fights = scene.world().opponent(who).is_some();
@@ -101,7 +105,9 @@ pub fn turn(
 const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
         // They wait for somebody who types a command.
-        Blocker | MonkGuildmasters | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
+        Blocker | LiquidProc | MonkGuildmasters | ShifterGuildmasters | Tormentor => {
+            Procedure::GoesOn
+        }
         BreathWeapon | Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,

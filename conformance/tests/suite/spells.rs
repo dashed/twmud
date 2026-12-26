@@ -641,6 +641,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::TellsTheEnemy(text) => {
                 texts.push(text);
             }
+            Step::Becomes(guise) => texts.extend(guise.reads),
             Step::Needs(needs) => texts.extend(needs.0.iter().map(|(_, text)| *text)),
             Step::When(..)
             | Step::Stop(..)

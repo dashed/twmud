@@ -1,10 +1,10 @@
-//! Spells after which the caster is in another body. What it is like then is for [`crate::shapes`].
+//! Spells and skills after which somebody is in another body. What it is like then is for
+//! [`crate::shapes`].
 
-use super::company::calls;
+use super::company::{calls, new};
 use super::working::{Around, Magic, Source, Working, is_around, level_of, reads};
 use crate::commands::first_that_counts;
-use crate::leaving::{self, Leaver};
-use crate::shapes::{self, Polymorph};
+use crate::shapes::{self, Guise, Polymorph};
 use crate::telling::Attention;
 use crate::world::live::{CannotChange, CharacterId};
 
@@ -57,6 +57,18 @@ fn can_change(stage: &mut impl Magic, working: &Working, spell: &str) -> bool {
     stage.attention(working.caster) != Attention::Away
 }
 
+/// A shifter makes this of themselves. They have paid for it by now.
+pub(super) fn becomes(stage: &mut impl Magic, working: &Working, guise: &Guise) {
+    let me = working.caster;
+    let Some(shape) = new(stage, guise.kind) else {
+        stage.log(format!("screwup in {} skill.", working.spell.terms().name).as_bytes());
+        return reads(stage, me, shapes::NO_SUCH_BODY);
+    };
+    if shapes::becomes(stage, me, shape, guise).is_err() {
+        shapes::is_not_needed(stage, shape);
+    }
+}
+
 fn changes(stage: &mut impl Magic, caster: CharacterId, into: Polymorph, spell: &str) {
     let named = format!("{spell} spell");
     let Some(shape) = calls(stage, caster, into.kind(), &named) else {
@@ -65,7 +77,6 @@ fn changes(stage: &mut impl Magic, caster: CharacterId, into: Polymorph, spell: 
     let now = stage.now();
     let changed: Result<(), CannotChange> = shapes::polymorph(stage, caster, shape, into, now);
     if changed.is_err() {
-        let gone = leaving::leaves(stage, Leaver::Monster(shape));
-        debug_assert!(gone.is_ok(), "nobody has seen it, and it has nothing");
+        shapes::is_not_needed(stage, shape);
     }
 }

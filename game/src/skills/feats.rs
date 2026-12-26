@@ -7,7 +7,7 @@
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Able, Cost, Draw, Drawn, Mana, Trial, ask, decides};
-use super::{attacks, fighters, shifter};
+use super::{attacks, fighters, shifter, shifting};
 use crate::class::Class;
 use crate::commands::{Call, whole};
 use crate::spells::gives::{Both, By, Dice, GIFT, Gift, HURT, Hurt, If, Points, Step, Who, on};
@@ -19,6 +19,8 @@ use crate::world::live::CharacterId;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Feat {
+    /// Nothing at all happens for a monster: not even one that a god is in reads anything.
+    pub for_players: bool,
     /// How much it hurts is drawn before anything else, also if nothing comes of it then:
     /// [`Points::Drawn`].
     pub draws: Option<Dice>,
@@ -110,6 +112,7 @@ pub(super) const fn own(text: &'static str) -> Step {
 }
 
 pub(super) const FEAT: Feat = Feat {
+    for_players: false,
     draws: None,
     whom: Whom::Oneself,
     before: &[],
@@ -574,6 +577,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Blast => &attacks::BLAST,
         Skill::ChameleonSkin => &shifter::CHAMELEON,
         Skill::Circle => &fighters::CIRCLE,
+        Skill::Cocoon => &shifter::COCOON,
         Skill::Combustion => &attacks::COMBUSTION,
         Skill::Constrict => &attacks::CONSTRICT,
         Skill::Divert => &fighters::DIVERT,
@@ -586,6 +590,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Levitate => &LEVITATE,
         Skill::Limb => &shifter::LIMB,
         Skill::Meditate => &MEDITATE,
+        Skill::Melt => &shifter::MELT,
         Skill::Plate => &shifter::PLATE,
         Skill::Rescue => &fighters::RESCUE,
         Skill::Sneak => &SNEAK,
@@ -649,6 +654,7 @@ const fn can_come_instead(first: &Feat, other: &Feat, skill: Skill) -> bool {
         None => true,
     };
     is_over_before
+        && !other.for_players
         && other.off.is_none()
         && other.draws.is_none()
         && other.instead.is_none()
@@ -683,6 +689,10 @@ fn choose(
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
+    if skill == Skill::Shift {
+        shifting::shift(stage, call);
+        return Ok(());
+    }
     goes(stage, skill, call.argument(), |stage| ask(stage, call))
 }
 
@@ -701,6 +711,10 @@ fn goes<'a, S: Played>(
 ) -> Result<(), NotHere> {
     let mut feat = feat(skill).ok_or(NotHere)?;
     let me = stage.player();
+    let is_player = { stage.world().character(me) }.is_some_and(|is| is.is_player());
+    if feat.for_players && !is_player {
+        return Ok(());
+    }
     let drawn = feat.draws.map_or(0, |dice| dice.draw(stage, me));
     let working = Working {
         spell: skill,
@@ -759,7 +773,9 @@ fn goes<'a, S: Played>(
             && both.go_on(stage, feat.begins)
     };
     let drawn = match feat.draws_first {
-        true => able.draw_first(stage, &feat.trial, |stage| !begins(stage)),
+        true => able.draw_first(stage, &feat.trial, |stage| {
+            begins(stage).then_some(Drawn::Well)
+        }),
         false if !begins(stage) => None,
         false => Some(able.draw(stage, &feat.trial)),
     };

@@ -8,6 +8,7 @@ mod contest;
 pub mod feats;
 mod fighters;
 pub(crate) mod shifter;
+mod shifting;
 mod table;
 mod user;
 mod using;

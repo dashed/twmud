@@ -137,6 +137,31 @@ fn recovers(game: &mut impl Stage, who: CharacterId, body: &Body, hours: u32) {
     world.recover_energy(who, back.mana, back.movement, most);
 }
 
+/// They have back at once what an hour gives, or so much of it in percent. Unlike an hour, this takes
+/// nothing from anybody, and it helps whoever lies there dying.
+pub fn heals(game: &mut (impl Stage + Clock), who: CharacterId, percent: u32) {
+    let now = game.now();
+    let Some(lies) = body(game, who, now) else {
+        return;
+    };
+    let part = |gain: u32| gain.saturating_mul(percent) / 100;
+    let gain = lies.hit_gain(game.random());
+    if gain.feels_at_home {
+        game.tell(who, AT_HOME);
+    }
+    let points = i32::try_from(part(gain.points)).unwrap_or(i32::MAX);
+    game.world_mut().heal(who, points, lies.most_hit_points());
+    // They may stand by now, and get less of the rest than lying down.
+    let Some(body) = body(game, who, now) else {
+        return;
+    };
+    let mana = part(body.mana_gain(game.random()));
+    let movement = part(body.movement_gain(game.random()));
+    let world = game.world_mut();
+    world.mana_comes_back(who, mana, body.most_mana());
+    world.movement_comes_back(who, movement, body.most_movement());
+}
+
 fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
     Some(world.room(world.room_of(who)?)?.zone)
 }

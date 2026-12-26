@@ -5,7 +5,7 @@
 use rules::abilities::CutAbilities;
 
 use super::super::begun::Begun;
-use super::super::{CharacterId, ItemId, Place, World};
+use super::super::{Built, CharacterId, ItemId, Place, World};
 use crate::effects::change::{Change, Flags};
 use crate::effects::cuts::{self, Disguise, Dispelling, Dispels};
 use crate::effects::lasting::{Caster, Effect, Form, Hands, Joining, Lasts, Over};
@@ -15,7 +15,7 @@ use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
 use crate::slot::Slot;
 use crate::world::code::ItemKind;
-use crate::world::flags::AffectFlags;
+use crate::world::flags::{AffectFlags, MonsterFlags};
 
 #[cfg(kani)]
 mod proofs;
@@ -206,11 +206,13 @@ impl World {
         }
     }
 
-    /// A new shape has these numbers of its own, and strikes so often.
-    pub(in super::super) fn is_built(&mut self, shape: CharacterId, own: Numbers, attacks: i16) {
+    /// A new shape has this of its own.
+    pub(in super::super) fn is_built(&mut self, shape: CharacterId, built: &Built) {
         if let Some(shape) = self.characters.get_mut(shape).filter(|it| it.is_shape()) {
-            shape.causes.own = own;
-            shape.traits.attacks = attacks;
+            shape.causes.own = built.numbers;
+            shape.traits.race = built.race;
+            shape.traits.flags = built.flags.with(MonsterFlags::POLYSELF);
+            shape.traits.attacks = built.attacks;
         }
     }
 

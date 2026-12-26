@@ -267,6 +267,18 @@ const LIMB: &[&str] = &[
     "You try to grow two extra arms, but fail.",
     "You reabsorb all your limbs.",
 ];
+const MELT: &[&str] = &[
+    "melts into a formless pool!",
+    "You attempt to liquify but lose your concentration.",
+];
+const COCOON: &[&str] = &[
+    "You liquify and withdraw into an opaque cocoon!",
+    "You attempt to cocoon but lose your concentration.",
+];
+const SHIFT: &[&str] = &[
+    "You liquify and flow over a sample of",
+    "You attempt to shift but lose your concentration.",
+];
 const SNEAK: &[&str] = &[
     "You begin to sneak about.",
     "You think you are being sneaky.",
@@ -417,10 +429,26 @@ const SKILLS: &[Uses] = &[
     ],
     // Whoever meditates sits.
     &[
-        (ANN, "meditate", &["You sit down and start resting"]),
+        (
+            ANN,
+            "meditate",
+            &[
+                "You sit down and start resting",
+                "You can't clear your mind at this time.",
+            ],
+        ),
         (CID, "affects", &[]),
     ],
     &[(ANN, "score", &[]), (CID, "limb", LIMB)],
+    // What this is like is in the story [`in_other_bodies`]. Of the two samples each is used once.
+    &[(CID, "drop all", &[]), (CID, "melt", MELT)],
+    &[(DEE, "say it splashes", &[]), (CID, "return", &[])],
+    &[(CID, "cocoon", COCOON)],
+    &[(DEE, "say it moves", &[]), (CID, "return", &[])],
+    &[(CID, "shift 2.sample", SHIFT)],
+    &[(BOB, "look propcid", &[]), (CID, "say I am a wolf", &[])],
+    &[(CID, "shift sample", SHIFT)],
+    &[(BOB, "examine propcid", &[]), (CID, "return", &[])],
     // Eve helps Bob, who has begun a fight. That goes on to the end of the story. Whoever is rescued has to
     // begin it again, and can come from behind then.
     &[
@@ -1070,6 +1098,21 @@ fn key() -> Object {
     }
 }
 
+/// What a shifter has cut out of the corpse of a monster of this kind, as `do_sample` makes it.
+fn sample(number: i16, whose: &str, kind: i32) -> Object {
+    const OF_A_CORPSE: i32 = 4;
+    Object {
+        vnum: 544,
+        type_flag: ItemKind::Other as u8,
+        wear_flags: 1,
+        value: [0, 0, kind, OF_A_CORPSE],
+        name: b"sample".to_vec(),
+        short: format!("a sample of {whose}").into_bytes(),
+        description: b"A small wafer of a dried hide lies here.".to_vec(),
+        ..item(number, -1)
+    }
+}
+
 /// A human who has this class alone, and these spells and skills as well as anybody may. The game cuts them
 /// to 90 or 95 percent when they come in.
 fn knows(save: Save, class: Class, known: &[Skill]) -> Save {
@@ -1595,15 +1638,20 @@ fn skills(seed: u64) -> History {
     let eve = [Skill::HeroicRescue, Skill::Rescue, Skill::Taunt];
     let cid = [
         Skill::ChameleonSkin,
+        Skill::Cocoon,
         Skill::Form,
         Skill::Gills,
         Skill::Limb,
+        Skill::Melt,
         Skill::Plate,
+        Skill::Shift,
         Skill::Wings,
     ];
     // The log of what whoever is read has is only written if somebody has something.
     let mut psionicist = someone(ANN, Class::Psionicist, &ann);
     psionicist.objects = vec![key()];
+    let mut shifter = someone(CID, Class::Shifter, &cid);
+    shifter.objects = vec![sample(0, "a goblin", 55), sample(1, "a wolf", 60)];
     let mut thief = someone(BOB, Class::Thief, &bob);
     // Nobody diverts a fight below level 73.
     (thief.level, thief.max_level) = ([80; 16], [80; 16]);
@@ -1619,7 +1667,7 @@ fn skills(seed: u64) -> History {
     let story = History::new("skills", seed, city)
         .player(ANN, psionicist, false)
         .player(BOB, thief, false)
-        .player(CID, someone(CID, Class::Shifter, &cid), false)
+        .player(CID, shifter, false)
         .player(
             DEE,
             someone(DEE, Class::Mage, &[Skill::PolymorphSelf]),
@@ -1804,6 +1852,52 @@ fn positions(seed: u64) -> History {
             ],
             7,
         )
+        .stop()
+}
+
+/// Whoever is in a pool or in a cocoon can do little, and others see what that is. A cocoon heals. Each skill
+/// is used twice, as it may fail once.
+fn in_other_bodies(seed: u64) -> History {
+    let mut shifter = knows(
+        in_room(GUARDS, CID),
+        Class::Shifter,
+        &[Skill::Cocoon, Skill::Melt],
+    );
+    (shifter.level, shifter.max_level) = ([60; 16], [60; 16]);
+    (shifter.points.hit, shifter.points.mana) = (50, 900);
+    shifter.objects = vec![key()];
+    History::new("bodies", seed, city)
+        .player(CID, shifter, false)
+        .player(BOB, in_room(GUARDS, BOB), false)
+        .log_in(CID)
+        .log_in(BOB)
+        .step("melt", &[(CID, "melt"), (CID, "melt")], 60)
+        .step(
+            "in a pool",
+            &[
+                (CID, "say I am wet"),
+                (CID, "look"),
+                (CID, "score"),
+                (CID, "save"),
+                (BOB, "look propcid"),
+                (BOB, "examine propbob"),
+            ],
+            20,
+        )
+        .step("out of it", &[(CID, "return")], 5)
+        .step("cocoon", &[(CID, "cocoon"), (CID, "cocoon")], 60)
+        .step(
+            "in a cocoon",
+            &[
+                (CID, "look"),
+                (CID, "north"),
+                (CID, "score"),
+                (BOB, "examine propcid"),
+                (BOB, "look"),
+            ],
+            100,
+        )
+        .step("out again", &[(CID, "score"), (CID, "return")], 40)
         .stop()
 }
 
@@ -4268,6 +4362,8 @@ fn procedures_do_the_same() {
     let mut seen = told.seen.clone();
     let gateways = tell_all(ways_to_other_rooms, &not_yet);
     seen.called.extend(gateways.seen.called);
+    let bodies = tell_all(in_other_bodies, &not_yet);
+    seen.called.extend(bodies.seen.called);
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(

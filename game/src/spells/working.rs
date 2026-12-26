@@ -29,6 +29,7 @@ use crate::effects::race;
 pub use crate::fight::Fate;
 use crate::fight::{Breaks, Flees, Means, Strikes};
 use crate::movement::Arrives;
+use crate::newcomers::Making;
 use crate::player;
 use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
@@ -99,7 +100,7 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: player::saving::Saving + Arrives + Breaks + Flees + Strikes {
+pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + Strikes {
     // The weather.
 
     fn sky(&self) -> Sky;

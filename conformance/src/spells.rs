@@ -648,10 +648,10 @@ const WANTED: [i32; 42] = [
     112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
 ];
 
-/// The kinds of monsters that a spell calls.
-const CALLED: [i32; 29] = [
+/// The kinds of monsters that a spell calls, and what shifters become by themselves.
+const CALLED: [i32; 31] = [
     10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
-    29005, 29006, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616,
+    29005, 29006, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616, POOL.0, COCOON.0,
 ];
 
 /// All that somebody can become by the spell of mages.
@@ -689,7 +689,13 @@ impl Kinds {
             .collect();
         match self {
             // No server starts without any.
-            Kinds::None => with_kinds(&[], entries[0].1),
+            Kinds::None => {
+                let own = [POOL.0, COCOON.0];
+                let own: Vec<_> = { called.into_iter() }
+                    .filter(|(number, _)| own.contains(number))
+                    .collect();
+                with_kinds(&own, entries[0].1)
+            }
             Kinds::All => with_kinds(&called, &file),
             Kinds::Some => {
                 let mut left = BTreeMap::new();
@@ -734,7 +740,7 @@ fn entries(file: &str) -> Vec<(i32, &str)> {
         .collect()
 }
 
-/// [`KINDS`], [`FELLOWS`], these monsters, [`POOL`] and [`COCOON`], and these items.
+/// [`KINDS`], [`FELLOWS`], these monsters and these items.
 fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         let ways = ways_of(race).0;
@@ -745,12 +751,11 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
         (number, entry)
     };
     let fellows = FELLOWS.map(|fellow| (fellow, 30, 0));
-    let skills = [POOL, COCOON].map(|number| (number, 1, 0));
     let monsters = monsters
         .iter()
         .map(|(number, entry)| (*number, (*entry).to_owned()));
     // A file of the server has them in this order.
-    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(fellows).chain(skills))
+    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(fellows))
         .map(kind)
         .chain(monsters)
         .collect();
@@ -948,10 +953,9 @@ impl Scene {
             {
                 write!(line, " kind {}", kind.0).unwrap();
             }
-            if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body
-                && let Some((_, _, race)) = KINDS.iter().find(|(is, _, _)| *is == kind)
-            {
-                write!(line, " ways {}", ways_of(*race).0).unwrap();
+            if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
+                let kind = self.kinds.known().monsters.find(kind).unwrap();
+                write!(line, " ways {}", kind.flags.0).unwrap();
             }
             for class in Class::ALL {
                 let level = person.classes.levels.of(class);
@@ -1132,9 +1136,7 @@ impl Scene {
         let body = ours.ids[who];
         shapes::come_back(&mut ours, body, NOW);
         // A borrowed monster is still there, without the god.
-        if ours.world.character(body).is_none() {
-            ours.ids[who] = ours.owns[who];
-        }
+        ours.comes_home(who);
         ours.seen()
     }
 
@@ -1863,6 +1865,15 @@ impl<'a> Ours<'a> {
                 _ => use_skill(ours, call).unwrap_or_else(|missing| panic!("{missing:?}")),
             }
         });
+        self.comes_home(0);
+    }
+
+    /// Whoever has left their shape is in their own body.
+    fn comes_home(&mut self, who: usize) {
+        let own = self.owns[who];
+        if self.world.character(self.ids[who]).is_none() && self.world.room_of(own).is_some() {
+            self.ids[who] = own;
+        }
     }
 
     fn happens(&mut self, event: Option<Event>) {
@@ -1886,18 +1897,23 @@ impl<'a> Ours<'a> {
         Fate::Died
     }
 
-    /// What has happened since the last time, and how it all is now.
-    fn seen(&mut self) -> Seen {
-        self.happens(None);
-        let mut waits = Waits::default();
-        waits.take(&mut self.world);
+    /// Who was not there before, from the oldest on, as the driver counts them.
+    fn comers(&self) -> Vec<CharacterId> {
         let comers = (self.world.characters())
             .filter(|(id, _)| self.is_called(*id))
             // A god who was in a monster that is dead is nowhere, as before.
             .filter(|(id, is)| !is.is_player() || self.world.room_of(*id).is_some());
         let mut comers: Vec<_> = comers.map(|(id, _)| id).collect();
-        // The driver counts them from the oldest on.
         comers.reverse();
+        comers
+    }
+
+    /// What has happened since the last time, and how it all is now.
+    fn seen(&mut self) -> Seen {
+        self.happens(None);
+        let mut waits = Waits::default();
+        waits.take(&mut self.world);
+        let comers = self.comers();
         let all: Vec<_> = self.ids.iter().chain(&comers).copied().collect();
         let find = |who: CharacterId| all.iter().position(|id| *id == who);
         let acts = |who: CharacterId| {
@@ -1911,7 +1927,8 @@ impl<'a> Ours<'a> {
                 return DEAD;
             };
             // A monster waits by itself, also if a player stands in for it.
-            let is_connected = !self.ids.contains(id) || {
+            let is_somebody = self.ids.contains(id) || character.is_shape();
+            let is_connected = !is_somebody || {
                 let person = self.person(*id);
                 person.is_monster() || !person.is_away
             };

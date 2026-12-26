@@ -118,6 +118,8 @@ pub(crate) struct Taking {
 pub(crate) struct Built {
     /// Of its own: whatever is upon it comes on top, and goes again when it ends.
     pub numbers: Numbers,
+    pub race: i16,
+    pub flags: MonsterFlags,
     pub attacks: i16,
     pub hit_points: i32,
     pub energy: Energy,
@@ -455,7 +457,7 @@ impl World {
             shape.becomes_a_shape_of(&name);
         }
         if let Some(built) = built {
-            self.is_built(monster, built.numbers, built.attacks);
+            self.is_built(monster, &built);
             self.has_energy(monster, built.energy);
             self.life_goes_along(own, monster, Some(built.hit_points));
         }

@@ -93,6 +93,7 @@ mod scratch;
 mod seldom;
 mod session;
 mod shapes;
+mod shifting;
 mod shops;
 mod signals;
 mod skills;

@@ -10,8 +10,10 @@ use game::fight::{Breaks, Means, Most};
 use game::monsters::Procedure;
 use game::monsters::abilities::{self, Abilities, table};
 use game::monsters::procedures::Compiled;
+use game::newcomers::{Making, Parts};
 use game::player::ToWrite;
 use game::player::saving::Saving;
+use game::random::Random;
 use game::recovery;
 use game::save::{InFile, Installed};
 use game::skills::{Known, Skill};
@@ -23,6 +25,7 @@ use game::world::number::MonsterNumber;
 use super::{Deed, Ours, Server};
 use crate::drive::numbers;
 use crate::spells::SKIES;
+use crate::world::parts;
 
 /// The procedures that are such a table and nothing else, by the names that the server has for them.
 pub static ALL: LazyLock<Vec<(String, &Abilities)>> = LazyLock::new(|| {
@@ -236,6 +239,12 @@ impl Breaks for Ours<'_> {
 impl Saving for Ours<'_> {
     fn keeps(&mut self, _: ToWrite) -> Result<Installed, InFile> {
         unreachable!("nothing goes off");
+    }
+}
+
+impl Making for Ours<'_> {
+    fn parts(&mut self) -> Parts<'_, impl Random> {
+        parts(&mut self.inner.land.world, &mut self.inner.random)
     }
 }
 

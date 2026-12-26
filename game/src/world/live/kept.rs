@@ -83,6 +83,11 @@ impl World {
         self.lets_fall(who, left.collect())
     }
 
+    /// All that they have on them goes to the floor where they are. Whoever is nowhere keeps it.
+    pub(crate) fn drops_all(&mut self, who: CharacterId) {
+        self.lets_fall(who, self.belongings(who));
+    }
+
     fn lets_fall(&mut self, who: CharacterId, things: Vec<ItemId>) -> Vec<ItemId> {
         let Some(room) = self.room_of(who) else {
             return Vec::new();

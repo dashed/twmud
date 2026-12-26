@@ -3,7 +3,8 @@
 
 use conformance::places::Lowest;
 use conformance::spells::{
-    At, BareHands, Body, Event, Grown, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
+    At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Person, Place, Scene, Seen,
+    Shield, Thing,
 };
 use conformance::world::NOW;
 use ephyra::Source;
@@ -127,11 +128,23 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         if rarely(g, 3) {
             user.knows.clear();
         }
-    } else if rarely(g, 5) {
+    } else if rarely(g, 5) || takes_a_shape(skill) && g.bool() {
         let (kind, ..) = *g.pick(&KINDS);
+        let kind = match takes_a_shape(skill) {
+            true => *g.weighted(&[(2, kind), (1, POOL), (1, COCOON)]),
+            false => kind,
+        };
         user = user.in_shape_of(kind);
     }
+    if takes_a_shape(skill) {
+        user.gold = *g.pick(&[0, 1, 250]);
+    }
     user
+}
+
+/// With these a shifter gets another body.
+fn takes_a_shape(skill: Skill) -> bool {
+    matches!(skill, Skill::Melt | Skill::Cocoon | Skill::Shift)
 }
 
 /// What this skill makes of the body of a shifter, for as long as there is mana for it. The newest
@@ -341,6 +354,9 @@ pub(super) fn scene(
     let here: Vec<usize> = (1..people.len())
         .filter(|other| people[*other].place == Place::Here)
         .collect();
+    if takes_a_shape(skill) && people.len() > 1 && people[1].follows.is_none() && rarely(g, 3) {
+        people[0].follows = Some(1);
+    }
     if is_a_brawl {
         brawl(g, &mut people, skill);
     } else if people.len() > 1 && rarely(g, 2) {
@@ -844,6 +860,18 @@ fn skills_do_what_they_do_in_the_server() {
             &["takes something off"],
         ),
         Brings::These(&[Skill::Form], &["hands are something else"]),
+        Brings::These(
+            &[Skill::Cocoon, Skill::Melt],
+            &[
+                "a new shape",
+                "out of another shape",
+                "their fight ends",
+                "nobody follows them",
+                "they follow no longer",
+                "what is upon them comes along",
+            ],
+        ),
+        Brings::These(&[Skill::Melt], &["their things fall", "their coins fall"]),
     ];
     let feats = feats();
     let texts = { feats.iter() }.flat_map(|(skill, feat, _)| {
@@ -894,7 +922,7 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             .iter()
             .any(|effect| effect[0] == of)
     };
-    let others = 1..seen.people.len();
+    let others = 1..scene.people.len();
     let by_hand = [AffectFlags::HIDE, AffectFlags::SNEAK, AffectFlags::BERSERK];
     let hurt = |is_so: &dyn Fn(i64, i64, i64) -> bool| {
         (seen.events.iter()).any(|event| {
@@ -902,6 +930,10 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         })
     };
     let hurts = hurt(&|by, _, points| by == 0 && points > 0);
+    let is_new = !seen.built.is_empty();
+    let is_left = |who: &Person| who.follows == Some(0);
+    let on_the_floor = (scene.things.iter().zip(&seen.things))
+        .any(|(was, is)| matches!(was.at, At::Worn(0, _) | At::Carried(0)) && is.at[0] == -2);
     let has_now = |flag: &AffectFlags| after.affected.has(*flag) && !before.affected.has(*flag);
     // What the driver tells of the blows and of who begins to fight, in the order in which it happens.
     let struck = seen.events.iter().filter_map(|event| match event {
@@ -1012,6 +1044,23 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
             "takes something off",
             (scene.things.iter().zip(&seen.things))
                 .any(|(was, is)| matches!(was.at, At::Worn(..)) && is.at == [-1, 0]),
+        ),
+        ("a new shape", is_new && before.body == Body::Player),
+        ("out of another shape", is_new && before.is_shape()),
+        ("their things fall", is_new && on_the_floor),
+        (
+            "their coins fall",
+            is_new && seen.things.len() > scene.things.len(),
+        ),
+        ("their fight ends", is_new && before.fights.is_some()),
+        (
+            "nobody follows them",
+            is_new && scene.people.iter().any(is_left),
+        ),
+        ("they follow no longer", is_new && before.follows.is_some()),
+        (
+            "what is upon them comes along",
+            is_new && !seen.people[scene.people.len()].effects.is_empty(),
         ),
         (
             "hands are something else",

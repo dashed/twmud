@@ -4,6 +4,7 @@
 //! things away again. Nothing here says how long an
 //! effect lasts in the end or what it changes: [`effects`](crate::effects) does.
 
+use super::forms;
 use super::harm::{begin, is_under_water, poison};
 use super::moods;
 use super::saving::Saving;
@@ -23,6 +24,7 @@ use crate::fight::{Blow, Fate, Means, sure};
 use crate::following::{by_magic, charm as charms};
 use crate::pulse::ROUND;
 use crate::random::Random;
+use crate::shapes::Guise;
 use crate::skills::{Ability, Contest, Skill, Stun, outdoes};
 use crate::slot::Slot;
 use crate::telling::{Act, Telling, To};
@@ -242,6 +244,8 @@ pub enum Step {
     Stabs {
         circles: bool,
     },
+    /// The actor is in this body from now on. Nothing comes after it for the one that they had.
+    Becomes(&'static Guise),
 }
 
 /// One of the two hurts the other, in this order: it is drawn how much it does, some things happen,
@@ -1684,6 +1688,7 @@ impl Step {
             | Step::Clears(..)
             | Step::Rests
             | Step::TakesOff(_)
+            | Step::Becomes(_)
             | Step::Tires(_)
             | Step::Drains(_)
             | Step::Faces(_)
@@ -2002,6 +2007,7 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Diverts => diverts(stage, caster, both.target),
         Step::Stabs { circles } => stabs(stage, caster, both.target, circles),
+        Step::Becomes(guise) => forms::becomes(stage, &both.working, guise),
     }
     Goes::On
 }

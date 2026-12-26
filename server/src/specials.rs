@@ -16,6 +16,7 @@ use game::movement::come_into;
 use game::newcomers;
 use game::pawnshop::PAWNSHOP;
 use game::player::saving::Kept;
+use game::shapes::Still;
 use game::telling::{Act, Telling, To};
 use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
@@ -87,6 +88,8 @@ procedures! {
     Receptionist,
     /// Here somebody gives a thing other words.
     Renamer,
+    /// The monster is a pool or a cocoon, and maybe the shape of somebody who types this.
+    Still,
 }
 
 /// A procedure of one that is there, with what it is about.
@@ -96,6 +99,7 @@ enum Found {
     Gateway(Gateway),
     Keeper(CharacterId),
     Receptionist(CharacterId),
+    Still(CharacterId, &'static Still),
 }
 
 impl Found {
@@ -105,6 +109,7 @@ impl Found {
             Found::Gateway(_) => Procedure::Gateway,
             Found::Keeper(_) => Procedure::Keeper,
             Found::Receptionist(_) => Procedure::Receptionist,
+            Found::Still(..) => Procedure::Still,
         }
     }
 }
@@ -155,6 +160,8 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
     match procedures::of(world, who)? {
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
+        Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
+        Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         _ => Gateway::of_monster(world, who).map(Found::Gateway),
     }
 }
@@ -183,6 +190,7 @@ pub fn takes<P>(
         Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
         Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
         Found::Gateway(gateway) => gateways::hears(play, gateway, who, command, argument),
+        Found::Still(it, still) => still.hears(play, it, who, command, argument),
         Found::Of(procedure) => match procedure {
             Procedure::Altar => clans::altar(play, who, command, argument),
             Procedure::Bank => bank::command(play, who, command, argument),
@@ -195,7 +203,9 @@ pub fn takes<P>(
             Procedure::Morgue => morgue::command(play, who, command, argument),
             Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
             Procedure::Renamer => clans::renames(play, who, command, argument),
-            Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist => false,
+            Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist | Procedure::Still => {
+                false
+            }
         },
     };
     if takes {

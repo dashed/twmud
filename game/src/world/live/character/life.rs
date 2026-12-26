@@ -740,12 +740,7 @@ impl World {
         if self.character(who)?.life.is_dead() {
             return None;
         }
-        if let Some(floor) = self.room_of(who).map(Place::Room) {
-            for item in self.belongings(who) {
-                let put = self.put(item, floor);
-                debug_assert!(put.is_ok(), "the room is there");
-            }
-        }
+        self.drops_all(who);
         Some(LaidOut {
             who,
             corpse: None,

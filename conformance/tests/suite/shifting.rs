@@ -1,0 +1,243 @@
+//! `shift`: a shifter becomes what a corpse was that lies there, or what a sample is of. Who may, what is found
+//! by what they type, what each corpse gives, what it costs, and what they have and are in their new body,
+//! with the server's own `do_shift` beside `game::skills`. And `palm`, which had the same fault.
+
+use conformance::spells::{At, Body, CORPSE, Event, Person, Place, Scene, Thing};
+use ephyra::Source;
+use game::class::{Class, Classes};
+use game::skills::Skill;
+use game::skills::feats::feat;
+use game::world::flags::{AffectFlags, ItemFlags};
+use game::world::number::{ItemNumber, MonsterNumber};
+use rules::position::Position;
+
+use crate::spells::{rarely, rig};
+use crate::{cover, feats, reaches};
+
+/// What a sample is: `do_sample` makes them of this kind, with this mark. They are an apple here by their name.
+const SAMPLE: ItemNumber = ItemNumber(544);
+const OF_A_CORPSE: i32 = 4;
+const BAG: ItemNumber = ItemNumber(3032);
+/// There are so many samples of a corpse, or more, that nothing is left to become.
+const USED_UP: i32 = 3;
+/// No monster in the world is of this kind.
+const NOBODY: MonsterNumber = MonsterNumber(99_999);
+
+/// A monster of any level from 1 to 88, with a race that wears armor or not.
+fn kind(g: &mut Source) -> MonsterNumber {
+    MonsterNumber(g.int(50..=108))
+}
+
+fn corpse(g: &mut Source) -> Thing {
+    let mut corpse = Thing::new(At::OnTheFloor(Place::Here), CORPSE);
+    corpse.values = [
+        35,
+        0,
+        // At 0 it is only called so.
+        *g.weighted(&[(4, 1), (2, 2), (2, USED_UP), (1, -1), (2, 0)]),
+        0,
+    ];
+    let kind = kind(g);
+    corpse.died = *g.weighted(&[(10, Some(kind)), (1, None), (1, Some(NOBODY))]);
+    corpse
+}
+
+fn sample(g: &mut Source) -> Thing {
+    let mut sample = Thing::new(At::OnTheFloor(Place::Here), SAMPLE);
+    let kind = kind(g);
+    let MonsterNumber(kind) = *g.weighted(&[(6, kind), (1, MonsterNumber(0)), (1, NOBODY)]);
+    let mark = if rarely(g, 8) { 0 } else { OF_A_CORPSE };
+    sample.values = [0, 0, kind, mark];
+    sample
+}
+
+/// Somebody types `shift` where corpses, samples and other things lie. Mostly nothing keeps them from it but
+/// what they mean.
+fn scene(g: &mut Source) -> (Scene, String, u64) {
+    let melt = feat(Skill::Melt).expect("it is in the table");
+    let (mut scene, _, seed) = feats::scene(g, Skill::Shift, melt, "shift");
+    if !rarely(g, 5) {
+        let me = &mut scene.people[0];
+        // Whoever fights cannot do it.
+        (me.position, me.mana, me.fights) = (Position::Standing, 200, None);
+        for flag in [
+            AffectFlags::BLIND,
+            AffectFlags::CHARM,
+            AffectFlags::PARALYSIS,
+        ] {
+            me.affected = me.affected.without(flag);
+        }
+        scene.is_dark = false;
+    }
+    if let Some(other) = scene.people.get_mut(1)
+        && other.place == Place::Here
+        && rarely(g, 3)
+    {
+        other.fights = Some(0);
+    }
+    let mut names = Vec::new();
+    for _ in 0..g.int(1..=3) {
+        let (name, mut one) = match g.weighted(&[(5, 0), (4, 1), (1, 2)]) {
+            0 => ("corpse", corpse(g)),
+            1 => ("apple", sample(g)),
+            _ => {
+                let mut bag = Thing::new(At::OnTheFloor(Place::Here), BAG);
+                // It has the number that makes a corpse of what is called so.
+                bag.values[2] = i32::from(!rarely(g, 4));
+                ("bag", bag)
+            }
+        };
+        if rarely(g, 12) {
+            one.flags = one.flags.with(ItemFlags::INVISIBLE);
+        }
+        scene.things.push(one);
+        if name == "corpse" && rarely(g, 3) {
+            let within = At::Inside(scene.things.len() - 1);
+            scene.things.push(Thing::new(within, ItemNumber(3042)));
+        }
+        names.push(name);
+    }
+    let name = *g.pick(&names);
+    let is_second = names.iter().filter(|other| **other == name).count() > 1 && g.bool();
+    let name = match g.weighted(&[(8, 0), (1, 1), (1, 2), (1, 3), (1, 4)]) {
+        0 if is_second => format!("2.{name}"),
+        0 => name.to_owned(),
+        1 => format!("the {name}"),
+        2 => format!("{name} more"),
+        3 => String::new(),
+        _ => (*g.pick(&["deer dead", "person1", "3.corpse"])).to_owned(),
+    };
+    let between = *g.weighted(&[(6, " "), (1, "  ")]);
+    (scene, format!("shift{between}{name}"), seed)
+}
+
+/// All goes the same way in both servers, and each of these comes up.
+#[test]
+fn a_corpse_gives_the_same_shape_as_in_the_server() {
+    let outcomes = [
+        "nothing is meant",
+        "nothing like that",
+        "only called a corpse",
+        "only a number like a corpse",
+        "badly",
+        "no such body",
+        "too weak",
+        "nothing left of it",
+        "out of a corpse",
+        "out of a sample",
+        "out of the second one",
+        "one that wears armor",
+        "one that does not",
+        "out of another shape",
+        "nobody follows them",
+        "they follow no longer",
+        "what is upon them comes along",
+        "with their things",
+        "what lay in it is gone",
+        "somebody fights them",
+    ];
+    let mut server = rig();
+    reaches(&outcomes, 3_000, scene, |(scene, line, seed)| {
+        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
+        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+
+        let reads = |what: &str| {
+            let mut events = theirs.events.iter();
+            events
+                .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(what)))
+        };
+        for (outcome, text) in [
+            ("nothing is meant", "What corpse do you wish"),
+            ("nothing like that", "no corpse of that here"),
+            ("badly", "lose your concentration"),
+            ("no such body", "technical difficulty"),
+            ("too weak", "not powerful enough"),
+            ("nothing left of it", "cannot find enough material"),
+        ] {
+            cover(reads(text), outcome);
+        }
+        if reads("not a corpse") {
+            let is_a_bag =
+                line.contains("bag") && scene.things.iter().any(|thing| thing.values[2] == 1);
+            cover(line.contains("corpse"), "only called a corpse");
+            cover(is_a_bag, "only a number like a corpse");
+        }
+        let Some(built) = theirs.built.first() else {
+            return;
+        };
+        let me = &scene.people[0];
+        let new = i64::try_from(scene.people.len()).unwrap();
+        let had = |number| scene.things.iter().any(|thing| thing.number == number);
+        let is_left = |who: &Person| who.follows == Some(0);
+        let of_mine = |thing: &Thing| matches!(thing.at, At::Worn(0, _) | At::Carried(0));
+        let gone = scene.things.len() - theirs.things.len();
+        let is_bare = (built.dice, built.sides, built.armor) == (1, 2, 100);
+        for (outcome, is_so) in [
+            ("out of a corpse", !line.contains("apple")),
+            ("out of a sample", line.contains("apple") && had(SAMPLE)),
+            ("out of the second one", line.contains("2.")),
+            ("one that wears armor", is_bare),
+            ("one that does not", !is_bare),
+            ("out of another shape", matches!(me.body, Body::ShapeOf(_))),
+            ("nobody follows them", scene.people.iter().any(is_left)),
+            ("they follow no longer", me.follows.is_some()),
+            (
+                "what is upon them comes along",
+                !theirs.people[scene.people.len()].effects.is_empty(),
+            ),
+            (
+                "with their things",
+                scene.things.iter().any(of_mine)
+                    && theirs.things.iter().any(|thing| thing.at == [-1, new]),
+            ),
+            ("what lay in it is gone", gone > 1),
+            (
+                "somebody fights them",
+                scene.people.iter().any(|who| who.fights == Some(0)),
+            ),
+        ] {
+            cover(is_so, outcome);
+        }
+    });
+}
+
+/// Of two bags that lie there a thief grabs each by its number. TODO(#20): `palm` is not in `game` yet.
+#[test]
+fn the_second_one_can_be_palmed() {
+    let scenes = |g: &mut Source| {
+        let (mut scene, _, seed) = scene(g);
+        let mut thief = Person {
+            body: Body::Player,
+            classes: Classes::default(),
+            abilities: [18; 5],
+            knows: vec![(Skill::Palm, 100)],
+            hit_points: 100,
+            affected: AffectFlags::default(),
+            position: Position::Standing,
+            follows: None,
+            rides: None,
+            fights: None,
+            falls: None,
+            under: Vec::new(),
+            grown: Vec::new(),
+            ..scene.people.swap_remove(0)
+        };
+        thief.is_also(Class::Thief, 50);
+        let bag = Thing::new(At::OnTheFloor(Place::Here), BAG);
+        (scene.people, scene.things) = (vec![thief], vec![bag.clone(), bag]);
+        scene.is_dark = false;
+        (scene, seed)
+    };
+    let mut server = rig();
+    reaches(&["grabbed"], 200, scenes, |(scene, seed)| {
+        const CARRIED: [i64; 2] = [-1, 0];
+        let mut grabs = |line: &str| {
+            let (theirs, _) = scene.server_reads(&mut server, line, seed);
+            let things = theirs.things.iter().map(|thing| thing.at == CARRIED);
+            things.collect::<Vec<_>>()
+        };
+        let [first, second] = ["palm bag", "palm 2.bag"].map(&mut grabs);
+        assert_eq!((first, second), (vec![false, true], vec![true, false]));
+        cover(true, "grabbed");
+    });
+}

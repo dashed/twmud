@@ -20,6 +20,7 @@ use crate::world::number::Direction;
 use rules::position::Position;
 
 use prey::Prey;
+use procedures::Compiled;
 
 pub mod abilities;
 pub mod guard;
@@ -97,12 +98,15 @@ fn is_due(world: &World, who: CharacterId, part: u16) -> Option<bool> {
 
 /// `mobile_activity`
 fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<(), Gone> {
-    // A player in the shape of a monster does what they want.
+    // A player in the shape of a monster does what they want. But a cocoon heals them.
     if scene
         .world()
         .character(who)
         .is_some_and(Character::is_shape)
     {
+        if procedures::of(scene.world(), who) == Some(Compiled::CocoonProc) {
+            let _: Procedure = scene.procedure(who)?;
+        }
         return Ok(());
     }
     if is(scene, who, MonsterFlags::SPEC) && scene.world().opponent(who).is_none() {

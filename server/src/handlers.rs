@@ -97,6 +97,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| doors::command(play, given.who, given.argument, Work::Close)
         }
         Handler::Cls => |play, given| play.tell(given.who, "\x1b[H\x1b[J"),
+        Handler::Cocoon => uses_a_skill,
         Handler::Comm => |play, given| {
             if let Some(channel) = Channel::of(given.number) {
                 channels::speak(play, given.who, channel, given.argument);
@@ -205,6 +206,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
         Handler::Mask => |play, given| settings::mask(play, given.who),
         Handler::Meditation => uses_a_skill,
+        Handler::Melt => uses_a_skill,
         Handler::Move => |play, given| {
             let way = i64::from(given.number.0) - 1;
             if let Some(way) = Direction::from_number(way) {
@@ -337,6 +339,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let now = play.game.heart.now();
             oneself::score(play, given.who, now);
         },
+        Handler::Shift => uses_a_skill,
         Handler::Sing => lets_out_magic,
         Handler::Sip => |play, given| drinking::sip(play, given.who, given.argument),
         Handler::Sit => |play, given| {
@@ -430,7 +433,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements
-        | Handler::Cocoon
         | Handler::Compare
         | Handler::Contract
         | Handler::Create
@@ -469,7 +471,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::LayOnHands
         | Handler::Load
         | Handler::Make
-        | Handler::Melt
         | Handler::Mkick
         | Handler::Mount
         | Handler::Mysongs
@@ -506,7 +507,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::Setlog
         | Handler::ShieldPunch
-        | Handler::Shift
         | Handler::Show
         | Handler::Shutdow
         | Handler::Shutdown

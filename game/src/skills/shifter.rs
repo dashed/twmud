@@ -1,15 +1,16 @@
-//! What shapeshifters make of their own body, for as long as they have the mana: skills.c. Another
-//! shape is not here.
+//! What shapeshifters make of their own body, for as long as they have the mana, or until they come back:
+//! skills.c. How they become something that has died is in `shifting`.
 
 use super::feats::{Choice, FEAT, Feat, Off, usual};
 use super::table::Skill;
 use super::using::{Cost, Mana, Trial};
 use crate::class::Class;
 use crate::effects::lasting::{Form, Hands};
+use crate::shapes::{COCOON as A_COCOON, Guise, POOL};
 use crate::slot::Slot;
 use crate::spells::gives::Who::Actor;
 use crate::spells::gives::{By, GIFT, Gift, If, Step, affected, on, seen, tell};
-use crate::world::flags::AffectFlags;
+use crate::world::flags::{AffectFlags, MonsterFlags};
 
 /// What hands hold and wear that are weapons: `shifter_form_test` in act.info.c.
 pub const FORMED: &[Slot] = &[
@@ -44,6 +45,65 @@ const TRIAL: Trial = Trial {
         rounds: 0,
     },
     ..usual(2)
+};
+
+/// Whoever did it well has to wait too, but in the new shape: that comes with it.
+pub(super) const INTO_A_SHAPE: Trial = Trial {
+    well: Cost {
+        mana: Mana::All,
+        rounds: 0,
+    },
+    ..TRIAL
+};
+
+pub(super) const MELT: Feat = Feat {
+    for_players: true,
+    before: &[Step::Stop(
+        If::Has(Actor, MonsterFlags::LIQUID),
+        &[tell(Actor, "You are already in a liquid state.\n\r")],
+    )],
+    trial: INTO_A_SHAPE,
+    well: &[Step::Becomes(&Guise {
+        kind: POOL,
+        reads: [
+            "Your flesh liquifies and melts into a formless pool!\n\r",
+            "$n's flesh liquifies and melts into a formless pool!",
+        ],
+        drops_all: true,
+    })],
+    badly: &[
+        tell(
+            Actor,
+            "You attempt to liquify but lose your concentration.\n\r",
+        ),
+        seen(Actor, "$n tries to liquify but loses $s concentration."),
+    ],
+    ..FEAT
+};
+
+pub(super) const COCOON: Feat = Feat {
+    for_players: true,
+    before: &[Step::Stop(
+        If::Has(Actor, MonsterFlags::LIQUID),
+        &[tell(Actor, "You are already in a regenerative state.\n\r")],
+    )],
+    trial: INTO_A_SHAPE,
+    well: &[Step::Becomes(&Guise {
+        kind: A_COCOON,
+        reads: [
+            "You liquify and withdraw into an opaque cocoon!\n\r",
+            "$n liquifies and withdraws into an opaque cocoon!",
+        ],
+        drops_all: false,
+    })],
+    badly: &[
+        tell(
+            Actor,
+            "You attempt to cocoon but lose your concentration.\n\r",
+        ),
+        seen(Actor, "$n tries to cocoon but loses $s concentration."),
+    ],
+    ..FEAT
 };
 
 /// With a tenth of their levels, and with one at least.
