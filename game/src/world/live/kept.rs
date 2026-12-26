@@ -1,7 +1,7 @@
 //! What of somebody's things a save keeps, and an inn takes.
 
 use super::places::places_with;
-use super::{CharacterId, ItemId, ItemTraits, Place, World};
+use super::{Character, CharacterId, ItemId, ItemTraits, Place, World};
 use crate::slot::Slot;
 
 /// What an inn asks for a thing and a day, before its [`Rates`](crate::rent::Rates): `cost_per_day`. Below
@@ -63,7 +63,18 @@ impl World {
         self.kept_of(places_with(who))
     }
 
-    /// As that, of what is in this place.
+    /// The same as a save has it. Whoever is saved in another shape has all of it there as in their own
+    /// body once they are back: they wear nothing, and what was the last thing is the first.
+    pub fn to_write_down(&self, who: CharacterId) -> Vec<Belonging> {
+        let kept = self.to_keep(who);
+        if self.character(who).is_some_and(Character::is_shape) {
+            handed_on(&kept, who)
+        } else {
+            kept
+        }
+    }
+
+    /// As [`World::to_keep`], of what is in this place.
     pub fn kept_in(&self, place: Place) -> Vec<Belonging> {
         self.kept_of([place].into_iter())
     }
@@ -118,4 +129,23 @@ impl World {
 fn carried_and_worn(who: CharacterId) -> impl Iterator<Item = Place> {
     let worn = Slot::ALL.map(|slot| Place::Worn(who, slot));
     [Place::Carried(who)].into_iter().chain(worn)
+}
+
+/// The last thing comes first, and each is still followed by what is in it. `to` carries them all.
+fn handed_on(kept: &[Belonging], to: CharacterId) -> Vec<Belonging> {
+    let mut all = Vec::with_capacity(kept.len());
+    let mut stood = kept.len();
+    let each = kept.chunk_by(|_, next| matches!(next.at, At::Inside(_)));
+    for with_all_in_it in each.rev() {
+        stood -= with_all_in_it.len();
+        let stands = all.len();
+        all.extend(with_all_in_it.iter().map(|one| Belonging {
+            at: match one.at {
+                At::Place(_) => At::Place(Place::Carried(to)),
+                At::Inside(bag) => At::Inside(bag - stood + stands),
+            },
+            ..*one
+        }));
+    }
+    all
 }

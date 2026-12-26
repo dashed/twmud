@@ -145,7 +145,7 @@ fn saved(world: &mut World, bodies: [CharacterId; 2]) -> Save {
     one
 }
 
-/// In a shape they are saved as they were in their own body, and back in that as they were in the
+/// In a shape they are saved as they were in their own body, and back in that just as they were in the
 /// shape, whatever came to them there. Everything else that belongs to the shape is not in it.
 #[test]
 fn a_save_is_the_same_in_a_shape() {
@@ -174,9 +174,7 @@ fn a_save_is_the_same_in_a_shape() {
         let later = saved(&mut world, [own, shape]);
         let _ = world.come_back(shape, AT).unwrap();
         let back = saved(&mut world, [own, own]);
-        assert_eq!(whatever_the_body(&back), whatever_the_body(&later));
-        // They are the hit points of the own body in both.
-        assert_eq!(back.points.hit, later.points.hit);
+        assert_eq!(back, later);
 
         cover(!first.objects.is_empty(), "with things");
         cover(!first.affects.is_empty(), "under an effect");

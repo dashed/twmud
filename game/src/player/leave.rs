@@ -101,7 +101,7 @@ fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, Not
         Place::Worn(_, slot) => Holder::Worn(slot),
         _ => Holder::Carried,
     };
-    pack(world, world.to_keep(who), holder, &mut items, lost)?;
+    pack(world, world.to_write_down(who), holder, &mut items, lost)?;
     Ok(items)
 }
 
