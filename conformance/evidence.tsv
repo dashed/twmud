@@ -1683,6 +1683,26 @@ gold	live	suite	gold::gold_comes_and_goes_for_a_reason	ok	any
 gold	live	suite	gold::gold_in_hand_goes_along_into_a_shape	ok	any
 gold	live	suite	players::a_pile_that_owes_is_told	ok	any
 gold	trace	suite	gold::both_do_what_the_spec_says	ok	any
+gold	model	spec/blackjack.spock	any_blackjack	proved	any
+gold	model	spec/blackjack.spock	blackjack	ok	any
+gold	model	spec/blackjack.spock	at_the_table	ok	any
+gold	model	spec/blackjack.spock	two_in_a_chair	invariant(Table::one_in_a_seat)	any
+gold	model	spec/blackjack.spock	a_chair_kept	invariant(Table::only_during_the_visit)	any
+gold	model	spec/blackjack.spock	a_lost_hand	step_property(Table::a_link_changes_no_hand)	any
+gold	model	spec/blackjack.spock	a_prize_twice	step_property(Table::a_payment_ends_one_hand)	any
+gold	trace	suite	telling::visits_end_at_the_blackjack_table	ok	any
+gold	live	suite	stories::the_same_hands_and_gold_at_blackjack	ok	any
+gold	proof	kani	game::world::live::tables::cards::proofs::each_shuffle_draw_finds_the_same_place	proved	linux
+gold	proof	kani	game::world::live::tables::proofs::every_wager_can_be_taken	proved	linux
+gold	proof	kani	game::world::live::tables::proofs::every_credit_stops_at_the_ceiling	proved	linux
+gold	proof	kani	game::world::live::tables::proofs::paying_every_hand_cannot_overdraw_an_integer	proved	linux
+gold	proof	kani	equal::blackjack::both_hands_count_the_same	proved	linux
+gold	proof	kani	equal::blackjack::both_can_have_blackjack	proved	linux
+gold	proof	kani	equal::blackjack::a_hit_costs_the_same	proved	linux
+gold	proof	kani	equal::blackjack::same_draw_and_payment	proved	linux
+gold	proof	kani	equal::blackjack::a_draw_on_seventeen_here_is_noticed	refuted	linux
+gold	proof	kani	equal::blackjack::stays_on_sixteen_there_is_noticed	refuted	linux
+gold	proof	kani	equal::blackjack::an_even_prize_there_is_noticed	refuted	linux
 gold	refused	doc-tests of game	world::live::money - compile fail #1	ok	any
 gold	refused	doc-tests of rules	gold::Gold - compile fail #1	ok	any
 gold	refused	doc-tests of rules	gold::Gold - compile fail #2	ok	any

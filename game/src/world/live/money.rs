@@ -1,8 +1,8 @@
 //! Gold: who has how much, and how it goes from one to another.
 //!
 //! All of it is in one [`rules::gold::Gold`], which has the rules and the proofs: also what lies in
-//! a pile of coins, and not only what somebody has. So [`World::pay`] is the one way for it to go
-//! anywhere. Whatever one loses another gets in the same call, nobody pays what they do not have,
+//! a pile of coins, and not only what somebody has. A stake and [`World::pay`] use the same transfer.
+//! Whatever one loses another gets in the same call, nobody pays what they do not have,
 //! and gold that comes from nowhere or goes for good has a reason, an [`Outside`].
 //!
 //! Nothing else can write it. What somebody comes into the game with, a [`Money`], is a copy that
@@ -21,6 +21,7 @@ use rules::gold::{self, Account};
 pub use rules::gold::{CannotPay, MOST};
 
 use super::super::making;
+use super::tables::{Prize, Wager};
 use super::{CannotPut, CharacterId, Given, Guild, Item, ItemId, LotId, Place, World};
 use crate::random::Random;
 
@@ -54,6 +55,8 @@ pub enum Outside {
     Spent,
     /// It was a bid of somebody who ran away from the auction, or was owed to a player who is deleted.
     Forfeit,
+    /// The casino opens with this much. The hours and the gods may give it more.
+    House,
 }
 
 /// What somebody has who is not in the game: in a save, say, or before they come.
@@ -137,6 +140,14 @@ const LOT: u8 = 3;
 /// the core.
 const GUILDS: u8 = 100;
 
+/// Like a guild it may owe gold. Nobody pays from this account by naming a purse.
+const CASINO: Account = Account::Outside(GUILDS - 1);
+
+/// Even an empty bank can be in debt, so its room may exceed a signed integer.
+pub fn house_takes(has: i32, coins: u32) -> u32 {
+    coins.min(i32::MAX.abs_diff(has))
+}
+
 impl From<Purse> for Account {
     fn from(purse: Purse) -> Account {
         match purse {
@@ -151,10 +162,41 @@ impl From<Purse> for Account {
 }
 
 /// See the head of this module.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Gold(gold::Gold);
 
+impl Default for Gold {
+    fn default() -> Gold {
+        let mut gold = gold::Gold::new();
+        let opened = gold.pay(Purse::Outside(Outside::House).into(), CASINO, 300_000);
+        debug_assert_eq!(opened, Ok(()), "both accounts open empty");
+        Gold(gold)
+    }
+}
+
 impl Gold {
+    fn transfer(&mut self, from: Purse, to: Purse, amount: u32) -> Result<(), CannotPay> {
+        let is_guild = matches!(from, Purse::Guild(_));
+        if is_guild
+            && self
+                .0
+                .has(from.into())
+                .is_some_and(|has| has < amount.into())
+        {
+            return Err(CannotPay::TooLittle);
+        }
+        self.0.pay(from.into(), to.into(), amount)
+    }
+
+    /// A stake is gone at once. The bank takes it only if the dealer wins it later.
+    pub(super) fn stakes(&mut self, who: CharacterId, wager: Wager) -> Result<(), CannotPay> {
+        self.transfer(
+            Purse::Hand(who),
+            Purse::Outside(Outside::Spent),
+            wager.amount(),
+        )
+    }
+
     /// Somebody or something has come, and brings this.
     fn open(&mut self, purse: Purse, amount: u32, from: Outside) {
         assert!(self.0.open(purse.into()), "{purse:?} is there already");
@@ -203,11 +245,7 @@ impl World {
     /// Takes from one and gives the same to another, or does nothing and says why. How much
     /// somebody may carry or have in the bank, whoever calls this has to ask before.
     pub fn pay(&mut self, from: Purse, to: Purse, amount: u32) -> Result<(), CannotPay> {
-        let is_guild = matches!(from, Purse::Guild(_));
-        if is_guild && self.gold_in(from).is_some_and(|has| has < amount.into()) {
-            return Err(CannotPay::TooLittle);
-        }
-        self.gold.0.pay(from.into(), to.into(), amount)
+        self.gold.transfer(from, to, amount)
     }
 
     /// What was paid just now goes back. So there is room for it, and it is there, also in a guild with
@@ -232,6 +270,60 @@ impl World {
         };
         self.pay(out_of, Purse::Hand(to), coins)?;
         Ok(Given { from, to })
+    }
+
+    /// What the casino has, or owes.
+    pub fn casino_gold(&self) -> i32 {
+        // An outside account exists from the start. Only outstanding hands can
+        // put the bank in debt. See paying_every_hand_cannot_overdraw_an_integer.
+        let gold = self.gold.0.has(CASINO).unwrap_or_default();
+        debug_assert!(i32::try_from(gold).is_ok());
+        gold as i32
+    }
+
+    /// A god sets the balance. A debt can be paid off this way too.
+    pub fn casino_has(&mut self, gold: i32) {
+        if gold < 0 {
+            return;
+        }
+        let has = self.casino_gold();
+        let house = Purse::Outside(Outside::House).into();
+        let (from, to) = if has < gold {
+            (house, CASINO)
+        } else {
+            (CASINO, house)
+        };
+        let paid = self.gold.0.pay(from, to, has.abs_diff(gold));
+        debug_assert_eq!(paid, Ok(()), "the balance is within the limit");
+    }
+
+    /// The bank earns with the hours.
+    pub fn casino_gets(&mut self, gold: i32) {
+        if let Ok(coins) = u32::try_from(gold) {
+            self.bank_takes(Outside::House, coins);
+        }
+    }
+
+    fn bank_takes(&mut self, from: Outside, coins: u32) {
+        let fits = house_takes(self.casino_gold(), coins);
+        let paid = self.gold.0.pay(Purse::Outside(from).into(), CASINO, fits);
+        debug_assert_eq!(paid, Ok(()), "a credit up to the ceiling");
+    }
+
+    pub(super) fn dealer_takes(&mut self, wager: Wager) {
+        self.bank_takes(Outside::Spent, wager.amount());
+    }
+
+    /// The house pays the whole prize. Gold that does not fit is gone.
+    pub(super) fn dealer_pays(&mut self, who: CharacterId, prize: Prize) -> u32 {
+        let spent = Purse::Outside(Outside::Spent);
+        let coins = prize.amount();
+        let paid = self.gold.0.pay(CASINO, spent.into(), coins);
+        debug_assert_eq!(paid, Ok(()), "the house pays even on credit");
+        if paid.is_err() {
+            return coins;
+        }
+        coins - self.pay_what_fits(spent, who, coins)
     }
 
     /// A guild pays for something, also what it does not have.
@@ -313,12 +405,15 @@ impl World {
 
     /// Somebody gets so much of it as their hand has room for: `add_gold` in utility.c. How much they may
     /// carry, whoever calls this has to ask before. The C++ server logs what has no room.
-    pub(crate) fn pay_what_fits(&mut self, from: Purse, who: CharacterId, amount: u32) {
-        if let Some(money) = self.money(who) {
-            let fits = amount.min(MOST - money.in_hand());
-            let paid = self.pay(from, Purse::Hand(who), fits);
-            debug_assert_eq!(paid, Ok(()), "there is room for it");
-        }
+    /// Returns how much reached the player.
+    pub(crate) fn pay_what_fits(&mut self, from: Purse, who: CharacterId, amount: u32) -> u32 {
+        let Some(money) = self.money(who) else {
+            return 0;
+        };
+        let fits = amount.min(MOST - money.in_hand());
+        let paid = self.pay(from, Purse::Hand(who), fits);
+        debug_assert_eq!(paid, Ok(()), "there is room for it");
+        if paid.is_ok() { fits } else { 0 }
     }
 
     fn coins_in_hand(&self, who: CharacterId) -> Option<Coins> {
