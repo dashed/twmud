@@ -296,7 +296,8 @@ impl World {
         self.properties = self.properties.saturating_add(u64::from(added));
     }
 
-    pub(crate) fn total_properties(&self) -> u64 {
+    /// How many random properties have been added since the world began.
+    pub fn total_properties(&self) -> u64 {
         self.properties
     }
 

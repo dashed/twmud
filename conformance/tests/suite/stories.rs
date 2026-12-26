@@ -1615,7 +1615,13 @@ fn city_with_an_inn(label: &str) -> World {
     let receptionist = format!("M 0 {RECEPTIONIST} 1 {INN}");
     let emperor = format!("M 0 {EMPEROR} 1 {THRONE}");
     let wraith = format!("M 0 {WRAITH} 1 {CELL}");
-    city_with(label, &[&receptionist, &emperor, &wraith])
+    let world = city_with(label, &[&receptionist, &emperor, &wraith]);
+    // The usual cup is worth two coins. The pawnshop rounds that down to nothing.
+    edit(&world, "tinyworld.obj", 3102, |cup| {
+        assert!(cup.contains("\n1 2 1\n"));
+        cup.replace("\n1 2 1\n", "\n1 1000 1\n")
+    });
+    world
 }
 
 /// Where the emperor looks for the hero of the land, to give them his ring.
@@ -3649,6 +3655,7 @@ fn pupils(seed: u64) -> History {
 /// Three more are in the keeps of the clans, and Dee is in the bank of the guilds, and in no guild.
 fn trade(seed: u64) -> History {
     const PKILLER: i32 = 1 << 3;
+    let [_, _, _, god] = people([BANK; 4]);
     let mut ann = in_room(BANK, ANN);
     ann.points.gold = 1000;
     ann.objects = vec![key(), cup(1, "beer cup", 3, 1), cup(2, "jug", 0, 0)];
@@ -3878,6 +3885,9 @@ fn trade(seed: u64) -> History {
             6,
         )
         .step("time passes", &[], 320)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step("after the sale", &[(GOD, "world")], 4)
         .stop()
 }
 
@@ -7490,6 +7500,31 @@ fn procedures_do_the_same() {
         (wishes, not_yet),
         (in_other_bodies, not_yet),
     ]);
+    for telling in &told.tellings {
+        let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
+        let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
+        let coins: u32 = paid
+            .split_once(" coins!")
+            .expect("payment")
+            .0
+            .parse()
+            .unwrap();
+        assert!(coins > 0);
+        let report = &telling.read[&("after the sale".to_owned(), GOD.to_owned())];
+        let total = report
+            .split_once("Amount of gold earned at the Pawn Shop: ")
+            .expect("accounts")
+            .1;
+        assert_eq!(
+            total
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .parse::<u32>()
+                .unwrap(),
+            coins
+        );
+    }
     let mut seen = told.seen.clone();
     seen.called.extend(gateways.seen.called);
     seen.called.extend(bodies.seen.called);

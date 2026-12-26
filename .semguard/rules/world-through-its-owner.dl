@@ -31,6 +31,9 @@ owner("remodels", "game::gods::tinkering::fiddle").
 owner("remove_room", "game::gods::purging::crumbles").
 % Items (B1): a new one that makes sounds has its first timer, and so has what comes out of a save.
 owner("add_item", "game::newcomers::Rolled::put").
+% The world's accounts change when an item gains a property or the pawnshop pays for it.
+owner("count_property", "game::world::making").
+owner("pawnshop_pays", "game::pawnshop::buys").
 % A corpse also has its first sound before it becomes a container.
 owner("lay_out", "game::newcomers::lay_out").
 % A look at the save of somebody who is away goes into a world of its own, and nothing sounds there.

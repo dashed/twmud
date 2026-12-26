@@ -1,0 +1,11 @@
+% A random property counts towards the total in `world` as soon as the item gets it.
+%
+% The comparison can roll a copy outside the world. The server must count the result of the roll.
+% `varied` hands its result to its caller. The comparison helper `varied_item` throws the result away.
+% This rule sees the two calls in the same function, not whether the right result is passed.
+rolls(F, File, Line) :- ref(F, "game::world::making::property::add_property", "call", File, Line), F != "game::world::making::varied".
+rolls(F, File, Line) :- ref(F, "game::world::making::varied", "call", File, Line), F != "game::world::making::varied_item".
+counts(F) :- ref(F, "game::world::live::World::count_property", _, _, _).
+missed(F, File, Line) :- rolls(F, File, Line), !counts(F).
+missed(F, File, Line) :- ref(F, "game::world::making::varied_item", "call", File, Line).
+missed(F, File, Line), runs(F, _)

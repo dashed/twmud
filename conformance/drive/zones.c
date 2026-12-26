@@ -676,7 +676,8 @@ static bool obey(char *request)
         room_iterate((room_iterate_func)print_room, 0);
         print_timers();
         /* Nothing else shows at once that a generator was asked too often. */
-        printf("next %d drawn %ld\n", number_range(0, 1023), drawn);
+        const long before = drawn;
+        printf("next %d drawn %ld randoms %ld\n", number_range(0, 1023), before, random_count);
     }
     else return false;
     return true;

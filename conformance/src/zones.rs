@@ -308,7 +308,9 @@ impl Game {
                 self.noted = self.state();
                 let drawn = self.random.drawn;
                 let next = self.random.number_range(0, 1023);
-                self.noted.push(format!("next {next} drawn {drawn}"));
+                let randoms = self.world.total_properties();
+                self.noted
+                    .push(format!("next {next} drawn {drawn} randoms {randoms}"));
             }
         }
         std::mem::take(&mut self.noted)

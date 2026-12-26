@@ -538,7 +538,7 @@ impl Sessions {
             };
             self.all.insert(id, session);
             if enters {
-                self.peak = self.peak.max(self.playing());
+                self.peak = self.peak.max(self.playing_count());
             }
         }
         match heard {
@@ -939,7 +939,7 @@ impl Sessions {
         sent
     }
 
-    fn playing(&self) -> usize {
+    fn playing_count(&self) -> usize {
         self.all
             .values()
             .filter(|one| matches!(one.stage, Stage::Playing(..)))
@@ -948,7 +948,7 @@ impl Sessions {
 
     /// Most and current players, excluding the menu and bodies that have lost their link.
     pub(crate) fn attendance(&self) -> (usize, usize) {
-        (self.peak, self.playing())
+        (self.peak, self.playing_count())
     }
 
     /// All connections, the newest first.
