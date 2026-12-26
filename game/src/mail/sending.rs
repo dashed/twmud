@@ -255,7 +255,7 @@ fn stores(
     to: &FileName,
     by_god: bool,
 ) {
-    let waits = waiting(game, to);
+    let waits = waiting(game, to, to.as_str().as_bytes());
     let has_enough = |waits: &Waiting| waits.count >= MOST_LETTERS;
     if waits.as_ref().is_ok_and(has_enough) && !by_god {
         let text = "Sorry, I think that player has enough waiting for him...\n\r";
@@ -356,8 +356,7 @@ fn writes(
     let apart = settle_for_a_letter(game);
     let written = install(&mut game.letters().disk(to, apart), &file);
     if let Err(failed) = written {
-        let letters = format!("mail/{}/{}", to.letter(), to.as_str());
-        all_gods_read(game, &not_written(letters, &failed));
+        all_gods_read(game, &not_written(super::file_name(to), &failed));
         // Later the letter is in its place, and whoever sent it must not have the item as well.
         if failed.step != Step::FlushFolder {
             return false;

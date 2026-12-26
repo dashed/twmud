@@ -36,15 +36,10 @@ fn numbers(item: &ItemTraits) -> impl Iterator<Item = i32> {
 }
 
 /// A spell by its number. What stands there and is none is only noted.
-fn spell_of(
-    stage: &mut impl Played,
-    number: i32,
-    item: &ItemTraits,
-    complaint: &str,
-) -> Option<Skill> {
+fn spell_of(stage: &mut impl Played, number: i32, item: &ItemTraits) -> Option<Skill> {
     let spell = within::spell(number);
     if spell.is_none() {
-        complain(stage, complaint, number, item);
+        complain(stage, number, item);
     }
     spell
 }
@@ -55,9 +50,17 @@ fn is_here(stage: &impl Played, who: CharacterId) -> bool {
     stage.world().character(who).is_some()
 }
 
-fn complain(stage: &mut impl Played, complaint: &str, number: i32, item: &ItemTraits) {
+fn complain(stage: &mut impl Played, number: i32, item: &ItemTraits) {
+    let (complaint, end) = match item.kind.known() {
+        Some(ItemKind::Potion) => ("Illegal Potion Spell:", ""),
+        Some(ItemKind::Staff) => ("Illegal Staff Spell:", ""),
+        _ => ("Illegal spell", "\n"),
+    };
     let text = format!("{complaint} {number} on ");
-    all_gods_read(stage, &[text.as_bytes(), item.name.as_bytes()].concat());
+    all_gods_read(
+        stage,
+        &[text.as_bytes(), item.name.as_bytes(), end.as_bytes()].concat(),
+    );
 }
 
 /// What somebody carries by this name, or holds.
@@ -137,7 +140,7 @@ pub fn quaff<S: Played>(stage: &mut S, argument: &[u8]) {
         if !is_here(stage, me) {
             break;
         }
-        let Some(spell) = spell_of(stage, number, &potion, "Illegal Potion Spell:") else {
+        let Some(spell) = spell_of(stage, number, &potion) else {
             continue;
         };
         if !potion.flags.has(ItemFlags::MAGIC) || !fades(stage, me) {
@@ -169,7 +172,7 @@ pub fn recite<S: Played>(stage: &mut S, argument: &[u8]) {
         let text = "Recite is normally used for scrolls.";
         return stage.act(&Act::new(text, me), To::Actor);
     }
-    let spells = numbers(&scroll).filter_map(|n| spell_of(stage, n, &scroll, "Illegal spell"));
+    let spells = numbers(&scroll).filter_map(|n| spell_of(stage, n, &scroll));
     let spells: Vec<Skill> = spells.collect();
     let is_for_all = [Skill::WordOfRecall, Skill::Identify]
         .into_iter()
@@ -239,7 +242,7 @@ fn tap<S: Played>(stage: &mut S, id: ItemId, staff: &ItemTraits) {
     if charges <= 0 {
         return reads(stage, stage.player(), "The staff seems powerless.\n\r");
     }
-    let Some(spell) = spell_of(stage, number, staff, "Illegal Staff Spell:") else {
+    let Some(spell) = spell_of(stage, number, staff) else {
         return;
     };
     if is_impolite(stage, spell) || fades(stage, stage.player()) {
@@ -255,7 +258,7 @@ fn point<S: Played>(stage: &mut S, id: ItemId, wand: &ItemTraits, rest: &[u8]) {
     let me = stage.player();
     let [_, _, charges, number] = wand.values;
     let powerless = "The wand seems powerless.\n\r";
-    let Some(spell) = spell_of(stage, number, wand, "Illegal spell") else {
+    let Some(spell) = spell_of(stage, number, wand) else {
         return reads(stage, me, powerless);
     };
     let (whom, _) = first_that_counts(rest);

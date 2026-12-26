@@ -13,7 +13,7 @@ use game::calendar::UnixTime;
 use game::channels::log::not_written;
 use game::guilds;
 use game::last_corpse::{Apart, Corpses};
-use game::mail::{Done, Letters};
+use game::mail::{self, Done, Letters};
 use game::notes::{End, Full, Line, Note};
 use game::player::away::{Saves, ToDelete};
 use game::save::{FileName, Installed};
@@ -26,7 +26,6 @@ use rules::install::{Step, install};
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
 const LISTS: &str = "eqlist.d";
-const LETTERS: &str = "mail";
 /// `tw` looks here at each start.
 const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
@@ -337,8 +336,9 @@ impl Corpses for OfPlayers<'_> {
 impl OfPlayers<'_> {
     /// `make_mail_filename`
     fn name(&self, to: &FileName, behind: &str) -> PathBuf {
-        let folder = self.files.lib.join(LETTERS).join(to.letter());
-        folder.join(format!("{}.mail{behind}", to.as_str()))
+        self.files
+            .lib
+            .join(format!("{}{behind}", mail::file_name(to)))
     }
 }
 

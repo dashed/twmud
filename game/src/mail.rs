@@ -86,6 +86,11 @@ pub trait Mailing: Saving + Making {
     fn letters(&mut self) -> impl Letters;
 }
 
+/// The file of these letters, as it also appears in the log.
+pub fn file_name(to: &FileName) -> String {
+    format!("mail/{}/{}.mail", to.letter(), to.as_str())
+}
+
 /// What waits for somebody.
 #[derive(Default)]
 struct Waiting {
@@ -99,12 +104,12 @@ struct Waiting {
 /// would find one that comes behind the damage.
 struct Damaged;
 
-fn waiting(game: &mut impl Mailing, to: &FileName) -> Result<Waiting, Damaged> {
-    let name = to.as_str();
+fn waiting(game: &mut impl Mailing, to: &FileName, name: &[u8]) -> Result<Waiting, Damaged> {
     let read = game.letters().read(to);
     let file = match read {
         Ok(file) => file.unwrap_or_default(),
         Err(why) => {
+            let name = to.as_str();
             the_file_has(
                 game,
                 &format!("MAIL - the letters for {name} cannot be read: {why}"),
@@ -113,7 +118,7 @@ fn waiting(game: &mut impl Mailing, to: &FileName) -> Result<Waiting, Damaged> {
         }
     };
     let Ok(found) = file::read(&file) else {
-        let line = format!("MAIL - Invalid Magic Numero in {name} file");
+        let line = [b"MAIL - Invalid Magic Numero in ", name, b" file"].concat();
         logs(game, Entry::new(Subject::Errors, Gods::From(GRUNT), &line));
         return Err(Damaged);
     };
@@ -134,16 +139,16 @@ fn log_half_a_letter(game: &mut impl Mailing, to: &FileName) {
 
 /// Whose letters those are that somebody asks for. A god in a monster asks for their own. None for a
 /// monster, whatever it is called.
-fn file_of(world: &World, who: CharacterId) -> Option<FileName> {
-    FileName::of(real_names(world, who))
+fn for_me(game: &mut impl Mailing, who: CharacterId) -> Option<(Waiting, FileName)> {
+    let name = real_names(game.world(), who).to_vec();
+    let to = FileName::of(&name)?;
+    Some((waiting(game, &to, &name).ok()?, to))
 }
 
 /// Tells somebody how many letters wait for them: `do_mail_check`. If there are none, they read that only
 /// if they have `asked`, and not when they come into the game.
 pub fn checks(game: &mut impl Mailing, who: CharacterId, asked: bool) {
-    let to = file_of(game.world(), who);
-    let waiting = to.and_then(|to| waiting(game, &to).ok());
-    match waiting.map_or(0, |waiting| waiting.count) {
+    match for_me(game, who).map_or(0, |(waiting, _)| waiting.count) {
         0 if asked => {
             game.tell(who, "Nope... nothing for you.  Try again tommorow :)\n\r");
         }
@@ -160,8 +165,7 @@ pub fn checks(game: &mut impl Mailing, who: CharacterId, asked: bool) {
 /// It is all theirs and in their save before its letters go. If either fails, they have nothing of it,
 /// and it waits on.
 pub fn receives(game: &mut impl Mailing, who: CharacterId) {
-    let to = file_of(game.world(), who);
-    let waits = to.and_then(|to| Some((waiting(game, &to).ok()?, to)));
+    let waits = for_me(game, who);
     let Some((waits, to)) = waits.filter(|(waits, _)| waits.count > 0) else {
         return game.tell(who, "Sorry, I have nothing in storage for you.\n\r");
     };
