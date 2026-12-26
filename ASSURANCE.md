@@ -178,6 +178,7 @@ that no pair is missing here.
 | `alignment` | where somebody stands after a kill | up to 2,000,000,000 either way | nobody gets beyond 1,000 by playing |
 | `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
 | `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
+| `bids` | which bids count, and which prices somebody may ask | all | that they have so much gold, which is asked behind it there, and in `bid` here |
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
