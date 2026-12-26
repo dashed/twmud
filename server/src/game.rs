@@ -477,7 +477,8 @@ impl Outside for Game {
     }
 
     fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing> {
-        let save = self.play(sessions).save_of(name).ok()??;
+        // UpdateCharFull counts the equipment from the file, even for one who plays.
+        let save = self.play(sessions).whole_save(name).ok()??;
         Some(player::standing(save.save()))
     }
 

@@ -6282,6 +6282,8 @@ fn the_log(seed: u64) -> History {
     let lines: Lines = &[(GOD, "setlog connect"), (DEE, "setlog connect")];
     told(story, "of connections", lines)
         .log_in(CID)
+        // The list of addresses reads even a playing character from their file.
+        .step("find again", &[(GOD, "find !update all")], 4)
         .log_in(FAY)
         .hangs_up(CID, 5)
         .log_in(CID)
@@ -7124,6 +7126,17 @@ fn gods_read_of_the_log_what_they_want() {
         ("in a monster", GOD, "PLAYER ERROR \n"),
         ("propcid answers", GOD, cid),
         (
+            "find again",
+            GOD,
+            "All characters in the database have been updated",
+        ),
+        (
+            "find again",
+            GOD,
+            "[Object (V) 32060 does not exist in database.]",
+        ),
+        ("find again", DEE, "[Propcid: Made relic from whole cloth!]"),
+        (
             "propcid answers",
             GOD,
             "[Object (V) 32060 does not exist in database.]",
@@ -7200,6 +7213,7 @@ fn gods_read_of_the_log_what_they_want() {
         ("it rings again", EVE, bell),
         ("propfay answers", FAY, fay),
         ("propfay answers", GOD, fay),
+        ("find again", ANN, "whole cloth"),
         ("propfay answers", EVE, fay),
         ("propfay answers", GOD, "[Propfay"),
     ];
