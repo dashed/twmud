@@ -7,9 +7,9 @@
 
 use std::ops::RangeInclusive;
 
-use super::{Blow, stop};
+use super::behind::{Stab, infuriates};
+use super::stop;
 use crate::pulse::ROUND;
-use crate::random::Random;
 use crate::sight::can_see;
 use crate::skills::Skill;
 use crate::slot::Slot;
@@ -123,26 +123,25 @@ pub(crate) fn diverts(stage: &mut impl Magic, actor: CharacterId, to: CharacterI
     stage.attacks(enemy, to);
 }
 
-/// Somebody has come behind whom they stab. Whoever notices that is struck as by any other blow, and by
-/// whoever `circles` around them in a fight perhaps not at all: `do_backstab`.
+/// Somebody has come behind whom they stab, and perhaps `circles` around them in a fight: `do_backstab`.
 pub(crate) fn stabs(stage: &mut impl Magic, who: CharacterId, whom: CharacterId, circles: bool) {
     // Both are as they were before the fight, in which nobody hides.
     let is_busy = stage.world().opponent(whom).is_some();
-    let sees = can_see(stage, whom, who);
-    let bonus = if is_busy { 4 } else { 0 } - if sees { 0 } else { 4 };
+    let sees_them = can_see(stage, whom, who);
     faces(stage, who, whom);
 
-    let around = stage.world().attackers(whom).count() as i32;
-    if circles && is_safe(stage, whom, who, Skill::Circle, 2 + around) {
-        return;
-    }
     let world = stage.world();
-    let has_learned = world.skill_of(who, Skill::Backstab).unwrap_or(0) > 0;
-    let is_awake = world.is_awake(whom);
-    let goes_in = has_learned && !(is_awake && is_safe(stage, whom, who, Skill::Backstab, bonus));
-    let (tires, blow) = match goes_in {
-        true => (10, Blow::Backstab),
-        false => (5, Blow::Plain),
+    let stab = Stab {
+        circles,
+        has_learned: world.skill_of(who, Skill::Backstab).unwrap_or(0) > 0,
+        is_awake: world.is_awake(whom),
+        is_busy,
+        sees_them,
+    };
+    let attackers = world.attackers(whom).count() as i32;
+    let comes = stab.comes_to(attackers, |by, more| is_safe(stage, whom, who, by, more));
+    let Some((blow, tires)) = comes else {
+        return;
     };
     stage.world_mut().pay_movement(who, tires);
     // Either may be gone by it. Whatever comes next asks who fights whom.
@@ -162,10 +161,9 @@ fn is_safe(
     escape.comes(stage.random())
 }
 
-/// Whether somebody who was struck from behind turns on whoever did it: the likelier, the fewer attack
-/// them. Nobody can who is held.
+/// Whether somebody who was struck from behind turns on whoever did it. Nobody can who is held.
 pub(crate) fn is_infuriated(stage: &mut impl Magic, who: CharacterId) -> bool {
     let world = stage.world();
-    let around = world.attackers(who).count().max(1) as i32;
-    world.captor(who).is_none() && stage.random().number(1, 99) <= 100 / around
+    let attackers = world.attackers(who).count() as i32;
+    world.captor(who).is_none() && infuriates(attackers, stage.random())
 }

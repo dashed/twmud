@@ -106,8 +106,11 @@ for name in $names; do
   "$cut" "$whole.ii" "$name.c" > "$out/$name.c" || { echo "$name: see above what is missing" >&2; bad=1; continue; }
 
   # Without -O: that looks at the whole file, and makes of the same text sometimes this, sometimes that.
+  # The compiler also leaves less room on the stack where it has seen all functions that are called, and
+  # those of a class stand elsewhere in the cut. Both the cut and the whole file are made with the same
+  # options, so the comparison says as much as before.
   same=(-O0 -fno-inline -fno-stack-protector -fcf-protection=none -fno-asynchronous-unwind-tables \
-    -fno-builtin -w -c)
+    -fno-ipa-stack-alignment -fno-builtin -w -c)
   g++ -std=gnu++98 "${same[@]}" "$whole.ii" -o "$whole.o"
   g++ -x c++ "${same[@]}" "$out/$name.c" -o "$out/$name.o"
   code "$whole.o" > "$whole.code"

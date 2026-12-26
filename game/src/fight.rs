@@ -23,6 +23,7 @@ use rules::position::Position;
 
 pub(crate) mod aims;
 pub mod attacks;
+mod behind;
 mod blow;
 mod consider;
 mod damage;
@@ -37,6 +38,7 @@ mod whom;
 mod words;
 
 pub use crate::carrying::Loot;
+pub use behind::{Stab, infuriates};
 pub use blow::{Blow, Power, dodges, hits, sight_of, strike, sure};
 pub use consider::consider;
 pub(crate) use damage::name_of;

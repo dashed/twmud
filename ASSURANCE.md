@@ -187,6 +187,7 @@ that no pair is missing here.
 | `scraps` | what breaks when somebody is hurt | one try, for any thing | up to 76 tries: see below |
 | `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
 | `skill` | how well somebody can do something | two changes, up to a quarter of a `long` each | that more are added one by one is read |
+| `stabs` | what comes of a stab from behind, and whether they turn around | all | who escapes a skill: `feats::as_many_are_safe_as_in_the_server` |
 | `strength` | steps of strength, and what it lets a monster wield | up to 12 steps, from every strength | that more only repeat the step is read; a loop around them: `effects::armed` |
 | `worth` | what a monster is worth to whoever kills it | any monster below level 10; at any level, one that has nothing but attacks | the two together above level 9, where the factor is a fraction: each shipped monster at one level, some at every level, `world::the_shipped_world_is_as_in_the_original` |
 
