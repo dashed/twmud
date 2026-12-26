@@ -1,12 +1,14 @@
 //! The procedures that are compiled in for a kind of monster or item, or for a room, as far as they take
 //! commands before the game looks what these do for everybody. A keeper sells, a receptionist has rooms, the
 //! bank keeps gold, a board has messages, a fountain has water, nobody gets all that is donated at once, a
-//! room buys anything, sells corpses or pets or clears its floor, and a portal leads to another room.
+//! room buys anything, sells corpses or pets, clears its floor or hears prayers, a portal or a berry leads to
+//! another room, and somebody comes out of a lamp.
 //!
 //! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
 //! of rooms and of items that are not here take nothing, and nobody counts that.
 
 use game::behind::{self, Sells};
+use game::berry::{self, BERRY};
 use game::boards::{self, BoardNumber};
 use game::commands::CommandNumber;
 use game::dump::DUMPS;
@@ -24,7 +26,8 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, World};
 use game::world::number::RoomNumber;
 use game::{
-    bank, carrying, clans, drinking, dump, guilds, inn, pawnshop, presence, shops, socials,
+    bank, carrying, clans, drinking, dump, guilds, inn, lamp, pawnshop, prayers, presence, shops,
+    socials,
 };
 
 use crate::acting::Owner;
@@ -66,6 +69,8 @@ procedures! {
     Altar,
     /// The room is a bank.
     Bank,
+    /// Whoever eats the item is somewhere else.
+    Berry,
     /// The item is a board.
     Board,
     /// The room has the chests for what somebody donates.
@@ -82,12 +87,16 @@ procedures! {
     GuildBank,
     /// The monster has a shop.
     Keeper,
+    /// Whoever comes out of the item serves whoever wears it.
+    Lamp,
     /// The room has the corpses of players behind it.
     Morgue,
     /// The room gives a little for anything.
     Pawnshop,
     /// The room has pets for sale behind it.
     PetShop,
+    /// Whoever prays in the room gets what is kept for them behind it.
+    Prayers,
     /// The monster has rooms for whoever leaves.
     Receptionist,
     /// Here somebody gives a thing other words.
@@ -143,6 +152,7 @@ pub fn of_room(number: RoomNumber) -> Option<Procedure> {
         (Procedure::Morgue, &[MORGUE]),
         (Procedure::Pawnshop, &[PAWNSHOP]),
         (Procedure::PetShop, &PET_SHOPS),
+        (Procedure::Prayers, &[prayers::ALTAR]),
         (Procedure::Renamer, &RENAMERS),
     ];
     let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
@@ -172,9 +182,11 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
 }
 
 fn in_item(item: &Item) -> Option<Found> {
-    match BoardNumber::of(item.number()) {
-        Some(_) => Some(Found::Of(Procedure::Board)),
-        None => Gateway::of_item(item).map(Found::Gateway),
+    match item.number() {
+        BERRY => Some(Found::Of(Procedure::Berry)),
+        number if BoardNumber::of(number).is_some() => Some(Found::Of(Procedure::Board)),
+        number if lamp::is_lamp(number) => Some(Found::Of(Procedure::Lamp)),
+        _ => Gateway::of_item(item).map(Found::Gateway),
     }
 }
 
@@ -199,15 +211,20 @@ pub fn takes<P>(
         Found::Of(procedure) => match procedure {
             Procedure::Altar => clans::altar(play, who, command, argument),
             Procedure::Bank => bank::command(play, who, command, argument),
+            Procedure::Berry => berry::hears(play, who, command, argument),
             Procedure::Board => boards::hears(play, who, command, argument),
             Procedure::Chests => carrying::is_too_much(play, who, command, argument),
             Procedure::Dump => dump::command(play, who, command, argument),
             Procedure::Forger => clans::forge::command(play, who, command, argument),
             Procedure::Fountain => drinking::at_a_fountain(play, who, command, argument),
             Procedure::GuildBank => guilds::bank::command(play, who, command, argument),
+            Procedure::Lamp => {
+                matches!(owner, Owner::Item(lamp) if lamp::hears(play, lamp, who, command, argument))
+            }
             Procedure::Morgue => behind::command(play, Sells::Corpses, who, command, argument),
             Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
+            Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
             Procedure::Gateway | Procedure::Keeper | Procedure::Receptionist | Procedure::Still => {
                 false

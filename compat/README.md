@@ -104,6 +104,14 @@ committed; with the patches applied some of them move by a few lines.
   64-bit `cmdset` it sets bits 31 to 63, and `HAS_GCMD` tests the same
   sign-extended value. Saves keep 32 bits, which still hold bit 31, and no
   command uses bits 32 to 63, so nothing behaves differently.
+- **An astral berry is not used up by whoever does not eat it**
+  (`astral_berry`, `spec_astral.c`). Whoever types `eat berry` where one is
+  goes to the astral plane, also if it lies on the floor, or if they are too
+  full for it. Only a fight keeps them.
+- **Whoever prays pays no more than they have** (`pray_for_items`,
+  `spec_rooms.c`). With no gold they get what Odin keeps for them all the
+  same, as often as they pray. No file has such a thing: a god has to write
+  the name of a player on one.
 - **An alias that leads to itself through `vprint` or `at`** goes round up to
   200 times (`interpreter.c:215`): these hand the rest of their line to the
   interpreter again. Each time the line is a space longer, so it ends with

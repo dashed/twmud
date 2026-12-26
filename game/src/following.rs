@@ -80,7 +80,7 @@ pub fn charm(
     })
 }
 
-/// The same for a monster that somebody has paid for. It is as wild as it was.
+/// The same for a monster that somebody has paid for, or that has come out of a lamp. It is as wild as it was.
 pub fn is_sold(
     game: &mut impl Stage,
     who: CharacterId,

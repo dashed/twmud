@@ -89,13 +89,13 @@ fn rooms_and_items_have_the_procedures_of_the_server() {
         ("morgue_shops", Some(Morgue)),
         ("pawnshop", Some(Pawnshop)),
         ("pet_shops", Some(PetShop)),
-        ("pray_for_items", None),
+        ("pray_for_items", Some(Prayers)),
         // This one stays out: see game/README.md.
         ("storeroom", None),
         // Items.
-        ("astral_berry", None),
+        ("astral_berry", Some(Berry)),
         ("board", Some(Board)),
-        ("genie_lamp", None),
+        ("genie_lamp", Some(Lamp)),
         ("mirror", Some(Gateway)),
         ("obj_hero_ring", None),
         ("portal", Some(Gateway)),

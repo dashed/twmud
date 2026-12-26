@@ -1280,6 +1280,15 @@ fn bread(number: i16) -> Object {
     }
 }
 
+/// It takes whoever eats it to the astral plane.
+fn astral_berry(number: i16) -> Object {
+    Object {
+        vnum: 552,
+        name: b"berry".to_vec(),
+        ..bread(number)
+    }
+}
+
 /// It has room for 16 units, and has so many of this liquid.
 fn cup(number: i16, name: &str, has: i32, liquid: i32) -> Object {
     Object {
@@ -2638,7 +2647,7 @@ fn fights(seed: u64) -> History {
     // Strength is 18/100, and dexterity 18.
     (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
     // Something to read, as in all other stories: `KNOWN`.
-    ann.objects = vec![key()];
+    ann.objects = vec![key(), astral_berry(2)];
     // Whoever is wounded at all tries to run without a word, too.
     let mut cid = healthy(CAFE, CID);
     cid.wimpy = 3_000;
@@ -2713,7 +2722,11 @@ fn fights(seed: u64) -> History {
             ],
             30,
         )
-        .step("what is left", &[(ANN, "look"), (ANN, "score")], 4)
+        .step(
+            "what is left",
+            &[(ANN, "look"), (ANN, "eat berry"), (ANN, "score")],
+            5,
+        )
         .step("time passes", &[], 150)
         .stop()
 }
@@ -3565,12 +3578,15 @@ fn gateways(label: &str) -> World {
     world
 }
 
-/// Two go the whole way, the one behind the other, look into each pool, and leave by two of them.
+/// Two go the whole way, the one behind the other, look into each pool, and leave by two of them. A third one
+/// comes to the pools and eats a berry there.
 fn ways_to_other_rooms(seed: u64) -> History {
     const THROUGH: [&str; 3] = ["mirror", "pool", "portal"];
     let mut ann = in_room(MIRROR, ANN);
     // So that it is in the logs of what everybody has: see `KNOWN`.
     ann.objects = vec![key()];
+    let mut cid = in_room(POOLS, CID);
+    cid.objects = vec![astral_berry(1), astral_berry(2)];
     let mut story = History::new("gateways", seed, gateways)
         .player(ANN, ann, false)
         .player(BOB, in_room(MIRROR, BOB), false)
@@ -3606,6 +3622,22 @@ fn ways_to_other_rooms(seed: u64) -> History {
     let looks: Vec<(&str, &str)> = looks.iter().map(|look| (ANN, look.as_str())).collect();
     story
         .step("the pools", &looks, 18)
+        .player(CID, cid, false)
+        .log_in(CID)
+        .step(
+            "a berry",
+            &[
+                (CID, "eat a berry"),
+                (CID, "drop berry"),
+                // It lies there, and that is enough.
+                (CID, "eat berry"),
+                (CID, "eat bread"),
+                (CID, "get berry"),
+                (CID, "eat berry"),
+                (CID, "eat berry"),
+            ],
+            9,
+        )
         .step(
             "one has a name",
             &[
@@ -3718,6 +3750,116 @@ fn pets(seed: u64) -> History {
         )
         .step("time passes", &[], 320)
         .step("who is left", &[(ANN, "look"), (CID, "look")], 3)
+        .stop()
+}
+
+/// The altar of Odin, who keeps things in the room behind it.
+const ODIN: i32 = 3054;
+const BREAD: i32 = 3010;
+const PASTRY: i32 = 3011;
+
+/// Odin has a loaf for Ann, which says so twice, and a pastry for nobody. At his altar somebody can speak and
+/// fight here, or a wolf out of a lamp could do neither.
+fn altar(label: &str) -> World {
+    const SILENT_AND_PEACEFUL: &str = "\n134 1560 0\n";
+    let lies = |kind| format!("O 0 {kind} 1 {}", ODIN + 1);
+    let resets = [lies(BREAD), lies(PASTRY), format!("M 0 {DUMMY} 1 {ODIN}")];
+    let world = world_with(label, &resets.each_ref().map(String::as_str));
+    edit(&world, "tinyworld.obj", BREAD, |bread| {
+        let is_for = |name| format!("E\nitem_for_{name}~\nOdin keeps it.\n~\n");
+        [bread, &is_for(ANN), &is_for("PropAnn")].concat()
+    });
+    edit(&world, "tinyworld.mob", DUMMY, toughen);
+    edit(&world, "tinyworld.wld", ODIN, |room| {
+        assert!(room.contains(SILENT_AND_PEACEFUL), "{room}");
+        let room = room.replace(SILENT_AND_PEACEFUL, "\n134 8 0\n");
+        with_ways(&room, "0123", &[])
+    });
+    world
+}
+
+/// From it a wolf comes out so many times, or whoever this is.
+fn lamp(number: i16, times: i32, kind: i32) -> Object {
+    Object {
+        vnum: 30_052,
+        type_flag: 12,
+        wear_flags: 1 | 16_384,
+        name: b"lamp magic brass".to_vec(),
+        value: [0, 0, times, kind],
+        ..item(number, -1)
+    }
+}
+
+/// Ann prays until she has no gold left, and nobody hears Bob. Then a wolf comes out of her lamp twice, and she
+/// calls it back out of a fight. Bob has a lamp with nobody in it.
+fn wishes(seed: u64) -> History {
+    let mut ann = in_room(ODIN, ANN);
+    ann.points.gold = 30;
+    ann.objects = vec![key(), lamp(1, 2, WOLF)];
+    let mut bob = in_room(ODIN, BOB);
+    bob.objects = vec![lamp(2, 1, 32_767)];
+    History::new("wishes", seed, altar)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "prayers",
+            &[
+                (BOB, "pray"),
+                (ANN, "pray"),
+                (ANN, "score"),
+                (ANN, "pray for bread"),
+                (ANN, "score"),
+                (ANN, "look"),
+            ],
+            8,
+        )
+        .step(
+            "nobody comes",
+            &[
+                // It has to be worn, and called by its name.
+                (ANN, "rub lamp"),
+                (ANN, "hold lamp"),
+                (ANN, "rub key"),
+                (ANN, "rub"),
+                (BOB, "hold lamp"),
+                (BOB, "rub lamp"),
+                (BOB, "rub lamp"),
+                (BOB, "remove lamp"),
+            ],
+            9,
+        )
+        .step(
+            "a wolf",
+            &[
+                (ANN, "rub lamp"),
+                (ANN, "look"),
+                (ANN, "rub brass"),
+                (ANN, "order wolf say yes"),
+                (ANN, "order wolf kill dummy"),
+                (ANN, "look"),
+            ],
+            14,
+        )
+        .step(
+            "it goes back",
+            &[
+                (ANN, "remove lamp"),
+                (ANN, "look"),
+                (ANN, "remove lamp"),
+                (ANN, "hold lamp"),
+                (ANN, "rub lamp"),
+                (ANN, "remove all"),
+                (ANN, "hold lamp"),
+                (ANN, "remove lamp"),
+                (ANN, "hold lamp"),
+                (ANN, "rub lamp"),
+                (ANN, "remove lamp"),
+            ],
+            14,
+        )
+        .step("time passes", &[], 320)
         .stop()
 }
 
@@ -4844,10 +4986,12 @@ fn procedures_do_the_same() {
     let mut seen = told.seen.clone();
     let gateways = tell_all(ways_to_other_rooms, &not_yet);
     let bought = tell_all(pets, &not_yet);
+    let wished = tell_all(wishes, &not_yet);
     seen.called.extend(gateways.seen.called);
     let bodies = tell_all(in_other_bodies, &not_yet);
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());
+    seen.called.extend(wished.seen.called.clone());
     let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(
@@ -4882,5 +5026,17 @@ fn procedures_do_the_same() {
         "bought a rottweiler as a pet.",
         "'My Name is Rex'",
         "SPCA rules",
+    ]);
+    wished.are_read(&[
+        "a prayer to Odin.",
+        "You notice a faint light in Odin's eye.",
+        "loaf of bread slowly fades into existence.",
+        "This lamp messed up.",
+        "The smoke becomes more dense, collating into a wolf.",
+        "Your wish is my command, Master",
+        "What is your bidding, my master?",
+        "a wolf (charmed) is here, fighting Chryseis",
+        "A wolf dissapates into a cloud of smoke, which is sucked into thing 1.",
+        "polishes thing 1 to a bright shine.",
     ]);
 }
