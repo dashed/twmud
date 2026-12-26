@@ -7,8 +7,8 @@
 //! on.
 //!
 //! The dead fight nobody, and nobody fights who is gone. Somebody can still aim at the dead, until
-//! there is a corpse, and at who went to another room: until their next turn, which ends such a
-//! fight ([`Turn::Apart`]).
+//! there is a corpse, or at somebody in another room. Their next turn ends such a fight
+//! ([`Turn::Apart`]) unless they spend it letting go of a hold.
 //!
 //! Somebody can hold whom they fight, as a shifter does with `bind`. That is a part of their fight and
 //! nothing of its own: only one holds somebody, whoever is held has nobody in their own grip, and is free
@@ -24,6 +24,9 @@ use super::super::number::Direction;
 use super::arena::Id;
 use super::rhythm::Rhythms;
 use super::{CharacterId, World};
+
+#[cfg(kani)]
+mod proofs;
 
 /// Why somebody does not begin to fight or to charge. Nothing has changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +48,8 @@ pub enum CannotAim {
 pub enum Turn {
     /// They can strike the other one: both live and are in the same room, or both are in none.
     Strikes(CharacterId, CharacterId),
-    /// The other one is somewhere else or dead. Whoever asked sees to it that they stop, for
-    /// somebody may read something of that: `game::fight::stop`.
+    /// The other one is somewhere else or dead. Whoever asked sees to it that they stop,
+    /// or first spend this turn letting go of a hold.
     Apart(CharacterId, CharacterId),
 }
 
@@ -70,10 +73,44 @@ fn pairs(aims: &[Aim]) -> impl Iterator<Item = (CharacterId, CharacterId)> {
     aims.iter().rev().map(pair)
 }
 
+/// An explicit stop releases a hold even if the person has no opponent.
+/// On death the server calls stop_fighting only for a combatant.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum End {
+    Stop,
+    Death,
+}
+
+impl Fights {
+    fn opponent(&self, who: CharacterId) -> Option<CharacterId> {
+        self.fights.at(who.birth()).map(Id::new)
+    }
+
+    fn captor(&self, whom: CharacterId) -> Option<CharacterId> {
+        let mut holders = self.holders.iter().copied();
+        holders.find(|who| self.opponent(*who) == Some(whom))
+    }
+
+    fn releases(&mut self, who: CharacterId) {
+        let captor = self.captor(who);
+        self.holders
+            .retain(|one| *one != who && Some(*one) != captor);
+    }
+
+    fn stop(&mut self, who: CharacterId, end: End) -> Option<CharacterId> {
+        let whom = self.fights.stop(who.birth());
+        if end == End::Stop || whom.is_some() {
+            self.releases(who);
+            self.aggressors.retain(|one| *one != who);
+        }
+        whom.map(Id::new)
+    }
+}
+
 impl World {
     /// Whom somebody fights.
     pub fn opponent(&self, who: CharacterId) -> Option<CharacterId> {
-        self.fights.fights.at(who.birth()).map(Id::new)
+        self.fights.opponent(who)
     }
 
     /// All who fight, and whom. Whoever began last is first.
@@ -107,11 +144,9 @@ impl World {
     /// let them. Nothing is held against them any more. Says whom they fought. Whoever fights nobody
     /// stays as they are.
     pub fn stop_fight(&mut self, who: CharacterId) -> Option<CharacterId> {
-        self.acquit(who);
-        self.releases(who);
-        let whom = self.fights.fights.stop(who.birth())?;
+        let whom = self.fights.stop(who, End::Stop)?;
         self.get_up(who);
-        Some(Id::new(whom))
+        Some(whom)
     }
 
     /// They stand or sit on their mount, unless their wounds do not let them.
@@ -161,11 +196,6 @@ impl World {
         self.fights.aggressors.contains(&who)
     }
 
-    /// Nothing is held against them any more.
-    fn acquit(&mut self, who: CharacterId) {
-        self.fights.aggressors.retain(|one| *one != who);
-    }
-
     /// Somebody holds whom they fight from now on, who may be too badly hurt to fight back. False, and
     /// nothing has changed, if they fight nobody, or if one of the two holds somebody already or is held.
     pub fn hold(&mut self, who: CharacterId) -> bool {
@@ -188,15 +218,12 @@ impl World {
 
     /// Who holds somebody.
     pub fn captor(&self, whom: CharacterId) -> Option<CharacterId> {
-        let mut holders = self.fights.holders.iter().copied();
-        holders.find(|who| self.opponent(*who) == Some(whom))
+        self.fights.captor(whom)
     }
 
     /// Whoever holds somebody lets them go, and whoever holds them does. They fight on.
     pub fn releases(&mut self, who: CharacterId) {
-        let captor = self.captor(who);
-        let holders = &mut self.fights.holders;
-        holders.retain(|one| *one != who && Some(*one) != captor);
+        self.fights.releases(who);
     }
 
     /// Whom somebody is going to charge.
@@ -280,21 +307,22 @@ impl World {
     /// The dead neither fight nor charge. If they fought, nothing is held against them any more, and
     /// they are not berserk.
     pub(super) fn disarm(&mut self, dead: CharacterId) {
-        self.releases(dead);
-        if self.fights.fights.stop(dead.birth()).is_some() {
-            self.acquit(dead);
-            if let Some(mut effects) = self.effects_mut(dead) {
-                effects.calm_down();
-            }
+        self.disarm_for(dead, End::Death);
+    }
+
+    fn disarm_for(&mut self, who: CharacterId, end: End) {
+        if self.fights.stop(who, end).is_some()
+            && let Some(mut effects) = self.effects_mut(who)
+        {
+            effects.calm_down();
         }
-        self.stop_charge(dead);
+        self.stop_charge(who);
     }
 
     /// Nobody fights or charges who is gone. Says who did fight them, from the newest in the game to
     /// the oldest, as the server goes through all: they stand now.
     pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
-        self.disarm(gone);
-        self.acquit(gone);
+        self.disarm_for(gone, End::Stop);
         self.fights.rhythms.forget(gone);
         self.is_let_alone(gone)
     }

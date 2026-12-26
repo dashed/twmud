@@ -926,7 +926,7 @@ fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
 }
 
 /// Somebody who can do nothing special, and is healthy.
-fn monster() -> Person {
+pub(super) fn monster() -> Person {
     Person {
         played: None,
         at: Where::Here,

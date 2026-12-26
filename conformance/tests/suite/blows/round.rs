@@ -266,6 +266,7 @@ fn a_whole_round_is_as_in_the_server() {
     };
     let mut server = server();
     let mut rounds = 0;
+    held_in_the_arena(&mut server);
     reaches(&outcomes, 400, fights, |(setting, steps, choices)| {
         let mut ours = Ours::new(&setting);
         ours.enter(&mut server, &choices);
@@ -301,6 +302,52 @@ fn a_whole_round_is_as_in_the_server() {
         }
     });
     println!("{rounds} rounds");
+}
+
+/// A captive is killed and brought back elsewhere. Only one who fought back
+/// stops fighting on death. Otherwise it takes the holder a turn to let go.
+fn held_in_the_arena(server: &mut conformance::combat::Server) {
+    let mut one = super::whole::monster();
+    one.played = Some(conformance::blow::Played {
+        is_god: false,
+        flags: PlayerFlags(0),
+        wimpy: 0,
+        home: 0,
+        learned: Vec::new(),
+    });
+    let setting = Setting {
+        flags: RoomFlags::ARENA,
+        sector: game::world::code::Sector::Inside,
+        exits: Vec::new(),
+        is_free_for_all: false,
+        is_chaos_night: false,
+        people: vec![one; 2],
+        things: Vec::new(),
+    };
+    for fights_back in [false, true] {
+        let mut ours = Ours::new(&setting);
+        ours.enter(server, &[0; 80]);
+        let mut compare = |step| {
+            let there = theirs(server, step, |_| Some(1));
+            assert_eq!(ours.does(step), there, "{step:?} with reply {fights_back}");
+            let holder = there.then.people[0].as_ref().unwrap();
+            (holder.fights, holder.holds)
+        };
+        compare(Step::Begins(0, 1));
+        if fights_back {
+            compare(Step::Begins(1, 0));
+        }
+        assert_eq!(compare(Step::Holds(0)), (Some(1), Some(1)));
+        let dies = Step::Dies {
+            who: 1,
+            hit_points: -11,
+            is_murdered: false,
+        };
+        let kept = (!fights_back).then_some(1);
+        assert_eq!(compare(dies), (Some(1), kept));
+        assert_eq!(compare(Step::Round), (kept, None));
+        assert_eq!(compare(Step::Round), (None, None));
+    }
 }
 
 fn poisons(before: &[Option<Body>], came: &Came) {
