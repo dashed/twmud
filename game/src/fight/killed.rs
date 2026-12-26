@@ -63,10 +63,7 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
         }
         (death, false)
     };
-    let loot = match by_a_player {
-        true => None,
-        false => loot(scene.world(), killer, who),
-    };
+    let loot = !by_a_player && wants_loot(scene.world(), killer, who);
 
     scene.runs(Moment::Kills, &death, killer);
     scene.runs(Moment::Dies, &death, killer);
@@ -96,28 +93,31 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
         let text = format!("You just gained $CW{points}$CN pkill point{many}.\n\r");
         scene.tell(killer, Line::Colored(text.as_bytes()));
     }
-    if let (Some(what), Some(remains)) = (loot, remains)
+    if loot
+        && let Some(remains) = remains
         && scene.world().character(killer).is_some()
     {
+        // A program may have changed what the killer takes in the meantime.
+        let what = if scene.world().has_chosen(killer, PlayerFlags::AUTOLOOT) {
+            Loot::Everything
+        } else {
+            Loot::Gold
+        };
         scene.takes_out_of(killer, what, remains);
     }
 }
 
-/// What somebody takes from whom they have killed without asking for it, if anything. A player whom
-/// they themselves have killed is not looted by them, unless they are in the body of a monster.
-fn loot(world: &World, killer: CharacterId, dead: CharacterId) -> Option<Loot> {
-    let is = world.character(killer)?;
+/// Whether the killer will take anything, decided before the last words of the dead.
+/// A player who kills themselves takes nothing unless in the body of a monster.
+fn wants_loot(world: &World, killer: CharacterId, dead: CharacterId) -> bool {
+    let Some(is) = world.character(killer) else {
+        return false;
+    };
     if killer == dead && is.kind() == Kind::Player {
-        return None;
+        return false;
     }
     let is_scavenger = !is.is_player() && is.traits().flags.has(MonsterFlags::SCAVENGER);
-    if world.has_chosen(killer, PlayerFlags::AUTOLOOT) {
-        Some(Loot::Everything)
-    } else if is_scavenger || world.has_chosen(killer, PlayerFlags::AUTOGOLD) {
-        Some(Loot::Gold)
-    } else {
-        None
-    }
+    is_scavenger || world.has_chosen(killer, PlayerFlags::AUTOLOOT.with(PlayerFlags::AUTOGOLD))
 }
 
 /// Everybody hears of the death of a player, and of whoever dies in the arena. Whether a player is
