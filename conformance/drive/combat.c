@@ -1600,6 +1600,7 @@ static bool plays(const char *kind)
         ch = somebody();
         n = given();
     }
+    else if (!strcmp(kind, "oneself")) { ch = somebody(); n = given(); type = given(); }
     else if (!strcmp(kind, "poison")) n = given();
     else if (!strcmp(kind, "take")) { thing = something(); ch = somebody(); }
     else if (!strcmp(kind, "dissolve") || !strcmp(kind, "end")) thing = something();
@@ -1619,6 +1620,7 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "damage")) { answers = true; n = damage(ch, other, n, type); }
     else if (!strcmp(kind, "missile")) { answers = true; n = MissileDamage(ch, other, n, type); }
     else if (!strcmp(kind, "shot")) range_hit(ch, other, thing, n, range);
+    else if (!strcmp(kind, "oneself")) hurt_oneself(ch, n, type);
     else if (!strcmp(kind, "shoot")) shoot(ch, other);
     else if (!strcmp(kind, "round")) perform_violence(0);
     else if (!strcmp(kind, "poison")) drain_life_pulse(n);

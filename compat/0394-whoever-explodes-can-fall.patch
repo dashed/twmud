@@ -1,0 +1,63 @@
+Whoever explodes is hurt as by any other wound
+
+`do_explode` takes hit points from whoever explodes, and set by itself how they
+are then. With exactly 0 they went on standing and fighting, where any other
+wound would have stunned them. With less than 0 it made them dead. But whoever
+fights and is not awake stops fighting first, and gets up as far as their
+wounds let them: so in a fight they lay there wounded, and died only if nobody
+was left to fight.
+
+`hurt_oneself` in fight.c does it now, and asks `update_pos` as `DoDamage` does.
+From -11 on they are dead.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -2702,6 +2702,14 @@ int MissileDamage(struct char_data *ch, struct char_data *victim,
+    return(FALSE);  /* not dead */
+ }
+ 
++/* What somebody does to others hurts themselves. It is a wound like any other. */
++void hurt_oneself(struct char_data *ch, int dam, int attacktype)
++{
++  GET_HIT(ch) -= DamageTrivia(ch, ch, dam, attacktype);
++  update_pos(ch);
++  DamageEpilog(ch, ch, attacktype);
++}
++
+ int damage(struct char_data *ch, struct char_data *victim,
+ 	   int dam, int attacktype)
+ {
+diff --git a/src/fight.h b/src/fight.h
+--- a/src/fight.h
++++ b/src/fight.h
+@@ -26,6 +26,7 @@ void set_fighting(struct char_data* ch, struct char_data* opp);
+ void shoot(struct char_data* ch, struct char_data* victim);
+ void update_pos(struct char_data* vict);
+ int DamageEpilog(struct char_data* ch, struct char_data* victim, int at_type);
++void hurt_oneself(struct char_data* ch, int dam, int at_type);
+ int heal(struct char_data* ch, int points, int most);
+ void heal_fully(struct char_data* ch);
+ void lean(struct char_data* ch, int by);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -47,7 +47,6 @@
+ 
+ extern void area_affect(int level, int dam, struct char_data *ch, long spell, long imm_type, char mes1[MAX_STRING_LENGTH], char mes2[MAX_STRING_LENGTH]);
+ extern int DamageTrivia(struct char_data *ch, struct char_data *vict, int dam, int type);
+-extern int DamageEpilog(struct char_data *ch, struct char_data *vict, int type);
+ extern int DoDamage(struct char_data *ch, struct char_data *vict, int dam, int type);
+ extern list_head real_events;
+ 
+@@ -6360,9 +6359,7 @@ void do_explode(struct char_data *ch, char *arg, int cmd)
+   if(enemies) {
+     dam = enemies * 50 / MAX(1, GetMaxLevel(ch));
+     send_to_char("\n\rYou are hurt from the effort of exploding yourself.\n\r", ch);
+-    GET_HIT(ch) -= DamageTrivia(ch, ch, dam, SKILL_EXPLODE);
+-    if(GET_HIT(ch) < 0) GET_POS(ch) = POSITION_DEAD;
+-    DamageEpilog(ch, ch, SKILL_EXPLODE);
++    hurt_oneself(ch, dam, SKILL_EXPLODE);
+   }
+   if(ch->specials.fighting == ch) stop_fighting(ch);
+   WAIT_STATE(ch, PULSE_VIOLENCE*2);

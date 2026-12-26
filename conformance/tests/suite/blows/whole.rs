@@ -596,8 +596,8 @@ fn snap(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
     vec![Step::Strikes(Blow::Backstab, 0, 1)]
 }
 
-/// Somebody has a thing that saves their life, and is hurt by all that they have, or nearly.
-fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+/// The second one has a thing that saves their life, and as many hit points as this says.
+fn a_life_to_save(g: &mut Source, setting: &mut Setting) -> i32 {
     for one in &mut setting.people[..2] {
         plain(one);
     }
@@ -631,12 +631,39 @@ fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
         }],
         comes_last: false,
     });
+    hit_points
+}
+
+/// Somebody whose life can be saved is hurt by all that they have, or nearly.
+fn last_point(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    let hit_points = a_life_to_save(g, setting);
     if g.bool() {
         in_another_body(g, setting);
         return vec![Step::Hurts(0, 1, hit_points, Means::Suffering)];
     }
     let points = hit_points + *g.pick(&[-2, -1, -1, -1, 0]);
     vec![Step::Hurts(0, 1, points, Means::Suffering)]
+}
+
+/// Somebody explodes in the middle of a fight, and it leaves them one hit point, none, or so few that they
+/// die or just do not.
+fn shards(g: &mut Source, setting: &mut Setting) -> Vec<Step> {
+    let hit_points = a_life_to_save(g, setting);
+    // Whoever is nearly dead does more harm, to themselves too.
+    setting.people[1].most_hit_points = hit_points;
+    if once(g, 4) {
+        in_another_body(g, setting);
+    }
+    if !once(g, 4) {
+        setting.things.retain(|thing| thing.by != 1);
+    }
+    let more = *g.weighted(&[(1, -1), (4, 0), (1, 5), (1, 10), (2, 11), (1, 30)]);
+    let points = hit_points + more;
+    vec![
+        Step::Begins(1, 0),
+        Step::Begins(0, 1),
+        Step::Explodes(1, points),
+    ]
 }
 
 /// The second one is a monster now, in whose body somebody is who comes from anywhere.
@@ -670,6 +697,9 @@ const AWAY: &str = "a spell finds somebody where the one before it has sent them
 const ARMED: &str = "a monster strikes who has just taken up a weapon";
 const SHAPE: &str = "somebody strikes in another shape";
 const STRUCK: &str = "somebody is struck in another shape";
+const OWN_DEATH: &str = "somebody dies of their own shards";
+const OWN_FALL: &str = "somebody lies there by their own shards, and fights nobody any more";
+const OWN_LIFE: &str = "their life is saved from their own shards";
 
 /// What comes of a blow and is not so in every other one: by a part of the game that it asks, or a text
 /// that somebody reads.
@@ -718,13 +748,15 @@ fn a_whole_blow_is_as_in_the_server() {
     let mut outcomes = OUTCOMES.map(|(outcome, _)| outcome).to_vec();
     outcomes.extend([LIFTS, TAKES_NOTHING, SNAPS, LAST_POINT, ARMED]);
     outcomes.extend([SAVED, SHAPE, STRUCK, AWAY]);
+    outcomes.extend([OWN_DEATH, OWN_FALL, OWN_LIFE]);
     let fights = |g: &mut Source| {
         let mut setting = setting(g);
-        let steps = match g.int(0..27) {
+        let steps = match g.int(0..32) {
             0..4 => duel(g, &mut setting),
             4 | 5 => crowd(g, &mut setting),
             6 => snap(g, &mut setting),
             7..12 => last_point(g, &mut setting),
+            12..17 => shards(g, &mut setting),
             _ => {
                 let mut steps = steps(g, &setting.people);
                 somebody_has_a_shape(g, &mut setting, &mut steps);
@@ -744,7 +776,7 @@ fn a_whole_blow_is_as_in_the_server() {
         let mut down: Vec<_> = setting.people.iter().map(|is| is.hit_points <= 0).collect();
         for step in steps {
             let (one, other) = match step {
-                Step::Stops(who) => (who, who),
+                Step::Stops(who) | Step::Explodes(who, _) => (who, who),
                 Step::Begins(one, other)
                 | Step::Strikes(_, one, other)
                 | Step::Hurts(one, other, ..)
@@ -780,6 +812,12 @@ fn a_whole_blow_is_as_in_the_server() {
             let is_saved = Mark::Part("look").is_in(&ours.events);
             cover(to.shape_of.is_some() && is_saved, SAVED);
             let then = ours.then;
+            if matches!(step, Step::Explodes(..)) {
+                cover(Mark::Part("death1").is_in(&ours.events), OWN_DEATH);
+                cover(is_saved, OWN_LIFE);
+                let falls = |is: &Body| is.hit_points == 0 && is.fights.is_none();
+                cover(then.people[one].as_ref().is_some_and(falls), OWN_FALL);
+            }
             gone = then.people.iter().map(Option::is_none).collect();
             let stunned = i64::from(Position::Stunned as i8);
             let lies = |is: &Option<Body>| is.as_ref().is_some_and(|is| is.position <= stunned);

@@ -18,7 +18,7 @@ use crate::slot::Slot;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
-use crate::world::live::{CharacterId, Gone, Here, ItemId, World};
+use crate::world::live::{CharacterId, Death, Gone, Here, ItemId, World};
 use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
@@ -62,21 +62,38 @@ pub fn shot(
     hurts(scene, by, who, points, with, Way::FromAfar)
 }
 
-/// Somebody hurts themselves by what they do to others, and dies of it if they have less than 0 hit
-/// points then: the end of `do_explode`. Whatever protects them helps.
+/// Somebody hurts themselves by what they do to others, and may die of it: `hurt_oneself`. Whatever
+/// protects them helps.
 pub fn hurts_oneself(scene: &mut impl Scene, who: CharacterId, points: i32, with: Means) {
     let left = arrives_at(scene, who, who, points, with);
-    let world = scene.world_mut();
-    let Some(has) = world.character(who).map(|is| is.life().hit_points()) else {
-        return;
-    };
-    let death = match left > has {
-        true => world.kill(who),
-        false => world.hurt(who, left),
-    };
+    let death = scene.world_mut().hurt(who, left);
+    // Nothing comes after it, whether they live or not.
+    let _: Fate = comes_of(scene, who, who, death);
+}
+
+/// What comes of a wound, whichever way somebody has got it, when all have read of it: the dead die, and
+/// whoever lies there fights nobody any more. `DamageEpilog`.
+fn comes_of(
+    scene: &mut impl Scene,
+    by: CharacterId,
+    who: CharacterId,
+    death: Option<Death>,
+) -> Fate {
     if let Some(death) = death {
-        killed(scene, death, who);
+        killed(scene, death, by);
+        return Fate::Died;
     }
+    // Whoever is badly hurt may have fled as they read of it, and what they ran into may have been the
+    // end of them or of whoever struck them. Then the blow is over.
+    let world = scene.world();
+    if world.character(who).is_none() {
+        return Fate::Died;
+    }
+    let is_out = !world.is_awake(who) && world.opponent(who).is_some();
+    if is_out && world.character(by).is_some() {
+        stop(scene, who);
+    }
+    Fate::Lives
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -125,24 +142,15 @@ fn hurts(
     // What is read is the blow alone. Each shield has said for itself what it does, and nobody reads
     // that whoever strikes despairs.
     tell_of(scene, by, who, blow, with, death.is_some());
-    if let Some(death) = death {
+    if death.is_some() {
         let text = "$CGYou are dead!$CN  Sorry...";
         scene.act(&Act::new(text, who).felt(), To::Actor);
-        killed(scene, death, by);
-        return Fate::Died;
+    } else {
+        tell_how_they_are(scene, who, blow);
     }
-    tell_how_they_are(scene, who, blow);
-    // Whoever is badly hurt may flee as they read of it, and what they run into may be the end of them
-    // or of whoever struck them. Then the blow is over.
-    let world = scene.world();
-    if world.character(who).is_none() {
-        return Fate::Died;
-    }
-    if world.character(by).is_none() {
-        return Fate::Lives;
-    }
-    if !world.is_awake(who) && world.opponent(who).is_some() {
-        stop(scene, who);
+    let fate = comes_of(scene, by, who, death);
+    if fate == Fate::Died || scene.world().character(by).is_none() {
+        return fate;
     }
     if way == Way::FromAfar || with != Means::Strike(Strike::Impale) {
         strikes_back(scene, who, by);

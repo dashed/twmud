@@ -1709,13 +1709,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "hit",
-        "In": "do_explode"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "hit",
         "In": "do_remort"
       }
     },
@@ -2008,13 +2001,6 @@
       "bindings": {
         "Field": "position",
         "In": "do_disarm"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "position",
-        "In": "do_explode"
       }
     },
     {

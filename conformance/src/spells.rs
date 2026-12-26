@@ -2787,11 +2787,7 @@ impl Magic for Ours<'_> {
             points: points.into(),
             with: with.number().into(),
         }));
-        let death = match points > self.world.character(who).unwrap().life().hit_points() {
-            true => self.world.kill(who),
-            false => self.world.hurt(who, points),
-        };
-        if let Some(death) = death {
+        if let Some(death) = self.world.hurt(who, points) {
             self.bury(death);
         }
     }

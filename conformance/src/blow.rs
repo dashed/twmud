@@ -235,6 +235,9 @@ impl Setting {
     }
 }
 
+/// What whoever explodes is hurt by.
+const SHARDS: Means = Means::Skill(Skill::Explode);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Begins(Who, Who),
@@ -243,6 +246,8 @@ pub enum Step {
     /// By whom, whom, how much and with what.
     Hurts(Who, Who, i32, Means),
     Shoots(Who, Who, i32, Means),
+    /// They explode, and it hurts themselves so much.
+    Explodes(Who, i32),
     /// Somebody holds whom they fight.
     Holds(Who),
     Hates(Who, Who),
@@ -273,6 +278,7 @@ impl Step {
             Step::Shoots(by, who, points, with) => {
                 Step::Shoots(other(by), other(who), points, with)
             }
+            Step::Explodes(who, points) => Step::Explodes(other(who), points),
             Step::Holds(who) => Step::Holds(other(who)),
             Step::Hates(who, whom) => Step::Hates(other(who), other(whom)),
             Step::Charges(who, whom) => Step::Charges(other(who), other(whom)),
@@ -972,6 +978,10 @@ impl<'a> Ours<'a> {
             Step::Shoots(by, who, points, with) => {
                 Some(fight::shot(self, ids[by], ids[who], points, with))
             }
+            Step::Explodes(who, points) => {
+                fight::hurts_oneself(self, ids[who], points, SHARDS);
+                None
+            }
             Step::Holds(who) => {
                 assert!(self.world.hold(ids[who]), "whoever can is asked");
                 None
@@ -1350,6 +1360,9 @@ fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
             format!("missile {by} {who} {points} {}", with.number()),
             true,
         ),
+        Step::Explodes(who, points) => {
+            (format!("oneself {who} {points} {}", SHARDS.number()), false)
+        }
         Step::Holds(who) => {
             let whom = fights(who).expect("whoever holds fights somebody");
             (format!("hold {who} {whom}"), false)

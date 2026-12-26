@@ -517,22 +517,12 @@ void note_joins(struct char_data *ch, struct char_data *victim)
     if (GET_POS(ch) > POSITION_STUNNED && !ch->specials.fighting) note_fight(ch, victim);
 }
 
-/* Whoever explodes is hurt by what their body and their things leave of it, and may die of it: these
- * two belong to the fight. The server leaves somebody with 0 hit points on their feet until something
- * else happens to them. The game does not. */
-int note_own_hurt(struct char_data *ch, struct char_data *victim, int points, int type)
+/* hurt_oneself. What protects them from it belongs to the fight. */
+void note_own_hurt(struct char_data *ch, int points, int type)
 {
     told();
-    printf("hurt %d %d %d %d\n", number_of(ch), number_of(victim), points, type);
-    return points;
-}
-
-int note_own_end(struct char_data *, struct char_data *victim, int)
-{
-    if (GET_POS(victim) != POSITION_DEAD) update_pos(victim);
-    if (GET_POS(victim) != POSITION_DEAD) return FALSE;
-    dies(victim);
-    return TRUE;
+    printf("hurt %d %d %d %d\n", number_of(ch), number_of(ch), points, type);
+    wounds(ch, points);
 }
 
 void note_hate(struct char_data *ch, struct char_data *whom)
@@ -592,11 +582,9 @@ void note_peace(struct char_data *ch, int room)
 #define special_affect_type special_affect_type_for_skills
 #define specialaffects specialaffects_for_skills
 #define attack_hit_type attack_hit_type_for_skills
-#define DamageTrivia note_own_hurt
-#define DamageEpilog note_own_end
+#define hurt_oneself note_own_hurt
 #include "skills.c"
-#undef DamageTrivia
-#undef DamageEpilog
+#undef hurt_oneself
 #undef do_death_trap
 #undef do_look
 #undef ban_list_element
