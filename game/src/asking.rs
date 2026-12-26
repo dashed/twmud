@@ -17,7 +17,7 @@ use crate::world::live::{CharacterId, Kind};
 use rules::experience;
 
 /// For who is a monster, and wants to know what only players need.
-const HOUND: &str = "You ain't nothin' but a hound-dog.\n\r";
+pub(crate) const HOUND: &str = "You ain't nothin' but a hound-dog.\n\r";
 
 /// The highest level of a mortal: `MAX_MORT`.
 const HIGHEST: u8 = NOBODY - 1;

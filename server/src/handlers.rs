@@ -268,6 +268,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
             by_a_program(play, given, Deed::Track(tracked));
         },
         Handler::Mptransfer => |play, given| by_a_program(play, given, Deed::Transfer),
+        Handler::Mysongs => |play, given| oneself::songs(play, given.who),
+        Handler::Myspells => |play, given| oneself::spells(play, given.who),
         Handler::Name => |play, given| oneself::name(play, given.who, given.argument),
         Handler::News => |play, given| {
             let texts = play.texts();
@@ -279,6 +281,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             let text = "Sorry, but you cannot do that here!\n\r";
             play.tell(given.who, text);
         },
+        Handler::OngoingMana => |play, given| oneself::leeches(play, given.who),
         Handler::Open => |play, given| doors::command(play, given.who, given.argument, Work::Open),
         Handler::Opstat => |play, given| lists(play, given, listings::Of::Items),
         Handler::Order => |play, given| following::order(play, given.who, given.argument),
@@ -508,10 +511,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::LayOnHands
         | Handler::Load
         | Handler::Mount
-        | Handler::Mysongs
-        | Handler::Myspells
         | Handler::Nominate
-        | Handler::OngoingMana
         | Handler::Palm
         | Handler::Path
         | Handler::Peek

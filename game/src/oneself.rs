@@ -16,8 +16,10 @@ use crate::world::live::CharacterId;
 use crate::world::text::Text;
 use crate::world::trust;
 
+pub use magic::{leeches, songs, spells};
 pub use score::score;
 
+mod magic;
 mod score;
 
 /// The most letters of a name that somebody chooses.
@@ -81,12 +83,13 @@ pub fn affects(game: &mut impl Connections, who: CharacterId) {
     let mut before = 0;
     for (_, effect) in effects {
         if effect.of != before {
-            let terms = Skill::from_number(effect.of.into()).map(Skill::terms);
-            pieces.plain(match terms {
-                Some(is) if is.targets.has(Targets::SKILL) => format!("Skill : '{}'\n\r", is.name),
-                Some(is) => format!("Spell : '{}'\n\r", is.name),
-                None => format!("Spell : 'Illegal Spell #{}'\n\r", effect.of),
-            });
+            let number = effect.of.into();
+            let is_skill = |skill: Skill| skill.terms().targets.has(Targets::SKILL);
+            let what = match Skill::from_number(number).is_some_and(is_skill) {
+                true => "Skill",
+                false => "Spell",
+            };
+            pieces.plain(format!("{what} : '{}'\n\r", Skill::name_of(number)));
             before = effect.of;
         }
     }

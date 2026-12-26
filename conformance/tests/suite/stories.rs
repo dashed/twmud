@@ -218,6 +218,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     // It is another word for a god alone: see [`slayings`].
     ("kill", &[(CID, "kill dummy")]),
     ("leave", &[(ANN, "leave")]),
+    ("leeches", &[(BOB, "sing 'blur'"), (BOB, "leeches")]),
     ("mask", &[(GOD, "mask")]),
     ("more", &[(BOB, "more"), (BOB, "flags"), (BOB, "more")]),
     ("noise", &[(ANN, "noise")]),
@@ -261,6 +262,11 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("retreat", &[(ANN, "retreat north")]),
     ("return", &[(ANN, "return")]),
     ("sing", &[(BOB, "sing 'blur'"), (BOB, "affects")]),
+    ("songs", &[(ANN, "songs"), (BOB, "songs")]),
+    (
+        "spells",
+        &[(ANN, "spells"), (BOB, "spells"), (GOD, "spells")],
+    ),
     (
         "tag",
         &[

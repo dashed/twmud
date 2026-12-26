@@ -38,7 +38,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
             line(format_args!("Level {first} spells of:"));
             for spell in [second, third, last] {
                 if spell >= 1 {
-                    line(format_args!("  {}", spell_name(spell)));
+                    line(format_args!("  {}", Skill::name_of(spell)));
                 }
             }
         }
@@ -48,7 +48,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
             ));
             line(format_args!("Level {first} spell of:"));
             if last >= 1 {
-                line(format_args!("  {}", spell_name(last)));
+                line(format_args!("  {}", Skill::name_of(last)));
             }
         }
         Some(ItemKind::Weapon) => line(format_args!("Damage Dice is '{second}D{third}'")),
@@ -86,7 +86,7 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         match on {
             51 => line(format_args!(
                 "    Contains text of : {}",
-                spell_name(*by as i32)
+                Skill::name_of(*by as i32)
             )),
             _ => line(format_args!("    Affects : {what} By {}", amount(*on, *by))),
         }
@@ -103,16 +103,8 @@ fn amount(on: i16, by: i64) -> String {
         29 => names::<AffectFlags>(bits),
         48 => names::<MoreAffectFlags>(bits),
         // The spell that a weapon casts, and the one that something eats.
-        30 | 31 => spell_name(by as i32),
+        30 | 31 => Skill::name_of(by as i32),
         _ => by.to_string(),
-    }
-}
-
-/// `spell_name` in spelltab.c.
-fn spell_name(number: i32) -> String {
-    match Skill::from_number(number) {
-        Some(skill) => skill.terms().name.to_owned(),
-        None => format!("Illegal Spell #{number}"),
     }
 }
 

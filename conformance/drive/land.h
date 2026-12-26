@@ -338,10 +338,15 @@ static void be(void)
     else if (!strcmp(what, "more")) AFF2_FLAGS(ch) = value;          /* AFF2_* */
     else if (!strcmp(what, "searching")) knows(ch, SKILL_SEARCH, value);
     else if (!strcmp(what, "knows")) knows(ch, value, number());    /* SKILL_*, SPELL_*, and percent */
-    else if (!strcmp(what, "under")) {                               /* SKILL_*, SPELL_* */
+    /* The same numbers. Of "paid" also who pays, and how much. */
+    else if (!strcmp(what, "under") || !strcmp(what, "paid")) {
         struct affected_type *af;
         CREATE(af, struct affected_type, 1);
         af->type = value;
+        if (!strcmp(what, "paid")) {
+            af->caster = who[number()];
+            af->mana_cost = number();
+        }
         af->next = ch->affected;
         ch->affected = af;
     }

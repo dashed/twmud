@@ -65,6 +65,7 @@ pub fn takes_shape(characters: &mut [Character], own: usize, body: usize, store:
         affected: 0,
         more: 0,
         under: Vec::new(),
+        paid: Vec::new(),
         mount: None,
         opponent: None,
         hit_points: None,
@@ -74,6 +75,7 @@ pub fn takes_shape(characters: &mut [Character], own: usize, body: usize, store:
     shape.shape_of = Some(own);
     shape.body |= ACT_POLYSELF;
     (shape.classes, shape.level) = (waits.classes, waits.level);
+    shape.knows.clone_from(&waits.knows);
     (shape.alignment, shape.search) = (waits.alignment, waits.search);
     (shape.flags, shape.guild) = (waits.flags, waits.guild);
     if let (Some(of), Some(their)) = (&mut shape.vitals, &waits.vitals) {

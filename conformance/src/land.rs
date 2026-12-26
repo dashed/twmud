@@ -149,6 +149,8 @@ pub struct Character {
     pub more: i64,
     /// Skills and spells that last, by their numbers.
     pub under: Vec<i16>,
+    /// More of them, for which one of the characters pays so much mana each hour.
+    pub paid: Vec<(i16, usize, i32)>,
     /// How well they know other skills and spells than these two here, in percent.
     pub knows: Vec<(game::skills::Skill, u8)>,
     /// What a form makes of their hands, if they are under one. Hammers, if this says nothing.
@@ -308,6 +310,9 @@ impl Character {
         skills[usize::from(Search.number())].learned = self.search;
         if let Some(vitals) = &self.vitals {
             skills[usize::from(Meditate.number())].learned = vitals.meditation;
+        }
+        for (skill, well) in &self.knows {
+            skills[usize::from(skill.number())].learned = *well;
         }
         player.learned.skills = skills.into_iter().collect();
         if let Some(own) = &self.own {
@@ -676,6 +681,9 @@ impl Land {
                     ask(format!("be {n} {what} {other}"));
                 }
             }
+            for (of, by, cost) in &who.paid {
+                ask(format!("be {n} paid {of} {by} {cost}"));
+            }
         }
         for (n, item) in self.items.iter().enumerate() {
             let (words, name) = (hex(item.words.as_bytes()), hex(item.name.as_bytes()));
@@ -864,6 +872,16 @@ impl<'a> Ours<'a> {
             if let Some(opponent) = is.opponent {
                 let [who, whom] = [n, opponent].map(|n| ours.characters[n]);
                 ours.world.start_fight(who, whom).unwrap();
+            }
+            for (of, by, cost) in &is.paid {
+                let form = Form::Unchanged;
+                let effect = Effect {
+                    lasts: Lasts::Mana { cost: *cost, form },
+                    caster: Some(ours.characters[*by]),
+                    ..lasting(*of)
+                };
+                let mut effects = ours.world.effects_mut(ours.characters[n]).unwrap();
+                effects.begin(effect);
             }
         }
         for thing in &land.items {

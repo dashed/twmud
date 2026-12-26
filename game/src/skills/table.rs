@@ -152,6 +152,14 @@ impl Skill {
         self as u16
     }
 
+    /// What has this number, also if nothing has it: `spell_name` in spelltab.c.
+    pub fn name_of(number: i32) -> String {
+        match Skill::from_number(number) {
+            Some(skill) => skill.terms().name.to_owned(),
+            None => format!("Illegal Spell #{number}"),
+        }
+    }
+
     /// Whether it is for somebody, and never for a thing, a word, or nobody in particular.
     pub(super) const fn is_for_a_person(self) -> bool {
         let Some(place) = PLACES[self as usize] else {

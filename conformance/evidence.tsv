@@ -2057,6 +2057,7 @@ gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
 oneself	proof	kani	game::notes::proofs::no_file_grows_over_its_bound	proved	linux
+oneself	proof	kani	game::oneself::magic::proofs::a_list_has_room_for_its_end	proved	linux
 gods	proof	kani	game::gods::shutdown::proofs::the_waits_add_up	proved	linux
 gods	model	spec/snoop.spock	any_number	proved	any
 gods	model	spec/snoop.spock	three	ok	any
