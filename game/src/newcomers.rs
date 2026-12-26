@@ -114,11 +114,12 @@ pub fn known_item(
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
-    let pulses = sounds::of_item(&item);
-    let id = parts.world.add_item(item, place)?;
-    let first = sounds::first(pulses, parts);
-    sounds::wait(Source::Item(id), first, parts.world);
-    Ok(id)
+    // object_from_data calls make_object before it restores the values in the save. Only
+    // something made from whole cloth already has its saved interval when it first enters.
+    let kind = parts.world.item_kinds().find(item.number());
+    let pulses = kind.map_or_else(|| sounds::of_item(&item), sounds::of_kind);
+    let first_sound = sounds::first(pulses, parts);
+    Rolled { item, first_sound }.put(place, parts.world)
 }
 
 /// Why there is no new item.
@@ -193,10 +194,7 @@ fn makes<R: Random>(
 ) -> Result<ItemId, CannotMake> {
     let rolled = roll(number, make, parts).map_err(CannotMake::Missing)?;
     let place = place(parts.world, parts.random).ok_or(CannotMake::NoPlace)?;
-    let added = parts.world.add_item(rolled.item, place);
-    let id = added.map_err(CannotMake::Put)?;
-    sounds::wait(Source::Item(id), rolled.first_sound, parts.world);
-    Ok(id)
+    rolled.put(place, parts.world).map_err(CannotMake::Put)
 }
 
 /// Another one like this, which comes to this place: `copy_object`, for the spell `clone`. What it has of
@@ -208,10 +206,9 @@ pub fn copy(
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotPut> {
     let copy = making::copy_of(parts.world, of, parts.random).ok_or(CannotPut::Gone)?;
-    let first_sound = sounds::first(sounds::of_item(&copy), parts);
+    let copy = Rolled::new(copy, parts);
     let world = &mut *parts.world;
-    let id = world.add_item(copy, place)?;
-    sounds::wait(Source::Item(id), first_sound, world);
+    let id = copy.put(place, world)?;
     if let Some(coins) = world.gold_in(Purse::Pile(of)) {
         let new = Purse::Outside(Outside::New);
         let paid = world.pay(new, Purse::Pile(id), coins as u32);
@@ -238,6 +235,20 @@ struct Rolled {
     first_sound: Option<i32>,
 }
 
+impl Rolled {
+    fn new(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
+        let first_sound = sounds::first(sounds::of_item(&item), parts);
+        Self { item, first_sound }
+    }
+
+    /// The first sound belongs to just this item, and only if it got a place.
+    fn put(self, place: Place, world: &mut World) -> Result<ItemId, CannotPut> {
+        let id = world.add_item(self.item, place)?;
+        sounds::wait(Source::Item(id), self.first_sound, world);
+        Ok(id)
+    }
+}
+
 fn roll<R: Random>(
     number: ItemNumber,
     make: impl FnOnce(&ItemTemplate, &mut R) -> Item,
@@ -246,6 +257,5 @@ fn roll<R: Random>(
     let kinds = parts.world.item_kinds();
     let kind = kinds.find(number).ok_or(Missing::Unknown)?;
     let item = make(kind, parts.random);
-    let first_sound = sounds::first(sounds::of_item(&item), parts);
-    Ok(Rolled { item, first_sound })
+    Ok(Rolled::new(item, parts))
 }

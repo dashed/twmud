@@ -47,7 +47,7 @@ use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::{Command, Handler};
 use game::posture::{self, Own, Posture};
-use game::pulse::PULSES_IN_AN_HOUR;
+use game::pulse::{Heart, PULSES_IN_AN_HOUR};
 use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
@@ -1267,7 +1267,9 @@ fn things_that_sound(seed: u64) -> History {
                 vnum: *number,
                 type_flag: 23,
                 wear_flags: 1,
-                value: [*pulses, 0, 0, 0],
+                // An older save can differ from the kind in the world's current files. Only
+                // the later sounds follow the interval in the save.
+                value: [*pulses + 5, 0, 0, 0],
                 action: format!("Something of {name} sounds.\n\r").into_bytes(),
                 ..item(1, -1)
             };
@@ -1279,13 +1281,11 @@ fn things_that_sound(seed: u64) -> History {
         });
     let at_the_menu = |story: History, name: &&str| story.connects(name, &[*name, PASSWORD, ""]);
     let story = [ANN, BOB, CID].iter().fold(story, at_the_menu);
-    let into_the_hour = UnixTime((START + seed) as i64).into_the_hour();
-    let over = u64::from(into_the_hour) * u64::from(PULSES_IN_AN_HOUR) / 75;
-    // What somebody types in a pulse is done before it counts.
-    let first = u64::from(PULSES_IN_AN_HOUR) + 1 - over;
-    let left = first - 1 - story.pulse_of("ann comes in");
-    story
-        .step("the hour ends", &[], left as usize)
+    let hour = u64::from(PULSES_IN_AN_HOUR);
+    let at_start = Heart::<()>::start(UnixTime((START + seed) as i64)).tick().0;
+    // What somebody types is done before the pulse counts. If the menus took us past the
+    // first hour, wait for the next one.
+    on_the_second(story, hour, hour - at_start)
         .step("ann comes in", &[(ANN, "1")], 1)
         .step("bob comes in", &[(BOB, "1")], 1)
         .step("cid comes in", &[(CID, "1")], 1)
@@ -1293,7 +1293,7 @@ fn things_that_sound(seed: u64) -> History {
         .stop()
 }
 
-/// Whose thing is of which kind, and after how many pulses that is heard again.
+/// Whose thing is of which kind, and how long its kind waits for the first sound.
 const SOUNDING: [(&str, i16, i32); 3] = [(ANN, 22_027, 45), (BOB, 22_012, 90), (CID, 7_827, 105)];
 
 /// The guards of the city, where a door with a lock leads to the road, and the road to the park.

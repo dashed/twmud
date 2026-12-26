@@ -7,10 +7,11 @@ use crate::commands::is_space;
 use crate::newcomers::Parts;
 use crate::random::{Chances, Random};
 use crate::sight::{View, is_immortal};
-use crate::world::code::ItemKind;
+use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
 use crate::world::number::Direction;
+use crate::world::template::ItemTemplate;
 use rules::position::Position;
 
 /// A monster is due every so many pulses: `PULSE_SOUND`.
@@ -84,15 +85,25 @@ impl Source {
                 .sounds
                 .as_ref()
                 .map(|_| MONSTER),
-            Source::Item(item) => of_item(world.item(item)?),
+            // Only a sounding item got a timer. From now on obj_sound_timer takes the
+            // interval on the item itself, even if its kind has changed since the save.
+            Source::Item(item) => Some(world.item(item)?.values[0]),
         }
     }
 }
 
 /// The pulses from one sound of an item to the next, if it makes any.
 pub(crate) fn of_item(item: &Item) -> Option<i32> {
-    let pulses = item.values[0];
-    (item.kind.known() == Some(ItemKind::Audio) && pulses != 0).then_some(pulses)
+    interval(item.kind, item.values[0])
+}
+
+/// For the first sound of a saved item that the world still knows.
+pub(crate) fn of_kind(kind: &ItemTemplate) -> Option<i32> {
+    interval(kind.kind, kind.values[0])
+}
+
+fn interval(kind: Coded<ItemKind>, pulses: i32) -> Option<i32> {
+    (kind.known() == Some(ItemKind::Audio) && pulses != 0).then_some(pulses)
 }
 
 /// The timer of a [`Source`]. There is one for each, and only this module makes them:

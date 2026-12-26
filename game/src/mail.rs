@@ -217,9 +217,10 @@ fn brings(
                 for note in notes {
                     log_damage(game, to, &letter, &note);
                 }
-                let kind = kind(&item, game.world().item_kinds()).cloned();
-                let item = from_save(&item, kind.as_ref(), game.random());
-                newcomers::known_item(item, Place::Carried(who), &mut game.parts()).ok()
+                let mut parts = game.parts();
+                let kind = kind(&item, parts.world.item_kinds());
+                let item = from_save(&item, kind, parts.random);
+                newcomers::known_item(item, Place::Carried(who), &mut parts).ok()
             }
             Err(damage) => {
                 log_damage(game, to, &letter, &damage);
