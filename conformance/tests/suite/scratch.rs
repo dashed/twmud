@@ -1,9 +1,11 @@
-//! What tests leave behind when they fail does not stay for ever, and what others use does not go.
+//! What tests leave behind when they fail does not stay for ever, and what others use does not go. And whoever
+//! looks at a test that failed finds why.
 
 use std::fs;
 use std::process::Command;
 use std::time::Duration;
 
+use conformance::drive::Program;
 use conformance::{compile, delete_abandoned, scratch};
 
 #[test]
@@ -62,4 +64,25 @@ fn a_build_stays_when_another_process_has_made_it_too() {
     let kept = std::panic::catch_unwind(|| compile::keep(&staging, &done));
     assert!(kept.is_err());
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// Such as the report of a sanitizer, of which the end is not enough.
+#[test]
+fn a_program_that_dies_says_what_it_wrote() {
+    let script =
+        "read line; echo first >&2; seq 1000 >&2; echo done; read line; echo why >&2; exit 3";
+    let mut program = Program::start(Command::new("sh").args(["-c", script]));
+    program.tell("one");
+    let asks = std::panic::AssertUnwindSafe(|| program.ask("another"));
+    let why = std::panic::catch_unwind(asks).unwrap_err();
+    let why = why.downcast_ref::<String>().unwrap();
+    for part in [
+        "another",
+        "exit status: 3",
+        "\"done\"",
+        "first\n1\n2\n",
+        "\nwhy\n",
+    ] {
+        assert!(why.contains(part), "{part:?} is not in {why}");
+    }
 }

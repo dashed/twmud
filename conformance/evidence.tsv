@@ -1827,6 +1827,7 @@ evidence	live	suite	evidence::what_needs_a_mac_is_still_there	ok	any
 evidence	live	suite	evidence::every_test_is_asked_for	ok	any
 evidence	live	suite	evidence::every_model_is_asked_for	ok	any
 evidence	live	suite	scratch::a_build_stays_when_another_process_has_made_it_too	ok	any
+evidence	live	suite	scratch::a_program_that_dies_says_what_it_wrote	ok	any
 evidence	live	suite	scratch::only_what_ended_runs_left_is_deleted	ok	any
 evidence	live	suite	trust::a_good_report_is_not_enough	ok	any
 evidence	live	suite	trust::a_driver_that_ends_badly_is_noticed	ok	any
