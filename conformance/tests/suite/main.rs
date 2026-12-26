@@ -81,6 +81,7 @@ mod programs;
 mod pulse;
 mod random;
 mod recovery;
+mod repairs;
 mod replay;
 mod returning;
 mod roundtrip;

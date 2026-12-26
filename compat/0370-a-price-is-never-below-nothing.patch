@@ -1,0 +1,71 @@
+A price is never below nothing.
+
+A thing without a price brought its buyer coins.
+
+The copies in the shop of a clan, two weapons that are forged into one, armor
+and weapons that are mended, and what somebody prays for cost nothing at the
+least, and the forger asks for no more than a purse can hold.  Nobody in the
+world mends weapons, and nothing there can be prayed for.
+
+All others who take gold by a number were read, and ask for its sign or work
+it out from a level: shops, pets, the morgue, inns, the post, teachers, the
+auction, and spells that raise the dead.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -421,6 +421,7 @@
+ 
+ 			if (GetMaxLevel(vict) > 25) /* super repair guy */
+ 			    cost *= 2;
++			cost = MAX(cost, 0);
+ 			if (cost > GET_GOLD(ch)) {
+ 			    if (check_soundproof(ch)) {
+ 				act("$N shakes $S head.\n\r",
+@@ -636,6 +637,7 @@
+ 
+ 		    if (GetMaxLevel(vict) > 25) /* super repair guy */
+ 			cost *= 2;
++		    cost = MAX(cost, 0);
+ 
+ 		    if (cost > GET_GOLD(ch))
+ 		    {
+diff --git a/src/spec_rooms.c b/src/spec_rooms.c
+--- a/src/spec_rooms.c
++++ b/src/spec_rooms.c
+@@ -11,6 +11,7 @@
+ 
+ #include <string.h>
+ #include <math.h>
++#include <limits.h>
+ 
+ #include "structs.h"
+ #include "cmdtab.h"
+@@ -869,7 +870,7 @@
+ 		obj_to_room(obj, ch->in_room);
+ 		act("$p slowly fades into existence.",FALSE,ch,obj,0,TO_ROOM);
+ 		act("$p slowly fades into existence.",FALSE,ch,obj,0,TO_CHAR);
+-		gold += obj->obj_flags.cost;
++		gold += MAX(0, obj->obj_flags.cost);
+ 		found = TRUE;
+ 	    }
+ 
+@@ -1308,7 +1309,7 @@
+       act("$n buys $p.", FALSE, ch, robj, 0, TO_ROOM);
+       act("You buy $p.", FALSE, ch, robj, 0, TO_CHAR);
+ 
+-      GET_GOLD(ch) -= robj->obj_flags.cost;
++      GET_GOLD(ch) -= MAX(0, robj->obj_flags.cost);
+       return TRUE;
+    }
+ 
+@@ -1436,7 +1437,8 @@
+ 
+ 	cost = 100000;
+ 	if(obj1->obj_flags.cost >= 0 && obj2->obj_flags.cost >= 0)
+-		cost += (obj1->obj_flags.cost + obj2->obj_flags.cost);
++		cost = (int) MIN((double) cost + obj1->obj_flags.cost + obj2->obj_flags.cost,
++				 (double) INT_MAX);
+ 
+ 	if(!IS_GOD(ch) && GET_GOLD(ch) < cost) {
+ 		sprintf(buf, "The Forger says, 'You can not afford to forge these weapons! It costs %d coins.'\n\r", cost);

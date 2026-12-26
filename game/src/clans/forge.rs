@@ -190,8 +190,8 @@ fn forge(game: &mut impl Making, who: CharacterId, argument: &[u8]) -> Result<()
     if weapons.iter().all(|weapon| weapon.cost >= 0) {
         cost = weapons[0]
             .cost
-            .wrapping_add(weapons[1].cost)
-            .wrapping_add(cost);
+            .saturating_add(weapons[1].cost)
+            .saturating_add(cost);
     }
     let rank = world.rank(who);
     let (is_god, is_great) = (rank.trust != 0, is_immortal(is, &rank));
@@ -201,7 +201,7 @@ fn forge(game: &mut impl Making, who: CharacterId, argument: &[u8]) -> Result<()
     let flags = weapons.map(|weapon| weapon.flags.0);
     let level = is.life().level();
     let charisma = world.numbers_of(who).map_or(0, |has| has.charisma.into());
-    if !is_god && !pays(game, who, cost.max(0).unsigned_abs()) {
+    if !is_god && !pays(game, who, cost.unsigned_abs()) {
         let text = format!(
             "The Forger says, 'You can not afford to forge these weapons! \
              It costs {cost} coins.'\n\r"

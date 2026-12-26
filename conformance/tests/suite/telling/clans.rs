@@ -379,7 +379,7 @@ fn some_forging(g: &mut Source) -> Forging {
             let more = more.map(|(flag, likely)| if g.bool_with(likely) { flag } else { 0 });
             let ware = Ware {
                 number: *thing as i32 + 4,
-                cost: *g.pick(&[0, 20_000, 20_000, 1_000_000, -1]),
+                cost: *g.pick(&[0, 20_000, 20_000, 1_000_000, -1, i32::MAX]),
                 weight: 5,
                 kind: if *thing == RING { 9 } else { WEAPON },
                 level: *g.pick(&[1, 40, 89, 90, 125]),

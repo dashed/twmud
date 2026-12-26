@@ -1591,6 +1591,7 @@ shops	live	suite	shops::a_count_goes_with_the_whole_name	ok	any
 shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
 shops	live	suite	stories::procedures_do_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
+shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any
 walk	live	suite	gateways::every_pool_leads_where_it_does_in_the_server	ok	any
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
 counters	live	suite	telling::counters::a_dump_thanks_as_the_servers_does	ok	any
