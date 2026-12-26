@@ -4,10 +4,10 @@
 
 use super::table::Skill;
 use super::user::Played;
-use super::using::{Cost, Draw, Drawn, Mana, Scene, Trial, ask};
+use super::using::{Able, Cost, Draw, Drawn, Mana, Scene, Trial};
 use crate::channels::log::all_gods_read;
 use crate::class::Class;
-use crate::commands::{Call, first_that_counts, halves, whole};
+use crate::commands::{first_that_counts, halves, whole};
 use crate::decay;
 use crate::find::{Things, Wanted, item};
 use crate::newcomers::{self, Finish};
@@ -29,7 +29,7 @@ const USED_UP: &str = "There seems to be no more good samples on this corpse.\n\
 
 /// Somebody types `sample`, and what comes of it happens. A corpse has less of it each time, also if it goes
 /// badly.
-pub(super) fn sample(stage: &mut impl Played, call: Call) {
+pub(super) fn sample(stage: &mut impl Played, able: Able<'_>) {
     const TRIAL: Trial = Trial {
         // It is drawn below: more counts than how well they know it.
         draw: Draw::Nothing,
@@ -41,9 +41,6 @@ pub(super) fn sample(stage: &mut impl Played, call: Call) {
             mana: Mana::Half,
             rounds: 2,
         },
-    };
-    let Some(able) = ask(stage, call) else {
-        return;
     };
     let me = stage.player();
     let (name, _) = first_that_counts(able.argument());
@@ -140,7 +137,7 @@ fn chance_to_sample(learned: u8, intelligence: u8) -> i32 {
 }
 
 /// Somebody types `ration`. The corpse weighs less then, and the ration lies beside it.
-pub(super) fn ration(stage: &mut impl Played, call: Call) {
+pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
     /// Each takes so much of a corpse, and of less than that nobody makes one.
     const TAKES: i32 = 50;
     const LEAST: i32 = 70;
@@ -154,9 +151,6 @@ pub(super) fn ration(stage: &mut impl Played, call: Call) {
             mana: Mana::Half,
             rounds: 1,
         },
-    };
-    let Some(able) = ask(stage, call) else {
-        return;
     };
     let me = stage.player();
     let (name, _) = halves(able.argument());
@@ -268,7 +262,7 @@ enum UpTo {
 }
 
 /// Somebody types `tan`. The first corpse is gone then, also if it goes badly, and what was in it lies there.
-pub(super) fn tan(stage: &mut impl Played, call: Call) {
+pub(super) fn tan(stage: &mut impl Played, able: Able<'_>) {
     const TRIAL: Trial = Trial {
         draw: Draw::Known,
         well: Cost {
@@ -279,9 +273,6 @@ pub(super) fn tan(stage: &mut impl Played, call: Call) {
             mana: Mana::Half,
             rounds: 4,
         },
-    };
-    let Some(able) = ask(stage, call) else {
-        return;
     };
     let me = stage.player();
     let typed = whole(able.argument());

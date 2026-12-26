@@ -741,13 +741,20 @@ pub fn use_skill<S: Played>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     // These are for no person.
     match skill {
         Skill::DoorBash => doorbash::bash(stage, call),
-        Skill::Ration => carving::ration(stage, call),
-        Skill::Sample => carving::sample(stage, call),
+        Skill::Ration => on_corpse(stage, call, carving::ration),
+        Skill::Sample => on_corpse(stage, call, carving::sample),
         Skill::Shift => shifting::shift(stage, call),
-        Skill::Tan => carving::tan(stage, call),
+        Skill::Tan => on_corpse(stage, call, carving::tan),
         _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),
     }
     Ok(())
+}
+
+/// Ask once for `sample`, `ration` or `tan` before looking for a corpse.
+fn on_corpse<S: Played>(stage: &mut S, call: Call, work: impl FnOnce(&mut S, Able<'_>)) {
+    if let Some(able) = ask(stage, call) {
+        work(stage, able);
+    }
 }
 
 /// A monster uses a skill because its special procedure has it so, as if this stood behind the command.
