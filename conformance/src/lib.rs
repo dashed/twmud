@@ -60,6 +60,7 @@ pub mod shops;
 pub mod speech;
 pub mod spells;
 pub mod spock;
+pub mod stat;
 pub mod steps;
 pub mod telling;
 pub mod things;

@@ -512,3 +512,13 @@ committed; with the patches applied some of them move by a few lines.
   also when it is stunned (`herohunter`, `spec_mobs.c`). So a stun holds it for
   7.5 seconds at most, and everybody else for as long as it lasts. The Rust
   server does the same. The owner decides whether it stays so.
+- **`stat` says three things of somebody that the Rust server says in another way**
+  (`do_stat`, `act.wizard.c`). "Action pointer" is a place in the memory of the
+  C++ server, which tells nobody anything: in Rust the line ends with the race.
+  "File version" is the version of the save that somebody was read from. In C++ it
+  is 0 for a player who has never come back from a save, because only the reader
+  of saves sets it. In Rust it is 33 for every player, the only version that it
+  reads and writes. So it is no promise about the file: a god reads there how
+  this server saves. For a monster both show 0. And while a player is in another
+  shape, C++ shows the gold that they carry twice: there, and in their own body,
+  which waits. In Rust that body has none, as nobody can take it from there.

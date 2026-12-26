@@ -4,7 +4,7 @@ keep a spell after losing the room where it began.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -4524,7 +4524,6 @@
+@@ -4521,7 +4521,6 @@
      obj_to_room(obj, 0);	/* send item to the void */
    }
  

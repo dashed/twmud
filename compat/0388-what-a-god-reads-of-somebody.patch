@@ -1,0 +1,203 @@
+What a god reads with "stat" is right, and disturbs nobody
+
+A god who looks at somebody with "stat" reads how much an hour gives them.
+hit_gain() counted that and also told a druid or a ranger in the wild that they
+feel stronger.  So they could read that a god looked at them.  Now it only
+counts, and the three places that give the hour say it: give_regens(), the
+login, and the cocoon.
+
+And of what "stat" says:
+
+- What somebody wears was shown as "Equipment Status: NONE", because
+  carried_by is nobody for a worn thing.  Its slot is shown, also that of a
+  loaded arrow, which had no name.
+- The spell with the number 1, armor, was "none" in a scroll or a potion.
+- For a god with less than the highest trust, "Short description" stood behind
+  the file version in the same line.
+- An exit without a door had the keyword "(null)".
+- Whoever rides had the position "UNDEFINED".
+
+What an hour gives is asked in one order now.  Each of the three draws random
+numbers, and in which order a compiler asks the arguments of a call is its own
+choice.
+
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2225,7 +2225,8 @@
+     for (i = 0; i <= 5; i++) {
+       if (rm->dir_option[i]) {
+ 	add_to_string_block(&sb, "Direction %s . Keyword : %s\n\r",
+-		dirs[i], rm->dir_option[i]->keyword);
++		dirs[i], rm->dir_option[i]->keyword ?
++		rm->dir_option[i]->keyword : "None");
+ 	append_to_string_block(&sb, "Description:\n\r  ");
+ 	if(rm->dir_option[i]->general_description)
+ 	  append_to_string_block(&sb, rm->dir_option[i]->general_description);
+@@ -2284,7 +2285,8 @@
+     add_to_string_block(&sb, "File version: %d", k->file_version);
+ 
+     if (TRUST(ch) == 10)
+-      add_to_string_block(&sb, "   Trust [%d]\n\r", TRUST(k));
++      add_to_string_block(&sb, "   Trust [%d]", TRUST(k));
++    append_to_string_block(&sb, "\n\r");
+ 
+     append_to_string_block(&sb, "Short description: ");
+     append_to_string_block(&sb, k->player.short_descr ?
+@@ -2360,10 +2362,14 @@
+ 	    GET_CON(k),
+ 	    GET_CHA(k));
+ 
+-    add_to_string_block(&sb, "Mana p.:[%d/%d+%d]  Hit p.:[%d/%d+%d]  Move p.:[%d/%d+%d]\n\r",
+-	    GET_MANA(k),mana_limit(k),mana_gain(k),
+-	    GET_HIT(k),hit_limit(k),hit_gain(k),
+-	    GET_MOVE(k),move_limit(k),move_gain(k) );
++    {
++      /* Each depends on chance, so the compiler does not choose who is first. */
++      int mana = mana_gain(k), hit = hit_gain(k), move = move_gain(k);
++      add_to_string_block(&sb, "Mana p.:[%d/%d+%d]  Hit p.:[%d/%d+%d]  Move p.:[%d/%d+%d]\n\r",
++	    GET_MANA(k),mana_limit(k),mana,
++	    GET_HIT(k),hit_limit(k),hit,
++	    GET_MOVE(k),move_limit(k),move );
++    }
+ 
+     add_to_string_block(&sb, "AC:[%d/10]  Coins: [%d]  Exp: [%lld]  Hitroll: [%d]  Damroll: [%d]\n\r",
+ 	    GET_AC(k),
+@@ -2607,11 +2613,11 @@
+     case ITEM_POTION :
+       add_to_string_block(&sb, "Level: %d  Spells : %s, %s, %s",
+ 	      j->obj_flags.value[0],
+-	      j->obj_flags.value[1] > 1
++	      j->obj_flags.value[1] > 0
+ 	      ? spell_name(j->obj_flags.value[1]) : "none",
+-	      j->obj_flags.value[2] > 1
++	      j->obj_flags.value[2] > 0
+ 	      ? spell_name(j->obj_flags.value[2]) : "none",
+-	      j->obj_flags.value[3] > 1
++	      j->obj_flags.value[3] > 0
+ 	      ? spell_name(j->obj_flags.value[3]) : "none");
+       break;
+     case ITEM_WAND :
+@@ -2702,20 +2708,11 @@
+     }
+ 
+     append_to_string_block(&sb, "\n\rEquipment Status: ");
+-    if (!j->carried_by)
+-      append_to_string_block(&sb, "NONE");
+-    else {
+-      found = FALSE;
+-      for (i=0;i < MAX_WEAR;i++) {
+-	if (j->carried_by->equipment[i] == j) {
+-	  sprinttype(i,equipment_types,buf2);
+-	  append_to_string_block(&sb, buf2);
+-	  found = TRUE;
+-	}
+-      }
+-      if (!found)
+-	append_to_string_block(&sb, "Inventory");
+-    }
++    if (j->equipped_by) {
++      sprinttype(j->eq_pos,equipment_types,buf2);
++      append_to_string_block(&sb, buf2);
++    } else
++      append_to_string_block(&sb, j->carried_by ? "Inventory" : "NONE");
+ 
+     append_to_string_block(&sb, "\n\rSpecial procedure : ");
+     if (j->item_number >= 0)
+--- a/src/constants.c
++++ b/src/constants.c
+@@ -879,6 +879,7 @@
+   "Worn around left wrist",
+   "Wielded",
+   "Held",
++  "Loaded",
+   "\n"
+ };
+ #endif
+@@ -1127,6 +1128,7 @@
+   "Sitting",
+   "Fighting",
+   "Standing",
++  "Mounted",
+   "\n"
+ };
+ 
+--- a/src/periodic.c
++++ b/src/periodic.c
+@@ -49,6 +49,7 @@
+ 
+ 	if (GET_POS(i) >= POSITION_STUNNED)
+ 	{
++	    feels_at_home(i);
+ 	    GET_HIT(i) = come_back(GET_HIT(i), hit_gain(i), 1, hit_limit(i));
+ 	    GET_HIT(i) = MAX(GET_HIT(i), 1);
+ 
+@@ -180,11 +181,19 @@
+ }
+ 
+ 
++/* Whoever gets back what an hour gives reads it. hit_gain() only counts: "stat"
++   asks it, too. */
++void feels_at_home(struct char_data *ch)
++{
++    if (wilderness(ch) && (HasClass(ch,CLASS_DRUID) || HasClass(ch,CLASS_RANGER)))
++	send_to_char("Being in your natural environment causes you to feel stronger.\n\r", ch);
++}
++
++
+ int hit_gain(struct char_data *ch)
+      /* Hitpoint gain pr. game hour */
+ {
+     int gain;
+-    int sender=0;
+     struct affected_type *aff;
+     char buf[512];
+ 
+@@ -242,16 +251,10 @@
+ 	gain >>= 2;
+ 
+     if (wilderness(ch)) {
+-	if(HasClass(ch,CLASS_DRUID)) {
++	if(HasClass(ch,CLASS_DRUID))
+ 	  gain = a_quarter(GET_MAX_HIT(ch));
+-	  sender=1;
+-	}
+-	if(HasClass(ch,CLASS_RANGER)) {
+-            gain+=(gain>>3);
+-	    sender=1;
+-	}
+-	if(sender==1)
+-            send_to_char("Being in your natural environment causes you to feel stronger.\n\r", ch);
++	if(HasClass(ch,CLASS_RANGER))
++	  gain+=(gain>>3);
+     }
+ 
+     if(time_info.month == 15)
+--- a/src/periodic.h
++++ b/src/periodic.h
+@@ -1,5 +1,6 @@
+ int mana_gain(struct char_data* ch);
+ int hit_gain(struct char_data* ch);
++void feels_at_home(struct char_data* ch);
+ int move_gain(struct char_data* ch);
+ void gain_condition(struct char_data* ch, int condition, int value);
+ void drain_life_pulse(int);
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -2020,6 +2020,7 @@
+ 	  gained = 1;
+ 	}
+ 
++      feels_at_home(ch);
+       gain = hit_gain(ch);
+       limit = hit_limit(ch);
+       if(GET_HIT(ch) != limit)
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -5450,6 +5450,7 @@
+ 
+     if (!cmd)
+     {
++	feels_at_home(cocoon);
+ 	heal(cocoon, hit_gain(cocoon) * COCOON_HEALS / 100, GET_MAX_HIT(cocoon));
+ 	mana_back(cocoon, mana_gain(cocoon) * COCOON_HEALS / 100);
+ 	move_back(cocoon, move_gain(cocoon) * COCOON_HEALS / 100);

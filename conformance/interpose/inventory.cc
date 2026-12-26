@@ -70,10 +70,7 @@ static void write_commands(FILE *out)
         (struct command_info * (*)(char *, int)) at("lookup_command");
 
     for (struct command_info *c = commands(); c->name; c++) {
-        /* The game has no name for the last posture. */
-        const char *posture = c->minimum_position == POSITION_MOUNTED
-                                  ? "Mounted"
-                                  : postures[(int)c->minimum_position];
+        const char *posture = postures[(int)c->minimum_position];
         const char *group = c->min_trust ? "?" : "-";
         for (struct set_struct *g = groups; g->cmd; g++)
             if (g->bit == c->min_trust) group = g->cmd;

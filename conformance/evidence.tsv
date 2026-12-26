@@ -1869,6 +1869,7 @@ oneself	live	suite	telling::oneself::everybody_reads_the_same_about_themselves	o
 oneself	live	suite	telling::oneself::every_race_is_called_the_same	ok	any
 oneself	live	suite	telling::known::everybody_reads_the_same_lists	ok	any
 oneself	live	suite	telling::score::everybody_reads_the_same_score	ok	any
+gods	live	suite	telling::stat::gods_read_the_same_of_everything	ok	any
 oneself	live	suite	telling::settings::each_switch_says_and_does_the_same	ok	any
 oneself	live	suite	telling::settings::each_title_is_the_same	ok	any
 play	live	suite	play::generator_and_shrinker_hold	ok	any

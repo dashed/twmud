@@ -4,7 +4,7 @@ and let go of any it already had from the prototype.
 diff --git a/src/act.wizard.c b/src/act.wizard.c
 --- a/src/act.wizard.c
 +++ b/src/act.wizard.c
-@@ -6057,11 +6057,7 @@
+@@ -6054,11 +6054,7 @@
        char_to_room(clone, ch->in_room);
  
        /* start copying the info over */

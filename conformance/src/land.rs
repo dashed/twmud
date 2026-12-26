@@ -322,6 +322,9 @@ impl Character {
             (player.settings.wimpy, player.rank.god.position) = (own.wimpy, own.office);
             [player.kills.count, player.kills.killed] = own.kills;
             player.rank.poofs.set = own.poofs;
+            player.learned.hit_point_rule = own.rule;
+            player.learned.practices = own.practices;
+            player.account.deletion = own.deletion;
         }
         player
     }
@@ -358,6 +361,11 @@ pub struct Own {
     pub idle: i32,
     /// Whether a god has chosen what others read when they come, 1, and when they go, 2.
     pub poofs: i8,
+    /// By which rule their hit points grow, how often they can practice, and whether their save may go. These
+    /// three only [`stat`](crate::stat) shows, and only it says them to a driver.
+    pub rule: i32,
+    pub practices: i8,
+    pub deletion: i16,
 }
 
 const FEELS: [Condition; 3] = [Condition::Drunk, Condition::Full, Condition::Quenched];
