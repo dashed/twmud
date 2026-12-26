@@ -1394,21 +1394,21 @@ const OF_GODS: &[(&str, Lines)] = &[
     ),
     ("wizlock", &[(GOD, "wizlock"), (GOD, "wizlock")]),
     (
-        "wizset",
-        &[
-            (GOD, "wizset"),
-            (EVE, "wizset all propeve"),
-            (GOD, "wizset stat propann"),
-            (GOD, "wizset stat the propann"),
-        ],
-    ),
-    (
         "wizrep",
         &[
             (GOD, "wizrep the dummy stands around"),
             (GOD, "wizrep"),
             (EVE, "viewfile wizreport"),
             (GOD, "viewfile wizreport"),
+        ],
+    ),
+    (
+        "wizset",
+        &[
+            (GOD, "wizset"),
+            (EVE, "wizset all propeve"),
+            (GOD, "wizset stat propann"),
+            (GOD, "wizset stat the propann"),
         ],
     ),
 ];
