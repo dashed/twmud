@@ -1,0 +1,114 @@
+A blackjack seat lasts until its occupant leaves the room
+
+diff --git a/src/casino.c b/src/casino.c
+--- a/src/casino.c
++++ b/src/casino.c
+@@ -39,8 +39,7 @@
+ 
+ 
+ struct bj_players {
+-	char inuse;
+-	char name[40];
++	struct char_data *who;		/* in the room as long as they are here */
+ 	unsigned char deck[52], hand[12], dealer[12], np, nd;
+ 	int deck_inx;
+ 	int bet;
+@@ -116,12 +115,12 @@
+ 
+   for (l1=0,inx=-1;l1<MAX_BLACKJACK;l1++)
+   {
+-    if ( !strcmp(GET_REAL_NAME(ch), bj_data[l1].name) )
++    if ( bj_data[l1].who == ch )
+     {
+       inx=l1;
+       send_to_char ( "The dealer grins and says, 'Great, you have returned.'\n\r",ch);
+     }
+-    if ( inx < 0 && !bj_data[l1].inuse )
++    if ( inx < 0 && !bj_data[l1].who )
+       inx=l1;
+   }
+   if ( inx < 0 )
+@@ -131,8 +130,7 @@
+   }
+ 
+   send_to_char ( "You move up to the blackjack table and pull up a chair.\n\r", ch );
+-  bj_data[inx].inuse = 1;
+-  strcpy ( bj_data[inx].name, GET_REAL_NAME(ch) );
++  bj_data[inx].who = ch;
+   bj_shuffle ( inx, ch );
+   bj_data[inx].bet = 0;
+ 
+@@ -141,23 +139,29 @@
+ 
+ int do_blackjack_exit ( struct char_data *ch )
+ {
+-  char log_mesg[80];
+   int inx;
+ 
+   inx = bj_index ( ch );
+   if ( inx < 0 )
+   {
+-    sprintf ( log_mesg, "%s left a table he was not at!", GET_NAME(ch));
+-    log_msg(log_mesg);
++    dlog("%s left a table he was not at!", GET_NAME(ch));
+     return 0;
+   }
+   
+-  bj_data[inx].name[0]=0;
+-  bj_data[inx].inuse=0;
++  bj_data[inx].who = 0;
+ 
+   send_to_char ( "You decide to leave the blackjack table.\n\r", ch );
+ 
+   return 1;
++}
++
++/* Whoever is not in the room any more has no seat, however they went. */
++void leaves_blackjack ( struct char_data *ch )
++{
++  int inx = bj_index ( ch );
++
++  if ( inx >= 0 )
++    bj_data[inx].who = 0;
+ }
+ 
+ void do_bet (struct char_data *ch, char *arg, int cmd )
+@@ -455,7 +459,7 @@
+ 
+   for (l1=0,inx=-1;inx<0 && l1<MAX_BLACKJACK;l1++)
+   {
+-    if ( !strcmp(GET_REAL_NAME(ch), bj_data[l1].name) )
++    if ( bj_data[l1].who == ch )
+       inx=l1;
+   }
+   return inx;
+diff --git a/src/casino.h b/src/casino.h
+--- a/src/casino.h
++++ b/src/casino.h
+@@ -4,6 +4,7 @@
+ int check_blackjack(struct char_data* ch);
+ int do_blackjack_exit(struct char_data* ch);
+ int do_blackjack_enter(struct char_data* ch);
++void leaves_blackjack(struct char_data* ch);
+ void do_bj_hit(struct char_data* ch, const char* arg, int cmd);
+ 
+ #endif
+diff --git a/src/db.relate.c b/src/db.relate.c
+--- a/src/db.relate.c
++++ b/src/db.relate.c
+@@ -15,6 +15,7 @@
+ #include "utility.h"
+ #include "handler.h"
+ #include "act.h"
++#include "casino.h"
+ #include "multiclass.h"
+ #include "trap.h"
+ #include "fight.h"
+@@ -277,6 +278,7 @@
+ 	}
+     }
+   
++    leaves_blackjack(ch);
+     ch->in_room = NOWHERE;
+     ch->next_in_room = 0;
+ }

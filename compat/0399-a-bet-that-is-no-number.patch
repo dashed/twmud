@@ -1,0 +1,18 @@
+Ask for a stake when none was read
+
+diff --git a/src/casino.c b/src/casino.c
+--- a/src/casino.c
++++ b/src/casino.c
+@@ -185,7 +185,11 @@
+       send_to_char ( "Bet how many coins?\n\r", ch );
+       return;
+     }
+-    sscanf ( coin_str, "%d", &bet_amt );
++    if ( !scan_number(coin_str, &bet_amt) )
++    {
++      send_to_char ( "Bet how many coins?\n\r", ch );
++      return;
++    }
+     if ( GET_GOLD(ch) < bet_amt )
+     {
+       send_to_char ( "You don't have that much money, pal!\n\r", ch );
