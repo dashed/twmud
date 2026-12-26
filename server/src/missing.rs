@@ -40,6 +40,7 @@ parts! {
     GodsLog "gods read what the log says, and it says who logs in and which newcomer waits for `auth`",
     Holding "somebody holds another one, who struggles to get free",
     ListOfKillings "the file of who has killed whom",
+    Loading "a god loads rooms or texts from their files, a player, or an item with a property that they pick (`load`)",
     Pirates "the pirates land and leave",
     ProgramNumbers "a program sets a state, the number of a quest or a variable of somebody (`mpset`)",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG, for the gods",

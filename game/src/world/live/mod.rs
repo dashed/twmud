@@ -152,6 +152,12 @@ impl Count {
         let all = self.in_game.saturating_add(self.in_files);
         i32::try_from(all).unwrap_or(i32::MAX)
     }
+
+    /// Whether whoever keeps to the limit may bring another one. A kind that no zone brings has a limit of
+    /// -1.
+    pub fn has_room(&self) -> bool {
+        self.all() < self.limit
+    }
 }
 
 /// Where a pile that is not in the game has how much it is, in [`Item::values`]. In the game it has 0
@@ -674,7 +680,7 @@ impl World {
     /// use game::world::{live::World, number::ItemNumber};
     /// fn brings_another(world: &World, kind: ItemNumber) -> bool {
     ///     let count = world.item_count(kind);
-    ///     count.is_some_and(|count| count.all() < count.limit)
+    ///     count.is_some_and(|count| count.has_room())
     /// }
     /// ```
     ///

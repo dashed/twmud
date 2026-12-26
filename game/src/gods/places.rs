@@ -38,7 +38,7 @@ fn has(world: &World, room: RoomId, flag: RoomFlags) -> bool {
 }
 
 /// In a shape and in a borrowed monster a god does none of this.
-fn is_a_monster(world: &World, who: CharacterId) -> bool {
+pub(super) fn is_a_monster(world: &World, who: CharacterId) -> bool {
     world.character(who).is_none_or(|is| is.player().is_none())
 }
 

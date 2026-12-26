@@ -9,7 +9,7 @@ use crate::sight::can_see;
 use crate::telling::{Act, Attention, Phrase, Stage, Telling, To};
 use crate::world::live::{CharacterId, World};
 
-fn has(world: &World, who: CharacterId, group: Group) -> bool {
+pub(super) fn has(world: &World, who: CharacterId, group: Group) -> bool {
     let player = world.character(who).and_then(|is| is.player());
     player.is_some_and(|player| Groups(player.rank.god.commands.into()).has(group))
 }

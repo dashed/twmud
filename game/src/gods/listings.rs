@@ -60,7 +60,7 @@ pub fn shown(world: &World, of: Of, argument: &[u8]) -> Listing {
 }
 
 /// The place of the kind that is meant, by its number or as the first one with these names.
-fn place<K: Numbered>(
+pub(super) fn place<K: Numbered>(
     kinds: &Table<K>,
     word: &[u8],
     numbered: impl Fn(i32) -> K::Number,

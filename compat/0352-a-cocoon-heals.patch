@@ -31,7 +31,7 @@ diff --git a/src/mobact.c b/src/mobact.c
 diff --git a/src/spec_mobs.c b/src/spec_mobs.c
 --- a/src/spec_mobs.c
 +++ b/src/spec_mobs.c
-@@ -5420,6 +5420,10 @@
+@@ -5421,6 +5421,10 @@
  }
  
  
@@ -42,7 +42,7 @@ diff --git a/src/spec_mobs.c b/src/spec_mobs.c
  SPECIAL(cocoon_proc)
  {
      struct char_data *cocoon = (struct char_data *) me;
-@@ -5441,9 +5445,9 @@
+@@ -5442,9 +5446,9 @@
  
      if (!cmd)
      {

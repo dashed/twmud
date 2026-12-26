@@ -92,8 +92,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("commands", "kil propbob"),
     ("gods", "force propann"),
     ("gods", "force propann !"),
-    // It is not for them: Ann is no god.
+    // It is not for them: Ann is no god, and Eve may load no players.
     ("gods", "force propbob smile"),
+    ("gods", "load player propann"),
     // The game knows them in another way: by their file, by their connection, by who is in the room.
     ("commands", "post thing propbob"),
     ("commands", "post thing propdee"),
@@ -681,6 +682,47 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     ("listwiz", &[(GOD, "listwiz")]),
+    (
+        "load",
+        &[
+            (GOD, "load"),
+            (GOD, "load thing"),
+            (GOD, "load mobile"),
+            (GOD, "load mob 99999"),
+            (GOD, "load m 3142"),
+            (GOD, "load m secretary"),
+            (GOD, "load object 99999"),
+            (GOD, "load o 3022"),
+            (GOD, "load the o sword"),
+            (GOD, "load o full 3022"),
+            // A flute, which is due from now on, and has nothing to be heard. Neither has this one next door.
+            (GOD, "load o full 22027"),
+            (GOD, "load m 7805"),
+            (GOD, "load o full"),
+            (GOD, "load o 3095"),
+            (GOD, "look"),
+            (GOD, "inventory"),
+            // Eve is a lesser god, and may not load all that there is.
+            (EVE, "load"),
+            (EVE, "load m secretary"),
+            (EVE, "load o danish"),
+            (EVE, "load o danish"),
+            (EVE, "load o 3022"),
+            // All that is for others only, and that there is, and one that is not.
+            (EVE, "load o 3095"),
+            (EVE, "load o 15831"),
+            (EVE, "load o 22050"),
+            (EVE, "load o 24000"),
+            (EVE, "load o 24010"),
+            (EVE, "load o 29000"),
+            (EVE, "load o 4146"),
+            (EVE, "load o full danish"),
+            (EVE, "load o random danish"),
+            (EVE, "load file motd"),
+            (EVE, "load player propann"),
+            (EVE, "inventory"),
+        ],
+    ),
     (
         "logall",
         &[
@@ -2251,7 +2293,7 @@ fn tell_all(story: impl Fn(u64) -> History, not_yet: &[&str]) -> Told {
         // A number is for the menu, and `!` is the last line again.
         .filter(|word| word.parse::<u32>().is_err() && word != "!")
         .filter(|word| Command::find(word.as_bytes()).is_none())
-        .filter(|word| word != ONLY_FOR_A_PROGRAM && !aliases.contains(&word[..]))
+        .filter(|word| !ONLY_FOR_A_PROGRAM.contains(&&word[..]) && !aliases.contains(&word[..]))
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
@@ -3299,8 +3341,8 @@ say I should be gone.
     ),
 ];
 
-/// The room takes this word, which nobody else knows.
-const ONLY_FOR_A_PROGRAM: &str = "knock";
+/// Rooms take these words, which nobody else knows.
+const ONLY_FOR_A_PROGRAM: [&str; 2] = ["knock", "startq"];
 
 /// Whatever sets a program off, as far as the server in Rust does it, in both languages. Somebody
 /// comes, and a monster does; somebody says something, does something that a monster sees, and types
@@ -3711,7 +3753,8 @@ fn waiting(seed: u64) -> History {
 /// The city, with a monster in it that stands. Whoever is in one that sits cannot come back before they
 /// stand up, which the server in Rust does not do yet. A drunk follows the hunter and obeys.
 fn city_of_gods(label: &str) -> World {
-    let world = city_with(label, &["C 1 3064 1 2"]);
+    // There may be two pastries, and one lies where nobody comes.
+    let world = city_with(label, &["C 1 3064 1 2", &format!("O 0 3011 2 {FOUNTAIN}")]);
     edit(&world, "tinyworld.mob", DUMMY, |monster| {
         let (sits, stands) = ("\n6 6 5 ", "\n8 8 5 ");
         assert!(monster.contains(sits), "{monster}");
@@ -3732,10 +3775,15 @@ fn gods(seed: u64) -> History {
         objects: vec![key()],
         ..in_room(PARK, HAL)
     };
+    // Neither all items nor players: `GCMD_OLOAD` and `GCMD_PLOAD`.
+    let lesser = Save {
+        god_info: [1, !(1 << 12 | 1 << 11)],
+        ..god(EVE, 3, PARK)
+    };
     let story = History::new("gods", seed, city_of_gods);
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
-        .player(EVE, god(EVE, 3, PARK), false)
+        .player(EVE, lesser, false)
         .player(FAY, god(FAY, 10, PARK), false)
         .player(HAL, hal, false)
         .newcomer(GUS)
@@ -3753,6 +3801,7 @@ fn gods(seed: u64) -> History {
         no_monsters,
         in_a_monster,
         a_room_for_two,
+        a_quest,
         who_may_play,
         whoever_listens,
     ];
@@ -3912,6 +3961,8 @@ fn in_a_monster(story: History) -> History {
                 // The monster waits for it, and its god does not.
                 (GOD, "scan"),
                 (GOD, "say it is me"),
+                // Nothing comes, and nobody reads why.
+                (GOD, "load o 3022"),
                 (GOD, "look"),
             ],
         ),
@@ -3949,6 +4000,14 @@ fn a_room_for_two(story: History) -> History {
         ("they come back", &[(GOD, "goto home"), (DEE, "goto home")]),
     ];
     (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
+}
+
+/// The program of a room has a god load what a quest needs: who keeps the score, the flags, and a hunter for
+/// each team, some of them in other rooms.
+fn a_quest(story: History) -> History {
+    let story = told(story, "a god goes to the quest", &[(DEE, "goto 33396")]);
+    let story = told(story, "the quest starts", &[(DEE, "startq 1")]);
+    told(story, "dee leaves the quest", &[(DEE, "goto home")])
 }
 
 /// What becomes of those about whom a god decides at the door.
@@ -4595,6 +4654,24 @@ fn commands_of_gods_do_the_same() {
         ("a monster bans", DEE, "Site banned."),
         ("nobody is there", EVE, "Trying to send a mortal"),
         ("two are there", EVE, "There's a private conversation"),
+        ("load", GOD, "You load the secretary."),
+        ("load", GOD, "There is no such monster."),
+        ("load", GOD, "There is no such object."),
+        ("load", GOD, "You now have a long sword."),
+        ("load", EVE, "You load the secretary."),
+        ("load", EVE, "You now have a danish pastry."),
+        ("load", EVE, "REAL power"),
+        ("load", EVE, "not a TACO"),
+        ("load", EVE, "the skills quite yet"),
+        ("load", EVE, "you cannot do this"),
+        ("load", EVE, "go log him in"),
+        (
+            "the quest starts",
+            DEE,
+            "You load The Red Team Scorekeeper.",
+        ),
+        ("the quest starts", DEE, "You now have The Blue Flag."),
+        ("the quest starts", DEE, "You load The Blue Hunter."),
     ];
     told.are_read_in(&reads, &[]);
     let never = never_done(&told.seen, of_gods().into_iter());
