@@ -78,7 +78,7 @@
 use rules::experience::Learned;
 use rules::life::{self, Body, Living, Outcome};
 use rules::position::Position;
-use rules::progress::{Before, Given, Progress};
+use rules::progress::{Before, CannotRise, Given, Progress};
 
 use super::super::super::code::Coded;
 use super::super::super::flags::AffectFlags;
@@ -300,9 +300,14 @@ impl Life {
         self.progress.learner().highest()
     }
 
-    /// One level more in this class, which it is now.
+    /// One level more in this class for nothing, and which level it is now.
     pub(super) fn rises(&mut self, class: Class) -> u8 {
         self.progress.rises(class as usize)
+    }
+
+    /// The same for the experience that it takes.
+    pub(super) fn earns_a_level(&mut self, class: Class) -> Result<u8, CannotRise> {
+        self.progress.earns_a_level(class as usize)
     }
 
     /// A monster has other levels from now on, and is worth so much to whoever kills it.

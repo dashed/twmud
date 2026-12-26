@@ -85,8 +85,9 @@ pub const MOST_AT_ONCE: i64 = 999_999_999;
 /// Whoever kills alone and in no group gets no more than this for it.
 const MOST_ALONE: i64 = 250_000;
 
-/// Whoever dies above this level loses nothing (`MAX_MORT`).
-const HIGHEST_MORTAL: u8 = 125;
+/// Whoever dies above this level loses nothing, and nobody rises beyond it by what they have learned
+/// (`MAX_MORT`).
+pub const HIGHEST_MORTAL: u8 = 125;
 
 /// What comes of a gain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

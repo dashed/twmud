@@ -591,6 +591,14 @@ structure progress.Before where
   level : Std.U8
   experience : Std.I64
 
+/-- [rules::progress::CannotRise]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive progress.CannotRise where
+| Highest : progress.CannotRise
+| TooLittle : progress.CannotRise
+
 /-- [rules::progress::Given]
 
     Visibility: public -/

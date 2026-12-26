@@ -107,6 +107,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `spock-drives-what-is-linked` | A driver that spock starts links no program of `drive/`, and gets the one that its test has linked. Spock starts one for each `test` of a spec, and two tests took twice as long for it |
 | `properties-leave-a-line` | Only `reaches` of the suite asks Ephyra whether a property holds: it leaves a line of how many cases ran, and the job Evidence refuses a replay, too few of them, and a property without a line |
 | `gold-for-a-reason` | Who may make gold or destroy it, and why (A5): whoever pays or is paid by the world outside, or says what somebody brings into the game |
+| `levels-in-one-place` | Only `Life` begins a `Progress`, with what a save or a record says of somebody. From then on only its steps change their experience and their levels (A7), and nobody puts a new one in its place. A level for nothing is for whoever begins to play |
 | `tests-that-run` | A `#[test]` stands only where something runs it, in `runner` or in `conformance/tests`: the other crates have `test = false`, and `cargo test` passes over what stands there without a word |
 | `refused-for-a-reason` | Each example that must not compile names the error that it is refused with, or a typo would pass for a way that is closed |
 | `asked-in-one-place` | Only `conformance::asked` reads the variables with which somebody asks something of the tests. There each says whether the tests show less with it, and `log-tests.sh` begins nothing with such a one, so no log that counts comes of a run that took a short cut |
@@ -140,7 +141,8 @@ no iterator chains, no unsafe code. Whatever is convenient but needs no proof st
 | `Within`: each member is with one holder or none, and both ends agree | lists that disagree, a thing in two places, circles | under the next one, and people in rooms, followers, riders, and who fights whom |
 | `Things`: a thing comes with its place, and goes with it and with all that is in it | a thing that is nowhere, a place of a thing that is gone, two things in a slot | items |
 | `Purse`: gold leaves one and arrives at another in one call | gold taken and not given, given and not taken, below 0, round the end of the number | trade, bank, auctions, mail, rent, loot |
-| `Progress`: experience and levels change only by a named step, and what is given to somebody else can come back once | experience that is lost or doubled, a level that changes by the way | whoever learns, dies, is robbed, waits, or gives to a guild |
+| `Progress`: experience and levels change only by a named step, and what is given to somebody else can come back once | experience that is lost or doubled, a level that changes by the way | whoever learns, dies, is robbed, waits, gives to a guild, or pays for a level |
+| `Lesson`: only the rule that says whether somebody can have one makes it, and whoever has it pays with a practice | a skill learned for nothing, or a practice taken for nothing | guild masters |
 | `Life`: wounds, position and death change together, and a death gives one `Death` | standing with 0 hit points, a second corpse, experience lost twice | fights, traps, poison, weather, gods |
 | `Here`: somebody who is in the game, until something is done that can make somebody leave | going on with who was there before | programs; next fights and skills |
 | `Writable`: only a save that was read without loss, or that somebody accepts, can be written back | writing over a damaged character | every save |
@@ -180,6 +182,8 @@ that no pair is missing here.
 | `flee` | what running away costs | any levels of both | whether they get away is compared |
 | `hits` | how likely a blow hits | up to 127 attackers, whoever can defend themselves and does not dodge | `blows::tables::everybody_dodges_as_often_as_in_the_server` |
 | `left` | what is left of a blow when it gets to somebody | up to an eighth of an `int`; effects of up to a fifteenth on what they can have; nobody in a shape | the draws, what saves a life, falling off a mount: `blows::whole` |
+| `lesson` | whom a guild master teaches a skill, and how well they know it then | all, if they know no more than 255 percent before | how the skill is found by its name, and what they read: `stories::pupils_learn_the_same` |
+| `level` | who rises by a guild master, and what is left of their experience | all, in each class | what comes with a level, and what they read: the same story |
 | `position` | what hit points make of a position | any hit points, any position from 0 on | - |
 | `recovery` | how much comes back in an hour, and how much one can have | hit points up to 18 below the end of an `int`; mana at an age of up to 4,096 years of the game, either way | which room, age and skill it is: `recovery::an_hour_does_the_same_to_everybody` |
 | `rested` | what comes back in the time away | any time; up to 3 points an hour, and the product alone for any number | that both together hold for more than 3 is read |
@@ -229,7 +233,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
-| A7 | `rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels`, `rules::progress::proofs::a_robber_gives_nothing`, `rules::progress::proofs::what_was_given_can_come_back`, `rules::progress::proofs::a_death_costs_once`, `rules::progress::proofs::a_level_is_one_of_one_class`, `rules::progress::proofs::experience_comes_home_and_no_level_does`, `game::world::live::character::reward::proofs::nobody_loses_by_a_kill` | `rules::progress::proofs::a_death_that_costs_twice_is_noticed`, `game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed` | `progress - compile fail #1`, `progress::Given - compile fail #1`, `progress::Given - compile fail #2` |
+| A7 | `rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels`, `rules::progress::proofs::a_robber_gives_nothing`, `rules::progress::proofs::what_was_given_can_come_back`, `rules::progress::proofs::a_death_costs_once`, `rules::progress::proofs::a_level_is_one_of_one_class`, `rules::progress::proofs::a_level_costs_its_experience`, `rules::progress::proofs::experience_comes_home_and_no_level_does`, `game::world::live::character::reward::proofs::nobody_loses_by_a_kill` | `rules::progress::proofs::a_death_that_costs_twice_is_noticed`, `rules::progress::proofs::a_level_for_nothing_is_noticed`, `game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed` | `progress - compile fail #1`, `progress::Given - compile fail #1`, `progress::Given - compile fail #2` |
 | B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask`, `rules::timers::each_step_is_one_of_the_model`, `rules::timers::a_pulse_ends`, `rules::timers::what_is_due_goes_off_in_the_end` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed`, `rules::timers::one_look_only_is_not_in_the_model`, `rules::timers::one_look_only_forgets` | `timers::Timer - compile fail #1`, `timers::Timers - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::an_hour_later_is_the_next_date`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
@@ -478,29 +482,32 @@ player who goes on changing, and may promise this and no more:
 
 ### A7 Experience and levels are neither lost nor doubled
 
-- **Ways around it:** in Rust, none that compiles. `Progress` in `rules` has the experience and the levels
-  of somebody, both private, and changes them only by its steps: somebody learns, waits, runs away, dies,
-  is robbed, gives some to a guild, comes home from a shape, rises. `Life` in `World` has one of them for
-  each player and monster, and `World` asks the record of the player who is a god and learns nothing. A god
-  in the shape of a monster has no such record yet, and would learn (#14).
+- **Ways around it:** in Rust, none that compiles and that semguard lets through. `Progress` in `rules` has the
+  experience and the levels of somebody, both private, and changes them only by its steps: somebody learns,
+  waits, runs away, dies, is robbed, gives some to a guild, comes home from a shape, pays for a level with a
+  guild master. `Life` in `World` has one of them for each player and monster. The rule `levels-in-one-place`
+  sees that nobody else begins one, and that nobody has a level for nothing but whoever begins to play. `World`
+  asks the record of the player who is a god and learns nothing. A god in the shape of a monster has no such
+  record yet, and would learn (#14).
 - **Shown, each step (L5):** Kani proves on the code of `Progress`, for any experience and any levels: whoever
   has none or more is never left with less than none; only what is meant to does change a level, and only
   that of one class; what takes some gives none; what somebody gives to a guild is just what is gone, and
   can come back once; a death costs once what `rules::experience` says, and is remembered with what they
-  had; experience goes along from body to body, and levels do not. As nothing else changes a `Progress`,
-  this holds for any number of steps. For what a kill is worth, nobody loses by a share, and none goes round
-  the end of a number.
+  had; whoever rises by what they have learned has paid just what the level costs, and whoever does not rise
+  has all that they had; experience goes along from body to body, and levels do not. As nothing else changes a
+  `Progress`, this holds for any number of steps. For what a kill is worth, nobody loses by a share, and none
+  goes round the end of a number.
 - **Shown, as in the old game:** what somebody learns and forgets is proved equal to the C++ code (the pair
-  `experience`). Shares of a group and what a death costs are
-  compared for numbers by chance; `spec/character.spock` for logins. A death pays and costs once: anything
-  else does not compile.
-- **Missing:** gaining a level in a guild or by a god, which nobody can do in Rust yet. The shares are counted
-  in floating point numbers, so what they add up to is not proved.
+  `experience`), and so is who rises with a guild master and what is left of their experience (`level`). Shares
+  of a group and what a death costs are compared for numbers by chance; `spec/character.spock` for logins. A
+  death pays and costs once: anything else does not compile.
+- **Missing:** a level by a god, which nobody can get in Rust yet. The shares are counted in floating point
+  numbers, so what they add up to is not proved.
 - **Known:** whoever waits for hours learns beyond the limit that holds for whoever learns by deeds, and the next
   deed takes them back to it. They read how much that is. It is so in the C++ server.
-- **Must fail:** a loss counted twice for one death; a share that goes round the end of the number. Kani
-  refuses both.
-- **Done when:** a level and its experience can only change together.
+- **Must fail:** a loss counted twice for one death; a share that goes round the end of the number; a level
+  for nothing. Kani refuses all three.
+- **Done when:** a level and its experience can only change together: done for whoever pays for one.
 
 ### A8 A character is played by one player, who gave the password
 

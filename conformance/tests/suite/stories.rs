@@ -51,8 +51,10 @@ use game::skills::Skill;
 use game::slot::Slot;
 use game::world::code::{Code, ItemKind};
 use game::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
+use rules::experience;
 use rules::position::Position;
 use server::game::Called;
+use server::specials::Procedure;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
 
@@ -220,6 +222,14 @@ const COMMANDS: &[(&str, Lines)] = &[
             (ANN, "post thing propbob"),
             (ANN, "post thing propdee"),
             (ANN, "post thing propbob"),
+        ],
+    ),
+    (
+        "practice",
+        &[
+            (ANN, "practice"),
+            (ANN, "practice warrior"),
+            (ANN, "practise b"),
         ],
     ),
     ("quaff", &[(ANN, "quaff potion")]),
@@ -2726,6 +2736,137 @@ fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
     let missing: Vec<&str> = all.seen.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
     all
+}
+
+/// Pupils of three guild masters: one teaches monks of any level, one shifters up to level 22, and one is
+/// for bards. Whoever is no pupil of a master types the same words, and gets what these are anywhere else.
+fn pupils(seed: u64) -> History {
+    fn school(label: &str) -> World {
+        const MASTERS: [(i32, i32); 3] = [(182, PARK), (29_800, BANK), (29, GROCER)];
+        let comes = MASTERS.map(|(who, room)| format!("M 0 {who} 1 {room}"));
+        city_with(label, &comes.each_ref().map(String::as_str))
+    }
+    /// Where everybody has their home until they are no beginner any more.
+    const PHOENIX: i32 = 1800;
+    let costs = |level| experience::for_next(level) as i32;
+    // Of these classes, and with no level in any other.
+    let someone = |name, classes: &[Class], level, known: &[Skill]| {
+        let mut save = knows(in_room(PARK, name), Class::Mage, known);
+        (save.class, save.level, save.max_level) = (0, [0; 16], [0; 16]);
+        for class in classes {
+            let place = *class as usize;
+            save.class |= 1 << place;
+            (save.level[place], save.max_level[place]) = (level, level);
+        }
+        (save.points.mana, save.points.max_mana) = (300, 300);
+        (save.points.exp, save.practices) = (0, 9);
+        save
+    };
+    // Enough for two levels, but for a single point.
+    let mut ann = someone(ANN, &[Class::Monk], 9, &[]);
+    (ann.home, ann.practices) = (PHOENIX, 0);
+    ann.points.exp = costs(9) + costs(10) + costs(11) - 1;
+    let fighter = [Class::Monk, Class::Warrior];
+    let mut bob = someone(BOB, &fighter, 60, &[Skill::Kick]);
+    // So that somebody is in the logs of what everybody has: see `KNOWN`.
+    bob.objects = vec![key()];
+    let changes = [Class::Shifter, Class::Mage];
+    let mut cid = someone(CID, &changes, 20, &[Skill::PolymorphSelf]);
+    cid.in_room = BANK;
+    let dee = someone(DEE, &[Class::Monk], 125, &[]);
+    let eve = someone(EVE, &[Class::Monk], 60, &[]);
+    let mut fay = someone(FAY, &[Class::Bard], 30, &[]);
+    fay.in_room = GROCER;
+    let hal = Save {
+        in_room: BANK,
+        ..someone(HAL, &[Class::Shifter], 40, &[])
+    };
+    let ida = someone(IDA, &Class::ALL, 40, &[Skill::Bash, Skill::Heal]);
+    let [.., god] = people([PARK; 4]);
+    let shape = "cast 'polymorph self' wolf";
+    [ANN, BOB, CID, DEE, EVE, FAY, HAL, IDA, GOD]
+        .into_iter()
+        .zip([ann, bob, cid, dee, eve, fay, hal, ida, god])
+        .fold(
+            History::new("pupils", seed, school),
+            |story, (name, save)| story.player(name, save, false).log_in(name),
+        )
+        .step("still a beginner", &[(ANN, "gain"), (ANN, "save")], 5)
+        .step("grown up", &[(ANN, "gain"), (ANN, "save")], 5)
+        .step("too little", &[(ANN, "gain"), (DEE, "gain")], 4)
+        .step(
+            "nothing to learn",
+            &[
+                (BOB, "practice kick"),
+                (BOB, "practice fury"),
+                (BOB, "practice moonwalk"),
+                (BOB, "practice group heal"),
+                (BOB, "practise mkick"),
+                (BOB, "practice"),
+            ],
+            9,
+        )
+        .step(
+            "until nothing is left",
+            &[(EVE, "practice   fury")].repeat(10),
+            13,
+        )
+        .step("what they know", &[(EVE, "practice "), (EVE, "gain")], 5)
+        .step(
+            "too far for this one",
+            &[
+                (HAL, "gain"),
+                (HAL, "practice wings"),
+                (HAL, "practice plate"),
+                (HAL, "practice"),
+                (CID, "gain"),
+                (CID, "practice form"),
+            ],
+            7,
+        )
+        // One in ten loses their concentration.
+        .step("another shape", &[(CID, shape), (CID, shape)], 40)
+        .step(
+            "a shape learns nothing",
+            &[(CID, "gain"), (CID, "practice plate"), (CID, "practice")],
+            6,
+        )
+        .step("songs", &[(FAY, "practice"), (FAY, "gain")], 5)
+        .step(
+            "no pupils",
+            &[
+                (GOD, "gain"),
+                (GOD, "practice"),
+                (FAY, "up"),
+                (FAY, "practice"),
+                (FAY, "practice mage"),
+                (FAY, "practice b"),
+                (DEE, "up"),
+                (DEE, "practice o"),
+                (DEE, "practise xyz"),
+            ],
+            9,
+        )
+        // At home in all classes, and a pupil of the monk here.
+        .step(
+            "every class",
+            &[
+                (IDA, "up"),
+                (IDA, "practice Mage"),
+                (IDA, "practice cleric"),
+                (IDA, "practice warrior"),
+                (IDA, "practice thief"),
+                (IDA, "practice knight"),
+                (IDA, "practice druid"),
+                (IDA, "practice s"),
+                (IDA, "practice ranger"),
+                (IDA, "practice h"),
+                (IDA, "practice o"),
+                (IDA, "practice bard"),
+            ],
+            15,
+        )
+        .stop()
 }
 
 /// One deals with the bank of the city, writes on the board there, and walks to the grocer. Two are wanted
@@ -5804,6 +5945,40 @@ fn of_gods() -> Vec<Called> {
         .collect()
 }
 
+#[test]
+fn pupils_learn_the_same() {
+    let told = tell_all(pupils, &NOT_YET_IN_COMMANDS);
+    told.are_read_in(
+        &[
+            ("still a beginner", ANN, "You raise a level"),
+            ("grown up", ANN, "You raise a level"),
+            ("too little", ANN, "You haven't got enough experience!"),
+            ("too little", DEE, "you have advanced to far"),
+            ("nothing to learn", BOB, "already learned in this area"),
+            ("nothing to learn", BOB, "too diversified"),
+            ("nothing to learn", BOB, "I don't know of that skill"),
+            ("nothing to learn", BOB, "You don't know of that skill"),
+            ("nothing to learn", BOB, "You practice a while..."),
+            ("until nothing is left", EVE, "You are now learned"),
+            ("until nothing is left", EVE, "to be able to practice now"),
+            ("too far for this one", HAL, "I cannot train you."),
+            ("too far for this one", HAL, "I don't know of that skill"),
+            ("too far for this one", CID, "You haven't got"),
+            (
+                "a shape learns nothing",
+                CID,
+                "return to your original form",
+            ),
+            ("a shape learns nothing", CID, "I don't teach monsters."),
+            ("another shape", CID, "You polymorph into"),
+            ("songs", FAY, "the following songs"),
+            ("no pupils", FAY, "Which class?"),
+            ("no pupils", FAY, "You do not have that class."),
+        ],
+        &[("too little", ANN, "You raise a level")],
+    );
+}
+
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
@@ -5820,7 +5995,8 @@ fn procedures_do_the_same() {
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());
     seen.called.extend(wished.seen.called.clone());
-    let is_procedure = |what: &Called| matches!(what, Called::Procedure(_));
+    // Guild masters have a test of their own: `pupils_learn_the_same`.
+    let is_procedure = |what: &Called| matches!(what, Called::Procedure(which) if *which != Procedure::GuildMaster);
     let never = never_done(&seen, Called::all().filter(is_procedure));
     assert!(
         never.is_empty(),

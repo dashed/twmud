@@ -6830,7 +6830,8 @@ def experience.Learner.average
     ok (UScalar.cast .U8 i1)
 
 /-- [rules::experience::HIGHEST_MORTAL]
- -/
+
+    Visibility: public -/
 @[global_simps, irreducible] def experience.HIGHEST_MORTAL : Std.U8 := 125#u8
 
 /-- [rules::experience::{rules::experience::Learner}::pays_for_a_death]:
@@ -10666,6 +10667,86 @@ def progress.Before.Insts.CoreCmpEq : core.cmp.Eq progress.Before := {
   assert_fields_are_eq := progress.Before.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [rules::progress::{impl core::clone::Clone for rules::progress::CannotRise}::clone]:
+
+    Visibility: public -/
+def progress.CannotRise.Insts.CoreCloneClone.clone
+  (self : progress.CannotRise) : Result progress.CannotRise := do
+  ok self
+
+/-- Trait implementation: [rules::progress::{impl core::clone::Clone for rules::progress::CannotRise}]
+ -/
+@[reducible]
+def progress.CannotRise.Insts.CoreCloneClone : core.clone.Clone
+  progress.CannotRise := {
+  clone := progress.CannotRise.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::Copy for rules::progress::CannotRise}]
+ -/
+@[reducible]
+def progress.CannotRise.Insts.CoreMarkerCopy : core.marker.Copy
+  progress.CannotRise := {
+  cloneInst := progress.CannotRise.Insts.CoreCloneClone
+}
+
+/-- [rules::progress::{impl core::fmt::Debug for rules::progress::CannotRise}::fmt]:
+
+    Visibility: public -/
+def progress.CannotRise.Insts.CoreFmtDebug.fmt
+  (self : progress.CannotRise) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | progress.CannotRise.Highest =>
+    core.fmt.Formatter.write_str f (toStr "Highest")
+  | progress.CannotRise.TooLittle =>
+    core.fmt.Formatter.write_str f (toStr "TooLittle")
+
+/-- Trait implementation: [rules::progress::{impl core::fmt::Debug for rules::progress::CannotRise}]
+ -/
+@[reducible]
+def progress.CannotRise.Insts.CoreFmtDebug : core.fmt.Debug progress.CannotRise
+  := {
+  fmt := progress.CannotRise.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::progress::{impl core::cmp::PartialEq<rules::progress::CannotRise> for rules::progress::CannotRise}::eq]:
+
+    Visibility: public -/
+def progress.CannotRise.Insts.CoreCmpPartialEqCannotRise.eq
+  (self : progress.CannotRise) (other : progress.CannotRise) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::CannotRise> for rules::progress::CannotRise}]
+ -/
+@[reducible]
+def progress.CannotRise.Insts.CoreCmpPartialEqCannotRise : core.cmp.PartialEq
+  progress.CannotRise progress.CannotRise := {
+  eq := progress.CannotRise.Insts.CoreCmpPartialEqCannotRise.eq
+}
+
+/-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::CannotRise}]
+ -/
+@[reducible]
+def progress.CannotRise.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq progress.CannotRise := {
+}
+
+/-- Trait implementation: [rules::progress::{impl core::cmp::Eq for rules::progress::CannotRise}]
+ -/
+@[reducible]
+impl_def progress.CannotRise.Insts.CoreCmpEq : core.cmp.Eq progress.CannotRise
+  := {
+  partialEqInst := progress.CannotRise.Insts.CoreCmpPartialEqCannotRise
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    progress.CannotRise.Insts.CoreCmpEq
+}
+
 /-- [rules::progress::{impl core::fmt::Debug for rules::progress::Given}::fmt]:
 
     Visibility: public -/
@@ -10944,6 +11025,26 @@ def progress.Progress.rises
   let a ← Array.update self.levels «class» i1
   let i2 ← Array.index_usize a «class»
   ok (i2, { self with levels := a })
+
+/-- [rules::progress::{rules::progress::Progress}::earns_a_level]:
+
+    Visibility: public -/
+def progress.Progress.earns_a_level
+  (self : progress.Progress) («class» : Std.Usize) :
+  Result ((core.result.Result Std.U8 progress.CannotRise) × progress.Progress)
+  := do
+  let level ← Array.index_usize self.levels «class»
+  if level >= experience.HIGHEST_MORTAL
+  then ok (core.result.Result.Err progress.CannotRise.Highest, self)
+  else
+    let costs ← experience.for_next level
+    if self.experience < costs
+    then ok (core.result.Result.Err progress.CannotRise.TooLittle, self)
+    else
+      let i ← self.experience - costs
+      let (i1, self1) ←
+        progress.Progress.rises { self with experience := i } «class»
+      ok (core.result.Result.Ok i1, self1)
 
 /-- [rules::progress::{rules::progress::Progress}::takes_up]:
 

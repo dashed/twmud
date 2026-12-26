@@ -1,0 +1,9 @@
+% A life begins with its experience and its levels once, and from then on only the steps of `Progress` change them.
+%
+% The fields of `rules::progress::Progress` are private, and each step is proved (A7). But whoever has one could put
+% a new one in its place, with any numbers. So nobody makes one but `life.rs`: for whoever comes into the game, with
+% what their save or their record says, and for a monster that a god or a program makes another.
+%
+% Who may ask the world for a level is in `world-through-its-owner`.
+begins(F, File, Line) :- ref(F, "rules::progress::Progress::new", _, File, Line).
+begins(F, File, Line), runs(F, _), !within(F, "game::world::live::character::life")

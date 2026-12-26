@@ -10,7 +10,7 @@ use super::{CharacterId, Who, World};
 use crate::class::Class;
 use crate::effects::numbers::skill;
 use crate::save::record::Skills;
-use crate::skills::{Known, Skill};
+use crate::skills::{Known, Lesson, Skill};
 
 impl World {
     /// Whether they can know any spells or skills: a player, in whatever shape, and a monster that was
@@ -42,6 +42,15 @@ impl World {
     /// A player or a monster has learned this so well, whatever they knew before: `learns` in handler.c.
     pub fn teach(&mut self, who: CharacterId, which: Skill, known: Known) {
         self.write_known(who, which, |_| known);
+    }
+
+    /// A player has had this lesson: it takes one of the times that they can practice, and they know the
+    /// skill so well from now on.
+    pub fn has_a_lesson(&mut self, who: CharacterId, which: Skill, lesson: Lesson) {
+        if let Some(player) = self.player_mut(who) {
+            player.learned.practices = player.learned.practices.saturating_sub(1);
+            self.teach(who, which, lesson.known());
+        }
     }
 
     /// A monster is of this class as well from now on, at its own level, and knows so well what

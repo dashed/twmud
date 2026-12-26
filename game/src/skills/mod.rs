@@ -10,6 +10,7 @@ mod contest;
 mod doorbash;
 pub mod feats;
 mod fighters;
+mod lessons;
 pub(crate) mod shifter;
 mod shifting;
 mod table;
@@ -20,6 +21,7 @@ pub use chance::{Known, Learner, Learning};
 pub use contest::{
     Ability, Chance, Contender, Contest, Escape, Race, Stun, dodging, outdoes, reaction, upper_hand,
 };
+pub use lessons::{Asked, Lesson, NoLesson, lesson};
 pub use table::{Modifiers, NOBODY, Skill, Targets, Terms};
 pub use user::Played;
 pub use using::Scene as UserScene;

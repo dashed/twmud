@@ -25,6 +25,9 @@ fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
 fn planted_gift(stage: &mut impl Stage, item: ItemId, to: CharacterId) {
     let _ = stage.world_mut().give_item(item, to); //~ world-through-its-owner
 }
+fn planted_prize(world: &mut crate::world::live::World, who: CharacterId, random: &mut impl Random) {
+    let _ = world.gains_a_level(who, Class::Mage, random); //~ world-through-its-owner
+}
 fn planted_path(who: CharacterId) -> Option<Trace> {
     let ask = crate::world::live::World::looks_for_the_trail; //~ world-through-its-owner
     ask(planted_world(), who)
