@@ -19,7 +19,7 @@ use crate::newcomers::{Making, Parts};
 use crate::player::away;
 use crate::player::saving::{Saving, save};
 use crate::save::Writable;
-use crate::session::{MenuReader, Name};
+use crate::session::{Name, Rank, Reader};
 use crate::sight::{is_immortal, is_player};
 use crate::spells::identify;
 use crate::telling::{Act, Line, Telling, To};
@@ -42,7 +42,7 @@ pub trait Auctioning: Listening + Saving + Making {
     fn tells_at_the_menu(
         &mut self,
         player: &Name,
-        text: impl FnOnce(MenuReader) -> Option<Vec<u8>>,
+        text: impl FnOnce(Reader, Rank) -> Option<Vec<u8>>,
     );
 }
 
@@ -272,7 +272,7 @@ fn reads(game: &mut impl Auctioning, player: &Name, line: Line<'_>) {
             let body = game.world().body_of(own);
             game.tell(body, line);
         }
-        None => game.tells_at_the_menu(player, |reader| Some(line.sent(reader.colors))),
+        None => game.tells_at_the_menu(player, |reader, _| Some(line.sent(reader.colors))),
     }
 }
 
@@ -346,8 +346,8 @@ fn comes_to(
     let Some(own) = game.world().find_player(player) else {
         // At the menu there is no room. A god can still see the delivery.
         let name = called(game, item);
-        return game.tells_at_the_menu(player, |reader| {
-            (!reader.writing && crate::sight::sees_self_at_the_menu(reader.rank))
+        return game.tells_at_the_menu(player, |reader, rank| {
+            crate::sight::sees_self_at_the_menu(rank)
                 .then(|| crate::telling::delivery(text, &name, reader.colors))
         });
     };
