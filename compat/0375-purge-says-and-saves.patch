@@ -1,0 +1,53 @@
+Keep purge and chomp true to their words
+
+Use the right text and take the requested rooms out of the world.
+Return a player to their own body and save them as they leave,
+including when they have lost their link.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4477,7 +4477,7 @@
+ }
+ 
+ 
+-void purge_one_room(room_num rnum, struct room_data *rp, int *range)
++void purge_one_room(room_num rnum, struct room_data *rp, room_num *range)
+ {
+   struct char_data	*ch;
+   struct obj_data	*obj;
+@@ -4547,7 +4547,7 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
+ 	purge_char(vict);
+       } else if ((obj = get_obj_in_list_vis
+ 		         (ch, name, real_roomp(ch->in_room)->contents))) {
+-        if(!cmd==349)
++        if(cmd!=349)
+ 	  act("$n destroys $p.", FALSE, ch, obj, 0, TO_ROOM);
+ 	else
+ 	  act("$n chomps $p.  BURP!", FALSE, ch, obj, 0, TO_ROOM);
+@@ -4617,17 +4617,20 @@ void do_purge(struct char_data *ch, char *argument, int cmd)
+ void purge_char(struct char_data* vict)
+ {
+     int is_poly = IS_SET(vict->specials.mob_act, ACT_POLYSELF);
++    struct char_data* body = curr_character(vict);
+ 
+-    if(vict->orig)
+-	do_return(vict, "", 0);
++    if(body->orig)
++	do_return(body, "", 0);
+ 
+     /* if its a poly, do_return extracts the vict */
+     if (is_poly)
+ 	return;
+ 
+-    /* they may be in another body */
+-    vict = back_to_go(vict);
+-    close_socket(vict->desc, TRUE);
++    /* without a link nothing saves them on their way out */
++    if(vict->desc)
++	close_socket(vict->desc, TRUE);
++    else
++	do_save(vict, "", 0);
+     vict->desc = 0;
+ 
+     extract_char(vict);

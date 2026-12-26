@@ -91,7 +91,7 @@
  *   authorize WHAT         a god does `authorize all` with yes, no or ask, and reads this
  *   monster NAME           1 if a kind of monster has this word in its name (isname), or 0
  *   room NUMBER            1 if there is a room with this number (real_roomp), or 0
- *   raze NUMBER            the room is gone (purge_one_room), as `purge room` was to do for gods
+ *   raze NUMBER            the room is gone (purge_one_room), as `purge room` does for gods
  *   kind NUMBER            how many monsters of this kind the zones count, and how many are there
  *   count ITEM             how many items of this kind the zones count
  *   disk WHAT PATH         from now on each operation on a file whose path has this in it `fails`, or
@@ -180,7 +180,7 @@ void nanny(struct descriptor_data *d, const char *line);
 void gmcp_boot(void);
 void load_next_greet(void);
 struct obj_data *die(struct char_data *ch);
-void purge_one_room(room_num rnum, struct room_data *rp, int *range);
+void purge_one_room(room_num rnum, struct room_data *rp, room_num *range);
 int isbanned(char *host);
 extern struct Guild guilds[];
 void bootguilds();
@@ -1118,7 +1118,7 @@ static void answer(char *request)
         fprintf(answers, "%d\n%d\n", waiting, for_a_time);
         return;
     } else if (IS("raze", 1)) {
-        int number = atoi(word[1]), range[2] = {number, number};
+        room_num number = atoi(word[1]), range[2] = {number, number};
 
         purge_one_room(number, real_roomp(number), range);
     } else if (IS("kind", 1)) {

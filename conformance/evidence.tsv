@@ -2100,6 +2100,7 @@ gods	live	suite	gods::the_bank_of_the_casino_stays_full	ok	any
 gods	live	suite	gods::each_monster_has_what_a_god_could_give_it	ok	any
 gods	live	suite	gods::a_shape_has_all_hit_points_of_its_player	ok	any
 gods	live	suite	gods::a_god_of_level_0_explodes	ok	any
+gods	live	suite	gods::whoever_is_purged_is_quite_gone	ok	any
 gods	live	suite	gods::a_program_does_not_divide_by_nothing	ok	any
 gods	live	suite	gods::only_these_are_done_to_everybody	ok	any
 gods	refused	doc-tests of game	gods - compile fail #1	ok	any

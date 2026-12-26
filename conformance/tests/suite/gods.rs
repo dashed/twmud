@@ -445,6 +445,34 @@ fn a_program_does_not_divide_by_nothing() {
     game.end();
 }
 
+/// Whoever is purged is gone in every body, and the next command finds nobody. So is a room.
+#[test]
+fn whoever_is_purged_is_quite_gone() {
+    let mut game = Game::start(Build::Sanitize);
+    let god = god(&mut game);
+    game.see("set zorbane trust 10");
+    let mira = mortal(&mut game);
+    game.types(god, "purge mira");
+    let read = game.types(god, "purge mira").text();
+    assert!(read.contains("I don't see that here."), "{read:?}");
+    // Nobody hears it any more.
+    game.send(mira, "say hello");
+    // Neither does anybody come through these rooms of the city, nor what their zone brings.
+    game.types(god, "purge room 3100 3120");
+    let there = [3098, 3100, 3120, 3121].map(|room| game.ask(&format!("room {room}"))[0] == "1");
+    assert_eq!(there, [true, false, false, true]);
+    for _ in 0..3 {
+        game.see("hour");
+    }
+    sailor(&mut game);
+    game.types(god, "switch sailor");
+    game.types(god, "return");
+    game.types(god, "purge zorbane");
+    game.see("run 40");
+    assert_eq!(found(&game), Vec::<String>::new());
+    game.end();
+}
+
 /// These ask nobody's trust, as in C++: compat/README.md leaves it to the owner. No other command may
 /// get around the question like this.
 #[test]
