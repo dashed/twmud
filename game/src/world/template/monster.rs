@@ -25,6 +25,8 @@ use super::table::{Numbered, Table};
 pub struct MonsterTemplate {
     pub number: MonsterNumber,
     pub name: Text,
+    /// The words by which the index knows this kind.
+    pub index_name: Text,
     pub short_description: Text,
     pub long_description: Text,
     pub description: Text,
@@ -114,8 +116,12 @@ pub(super) fn load<'a>(
     )
 }
 
-fn monster(file: &mut Reader, number: MonsterNumber) -> Result<MonsterTemplate, LoadError> {
-    let name = file.long_text()?;
+fn monster(
+    file: &mut Reader,
+    number: MonsterNumber,
+    index: &[u8],
+) -> Result<MonsterTemplate, LoadError> {
+    let (name, index_name) = file.names(index)?;
     let short_description = file.long_text()?;
     let long_description = file.long_text()?;
     let description = file.long_text()?;
@@ -183,6 +189,7 @@ fn monster(file: &mut Reader, number: MonsterNumber) -> Result<MonsterTemplate, 
     Ok(MonsterTemplate {
         number,
         name,
+        index_name,
         short_description,
         long_description,
         description,

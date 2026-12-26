@@ -3,12 +3,12 @@
 
 use crate::color::as_written;
 use crate::commands::{whole, without_sign};
-use crate::find::is_named;
+use crate::find::{Indexed, in_index};
 use crate::sight::is_immortal;
 use crate::telling::{Line, Pages, Telling, padded};
 use crate::world::live::{CharacterId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber};
-use crate::world::template::{Function, Numbered, OldProgram, Script, Table};
+use crate::world::template::{Function, OldProgram, Script, Table};
 
 /// Whose programs somebody asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,24 +60,25 @@ pub fn shown(world: &World, of: Of, argument: &[u8]) -> Listing {
 }
 
 /// The place of the kind that is meant, by its number or as the first one with these names.
-pub(super) fn place<K: Numbered>(
-    kinds: &Table<K>,
+pub(super) fn listed<'a, K: Indexed>(
+    kinds: &'a Table<K>,
     word: &[u8],
     numbered: impl Fn(i32) -> K::Number,
-    names: impl Fn(&K) -> &[u8],
-) -> Option<usize> {
+) -> Option<(usize, &'a K)> {
     let number = without_sign(word).map(|number| number as i32);
     match number.filter(|number| *number >= 0) {
-        Some(number) => kinds.place(numbered(number)),
-        None => kinds.iter().position(|kind| is_named(word, names(kind))),
+        Some(number) => {
+            let place = kinds.place(numbered(number))?;
+            Some((place, kinds.iter().nth(place)?))
+        }
+        None => in_index(kinds, word),
     }
 }
 
 /// Only the newer language is for items.
 fn of_items(world: &World, word: &[u8]) -> Listing {
     let kinds = world.item_kinds();
-    let place = place(kinds, word, ItemNumber, |kind| kind.name.as_bytes());
-    let Some(kind) = place.and_then(|place| kinds.iter().nth(place)) else {
+    let Some((_, kind)) = listed(kinds, word, ItemNumber) else {
         return Nothing(&["$CRThere is no such object.\n\r"]);
     };
     match functions(world.programs().items.get(&kind.number)) {
@@ -110,16 +111,14 @@ fn of_a_room(world: &World, word: &[u8]) -> Listing {
 /// Both languages are for monsters.
 fn of_monsters(world: &World, word: &[u8]) -> Listing {
     let kinds = world.monster_kinds();
-    let place = place(kinds, word, MonsterNumber, |kind| kind.name.as_bytes());
-    let found = place.and_then(|place| Some((place, kinds.iter().nth(place)?)));
-    let Some((place, kind)) = found else {
+    let Some((place, kind)) = listed(kinds, word, MonsterNumber) else {
         return Nothing(&["$CRThere is no such monster.\n\r"]);
     };
     let programs = world.programs();
 
     let mut text = line(61);
     let number = format!("]  vnum: [{}] realnum:[{place}]\n\r", kind.number.0);
-    text.extend([b"Mob: [", kind.name.as_bytes(), number.as_bytes()].concat());
+    text.extend([b"Mob: [", kind.index_name(), number.as_bytes()].concat());
     text.extend(line(65));
     let old = programs.old.get(&kind.number).into_iter().flatten();
     let old: Vec<u8> = old.flat_map(old_program).collect();

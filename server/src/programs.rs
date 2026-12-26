@@ -344,9 +344,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn kind_named(&self, name: &[u8]) -> Option<number::ItemNumber> {
-        let mut kinds = self.game.world.item_kinds().iter();
-        let kind = kinds.find(|kind| find::is_named(name, kind.name.as_bytes()));
-        kind.map(|kind| kind.number)
+        find::in_index(self.game.world.item_kinds(), name).map(|(_, kind)| kind.number)
     }
 
     // ---- Rooms ----

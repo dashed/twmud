@@ -128,9 +128,6 @@ fn a_god_reads_all_programs() {
                 Shown::Pages(text) => format!("page by page: {}", text.escape_ascii()),
                 Shown::Line(text) => format!("a line: {}", text.escape_ascii()),
             });
-            // Kind 8005 has an empty line before its names. The server reads the names for its table in
-            // another way than those of the monster, and has one end of a line less there.
-            let texts = texts.map(|text| text.replacen(r"Mob: [\n\n\r", r"Mob: [\n\r", 1));
             texts.collect()
         };
         let what = argument.escape_ascii();

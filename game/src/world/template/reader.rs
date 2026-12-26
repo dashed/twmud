@@ -269,9 +269,21 @@ impl<'a, 'f> Reader<'a, 'f> {
         }
     }
 
-    /// Goes behind such a text. What is odd about it is not noted.
-    pub fn skip_text(&mut self) -> Result<(), LoadError> {
-        self.raw_text().map(drop)
+    /// The spelling kept by generate_indices. What is odd about it is not noted.
+    pub fn index_text(&mut self) -> Result<Vec<u8>, LoadError> {
+        self.raw_text().map(|(bytes, _)| bytes)
+    }
+
+    /// The name on the kind and in the index usually share their text. They may
+    /// differ on a blank line, space after a terminator or a very long name.
+    pub fn names(&mut self, index: &[u8]) -> Result<(Text, Text), LoadError> {
+        let name = self.long_text()?;
+        let listed = if name.as_bytes() == index {
+            name.clone()
+        } else {
+            index.into()
+        };
+        Ok((name, listed))
     }
 
     /// The text, and whether that is all of it.

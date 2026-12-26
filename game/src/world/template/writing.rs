@@ -217,11 +217,11 @@ fn guides(file: &mut Reader) -> Result<Vec<Guide>, LoadError> {
     let starts = starts(file, |number| (number, Record::Guide(number)))?;
     let mut guides = Vec::new();
     for pair in starts.windows(2) {
-        let [(number, start), (_, next)] = pair else {
+        let [guide, next] = pair else {
             unreachable!("two");
         };
-        file.record = Some(Record::Guide(*number));
-        file.go_to(*start);
+        file.record = Some(Record::Guide(guide.number));
+        file.go_to(guide.at);
         guides.push(Guide {
             name: file.text()?,
             lowest: file.scan("the lowest level of a zone")?,
@@ -233,7 +233,7 @@ fn guides(file: &mut Reader) -> Result<Vec<Guide>, LoadError> {
             overview: file.text()?,
             news: file.text()?,
         });
-        if file.position() > *next {
+        if file.position() > next.at {
             file.note(Oddity::TakenFromTheNext);
         }
     }

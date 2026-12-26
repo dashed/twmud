@@ -495,8 +495,7 @@ impl Outside for Game {
     }
 
     fn is_monster(&mut self, name: &Name) -> bool {
-        let mut kinds = self.world.monster_kinds().iter();
-        kinds.any(|kind| find::is_named(name.as_bytes(), kind.name.as_bytes()))
+        find::in_index(self.world.monster_kinds(), name.as_bytes()).is_some()
     }
 
     fn is_room(&mut self, room: Room) -> bool {

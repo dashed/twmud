@@ -7,7 +7,7 @@ use crate::find::is_named;
 use crate::telling::padded;
 use crate::world::flags::{RoomFlags, Worded};
 use crate::world::live::{Count, World};
-use crate::world::template::{Room, index_name};
+use crate::world::template::Room;
 use crate::world::trust::{DEMIGOD, LESSER_GOD, Trust};
 use crate::zones::Zones;
 
@@ -34,13 +34,13 @@ pub fn show(
         }
         let items = world
             .item_index()
-            .map(|(kind, count)| (kind.number.0, kind.name.as_bytes(), count));
+            .map(|(kind, count)| (kind.number.0, kind.index_name.as_bytes(), count));
         return Ok(kinds(world, which, items));
     }
     if begins(&what, "mobiles") && world.monster_kinds().len() > 1 {
         let monsters = world
             .monster_index()
-            .map(|(kind, count)| (kind.number.0, kind.name.as_bytes(), count));
+            .map(|(kind, count)| (kind.number.0, kind.index_name.as_bytes(), count));
         return Ok(kinds(world, which, monsters));
     }
     if begins(&what, "rooms") {
@@ -99,7 +99,6 @@ fn kinds<'a>(
     };
     let mut text = b"VNUM  rnum count limit names\n\r".to_vec();
     for (place, (number, name, count)) in index.enumerate() {
-        let name = index_name(number, name);
         let include = match &range {
             Some(range) => range.contains(&i64::from(number)),
             None => is_named(which, name),

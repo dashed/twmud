@@ -507,6 +507,7 @@ pub fn blank(number: ItemNumber) -> live::Item {
     let kind = ItemTemplate {
         number,
         name: Text::default(),
+        index_name: Text::default(),
         short_description: Text::default(),
         description: Text::default(),
         action_description: Text::default(),

@@ -71,26 +71,26 @@ impl<T: Numbered> Table<T> {
     pub(super) fn load(
         file: &mut Reader,
         name: impl Fn(i32) -> (T::Number, Record),
-        entry: impl Fn(&mut Reader, T::Number) -> Result<T, LoadError>,
+        entry: impl Fn(&mut Reader, T::Number, &[u8]) -> Result<T, LoadError>,
     ) -> Result<Table<T>, LoadError> {
         let starts = starts(file, &name)?;
         let mut entries = Vec::with_capacity(starts.len());
-        for (which, (number, start)) in starts.iter().enumerate() {
-            let (number, record) = name(*number);
+        for (which, start) in starts.iter().enumerate() {
+            let (number, record) = name(start.number);
             file.record = Some(record);
-            file.go_to(*start);
-            entries.push(entry(file, number)?);
-            let next = starts.get(which + 1).map(|(_, start)| *start);
+            file.go_to(start.at);
+            entries.push(entry(file, number, &start.words)?);
+            let next = starts.get(which + 1).map(|next| next.at);
             if next.is_some_and(|next| file.position() > next) {
                 return Err(file.error(Problem::RunsIntoTheNext));
             }
         }
         let table = Table { entries };
-        for (which, (number, start)) in starts.into_iter().enumerate() {
-            let (number, record) = name(number);
+        for (which, start) in starts.into_iter().enumerate() {
+            let (number, record) = name(start.number);
             if table.place(number) != Some(which) {
                 file.record = Some(record);
-                file.go_to(start);
+                file.go_to(start.at);
                 file.note(Oddity::NeverFound);
             }
         }
@@ -102,16 +102,17 @@ impl<T: Numbered> Table<T> {
 // From this number on, the server does not look at the name for its index.
 const OMEGA: i32 = 99_999;
 
-/// The name as `generate_indices` keeps it for `show`.
-pub(crate) fn index_name(number: i32, name: &[u8]) -> &[u8] {
-    if number < OMEGA { name } else { b"omega" }
+/// The number, the position after it, and the name that belongs to the index.
+pub(super) struct Start {
+    pub number: i32,
+    pub at: usize,
+    words: Vec<u8>,
 }
 
-/// Where each entry begins, behind its number.
 pub(super) fn starts<N>(
     file: &mut Reader,
     name: impl Fn(i32) -> (N, Record),
-) -> Result<Vec<(i32, usize)>, LoadError> {
+) -> Result<Vec<Start>, LoadError> {
     let mut starts = Vec::new();
     while let Some(line) = file.next_line(INDEX_LINE) {
         if line[0] != b'#' {
@@ -126,10 +127,13 @@ pub(super) fn starts<N>(
         if number < 0 {
             return Err(file.error(Problem::Impossible("the number of a kind", number.into())));
         }
-        starts.push((number, file.position()));
-        if number < OMEGA {
-            file.skip_text()?;
-        }
+        let at = file.position();
+        let words = if number < OMEGA {
+            file.index_text()?
+        } else {
+            b"omega".to_vec()
+        };
+        starts.push(Start { number, at, words });
     }
     // Without a single kind of monster or item there is no world.
     if starts.is_empty() {

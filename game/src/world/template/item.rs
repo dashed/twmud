@@ -33,6 +33,8 @@ pub struct ItemTemplate {
     pub number: ItemNumber,
     /// The words that players can call it by.
     pub name: Text,
+    /// The words by which the index knows this kind.
+    pub index_name: Text,
     /// What it is called in a sentence.
     pub short_description: Text,
     /// The line that is seen in the room.
@@ -97,8 +99,8 @@ pub(super) fn load<'a>(
     )
 }
 
-fn item(file: &mut Reader, number: ItemNumber) -> Result<ItemTemplate, LoadError> {
-    let name = file.long_text()?;
+fn item(file: &mut Reader, number: ItemNumber, index: &[u8]) -> Result<ItemTemplate, LoadError> {
+    let (name, index_name) = file.names(index)?;
     let short_description = file.long_text()?;
     let description = file.long_text()?;
     let action_description = file.long_text()?;
@@ -156,6 +158,7 @@ fn item(file: &mut Reader, number: ItemNumber) -> Result<ItemTemplate, LoadError
     Ok(ItemTemplate {
         number,
         name,
+        index_name,
         short_description,
         description,
         action_description,

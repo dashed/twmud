@@ -250,6 +250,8 @@ fn every_shipped_zone_comes_back() {
         "",
         "zones",
         "mobiles guard",
+        // The name of 8005 starts with a blank line in the file.
+        "mobiles haakon",
         "objects key",
         "rooms death",
         "rooms n",
@@ -583,6 +585,7 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
     let text = std::fs::read_to_string(&monsters).unwrap();
     let text = text
         .replace("#2\nbeast2~", "#1\nbeast2~")
+        .replace("#3\nbeast3~", "#3\nbeast3~ ")
         .replace("#6\nbeast6~", "#99999\nbeast6~");
     std::fs::write(&monsters, text).unwrap();
     {
@@ -603,6 +606,8 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
         }
         both.show(5, "rooms 1");
         both.show(5, "mobiles omega");
+        // A space behind the terminator is handled differently in the index.
+        both.show(5, "mobiles beast3~");
     }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 

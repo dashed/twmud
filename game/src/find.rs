@@ -9,6 +9,7 @@
 use crate::sight::{View, can_see, can_see_item};
 use crate::slot::Slot;
 use crate::world::live::{CharacterId, ItemId, Place};
+use crate::world::template::{ItemTemplate, MonsterTemplate, Numbered, Table};
 
 mod each;
 pub mod far;
@@ -19,6 +20,32 @@ pub mod unseen;
 
 pub use each::Each;
 pub use name::{Asked, Wanted, best_named, first_letters, is_named};
+
+/// A kind that the server lists by name as well as by number. Its index
+/// spelling can differ from the name of the living monster or actual item.
+pub trait Indexed: Numbered {
+    fn index_name(&self) -> &[u8];
+}
+
+impl Indexed for MonsterTemplate {
+    fn index_name(&self) -> &[u8] {
+        self.index_name.as_bytes()
+    }
+}
+
+impl Indexed for ItemTemplate {
+    fn index_name(&self) -> &[u8] {
+        self.index_name.as_bytes()
+    }
+}
+
+/// The first match in file order, even when two entries have the same number.
+pub fn in_index<'a, K: Indexed>(kinds: &'a Table<K>, word: &[u8]) -> Option<(usize, &'a K)> {
+    kinds
+        .iter()
+        .enumerate()
+        .find(|(_, kind)| is_named(word, kind.index_name()))
+}
 
 /// Among whom somebody is looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

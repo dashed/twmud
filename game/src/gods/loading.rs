@@ -4,7 +4,7 @@
 //! Rooms and texts that are read again from their files, players who are brought without a link, and items
 //! with a property that the god picks are not ported: [`NotYet`].
 
-use super::listings::place;
+use super::listings::listed;
 use super::places::is_a_monster;
 use super::through::has;
 use super::whom::trust;
@@ -81,12 +81,10 @@ pub fn load(
 
 fn monster(game: &mut (impl Making + Sweeps), who: CharacterId, word: &[u8]) {
     let kinds = game.world().monster_kinds();
-    let place = place(kinds, word, MonsterNumber, |kind| kind.name.as_bytes());
-    let kind = place.and_then(|place| kinds.iter().nth(place));
-    let Some(number) = kind.map(|kind| kind.number) else {
+    let Some((_, kind)) = listed(kinds, word, MonsterNumber) else {
         return game.tell(who, "There is no such monster.\n\r");
     };
-    let Ok(one) = newcomers::monster(number, &mut game.parts()) else {
+    let Ok(one) = newcomers::monster(kind.number, &mut game.parts()) else {
         return game.tell(who, "Internal Errors Occured\n\r");
     };
     if let Some(room) = game.world().room_of(who) {
@@ -102,11 +100,10 @@ fn monster(game: &mut (impl Making + Sweeps), who: CharacterId, word: &[u8]) {
 fn item(game: &mut impl Making, who: CharacterId, word: &[u8], is_exact: bool) {
     let world = game.world();
     let kinds = world.item_kinds();
-    let place = place(kinds, word, ItemNumber, |kind| kind.name.as_bytes());
-    let kind = place.and_then(|place| kinds.iter().nth(place));
-    let Some(number) = kind.map(|kind| kind.number) else {
+    let Some((_, kind)) = listed(kinds, word, ItemNumber) else {
         return game.tell(who, "There is no such object.\n\r");
     };
+    let number = kind.number;
     if !has(world, who, Group::Oload) {
         if is_special(number) {
             return game.tell(who, "*cackle*  Your not a TACO!\n\r");
