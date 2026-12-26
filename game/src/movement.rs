@@ -14,6 +14,7 @@ use crate::commands::BETRAYED;
 use crate::effects::change::Flags;
 use crate::find::far::rooms_ahead;
 use crate::find::first_letters;
+use crate::find::unseen::real_names;
 use crate::pulse::ROUND;
 use crate::riding;
 use crate::sight::{View, can_see, is_immortal, is_player};
@@ -618,14 +619,15 @@ fn end_spell(scene: &mut impl Scene, who: CharacterId, spell: Skill) {
     }
 }
 
-/// Whether both are monsters of the same kind and with the same keywords.
+/// `AddToCharHeap` groups monsters by kind and `GET_REAL_NAME`. A god in one of them
+/// therefore gets a separate line.
 fn is_one_of_the_kind(world: &World, one: CharacterId, other: CharacterId) -> bool {
-    let (Some(one), Some(other)) = (world.character(one), world.character(other)) else {
+    let (Some(first), Some(next)) = (world.character(one), world.character(other)) else {
         return false;
     };
-    matches!(one.kind(), Kind::Monster(_))
-        && one.kind() == other.kind()
-        && one.name() == other.name()
+    matches!(first.kind(), Kind::Monster(_))
+        && first.kind() == next.kind()
+        && real_names(world, one) == real_names(world, other)
 }
 
 /// The exit, if it leads to a room.
