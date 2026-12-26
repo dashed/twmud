@@ -20,6 +20,10 @@ owner("begins_to_hunt", "game::hunt"). owner("hunts_on", "game::hunt").
 owner("looks_for_the_trail", "game::hunt").
 % Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
 owner("new_monster", "game::newcomers").
+% The copy has its own timers. Changing an item or taking a room away has other effects too.
+owner("resembles", "game::newcomers::monster_like").
+owner("remodels", "game::gods::tinkering::fiddle").
+owner("remove_room", "game::gods::purging::crumbles").
 % Items (B1): a new one that makes sounds has its first timer, and so has what comes out of a save.
 owner("add_item", "game::newcomers::Rolled::put").
 % A look at the save of somebody who is away goes into a world of its own, and nothing sounds there.

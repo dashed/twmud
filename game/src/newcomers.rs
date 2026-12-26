@@ -90,8 +90,8 @@ pub fn monster_or_log(game: &mut impl Making, number: MonsterNumber) -> Option<C
     made.ok()
 }
 
-/// Another one like this monster, as strong as it is now and with as much gold, which nobody pays for: see
-/// [`World::resembles`]. What it wears and is under stays with it. None if it is no monster or gone.
+/// Another one like this monster, as strong as it is now and with as much gold, which nobody pays for.
+/// What it wears and is under stays with it. None if it is no monster or gone.
 pub fn monster_like(of: CharacterId, parts: &mut Parts<'_, impl Random>) -> Option<CharacterId> {
     let Kind::Monster(number) = parts.world.character(of)?.kind() else {
         return None;

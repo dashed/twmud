@@ -95,7 +95,7 @@ impl World {
     /// A new monster is as strong as this one is now, with all that it wears and is under, looks like it and
     /// has the same names: `do_dup`. It has none of that itself, and what it is besides comes from its kind.
     /// Nothing happens to a player, in whatever shape, nor is anybody like one.
-    pub fn resembles(&mut self, new: CharacterId, of: CharacterId) {
+    pub(crate) fn resembles(&mut self, new: CharacterId, of: CharacterId) {
         let (Some(like), Some(is)) = (self.numbers_of(of), self.characters.get(of)) else {
             return;
         };

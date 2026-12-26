@@ -12,6 +12,11 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.comes_to_life(who); //~ world-through-its-owner
     world.calms_down(who); //~ world-through-its-owner
 }
+fn planted_tinkering(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, room: RoomId) {
+    world.resembles(who, planted()); //~ world-through-its-owner
+    world.remodels(item, |_| {}); //~ world-through-its-owner
+    let _ = world.remove_room(room); //~ world-through-its-owner
+}
 fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
     stage.world_mut().hunts_on(who); //~ world-through-its-owner
 }

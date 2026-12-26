@@ -651,7 +651,7 @@ impl World {
     /// A god makes something else of a thing. In `change` the coins of a pile are the first of its values, as
     /// in a save, and afterwards it has as many as stand there, or is no pile any more. A container for drinks
     /// weighs what its kind does with what is in it, as after each sip: `weigh_drinkcon`.
-    pub fn remodels(&mut self, id: ItemId, change: impl FnOnce(&mut ItemTraits)) {
+    pub(crate) fn remodels(&mut self, id: ItemId, change: impl FnOnce(&mut ItemTraits)) {
         let coins = self.melts(id, Outside::Item);
         let Some(item) = self.things.get_mut(id) else {
             return;
