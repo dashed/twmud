@@ -98,7 +98,7 @@ fn on_a_road(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
     } else {
         shooter.own.immunity.immune = Immunities::PIERCE;
     }
-    match g.int(0..=4) {
+    match g.int(0..=5) {
         0 => door = DoorFlags::ISDOOR.with(DoorFlags::CLOSED),
         1 => other.position = Position::Sleeping,
         2 => steps.push(Step::Begins(1, 2)),
@@ -106,6 +106,12 @@ fn on_a_road(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
             shooter.own.immunity.immune = Immunities(0);
             other.own.immunity.immune = Immunities(0);
             other.hit_points = 1;
+        }
+        4 => {
+            // A player can read the message when an arrow hits them.
+            shooter.own.immunity.immune = Immunities(0);
+            other.own.immunity.immune = Immunities::PIERCE;
+            other.played = shooter.played.clone();
         }
         _ => {}
     }
