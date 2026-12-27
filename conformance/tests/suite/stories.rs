@@ -5254,7 +5254,7 @@ const WALKER: i32 = 546;
 
 /// The programs of [`gifts`]. The last one of the older kind that is for a gift runs, and no other. 59 is the
 /// orc that somebody becomes with a spell. It goes as soon as it has something, whoever is in it.
-const PROGRAMS_OF_GIFTS: [(&str, &str); 5] = [
+const PROGRAMS_OF_GIFTS: [(&str, &str); 7] = [
     ("mobprogs/mobprog.ini", "545 dummy\n"),
     ("progs/mobprog.ini", "545 dummy\n59 orc\n"),
     (
@@ -5282,6 +5282,14 @@ say So much, $n?
 >give_prog(all, me=$t, ch=$n, it=$o) {
   SendToChar(\"You have lost \" + GetShort(it) + \".\", ch)
 }
+>speech_prog(nice, ch=$n) {
+  if(GetNum(ch) == 28) {
+    SendToRoom(\"The teacher bows out.\", 3111)
+    [
+    mppurge thirstdm
+    ]
+  }
+}
 ",
     ),
     (
@@ -5289,6 +5297,18 @@ say So much, $n?
         "\
 >give_prog(all, me=$t) {
   SendCharToRoom(me, 3131)
+}
+",
+    ),
+    ("progs/roomprog.ini", "3111 road\n"),
+    (
+        "progs/roomprogs/road.prg",
+        "\
+>speech_prog(3, useless, nice, returned, word=$m) {
+  SendToRoom(\"Heard \" + word, 3111)
+  if(HasObj(GetChar(\"propgod\"), 3001)) {
+    SendToRoom(\"Held at \" + word, 3111)
+  }
 }
 ",
     ),
@@ -5847,6 +5867,10 @@ fn programs(seed: u64) -> History {
 /// that is found first, and is away with his bread before the other one gets any. Both servers save him
 /// with it, or else he could lose it, and Ann would not have it back.
 fn gifts(seed: u64) -> History {
+    gifts_in_the_road(seed).stop()
+}
+
+fn gifts_in_the_road(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = world_with(label, &["M 0 545 1 3111", "M 0 546 1 3111"]);
         edit(&world, "tinyworld.mob", DUMMY, toughen);
@@ -5868,6 +5892,7 @@ fn gifts(seed: u64) -> History {
     god.points.gold = 0;
     god.points.moves = 100;
     god.points.max_move = 100;
+    god.objects = vec![item(1, -1)];
     History::new("gifts", seed, world)
         .player(GOD, god, false)
         .player(ANN, ann, false)
@@ -5908,6 +5933,21 @@ fn gifts(seed: u64) -> History {
             &[(GOD, "steal coins propann"), (GOD, "gold"), (ANN, "gold")],
             6,
         )
+}
+
+fn a_teachers_reply(seed: u64) -> History {
+    gifts_in_the_road(seed)
+        // A room hears both replies before the master gives the item back.
+        .step("the teacher", &[(GOD, "load m 27")], 4)
+        .step("a refusal", &[(GOD, "give thing hungerdm")], 4)
+        .step(
+            "back in hand",
+            &[(GOD, "say returned"), (GOD, "inventory")],
+            4,
+        )
+        .step("another teacher", &[(GOD, "load m 28")], 4)
+        .step("a farewell", &[(GOD, "give thing thirstdm")], 4)
+        .step("kept", &[(GOD, "inventory")], 4)
         .stop()
 }
 
@@ -8724,6 +8764,34 @@ fn programs_of_fights_do_the_same() {
 /// Whoever goes away with a gift is saved with it before somebody else gets the next one.
 #[test]
 fn gifts_do_the_same() {
+    for seed in SEEDS {
+        let history = a_teachers_reply(seed);
+        let there = record(&history, &Side::of(Build::Normal));
+        let words = |name: &str| {
+            let at = history
+                .steps
+                .iter()
+                .position(|step| step.name == name)
+                .unwrap();
+            there.text_of(GOD, at)
+        };
+        let refusal = words("a refusal");
+        let back = words("back in hand");
+        let farewell = words("a farewell");
+        let kept = words("kept");
+        there.world.delete();
+        assert!(refusal.contains("Heard useless") && refusal.contains("Heard nice"));
+        assert!(!refusal.contains("Held at "));
+        assert!(refusal.contains("gives you thing 1."));
+        assert!(back.contains("Held at returned") && back.contains("thing 1"));
+        assert!(farewell.contains("Heard useless") && farewell.contains("The teacher bows out."));
+        assert!(!farewell.contains("Heard nice"));
+        assert!(kept.contains("thing 1"));
+        assert!(
+            !farewell.contains("gives you thing 1."),
+            "a departed teacher still speaks for the return"
+        );
+    }
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(gifts, &not_yet);
     told.are_read(&[

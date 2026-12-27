@@ -1,0 +1,18 @@
+Let the pupil keep a refused offering when the teacher leaves.
+
+diff --git a/src/spec_dm.c b/src/spec_dm.c
+--- a/src/spec_dm.c
++++ b/src/spec_dm.c
+@@ -339,8 +339,11 @@
+ 	    TRUE, ch, obj, dm, TO_CHAR + TO_ROOM);
+ 	act("You drop $p on the floor.", TRUE, dm, obj, NULL, TO_CHAR);
+ #else
+-	do_say(dm, "I think I'll be nice today.", 0);
++	if (!dm->gone)
++	    do_say(dm, "I think I'll be nice today.", 0);
+ 	obj_to_char(obj,ch);
++	if (dm->gone || ch->gone || obj->gone)
++	    return TRUE;
+ 	act("$n gives $p to $N.", TRUE, dm, obj, ch, TO_ROOM);
+ 	act("$n gives you $p.", TRUE, dm, obj, ch, TO_VICT);
+ 	act("You give $p to $N.", TRUE, dm, obj, ch, TO_CHAR);
