@@ -1,0 +1,51 @@
+Require the far end of a gateway before looking or entering.
+
+diff --git a/src/spec_astral.c b/src/spec_astral.c
+--- a/src/spec_astral.c
++++ b/src/spec_astral.c
+@@ -421,7 +421,7 @@
+ 
+ SPECIAL(gate_proc)
+ {
+-    int old_room, tar_room;
++    int tar_room;
+     char buf[256];
+     struct char_data *gate = (struct char_data *) me;
+ 
+@@ -450,12 +450,16 @@
+     if(mob_index[gate->nr].func!=gate_proc)
+ 	return (FALSE);
+ 
+-    old_room = ch->in_room;
+-    tar_room = 0;
+-
+-    if (gate->other_gate) {
+-	if (real_roomp(gate->other_gate->in_room))
+-	    tar_room=gate->other_gate->in_room;
++    if (cmd == 7 && ch->specials.fighting) {
++        send_to_char("You're a little busy right now\n\r", ch);
++        return TRUE;
++    }
++    /* A sweep can take the other end before this one's next turn.
++       Room zero is a place in the world, not a missing destination. */
++    if (!gate->other_gate ||
++        !real_roomp(tar_room = gate->other_gate->in_room)) {
++        send_to_char("An unseen force keeps you out of the gateway.\n\r", ch);
++        return TRUE;
+     }
+ 
+     if (cmd==15 || cmd==166) {
+@@ -466,12 +470,7 @@
+ 	send_to_char(real_roomp(tar_room)->description, ch);
+ 	list_char_in_room(real_roomp(tar_room)->people, ch);
+     }
+-    else if(ch->specials.fighting)
+-    {
+-	send_to_char("You're a little busy right now\n\r", ch);
+-	return TRUE;
+-    }
+-    else if(!real_roomp(tar_room) || keeps_out(ch, real_roomp(tar_room)))
++    else if (keeps_out(ch, real_roomp(tar_room)))
+     {
+ 	send_to_char("An unseen force keeps you out of the gateway.\n\r", ch);
+ 	return TRUE;

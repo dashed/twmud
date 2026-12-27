@@ -202,6 +202,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | When tested with more hit points than a character can bring into the game, Canibalize could take the hit points and give no mana. | The mana must fit before the game takes any hit points. | [0429](compat/0429-mana-for-stamina.patch) |
 | An elemental charge could outlast its caster or exceed the limit. | Charges end with their caster and a monk can hold at most ten. | [0430](compat/0430-no-more-than-ten-charges.patch) |
 | The strength of a charge could change after the original target left. | Only the original target gets its full strength. Others in the group can still take the charge as before. | [0431](compat/0431-the-target-of-a-charge.patch) |
+| A gateway could lead to the Void after its far end vanished. | Nobody can look or step through the gate while it waits to collapse. | [0432](compat/0432-a-gateway-with-one-end.patch) |
 
 ## Characters and items that could be lost
 
