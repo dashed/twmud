@@ -974,11 +974,11 @@ pub const OUTPOST: [MonsterNumber; 3] = [
     MonsterNumber(21140),
 ];
 
-/// The two in the cave, the outpost, Lattimore and the baker.
+/// The cave, the outpost, the baker and the Nudge Nudge Guy.
 fn named_in_file(kind: MonsterNumber) -> bool {
     IN_THE_CAVE.contains(&kind)
         || OUTPOST.contains(&kind)
-        || matches!(kind, MonsterNumber(3001 | 21141))
+        || matches!(kind, MonsterNumber(3001 | 15102 | 21141))
 }
 
 /// These can bring another of their own kind. The server needs the
@@ -2307,6 +2307,22 @@ impl<'a> Turns<'a> {
             "the orc, his way and his memory"
         );
         (remembers, to, String::from_utf8_lossy(looks).into_owned())
+    }
+
+    /// Only a small number is a step in the patter.
+    pub fn nudging(&mut self) -> i32 {
+        let number = procedures::action_number(&self.ours.world, self.ours.ids[0]).unwrap();
+        assert_eq!(self.server.ask("nudging"), number.to_string());
+        number
+    }
+
+    /// The leader has left him. Nobody moves or dies in the scene.
+    pub fn loses_leader(&mut self) {
+        let (seen, _) = turn_result(&mut self.server, "loses_leader");
+        self.ours.random = Seeded::new(1);
+        let id = self.ours.ids[0];
+        game::following::stop(&mut self.ours, id);
+        assert!(self.ours.seen() == seen, "end of a following");
     }
 
     /// The hour in the game. These are turns of a procedure, with

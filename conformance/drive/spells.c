@@ -139,6 +139,8 @@
  *   outpost              add the rooms of the captain, soldiers and orc
  *   gift WHO WORDS       an attempt to give something to Lattimore
  *   orc                  whether he has a memory, his trail and his appearance
+ *   nudging              which part of NudgeNudge's turn is next
+ *   loses_leader         the first one stops following somebody
  *   marked WHO YES       whether the player is marked as a killer from now on
  *   blast WHO            space for skills, classes, psionic level and blast learned
  *   sought WHO           the person at the end of their trail, or -1 for no trail
@@ -1929,6 +1931,20 @@ int main(int argc, char **file)
             }
         }
         else if (is_next("gift")) gift();
+        else if (is_next("nudging")) {
+            if (!persons) exit(3);
+            long next = person[0].ch->act_ptr;
+            if (next != NN_LOOSE && next != NN_FOLLOW && next != NN_STOP) exit(3);
+            printf("%ld", next);
+        }
+        else if (is_next("loses_leader")) {
+            if (!persons) exit(3);
+            drawn = 0;
+            stop_follower(person[0].ch);
+            told();
+            state();
+            printf("all 1\n");
+        }
         else if (is_next("orc")) {
             struct char_data *ch = the_orc();
             if (ch->hunt_info && ch->hunt_info->victim) exit(3);

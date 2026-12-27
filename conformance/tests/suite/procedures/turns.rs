@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 102;
+const HERE: usize = 103;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -3391,9 +3391,108 @@ fn lattimore() {
     assert!(both.orc().2.is_empty());
 }
 
+/// A visitor and a witness. With the ordinary flags of the
+/// Nudge Nudge Guy they can wait as long as they please.
+fn nudges() {
+    use conformance::spells::Turns;
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::world::flags::{MonsterFlags, PlayerFlags};
+
+    let kind = all()[&Compiled::NudgeNudge];
+    let other = crate::spells::somebody;
+    let mut visitor = other();
+    has_a_level(&mut visitor, 20);
+    let watch = Person {
+        chosen: PlayerFlags::NOHASSLE,
+        ..other()
+    };
+    let first = Person {
+        is_away: true,
+        ..other().of_kind(kind)
+    };
+    let mut scene = crate::spells::in_a_field(vec![first, visitor, watch]);
+    let mut both = Turns::new(&scene, rig());
+    assert!(!both.acts(0, kind, 0).1);
+    assert_eq!(both.nudging(), 0);
+
+    // In a scene with an aggressive body the same procedure can
+    // find a visitor. A god inside it can read the words to itself.
+    scene.people[0] = Person {
+        nature: MonsterFlags::AGGRESSIVE,
+        is_away: false,
+        ..other().into_monster()
+    };
+    scene.people[1].follows = Some(0);
+    let mut both = Turns::new(&scene, rig());
+    let (seen, did) = both.acts(0, kind, 0);
+    assert!(!did && seen.people[1].leader == 0 && both.nudging() == 0);
+    scene.people[1].follows = None;
+
+    scene.people[0].position = Position::Sleeping;
+    let mut both = Turns::new(&scene, rig());
+    assert!(!both.acts(0, kind, 0).1 && both.nudging() == 0);
+    scene.people[0].position = Position::Standing;
+    scene.people[0].fights = Some(1);
+    let mut both = Turns::new(&scene, rig());
+    assert!(!both.acts(0, kind, 0).1 && both.nudging() == 0);
+    scene.people[0].fights = None;
+
+    let seed = |wanted| {
+        (0..4096)
+            .find(|seed| Seeded::new(*seed).number(0, 20) == wanted)
+            .unwrap()
+    };
+    let says = |seen: &Seen| seen.events.iter().any(|e| matches!(e, Event::Says(_)));
+    let reads = |seen: &Seen, who: i64, part: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:i,text} if *i==who && text.contains(part)))
+    };
+    for silent in [false, true] {
+        scene.flags = if silent {
+            RoomFlags::SILENCE
+        } else {
+            RoomFlags::default()
+        };
+        let mut both = Turns::new(&scene, rig());
+        for roll in 0..=20 {
+            both.reset();
+            let (seen, did) = both.acts(0, kind, 0);
+            assert!(did && seen.people[0].leader == 1 && seen.drawn == 0);
+            assert_eq!(both.nudging(), 1);
+            assert_eq!(says(&seen), !silent);
+            assert!(reads(&seen, 0, "nudges you."));
+            assert!(!reads(&seen, 1, "nudges"));
+            assert!(reads(&seen, 2, "nudges"));
+            let (seen, did) = both.acts(0, kind, seed(roll));
+            assert!(did && seen.people[0].leader == 1 && seen.drawn == 1);
+            assert_eq!(says(&seen), !silent && roll <= 6);
+            if roll == 7 || roll == 8 {
+                assert_eq!(both.nudging(), 2);
+                let (seen, did) = both.acts(0, kind, 0);
+                assert!(did && seen.people[0].leader == -1 && seen.drawn == 0);
+                assert_eq!(says(&seen), !silent);
+                assert_eq!(both.nudging(), 0);
+            } else {
+                assert_eq!(both.nudging(), 1);
+            }
+        }
+        // The leader is gone before he decides to say goodbye.
+        both.loses_leader();
+        let (seen, did) = both.acts(0, kind, seed(1));
+        assert!(did && seen.people[0].leader == -1 && reads(&seen, 2, "$N"));
+        assert_eq!(both.nudging(), 1);
+        assert!(both.acts(0, kind, seed(8)).1);
+        assert!(both.acts(0, kind, 0).1);
+        assert_eq!(both.nudging(), 0);
+    }
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    nudges();
     lattimore();
     deliveries();
     the_juggler();

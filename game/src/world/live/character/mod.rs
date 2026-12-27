@@ -87,6 +87,7 @@ pub use login::Login;
 pub use player::Player;
 pub use poofs::Poof;
 pub use reward::Reward;
+pub(crate) use search::Nudge;
 pub use search::{Asked, Delivery, Search};
 pub(crate) use set::Mark;
 pub use start::Beginner;

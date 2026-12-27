@@ -20,6 +20,8 @@ owner("take_in", "game::following"). owner("put_out", "game::following").
 owner("charm", "game::following"). owner("charm", "game::zones::reset").
 % Fights (B15): who may attack whom is asked, sleep ends, and who is berserk comes to their senses.
 owner("start_fight", "game::fight"). owner("stop_fight", "game::fight"). owner("accuse", "game::fight").
+% Only a monster whose first turn has found a leader can begin the patter.
+owner("nudges", "game::monsters::nudge").
 % A turn or an accepted gift starts or changes the memory of the orc.
 owner("orc_memory", "game::monsters::lattimore").
 % Only the orc can leave the long iron rod unclaimed when the giver's hand is full.

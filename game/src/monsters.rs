@@ -38,6 +38,7 @@ mod mage;
 pub mod mallune;
 pub mod mayor;
 pub mod mending;
+mod nudge;
 pub mod palm;
 pub mod prey;
 pub mod procedures;

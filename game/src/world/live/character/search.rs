@@ -15,6 +15,7 @@ pub(super) enum Duty {
     /// The kind requested by the teacher. None means an empty list.
     Lesson(Option<ItemNumber>),
     Orc(Box<super::lattimore::Memory>),
+    Nudges(Nudge),
 }
 
 impl Duty {
@@ -25,6 +26,7 @@ impl Duty {
             Self::Free => Some(i32::from(keeper)),
             Self::Ring(_) | Self::Orc(_) => None,
             Self::Bakery(job) => Some(*job as i32),
+            Self::Nudges(part) => Some(*part as i32),
             Self::Lesson(None) => Some(-1),
             Self::Lesson(Some(item)) => i32::try_from(index(*item)?).ok(),
         }
@@ -40,6 +42,29 @@ impl World {
             return Some(i32::from(n));
         }
         duty.number(keeper, |item| self.item_kinds().place(item))
+    }
+}
+
+/// The two steps after he starts following somebody.
+/// Until then his record is free and the sheet shows zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub(crate) enum Nudge {
+    Following = 1,
+    Leaving = 2,
+}
+
+impl World {
+    pub(crate) fn nudging(&self, who: CharacterId) -> Option<Nudge> {
+        match self.character(who)?.duty {
+            Duty::Nudges(part) => Some(part),
+            _ => None,
+        }
+    }
+    pub(crate) fn nudges(&mut self, who: CharacterId, next: Option<Nudge>) {
+        if let Some(is) = self.characters.get_mut(who) {
+            is.duty = next.map_or(Duty::Free, Duty::Nudges);
+        }
     }
 }
 

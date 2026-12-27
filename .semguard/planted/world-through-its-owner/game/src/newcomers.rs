@@ -1,3 +1,7 @@
+fn planted_early_goodbye(world: &mut World, who: crate::world::live::CharacterId) {
+    world.nudges(who, None); //~ world-through-its-owner
+}
+
 fn planted_early_memory(world: &mut World, who: crate::world::live::CharacterId) {
     let _ = world.orc_memory(who); //~ world-through-its-owner
 }

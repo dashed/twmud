@@ -188,6 +188,7 @@ where
         Ghostsoldier => return guards::outpost::soldier(scene),
         Keystone => return guards::outpost::captain(scene),
         Lattimore => return Some(super::lattimore::turn(scene, who)),
+        NudgeNudge => return Some(super::nudge::turn(scene, who)),
         Trogcook => return Some(super::trogs::cooks(scene, who)),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;
