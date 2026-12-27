@@ -590,7 +590,9 @@ static void zreset(void)
     struct char_data *ch = players[argument()]->character;
 
     ch->player.trust = TRUST_CREATOR;
-    do_zreset(ch, strtok(0, " "), 0);
+    char blank[] = "";
+    char *text = strtok(0, "\n");
+    do_zreset(ch, text ? text : blank, 0);
 }
 
 /* No player joins the zone or wakes it by reading a list. */

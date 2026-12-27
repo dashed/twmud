@@ -91,6 +91,15 @@ fn a_god_can_reset_the_last_zone() {
     assert_eq!(server.does("zreset 0 1"), ["reset 1 0"]);
     assert_eq!(server.does("zreset 0 2"), ["reset 2 0"]);
     assert_eq!(server.does("zreset 0 3"), Vec::<String>::new());
+    server.does("player 0 10 1");
+    assert_eq!(server.does("zreset 0"), ["reset 1 0"]);
+    assert_eq!(server.does("zreset 0    "), ["reset 1 0"]);
+    for refused in ["east", "+east", "-", "4294967297", "4294967295"] {
+        let said = server.does(&format!("zreset 0 {refused}"));
+        assert!(said.is_empty(), "{refused} reset {said:?}");
+    }
+    assert_eq!(server.does("zreset 0 +0"), ["reset 0 0"]);
+    assert_eq!(server.does("zreset 0 1east"), ["reset 1 0"]);
     let all = ["reset 0 0", "reset 1 0", "reset 2 0"];
     assert_eq!(server.does("zreset 0 -1"), all);
 }
