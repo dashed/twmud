@@ -784,14 +784,17 @@ impl Both {
 
     /// The list has of somebody who has just quit or rented a room what is in their save. It keeps
     /// that when they die the next time.
-    fn compare_listed(&self, name: &Name) {
+    fn saved_on_leaving(&mut self, name: &Name) {
         let file = self.game.world.save_path(&plain(name).to_lowercase());
         let file = std::fs::read(file).unwrap();
         let file = save::read(&file).expect("the C++ server reads it, too");
+        let ours = player::standing(file.save());
         if let Some(listed) = self.facts.listed.get(name) {
-            let ours = player::standing(file.save());
             assert_eq!(ours, *listed, "{}\n\n{name:?}", self.story());
         }
+        // As in game::presence::leaves. The name on this save need not be the one
+        // that was playing at the last pulse, and the body is already gone.
+        self.sessions.was_saved(name, ours);
     }
 
     /// The character dies, or a god takes them out of the world. The dead do not always leave it:
@@ -1235,7 +1238,7 @@ impl Both {
                 wire.waits.tell(WORLD);
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
                     self.leaves(&name);
-                    self.compare_listed(&name);
+                    self.saved_on_leaving(&name);
                 } else if self.facts.bodies[&name].account.trust > 0 {
                     let there = !self.clients[&number].hung_up;
                     let god = there.then(|| &seen.clients[&number]);

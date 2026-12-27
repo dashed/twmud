@@ -1876,6 +1876,18 @@ fn a_copied_save_is_of_whom_its_file_is_named_after() {
 #[test]
 fn logins_go_the_same_way() {
     let mut players = Players::new(Both::new(Game::start(Build::Normal)));
+    // A name can change between the last pulse and the one in which its owner quits.
+    // The list then gets the new level under the new name.
+    let both = &mut players.both;
+    both.start_again(1);
+    let client = comes_new(both, "zorbane", &["1"]);
+    let old = Name::saved(b"Zorbane".to_vec());
+    both.make_god(&old);
+    assert!(both.rename(&old, "MELKORIN"));
+    both.send(client, b"quit");
+    both.pulse();
+    assert_eq!(both.at(client), Some(At::Menu));
+
     let byte = || gens::int(0u8..=255);
     let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);
     let histories = (gens::int(1u64..=1 << 40), acts);
