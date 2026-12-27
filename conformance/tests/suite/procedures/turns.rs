@@ -421,8 +421,15 @@ fn a_guard_does_what_it_does_in_the_server() {
         kills: true,
         ..hidden.clone()
     };
+    // The driver starts at the idle turn. In the game the guard has
+    // already had the paladin lessons from its first turn.
     let base = Person {
         body: Body::Monster,
+        classes: Classes {
+            set: game::class::ClassSet::of(Class::Paladin),
+            levels: game::class::Levels::one(Class::Paladin, 3),
+        },
+        knows: vec![(Skill::Bash, 95)],
         ..other()
     };
     let sitting = Person {
