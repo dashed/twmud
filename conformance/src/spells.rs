@@ -2281,7 +2281,14 @@ impl<'a> Ours<'a> {
                 |file| file.name.to_owned(),
             );
             newcomer.about.short_description = name.as_str().into();
-            newcomer.causes = Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
+            // A monster gets its permanent flags from its record. This scene supplies
+            // only loose flags below. Only the player's own body gets racial gifts.
+            let own = if person.is_monster() {
+                OwnFlags::OfRecord(Flags::default())
+            } else {
+                OwnFlags::OfRace
+            };
+            newcomer.causes = Causes::new(person.numbers(), own, Effects::default());
             let position = person.position.into();
             // Nobody comes dying: they are wounded here.
             let whole = person.hit_points.max(1);
