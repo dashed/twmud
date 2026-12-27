@@ -200,7 +200,8 @@ pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
 /// Whoever acts in a body that is not their own goes back into that: `do_return`. A shape is gone
 /// then, and nobody follows it, or it somebody, any more. Nothing happens in a monster that nobody
 /// is in.
-pub fn come_back(game: &mut impl Saving, body: CharacterId, now: UnixTime) {
+pub fn come_back(game: &mut impl Saving, body: CharacterId) {
+    let now = game.now();
     let words = game.world().character(body).map(|is| words(is.kind()));
     if goes_home(game, body, now, words) == Err(CannotChange::AtHome) {
         game.tell(body, "Arglebargle, glop-glyf!?!\n\r");

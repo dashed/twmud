@@ -124,10 +124,7 @@ fn somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId, how: Ho
         Target::Monster => {
             let _ = leaving::leaves(game, Leaver::Monster(other));
         }
-        Target::Shape => {
-            let now = game.now();
-            shapes::come_back(game, other, now);
-        }
+        Target::Shape => shapes::come_back(game, other),
         Target::Player(kept) => {
             let acting = game.world().body_of(other);
             if acting != other && shapes::returns_after_save(game, acting, &kept).is_err() {

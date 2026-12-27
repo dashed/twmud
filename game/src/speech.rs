@@ -1,7 +1,7 @@
 //! What somebody says to those around them: `say`, `rpsay`, `whisper` and `ask` of act.comm.c, `report` of
 //! act.other.c, and `write` on something that they carry.
 
-use crate::calendar::UnixTime;
+use crate::calendar::Clock;
 use crate::color::{GREEN, NORMAL, RED};
 use crate::commands::{first_that_counts, halves, whole, without_blanks};
 use crate::find::{self, People, Things, Wanted};
@@ -255,11 +255,11 @@ pub const LONGEST_NOTE: usize = 1000;
 
 /// Somebody types `report`, and maybe something behind it: the others read what they have left of their
 /// strength. `do_report`.
-pub fn report(game: &mut impl Stage, who: CharacterId, argument: &[u8], now: UnixTime) {
+pub fn report(game: &mut (impl Stage + Clock), who: CharacterId, argument: &[u8]) {
     if let Some(silence) = silence(game, who) {
         return game.tell(who, silence.text());
     }
-    let (Some(is), Some(body)) = (game.world().character(who), body(game, who, now)) else {
+    let (Some(is), Some(body)) = (game.world().character(who), body(game, who, game.now())) else {
         return;
     };
     let (hit, mana, moves) = (

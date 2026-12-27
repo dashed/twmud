@@ -72,8 +72,13 @@ pub fn doing(handler: Handler) -> Option<Does> {
     let does: Does = match handler {
         Handler::Absolve => |play, given| favors::absolve(play, given.who, given.argument),
         Handler::Action => |play, given| {
-            let texts = play.texts();
-            socials::act_out(play, &texts.deeds, given.who, given.number, given.argument);
+            socials::act_out(
+                play,
+                &play.texts().deeds,
+                given.who,
+                given.number,
+                given.argument,
+            )
         },
         Handler::Adrenalize => uses_a_skill,
         Handler::Advance => |play, given| favors::advance(play, given.who, given.argument),
@@ -86,10 +91,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::At => |play, given| {
             places::at(play, given.who, given.argument, given.call.whose());
         },
-        Handler::Attribute => |play, given| {
-            let now = play.game.heart.now();
-            oneself::attributes(play, given.who, now);
-        },
+        Handler::Attribute => |play, given| oneself::attributes(play, given.who),
         Handler::Auction => |play, given| auction::auction(play, given.who, given.argument),
         Handler::Aura => uses_a_skill,
         Handler::Auth => |play, given| admission::auth(play, given.who, given.argument),
@@ -128,10 +130,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
             fight::consider(play, given.who, given.argument, |_| false);
         },
         Handler::Contract => uses_a_skill,
-        Handler::Credits => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.credits);
-        },
+        Handler::Credits => {
+            |play, given| reading::read(play, given.who, &play.texts().writings.credits)
+        }
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
         Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
@@ -199,19 +200,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::GroupAttack => uses_a_skill,
         Handler::Guard => |play, given| guard::guard(play, given.who, given.argument),
         Handler::Guild => |play, given| guilds::commands::guild(play, given.who, given.argument),
-        Handler::Help => |play, given| {
-            let texts = play.texts();
-            reading::help(play, given.who, given.argument, &texts.help);
-        },
-        Handler::Helptopics => |play, given| {
-            let texts = play.texts();
-            reading::topics(play, given.who, &texts.help);
-        },
+        Handler::Help => {
+            |play, given| reading::help(play, given.who, given.argument, &play.texts().help)
+        }
+        Handler::Helptopics => |play, given| reading::topics(play, given.who, &play.texts().help),
         Handler::HeroicRescue => uses_a_skill,
-        Handler::Herolist => |play, given| {
-            let now = play.game.heart.now();
-            fame::heroes(play, given.who, now);
-        },
+        Handler::Herolist => |play, given| fame::heroes(play, given.who),
         Handler::Hi => |play, given| {
             let text = "You have to type hit - no less, to hit!\n\r";
             play.tell(given.who, text);
@@ -224,10 +218,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Hypnosis => uses_a_skill,
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
         Handler::IllusionaryShroud => uses_a_skill,
-        Handler::Info => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.info);
-        },
+        Handler::Info => |play, given| reading::read(play, given.who, &play.texts().writings.info),
         Handler::InscribeSpellbook => {
             |play, given| tinkering::inscribe(play, given.who, given.argument)
         }
@@ -304,10 +295,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Mysongs => |play, given| oneself::songs(play, given.who),
         Handler::Myspells => |play, given| oneself::spells(play, given.who),
         Handler::Name => |play, given| oneself::name(play, given.who, given.argument),
-        Handler::News => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.news);
-        },
+        Handler::News => |play, given| reading::read(play, given.who, &play.texts().writings.news),
         Handler::Nohassle => |play, given| judging::nohassle(play, given.who, given.argument),
         Handler::Noshout => |play, given| judging::noshout(play, given.who, given.argument),
         Handler::Nominate => |play, given| votes::nominate(play, given.who, given.argument),
@@ -329,22 +317,15 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
         Handler::Player => |play, given| looking::player(play, given.who, given.argument),
-        Handler::Points => |play, given| {
-            let now = play.game.heart.now();
-            oneself::points(play, given.who, now);
-        },
-        Handler::Policy => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.policy);
-        },
+        Handler::Points => |play, given| oneself::points(play, given.who),
+        Handler::Policy => {
+            |play, given| reading::read(play, given.who, &play.texts().writings.policy)
+        }
         Handler::Poofin => |play, given| seen::poof(play, given.who, Poof::Arrival, given.argument),
         Handler::Poofout => {
             |play, given| seen::poof(play, given.who, Poof::Departure, given.argument)
         }
-        Handler::Pose => |play, given| {
-            let texts = play.texts();
-            socials::pose(play, &texts.deeds, given.who);
-        },
+        Handler::Pose => |play, given| socials::pose(play, &play.texts().deeds, given.who),
         Handler::Pour => |play, given| drinking::pour(play, given.who, given.argument),
         Handler::Probe => uses_a_skill,
         Handler::Practice => |play, given| masters::practice(play, given.who, given.argument),
@@ -370,23 +351,18 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::QuickDraw => |play, given| wearing::quick_draw(play, given.who, given.argument),
         Handler::Quit => |play, given| presence::quits(play, given.who),
         Handler::Ration => uses_a_skill,
-        Handler::ReadImotd => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.today_for_gods);
-        },
-        Handler::ReadMotd => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.today);
-        },
+        Handler::ReadImotd => {
+            |play, given| reading::read(play, given.who, &play.texts().writings.today_for_gods)
+        }
+        Handler::ReadMotd => {
+            |play, given| reading::read(play, given.who, &play.texts().writings.today)
+        }
         Handler::Recite => lets_out_magic,
         Handler::Reimburse => |play, given| favors::reimburse(play, given.who, given.argument),
         Handler::Remort => |play, given| favors::reincarnate(play, given.who, given.argument),
         Handler::Remove => |play, given| wearing::remove(play, given.who, given.argument),
         Handler::Reply => |play, given| tells::reply(play, given.who, given.argument),
-        Handler::Report => |play, given| {
-            let now = play.game.heart.now();
-            speech::report(play, given.who, given.argument, now);
-        },
+        Handler::Report => |play, given| speech::report(play, given.who, given.argument),
         Handler::Reroll => |play, given| favors::reroll(play, given.who, given.argument),
         Handler::Rescue => uses_a_skill,
         Handler::Rest => |play, given| posture::takes(play, given.who, Posture::Rest),
@@ -400,10 +376,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Retreat => |play, given| attacking::retreat(play, given.call),
         Handler::Run => |play, given| movement::run(play, given.who, given.argument),
-        Handler::Return => |play, given| {
-            let now = play.game.heart.now();
-            shapes::come_back(play, given.who, now);
-        },
+        Handler::Return => |play, given| shapes::come_back(play, given.who),
         Handler::Rewiz => |play, given| {
             if let Err(why) = play.knows_everybody() {
                 let why = format!("Nobody can say who has a save: {why}");
@@ -423,10 +396,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.game.world.holds_back(given.who, pulses.into());
         },
         Handler::Scatter => |play, given| places::scatter(play, given.who, given.argument),
-        Handler::Score => |play, given| {
-            let now = play.game.heart.now();
-            oneself::score(play, given.who, now);
-        },
+        Handler::Score => |play, given| oneself::score(play, given.who),
         Handler::Set => |play, given| setting::set(play, given.who, given.argument),
         Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
         Handler::ShieldPunch => uses_a_skill,
@@ -491,10 +461,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Tolerance => uses_a_skill,
         Handler::Trans => |play, given| places::transfer(play, given.who, given.argument),
         Handler::Trip => uses_a_skill,
-        Handler::Twstory => |play, given| {
-            let texts = play.texts();
-            reading::read(play, given.who, &texts.writings.story);
-        },
+        Handler::Twstory => {
+            |play, given| reading::read(play, given.who, &play.texts().writings.story)
+        }
         Handler::Typo => |play, given| notes::note(play, given.who, given.argument, Note::Typo),
         Handler::Unalias => |play, given| aliases::unalias(play, given.who, given.argument),
         Handler::Unban => |play, given| admission::unban(play, given.who, given.argument),
@@ -503,10 +472,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Use => lets_out_magic,
         Handler::Users => |play, given| links::users(play, given.who, given.argument),
-        Handler::Viewfile => |play, given| {
-            let texts = play.texts();
-            notes::view(play, given.who, given.argument, &texts.writings);
-        },
+        Handler::Viewfile => {
+            |play, given| notes::view(play, given.who, given.argument, &play.texts().writings)
+        }
         Handler::Vote => |play, given| votes::vote(play, given.who, given.argument),
         Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
@@ -547,8 +515,12 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
         Handler::Zones => |play, given| {
-            let texts = play.texts();
-            reading::zones(play, given.who, given.argument, &texts.writings.guides);
+            reading::zones(
+                play,
+                given.who,
+                given.argument,
+                &play.texts().writings.guides,
+            )
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.

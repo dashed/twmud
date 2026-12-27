@@ -219,8 +219,7 @@ fn begins_as(
     game.tell(who, &[&name[..], text.as_bytes()].concat());
     let text = "You eat Ambrosia that $Cg$n$CB has given you!";
     game.act(&Act::new(text, who).towards(other), To::Other);
-    let now = game.now();
-    oneself::score(game, other, now);
+    oneself::score(game, other);
     // The original calls do_restore with command number zero, which returns at once.
     game.tell(who, "You restore them.\n\r");
     game.tell(who, "You make them save.\n\r");

@@ -1,7 +1,7 @@
 //! What somebody asks about themselves: `do_score`, `do_gold`, `do_affect`, `do_attribute`,
 //! `do_name` and `do_points` in `act.info.c`, and `do_title` in `act.other.c`.
 
-use crate::calendar::{Played, Span, UnixTime};
+use crate::calendar::{Clock, Played, Span, UnixTime};
 use crate::class::{Class, Levels};
 use crate::commands::whole;
 use crate::effects::race;
@@ -106,17 +106,16 @@ pub(crate) fn name_of_effect(of: i16) -> String {
 }
 
 /// What they are like. The higher their level, the more they learn.
-pub fn attributes(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
-    attributes_for(game, who, who, now);
+pub fn attributes(game: &mut (impl Connections + Clock), who: CharacterId) {
+    attributes_for(game, who, who);
 }
 
 pub(crate) fn attributes_for(
-    game: &mut impl Connections,
+    game: &mut (impl Connections + Clock),
     who: CharacterId,
     reader: CharacterId,
-    now: UnixTime,
 ) {
-    if let Some(pieces) = describe(game, who, reader, now) {
+    if let Some(pieces) = describe(game, who, reader, game.now()) {
         pieces.tell(game, reader);
     }
 }
@@ -229,8 +228,8 @@ fn throws(levels: &Levels, more: &[i16; 5]) -> String {
 }
 
 /// How near they are to be a hero: `assign_hero_status` in hero.c.
-pub fn points(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
-    if let Some(points) = hero_points(game, who, now) {
+pub fn points(game: &mut (impl Connections + Clock), who: CharacterId) {
+    if let Some(points) = hero_points(game, who, game.now()) {
         let text = format!("You have {points} hero points\r\n");
         game.tell(who, Line::Colored(text.as_bytes()));
     }

@@ -1485,7 +1485,7 @@ impl Scene {
     pub fn ours_returns(&self, who: usize) -> Seen {
         let mut ours = Ours::new(self, 0);
         let body = ours.ids[who];
-        shapes::come_back(&mut ours, body, NOW);
+        shapes::come_back(&mut ours, body);
         // A borrowed monster is still there, without the god.
         ours.comes_home(who);
         ours.seen()

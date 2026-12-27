@@ -764,9 +764,9 @@ impl<'a> Ours<'a> {
                 reading::topics(self, who, &help);
             }
             Handler::Player => looking::player(self, who, argument),
-            Handler::Score => oneself::score(self, who, NOW),
+            Handler::Score => oneself::score(self, who),
             Handler::Stat => stat::stat(self, who, argument),
-            Handler::Herolist => fame::heroes(self, who, NOW),
+            Handler::Herolist => fame::heroes(self, who),
             Handler::Wizlist => fame::gods_by_trust(self, who),
             Handler::Wizlistnew => fame::gods_by_position(self, who),
             Handler::Pkill => pkill::pkill(self, who, argument),
@@ -775,7 +775,7 @@ impl<'a> Ours<'a> {
             Handler::Mysongs => oneself::songs(self, who),
             Handler::OngoingMana => oneself::leeches(self, who),
             Handler::Affect => oneself::affects(self, who),
-            Handler::Attribute => oneself::attributes(self, who, NOW),
+            Handler::Attribute => oneself::attributes(self, who),
             Handler::Name => oneself::name(self, who, argument),
             Handler::Alias => aliases::alias(self, who, argument),
             Handler::Unalias => aliases::unalias(self, who, argument),
@@ -785,7 +785,7 @@ impl<'a> Ours<'a> {
             }
             Handler::Flags => settings::flags(self, who),
             Handler::Mask => settings::mask(self, who),
-            Handler::Points => oneself::points(self, who, NOW),
+            Handler::Points => oneself::points(self, who),
             Handler::Bug => notes::note(self, who, argument, Note::Bug),
             Handler::Idea => notes::note(self, who, argument, Note::Idea),
             Handler::Typo => notes::note(self, who, argument, Note::Typo),

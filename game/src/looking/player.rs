@@ -129,15 +129,14 @@ fn report(game: &mut impl Eyes, right: Right<Inspect>, part: Part, rest: &[u8]) 
         ]
         .concat()
     };
-    let now = game.now();
     match part {
         Part::Score => {
             game.tell(who, &heading(b"score"));
-            oneself::score_for(game, other, who, now);
+            oneself::score_for(game, other, who);
         }
         Part::Attributes => {
             game.tell(who, &heading(b"attributes"));
-            oneself::attributes_for(game, other, who, now);
+            oneself::attributes_for(game, other, who);
         }
         Part::Affects => {
             game.tell(who, &heading(b"affects"));

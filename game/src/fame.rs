@@ -7,7 +7,7 @@
 use std::cmp::Reverse;
 use std::fmt::Write;
 
-use crate::calendar::UnixTime;
+use crate::calendar::{Clock, UnixTime};
 use crate::class::{Class, ClassSet, Levels};
 use crate::effects::race;
 use crate::find::unseen::real_names;
@@ -130,7 +130,8 @@ impl List {
 }
 
 /// `herolist`: the best of those who are no gods. Gods also read how long each of them is away.
-pub fn heroes(game: &mut impl Pages, who: CharacterId, now: UnixTime) {
+pub fn heroes(game: &mut (impl Pages + Clock), who: CharacterId) {
+    let now = game.now();
     let world = game.world();
     let rank = world.rank(who);
     let is_god = world

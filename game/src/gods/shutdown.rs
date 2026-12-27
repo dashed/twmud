@@ -204,7 +204,6 @@ const LAST: [(&str, CommandNumber, &[u8]); 5] = [
 
 /// All who play wake up, go back into their own bodies and are saved. The next pulse is the last one.
 fn farewell(game: &mut impl Ending) {
-    let now = game.heart().now();
     for body in game.playing() {
         let own = game.world().who_is(body);
         if !is_wounded(game.world(), body) {
@@ -215,7 +214,7 @@ fn farewell(game: &mut impl Ending) {
         }
         let text = "The avatar of Lue Chi Woe has forced you to 'return'.\n\r";
         game.tell(body, text);
-        shapes::come_back(game, body, now);
+        shapes::come_back(game, body);
         let body = game.world().body_of(own);
         let text = "The Purple Spotted Snorklewacker has forced you to 'save'.\n\r";
         game.tell(body, text);

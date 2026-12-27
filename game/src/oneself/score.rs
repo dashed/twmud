@@ -3,7 +3,7 @@
 use rules::experience::for_next;
 use rules::position::Position;
 
-use crate::calendar::UnixTime;
+use crate::calendar::{Clock, UnixTime};
 use crate::class::{Class, Levels};
 use crate::gods::powers::offices;
 use crate::recovery;
@@ -20,17 +20,16 @@ const SHORT: [&str; Class::ALL.len()] = [
 ];
 
 /// What they are, how they are and what they have.
-pub fn score(game: &mut impl Connections, who: CharacterId, now: UnixTime) {
-    score_for(game, who, who, now);
+pub fn score(game: &mut (impl Connections + Clock), who: CharacterId) {
+    score_for(game, who, who);
 }
 
 pub(crate) fn score_for(
-    game: &mut impl Connections,
+    game: &mut (impl Connections + Clock),
     who: CharacterId,
     reader: CharacterId,
-    now: UnixTime,
 ) {
-    if let Some(pieces) = sheet(game, who, reader, now) {
+    if let Some(pieces) = sheet(game, who, reader, game.now()) {
         pieces.tell(game, reader);
         does_now(game, who, reader);
         let courage = courage(game.world(), who);
