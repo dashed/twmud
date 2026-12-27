@@ -1213,6 +1213,14 @@ fn what_a_shifter_has_made_needs_mana() {
     });
 }
 
+/// A draw from one of the two generators. The second draw is decisive
+/// only after a first one that defeats every save.
+enum Roll {
+    Number(u8),
+    Percent,
+    Second,
+}
+
 /// Something that one draw decides between two people.
 struct Odds {
     /// What counts for it here.
@@ -1220,13 +1228,12 @@ struct Odds {
     skill: Skill,
     /// How the three stand: whoever does it, whom they mean, and another one.
     stand: fn(&mut Scene),
-    /// The draw that decides, from 1 to 100. None for a seed with which another one has decided before.
-    draw: fn(&mut Seeded) -> Option<i32>,
+    draw: Roll,
     /// What comes of it for the draws on one side.
     then: &'static str,
 }
 
-const ODDS: [Odds; 13] = [
+const ODDS: [Odds; 19] = [
     Odds {
         when: "somebody resists the bard",
         skill: Skill::Suggestion,
@@ -1235,35 +1242,35 @@ const ODDS: [Odds; 13] = [
             scene.things.push(lute);
             resists(scene, Immunities::BARD);
         },
-        draw: percent,
+        draw: Roll::Percent,
         then: "does what the bard suggests",
     },
     Odds {
         when: "somebody sees the thief",
         skill: Skill::Backstab,
         stand: |_| {},
-        draw: first,
+        draw: Roll::Number(100),
         then: "the stab goes in",
     },
     Odds {
         when: "somebody does not see the thief",
         skill: Skill::Backstab,
         stand: |scene| scene.people[0].affected = AffectFlags::INVISIBLE,
-        draw: first,
+        draw: Roll::Number(100),
         then: "the stab goes in",
     },
     Odds {
         when: "somebody sees the thief, and fights another one",
         skill: Skill::Backstab,
         stand: |scene| scene.people[1].fights = Some(2),
-        draw: first,
+        draw: Roll::Number(100),
         then: "the stab goes in",
     },
     Odds {
         when: "a thief gets around somebody",
         skill: Skill::Circle,
         stand: |scene| scene.people[0].fights = Some(1),
-        draw: first,
+        draw: Roll::Number(100),
         then: "nobody is struck",
     },
     Odds {
@@ -1273,35 +1280,35 @@ const ODDS: [Odds; 13] = [
             scene.people[0].fights = Some(1);
             scene.people[2].fights = Some(1);
         },
-        draw: first,
+        draw: Roll::Number(100),
         then: "nobody is struck",
     },
     Odds {
         when: "a thief is behind somebody in a fight",
         skill: Skill::Circle,
         stand: |scene| scene.people[0].fights = Some(1),
-        draw: second,
+        draw: Roll::Second,
         then: "the stab goes in",
     },
     Odds {
         when: "somebody gets out of a grip",
         skill: Skill::Bind,
         stand: |_| {},
-        draw: first,
+        draw: Roll::Number(100),
         then: "holds somebody from now on",
     },
     Odds {
         when: "cold does not harm the eyes",
         skill: Skill::Gouge,
         stand: |scene| resists(scene, Immunities::COLD),
-        draw: percent,
+        draw: Roll::Percent,
         then: "is blind",
     },
     Odds {
         when: "energy does not harm the eyes",
         skill: Skill::Gouge,
         stand: |scene| resists(scene, Immunities::ENERGY),
-        draw: percent,
+        draw: Roll::Percent,
         then: "is blind",
     },
     Odds {
@@ -1312,7 +1319,7 @@ const ODDS: [Odds; 13] = [
             scene.things.push(shield);
             resists(scene, Immunities::BLUNT);
         },
-        draw: percent,
+        draw: Roll::Percent,
         then: "hurts somebody",
     },
     Odds {
@@ -1323,7 +1330,7 @@ const ODDS: [Odds; 13] = [
             scene.people[1].fights = Some(0);
             resists(scene, Immunities::ENERGY);
         },
-        draw: percent,
+        draw: Roll::Percent,
         then: "fights nobody any more",
     },
     Odds {
@@ -1333,8 +1340,55 @@ const ODDS: [Odds; 13] = [
             scene.people[0].fights = Some(2);
             scene.people[2].fights = Some(0);
         },
-        draw: percent,
+        draw: Roll::Percent,
         then: "the two fight each other",
+    },
+    Odds {
+        when: "a kick meets resistance",
+        skill: Skill::Kick,
+        stand: |scene| resists(scene, Immunities::BLUNT),
+        draw: Roll::Percent,
+        then: "hurts somebody",
+    },
+    Odds {
+        when: "the weapon leaves their hands",
+        skill: Skill::Disarm,
+        stand: |scene| {
+            for who in 0..=1 {
+                let knife = Thing::new(At::Worn(who, Slot::Wielded), ItemNumber(3022));
+                scene.things.push(knife);
+            }
+        },
+        draw: Roll::Number(101),
+        then: "a weapon falls down",
+    },
+    Odds {
+        when: "a bash gets past the save",
+        skill: Skill::Bash,
+        stand: fails_the_save,
+        draw: Roll::Percent,
+        then: "throws somebody down",
+    },
+    Odds {
+        when: "a trip gets past the save",
+        skill: Skill::Trip,
+        stand: fails_the_save,
+        draw: Roll::Percent,
+        then: "throws somebody down",
+    },
+    Odds {
+        when: "a pinch leaves them stunned",
+        skill: Skill::Pinch,
+        stand: |_| {},
+        draw: Roll::Number(20),
+        then: "is stunned",
+    },
+    Odds {
+        when: "they try to save against a stun",
+        skill: Skill::Stun,
+        stand: |_| {},
+        draw: Roll::Number(20),
+        then: "is stunned",
     },
 ];
 
@@ -1342,35 +1396,36 @@ fn resists(scene: &mut Scene, kinds: Immunities) {
     scene.people[1].immunity.resistant = kinds;
 }
 
-fn first(random: &mut Seeded) -> Option<i32> {
-    Some(random.number(1, 100))
+/// Bash and trip first check a save. Even twenty cannot beat it here.
+/// The percent that follows uses the other generator.
+fn fails_the_save(scene: &mut Scene) {
+    scene.people[1].saving_throws = [40; 5];
 }
 
-/// Behind one so high that nobody is safe by it.
-fn second(random: &mut Seeded) -> Option<i32> {
-    (first(random) > Some(95)).then(|| random.number(1, 100))
-}
-
-fn percent(random: &mut Seeded) -> Option<i32> {
-    Some(random.percent())
-}
-
-/// A seed for each number that this draw can be.
-fn seeds_for_each(draw: fn(&mut Seeded) -> Option<i32>) -> BTreeMap<i32, u64> {
+/// A seed for each possible outcome of the deciding draw.
+fn seeds_for_each(draw: Roll) -> BTreeMap<i32, u64> {
+    let count = match draw {
+        Roll::Number(sides) => usize::from(sides),
+        Roll::Percent | Roll::Second => 100,
+    };
     let mut seeds = BTreeMap::new();
     for seed in 0..1_000_000 {
-        if let Some(number) = draw(&mut Seeded::new(seed)) {
-            seeds.entry(number).or_insert(seed);
-        }
-        if seeds.len() == 100 {
+        let mut random = Seeded::new(seed);
+        let number = match draw {
+            Roll::Number(sides) => random.number(1, sides.into()),
+            Roll::Percent => random.percent(),
+            Roll::Second if random.number(1, 100) > 95 => random.number(1, 100),
+            Roll::Second => continue,
+        };
+        seeds.entry(number).or_insert(seed);
+        if seeds.len() == count {
             return seeds;
         }
     }
     panic!("only {} numbers come up", seeds.len());
 }
 
-/// Where one draw decides between two people, it is the same number on which that turns. By chance a
-/// number that is wrong by a few shows in one of a hundred cases, so here the draw takes each value.
+/// Compare every possible deciding draw and require exactly one change of outcome.
 #[test]
 fn a_contest_turns_on_the_same_number_as_in_the_server() {
     let mut server = rig();

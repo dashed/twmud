@@ -20,7 +20,7 @@ use rules::position::Position;
 use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
-/// So many of them have their turns here. The others say that they are missing.
+/// Every listed procedure. The keeper is assigned separately by the shops.
 const HERE: usize = 105;
 
 /// The kind that attacks whomever it meets.
@@ -1977,6 +1977,55 @@ fn energy() {
     }
 }
 
+/// Taragarth can afford the shield only at fifty, but the
+/// shield and the shroud have their own prices and upkeep.
+fn taragarth() {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::world::flags::MonsterFlags;
+
+    let kind = MonsterNumber(40);
+    let mut server = rig();
+    let mut taragarth = crate::spells::somebody();
+    has_a_level(&mut taragarth, 22);
+    let mut taragarth = taragarth.into_monster();
+    taragarth.takes_up(Class::Psionicist);
+    taragarth.is_away = true;
+    taragarth.nature = MonsterFlags::SENTINEL;
+    taragarth.knows = vec![
+        (Skill::Vanish, 95),
+        (Skill::IllusionaryShroud, 95),
+        (Skill::SpellShield, 95),
+    ];
+    for (mana, roll, left, effect) in [
+        (49, 95, 49, Some(Skill::IllusionaryShroud)),
+        (50, 95, 20, Some(Skill::SpellShield)),
+        (50, 96, 35, None),
+    ] {
+        // Even when only one choice wins, picking it takes a draw.
+        let seed = (0..2000)
+            .find(|seed| {
+                let mut random = Seeded::new(*seed);
+                random.number(0, 0);
+                random.number(1, 101) == roll
+            })
+            .unwrap();
+        taragarth.mana = mana;
+        let scene = crate::spells::in_a_field(vec![taragarth.clone(), crate::spells::somebody()]);
+        let (seen, took) = scene.server_turns(&mut server, kind, seed);
+        let after = &seen.people[0];
+        assert!(took && seen.drawn == 2);
+        assert_eq!(after.mana, left);
+        assert_eq!(after.waits, 2 * i64::from(game::pulse::ROUND));
+        assert_eq!(after.effects.len(), usize::from(effect.is_some()));
+        if let Some(what) = effect {
+            let active = after.effects[0];
+            assert_eq!((active[0], active[5], active[6]), (what as i64, 10, 0));
+        }
+        assert_eq!(scene.ours_turns(kind, seed), Some((seen, took)));
+    }
+}
+
 /// The eye tyrant of Alkian, a psionicist and a player in a
 /// monster's shape have different things to give back afterwards.
 fn a_borrowed_blast() {
@@ -2314,6 +2363,7 @@ fn the_crimson_death() {
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
     the_possessed();
     the_crimson_death();
+    taragarth();
     a_borrowed_blast();
     energy();
     sticky_webs();

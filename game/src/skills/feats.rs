@@ -610,7 +610,7 @@ const THRUST: Feat = Feat {
     ..FEAT
 };
 
-/// None if nothing here knows it yet.
+/// The table entry for a skill that uses the shared steps. Other skills have their own handlers.
 pub const fn feat(skill: Skill) -> Option<&'static Feat> {
     Some(match skill {
         Skill::Adrenalize => &ADRENALIZE,

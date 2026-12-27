@@ -1,8 +1,7 @@
-//! What the monsters of each kind of procedure can do: the lists in smart_mobs.c.
+//! Ordered choices from smart_mobs.c, spec_astral.c and spec_mobs.c.
 //!
-//! They try the sets in this order, and do the best of the first one in which anything is of use. The
-//! server's lists have more names in them, such as flail, meditate and animate dead, of which nothing
-//! there knows when they are of use. No monster has ever done one of these, so they are not here.
+//! The monster uses the first set with a useful choice. The tables omit entries
+//! without a judgment in spelltab.c. The engine skips those before choosing.
 
 use crate::class::Class;
 use crate::monsters::procedures::Compiled;

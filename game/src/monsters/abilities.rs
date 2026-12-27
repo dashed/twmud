@@ -1,12 +1,8 @@
-//! What a monster can do in its turn besides walking and blows: spells and skills, as a player has them.
-//! It is `do_abilities` in engine.c, on which 37 of the procedures that are compiled in rest.
+//! How a monster chooses a spell or skill, as in `do_abilities` in engine.c.
 //!
-//! Each of them is only a table of [`Abilities`]. [`turn`] goes through its sets, asks of each thing
-//! in them how much [use](judging) it is now, and does the best one. Whether a spell comes off
-//! is chance, and it costs mana either way.
-//!
-//! A turn does one thing at most: it ends with the first set in which anything is of use. Some that sits
-//! or rests has to stand up first, and that is all that it does then.
+//! Some procedures use a table of [`Abilities`] directly. Others use one after their own checks.
+//! [`turn`] considers sets in order and picks a best choice from the first useful set. A monster
+//! that needs to stand up spends its turn doing that instead.
 
 use crate::calendar::Clock;
 use crate::channels::Listening;

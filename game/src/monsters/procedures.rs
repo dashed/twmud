@@ -1,8 +1,6 @@
-//! Which procedure that is compiled in each kind of monster has: `mob_specials` in spec_assign.c, and what
-//! that gives the monster as it is made.
-//!
-//! Only what has an effect there is in the list. That of the server has 36 more entries: for whoever keeps
-//! a shop, for kinds whose files do not say that they have a procedure, and for one that there is not.
+//! The effective assignments from `mob_specials` in spec_assign.c and what they give a new monster.
+//! Repeated assignments count once. Missing kinds and those without the special flag have no entry.
+//! Shops supply the keeper procedure separately.
 
 use crate::class::Class;
 use crate::commands::Whose;
