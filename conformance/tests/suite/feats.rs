@@ -1647,6 +1647,20 @@ fn skills_do_what_they_do_in_the_server() {
         }
     };
     let mut server = rig();
+    // A rating of 21 gives one cure, with no second spell to interrupt it.
+    let mut giver = somebody();
+    giver.is_also(Class::Paladin, 30);
+    giver.knows.push((Skill::Blessing, 100));
+    giver.alignment = 700;
+    let mut enemy = somebody().into_monster();
+    enemy.is_away = true;
+    enemy.race = conformance::spells::UNDEAD;
+    enemy.hit_points = 1;
+    let scene = in_a_field(vec![giver, enemy]);
+    let (seen, _) = scene.server_reads(&mut server, "bless person1", 4);
+    assert!(seen.people[1].room.is_none());
+    assert_eq!((seen.people[0].mana, seen.people[0].waits), (70, 12));
+    assert!(!seen.read_by(0).contains("You bless "));
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
