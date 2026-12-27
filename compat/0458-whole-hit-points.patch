@@ -1,0 +1,48 @@
+Keep the hit point limits on a single read of a whole save.
+
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -248,6 +248,13 @@ void flags_by_birth(struct char_data* ch)
+     SET_BIT(AFF2_FLAGS(ch), bits[1]);
+ }
+ 
++static void limit_saved_hits(struct char_data *ch)
++{
++    /* A god could set more than the server can reckon with. */
++    ch->points.max_hit = MIN(ch->points.max_hit, most_that_can_be_set("mhitpts"));
++    GET_HIT(ch) = MIN(GET_HIT(ch), most_that_can_be_set("hitpts"));
++}
++
+ /* clear some of the the working variables of a char */
+ void reset_char(struct char_data *ch)
+ {
+@@ -281,9 +288,7 @@ void reset_char(struct char_data *ch)
+     if (TRUST(ch) > MAX_TRUST)
+ 	ch->player.trust = 0;
+ 
+-    /* A god could set more than the server can reckon with. */
+-    ch->points.max_hit = MIN(ch->points.max_hit, most_that_can_be_set("mhitpts"));
+-    GET_HIT(ch) = MIN(GET_HIT(ch), most_that_can_be_set("hitpts"));
++    limit_saved_hits(ch);
+ 
+     ch->hatefield = 0;
+     ch->fearfield = 0;
+@@ -1641,8 +1646,15 @@ int read_player(struct char_data* ch, FILE* fp, int flags)
+        UpdateMinLevel(ch) ||
+        getword(&GET_RACE(ch), fp) ||
+        getabilities(&ch->abilities, fp) ||
+-       getpoints(&ch->points, fp, file_version) ||
+-       getdword(&ch->specials.alignment, fp) ||
++       getpoints(&ch->points, fp, file_version))
++      return 10;
++
++    /* load player reads the whole save at once. There is no second
++       reset_char to check the base values before effects are put on. */
++    if((flags & READ_ALL) == READ_ALL)
++      limit_saved_hits(ch);
++
++    if(getdword(&ch->specials.alignment, fp) ||
+        getbyte((char*) &ch->specials.spells_to_learn, fp) ||
+        getdword(&ch->specials.flags, fp) ||
+        getbyte(&ch->invis_level, fp) ||

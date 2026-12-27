@@ -18,6 +18,7 @@ own("move", "pay_move"). own("move", "move_back"). own("move", "drain_move"). ow
 own("position", "cpp_update_pos"). own("position", "update_pos"). own("position", "bring_to").
 own("position", "set_fighting").
 own("gold", "add_gold"). own("gold", "bank_gold").
+own("hit", "limit_saved_hits").
 owned(Field) :- own(Field, _).
 begins("reset_char"). begins("clear_char"). begins("clone_mobile"). begins("parse_mobile").
 begins("random_mob_points"). begins("generate_mob_by_level"). begins("init_atts").

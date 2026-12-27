@@ -128,6 +128,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("purged", "load player propann"),
     ("purged", "load player propbob"),
     ("purged", "load player prophal"),
+    ("purged", "load player propida"),
     // Not even by two words of which one is a name.
     ("fights", "assist propcid now"),
     ("fights", "assist the propcid"),
@@ -7704,6 +7705,8 @@ fn whoever_is_purged(seed: u64) -> History {
     let story = History::new("purged", seed, city_of_gods);
     // A god who was away. Only a login would give him a fresh purse.
     let mut hal = god(HAL, PARK);
+    let mut ida = god(IDA, PARK);
+    (ida.points.hit, ida.points.max_hit) = (21_474_837, 21_474_837);
     hal.points.gold = 1234;
     hal.points.bank = 4321;
     hal.points.armor = 146;
@@ -7723,6 +7726,7 @@ fn whoever_is_purged(seed: u64) -> History {
         .player(EVE, hardly, false)
         .player(FAY, god(FAY, PARK), false)
         .player(HAL, hal, false)
+        .player(IDA, ida, false)
         .log_in(ANN)
         .log_in(EVE)
         .log_in(CID)
@@ -7825,6 +7829,16 @@ fn whoever_is_purged(seed: u64) -> History {
         &[
             (DEE, "load player prophal"),
             (DEE, "stat prophal"),
+            (DEE, ""),
+            (DEE, "0"),
+        ],
+    );
+    let story = told(
+        story,
+        "an old save",
+        &[
+            (DEE, "load player propida"),
+            (DEE, "stat propida"),
             (DEE, ""),
             (DEE, "0"),
         ],
@@ -10220,6 +10234,7 @@ fn whoever_is_purged_leaves_the_same() {
             DEE,
             "Apply saving throws: [3] [1] [-2] [0] [7]",
         ),
+        ("an old save", DEE, "Hit p.:[21474836/"),
         ("the old bank", DEE, "Special procedure : Exists"),
         ("the old bank", DEE, "Your balance is "),
         (
