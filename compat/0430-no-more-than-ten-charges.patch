@@ -1,0 +1,114 @@
+Keep the charges of a monk within their limits.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -412,6 +412,8 @@
+ static int add_charge_expire(spevent_type*,long);
+ 
+ void add_charge_spell(struct char_data *ch, struct char_data *vict, int spnum) {
++   /* A spell can kill its caster before it leaves its charge. */
++   if (ch->gone) return;
+    spevent_list *slist, *snext;
+    SPEVENT_CHECK_CHAR(slist,snext,ch,spnum) {
+       SPEVENT_CAST(slist,snext,ch,spnum);
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -7701,17 +7701,18 @@
+   if(IS_GOD(se->caster)) {
+     max_charges = 10;
+   } else {
+-    max_charges = 10 * GetMaxLevel(se->caster) / 125;
+-  }
+-
+-  if(sex->num_charges < max_charges) {
++    max_charges = MIN(10, 10 * GetMaxLevel(se->caster) / 125);
++  }
++
++  room_data *room = real_roomp(se->caster->in_room);
++  if(room && sex->num_charges < max_charges) {
+     for(i=0;charge_list[i][0];i++) {
+       spell = spell_by_number(charge_list[i][0]);
+       slvl = MAX(MIN(spell->min_level[MAGE_LEVEL_IND], spell->min_level[DRUID_LEVEL_IND]), 0);
+ 
+       if(slvl > GetMaxLevel(se->caster)) continue;
+ 
+-      for(ch=real_roomp(se->caster->in_room)->people;ch;ch=ch->next_in_room) {
++      for(ch=room->people;ch;ch=ch->next_in_room) {
+ 	if(se->caster == ch) continue;
+ 
+ 	SPEVENT_CHECK_CHAR(slist,snext,ch,charge_list[i][0]) {
+@@ -7749,21 +7750,13 @@
+ 
+ ACMD(do_mkick) {
+   spevent_list *slist;
+-  spevent_type *ce=NULL;
+   charge_elements_extra *cex=NULL;
+   int i, dam, szdice, doall, level, dead;
+   char victbuf[512], chargebuf[512];
+   char_data *vict;
+-  spell_info *spell;
+ 
+   if(!can_do(ch, SKILL_MONK_KICK))
+     return;
+-
+-  slist=spevent_on_char(ch, SKILL_CHARGE_ELEMENTS);
+-  if(slist) {
+-    ce=slist->sp_event;
+-    cex=(charge_elements_extra*) ce->extra;
+-  }
+ 
+   while(*arg == ' ') arg++;
+ 
+@@ -7808,25 +7801,28 @@
+ 
+   dead=damage(ch, vict, dam, SKILL_MONK_KICK);
+ 
+-  if(!dead && ce && cex->num_charges) {
+-    do {
+-      for(i=0;charge_list[i][0];i++)
+-	if(charge_list[i][0] == cex->charge[0].num)
+-	  break;
+-
+-      spell = spell_by_number(cex->charge[0].num);
+-      szdice = charge_list[i][1]+1;
+-      dam = cex->charge[0].str * dice(level*3/4, szdice);
+-      dead = damage(ch, vict, dam, cex->charge[0].num);
+-
+-      for(i=1;i<cex->num_charges;i++) {
+-	cex->charge[i-1].num=cex->charge[i].num;
+-	cex->charge[i-1].lvl=cex->charge[i].lvl;
+-	cex->charge[i-1].str=cex->charge[i].str;
+-      }
+-      cex->num_charges--;
+-    } while(doall && cex->num_charges && !dead);
+-  }
+-
+-  WAIT_STATE(ch, PULSE_VIOLENCE*2);
+-}
++  /* A blow can make the monk leave, taking the spells with them.
++     Take a charge before the next blow and look again after it. */
++  while (!dead && !ch->gone && !vict->gone) {
++    slist = spevent_on_char(ch, SKILL_CHARGE_ELEMENTS);
++    if (!slist) break;
++    cex = (charge_elements_extra *) slist->sp_event->extra;
++    if (!cex->num_charges) break;
++
++    charge_elements_charges first = cex->charge[0];
++    for (i = 1; i < cex->num_charges; i++)
++      cex->charge[i - 1] = cex->charge[i];
++    cex->num_charges--;
++
++    for (i = 0; charge_list[i][0]; i++)
++      if (charge_list[i][0] == first.num) break;
++    szdice = charge_list[i][1] + 1;
++    dam = first.str * dice(level * 3 / 4, szdice);
++    dead = damage(ch, vict, dam, first.num);
++    if (!doall) break;
++  }
++
++  if (!ch->gone) {
++    WAIT_STATE(ch, PULSE_VIOLENCE*2);
++  }
++}
