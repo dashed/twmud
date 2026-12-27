@@ -42,6 +42,8 @@ enum GetsUp {
 }
 
 enum Does {
+    /// Just the spell, without a warning.
+    Casts(Skill),
     /// The best of these spells for its level, or another one if it has more than one enemy and the level for
     /// that. Everybody else sees this, the enemy as well.
     Best(&'static str, Spells, Option<Skill>),
@@ -150,6 +152,7 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
             ],
             Skill::Web,
         )),
+        Compiled::Vampire => Habit::new(Does::Casts(Skill::VampyricTouch)),
         Compiled::Ghoul => Habit::new(Does::Touches(TOUCH, Skill::Paralyze)),
         Compiled::Shadow => Habit::new(Does::Touches(TOUCH, Skill::ChillTouch)),
         Compiled::CarrionCrawler => Habit {
@@ -319,6 +322,7 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
                 .filter(suits)
                 .unwrap_or_else(|| best_of(&spells, level))
         }
+        Does::Casts(spell) => spell,
         Does::Touches([others, theirs], spell) => {
             scene.act(&Act::new(others, who).towards(enemy).hidden(), To::Room);
             scene.act(&Act::new(theirs, who).towards(enemy).hidden(), To::Other);

@@ -590,7 +590,7 @@ pub const fn of(spell: Skill) -> Option<&'static Harm> {
 pub(crate) const LAST_MORTAL: u8 = 125;
 
 /// How often a spell strikes that does so once for `one_per` levels of its caster.
-fn strikes(level: u8, one_per: u8, most: u8) -> u8 {
+pub(super) fn strikes(level: u8, one_per: u8, most: u8) -> u8 {
     (level / one_per).clamp(1, most) + u8::from(level == LAST_MORTAL)
 }
 

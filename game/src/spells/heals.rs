@@ -326,18 +326,19 @@ fn drain_strength(points: i32, against: Immunity, known: u8, roll: impl FnOnce()
     }
 }
 
+fn touches(own_level: u8, source: Source) -> (u8, Saving) {
+    match source {
+        Source::Wand => (1, Saving::Rod),
+        _ => (super::harm::strikes(own_level, 40, 3), Saving::Spell),
+    }
+}
+
 /// `spell_vampyric_touch`: half of what it takes from somebody goes to the caster.
 pub(super) fn drain(stage: &mut impl Magic, working: Working, target: CharacterId) {
     let Working { caster, level, .. } = working;
     turns_on(stage, target, caster);
     let own_level = level_of(stage.world(), caster);
-    let (blows, saving) = match working.source {
-        Source::Wand => (1, Saving::Rod),
-        _ => (
-            (own_level / 40).clamp(1, 3) + u8::from(own_level == 125),
-            Saving::Spell,
-        ),
-    };
+    let (blows, saving) = touches(own_level, working.source);
     let sides = match classes_of(stage.world(), caster).is_pure() {
         true => 14,
         false => 10,
@@ -619,6 +620,40 @@ mod proofs {
         fn dice(&mut self, count: i32, sides: i32) -> i32 {
             self.number(count, count * sides)
         }
+    }
+
+    /// The caster's level decides the greatest number of touches.
+    /// The last mortal level gets one extra. A higher level does not.
+    #[kani::proof]
+    fn how_often_vampyric_touch_can_strike() {
+        use super::{Saving, Source};
+        let level: u8 = kani::any();
+        let pick: usize = kani::any();
+        kani::assume(pick < Source::ALL.len());
+        let source = Source::ALL[pick];
+        let (attempts, saving) = super::touches(level, source);
+        if source == Source::Wand {
+            assert!(attempts == 1 && saving == Saving::Rod);
+        } else {
+            assert!(saving == Saving::Spell);
+            let want = match level {
+                0..=79 => 1,
+                80..=119 => 2,
+                125 => 4,
+                _ => 3,
+            };
+            assert!(attempts == want);
+        }
+        kani::cover!(
+            source == Source::Spell && level == 40 && attempts == 1,
+            "the crimson death"
+        );
+        kani::cover!(
+            source == Source::Wand && level == 125 && attempts == 1,
+            "a wand"
+        );
+        kani::cover!(attempts == 4, "an extra touch");
+        kani::cover!(level > 125 && attempts == 3, "above all mortals");
     }
 
     /// Whoever heals, at any level and with any luck: it heals something, a cleric no less than

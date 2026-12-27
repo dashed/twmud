@@ -2265,6 +2265,7 @@ spells	proof	kani	game::spells::heals::proofs::only_three_companions_count	prove
 spells	proof	kani	game::spells::heals::proofs::a_blessing_goes_only_as_far_as_it_can	proved	linux
 spells	proof	kani	game::spells::heals::proofs::only_immunity_spares_the_roll	proved	linux
 spells	proof	kani	game::spells::heals::proofs::rolling_before_immunity_is_noticed	refuted	linux
+spells	proof	kani	game::spells::heals::proofs::how_often_vampyric_touch_can_strike	proved	linux
 spells	proof	kani	game::spells::copies::proofs::every_chance_is_one_in_a_hundred	proved	linux
 spells	proof	kani	game::spells::saving::proofs::levels_help	proved	linux
 spells	proof	kani	equal::saving::everybody_escapes_as_often	proved	linux

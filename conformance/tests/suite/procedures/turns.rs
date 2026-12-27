@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 98;
+const HERE: usize = 99;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1853,10 +1853,101 @@ fn a_borrowed_blast() {
     }
 }
 
+/// The crimson death is level 40. Its grasp has no warning.
+fn the_crimson_death() {
+    let kind = all()[&Compiled::Vampire];
+    let other = crate::spells::somebody;
+    let mut vampire = other();
+    has_a_level(&mut vampire, 40);
+    vampire.most.hit_points = 1700;
+    let enemy = Person {
+        fights: Some(0),
+        ..other()
+    };
+    let monster = Person {
+        fights: Some(1),
+        is_away: true,
+        hit_points: 700,
+        mana: 0,
+        affected: AffectFlags::SILENCE,
+        ..vampire.into_monster()
+    };
+    let mut scene = crate::spells::in_a_field(vec![monster.clone(), enemy.clone(), enemy]);
+    scene.flags = RoomFlags::SILENCE.with(RoomFlags::NO_MAGIC);
+    let mut server = rig();
+    let mut both = |room: &Scene| {
+        let turn = room.server_turns(&mut server, kind, 4);
+        assert!(
+            room.ours_turns(kind, 4).as_ref() == Some(&turn),
+            "the crimson death"
+        );
+        turn
+    };
+    let touches = |seen: &Seen| {
+        seen.events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Hurt {
+                    by: 0,
+                    who: 1,
+                    with,
+                    points,
+                    ..
+                } if *with == Skill::VampyricTouch as i64 => Some(*points),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let (hurt, done) = both(&scene);
+    let blows = touches(&hurt);
+    assert!(done && blows.len() == 1 && blows[0] > 0);
+    assert_eq!(hurt.people[0].hit_points, 700 + blows[0] / 2);
+    assert_eq!((hurt.people[0].mana, hurt.people[0].alignment), (0, -20));
+    assert!(
+        !hurt
+            .events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{text,..} if text.contains("grasps")))
+    );
+    // A fatal touch can only draw on what life was left. With a
+    // single point there is no gain and no change of alignment.
+    let mut last = scene.clone();
+    for (life, hit, alignment) in [(1, 700, 0), (9, 704, -20)] {
+        last.people[1].hit_points = life;
+        let (seen, done) = both(&last);
+        assert!(done && seen.people[1].room.is_none() && touches(&seen).len() == 1);
+        assert_eq!(
+            (seen.people[0].hit_points, seen.people[0].alignment),
+            (hit, alignment)
+        );
+    }
+    scene.people[0].falls = Some(Position::Resting);
+    let (up, done) = both(&scene);
+    assert!(done && touches(&up).is_empty() && up.people[0].position == Position::Standing as i64);
+    scene.people[0].fights = None;
+    assert!(!both(&scene).1);
+
+    let mut player = other();
+    has_a_level(&mut player, 125);
+    scene.people[0] = Person {
+        fights: Some(1),
+        falls: Some(Position::Resting),
+        ..player.in_shape_of(KINDS[2].0)
+    };
+    let (down, done) = both(&scene);
+    assert!(!done && down.people[0].position == Position::Resting as i64);
+    scene.people[0].falls = None;
+    assert_eq!(touches(&both(&scene).0).len(), 4);
+    scene.people[1].shield = Shield::Kills;
+    let (gone, done) = both(&scene);
+    assert!(done && gone.people[0].room.is_none() && touches(&gone).len() == 1);
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    the_crimson_death();
     a_borrowed_blast();
     energy();
     sticky_webs();
