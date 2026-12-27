@@ -487,6 +487,17 @@ fn both_servers_dress_everybody_alike() {
         "in the dark",
     ];
     let mut server = rig();
+    let item = |at, number, values| Thing {
+        flags: ItemFlags::default(),
+        values,
+        ..Thing::new(at, ItemNumber(number))
+    };
+    let carried = At::Carried(0);
+    let sword = item(carried, 3022, [0, i32::MAX, 1, 11]);
+    let dagger = item(carried, 3020, [0, 1, 4, 7]);
+    let scene = field(vec![somebody()], vec![sword, dagger]);
+    let (seen, _) = scene.server_reads(&mut server, "compare sword dagger", 0);
+    assert!(seen.events.iter().any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains("looks better than"))), "the two dice fields fit");
     let mut read: BTreeMap<String, u32> = texts().into_iter().map(|text| (text, 0)).collect();
     assert!(read.len() > 60, "{read:#?}");
     let mut alike = |scene: &Scene, lines: &[String], seed| {
