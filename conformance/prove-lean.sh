@@ -192,17 +192,24 @@ else
   finish built "$proofs" "$built" "$jobs" "${needed[@]}"
 fi
 
-# refute NAME: what it proves goes to a file of its own.
-refute() {
-  local name=$1 defect=$proofs/Refuted/$1.patch theorem lines=()
+# Each defect still gets a fresh copy, translation and output directory.
+translate_defect() {
+  local name=$1 defect=$proofs/Refuted/$1.patch
   local began=$SECONDS
-  say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
   [ ! -e "$crate/proofs/left-out" ] || { mkdir "$work/$name/crate/proofs"; cp "$crate/proofs/left-out" "$work/$name/crate/proofs"; }
   printf '\n[workspace]\n' >> "$work/$name/crate/Cargo.toml"
   patch -s -F0 -p1 -d "$work/$name/crate" < "$defect" >&2 || fail "$name.patch does not fit the Rust code"
   UNREAD=yes conformance/translate.sh "$work/$name/crate" "$work/$name/lean"
+  say "translating $name took $((SECONDS - began)) s"
+}
+
+# refute NAME: check its own translation, then demand refusal for the unchanged code.
+refute() {
+  local name=$1 theorem lines=()
+  local began=$SECONDS
+  say "the Rust code with the defect $name"
   cp "$proofs/$Crate/FunsExternal.lean" "$work/$name/lean/$Crate"
   cp -r "$proofs/Claims" "$proofs/Proofs" "$proofs/Refuted" "$work/$name/lean"
   finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
@@ -217,7 +224,20 @@ refute() {
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
   say "checking $name and its refusal took $((SECONDS - began)) s"
 }
-side_by_side refute "${defects[@]}"
+
+one_defect() {
+  translate_defect "$1"
+  refute "$1"
+}
+
+# In the rules crate, Aeneas took about a minute alongside other work
+# and six seconds alone. Keep the same workers for the subsequent proofs.
+if [[ $crate == rules ]] && ((jobs > 1 && ${#defects[@]} > 1)); then
+  for name in "${defects[@]}"; do translate_defect "$name"; done
+  side_by_side refute "${defects[@]}"
+else
+  side_by_side one_defect "${defects[@]}"
+fi
 for name in "${defects[@]}"; do cat "$work/$name/lines"; done >> "$work/lines"
 
 # What was asked for, and nothing less.
