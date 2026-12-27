@@ -95,8 +95,8 @@ fn traveller(world: &World, name: &str, change: impl FnOnce(&mut Save)) {
     });
 }
 
-fn start(world: &World) -> Server<'_> {
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
+fn start(world: &World, pace: u32) -> Server<'_> {
+    let mut server = world.launch(Build::Normal, |command| World::hurry(command, pace));
     assert!(server.wait_until_ready(), "{}", world.log());
     server
 }
@@ -134,7 +134,7 @@ fn from_hall(test: &str, check: impl FnOnce([Client; 4], &mut Vec<String>)) {
     for (name, trust) in WALKERS.into_iter().zip([0, 0, 1, 9]) {
         traveller(&world, name, |save| save.trust = trust);
     }
-    let server = start(&world);
+    let server = start(&world, QUICK);
     let _there = ROOMS.map(|(who, _, _)| enter(&server, who));
     let walkers = WALKERS.map(|who| enter(&server, who));
     let mut problems = Vec::new();
@@ -256,7 +256,9 @@ fn whoever_is_brought_may_be_there() {
         (save.trust, save.in_room) = (9, HOUSE);
         save.god_info = [1, -1];
     });
-    let server = start(&world);
+    // A summon can take several attempts. Run the same pulses sooner so
+    // even a long sequence of attempts fits the time for a comparison.
+    let server = start(&world, QUICK / 4);
     let [mut mortal, mut brother, mut god] = [MORTAL, BROTHER, GOD].map(|who| enter(&server, who));
     let mut problems = Vec::new();
 
