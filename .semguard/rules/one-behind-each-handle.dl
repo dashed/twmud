@@ -4,6 +4,9 @@
 % `std::mem::swap` there. A reader still checks what happens to a whole body or item taken out.
 other(F, File, Line) :- ref(F, "game::world::live::character::Character::new", _, File, Line),
   F != "game::world::live::World::enter_character".
+% Only entry from a player save can keep a wound on somebody who is standing.
+other(F, File, Line) :- ref(F, "game::world::live::character::life::Life::from_save", _, File, Line),
+  F != "game::player::enter::character".
 other(F, File, Line) :- ref(F, To, _, File, Line), an_item(To), live(F), !within(F, "game::world::live::item").
 an_item("game::world::live::item::Item::new"). an_item("game::world::live::item::Item::by").
 other(F, File, Line) :- ref(F, "std::mem::swap", _, File, Line), live(F).

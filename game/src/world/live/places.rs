@@ -509,7 +509,7 @@ impl World {
         }
         let put = self.places.riders.put(rider, mount);
         put.map_err(|Circle| CannotMount::Circle)?;
-        self.take_position(rider, Position::Mounted);
+        self.sits_on_mount(rider);
         Ok(())
     }
 

@@ -9,6 +9,8 @@ fn planted_unfinished_meal(
 
 fn planted_early_goodbye(world: &mut World, who: crate::world::live::CharacterId) {
     world.nudges(who, None); //~ world-through-its-owner
+    world.settles_down(who, crate::world::live::life::Down::Sitting); //~ world-through-its-owner
+    world.goes_down(who, crate::world::live::Down::Sitting);
 }
 
 fn planted_early_memory(world: &mut World, who: crate::world::live::CharacterId) {

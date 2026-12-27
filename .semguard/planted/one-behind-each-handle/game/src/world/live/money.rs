@@ -1,4 +1,8 @@
 impl World {
+    fn planted_wound() {
+        let _ = super::character::life::Life::from_save(-2, 0, crate::class::Levels::default()); //~ one-behind-each-handle
+    let _ = super::character::life::Life::new(1, rules::position::Position::Standing.into(), 0, crate::class::Levels::default());
+    }
     fn planted_other(&mut self, id: CharacterId, who: super::character::Who, new: super::Newcomer) {
         let (other, _) = super::character::Character::new(who, new); //~ one-behind-each-handle
         if let Some(is) = self.characters.get_mut(id) {

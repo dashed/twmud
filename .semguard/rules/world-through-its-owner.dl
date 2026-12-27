@@ -140,6 +140,8 @@ owner("extract_saved", "game::leaving"). owner("let_go", "game::leaving").
 % A position (B7, B15): whoever goes down says so with `goes_down`, and whoever gets up with `get_up`, which
 % looks for a mount. Any position at all is for scenes in tests.
 owned("take_position").
+% Only posture commands and a failed mount set the seat without first checking wounds.
+owner("settles_down", "game::posture"). owner("settles_down", "game::riding::mounts").
 % Blackjack: only the commands arrange a shuffle and say what the turn brings.
 owner("blackjack", "game::casino").
 % Only the hour credits the bank separately from play.

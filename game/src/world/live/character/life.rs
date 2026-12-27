@@ -380,9 +380,9 @@ impl Life {
         }
     }
 
-    /// Sit, rest, sleep and wake set the visible position directly. They
-    /// leave the wound of somebody brought by a god for the next update.
-    fn rests(&mut self, to: Down) -> bool {
+    /// Sit, rest, sleep, wake and mount set the visible position directly.
+    /// They leave a saved wound for the next update.
+    fn rests(&mut self, to: Seat) -> bool {
         if self.hit_points() < 1
             && !self.is_dead()
             && self.as_made.is_some_and(|shown| !Life::is_down(shown))
@@ -491,6 +491,22 @@ pub enum Down {
     Sitting,
     Resting,
     Sleeping,
+}
+
+/// Only these positions can be taken directly. Starting a fight
+/// requires hit points. Standing asks about wounds.
+enum Seat {
+    Ground(Down),
+    Saddle,
+}
+
+impl Seat {
+    fn position(self) -> Position {
+        match self {
+            Seat::Ground(down) => down.position(),
+            Seat::Saddle => Position::Mounted,
+        }
+    }
 }
 
 impl Down {
@@ -634,7 +650,15 @@ impl World {
     pub(crate) fn settles_down(&mut self, who: CharacterId, to: Down) -> bool {
         self.characters
             .get_mut(who)
-            .is_some_and(|who| who.life.rests(to))
+            .is_some_and(|who| who.life.rests(Seat::Ground(to)))
+    }
+
+    /// do_mount puts the rider in the saddle directly. Dismount asks
+    /// about wounds, and still goes through [`World::take_position`].
+    pub(in super::super) fn sits_on_mount(&mut self, rider: CharacterId) {
+        if let Some(who) = self.characters.get_mut(rider) {
+            who.life.rests(Seat::Saddle);
+        }
     }
 
     /// The same for any position, for whoever sets up a scene for a test. In the game a fight, a mount and
@@ -1058,7 +1082,13 @@ mod proofs {
         if saved < 1 {
             assert!(!who.takes(Position::Fighting));
             assert!(who.position() == Position::Standing.into());
-            assert!(who.rests(Down::Sitting));
+            let mut riding = who;
+            assert!(riding.rests(Seat::Saddle));
+            assert!(riding.position() == Position::Mounted.into());
+            assert_eq!(riding.hit_points(), saved);
+            assert!(!riding.takes(Position::Standing));
+            assert!(Life::is_down(riding.position()) && !riding.is_dead());
+            assert!(who.rests(Seat::Ground(Down::Sitting)));
             assert!(who.position() == Position::Sitting.into());
             assert_eq!(who.hit_points(), saved);
             let mut up = who;
