@@ -256,24 +256,6 @@ static void describe_character(struct char_data *ch)
     add_text("his", HSHR(ch));
 }
 
-/* The place among all items that have the first name of this one, as GetUName counts them. That
- * may be in the middle of using what fname gave it, so this one keeps its hands off. */
-static int place_among_items(struct obj_data *of)
-{
-    struct obj_data *obj;
-    int count = 0;
-
-    EACH_OBJECT(iter, obj) {
-        char first[100], *end = first;
-        for (const char *name = OBJ_NAME(obj); isalpha(*name) && end < first + 99; name++)
-            *end++ = *name;
-        *end = 0;
-        if (isname(first, OBJ_NAME(of))) count++;
-        if (obj == of) break;
-    } END_AITER(iter);
-    return count;
-}
-
 static void describe_item(struct obj_data *obj)
 {
     add(" nr=%d virt=%d wear=%lu extra=%lu room=%ld by=%ld on=%ld in=%ld tick=%d type=%d",
@@ -288,7 +270,6 @@ static void describe_item(struct obj_data *obj)
     add_text("desc", OBJ_DESC(obj));
     add_items("contains", obj->contains);
     add_variables(obj->vars);
-    add(" ~ place=%d", place_among_items(obj));
 }
 
 static void describe_room(struct room_data *room)

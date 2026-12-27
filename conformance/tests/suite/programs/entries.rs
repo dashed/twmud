@@ -234,6 +234,18 @@ fn every_way_to_have_something() {
     let said = compare(&lines);
     let found = said.iter().filter(|said| said.contains("bread")).count();
     assert_eq!(found, 6, "{said:?}");
+
+    // The second loaf becomes the first and then the second again as the other is renamed.
+    let said = compare(&[
+        "SetName(loaf, \"cake\")".into(),
+        "%other = GetObj(\"bread\")".into(),
+        "Log(GetUName(other))".into(),
+        "SetName(loaf, \"loaf\")".into(),
+        "Log(GetUName(other))".into(),
+        "SetName(loaf, \"cake\")".into(),
+        "Log(GetUName(other))".into(),
+    ]);
+    assert_eq!(said, ["1.bread", "2.bread", "1.bread", TO_THE_END]);
 }
 
 /// Of the number of an item, the server takes the low 32 bits: 4294970306 is 3010. So it does with
