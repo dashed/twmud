@@ -347,6 +347,7 @@ login	live	suite	session::what_waits_is_lost_when_a_connection_ends	ok	any
 login	live	suite	session::whoever_is_turned_away_reads_what_waits	ok	any
 login	proof	kani	game::session::editor::proofs::a_line_keeps_what_is_there_and_uses_only_free_space	proved	linux
 login	proof	kani	game::session::proofs::nothing_waits_after_the_end	proved	linux
+login	proof	kani	game::session::names::proofs::a_name_or_its_own_address	proved	linux
 login	proof	kani	game::session::player::proofs::an_arrival_stays_whose_it_is	proved	linux
 login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	linux
 login	proof	kani	game::session::decide::proofs::only_what_crypt_can_make_is_a_hash	proved	linux

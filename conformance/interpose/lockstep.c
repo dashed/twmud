@@ -44,6 +44,7 @@
 #include <execinfo.h>
 #include <fcntl.h>
 #include <link.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -373,6 +374,15 @@ static int my_accept(int s, struct sockaddr *address, socklen_t *length)
     return fd;
 }
 
+/* Only the clocked game. No name service outside the harness is involved. */
+static struct hostent *my_gethostbyaddr(const void *address, socklen_t size, int kind)
+{
+    static char name[] = "caller.example.east.west.south.north.central.marketplace.sanctuary.example";
+    static struct hostent reply = { .h_name = name };
+    if (!to_harness) return REAL(gethostbyaddr)(address, size, kind);
+    return &reply;
+}
+
 static int my_close(int fd)
 {
     connections[connection_of(fd)].open = 0;
@@ -424,6 +434,7 @@ INTERPOSE(my_srand, srand);
 INTERPOSE(my_random, random);
 INTERPOSE(my_rand, rand);
 INTERPOSE(my_accept, accept);
+INTERPOSE(my_gethostbyaddr, gethostbyaddr);
 INTERPOSE(my_close, close);
 INTERPOSE(my_read, read);
 INTERPOSE(my_write, write);

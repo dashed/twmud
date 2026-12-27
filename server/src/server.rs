@@ -23,7 +23,9 @@ use game::program::{Memory, Programs};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
-use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Prompt, Sessions, Site};
+use game::session::{
+    Addresses, Door, Heard, Hostname, Id, Name, Newcomers, Prompt, Sessions, Site,
+};
 use game::telling::Telling;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
@@ -33,7 +35,7 @@ use crate::acting::Acting;
 use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
-use crate::host::{Host, Line, Read};
+use crate::host::{Host, Line, NameReply, Read};
 use crate::missing::{Asked, Part};
 use crate::options::Options;
 use crate::play::Play;
@@ -47,11 +49,15 @@ const MOST_CONNECTIONS: usize = 120;
 const HAS_GUILDS: bool = false;
 const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
 
+type Arrival<L> = (L, Hostname<NameReply>);
+
 pub struct Server<H: Host> {
     pub(crate) host: H,
     sessions: Sessions,
     pub(crate) game: Game,
     connections: BTreeMap<Id, Connection<H::Line>>,
+    /// At most one connection is waiting for its name, before any site check or greeting.
+    arriving: Option<Arrival<H::Line>>,
     /// How many have connected.
     greeted: usize,
     /// `trackchar.list` could not be written in this hour.
@@ -194,6 +200,7 @@ impl<H: Host> Server<H> {
             sessions,
             game,
             connections: BTreeMap::new(),
+            arriving: None,
             greeted: 0,
             cannot_write_addresses: false,
             cannot_let_in: false,
@@ -341,7 +348,7 @@ impl<H: Host> Server<H> {
         self.connections.keys().rev().copied().collect()
     }
 
-    fn lets_in(&mut self) {
+    fn accepts(&mut self) -> Option<Arrival<H::Line>> {
         let accepted = self.host.accept();
         if let Err(why) = &accepted
             && !self.cannot_let_in
@@ -350,24 +357,43 @@ impl<H: Host> Server<H> {
             self.game.log(text.as_bytes());
         }
         self.cannot_let_in = accepted.is_err();
-        let Ok(Some((mut line, host))) = accepted else {
-            return;
-        };
+        let (mut line, address) = accepted.ok()??;
         if self.connections.len() >= MOST_CONNECTIONS {
             // Whether they read it is their business.
             if let Ok(bytes) = line.write(FULL) {
                 self.game.stats.sent(bytes);
             }
-            return;
+            return None;
         }
-        let from = String::from_utf8_lossy(&host).into_owned();
+        let name = self
+            .sessions
+            .hostname(address, |from| self.host.lookup(from));
+        Some((line, name))
+    }
+
+    fn lets_in(&mut self) {
+        let Some((line, name)) = self.arriving.take().or_else(|| self.accepts()) else {
+            return;
+        };
+        let mut host = match name.take(NameReply::poll) {
+            Ok(host) => host,
+            Err(pending) => {
+                self.arriving = Some((line, pending));
+                return;
+            }
+        };
         if self.game.bans.of(&host) == Banned::Everybody {
+            let from = String::from_utf8_lossy(&host);
             let text = format!("Connection attempt denied from [{from}]");
             return logs(
                 &mut self.play(),
                 Entry::new(Subject::Connections, Gods::All, &text),
             );
         }
+        // comm.c stores the site on the descriptor after checking the whole name.
+        const MAX_HOST_LENGTH: usize = 65;
+        host.truncate(MAX_HOST_LENGTH);
+        let from = String::from_utf8_lossy(&host);
         self.game
             .log(format!("New connection from [{from}]").as_bytes());
         self.game.is_missing(Part::Gmcp);

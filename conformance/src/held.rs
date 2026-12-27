@@ -18,7 +18,7 @@ use game::calendar::UnixTime;
 use game::gods::shutdown::End;
 use game::random::generators::{Asked, Generators, Given, Library, MitchellMoore};
 use server::host::machine;
-use server::host::{Host, Line, Read};
+use server::host::{Host, Line, NameReply, Read};
 use server::options::Options;
 use server::server::Server;
 
@@ -67,6 +67,18 @@ impl Host for Held {
             number,
         };
         Ok(Some((line, from.to_string().into_bytes())))
+    }
+
+    fn lookup(&mut self, _: &[u8]) -> Option<NameReply> {
+        // The same reply as in interpose/lockstep.c, already waiting.
+        let (reply, result) = std::sync::mpsc::channel();
+        reply
+            .send(Some(
+                b"caller.example.east.west.south.north.central.marketplace.sanctuary.example"
+                    .to_vec(),
+            ))
+            .unwrap();
+        Some(NameReply::new(result))
     }
 }
 

@@ -36,6 +36,7 @@ mod decide;
 mod editor;
 mod login;
 mod making;
+mod names;
 mod outside;
 mod pager;
 mod password;
@@ -50,6 +51,7 @@ pub use crate::color::colored;
 pub use addresses::{Addresses, Standing, Unsaved};
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
+pub use names::Hostname;
 pub use outside::{
     Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Returning, Room,
     Unreadable, has_come,
@@ -455,6 +457,7 @@ pub enum NotRenamed<E> {
 /// ```
 pub struct Sessions {
     door: Door,
+    names: names::Names,
     /// That the menu offers.
     story: Vec<u8>,
     next: u64,
@@ -469,6 +472,7 @@ impl Sessions {
     pub fn new(door: Door, story: Vec<u8>, addresses: Addresses) -> Sessions {
         Sessions {
             door,
+            names: names::Names::default(),
             story,
             next: 0,
             all: BTreeMap::new(),

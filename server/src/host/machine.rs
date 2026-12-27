@@ -12,7 +12,7 @@ use game::calendar::UnixTime;
 use game::gods::shutdown::End;
 use machine::{signals, worked};
 
-use super::{Host, Line, Read};
+use super::{Host, Line, NameReply, Read};
 use crate::options::Options;
 use crate::server::Server;
 
@@ -20,7 +20,10 @@ use crate::server::Server;
 pub const PULSE: Duration = Duration::from_millis(250);
 
 /// Where the clients of a server connect.
-pub struct Port(TcpListener);
+pub struct Port {
+    listener: TcpListener,
+    resolver: machine::Resolver,
+}
 
 impl Port {
     /// # Errors
@@ -31,7 +34,10 @@ impl Port {
         let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
         let port = TcpListener::bind(at).map_err(failed)?;
         port.set_nonblocking(true).map_err(failed)?;
-        Ok(Port(port))
+        Ok(Port {
+            listener: port,
+            resolver: machine::Resolver::default(),
+        })
     }
 }
 
@@ -171,13 +177,18 @@ impl Host for Port {
     type Line = TcpStream;
 
     fn accept(&mut self) -> io::Result<Option<(TcpStream, Vec<u8>)>> {
-        let (line, from) = match self.0.accept() {
+        let (line, from) = match self.listener.accept() {
             // Whoever is gone again before they were let in was never here.
             Err(e) if waits(&e) || e.kind() == ErrorKind::ConnectionAborted => return Ok(None),
             accepted => accepted?,
         };
         line.set_nonblocking(true)?;
         Ok(Some((line, from.ip().to_string().into_bytes())))
+    }
+
+    fn lookup(&mut self, address: &[u8]) -> Option<NameReply> {
+        let address = std::str::from_utf8(address).ok()?.parse().ok()?;
+        self.resolver.ask(address).map(NameReply::new)
     }
 
     fn crashes(&mut self) {

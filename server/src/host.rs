@@ -2,8 +2,27 @@
 //! a pulse begins, and what time it is then. So a test can hold it by these two alone.
 
 use std::io;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::task::Poll;
 
 pub mod machine;
+
+/// One answer for one arrival. The server can only ask whether it is ready.
+pub struct NameReply(Receiver<Option<Vec<u8>>>);
+
+impl NameReply {
+    pub fn new(reply: Receiver<Option<Vec<u8>>>) -> Self {
+        Self(reply)
+    }
+
+    pub(crate) fn poll(&self) -> Poll<Option<Vec<u8>>> {
+        match self.0.try_recv() {
+            Ok(name) => Poll::Ready(name),
+            Err(TryRecvError::Disconnected) => Poll::Ready(None),
+            Err(TryRecvError::Empty) => Poll::Pending,
+        }
+    }
+}
 
 pub trait Host {
     type Line: Line;
@@ -14,6 +33,9 @@ pub trait Host {
     ///
     /// Nobody can be let in now, such as when too many files are open. Whoever has connected waits.
     fn accept(&mut self) -> io::Result<Option<(Self::Line, Vec<u8>)>>;
+
+    /// Asks once without waiting. None if nobody can ask now.
+    fn lookup(&mut self, address: &[u8]) -> Option<NameReply>;
 
     /// The game is broken, and everybody is about to be saved. That may take a minute, and no longer.
     fn crashes(&mut self) {}

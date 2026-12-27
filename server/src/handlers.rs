@@ -37,10 +37,9 @@ use crate::play::{Doer, Play};
 
 /// What whoever types a command reads that nothing does yet.
 pub const MISSING: &str = "This is not ported yet.\n\r";
-/// These two never come: the ident protocol asked the machine of a player for a name, and none answers it
-/// any more. `slownames` turned that off.
-pub const LEFT_OUT: [Handler; 2] = [Handler::Ident, Handler::Slownames];
-/// What a god reads who types one of them.
+/// Ident asks the machine of a player for a user name.
+pub const LEFT_OUT: [Handler; 1] = [Handler::Ident];
+/// What a god reads who types it.
 pub const NO_IDENT: &str = "This server asks no machine for the names of its users.\n\r";
 /// `chomp`: `purge`, in other words.
 const CHOMP: CommandNumber = CommandNumber(349);
@@ -455,6 +454,10 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Shutdown => |play, given| shutdown::shutdown(play, given.who, given.argument),
         Handler::Sit => |play, given| posture::takes(play, given.who, Posture::Sit),
         Handler::Sleep => |play, given| posture::takes(play, given.who, Posture::Sleep),
+        Handler::Slownames => |play, given| {
+            let text = play.sessions.slownames();
+            play.tell(given.who, text);
+        },
         Handler::Sneak => uses_a_skill,
         Handler::Snoop => |play, given| snoop::snoop(play, given.who, given.argument),
         Handler::SpellShield => uses_a_skill,
@@ -583,7 +586,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Instazone
         | Handler::Rload
         | Handler::Rsave
-        | Handler::Slownames
         | Handler::String
         | Handler::Swapzone
         | Handler::Zexit

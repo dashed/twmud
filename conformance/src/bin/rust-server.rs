@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use conformance::held;
 use game::random::generators::Generators;
-use server::host::Host;
 use server::host::machine::{self, Clock, Port};
+use server::host::{Host, NameReply};
 use server::options::Options;
 use server::server::Server;
 
@@ -31,6 +31,10 @@ impl Host for Hangs {
             }
         }
         Ok(accepted)
+    }
+
+    fn lookup(&mut self, _: &[u8]) -> Option<NameReply> {
+        None
     }
 }
 

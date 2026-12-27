@@ -107,6 +107,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `boards` | Boards on which people leave messages: `look`, `read`, `write` and `remove` in front of one, and the file of each kind of board. A text that somebody writes is no message yet: it is with their connection in `session`, which has one way out of a text for all the ways in which one ends, so a board is written on exactly as long as somebody writes. Any file can be read; what is whole before the first damage is kept | `board.c` and `end_text`, with the same commands and files and byte for byte; and `spec/boards.spock` |
 | `notices` | What gods write for everybody, `fedit` and `fsave`: the news and the messages of the day. A text is with the connection of its writer until it ends, as one for a board is. Then it is `Ready`, which always has a text and its file, and it waits there until that file is written, whole. `world::template::Writings` has what everybody reads | `do_fedit` and `do_fsave` in `act.wizard.c`, in a story that both running servers play |
 | `gods::whom` | Whom a god may touch. Each command of gods has one line in a table for it, by the trust of the players and not of the bodies they are in, and what it does to somebody asks for the `Right` that comes of that | proved for any two gods: nobody touches whoever is above them; and with `stories` |
+| `session::names` | A god can switch on host name lookup for new connections with `slownames`. A worker asks once. A missing reply or one that takes more than eight pulses leaves the numeric address in place for that connection | `comm.c`, `do_slownames`, `stories` and Kani |
 | `session::Sessions::find` | A god looks up and edits groups of players who came from the same address | `trackchar.c`, the session histories and the gods story |
 | `gods::places` | `goto`, `home`, `at`, `transfer`, `teleport` and `scatter` | with `stories`, on the real servers |
 | `gods::admission`, `bans` | `auth`, `wizlock`, `ban`, `unban`, `deny`, `freeze`, `logall` and `allow` | with `stories`, on the real servers |
@@ -254,9 +255,8 @@ a defect that was put in on purpose, a generated test counts the outcomes that i
 
 ## What stays out
 
-- `ident` and `slownames`, two commands of gods. When somebody connected, the C++ server asked their
-  machine for the name of its user, by the ident protocol of 1993, and `slownames` turned that off.
-  No machine answers any more. The server in Rust does not ask, and says so to whoever types them.
+- `ident` asks the connecting machine for a user name. The Rust server leaves that protocol
+  out and tells a god who asks for it.
 
 ## Faults
 

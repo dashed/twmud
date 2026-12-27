@@ -1413,6 +1413,8 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "shutdown cancel"),
         ],
     ),
+    // The next connection will ask for a name. The six here keep their numbers.
+    ("slownames", &[(GOD, "slownames")]),
     (
         "snoop",
         &[
@@ -8057,6 +8059,11 @@ fn who_may_play(story: History) -> History {
     // Six play, so the next connection has number 46. One is asked for a password there, and then somebody
     // for that of Ann, who plays.
     let story = story.connects(CID, &[CID]);
+    let story = told(
+        story,
+        "numbers again",
+        &[(GOD, "slownames"), (GOD, "users")],
+    );
     let story = decides(story, &[(GOD, "users"), (GOD, "csocket 46")]).connects(ANN, &[ANN]);
     let story = decides(story, &[(GOD, "users propann")]).hangs_up(ANN, 5);
     let story = decides(story, &[(GOD, "csocket 41"), (GOD, "users")]).log_in(BOB);
@@ -9986,6 +9993,14 @@ fn check_gods(seed: u64) {
         ("stats", GOD, "You must stop the collector first."),
         ("stats", GOD, "Collector:  stopped"),
         ("stats", GOD, "Stats [stop|start [freq]|reset]"),
+        ("slownames", GOD, "Names will be looked up!"),
+        ("numbers again", GOD, "Names will not be looked up!"),
+        (
+            "numbers again",
+            GOD,
+            "caller.example.east.west.south.north.central.marketplace.sanctuar",
+        ),
+        ("numbers again", GOD, "127.0.0.1"),
         // Each command finds her there, or it would not have asked whom it may touch.
         (finds_dee, GOD, "I think "),
         (finds_dee, GOD, "Maybe you shouldn't do that."),
