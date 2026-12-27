@@ -1,16 +1,19 @@
-//! Somebody runs against a door: `game::skills::doorbash` must do as `do_doorbash` does (`drive/spells.c`).
+//! Somebody runs against a door or picks a lock. `drive/spells.c` runs `do_doorbash` and `do_pick`.
 
-use conformance::spells::{Body, Door, Elsewhere, Event, Kinds, Person, Place, Scene, Seen};
+use conformance::spells::{
+    At, Body, Door, Elsewhere, Event, Kinds, Person, Place, Scene, Seen, Thing,
+};
 use ephyra::Source;
+use game::class::Class;
 use game::skills::Skill;
 use game::world::code::Sector;
-use game::world::flags::{DoorFlags, RoomFlags};
-use game::world::number::Direction;
+use game::world::flags::{ContainerFlags, DoorFlags, RoomFlags};
+use game::world::number::{Direction, ItemNumber};
 use rules::position::Position;
 
 use crate::feats::user;
 use crate::spells::around::{door, locks};
-use crate::spells::{person, rarely, rig};
+use crate::spells::{in_a_field, person, rarely, rig, somebody};
 use crate::{cover, reaches};
 
 /// Parts of what whoever runs reads, each of them once.
@@ -202,6 +205,96 @@ fn notes(scene: &Scene, line: &str, seen: &Seen) {
     }
 }
 
+/// The two kinds of lock, every reason they can resist, and a bad draw before looking for one.
+const PICKS: [&str; 17] = [
+    "Pick what?",
+    "You failed to pick the lock.",
+    "That's not a container.",
+    "Silly - it ain't even closed!",
+    "Odd - you can't seem to find a keyhole.",
+    "Oho! This thing is NOT locked!",
+    "It resists your attempts at picking it.",
+    "*Click*",
+    "fiddles with",
+    "That's absurd.",
+    "You realize that the door is already open.",
+    "You can't seem to spot any lock to pick.",
+    "Oh.. it wasn't locked at all.",
+    "You seem to be unable to pick this lock.",
+    "skillfully picks the lock of the gate.",
+    "picks the lock.",
+    "The lock quickly yields to your skills.",
+];
+
+fn picking(g: &mut Source) -> (Scene, String, u64) {
+    let seed = g.int(0..u64::MAX);
+    let at = *g.pick(&[At::Carried(0), At::OnTheFloor(Place::Here)]);
+    let mut bag = Thing::new(at, ItemNumber(3032));
+    if rarely(g, 5) {
+        let mut scene = in_a_field(vec![user(g, Skill::PickLock), somebody()]);
+        scene.things.push(bag);
+        locks(g, &mut scene);
+        let argument = if g.bool() { "bag".to_owned() } else { door(g) };
+        return (scene, format!("pick {argument}"), seed);
+    }
+
+    let case = g.int(0..=8);
+    let mut thief = somebody();
+    thief.is_also(Class::Thief, 60);
+    thief.knows = vec![(Skill::PickLock, if case == 8 { 1 } else { 101 })];
+    let mut scene = in_a_field(vec![thief, somebody()]);
+    let key = if case == 2 { -1 } else { 0 };
+    let mut door = DoorFlags::ISDOOR
+        .with(DoorFlags::CLOSED)
+        .with(DoorFlags::LOCKED);
+    let mut lid = ContainerFlags::CLOSED.with(ContainerFlags::LOCKED);
+    match case {
+        0 => door = door.without(DoorFlags::ISDOOR),
+        1 => {
+            door = door.without(DoorFlags::CLOSED);
+            lid = lid.without(ContainerFlags::CLOSED);
+        }
+        3 => {
+            door = door.without(DoorFlags::LOCKED);
+            lid = lid.without(ContainerFlags::LOCKED);
+        }
+        4 => {
+            door = door.with(DoorFlags::PICKPROOF);
+            lid = lid.with(ContainerFlags::PICKPROOF);
+        }
+        _ => {}
+    }
+    bag.values[1] = lid.0;
+    bag.values[2] = key;
+    scene.things = vec![bag, Thing::new(at, ItemNumber(3022))];
+    let front = Door {
+        from: Place::Here,
+        way: Direction::North,
+        to: Place::Near.room(),
+        names: if case == 6 { "" } else { "gate iron" },
+        flags: door,
+        key: ItemNumber(key),
+    };
+    let back = Door {
+        from: Place::Near,
+        way: Direction::South,
+        to: if g.bool() {
+            Place::Here.room()
+        } else {
+            Place::Far.room()
+        },
+        ..front
+    };
+    scene.doors = vec![front, back];
+    let line = match case {
+        7 | 8 => "pick",
+        _ if g.bool() => "pick gate north",
+        0 => "pick sword",
+        _ => "pick the bag",
+    };
+    (scene, line.to_owned(), seed)
+}
+
 /// Who may run, against which door, what is behind it and whom it lets in, what everybody reads, how much it
 /// hurts, where they are then, for how long they wait, and what a mistake has taught them.
 #[test]
@@ -212,6 +305,30 @@ fn a_door_gives_way_as_in_the_server() {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         notes(&scene, &line, &theirs);
         scene.enter(&mut server);
+        assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
+    });
+    reaches(&PICKS, 600, picking, |(scene, line, seed)| {
+        let (theirs, _) = scene.server_reads(&mut server, &line, seed);
+        let reads = |part: &str| {
+            theirs
+                .events
+                .iter()
+                .any(|event| matches!(event, Event::Reads {text, ..} if text.contains(part)))
+        };
+        for part in PICKS {
+            cover(reads(part), part);
+        }
+        let cost = if reads("The lock quickly yields") {
+            10
+        } else if reads("You failed to pick") {
+            5
+        } else {
+            0
+        };
+        assert_eq!(
+            i64::from(scene.people[0].mana) - theirs.people[0].mana,
+            cost
+        );
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
 }

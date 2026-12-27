@@ -403,6 +403,7 @@ const SKILLS: &[Uses] = &[
         ),
         (BOB, "sneak", SNEAK),
         (CID, "chameleon", CHAMELEON),
+        (EVE, "pick door", UNTRAINED),
         (
             DEE,
             "cast 'polymorph self' wolf",

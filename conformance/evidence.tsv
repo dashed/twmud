@@ -1834,6 +1834,7 @@ movement	live	suite	movement::a_rider_and_the_mount_are_taken_along_together	ok	
 doors	live	suite	doors::every_door_and_container_works_as_in_the_server	ok	any
 doors	live	suite	doors::a_door_has_one_name_on_both_sides	ok	any
 doors	live	suite	doors::somebody_works_doors_as_in_the_server	ok	any
+doors	proof	kani	game::doors::proofs::only_a_closed_lock_with_a_keyhole_can_yield	proved	linux
 movement	trace	suite	movement::groups_conform	ok	any
 movement	trace	suite	movement::wrong_groups_are_refused	ok	any
 movement	model	group	Group.cfg	ok	any

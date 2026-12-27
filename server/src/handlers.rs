@@ -315,6 +315,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
         Handler::Peek => |play, given| casino::peek(play, given.who),
         Handler::PhantasmalKiller => uses_a_skill,
+        Handler::Pick => uses_a_skill,
         Handler::Pinch => uses_a_skill,
         Handler::Pkill => |play, given| pkill::pkill(play, given.who, given.argument),
         Handler::Plate => uses_a_skill,
@@ -543,7 +544,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::Palm
         | Handler::Path
-        | Handler::Pick
         | Handler::PulseSkill
         | Handler::Push
         | Handler::Read

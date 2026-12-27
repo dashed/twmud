@@ -286,78 +286,176 @@ fn meant(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Magic,
+    Pick,
+}
+
+pub(crate) const YIELDS: &str = "The lock quickly yields to your skills.\n\r";
+
 /// Magic unlocks something at hand or a door, for which nobody needs a key: `cast_knock` in spells.c.
 pub fn knock(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let (what, rest) = first_that_counts(argument);
-    let (direction, _) = first_that_counts(rest);
-    match meant(stage, who, argument, &what, &direction) {
-        Ok(Meant::Item(item)) => knock_on_container(stage, who, item),
-        Ok(Meant::Door(way)) => knock_on_door(stage, who, way),
-        Err(why) => stage.tell(who, &why.text(&what)),
+    if without_key(stage, who, argument, Method::Magic) {
+        stage.tell(who, YIELDS);
     }
 }
 
-fn knock_on_container(stage: &mut impl Stage, who: CharacterId, item: ItemId) {
+/// A good roll for `pick`. Only a door that yields costs the thief mana.
+#[must_use]
+pub(crate) fn picks_a_door(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) -> bool {
+    without_key(stage, who, argument, Method::Pick)
+}
+
+/// Everything but the price and the final reply for a door that yielded.
+fn without_key(stage: &mut impl Stage, who: CharacterId, argument: &[u8], by: Method) -> bool {
+    let (what, rest) = first_that_counts(argument);
+    let (direction, _) = first_that_counts(rest);
+    if by == Method::Pick && what.is_empty() {
+        stage.tell(who, "Pick what?\n\r");
+        return false;
+    }
+    match meant(stage, who, argument, &what, &direction) {
+        Ok(Meant::Item(item)) => unlock_container(stage, who, item, by),
+        Ok(Meant::Door(way)) => return unlock_door(stage, who, way, by),
+        Err(why) => stage.tell(who, &why.text(&what)),
+    }
+    false
+}
+
+/// Both methods meet the same obstacles in the same order, for containers and doors alike.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Obstacle {
+    WrongKind,
+    Open,
+    NoKeyhole,
+    Unlocked,
+    Resists,
+}
+
+fn obstacle(
+    right_kind: bool,
+    closed: bool,
+    key: i32,
+    locked: bool,
+    resists: bool,
+) -> Option<Obstacle> {
+    if !right_kind {
+        Some(Obstacle::WrongKind)
+    } else if !closed {
+        Some(Obstacle::Open)
+    } else if key < 0 {
+        Some(Obstacle::NoKeyhole)
+    } else if !locked {
+        Some(Obstacle::Unlocked)
+    } else if resists {
+        Some(Obstacle::Resists)
+    } else {
+        None
+    }
+}
+
+fn unlock_container(stage: &mut impl Stage, who: CharacterId, item: ItemId, by: Method) {
     let Some(is) = stage.world().item(item) else {
         return;
     };
     let flags = ContainerFlags(is.values[1]);
-    let has = |flag| flags.has(flag);
-    let refused = if is.kind.known() != Some(ItemKind::Container) {
-        Some(("", " is not a container.\n\r "))
-    } else if !has(ContainerFlags::CLOSED) {
-        Some(("Silly! ", " isn't even closed!\n\r "))
-    } else if is.values[2] < 0 {
-        Some(("", " doesn't have a lock...\n\r"))
-    } else if !has(ContainerFlags::LOCKED) {
-        Some(("Hehe.. ", " wasn't even locked.\n\r"))
-    } else if has(ContainerFlags::PICKPROOF) {
-        Some(("", " resists your magic.\n\r"))
-    } else {
-        None
-    };
-    if let Some((before, behind)) = refused {
-        // By all the words that mean it, as the server has it.
+    let refused = obstacle(
+        is.kind.known() == Some(ItemKind::Container),
+        flags.has(ContainerFlags::CLOSED),
+        is.values[2],
+        flags.has(ContainerFlags::LOCKED),
+        flags.has(ContainerFlags::PICKPROOF),
+    );
+    if let Some(why) = refused {
+        let (before, behind, picked) = match why {
+            Obstacle::WrongKind => (
+                "",
+                " is not a container.\n\r ",
+                "That's not a container.\n\r",
+            ),
+            Obstacle::Open => (
+                "Silly! ",
+                " isn't even closed!\n\r ",
+                "Silly - it ain't even closed!\n\r",
+            ),
+            Obstacle::NoKeyhole => (
+                "",
+                " doesn't have a lock...\n\r",
+                "Odd - you can't seem to find a keyhole.\n\r",
+            ),
+            Obstacle::Unlocked => (
+                "Hehe.. ",
+                " wasn't even locked.\n\r",
+                "Oho! This thing is NOT locked!\n\r",
+            ),
+            Obstacle::Resists => (
+                "",
+                " resists your magic.\n\r",
+                "It resists your attempts at picking it.\n\r",
+            ),
+        };
+        if by == Method::Pick {
+            return stage.tell(who, picked);
+        }
         let text = [before.as_bytes(), is.name.as_bytes(), behind.as_bytes()].concat();
         return stage.tell(who, &text);
     }
     if let Some(is) = stage.world_mut().item_mut(item) {
         is.values[1] = Work::Unlock.on_container(flags).0;
     }
-    stage.act(&Act::new("$n magically opens $p", who).with(item), To::Room);
-    stage.tell(who, "<Click>\n\r");
+    match by {
+        Method::Magic => {
+            stage.act(&Act::new("$n magically opens $p", who).with(item), To::Room);
+            stage.tell(who, "<Click>\n\r");
+        }
+        Method::Pick => {
+            stage.tell(who, "*Click*\n\r");
+            stage.act(&Act::new("$n fiddles with $p.", who).with(item), To::Room);
+        }
+    }
 }
 
-fn knock_on_door(stage: &mut impl Stage, who: CharacterId, way: Direction) {
+fn unlock_door(stage: &mut impl Stage, who: CharacterId, way: Direction, by: Method) -> bool {
     let Some((room, exit)) = before(stage.world(), who, way) else {
-        return;
+        return false;
     };
-    let has = |flag| exit.flags.has(flag);
-    let refused = if !has(DoorFlags::ISDOOR) {
-        Some("That's absurd.\n\r")
-    } else if !has(DoorFlags::CLOSED) {
-        Some("You realize that the door is already open.\n\r")
-    } else if exit.key.0 < 0 {
-        Some("You can't seem to spot any lock to pick.\n\r")
-    } else if !has(DoorFlags::LOCKED) {
-        Some("Oh.. it wasn't locked at all.\n\r")
-    } else if has(DoorFlags::PICKPROOF) {
-        Some("You seem to be unable to knock this...\n\r")
-    } else {
-        None
-    };
+    let refused = obstacle(
+        exit.flags.has(DoorFlags::ISDOOR),
+        exit.flags.has(DoorFlags::CLOSED),
+        exit.key.0,
+        exit.flags.has(DoorFlags::LOCKED),
+        exit.flags.has(DoorFlags::PICKPROOF),
+    );
     if let Some(why) = refused {
-        return stage.tell(who, why);
+        let text = match why {
+            Obstacle::WrongKind => "That's absurd.\n\r",
+            Obstacle::Open => "You realize that the door is already open.\n\r",
+            Obstacle::NoKeyhole => "You can't seem to spot any lock to pick.\n\r",
+            Obstacle::Unlocked => "Oh.. it wasn't locked at all.\n\r",
+            Obstacle::Resists if by == Method::Pick => {
+                "You seem to be unable to pick this lock.\n\r"
+            }
+            Obstacle::Resists => "You seem to be unable to knock this...\n\r",
+        };
+        stage.tell(who, text);
+        return false;
     }
+    let (plain, named) = match by {
+        Method::Magic => (
+            "$n magically opens the lock.",
+            "$n magically opens the lock of the ",
+        ),
+        Method::Pick => ("$n picks the lock.", "$n skillfully picks the lock of the "),
+    };
     let act = if exit.keyword.is_empty() {
-        Act::new("$n magically opens the lock.", who).hidden()
+        Act::new(plain, who).hidden()
     } else {
-        let text = Phrase::from("$n magically opens the lock of the ");
-        Act::new(text.words(name(exit)).then("."), who)
+        Act::new(Phrase::from(named).words(name(exit)).then("."), who)
     };
     work(stage.world_mut(), room, way, Work::Unlock);
     stage.act(&act, To::Room);
-    stage.tell(who, "The lock quickly yields to your skills.\n\r");
+    true
 }
 
 fn work_container(stage: &mut impl Stage, who: CharacterId, item: ItemId, what_to: Work) {
@@ -503,4 +601,34 @@ fn read_behind(stage: &mut impl Stage, behind: RoomId, way: Direction, happens: 
     };
     let text = [b"The ", name(back), happens.as_bytes()].concat();
     stage.tell_room(behind, &text, &[]);
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// No later obstacle is reported in place of the first one.
+    #[kani::proof]
+    fn only_a_closed_lock_with_a_keyhole_can_yield() {
+        let kind: bool = kani::any();
+        let closed: bool = kani::any();
+        let key: i32 = kani::any();
+        let locked: bool = kani::any();
+        let proof: bool = kani::any();
+        let why = obstacle(kind, closed, key, locked, proof);
+        kani::cover!(why == Some(Obstacle::WrongKind), "another kind");
+        kani::cover!(why == Some(Obstacle::Open), "already open");
+        kani::cover!(why == Some(Obstacle::NoKeyhole), "no keyhole");
+        kani::cover!(why == Some(Obstacle::Unlocked), "no need");
+        kani::cover!(why == Some(Obstacle::Resists), "resists");
+        kani::cover!(why.is_none() && key == 0, "a lock with key zero");
+        assert!(match why {
+            Some(Obstacle::WrongKind) => !kind,
+            Some(Obstacle::Open) => kind && !closed,
+            Some(Obstacle::NoKeyhole) => kind && closed && key < 0,
+            Some(Obstacle::Unlocked) => kind && closed && key >= 0 && !locked,
+            Some(Obstacle::Resists) => kind && closed && key >= 0 && locked && proof,
+            None => kind && closed && key >= 0 && locked && !proof,
+        });
+    }
 }

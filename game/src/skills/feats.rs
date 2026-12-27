@@ -747,6 +747,21 @@ fn choose(
     kind.map(|(_, feat)| *feat)
 }
 
+/// `do_pick` tries even before looking for a lock. A failed roll costs half the price,
+/// a door that yields costs all of it, and nothing else costs anything, even a container that yields.
+fn pick(stage: &mut impl Played, able: Able<'_>) {
+    let me = stage.player();
+    let argument = able.argument();
+    let result = able.draw_first(stage, &usual(0), |stage| {
+        crate::doors::picks_a_door(stage, me, argument).then_some(Drawn::Well)
+    });
+    match result {
+        Some(Drawn::Badly) => stage.tell(me, "You failed to pick the lock.\n\r"),
+        Some(Drawn::Well) => stage.tell(me, crate::doors::YIELDS),
+        None => {}
+    }
+}
+
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<S: Played + Pages + Peace>(stage: &mut S, call: Call) -> Result<(), NotHere> {
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
@@ -758,6 +773,7 @@ pub fn use_skill<S: Played + Pages + Peace>(stage: &mut S, call: Call) -> Result
         Skill::Brew => with_skill(stage, call, brewing::brew),
         Skill::DoorBash => doorbash::bash(stage, call),
         Skill::GroupAttack => with_skill(stage, call, gattack::attack),
+        Skill::PickLock => with_skill(stage, call, pick),
         Skill::Probe => with_skill(stage, call, probing::probe),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
