@@ -691,7 +691,19 @@ static struct checked_items {
 /* What somebody is talked into can be any command. It is told, and not done. */
 #define command_interpreter(ch, line, expand) note_line(ch, line)
 #define MoveOne note_push
+/* Keep the real first creation. Only the second request for a gate fails. */
+static struct char_data *one_end(int nr, int type)
+{
+    static int calls;
+    if (nr != VMOB_GATE_MOB || type != VIRTUAL) return make_mobile(nr, type);
+    if (++calls == 2) return NULL;
+    char_data *gate = make_mobile(nr, type);
+    if (!gate) exit(6);
+    return gate;
+}
+#define make_mobile one_end
 #include "skills.c"
+#undef make_mobile
 #undef MoveOne
 #undef command_interpreter
 #undef make_object
@@ -1522,19 +1534,7 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
-    if (!strcmp(rest + 1, "look gate")) {
-        /* Like a gate summoned on its own. Room zero really exists. */
-        int nr = real_mobile(VMOB_GATE_MOB);
-        if (nr < 0) exit(6);
-        spec_proc_func saved = mob_index[nr].func;
-        mob_index[nr].func = gate_proc;
-        char_data *gate = make_mobile(VMOB_GATE_MOB, VIRTUAL);
-        if (!gate || gate->other_gate) exit(6);
-        char_to_room(gate, HERE);
-        real_roomp(0)->description = (char *)"The empty room.\n\r";
-        typed_line(person[who].ch, rest + 1);
-        mob_index[nr].func = saved;
-    } else typed_line(person[who].ch, rest + 1);
+    typed_line(person[who].ch, rest + 1);
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;
