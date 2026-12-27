@@ -1898,6 +1898,20 @@ int main(int argc, char **file)
         else if (is_next("learns")) learns();
         else if (is_next("goes")) goes();
         else if (is_next("turns")) turns();
+        else if (is_next("no_visitors")) {
+            struct char_data *orc = person[0].ch;
+            if (!orc->specials.fighting || !IS_MOB(orc->specials.fighting) ||
+                orc->act_ptr || !AWAKE(orc)) exit(6);
+            /* No visitor. Keep one valid spare slot so a mistake has an
+               observable result and every read stays inside storage. */
+            struct memory book = {};
+            int spare = 20;
+            book.status = &spare;
+            orc->act_ptr = (long)&book;
+            lattimore(orc, NULL, 0, (char *)"", SPEC_FIGHT);
+            orc->act_ptr = 0;
+            printf("%d", book.pointer);
+        }
         else if (is_next("marks")) {
             while (has_word()) {
                 int i = word();

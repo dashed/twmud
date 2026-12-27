@@ -3187,6 +3187,21 @@ fn the_rounds() {
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    {
+        let other = crate::spells::somebody;
+        let orc = Person {
+            is_away: true,
+            fights: Some(1),
+            ..other().into_monster()
+        };
+        let foe = Person {
+            is_away: true,
+            ..other().of_kind(KINDS[0].0)
+        };
+        let mut server = rig();
+        crate::spells::in_a_field(vec![orc, foe]).enter(&mut server);
+        assert_eq!(server.ask("no_visitors"), "0", "no promise without a giver");
+    }
     deliveries();
     the_juggler();
     rust_monster();
