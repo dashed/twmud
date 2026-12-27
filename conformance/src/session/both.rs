@@ -1067,7 +1067,17 @@ impl Both {
                         // From here on the world makes their save, as if they had played.
                         self.facts.saves.get_mut(&name).unwrap().first = None;
                     }
-                    Err(CannotLoad::IsInTheWorld) => reads("They're already playing."),
+                    Err(CannotLoad::IsInTheWorld) => {
+                        reads("They're already playing.");
+                        // Between pages, this is part of the text, in the order of the commands.
+                        if let Some(client) = self.controller(&name) {
+                            self.wires
+                                .entry(client)
+                                .or_default()
+                                .waits
+                                .tell(b"You feel a cold chill up your spine.\n\r");
+                        }
+                    }
                     Err(CannotLoad::IsAtTheMenu) => {
                         self.by_gods.push("cannot load somebody at the menu");
                         reads("They're at the menu.");

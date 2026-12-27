@@ -1888,6 +1888,18 @@ fn logins_go_the_same_way() {
     both.pulse();
     assert_eq!(both.at(client), Some(At::Menu));
 
+    // The newer connection acts first. A god tries to load the reader in the same pulse
+    // in which they turn the page. The notice comes between the two pages.
+    both.start_again(1);
+    let reader = comes_new(both, "zorbane", &["1"]);
+    let god = comes_new(both, "melkorin", &["1"]);
+    both.make_god(&Name::saved(b"Melkorin".to_vec()));
+    both.page(&old, &b"a line of it\n\r".repeat(62));
+    both.send(god, b"load player zorbane");
+    both.send(reader, b"");
+    both.pulse();
+    assert_eq!(both.at(reader), Some(At::Playing));
+
     let byte = || gens::int(0u8..=255);
     let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);
     let histories = (gens::int(1u64..=1 << 40), acts);
