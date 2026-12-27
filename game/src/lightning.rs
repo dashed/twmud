@@ -6,6 +6,7 @@ use rules::flags::Immunities;
 
 use crate::calendar::weather::Sky;
 use crate::class::Class;
+use crate::fight::WithoutKiller;
 use crate::peace::Peace;
 use crate::random::Random;
 use crate::recovery;
@@ -13,7 +14,7 @@ use crate::sight::is_immortal;
 use crate::telling::{Act, Attention, Audience, Line, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{AffectFlags, RoomFlags};
-use crate::world::live::{CharacterId, Kind, Settled};
+use crate::world::live::{CharacterId, Kind};
 
 /// Nobody up to this level is struck.
 const SPARED: u8 = 30;
@@ -21,10 +22,8 @@ const SPARED: u8 = 30;
 /// So often it looks for somebody.
 const ROUNDS: u32 = 5000;
 
-pub trait Scene: recovery::Scene + Peace {
-    /// Lightning has killed them, and everybody there has read so. Nobody gets experience for it.
-    fn dies(&mut self, death: Settled);
-}
+pub trait Scene: recovery::Scene + Peace + WithoutKiller {}
+impl<S: recovery::Scene + Peace + WithoutKiller> Scene for S {}
 
 /// Knows whom lightning struck last. It does not strike them again before somebody else.
 #[derive(Clone, Copy, Debug, Default)]

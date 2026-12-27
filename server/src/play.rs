@@ -48,14 +48,14 @@ use game::who::Crowd;
 use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
 use game::world::live::{
-    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Settled, Timer, World,
+    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Timer, World,
 };
 use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, decay, feelings, following, giving, hunt, leaving, lightning, monsters, movement,
+    carrying, decay, feelings, following, giving, hunt, leaving, monsters, movement,
     newcomers::{Making, Parts},
     presence, recovery, sounds, speech,
 };
@@ -652,12 +652,6 @@ impl<P> idle::Scene for Play<'_, P> {
 
     fn leaves_the_board(&mut self, who: CharacterId) {
         self.asks_session_of(who, Sessions::leaves_the_board);
-    }
-}
-
-impl<P> lightning::Scene for Play<'_, P> {
-    fn dies(&mut self, death: Settled) {
-        fight::dies(self, death);
     }
 }
 

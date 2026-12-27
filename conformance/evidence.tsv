@@ -1438,6 +1438,7 @@ abilities	proof	kani	equal::ability::a_saving_throw_of_nineteen_there_is_noticed
 abilities	proof	kani	game::monsters::guards::proofs::only_a_city_guard_tries_the_rescue	proved	linux
 abilities	proof	kani	game::world::live::character::search::proofs::old_numbers_and_no_addresses	proved	linux
 abilities	proof	kani	game::monsters::habits::proofs::nothing_better_is_left_for_its_level	proved	linux
+abilities	proof	kani	game::monsters::trapper::proofs::flight_only_helps_before_the_first_grip	proved	linux
 abilities	proof	kani	game::monsters::habits::proofs::a_spirit_prefers_its_enemy_then_the_first_undead	proved	linux
 abilities	proof	kani	game::monsters::nudge::proofs::only_a_follower_draws_and_the_farewell_waits	proved	linux
 abilities	proof	kani	game::monsters::guards::outpost::proofs::one_ghost_at_most_per_room	proved	linux

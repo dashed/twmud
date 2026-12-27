@@ -17,7 +17,7 @@ use crate::find::unseen::real_names;
 use crate::spells::{LetsOut, together};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId, World};
+use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId, Settled, World};
 use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::Blow as Text;
 use rules::position::Position;
@@ -77,6 +77,18 @@ pub struct Most {
 pub trait Flees: Stage {
     /// `do_flee`. They may leave the game on the way, or whoever they fight.
     fn flees(&mut self, who: CharacterId) -> Result<Here, Gone>;
+}
+
+/// An ordinary death without a killing blow. After the last words
+/// the world settles it just as it would any other death.
+pub trait WithoutKiller: Stage {
+    fn dies(&mut self, death: Settled);
+}
+
+impl<S: Dying> WithoutKiller for S {
+    fn dies(&mut self, death: Settled) {
+        dies(self, death);
+    }
 }
 
 /// Whatever begins a fight without being in one asks for a blow here. The game has this from its

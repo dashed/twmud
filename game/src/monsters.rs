@@ -45,6 +45,7 @@ pub mod procedures;
 mod recovering;
 mod scavengers;
 mod thieves;
+mod trapper;
 mod trogs;
 pub mod wraiths;
 

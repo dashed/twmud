@@ -8,7 +8,7 @@ use game::calendar::{Clock, UnixTime};
 use game::channels::log::LogLine;
 use game::decay::{self, How};
 use game::effects::change::Flags;
-use game::lightning::{self, Lightning};
+use game::lightning::Lightning;
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
 use game::random::{Chances, Random};
 use game::recovery;
@@ -352,7 +352,7 @@ impl recovery::Scene for Ours<'_> {
     }
 }
 
-impl lightning::Scene for Ours<'_> {
+impl game::fight::WithoutKiller for Ours<'_> {
     /// They are there again with one hit point, as in the driver.
     fn dies(&mut self, death: Settled) {
         let who = self.inner.land.number(death.who());

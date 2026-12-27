@@ -85,6 +85,7 @@ where
         + crate::socials::Acting
         + crate::carrying::Scene
         + crate::fight::Cursed
+        + crate::fight::WithoutKiller
         + crate::skills::Played
         + crate::following::Obeying
         + crate::hunt::Walks
@@ -189,6 +190,7 @@ where
         Keystone => return guards::outpost::captain(scene),
         Lattimore => return Some(super::lattimore::turn(scene, who)),
         NudgeNudge => return Some(super::nudge::turn(scene, who)),
+        Trapper => return Some(super::trapper::turn(scene, who)),
         Trogcook => return Some(super::trogs::cooks(scene, who)),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;

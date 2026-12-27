@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 104;
+const HERE: usize = 105;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -2488,6 +2488,126 @@ fn cook() {
     }
 }
 
+/// A trapper can catch even an unseen monster. After that it is
+/// too late to fly. The damage is to equipment, and death is all
+/// or nothing after that.
+fn trapper() {
+    use conformance::world::Seeded;
+    use game::fight::{Means, Strike};
+    use game::random::Random;
+    use game::scraps::{self, Suffers};
+    use game::slot::Slot;
+    use game::world::flags::{ItemFlags, PlayerFlags};
+
+    let mut server = rig();
+    let kind = all()[&Compiled::Trapper];
+    let mut both = |scene: &Scene, seed, all| {
+        let result = scene.server_turns(&mut server, kind, seed);
+        assert_eq!(result.1, all);
+        assert!(
+            scene.ours_turns(kind, seed).as_ref() == Some(&result),
+            "the trapper, seed {seed}"
+        );
+        result.0
+    };
+    let other = crate::spells::somebody;
+    let mut prey = other();
+    has_a_level(&mut prey, 24);
+    let beast = Person {
+        is_away: true,
+        ..prey.clone().into_monster()
+    };
+    let mut room = crate::spells::in_a_field(vec![
+        beast.clone(),
+        Person {
+            chosen: PlayerFlags::NOHASSLE,
+            ..prey.clone()
+        },
+        Person {
+            affected: AffectFlags::INVISIBLE.with(AffectFlags::SNEAK),
+            ..beast.clone()
+        },
+        Person {
+            is_god: true,
+            ..beast
+        },
+        Person {
+            is_god: true,
+            ..prey
+        },
+    ]);
+    room.flags = RoomFlags::PEACEFUL;
+    room.people[0].position = Position::Sleeping;
+    assert_eq!(both(&room, 0, false).drawn, 0);
+    room.people[0].position = Position::Standing;
+    let seen = both(&room, 0, true);
+    assert_eq!(seen.drawn, 0);
+    assert!(matches!(
+        seen.events.as_slice(),
+        [Event::Attacked { who: 0, whom: 2 }]
+    ));
+    room.people[2].affected = AffectFlags::FLYING;
+    assert_eq!(both(&room, 0, true).fights, [(0, 1)]);
+    room.people[1].affected = AffectFlags::FLYING;
+    assert!(both(&room, 0, false).fights.is_empty());
+    room.people[0].fights = Some(4);
+    assert_eq!(both(&room, 0, false).drawn, 0);
+
+    // Nothing to break, then a two on the saving throw.
+    room.people[0].fights = Some(1);
+    let little = (0..4096)
+        .find(|seed| {
+            let mut rng = Seeded::new(*seed);
+            rng.number(0, 7) == 0 && rng.number(1, 20) == 2
+        })
+        .unwrap();
+    let read = |seen: &Seen, line: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:1,text} if text.contains(line)))
+    };
+    room.people[1].saving_throws[0] = -40;
+    let seen = both(&room, little, true);
+    assert_eq!(seen.drawn, 2);
+    assert_eq!(seen.fights, [(0, 1)]);
+    assert_eq!(seen.people[1].hit_points, 100_000);
+    assert!(read(&seen, "hardly breathe"));
+
+    // Six is enough to crush what they hold. Use the same draw in
+    // the arena, where their things are safe.
+    let hard = (0..65536)
+        .find(|seed| {
+            let mut rng = Seeded::new(*seed);
+            let hit = rng.number(0, 7);
+            hit == 6
+                && scraps::suffers(Means::Strike(Strike::Crush), hit, &mut rng)
+                    == Some(Suffers::At(Slot::Held))
+                && rng.number(1, 20) > 1
+        })
+        .unwrap();
+    room.kinds = Kinds::All;
+    room.things.push(Thing {
+        flags: ItemFlags::BRITTLE,
+        ..Thing::new(At::Worn(1, Slot::Held), ItemNumber(62))
+    });
+    room.flags = RoomFlags::ARENA;
+    let seen = both(&room, hard, true);
+    assert!(!read(&seen, " is crushed."));
+    assert!(seen.people[1].room.is_some());
+    room.flags = RoomFlags::default();
+    room.people[1].saving_throws[0] = 40;
+    let seen = both(&room, hard, true);
+    assert!(read(&seen, " is crushed."));
+    assert!(seen.things.iter().any(|thing| thing.at == [-2, 1]
+        && thing.number < 0
+        && thing.values[3] == 5
+        && thing.hours == 15));
+    assert!(read(&seen, "asphyxiate"));
+    assert!(seen.people[1].room.is_none());
+    assert!(seen.fights.is_empty());
+    assert!(!seen.events.iter().any(|e| matches!(e, Event::Hurt { .. })));
+}
+
 /// An occupied place takes the turn, even when what is worn there is safe.
 fn rust_monster() {
     use game::slot::Slot;
@@ -3611,6 +3731,7 @@ fn a_dog_eats_what_it_eats_in_the_server() {
     lattimore();
     deliveries();
     the_juggler();
+    trapper();
     rust_monster();
     cook();
     let expected = [

@@ -925,7 +925,17 @@ static int note_eye(struct char_data *, struct char_data *victim, int)
 #define do_say(ch, text, cmd) note_words(text)
 /* Only the mayor's request here. The office story follows it west. */
 #define do_move(ch, argument, command) note_walk(ch, command)
+/* Keep the trapper's last words. The death itself is compared elsewhere. */
+static void note_trapper_death(struct char_data *victim)
+{
+    told();
+    dies(victim);
+}
+#define die(ch) note_trapper_death(ch)
+#define set_fighting(ch, victim) note_fight(ch, victim)
 #include "spec_mobs.c"
+#undef set_fighting
+#undef die
 #undef do_move
 #undef do_say
 #undef DamageEpilog

@@ -65,7 +65,9 @@ use game::world::live::{
     Causes, Character, CharacterId, Condition, Conditions, Death, Duels, Energy, Gone, Here, Item,
     ItemId, Life, Money, Monster, OwnFlags, Remains,
 };
-use game::world::live::{Kind, Place as ItemPlace, Player, RoomId, Things, Timer, Unbound, World};
+use game::world::live::{
+    Kind, Place as ItemPlace, Player, RoomId, Settled, Things, Timer, Unbound, World,
+};
 use game::world::making;
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{
@@ -3068,8 +3070,12 @@ impl<'a> Ours<'a> {
     }
 
     fn bury(&mut self, death: Death) {
+        self.bury_settled(death.unrewarded());
+    }
+
+    fn bury_settled(&mut self, death: Settled) {
         let corpse = blank(ItemNumber::NONE);
-        let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
+        let buried = self.world.bury(death, corpse, &mut Lowest);
         // The server makes no corpse here, and so no pile of their gold.
         if let Some(corpse) = buried.expect("they die once").corpse {
             let mut new = self.world.with_all_inside(corpse);
@@ -3858,6 +3864,14 @@ impl recovery::Scene for Ours<'_> {
 impl game::socials::Acting for Ours<'_> {
     fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]) {
         game::socials::act_out(self, crate::deeds::shipped(), who, command, argument);
+    }
+}
+
+impl game::fight::WithoutKiller for Ours<'_> {
+    fn dies(&mut self, death: Settled) {
+        self.happens(None);
+        assert!(!death.is_for_the_morgue());
+        self.bury_settled(death);
     }
 }
 
