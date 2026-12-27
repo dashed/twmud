@@ -21,7 +21,7 @@ mod programs;
 mod table;
 mod typing;
 
-pub(crate) use crate::world::template::is_space;
+pub(crate) use crate::world::template::{is_space, number as scan_number};
 pub use actor::{Actor, Refusal, Rights, Watched};
 pub use dispatch::{
     Audience, Call, Hearers, Holder, Log, Outcome, Scene, Speaker, Taker, answer, ask_specials,

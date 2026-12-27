@@ -138,6 +138,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             });
         },
         Handler::Contract => uses_a_skill,
+        Handler::Create => |play, given| building::create(play, given.who, given.argument),
         Handler::Credits => {
             |play, given| reading::read(play, given.who, &play.texts().writings.credits)
         }
@@ -583,8 +584,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Create
-        | Handler::Edit
+        Handler::Edit
         | Handler::Ident
         | Handler::Instazone
         | Handler::Rload

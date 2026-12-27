@@ -144,25 +144,21 @@ pub(crate) fn without_sign(word: &[u8]) -> Option<i64> {
 
 /// The same with all 64 bits, as `atol` gives them. It gives 0 for what is no number.
 pub(crate) fn long_number(argument: &[u8]) -> Option<i64> {
-    read_number(argument, false)
+    super::scan_number(argument).map(|(number, _)| number)
 }
 
 /// With `%i`, a leading zero means octal and `0x` means hexadecimal. Even `0x` by itself gives zero.
 pub(crate) fn auto_number(argument: &[u8]) -> Option<i32> {
-    read_number(argument, true).map(|number| number as i32)
-}
-
-fn read_number(argument: &[u8], auto: bool) -> Option<i64> {
     let text = without_space(argument);
     let (is_below_zero, digits) = match text {
         [b'-', digits @ ..] => (true, digits),
         [b'+', digits @ ..] | digits => (false, digits),
     };
     digits.first().filter(|digit| digit.is_ascii_digit())?;
-    let (base, digits) = match (auto, digits) {
-        (true, [b'0', b'x' | b'X', rest @ ..]) => (16, rest),
-        (true, [b'0', ..]) => (8, digits),
-        _ => (10, digits),
+    let (base, digits) = match digits {
+        [b'0', b'x' | b'X', rest @ ..] => (16, rest),
+        [b'0', ..] => (8, digits),
+        _ => return number(argument),
     };
     let mut number = 0_i64;
     for &byte in digits {
@@ -173,7 +169,7 @@ fn read_number(argument: &[u8], auto: bool) -> Option<i64> {
         let digit = if is_below_zero { -digit } else { digit };
         number = number.saturating_mul(i64::from(base)).saturating_add(digit);
     }
-    Some(number)
+    Some(number as i32)
 }
 
 /// The line that is meant when this follows an alias for this line, or nothing if it is too long.

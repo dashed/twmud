@@ -2,11 +2,102 @@
 
 use std::ops::RangeInclusive;
 
-use crate::commands::long_number;
-use crate::telling::{Telling, padded};
+use super::places::is_a_monster;
+use super::whom::trust;
+use crate::commands::{long_number, scan_number};
+use crate::telling::{Stage, Telling, padded};
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::LAST_ROOM;
+
+/// A number where a room can be made. Both `goto` and `create` go through this.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Site {
+    number: RoomNumber,
+}
+
+impl Site {
+    pub(super) fn new(number: i64) -> Option<Site> {
+        (0..=LAST_ROOM.0).contains(&number).then_some(Site {
+            number: RoomNumber(number),
+        })
+    }
+
+    /// Keep a room already there, with everything and everybody in it.
+    pub(super) fn create(self, world: &mut World) -> RoomId {
+        if let Some(id) = world.find_room(self.number) {
+            return id;
+        }
+        world
+            .makes_a_room(self.number)
+            .unwrap_or_else(|there| there.0)
+    }
+}
+
+/// `CREATE_MAX_ROOMS`, enough for the largest zone.
+const MOST: i64 = 13_500;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refused {
+    Usage,
+    Outside,
+    TooMany,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sites {
+    first: Site,
+    last: Site,
+}
+
+impl Sites {
+    fn between(first: i64, last: i64) -> Result<Sites, Refused> {
+        if first > last {
+            return Err(Refused::Usage);
+        }
+        let first = Site::new(first).ok_or(Refused::Outside)?;
+        let last = Site::new(last).ok_or(Refused::Outside)?;
+        if last.number.0 - first.number.0 >= MOST {
+            return Err(Refused::TooMany);
+        }
+        Ok(Sites { first, last })
+    }
+
+    fn each(self) -> impl Iterator<Item = Site> {
+        (self.first.number.0..=self.last.number.0).map(|n| Site {
+            number: RoomNumber(n),
+        })
+    }
+}
+
+fn wanted(argument: &[u8]) -> Result<Sites, Refused> {
+    let (first, rest) = scan_number(argument).ok_or(Refused::Usage)?;
+    let last = long_number(rest).ok_or(Refused::Usage)?;
+    Sites::between(first, last)
+}
+
+/// `create FIRST LAST`. Check the whole range before making the first room.
+pub fn create(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
+    if is_a_monster(game.world(), who) || trust(game.world(), who) == 0 {
+        return;
+    }
+    let sites = match wanted(argument) {
+        Ok(sites) => sites,
+        Err(Refused::Usage) => return game.tell(who, " create <start> <end>\n\r"),
+        Err(Refused::Outside) => {
+            let text = format!("Room numbers go from 0 to {LAST_ROOM}.\n\r");
+            return game.tell(who, &text);
+        }
+        Err(Refused::TooMany) => {
+            let text = format!("You can create at most {MOST} rooms at a time.\n\r");
+            return game.tell(who, &text);
+        }
+    };
+    game.tell(who, "You form much order out of Chaos\n\r");
+    for site in sites.each() {
+        site.create(game.world_mut());
+    }
+}
 
 /// The number of the zone in the list. Its label in the file plays no part.
 fn zone(world: &World, number: i64) -> Option<ZoneNumber> {
@@ -77,7 +168,45 @@ pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{LAST_ROOM, RoomNumber, includes};
+    use super::{LAST_ROOM, MOST, Refused, RoomNumber, Sites, includes};
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn using_only_the_low_half_makes_a_different_room() {
+        let typed = (1_i64 << 32) + 1;
+        let narrowed = i64::from(typed as i32);
+        let full = Sites::between(typed, typed);
+        let changed = Sites::between(narrowed, narrowed);
+        kani::cover!(
+            full.is_err() && changed.is_ok(),
+            "an entirely different room"
+        );
+        assert!(full.is_ok() == changed.is_ok());
+    }
+
+    #[kani::proof]
+    fn only_a_whole_range_of_possible_sites_can_begin() {
+        let first: i64 = kani::any();
+        let last: i64 = kani::any();
+        let count = i128::from(last) - i128::from(first) + 1;
+        let wanted = Sites::between(first, last);
+        let fits = 0 <= first && last <= LAST_ROOM.0 && (1..=i128::from(MOST)).contains(&count);
+        assert!(fits == wanted.is_ok());
+        match wanted {
+            Ok(sites) => assert!(sites.first.number.0 == first && sites.last.number.0 == last),
+            Err(Refused::Usage) => assert!(last < first),
+            Err(Refused::Outside) => assert!(first < 0 || last > LAST_ROOM.0),
+            Err(Refused::TooMany) => assert!(count > i128::from(MOST)),
+        }
+        kani::cover!(fits && count == i128::from(MOST), "exactly the most");
+        kani::cover!(fits && first == LAST_ROOM.0, "the last room alone");
+        kani::cover!(
+            first >= 0 && last <= LAST_ROOM.0 && count == i128::from(MOST) + 1,
+            "one too many"
+        );
+        kani::cover!(first == i64::MIN && last == i64::MAX, "both ends outside");
+        kani::cover!(last < first, "out of order");
+    }
 
     #[kani::proof]
     fn neighbouring_zones_share_no_room_and_leave_no_gap() {

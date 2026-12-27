@@ -1,10 +1,11 @@
 //! Where somebody is, by the will of a god: `goto`, `home`, `at`, `transfer`, `teleport` and `scatter`, all
 //! of them in act.wizard.c, and `find_target_room` of utility.c.
 
+use super::building::Site;
 use super::seen::comes_or_goes;
 use super::whom::{Above, Deed, Right, Scatter, Teleport, Transfer, TransferAll, right, trust};
 use crate::channels::log::all_gods_read;
-use crate::commands::{Whose, begins, first_that_counts, halves, number, whole};
+use crate::commands::{Whose, begins, first_that_counts, halves, number, whole, without_sign};
 use crate::fight;
 use crate::find::{self, People, Things, Wanted, is_named, unseen::real_names};
 use crate::following::Obeying;
@@ -17,9 +18,6 @@ use crate::world::live::{CharacterId, ItemId, Place, Poof, RoomId, World};
 use crate::world::number::RoomNumber;
 use crate::world::trust::{CREATOR, GREAT_GOD, LORD};
 
-/// `WORLD_SIZE`: the numbers of rooms end in front of it.
-const NUMBERS: i32 = 50_000;
-
 /// Where a god is at home who has not said so.
 const FIRST_HOME: RoomNumber = RoomNumber(20);
 
@@ -29,9 +27,14 @@ pub trait Scene: movement::Scene + Obeying {}
 impl<T: movement::Scene + Obeying> Scene for T {}
 
 /// The number of a room that somebody typed. A name can begin with a number and a dot.
+fn room_number(typed: &[u8]) -> Option<i64> {
+    (!typed.contains(&b'.'))
+        .then(|| without_sign(typed))
+        .flatten()
+}
+
 fn is_a_number(typed: &[u8]) -> Option<i32> {
-    let is_one = typed.first().is_some_and(u8::is_ascii_digit) && !typed.contains(&b'.');
-    is_one.then(|| number(typed)).flatten()
+    room_number(typed).map(|n| n as i32)
 }
 
 fn has(world: &World, room: RoomId, flag: RoomFlags) -> bool {
@@ -95,8 +98,8 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
         game.tell(who, colored(text));
         return None;
     }
-    if let Some(number) = is_a_number(typed) {
-        if let Some(room) = find_room(game.world(), number) {
+    if let Some(number) = room_number(typed) {
+        if let Some(room) = game.world().find_room(RoomNumber(number)) {
             return Some(room);
         }
         if trust(game.world(), who) < CREATOR || number < 0 {
@@ -104,13 +107,12 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
             game.tell(who, colored(text));
             return None;
         }
-        if number >= NUMBERS {
+        let Some(site) = Site::new(number) else {
             game.tell(who, colored("$CRSorry, that room # is too large.\n\r"));
             return None;
-        }
+        };
         game.tell(who, colored("$CRYou form order out of chaos.\n\r"));
-        let made = game.world_mut().makes_a_room(RoomNumber(number.into()));
-        return made.ok();
+        return Some(site.create(game.world_mut()));
     }
     if begins(typed, b"home") {
         let home = game.world().home_of(who).unwrap_or_else(|| {

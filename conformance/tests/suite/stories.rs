@@ -840,6 +840,22 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "create",
+        &[
+            (ANN, "create 40000 40000"),
+            (GOD, "create"),
+            (GOD, "create 5"),
+            (GOD, "create 6 5"),
+            (GOD, "create -1 1"),
+            (GOD, "create 49999 50000"),
+            (GOD, "create 1 13501"),
+            (GOD, "create 40000+40001"),
+            (GOD, "create 40001 40001"),
+            (GOD, "at 40000 look"),
+            (GOD, "at 40001 look"),
+        ],
+    ),
+    (
         "csocket",
         &[
             (GOD, "csocket"),
@@ -991,6 +1007,8 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "goto 2638"),
             (GOD, "goto 49998"),
             // Nothing was there, and now there is a room.
+            (GOD, "goto 4295015296"),
+            (GOD, "goto 48000east"),
             (GOD, "goto 48000"),
             (GOD, "goto 50000"),
             (EVE, "goto 363"),
@@ -10241,6 +10259,16 @@ fn check_gods(seed: u64) {
         ),
         ("choosing a property", GOD, "a long sword of Solaar"),
         ("choosing a property", GOD, " object sound "),
+        ("create", GOD, "create <start> <end>"),
+        ("create", GOD, "Room numbers go from 0 to 49999."),
+        (
+            "create",
+            GOD,
+            "You can create at most 13500 rooms at a time.",
+        ),
+        ("create", GOD, "You form much order out of Chaos"),
+        ("create", GOD, "[40000] NONE"),
+        ("create", GOD, "[40001] NONE"),
         ("zexit", GOD, "That is not a valid zone number"),
         // The last room of the zone has a way into Sanctuary Proper.
         ("zexit", GOD, "399            3054 Sanctuary Proper"),
