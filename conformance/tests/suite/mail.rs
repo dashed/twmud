@@ -12,7 +12,7 @@ use conformance::server::{Client, Server, World};
 
 use crate::game::{enter, new_reports, person, shown};
 use crate::side_by_side;
-use crate::sweep::quiet_world;
+use crate::sweep::{QUIET_ROOM, assert_indoors, sheltered};
 
 const SENDER: &str = "propsender";
 const FRIEND: &str = "propfriend";
@@ -83,7 +83,7 @@ fn on_both(story: impl Fn(Build) + Sync) {
 }
 
 fn world(label: &str, build: Build) -> World {
-    let world = quiet_world(&format!("{label}-{build:?}"));
+    let world = sheltered(&format!("{label}-{build:?}"), &[QUIET_ROOM]);
     fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     person(&world, FRIEND, |save| save.abilities = [18; 7]);
     person(&world, SENDER, |save| {
@@ -322,6 +322,7 @@ fn cannot_be_stored(build: Build) {
     let world = world("no-mail", build);
     let mut server = start(&world, build);
     let mut sender = enter(&server, SENDER);
+    assert_indoors(&mut sender);
     let then = Instant::now();
     let before = owns(&world, &mut sender, SENDER);
     let mut problems = Vec::new();

@@ -17,6 +17,7 @@ use conformance::inventory::{self, COMMAND, Coverage};
 use conformance::playable::{PASSWORD, character, named};
 use conformance::server::{Client, Server, World, tail};
 use ephyra::Source;
+use game::world::flags::RoomFlags;
 
 /// The longest and the shortest name that the server accepts (_parse_name in interpreter.c).
 const LONG_NAME: &str = "propsweepswepper";
@@ -208,6 +209,41 @@ pub fn quiet_world(label: &str) -> World {
     let rooms = [QUIET_ROOM, ARENA, 533, 539, 540, 698, 3010, 2628];
     edit_records(&world, "tinyworld.wld", &rooms, close);
     world
+}
+
+/// These rooms are beaches. Closing the exits keeps soldiers out, but
+/// leaves players with as few as one hit point exposed to lightning.
+pub fn sheltered(label: &str, rooms: &[i32]) -> World {
+    let world = quiet_world(label);
+    edit_records(&world, "tinyworld.wld", rooms, |room| {
+        with_flag(room, RoomFlags::INDOORS)
+    });
+    world
+}
+
+pub fn with_flag(room: &str, flag: RoomFlags) -> String {
+    let mut lines: Vec<String> = room.lines().map(str::to_owned).collect();
+    let at = lines
+        .iter()
+        .position(|l| l == "~")
+        .expect("the end of the description")
+        + 1;
+    let mut fields: Vec<&str> = lines[at].split(' ').collect();
+    let flags = format!("{}", fields[1].parse::<i64>().unwrap() | flag.0);
+    fields[1] = &flags;
+    lines[at] = fields.join(" ");
+    lines.join("\n") + "\n"
+}
+
+/// Ask about the room they actually entered.
+pub fn assert_indoors(client: &mut Client) {
+    client.send("weather");
+    let weather = [
+        "You have no feeling about the weather at all.",
+        "The sky is ",
+    ];
+    let reply = client.wait_for(&weather, Duration::from_secs(20));
+    assert_eq!(reply.map(|(at, _)| at), Some(0), "the room is outdoors");
 }
 
 fn world(setting: Setting, name: &str) -> World {

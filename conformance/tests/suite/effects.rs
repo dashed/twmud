@@ -26,7 +26,9 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use crate::side_by_side;
-use crate::sweep::{ARENA, DUMMY, QUIET_ROOM, edit, quiet_world};
+use crate::sweep::{
+    ARENA, DUMMY, QUIET_ROOM, assert_indoors, edit, quiet_world, sheltered, with_flag,
+};
 use conformance::asked::Asked;
 use conformance::compile::{self, Build};
 use conformance::playable::{PASSWORD, character, named, now};
@@ -1215,32 +1217,6 @@ fn exit_to_trap(room: &str) -> String {
     )
 }
 
-/// These rooms are beaches. Closing the exits keeps soldiers out, but
-/// leaves players with as few as one hit point exposed to lightning.
-fn sheltered(label: &str, rooms: &[i32]) -> World {
-    let world = quiet_world(label);
-    for &number in rooms {
-        edit(&world, "tinyworld.wld", number, |room| {
-            with_flag(room, RoomFlags::INDOORS)
-        });
-    }
-    world
-}
-
-fn with_flag(room: &str, flag: RoomFlags) -> String {
-    let mut lines: Vec<String> = room.lines().map(str::to_owned).collect();
-    let at = lines
-        .iter()
-        .position(|l| l == "~")
-        .expect("the end of the description")
-        + 1;
-    let mut fields: Vec<&str> = lines[at].split(' ').collect();
-    let flags = format!("{}", fields[1].parse::<i64>().unwrap() | flag.0);
-    fields[1] = &flags;
-    lines[at] = fields.join(" ");
-    lines.join("\n") + "\n"
-}
-
 /// Back in the game from the menu. After `quit`, renting or checking in, 1 or 6 gives what 0
 /// and a new login give: each saved effect once with the time it had left, the same items, and
 /// the next save the same; a spell kept up with the god's mana has ended. What came back wears
@@ -1912,16 +1888,7 @@ fn flags_in_turn(seed: u64, kinds: &[(Race, Set)], first: usize) -> Vec<String> 
             wrong: 0,
         })
         .collect();
-    // Ask the server about the room they actually entered. A closed exit
-    // alone does not keep a storm out.
-    let first = &mut holders[0].client;
-    first.send("weather");
-    let weather = [
-        "You have no feeling about the weather at all.",
-        "The sky is ",
-    ];
-    let reply = first.wait_for(&weather, PATIENCE);
-    assert_eq!(reply.map(|(at, _)| at), Some(0), "the room is outdoors");
+    assert_indoors(&mut holders[0].client);
     for holder in &mut holders {
         holder.look(&mut god, &mut problems, "with everything");
     }
