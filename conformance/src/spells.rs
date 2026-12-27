@@ -2388,7 +2388,15 @@ impl<'a> Ours<'a> {
             world.heal(id, person.hit_points - has, person.hit_points);
             let wound = world.hurt(id, (has - person.hit_points).max(0));
             assert!(wound.is_none(), "nobody is dead at the start");
-            world.leans(id, person.alignment - was);
+            // Only a template may have supplied a different alignment. Even a
+            // shift by zero would limit the alignment already given to a player.
+            if was != person.alignment {
+                world.leans(id, person.alignment.saturating_sub(was));
+            }
+            assert_eq!(
+                world.character(id).unwrap().traits().alignment,
+                person.alignment
+            );
             for (of, hours, change) in &person.under {
                 let effect = Effect {
                     of: of.number().try_into().unwrap(),

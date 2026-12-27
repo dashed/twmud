@@ -597,7 +597,7 @@ const SKILLS: &[Uses] = &[
         "bless propdee",
         &["You bless ", "You fail in the bestowal"],
     )],
-    &[(DEE, "affects", &[])],
+    &[(DEE, "affect", &[])],
     // Eve helps Bob, who has begun a fight. That goes on to the end of the story. Whoever is rescued has to
     // begin it again, and can come from behind then.
     &[
