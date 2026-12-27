@@ -778,9 +778,9 @@ fn both_hunt_as_the_model_does() {
             agrees("hunt_rust"),
             agrees("trackers_cpp"),
             agrees("trackers_rust"),
+            differs("hunt_two_turns", "Hunts::turn", &["hunter", "hunt"]),
             agrees("named_cpp"),
             agrees("named_rust"),
             differs("named_forgets", "Named::asks", &["left", "turns"]),
-            differs("hunt_two_turns", "Hunts::turn", &["hunter", "hunt"]),
         ]);
 }
