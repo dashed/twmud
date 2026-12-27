@@ -104,6 +104,7 @@ pub struct History {
     pub world: fn(&str) -> World,
     pub players: Vec<Player>,
     pub steps: Vec<Step>,
+    first_name_trial: Option<String>,
 }
 
 impl History {
@@ -114,6 +115,7 @@ impl History {
             world,
             players: Vec::new(),
             steps: Vec::new(),
+            first_name_trial: None,
         }
         .then("the server starts", Act::Start, 0)
     }
@@ -213,8 +215,13 @@ impl History {
         typed.flatten().map(|(_, line)| line.as_str())
     }
 
-    /// The same with another name, but before each line for which `other` gives one, that one is typed too.
-    pub fn typed_also(
+    /// First new command that the reference should see in this telling.
+    pub fn first_name_trial(&self) -> Option<&str> {
+        self.first_name_trial.as_deref()
+    }
+
+    /// Try a different name first, keeping the original command and its time to act.
+    pub fn trying_names(
         mut self,
         name: &'static str,
         other: impl Fn(&str) -> Option<String>,
@@ -227,7 +234,10 @@ impl History {
             };
             let before = lines.len();
             let both = std::mem::take(lines).into_iter().flat_map(|(who, line)| {
-                let first = other(&line).map(|other| (who.clone(), other));
+                let first = other(&line).map(|other| {
+                    self.first_name_trial.get_or_insert_with(|| other.clone());
+                    (who.clone(), other)
+                });
                 first.into_iter().chain([(who, line)])
             });
             *lines = both.collect();

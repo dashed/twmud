@@ -22,7 +22,7 @@
 //! Until somebody adds it, [`commands_do_the_same`] fails. It is not enough that the server knows the
 //! word: the command has to be done, and not refused because of their level or because they lie there.
 //! A skill gets a line in [`SKILLS`], or in [`ATTACKS`] if it is one of a fight. A word by which a line means somebody or something, and that is no player,
-//! is in [`NAMES`]: such lines are typed in two more ways ([`named_otherwise`]).
+//! is in [`NAMES`]: such lines are typed in six more ways ([`named_otherwise`]).
 //! What needs a world or people of its own is a story of its own, as [`trade`], and so is a procedure.
 //! What only programs can type is in [`programs`].
 //!
@@ -3859,12 +3859,15 @@ fn finds_nobody<'a>(
     wrong
 }
 
-/// These type names in ways that find nobody, to see that both servers read them the same.
-const NAMES_MISTYPED: [&str; 2] = ["names", "names-of-gods"];
-
 /// Whoever is named by a line is found in the server in C++, but for [`NOBODY_THERE`].
 fn finds_whom_it_names(history: &History, there: &Record) {
-    if NAMES_MISTYPED.contains(&history.name) {
+    // Only the extra versions deliberately miss the people and things of a story.
+    if let Some(first) = history.first_name_trial() {
+        let mut typed = there
+            .log
+            .lines()
+            .filter_map(|line| line.strip_prefix(TYPES));
+        assert!(typed.any(|line| line == first), "never typed {first}");
         return;
     }
     let players = history.players.iter().map(|player| player.name.as_str());
@@ -8927,51 +8930,96 @@ const NAMES: [&str; 21] = [
     "water",
 ];
 
-/// Each line of a story that names somebody or something is also typed in another way: with one seed as
-/// `the NAME`, and with the next one as `NAME more`. The server has two ways to read a name, and a command
-/// that takes the first word that counts finds them by both, one that takes all of the line by neither.
-fn named_otherwise(
-    name: &'static str,
-    story: impl Fn(u64) -> History + Sync,
-) -> impl Fn(u64) -> History {
-    move |seed| {
-        let story = story(seed);
-        let players: Vec<_> = story.players.iter().map(|one| one.name.clone()).collect();
-        let is_name = |word: &str| {
-            // `2.torch` is a torch.
-            let word = word.rsplit('.').next().unwrap_or(word);
-            NAMES.contains(&word) || players.iter().any(|name| name == word)
-        };
-        let the = |line: &str| {
-            let words = line.split(' ').enumerate();
-            let words = words.map(|(place, word)| match place > 0 && is_name(word) {
-                true => format!("the {word}"),
-                false => word.to_owned(),
+#[derive(Clone, Copy)]
+enum OtherName {
+    The,
+    More,
+    Nobody,
+    Oneself,
+    Second,
+    TooLarge,
+}
+
+/// Add a line just before the original, in one way on the first seed and
+/// another on the second. Keep each pair in its own world. A command aimed
+/// at oneself can change who is still there for the next command.
+fn named_otherwise(name: &'static str, story: History, pair: [OtherName; 2]) -> History {
+    use OtherName::*;
+    let players: Vec<_> = story.players.iter().map(|one| one.name.clone()).collect();
+    let is_name = |word: &str| {
+        // `2.torch` is a torch.
+        let word = word.rsplit('.').next().unwrap_or(word);
+        NAMES.contains(&word) || players.iter().any(|name| name == word)
+    };
+    let other = pair[usize::from(story.seed != SEEDS[0])];
+    let story = story.trying_names(name, |line| {
+        let words = line.split(' ').enumerate();
+        let mut words = words.peekable();
+        let mut typed = Vec::new();
+        while let Some((place, word)) = words.next() {
+            if place == 0 || !is_name(word) {
+                typed.push(word.to_owned());
+                continue;
+            }
+            typed.push(match other {
+                The => format!("the {word}"),
+                More if words.peek().is_none() => format!("{word} more"),
+                More => word.to_owned(),
+                Nobody => "nobody".to_owned(),
+                Oneself => "self".to_owned(),
+                Second => format!("2.{}", word.rsplit('.').next().unwrap_or(word)),
+                TooLarge => "2147483648".to_owned(),
             });
-            words.collect::<Vec<_>>().join(" ")
-        };
-        let more = |line: &str| {
-            let last = line.rsplit(' ').next();
-            let ends = line.contains(' ') && last.is_some_and(is_name);
-            format!("{line}{}", if ends { " more" } else { "" })
-        };
-        let is_first = seed == SEEDS[0];
-        story.typed_also(name, |line| {
-            let other = if is_first { the(line) } else { more(line) };
-            (other != line).then_some(other)
-        })
-    }
+        }
+        let changed = typed.join(" ");
+        (changed != line).then_some(changed)
+    });
+    assert!(
+        story.first_name_trial().is_some(),
+        "{name} has no extra lines"
+    );
+    story
 }
 
 /// How each command reads whom or what it is for: see [`named_otherwise`].
 #[test]
 fn names_are_read_the_same() {
-    tell_all(named_otherwise("names", commands), &NOT_YET_IN_COMMANDS);
+    use OtherName::*;
+    let parts: &[&str] = &NOT_YET_IN_COMMANDS;
+    tell_each([
+        (
+            |s| named_otherwise("names", commands(s), [The, More]),
+            parts,
+        ),
+        (
+            |s| named_otherwise("other names", commands(s), [Nobody, Oneself]),
+            parts,
+        ),
+        (
+            |s| named_otherwise("counted names", commands(s), [Second, TooLarge]),
+            parts,
+        ),
+    ]);
 }
 
 #[test]
 fn gods_read_names_the_same() {
-    tell_all(named_otherwise("names-of-gods", gods), &NOT_YET_IN_GODS);
+    use OtherName::*;
+    let parts: &[&str] = &NOT_YET_IN_GODS;
+    tell_each([
+        (
+            |s| named_otherwise("names-of-gods", gods(s), [The, More]),
+            parts,
+        ),
+        (
+            |s| named_otherwise("who for gods", gods(s), [Nobody, Oneself]),
+            parts,
+        ),
+        (
+            |s| named_otherwise("counted names for gods", gods(s), [Second, TooLarge]),
+            parts,
+        ),
+    ]);
 }
 
 /// What has an entry in [`OF_GODS`].
