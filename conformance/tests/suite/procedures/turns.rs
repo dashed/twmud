@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 71;
+const HERE: usize = 72;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -398,6 +398,93 @@ fn rescue() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    // The guard of Rivendell has a different duty. People arrive at the
+    // head of the list. A marked killer is first, a tie for evil goes last.
+    let mut server = rig();
+    let kind = all()[&Compiled::RivendellGuard];
+    let other = crate::spells::somebody;
+    let evil = Person {
+        alignment: -350,
+        ..other()
+    };
+    let hidden = Person {
+        alignment: -900,
+        affected: AffectFlags::INVISIBLE,
+        ..other()
+    };
+    let god = Person {
+        alignment: -1000,
+        is_god: true,
+        ..other()
+    };
+    let killer = Person {
+        kills: true,
+        ..hidden.clone()
+    };
+    let base = Person {
+        body: Body::Monster,
+        ..other()
+    };
+    let sitting = Person {
+        position: Position::Sitting,
+        ..base.clone()
+    };
+    let field = RoomFlags::default();
+    for (guard, flags, visitors, struck, used) in [
+        (
+            base.clone(),
+            field,
+            vec![evil.clone(), evil.clone(), hidden.clone(), god],
+            Some(1),
+            true,
+        ),
+        (
+            base.clone(),
+            field,
+            vec![Person {
+                alignment: -349,
+                ..other()
+            }],
+            None,
+            false,
+        ),
+        (
+            base.clone(),
+            RoomFlags::PEACEFUL,
+            vec![evil.clone()],
+            None,
+            false,
+        ),
+        (sitting.clone(), field, vec![evil.clone()], None, true),
+        (
+            sitting,
+            RoomFlags::PEACEFUL,
+            vec![killer.clone(), killer, evil.clone()],
+            Some(2),
+            true,
+        ),
+        (base, RoomFlags::SILENCE, vec![evil], Some(1), true),
+    ] {
+        let mut scene = crate::spells::in_a_field(vec![guard]);
+        scene.people.extend(visitors);
+        scene.flags = flags;
+        let (seen, took) = scene.server_turns(&mut server, kind, 21);
+        let hit = seen.events.iter().find_map(|e| match e {
+            Event::Struck { by: 0, who, .. } => Some(*who),
+            _ => None,
+        });
+        assert_eq!((hit, took), (struck, used));
+        if struck == Some(1) && flags == field {
+            assert!(!seen.read_by(1).contains("Thy heart is EVIL!"));
+            assert!(seen.read_by(2).contains("Thy heart is EVIL!"));
+        }
+        if struck == Some(2) {
+            assert!(seen.read_by(2).contains("Thou art a murderer"));
+        }
+        assert_eq!(scene.ours_turns(kind, 21), Some((seen, took)));
+    }
+    drop(server);
+
     rescue();
     let expected = [
         "it goes for the undead",

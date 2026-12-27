@@ -1,18 +1,20 @@
 //! Monsters that keep the peace of a town, and those who call for them: `citizen`, `SultanGuard`, `MordGuard`
-//! and `cityguard` in spec_mobs.c. All of them fight as a warrior does, besides what is here.
+//! and `cityguard` in spec_mobs.c. Those fight as a warrior does. The guards of Rivendell are paladins.
 
 use crate::channels::{self, Channel};
 use crate::effects::race::UNDEAD;
-use crate::fight::Blow;
+use crate::fight::{Blow, gets_up};
 use crate::hunt;
 use crate::random::Random;
 use crate::sight::can_see;
 use crate::skills::{Known, Skill};
 use crate::sounds::is_deaf;
+use crate::spells::working::is_god;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Gone, Kind};
 use crate::world::number::MonsterNumber;
+use rules::position::Position;
 
 use super::Procedure;
 use super::abilities::{self, Scene, table};
@@ -167,9 +169,7 @@ fn watches(
         Screams::Protects => "$n screams 'PROTECT THE INNOCENT! BANZAI!!! CHARGE!!! SPOON!'",
         Screams::Helps(_) => "$n yells 'There's no need to fear!  A Cityguard is here!'",
     };
-    if !is_deaf(scene.world(), who) {
-        scene.act(&Act::new(says, who), To::Room);
-    }
+    cries_out(scene, &Act::new(says, who));
     if let Screams::Helps(lesson) = screams {
         if scene.world_mut().gets_skill(who, Skill::Rescue, lesson) {
             scene.sets_off(who, Skill::Rescue, whom);
@@ -257,9 +257,140 @@ fn defends<T>(
     }
 }
 
+fn cries_out(scene: &mut impl Scene, cry: &Act<'_>) {
+    if !is_deaf(scene.world(), cry.actor) {
+        scene.act(cry, To::Room);
+    }
+}
+
+/// `attack_evil`. On an idle turn a guard of Rivendell looks for trouble
+/// first. None leaves the whole turn for its usual abilities.
+pub(super) fn attacks_evil(
+    scene: &mut impl Scene,
+    who: CharacterId,
+) -> Option<Result<Procedure, Gone>> {
+    let world = scene.world();
+    let position = world.character(who)?.life().position().number();
+    if !world.is_awake(who) || position == Position::Fighting as i8 {
+        return None;
+    }
+    let mut blame = Blame::Nobody;
+    for other in world.people(world.room_of(who)?) {
+        let Some(is) = world.character(other) else {
+            continue;
+        };
+        let kills = world.has_chosen(other, PlayerFlags::PKILLER);
+        let alignment = is.traits().alignment;
+        let seen = !is_god(scene, other) && can_see(scene, who, other);
+        blame = blame.considers(other, kills, alignment, seen);
+        if matches!(blame, Blame::Murderer(_)) {
+            break;
+        }
+    }
+    let whom = match blame {
+        Blame::Nobody => return None,
+        // The guard calls out even in a peaceful room. The blow itself
+        // still has all the ordinary checks.
+        Blame::Murderer(other) => {
+            let cry = "$n screams 'Thou art a murderer and must be DESTROYED!'";
+            cries_out(scene, &Act::new(cry, who));
+            other
+        }
+        Blame::Evil(other, _) => {
+            if scene.is_peaceful_around(who) {
+                return None;
+            }
+            if position < Position::Fighting as i8 {
+                gets_up(scene, who);
+                return Some(scene.world().still_there(who).map(Procedure::Everything));
+            }
+            // Only the bystanders hear this one. Their programs also see whom it concerns.
+            let cry = "$n screams 'Thy heart is EVIL! Thou must be DESTROYED!'";
+            cries_out(scene, &Act::new(cry, who).towards(other));
+            other
+        }
+    };
+    Some(
+        scene
+            .strikes(who, whom, Blow::Plain)
+            .map(Procedure::Everything),
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Blame<I> {
+    Nobody,
+    Murderer(I),
+    Evil(I, i32),
+}
+
+impl<I> Blame<I> {
+    /// The first murderer, otherwise the most evil mortal it sees,
+    /// the last in room order in a tie.
+    fn considers(self, who: I, kills: bool, alignment: i32, seen: bool) -> Self {
+        let least = match self {
+            Self::Murderer(_) => return self,
+            Self::Nobody => -350,
+            Self::Evil(_, least) => least,
+        };
+        if kills {
+            Self::Murderer(who)
+        } else if alignment <= least && seen {
+            Self::Evil(who, alignment)
+        } else {
+            self
+        }
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn the_first_murderer_or_the_last_of_the_worst() {
+        let marked: [bool; 3] = kani::any();
+        let seen: [bool; 3] = kani::any();
+        let alignment: [i32; 3] = kani::any();
+        let mut blame = Blame::Nobody;
+        for i in 0..3 {
+            blame = blame.considers(i, marked[i], alignment[i], seen[i]);
+        }
+        for i in 0..3 {
+            match blame {
+                Blame::Murderer(j) => {
+                    assert!(marked[j]);
+                    assert!(i >= j || !marked[i]);
+                }
+                Blame::Evil(j, least) => {
+                    assert!(least == alignment[j]);
+                    assert!(!marked[i] && seen[j] && alignment[j] <= -350);
+                    if seen[i] {
+                        assert!(alignment[j] <= alignment[i]);
+                        assert!(i <= j || alignment[j] < alignment[i]);
+                    }
+                }
+                Blame::Nobody => assert!(!marked[i] && (!seen[i] || alignment[i] > -350)),
+            }
+        }
+        kani::cover!(
+            marked[0] && marked[2] && !seen[0] && blame == Blame::Murderer(0),
+            "the first killer is hidden"
+        );
+        kani::cover!(
+            seen[0]
+                && alignment[0] == -350
+                && alignment[2] == -350
+                && blame == Blame::Evil(2, -350),
+            "the last in a tie just qualifies"
+        );
+        kani::cover!(
+            seen[1] && alignment[1] == -349 && blame == Blame::Nobody,
+            "nobody qualifies"
+        );
+    }
+
     #[kani::proof]
     fn only_a_city_guard_tries_the_rescue() {
         let city: bool = kani::any();

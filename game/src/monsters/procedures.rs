@@ -89,6 +89,16 @@ pub fn turn(
     kind: MonsterNumber,
 ) -> Option<Result<Procedure, Gone>> {
     let procedure = match of_kind(scene.world(), who, kind) {
+        Some(RivendellGuard) => {
+            if scene.world().opponent(who).is_none()
+                && let Some(result) = guards::attacks_evil(scene, who)
+            {
+                return Some(result);
+            }
+            // The very same two sets in a fight and one set in peace. It
+            // begins with the mana of an ordinary paladin, see start_of.
+            PaladinGuildmasters
+        }
         Some(procedure) => acts_as(procedure, kind),
         None => return Some(Ok(Procedure::Missing)),
     };
