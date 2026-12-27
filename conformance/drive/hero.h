@@ -3,6 +3,8 @@
  *
  *   of_kind I KIND        after "shops", which forgets all things that are there: there is this item, one of those
  *                         with this number, which the files describe, or with -1 of no kind
+ *   offer AVATAR C COMMAND TEXT
+ *                         The same for Mallune's avatar
  *   ring EMPEROR C COMMAND TEXT
  *                         C types the command with this number and TEXT after it, where the emperor is, who is this
  *                         character, or with -1 where a ring is: what happens. "served" says whether it was taken
@@ -38,6 +40,13 @@ static bool hero_obey(char *kind, void (*tell)(void))
     if (!strcmp(kind, "of_kind")) {
         of_kind();
         puts("done");
+    } else if (!strcmp(kind, "offer")) {
+        struct char_data *avatar = who[number()];
+        struct char_data *giver = who[number()];
+        int command = number();
+        char *argument = text();
+        served = avatar_mallune(avatar, giver, command, argument, SPEC_CMD) != 0;
+        tell();
     } else if (!strcmp(kind, "ring")) {
         int emperor = number();
         struct char_data *ch = who[number()];

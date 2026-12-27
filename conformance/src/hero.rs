@@ -49,6 +49,19 @@ impl Server {
         }
     }
 
+    /// One offer to Mallune's avatar, including which command was typed.
+    pub fn offers(
+        &mut self,
+        avatar: usize,
+        who: usize,
+        command: u16,
+        argument: &[u8],
+    ) -> (Vec<Event>, bool) {
+        let argument = hex(argument);
+        let events = self.events(&format!("offer {avatar} {who} {command} {argument}"));
+        (events, self.0.ask("served") == "1")
+    }
+
     /// What happens, and whether it was taken.
     pub fn asks_for_the_ring(&mut self, visit: &Visit) -> (Vec<Event>, bool) {
         let emperor = visit.emperor.map_or(-1, |emperor| emperor as i32);
