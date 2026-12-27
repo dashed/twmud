@@ -275,6 +275,8 @@ telling	live	suite	stories::throws_and_holds_do_the_same	ok	any
 telling	live	suite	stories::names_are_read_the_same	ok	any
 telling	live	suite	stories::a_name_that_finds_nobody_is_refused	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
+gods	live	suite	stories::commands_of_gods_do_the_same_again	ok	any
+gods	live	suite	stories::only_a_player_can_be_a_god	ok	any
 gods	live	suite	stories::a_god_sets_everything_by_hand	ok	any
 gods	live	suite	stories::whoever_is_purged_leaves_the_same	ok	any
 gods	live	suite	stories::every_number_of_a_thing_is_changed_the_same	ok	any

@@ -4064,7 +4064,7 @@ fn a_name_that_finds_nobody_is_refused() {
 struct Told {
     /// In all tellings together.
     seen: Seen,
-    /// One with each of [`SEEDS`].
+    /// One per seed used in this comparison.
     tellings: Vec<Telling>,
 }
 
@@ -4243,6 +4243,10 @@ fn tell_each<const N: usize>(all: [(Story, &[&str]); N]) -> [Told; N] {
 /// Tells it with each seed. What the server in Rust came to and does not do yet is this, no more and no
 /// less: whoever ports a part takes it off the list.
 fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
+    tell_with(story, not_yet, &SEEDS)
+}
+
+fn tell_with(story: impl Fn(u64) -> History + Sync, not_yet: &[&str], seeds: &[u64]) -> Told {
     let story_of_one = story(1);
     let aliases: BTreeSet<_> = story_of_one
         .commands()
@@ -4258,7 +4262,7 @@ fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
         .collect();
     assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
-    for (seen, telling) in two_at_once(&SEEDS, |seed| tell(&story(*seed))) {
+    for (seen, telling) in two_at_once(seeds, |seed| tell(&story(*seed))) {
         all.seen.called.extend(seen.called);
         all.seen.missing.extend(seen.missing);
         all.tellings.push(telling);
@@ -9309,9 +9313,9 @@ fn a_god_sets_everything_by_hand() {
     told.are_logged(&["Chaos variables turned on.", "Pkill turned off."]);
 }
 
-/// And a command of gods to this one.
+/// Both ways of giving rank refuse a monster.
 #[test]
-fn commands_of_gods_do_the_same() {
+fn only_a_player_can_be_a_god() {
     let [_, _, _, mut god] = people([GUARDS; 4]);
     god.trust = 10;
     god.log_flags = 0;
@@ -9331,8 +9335,22 @@ fn commands_of_gods_do_the_same() {
     there.world.delete();
     let refusal = "Only a player in their own body can be a god.";
     assert_eq!(rank.matches(refusal).count(), 2);
+}
 
-    let told = tell_all(gods, &NOT_YET_IN_GODS);
+/// The complete story starts afresh for each seed. Check every command
+/// and every expected omission separately in both worlds.
+#[test]
+fn commands_of_gods_do_the_same() {
+    check_gods(SEEDS[0]);
+}
+
+#[test]
+fn commands_of_gods_do_the_same_again() {
+    check_gods(SEEDS[1]);
+}
+
+fn check_gods(seed: u64) {
+    let told = tell_with(gods, &NOT_YET_IN_GODS, &[seed]);
     // An immortal monster still shows its levels, without calling itself a player.
     told.are_read_in(
         &[("player", FAY, "Your levels:"), ("player", FAY, "Ma:125")],
