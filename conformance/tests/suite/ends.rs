@@ -289,6 +289,38 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
     let mut game = Game::start(Build::Normal);
     let god = god(&mut game);
     let rooms = game.lib().join("world/Zorbane");
+    let old = game.lib().join("world/sketch");
+    let beside = game.lib().join("world/sketch.tmp");
+    let previous = game.lib().join("world/sketch.bak");
+    fs::write(&old, b"saved earlier\n").unwrap();
+    fs::write(&beside, b"another area\n").unwrap();
+    for range in ["50000 50000", "4294967297 4294967297"] {
+        let said = game.types(god, &format!("rsave {range} sketch")).text();
+        assert!(said.contains("I don't know those room #s"), "{said}");
+        assert_eq!(fs::read(&old).unwrap(), b"saved earlier\n");
+        assert!(!previous.exists());
+    }
+    for line in [
+        "create 40001 40002",
+        "goto 40001",
+        "edit exit n 40002 7 0",
+        "@",
+        "edit extra old",
+        "one@",
+        "edit extra new",
+        "two@",
+        "rsave 40001 40001 sketch",
+    ] {
+        game.types(god, line);
+    }
+    let written = fs::read(&old).unwrap();
+    assert_eq!(fs::read(&beside).unwrap(), b"another area\n");
+    assert_eq!(fs::read(&previous).unwrap(), b"saved earlier\n");
+    assert_eq!(
+        written,
+        b"#40001\n40001~\nEmpty\n~\n148 0 0\nD0\n~\n~\n5 0 40002\nE\nold~\none~\nE\nnew~\ntwo~\nS\n"
+    );
+    game.types(god, &format!("goto {ROOM}"));
     game.types(god, "edit extra wall");
     let mut lines = 0;
     while !game

@@ -2677,13 +2677,6 @@
     {
       "rule": "room-for-text",
       "bindings": {
-        "How": "sscanf",
-        "In": "do_rsave"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
         "How": "write_text",
         "In": "ClassNames"
       },
@@ -2898,13 +2891,6 @@
       "rule": "saves-are-whole",
       "bindings": {
         "How": "fopen",
-        "In": "RoomSave"
-      }
-    },
-    {
-      "rule": "saves-are-whole",
-      "bindings": {
-        "How": "fopen",
         "In": "boot_players"
       },
       "count": 4
@@ -2957,13 +2943,6 @@
       "bindings": {
         "How": "remove",
         "In": "do_mail_receive"
-      }
-    },
-    {
-      "rule": "saves-are-whole",
-      "bindings": {
-        "How": "rename",
-        "In": "do_rsave"
       }
     },
     {

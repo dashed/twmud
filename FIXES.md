@@ -476,6 +476,7 @@ so whether there were any is not known.
 | What was left for a god with `page` was shown without asking whether they are in the game. | That is asked for. Otherwise they read it when they come in. | [0365](compat/0365-whom-a-message-is-for.patch) |
 | Nothing said how long the files of `bug`, `idea`, `typo` and `wizrep` may get. | Each takes a MiB. After that you read that the file could not be opened, and what is in it stays. | [0366](compat/0366-notes-have-an-end.patch) |
 | A failed Instazone could replace the last copy of an area. | It checks the range first and finishes the new file before replacing the old one. | [0455](compat/0455-whole-zone.patch) |
+| An unsuccessful Rsave could leave a builder without the previous rooms. | Rsave keeps them until the new file and the backup are ready. Room ranges and the order of extra descriptions agree with the reader. | [0456](compat/0456-rooms-kept.patch) |
 
 ## Memory that was used wrongly
 

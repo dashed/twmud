@@ -1,0 +1,350 @@
+Keep the current area while writing rooms
+
+Rsave keeps them until the new file and the backup are ready. Room ranges and the order of extra descriptions agree with the reader.
+
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -378,6 +378,18 @@
+     failed = size || ferror(from);
+     fclose(from);
+     return failed;
++}
++
++/* Keep the active file until its replacement and backup are each whole. */
++int keep_previous_room_file(char *file)
++{
++    char backup[MAX_INPUT_LENGTH + 16];
++    if (access(file, F_OK))
++        return errno == ENOENT ? 0 : -1;
++    if (snprintf(backup, sizeof(backup), "%s.bak", file) >= (int)sizeof(backup)
++        || !builder_file("world", backup))
++        return -1;
++    return install_save(backup, write_copy, file, FLUSH_SAVE, CHOSEN_NAME);
+ }
+ 
+ /* Copies the save of a god, players.d/x/NAME, to gods.d/x/NAME. */
+diff --git a/src/recept.h b/src/recept.h
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -32,6 +32,7 @@
+ enum save_name { FIXED_NAME, CHOSEN_NAME };
+ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+ 		 enum flush_save flush, enum save_name naming = FIXED_NAME);
++int keep_previous_room_file(char *file);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer,
+ 	     enum flush_save flush = FLUSH_SAVE);
+ int SaveUnplayedChar(struct char_data* ch);
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1337,6 +1337,21 @@
+ }
+ 
+ 
++/* The two numbers, and the optional filename without folding its case. */
++static int room_request(const char *argument, room_num *first, room_num *last,
++                        char *name)
++{
++    if (!builder_number(argument, *first)) return 0;
++    if (!builder_number(argument, *last)) return 1;
++    while (isspace((unsigned char)*argument)) argument++;
++    size_t n = strcspn(argument, " \t\r\n\v\f");
++    if (!n) return 2;
++    if (n >= MAX_INPUT_LENGTH) return 0;
++    memcpy(name, argument, n);
++    name[n] = 0;
++    return 3;
++}
++
+ void do_rload(struct char_data *ch, char *argument, int cmd)
+ {
+   char i, fname[MAX_INPUT_LENGTH];
+@@ -1361,35 +1376,24 @@
+ 
+ void do_rsave(struct char_data *ch, char *argument, int cmd)
+ {
+-    char i, fname[MAX_INPUT_LENGTH];
+-    int start= -1, end = -2;
++    char typed[MAX_INPUT_LENGTH];
++    room_num first, last;
+ 
+     if (IS_NPC(ch)) return;
+-
+-    for (i = 0; *(argument + i) == ' '; i++);
+-    if (!*(argument + i)) {
+-	send_to_char("Save? Fine!  Save we must, But what?\n\r", ch);
+-	return;
+-    }
+-    if (sscanf(argument,"%d %d %s", &start, &end, fname) < 3)
+-	strcpy(fname, GET_IDENT(ch));
+-
+-    if(index(fname, '/'))
+-    {
+-	send_to_char("Sorry, the file name can not have a '/' in it.\n\r", ch);
+-	return;
+-    }
+-
+-    if ((start <= end) && (start != -1) && (end != -2)) {
+-	char from[MAX_INPUT_LENGTH + 16], to[MAX_INPUT_LENGTH + 16];
+-
+-	/* keep the old file as .bak: rename it ourselves, as the shell
+-	   would also have run anything else written in the file name */
+-	snprintf(from, sizeof(from), "world/%s", fname);
+-	snprintf(to, sizeof(to), "world/%s.bak", fname);
+-	rename(from, to);
+-	RoomSave(ch,start,end, fname);
+-    }
++    while (*argument == ' ') argument++;
++    if (!*argument) {
++        send_to_char("Save? Fine!  Save we must, But what?\n\r", ch);
++        return;
++    }
++    int fields = room_request(argument, &first, &last, typed);
++    if (fields < 2) return;
++    const char *name = fields == 3 ? typed : GET_IDENT(ch);
++    if (index(name, '/')) {
++        send_to_char("Sorry, the file name can not have a '/' in it.\n\r", ch);
++        return;
++    }
++    if (first <= last && first != -1 && last != -2)
++        RoomSave(ch, first, last, name);
+ }
+ 
+ void do_rewiz(struct char_data *ch, char *argument, int cmd)
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -981,133 +981,109 @@
+   return 0;
+ }
+ 
+-/* copy a description without its ^Ms, cut to the size of the buffer */
+-static void copy_without_cr(char *to, size_t size, const char *from)
+-{
+-   size_t x = 0;
+-
+-   for ( ; *from && (x + 1 < size) ; from++)
+-     if (*from != 13)
+-       to[x++] = *from;
+-   to[x] = '\0';
++/* The reader adds a carriage return to each line. A tilde at the end of
++   one of those lines would end the text earlier than its writer wanted. */
++static bool room_text(FILE *fp, const char *text)
++{
++    size_t size = 0;
++    bool tilde = false;
++    for (const char *p = text ? text : ""; *p; p++) {
++        if (*p == '\r') continue;
++        if (*p == '\n') {
++            if (tilde) return false;
++            size += 2;
++            tilde = false;
++        } else {
++            if (!isspace((unsigned char)*p)) tilde = *p == '~';
++            size++;
++        }
++        if (size > MAX_TEXT_LENGTH || fputc(*p, fp) == EOF) return false;
++    }
++    return fputs("~\n", fp) >= 0;
++}
++
++struct room_request_file {
++    room_num first, last;
++    char file[MAX_INPUT_LENGTH + 16];
++};
++
++static int write_rooms(FILE *fp, void *what)
++{
++    room_request_file *save = (room_request_file*) what;
++    for (room_num i = save->first; i <= save->last; i++) {
++        room_data *rp = real_roomp(i);
++        if (!rp) continue;
++        fprintf(fp, "#%ld\n", rp->number);
++        if (!room_text(fp, rp->name) ||
++            !room_text(fp, rp->description ? rp->description : "Empty")) return -1;
++
++        fprintf(fp, "%d %ld ", rp->zone, rp->room_flags);
++        if (rp->tele_targ || rp->tele_time || rp->tele_mask || rp->tele_cnt) {
++            fprintf(fp, "-1 %d %d %d ", rp->tele_time, rp->tele_targ, rp->tele_mask);
++            if (IS_SET(rp->tele_mask, TELE_COUNT))
++                fprintf(fp, "%d ", rp->tele_cnt);
++        }
++        fprintf(fp, "%d", rp->sector_type);
++        if (rp->sector_type == SECT_WATER_NOSWIM || rp->sector_type == SECT_UNDERWATER)
++            fprintf(fp, " %d %d", rp->river_speed, rp->river_dir);
++        if (rp->room_flags & TUNNEL)
++            fprintf(fp, " %d ", (int)rp->moblim);
++        fputc('\n', fp);
++        for (int j = 0; j < NUM_OF_DIRS; j++) {
++            room_direction_data *exit = rp->dir_option[j];
++            if (!exit) continue;
++            fprintf(fp, "D%d\n", j);
++            if (!room_text(fp, exit->general_description) ||
++                !room_text(fp, exit->keyword)) return -1;
++            fprintf(fp, "%d %d %ld\n", exit->exit_info & ~EX_CLOSED,
++                    exit->key, exit->to_room);
++        }
++
++        /* The loader puts each description at the head of the list. */
++        size_t count = 0;
++        for (extra_descr_data *e = rp->ex_description; e; e = e->next)
++            ++count;
++        if (count) {
++            extra_descr_data **extras;
++            CREATE(extras, extra_descr_data *, count);
++            size_t n = count;
++            for (extra_descr_data *e = rp->ex_description; e; e = e->next)
++                extras[--n] = e;
++            for (; n < count; ++n) {
++                fputs("E\n", fp);
++                if (!room_text(fp, extras[n]->keyword) ||
++                    !room_text(fp, extras[n]->description)) break;
++            }
++            FREE(extras);
++            if (n != count) return -1;
++        }
++        fputs("S\n", fp);
++    }
++    if (fflush(fp) || ferror(fp)) return -1;
++    return keep_previous_room_file(save->file);
+ }
+ 
+ void RoomSave(struct char_data *ch, room_num start, room_num end, const char *fname)
+ {
+-   char temp[MAX_STRING_LENGTH], buf[MAX_INPUT_LENGTH + 16];
+-   int rstart, rend, i, j;
+-   struct extra_descr_data *exptr;
+-   FILE *fp;
+-   struct room_data	*rp;
+-   struct room_direction_data	*rdd;
+-
+-   snprintf(buf, sizeof(buf), "world/%s", fname ? fname : GET_IDENT(ch));
+-   if(access_check(ch, buf))
+-     return;
+-
+-   if ((fp = fopen(buf,"w")) == NULL) {
+-       send_to_char("Can't write to disk now..try later \n\r",ch);
+-       return;
+-   }
+-
+-   rstart = start;
+-   rend = end;
+-
+-   if (((rstart <= -1) || (rend <= -1)) ||
+-       ((rstart > 40000) || (rend > 40000))){
+-    send_to_char("I don't know those room #s.  make sure they are all\n\r",ch);
+-    send_to_char("contiguous.\n\r",ch);
+-    fclose(fp);
+-    return;
+-   }
+-
+-   send_to_char("Saving\n",ch);
+-
+-   for (i=rstart;i<=rend;i++) {
+-
+-     rp = real_roomp(i);
+-     if (rp==NULL)
+-       continue;
+-
+-/*
+-   strip ^Ms from description
+-*/
+-     if (!rp->description)
+-       rp->description = strdup("Empty");
+-
+-     copy_without_cr(temp, sizeof(temp), rp->description);
+-
+-     fprintf(fp,"#%ld\n%s~\n%s~\n",rp->number,rp->name,temp);
+-
+-     if (!rp->tele_targ) {
+-        fprintf(fp,"%d %ld %d",rp->zone, rp->room_flags, rp->sector_type);
+-      } else {
+-	if (!IS_SET(TELE_COUNT, rp->tele_mask)) {
+-	   fprintf(fp, "%d %ld -1 %d %d %d %d", rp->zone, rp->room_flags,
+-		rp->tele_time, rp->tele_targ,
+-		rp->tele_mask, rp->sector_type);
+-	} else {
+-	   fprintf(fp, "%d %ld -1 %d %d %d %d %d", rp->zone, rp->room_flags,
+-		rp->tele_time, rp->tele_targ,
+-		rp->tele_mask, rp->tele_cnt, rp->sector_type);
+-	}
+-      }
+-     if ((rp->sector_type == SECT_WATER_NOSWIM) ||
+-	 (rp->sector_type == SECT_UNDERWATER)) {
+-        fprintf(fp," %d %d",rp->river_speed,rp->river_dir);
+-     }
+-
+-     if (rp->room_flags & TUNNEL) {
+-       fprintf(fp, " %d ", (int)rp->moblim);
+-     }
+-
+-     fprintf(fp,"\n");
+-
+-     for (j=0;j<6;j++) {
+-       rdd = rp->dir_option[j];
+-       if (rdd) {
+-          fprintf(fp,"D%d\n",j);
+-
+-	  if (rdd->general_description) {
+-	    copy_without_cr(temp, sizeof(temp), rdd->general_description);
+-
+-            fprintf(fp,"%s~\n", temp);
+-	  } else {
+-	    fprintf(fp,"~\n");
+-	  }
+-
+-	  if (rdd->keyword) {
+-	   if (strlen(rdd->keyword)>0)
+-	     fprintf(fp, "%s~\n",rdd->keyword);
+-	  } else {
+-	    fprintf(fp, "~\n");
+-	  }
+-
+-	  fprintf(fp, "%d %d %ld\n",
+-		  rdd->exit_info & ~EX_CLOSED, rdd->key, rdd->to_room);
+-       }
+-     }
+-
+-/*
+-  extra descriptions..
+-*/
+-
+-   for (exptr = rp->ex_description; exptr; exptr = exptr->next) {
+-    if (exptr->description) {
+-      copy_without_cr(temp, sizeof(temp), exptr->description);
+-
+-     fprintf(fp,"E\n%s~\n%s~\n", exptr->keyword, temp);
+-    }
+-   }
+-
+-   fprintf(fp,"S\n");
+-
+-   }
+-
+-   fclose(fp);
+-   send_to_char("\n\rDone\n\r",ch);
+-}
+-
++    room_request_file save;
++    if (!builder_range(start, end)) {
++        send_to_char("I don't know those room #s.  make sure they are all\n\r", ch);
++        send_to_char("contiguous.\n\r", ch);
++        return;
++    }
++    save.first = start;
++    save.last = end;
++    const char *name = fname ? fname : GET_IDENT(ch);
++    if (!name || !*name || strchr(name, '/') ||
++        snprintf(save.file, sizeof(save.file), "world/%s", name) >= (int)sizeof(save.file)
++        || !builder_file("world", save.file)
++        || install_save(save.file, write_rooms, &save, FLUSH_SAVE, CHOSEN_NAME)) {
++        send_to_char("Can't write to disk now..try later \n\r", ch);
++        return;
++    }
++    send_to_char("Saving\n", ch);
++    send_to_char("\n\rDone\n\r", ch);
++}
+ 
+ void RoomLoad( struct char_data *ch, room_num start, room_num end, const char *fname)
+ {
