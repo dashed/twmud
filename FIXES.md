@@ -209,6 +209,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | The strength of a charge could change after the original target left. | Only the original target gets its full strength. Others in the group can still take the charge as before. | [0431](compat/0431-the-target-of-a-charge.patch) |
 | A gateway could lead to the Void after its far end vanished. | Nobody can look or step through the gate while it waits to collapse. | [0432](compat/0432-a-gateway-with-one-end.patch) |
 | Opening a gateway could fail and leave one end behind. | Both ends must open together and the destination must exist. | [0433](compat/0433-both-ends-of-a-gateway.patch) |
+| An interrupted action could finish in the wrong place. | Items left behind stay there. What you carry remains with you. | [0442](compat/0442-still-within-reach.patch) |
 
 ## Characters and items that could be lost
 

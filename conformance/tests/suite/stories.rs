@@ -5596,8 +5596,14 @@ mpset state dummy 3
   ]
 }
 
->get_prog(100, ch=$n, me=$t) {
+>get_prog(100, ch=$n, me=$o) {
   SendToChar(\"You have \" + GetShort(me) + \" again.\", ch)
+  if(GetShort(me) == \"a travelling loaf\") {
+    SendCharToRoom(ch, 2638)
+    if(GetNum(GetInRoom(ch)) == 2638) {
+      SendToChar(\"The loaf brought you to the bank.\", ch)
+    }
+  }
 }
 ",
     ),
@@ -5808,7 +5814,21 @@ fn programs(seed: u64) -> History {
     let mut ann = knows(in_room(ROAD, ANN), Class::Ranger, &[Skill::Track]);
     ann.objects = vec![item(3010, -1)];
     let bob = knows(in_room(ROAD, BOB), Class::Cleric, &[Skill::Armor]);
+    let carries = |name| Save {
+        objects: vec![
+            Object {
+                short: b"a travelling loaf".to_vec(),
+                ..bread(1)
+            },
+            item(2, -1),
+            bag(),
+        ],
+        ..in_room(PARK, name)
+    };
     History::new("programs", seed, world)
+        .player(CID, carries(CID), false)
+        .player(HAL, carries(HAL), false)
+        .player(DEE, carries(DEE), false)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .log_in(ANN)
@@ -5900,6 +5920,33 @@ fn programs(seed: u64) -> History {
         .step("walker goes", &[(ANN, "say go north")], 60)
         .step("walker comes", &[(BOB, "north"), (ANN, "say come")], 60)
         .step("time passes", &[], 320)
+        .log_in(CID)
+        .step(
+            "on the floor",
+            &[(CID, "drop thing"), (CID, "drop bread"), (CID, "get all")],
+            5,
+        )
+        .log_in(HAL)
+        .step(
+            "in the bag",
+            &[
+                (HAL, "put thing bag"),
+                (HAL, "put bread bag"),
+                (HAL, "drop bag"),
+                (HAL, "get all bag"),
+            ],
+            7,
+        )
+        .log_in(DEE)
+        .step(
+            "the bag comes too",
+            &[
+                (DEE, "put thing bag"),
+                (DEE, "put bread bag"),
+                (DEE, "get all bag"),
+            ],
+            6,
+        )
         .stop()
 }
 
@@ -8904,6 +8951,23 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)", "Part(Readings)"];
     let told = tell_all(programs, &not_yet);
+    // Taking the bread moves them. A bag they carry is still at hand.
+    told.are_read_in(
+        &[
+            ("on the floor", CID, "The loaf brought you to the bank."),
+            ("in the bag", HAL, "The loaf brought you to the bank."),
+            (
+                "the bag comes too",
+                DEE,
+                "The loaf brought you to the bank.",
+            ),
+            ("the bag comes too", DEE, "You get thing 2 from thing 4."),
+        ],
+        &[
+            ("on the floor", CID, "You get thing 2."),
+            ("in the bag", HAL, "You get thing 2 from thing 4."),
+        ],
+    );
     told.are_read_in(
         &[
             ("the zone refuses", BOB, "Somebody is looking for you."),

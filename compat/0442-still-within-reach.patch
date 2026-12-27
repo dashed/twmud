@@ -1,0 +1,73 @@
+Keep the next item within reach
+
+An item program can move the player while they are taking several items.
+Ask before every item whether the player is still by the same floor or
+container, including a container they have taken with them.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -183,6 +183,7 @@
+     char newarg[MAX_INPUT_LENGTH];
+     int num, p;
+ 
++    const room_num here = ch->in_room;
+     argument_interpreter(argument, arg1, arg2);
+ 
+     /* get type */
+@@ -223,7 +224,7 @@
+ 	found = FALSE;
+ 	fail = FALSE;
+ 	Things floor(real_roomp(ch->in_room)->contents);
+-	while(!ch->gone && (obj_object = floor.Next())) {
++	while(!ch->gone && ch->in_room == here && (obj_object = floor.Next())) {
+ 	    if (CAN_SEE_OBJ(ch,obj_object)) {
+ 		found = TRUE;
+ 		fail = try_to_get(ch, obj_object, NULL);
+@@ -250,7 +251,7 @@
+ 	    num = 1;
+ 	}
+ 
+-	while (num != 0 && !ch->gone) {
++	while (num != 0 && !ch->gone && ch->in_room == here) {
+ 	    obj_object = get_obj_in_list_vis(ch, arg1,
+ 					     real_roomp(ch->in_room)->contents);
+ 	    if (obj_object){
+@@ -281,8 +282,10 @@
+ 	sub_object = from ? from : get_obj_vis_accessible(ch, arg2);
+ 	if (sub_object) {
+ 	    if (GET_ITEM_TYPE(sub_object)==ITEM_CONTAINER){
++		obj_ref box(sub_object);
+ 		Things inside(sub_object->contains);
+-		while(!ch->gone && (obj_object = inside.Next())) {
++		while(!ch->gone && box && room_of_object(box) == ch->in_room &&
++		      (obj_object = inside.Next())) {
+ 		    /* check for trap (jdb - 11/9) */
+ 		    if(CAN_SEE_OBJ(ch, obj_object)){
+ 			found = TRUE;
+@@ -291,6 +294,7 @@
+ 		    }
+ 
+ 		}
++		if (ch->gone || !box) return;
+       if ( foundone && (IS_PC_CORPSE(sub_object)) && \
+ 	  (ss_data(sub_object->char_name)!=GET_REAL_NAME(ch)) && \
+ 	  (ss_data(sub_object->char_name)) ) {
+@@ -340,7 +344,8 @@
+ 	    num = 1;
+ 	  }
+ 
+-	  while (num != 0 && !ch->gone) {
++	  obj_ref box(sub_object);
++	  while (num != 0 && !ch->gone && box && room_of_object(box) == ch->in_room) {
+ 
+ 	    obj_object = get_obj_in_list_vis(ch, arg1,
+ 					     sub_object->contains);
+@@ -356,6 +361,7 @@
+ 	    else
+ 	      num = 0;
+ 	  }
++	  if (ch->gone || !box) return;
+       if ( !fail && found && (IS_PC_CORPSE(sub_object)) && \
+ 	  (ss_data(sub_object->char_name)!=GET_REAL_NAME(ch)) && \
+ 	  (ss_data(sub_object->char_name)) ) {
