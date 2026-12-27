@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 use super::{CharacterId, Moved, Performing, World};
 use crate::decay::Decaying;
 use crate::effects::EffectId;
+use crate::effects::lasting::Effect;
 use crate::gods::shutdown::Next;
 use crate::pulse::{Event, Heart};
 use crate::sounds::Sounding;
@@ -51,6 +52,14 @@ pub struct Lasting {
 }
 
 impl Lasting {
+    pub(crate) fn on<'a>(&self, world: &'a World) -> Option<&'a Effect> {
+        world
+            .character(self.who)?
+            .causes()
+            .effects()
+            .get(self.effect)
+    }
+
     /// Whom the effect is on.
     pub fn who(&self) -> CharacterId {
         self.who
@@ -68,10 +77,7 @@ impl Timer {
             Timer::Zone(_) | Timer::Shutdown(_) => true,
             Timer::Sound(sound) => sound.source().is_there(world),
             Timer::Decay(item) => world.item(item.item()).is_some(),
-            Timer::Effect(lasting) => {
-                let who = world.character(lasting.who);
-                who.is_some_and(|who| who.causes().effects().get(lasting.effect).is_some())
-            }
+            Timer::Effect(lasting) => lasting.on(world).is_some(),
             Timer::Rite(rite) => rite.is_there(world),
         }
     }

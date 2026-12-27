@@ -8,8 +8,8 @@ use game::gods::last_on::laston;
 use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
-    admission, favors, gaps, judging, links, listings, messages, meteor, places, powers, raising,
-    seen, setting, show, shutdown, snoop, stat, system, through, tinkering,
+    admission, events, favors, gaps, judging, links, listings, messages, meteor, places, powers,
+    raising, seen, setting, show, shutdown, snoop, stat, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::{guard, procedures};
@@ -161,6 +161,11 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
         Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
+        Handler::Events => |play, given| {
+            let game = &mut play.game;
+            let text = events::events(&mut game.heart, &mut game.world, given.argument);
+            play.tell(given.who, &text);
+        },
         Handler::Examine => |play, given| looking::examine(play, given.who, given.argument),
         Handler::Exits => |play, given| looking::exits(play, given.who),
         Handler::Explode => uses_a_skill,
@@ -552,7 +557,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // from this whole `match`.
         Handler::Create
         | Handler::Edit
-        | Handler::Events
         | Handler::Ident
         | Handler::Instazone
         | Handler::Rload

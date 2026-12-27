@@ -38,11 +38,7 @@ impl World {
     /// What a timer is for, and who cast it, if they are still there.
     fn effect_of(&self, timer: &Lasting) -> Option<(&Effect, Option<(CharacterId, Caster)>)> {
         let who = timer.who();
-        let effect = self
-            .character(who)?
-            .causes()
-            .effects()
-            .get(timer.effect())?;
+        let effect = timer.on(self)?;
         let zone = |who| self.room(self.room_of(who)?).map(|room| room.zone);
         let caster = effect.caster.map(|caster| self.has_theirs(caster));
         let caster = caster.and_then(|caster| {

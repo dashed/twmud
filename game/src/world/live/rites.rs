@@ -274,6 +274,19 @@ impl Trap {
 }
 
 impl Performing {
+    /// The tag given to a new spell event. The set trap keeps the zero from spevent_new.
+    pub(crate) fn event_number(&self, world: &World) -> Option<i32> {
+        Some(match world.rites.get(self.rite)?.does {
+            Does::Waits { spell, .. } | Does::Remains { spell, .. } => spell.number().into(),
+            Does::Spreads { .. } | Does::Grows { .. } => Skill::Enforest.number().into(),
+            Does::Probes { .. } => Skill::Probe.number().into(),
+            Does::Surrounds { aura, .. } => aura.number(),
+            Does::Pulses { .. } => Skill::Pulse.number().into(),
+            Does::Absorbs(_) => Skill::ChargeElements.number().into(),
+            Does::Trap(..) => 0,
+        })
+    }
+
     pub(super) fn id(&self) -> RiteId {
         self.rite
     }

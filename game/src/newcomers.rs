@@ -17,6 +17,7 @@ use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
+use crate::world::text::Text;
 
 /// Whoever can make something new in the world, which draws while it changes that.
 pub trait Making: Stage {
@@ -69,6 +70,10 @@ pub fn monster(
     let who = parts.world.new_monster(number, parts.now, parts.random)?;
     let source = Source::Monster(who);
     let first = sounds::first(source.pulses(parts.world), parts);
+    let first = first.and_then(|pulses| {
+        let name = &parts.world.character(who)?.about().short_description;
+        Some((pulses, name.clone()))
+    });
     sounds::wait(source, first, parts.world);
     if procedures::asked(parts.world, who) {
         opens(who, parts);
@@ -259,7 +264,7 @@ pub fn copy(
     }
     let lasts = world.item(of).map(|of| (of.perishes(), of.hours()));
     if let Some((Some(how), hours)) = lasts {
-        let begins = decay::begin(id, how, hours, world);
+        let begins = decay::begin(id, decay::Origin::Copy(how), hours, world);
         debug_assert!(begins, "nothing new perishes yet");
     }
     Ok(id)
@@ -275,7 +280,7 @@ pub fn item_for_nobody(number: ItemNumber, parts: &mut Parts<'_, impl Random>) {
 /// All that luck has to say about a new item.
 struct Rolled {
     item: Item,
-    first_sound: Option<i32>,
+    first_sound: Option<(i32, Text)>,
 }
 
 impl Rolled {
@@ -284,12 +289,14 @@ impl Rolled {
     fn changed(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
         let kind = parts.world.item_kinds().find(item.number());
         let pulses = kind.map_or_else(|| sounds::of_item(&item), sounds::of_kind);
-        let first_sound = sounds::first(pulses, parts);
+        let name = pulses.map(|_| kind.map_or(&item.name, |kind| &kind.name).clone());
+        let first_sound = sounds::first(pulses, parts).zip(name);
         Self { item, first_sound }
     }
 
     fn new(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
-        let first_sound = sounds::first(sounds::of_item(&item), parts);
+        let first_sound =
+            sounds::first(sounds::of_item(&item), parts).map(|pulses| (pulses, item.name.clone()));
         Self { item, first_sound }
     }
 

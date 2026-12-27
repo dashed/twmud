@@ -11,7 +11,7 @@ use rules::position::Position;
 use super::damage::name_of;
 use super::{Most, begin, stop, stop_all};
 use crate::calendar::UnixTime;
-use crate::decay::How;
+use crate::decay::{How, Origin};
 use crate::effects::race;
 use crate::following;
 use crate::leaving::{self, Leaver};
@@ -64,7 +64,7 @@ pub trait Dying: Making + Saving + Sweeps {
     // Items.
 
     /// It is gone after so many hours: [`decay::begin`](crate::decay::begin).
-    fn rots(&mut self, item: ItemId, how: How, hours: i32);
+    fn rots(&mut self, item: ItemId, origin: Origin, hours: i32);
     /// The corpse of a player who died in this room outlives a crash: `savecorpse`.
     fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>);
 }
@@ -264,7 +264,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
         if let Some(room) = laid.taken_to() {
             a_demon_brings(scene, corpse, room);
         }
-        scene.rots(corpse, how, hours);
+        scene.rots(corpse, how.into(), hours);
     }
     together::all_ends(scene, who);
     leaves(scene, laid);
@@ -515,7 +515,7 @@ fn leaves_a_head(scene: &mut impl Dying, who: CharacterId, room: RoomId) {
     head.values[0] = 0;
     head.values[3] = A_HEAD;
     head.rent = Rent::NONE;
-    scene.rots(id, How::Rots, HOURS_OF_A_HEAD);
+    scene.rots(id, Origin::Head, HOURS_OF_A_HEAD);
 }
 
 /// What is written on the corpse of somebody, before and after their name: the words that mean it,

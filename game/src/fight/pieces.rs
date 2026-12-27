@@ -1,7 +1,7 @@
 //! The parts of somebody that a blow may tear off as they die: `make_fun_body_pieces` in fight.c.
 
 use super::death::{Dying, HOURS_OF_A_MONSTER, OF_A_MONSTER};
-use crate::decay::How;
+use crate::decay::Origin;
 use crate::newcomers;
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
@@ -265,6 +265,6 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
         return;
     };
     if let Ok(item) = newcomers::known_item(item, Place::Room(room), &mut scene.parts()) {
-        scene.rots(item, How::Rots, HOURS_OF_A_MONSTER);
+        scene.rots(item, Origin::BodyPart, HOURS_OF_A_MONSTER);
     }
 }

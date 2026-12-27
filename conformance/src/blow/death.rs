@@ -279,10 +279,10 @@ impl Dying for Ours<'_> {
         self.part("left", vec![self.number(who)]);
     }
 
-    fn rots(&mut self, item: ItemId, how: How, hours: i32) {
-        let of_a_player = i64::from(how == How::RotsAsPlayer);
+    fn rots(&mut self, item: ItemId, origin: decay::Origin, hours: i32) {
+        let of_a_player = i64::from(origin.how() == How::RotsAsPlayer);
         self.part("timer", vec![of_a_player, hours.into()]);
-        let begins = decay::begin(item, how, hours, &mut self.world);
+        let begins = decay::begin(item, origin, hours, &mut self.world);
         assert!(begins, "it is new");
     }
 

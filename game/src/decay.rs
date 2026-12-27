@@ -11,21 +11,70 @@ use crate::world::live::{HoursLeft, ItemId, MORGUE, Perishing, Place, World};
 
 pub use crate::world::live::HowItPerishes as How;
 
+/// How the item came to have a timer. A copy keeps the original's way of perishing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Item(How),
+    Copy(How),
+    Head,
+    BodyPart,
+}
+
+impl From<How> for Origin {
+    fn from(how: How) -> Self {
+        Self::Item(how)
+    }
+}
+
+impl Origin {
+    pub fn how(self) -> How {
+        match self {
+            Self::Item(how) | Self::Copy(how) => how,
+            Self::Head | Self::BodyPart => How::Rots,
+        }
+    }
+
+    fn tag(self, name: &[u8]) -> Vec<u8> {
+        let start = match self {
+            Self::Item(How::Rots) => "corpse ",
+            Self::Item(How::RotsAsPlayer) => "pc corpse ",
+            Self::Item(How::FallsApart) => "scraps ",
+            Self::Item(How::Fades) => "reimb ",
+            Self::Copy(_) => "copy of ",
+            Self::Head => "head ",
+            Self::BodyPart => "body part ",
+        };
+        // The mask can only see the first 255 bytes. scrap.c keeps at most 199.
+        let room = if self == Self::Item(How::FallsApart) {
+            199
+        } else {
+            255
+        };
+        let name = &name[..name.len().min(room - start.len())];
+        [start.as_bytes(), name].concat()
+    }
+}
+
 /// The timer of something that will be gone. Only [`begin`] makes one, and one for each at most:
 ///
 /// ```compile_fail,E0451
 /// use game::{decay::Decaying, world::live::Perishing};
 /// fn another(what: Perishing) -> Decaying {
-///     Decaying { what }
+///     Decaying { what, tag: Vec::new() }
 /// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
 pub struct Decaying {
     what: Perishing,
+    tag: Vec<u8>,
 }
 
 impl Decaying {
+    pub(crate) fn tag(&self) -> &[u8] {
+        &self.tag
+    }
+
     pub fn item(&self) -> ItemId {
         self.what.item()
     }
@@ -34,11 +83,16 @@ impl Decaying {
 /// From now on it has so many hours left, and is gone after them. False, and nothing changes, if it
 /// perishes already or is not there.
 #[must_use]
-pub fn begin(item: ItemId, how: How, hours: i32, world: &mut World) -> bool {
-    let Some(what) = world.perishes_in(item, how, hours) else {
+pub fn begin(item: ItemId, origin: impl Into<Origin>, hours: i32, world: &mut World) -> bool {
+    let origin = origin.into();
+    let Some(what) = world.perishes_in(item, origin.how(), hours) else {
         return false;
     };
-    world.waits(0, Decaying { what });
+    let name = world
+        .item(item)
+        .map_or(&b""[..], |item| item.name.as_bytes());
+    let tag = origin.tag(name);
+    world.waits(0, Decaying { what, tag });
     true
 }
 

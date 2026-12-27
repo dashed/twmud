@@ -40,8 +40,8 @@ impl<P> Dying for Play<'_, P> {
         presence::Scene::has_left(self, account);
     }
 
-    fn rots(&mut self, item: ItemId, how: decay::How, hours: i32) {
-        let begins = decay::begin(item, how, hours, &mut self.game.world);
+    fn rots(&mut self, item: ItemId, origin: decay::Origin, hours: i32) {
+        let begins = decay::begin(item, origin, hours, &mut self.game.world);
         debug_assert!(begins, "a corpse that has just been made perishes once");
     }
 

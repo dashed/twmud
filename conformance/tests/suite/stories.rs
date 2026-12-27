@@ -895,6 +895,15 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "events",
+        &[
+            (GOD, "events"),
+            (GOD, "events not-a-clock"),
+            (GOD, "events the P the AfF ignored"),
+            (GOD, "events real"),
+        ],
+    ),
+    (
         "exp",
         &[
             (GOD, "exp"),
@@ -1393,6 +1402,8 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "shutdown timed -5"),
             // So many seconds are more than 32 bits have.
             (GOD, "shutdown timed 40000000"),
+            (GOD, "events r the AuTo"),
+            (GOD, "events real nothing"),
             (GOD, "shutdown timed"),
             (GOD, "shutdown timed 3"),
             (GOD, "shutdown timed"),
@@ -1676,6 +1687,15 @@ fn comings_and_goings(seed: u64) -> History {
 /// does for Bob alone: Ann comes in a pulse before that one, and Cid a pulse later.
 fn things_that_sound(seed: u64) -> History {
     let story = History::new("sounds", seed, empty_world);
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        // Two at the same time. The newest comes first.
+        affects: vec![blessing_for(20, 1), blessing_for(20, 2)],
+        ..in_room(3001, GOD)
+    };
+    let story = story.player(GOD, god, false).log_in(GOD);
     let story = SOUNDING
         .iter()
         .fold(story, |story, (name, number, pulses)| {
@@ -1691,7 +1711,11 @@ fn things_that_sound(seed: u64) -> History {
             };
             let save = Save {
                 objects: vec![sounds, bag()],
-                ..in_room(3001, name)
+                ..if *name == CID {
+                    expert(3001, name, Class::Paladin, &[Skill::Aura])
+                } else {
+                    in_room(3001, name)
+                }
             };
             story.player(name, save, false)
         });
@@ -1705,7 +1729,27 @@ fn things_that_sound(seed: u64) -> History {
         .step("ann comes in", &[(ANN, "1")], 1)
         .step("bob comes in", &[(BOB, "1")], 1)
         .step("cid comes in", &[(CID, "1")], 1)
-        .step("they listen", &[], 320)
+        .step(
+            "they listen",
+            &[(GOD, "events p the Obj"), (GOD, "events pulse aff")],
+            288,
+        )
+        // Cid's next sound is in the next hour, Ann's in this one. Cid's slot is listed first.
+        .step("near the hour", &[(GOD, "events pulse object")], 32)
+        .step("after an hour", &[(GOD, "events pulse object")], 2)
+        .step("ann leaves", &[(ANN, "quit")], 5)
+        .step("one sound is gone", &[(GOD, "events pulse object")], 2)
+        // The trap waits ten seconds. The aura would act after twenty pulses, but Cid ends it.
+        .step(
+            "two clocks",
+            &[(CID, "trap sleep"), (CID, "aura decompose")],
+            3,
+        )
+        .step("a trap", &[(GOD, "events r spevent")], 2)
+        .step("an aura", &[(GOD, "events p spevent")], 2)
+        .step("cid ends the aura", &[(CID, "aura decompose")], 2)
+        .step("no aura", &[(GOD, "events p spevent")], 44)
+        .step("no trap", &[(GOD, "events r spevent")], 2)
         .stop()
 }
 
@@ -2552,7 +2596,12 @@ fn returns_from_the_dead(seed: u64) -> History {
         .log_in(GOD)
         .step(
             "a god kills them",
-            &[(GOD, "kill propann"), (GOD, "kill propdee"), (GOD, "look")],
+            &[
+                (GOD, "kill propann"),
+                (GOD, "kill propdee"),
+                (GOD, "look"),
+                (GOD, "events p pc"),
+            ],
             9,
         )
         .step("dee plays again", &[(DEE, "1"), (DEE, "look")], 9)
@@ -2573,7 +2622,11 @@ fn returns_from_the_dead(seed: u64) -> History {
             &[(ANN, "1"), (ANN, "score"), (DEE, "look"), (DEE, "score")],
             9,
         )
-        .step("what is left", &[(GOD, "look"), (BOB, "score")], 9)
+        .step(
+            "what is left",
+            &[(GOD, "look"), (BOB, "score"), (GOD, "events p pc")],
+            9,
+        )
         .stop()
 }
 
@@ -5388,6 +5441,8 @@ fn ends(seed: u64) -> History {
             "in twelve minutes",
             &[
                 (GOD, "shutdown timed 12"),
+                (GOD, "events pulse affect"),
+                (GOD, "events real"),
                 (GOD, "shutdown timed 3"),
                 (GOD, "shutdown timed"),
             ],
@@ -8330,6 +8385,24 @@ fn new_things_sound_the_same() {
 #[test]
 fn things_sound_from_the_same_pulse_on() {
     let told = tell_all(things_that_sound, &["Part(Gmcp)"]);
+    told.are_read_in(
+        &[
+            ("two clocks", CID, "You carefully lay a sleep trap"),
+            ("two clocks", CID, "You create a decompose aura"),
+            ("a trap", GOD, " spevent 0"),
+            ("an aura", GOD, " spevent 348"),
+            ("cid ends the aura", CID, "De-activating decompose aura."),
+            ("no aura", CID, "Your sleep trap goes off..."),
+            ("no aura", GOD, "Pulse Events: ("),
+            ("no trap", GOD, "Real Events: ("),
+        ],
+        &[
+            ("a trap", GOD, " spevent 348"),
+            ("an aura", GOD, " spevent 0"),
+            ("no aura", GOD, " spevent "),
+            ("no trap", GOD, " spevent "),
+        ],
+    );
     let steps = ["ann comes in", "bob comes in", "cid comes in"];
     for one in &told.tellings {
         let by_luck = steps
@@ -8338,6 +8411,21 @@ fn things_sound_from_the_same_pulse_on() {
             .filter(|(step, (_, _, pulses))| one.drawn.contains(&(step.to_string(), (0, *pulses))));
         let by_luck: Vec<_> = by_luck.map(|(step, _)| *step).collect();
         assert_eq!(by_luck, ["bob comes in"], "with seed {}", one.seed);
+        let first = &one.read[&("they listen".to_owned(), GOD.to_owned())];
+        assert_eq!(first.matches(" affect ").count(), 2, "{first}");
+        for (step, count) in [
+            ("they listen", 3),
+            ("near the hour", 3),
+            ("after an hour", 3),
+            ("one sound is gone", 2),
+        ] {
+            let text = &one.read[&(step.to_owned(), GOD.to_owned())];
+            assert_eq!(
+                text.matches(" object sound ").count(),
+                count,
+                "{step}: {text}"
+            );
+        }
     }
 }
 
@@ -9064,6 +9152,7 @@ fn the_dead_return_the_same() {
                 GOD,
                 "The corpse of Propdee is lying here.",
             ),
+            ("a god kills them", GOD, " pc corpse corpse "),
             ("before the bell", BOB, "before the bell"),
             ("one is away", BOB, returns),
             ("one plays", CID, returns),
@@ -9075,6 +9164,7 @@ fn the_dead_return_the_same() {
         &[
             ("before the bell", DEE, "before the bell"),
             ("what is left", GOD, "The corpse of"),
+            ("what is left", GOD, " pc corpse "),
         ],
     );
 }
@@ -9387,6 +9477,8 @@ fn the_game_ends_when_a_god_says_so() {
         ),
         ("in twelve minutes", GOD, "There is already a shutdown"),
         ("in twelve minutes", GOD, "in 12.0 minutes."),
+        ("in twelve minutes", GOD, " affect "),
+        ("in twelve minutes", GOD, " auto shutdown"),
         ("a quarter of one later", GOD, "in 11.8 minutes."),
         ("and half of one later", GOD, "in 11.2 minutes."),
         ("ten are left", BOB, "in 10 minutes."),
@@ -9732,6 +9824,10 @@ fn check_gods(seed: u64) {
         ("rewiz", GOD, "[Loading Player: Prophal]"),
         ("rewiz", GOD, "[Version 33 player files: "),
         ("shutdown", GOD, "in 40000000 minutes."),
+        ("events", GOD, "events <pulse|real> [mask]"),
+        ("events", GOD, "Pulse Events: ("),
+        ("events", GOD, "Real Events: ("),
+        ("shutdown", GOD, " auto shutdown"),
     ];
     told.are_read_in(&reads, &[("dee is a drunk", DEE, "find !disconnect")]);
     let never = never_done(&told.seen, of_gods().into_iter());

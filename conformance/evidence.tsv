@@ -2247,6 +2247,7 @@ gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	lin
 gods	proof	kani	game::gods::last_on::proofs::only_a_lord_can_learn_the_host_of_somebody_away	proved	linux
 oneself	proof	kani	game::notes::proofs::no_file_grows_over_its_bound	proved	linux
 oneself	proof	kani	game::oneself::magic::proofs::a_list_has_room_for_its_end	proved	linux
+gods	proof	kani	game::gods::events::proofs::only_a_live_timer_on_its_clock_is_listed	proved	linux
 gods	proof	kani	game::gods::shutdown::proofs::the_waits_add_up	proved	linux
 gods	proof	kani	game::gods::purging::proofs::only_a_certain_save_lets_a_player_leave	proved	linux
 gods	model	spec/room_magic.spock	room_spell	ok	any

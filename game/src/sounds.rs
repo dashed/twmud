@@ -12,6 +12,7 @@ use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
 use crate::world::number::Direction;
 use crate::world::template::ItemTemplate;
+use crate::world::text::Text;
 use rules::position::Position;
 
 /// A monster is due every so many pulses: `PULSE_SOUND`.
@@ -111,16 +112,27 @@ fn interval(kind: Coded<ItemKind>, pulses: i32) -> Option<i32> {
 /// ```compile_fail,E0423
 /// use game::{sounds::{Sounding, Source}, world::live::ItemId};
 /// fn another(item: ItemId) -> Sounding {
-///     Sounding(Source::Item(item))
+///     Sounding(Source::Item(item), Default::default())
 /// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
-pub struct Sounding(Source);
+pub struct Sounding(Source, Text);
 
 impl Sounding {
     pub fn source(&self) -> Source {
         self.0
+    }
+
+    /// The name it had when it began. The timer keeps this even if the item is renamed.
+    pub(crate) fn tag(&self) -> Vec<u8> {
+        let start = match self.0 {
+            Source::Monster(_) => "sound ",
+            Source::Item(_) => "object sound ",
+        };
+        let name = self.1.as_bytes();
+        let name = &name[..name.len().min(255 - start.len())];
+        [start.as_bytes(), name].concat()
     }
 }
 
@@ -135,9 +147,9 @@ pub(crate) fn first(pulses: Option<i32>, parts: &mut Parts<'_, impl Random>) -> 
 }
 
 /// Something new makes its [`first`] sound after so many pulses.
-pub(crate) fn wait(what: Source, first: Option<i32>, world: &mut World) {
-    if let Some(first) = first {
-        world.waits(first, Sounding(what));
+pub(crate) fn wait(what: Source, first: Option<(i32, Text)>, world: &mut World) {
+    if let Some((first, name)) = first {
+        world.waits(first, Sounding(what, name));
     }
 }
 
