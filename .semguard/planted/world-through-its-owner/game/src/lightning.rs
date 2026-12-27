@@ -115,3 +115,7 @@ fn planted_teacher(world: &mut crate::world::live::World, who: CharacterId, item
     let _ = world.paid_lesson(who, who, item); //~ world-through-its-owner
     let _ = world.refuses_gift(who, item); //~ world-through-its-owner
 }
+
+fn planted_storm(world: &mut crate::world::live::World) {
+    world.set_chaos(true); //~ world-through-its-owner
+}

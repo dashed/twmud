@@ -4,16 +4,18 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
-use game::world::template::Specials;
+use game::world::live::World;
+use game::world::template::{Definitions, Specials};
 
 pub const USAGE: &str = "\
-Usage: server [-a] [-n] [-s] [-w] [-b ADDRESS] [-d FOLDER] PORT
+Usage: server [-a] [-n] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
        server --missing
 
   -a  new characters need nobody to let them in
   -n  no passwords, on an address of this machine only
   -s  leave compiled procedures unassigned
   -w  only gods may come in
+  -x  start on a night of chaos
   --missing  lists what the C++ server does and this one does not yet";
 
 /// What the server is told as it starts.
@@ -29,6 +31,8 @@ pub struct Options {
     pub passwords: bool,
     /// Whether rooms, monsters and items get their compiled procedures.
     pub specials: Specials,
+    /// Start with the same setting as when a god starts a night of chaos.
+    pub chaos: bool,
     /// Only gods come in: `wizlock`.
     pub locked: bool,
 }
@@ -44,6 +48,7 @@ impl Options {
             asks_gods: true,
             passwords: true,
             specials: Specials::Assigned,
+            chaos: false,
             locked: false,
         };
         let mut words = words.into_iter();
@@ -58,6 +63,7 @@ impl Options {
                 Some("-n") => options.passwords = false,
                 Some("-s") => options.specials = Specials::Suppressed,
                 Some("-w") => options.locked = true,
+                Some("-x") => options.chaos = true,
                 Some("-d") => options.lib = next()?.into(),
                 Some("-b") => {
                     let word = next()?.into_string().ok();
@@ -76,5 +82,13 @@ impl Options {
         }
         options.port = port.ok_or("On which port?")?;
         Ok(options)
+    }
+
+    /// The initial setting applies only when the world is made. A god
+    /// can end or begin a night of chaos during play.
+    pub fn world(&self, definitions: Definitions) -> World {
+        let mut world = World::new(definitions);
+        world.set_chaos(self.chaos);
+        world
     }
 }

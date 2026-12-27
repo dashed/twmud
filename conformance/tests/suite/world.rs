@@ -458,7 +458,13 @@ fn a_world_is_only_what_its_files_say() {
         world::beginners(all.clone(), 7),
         theirs.lines().collect::<Vec<_>>()
     );
-    let mut plain = game::world::live::World::new(all);
+    let night = server::options::Options::read(["-x", "1025"].map(Into::into)).unwrap();
+    let chaos = night.world(template::Definitions::default());
+    assert!(chaos.is_chaos_night());
+    assert_eq!(chaos.duels(), game::world::live::Duels::Guilds);
+
+    let mut plain = opt.world(all);
+    assert!(!plain.is_chaos_night());
     let kind = game::world::number::MonsterNumber(5432);
     let who = plain
         .new_monster(kind, world::NOW, &mut live::Lowest)

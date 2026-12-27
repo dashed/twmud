@@ -25,7 +25,6 @@ use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
 use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Prompt, Sessions, Site};
 use game::telling::Telling;
-use game::world::live::World;
 use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
@@ -109,7 +108,7 @@ impl<H: Host> Server<H> {
             ("zones", written.zones.len()),
         ];
         let (programs, problems) = Programs::read(written);
-        let world = World::new(loaded.definitions);
+        let world = options.world(loaded.definitions);
         let door = Door {
             locked: options.locked,
             newcomers: match options.asks_gods {
@@ -153,6 +152,9 @@ impl<H: Host> Server<H> {
         };
         if !game.world.has_specials() {
             game.log(b"Suppressing assignment of special routines.");
+        }
+        if game.world.is_chaos_night() {
+            game.log(b"CHAOS engaged");
         }
         if let Err(why) = game.files.is_ready_for_a_crash() {
             game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());

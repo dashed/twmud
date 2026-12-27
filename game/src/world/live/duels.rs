@@ -62,7 +62,7 @@ impl Duels {
     }
 }
 
-/// What the gods have set for the whole game. Only their commands change it.
+/// Initial settings for the world. Once play begins only the gods can change them.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Decrees {
     /// `PKILLABLE`
@@ -220,7 +220,7 @@ impl World {
         self.decrees.duels = duels;
     }
 
-    /// A night of chaos begins or ends: `set chaos`.
+    /// A night of chaos begins with `-x`. A god begins or ends one with `set chaos`.
     pub fn set_chaos(&mut self, is_on: bool) {
         self.decrees.chaos = is_on;
     }

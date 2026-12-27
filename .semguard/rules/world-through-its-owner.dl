@@ -83,6 +83,8 @@ owner("has_papers", "game::gods::setting"). owner("seems_of_guild", "game::gods:
 owner("has_alignment", "game::gods::setting"). owner("turns_trackless", "game::gods::setting").
 owner("is_of_race", "game::gods::setting"). owner("set_alms", "game::gods::setting").
 owner("set_chaos", "game::gods::setting"). owner("opens_groups", "game::gods::setting").
+% The startup option sets chaos only on the newly made world.
+owner("set_chaos", "server::options::Options::world").
 owner("keeps_peace", "game::gods::setting"). owner("makes_areas_deadly", "game::gods::setting").
 owner("casino_has", "game::gods::setting").
 owner("allow_duels", "game::gods::setting"). owner("allow_duels", "game::pkill").
