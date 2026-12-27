@@ -696,6 +696,16 @@ static struct char_data *for_skill(int nr, int type)
 
 #define make_mobile for_skill
 #define make_object watch_bottle
+static track_path *before_search;
+static bool returned_trail;
+
+static void note_trail(track_path *trail)
+{
+    if (!returned_trail && trail && trail == before_search) returned_trail = true;
+    path_kill(trail);
+}
+
+#define path_kill note_trail
 #define hurt_oneself note_own_hurt
 #define DamageTrivia note_aura
 /* The driver checks every table lookup made by skills.c. */
@@ -718,6 +728,7 @@ static struct checked_items {
 #undef make_object
 #undef make_mobile
 #undef obj_index
+#undef path_kill
 #undef DamageTrivia
 #undef hurt_oneself
 #undef do_death_trap
@@ -1544,7 +1555,13 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
+    before_search = person[who].ch->hunt_info;
+    returned_trail = false;
     typed_line(person[who].ch, rest + 1);
+    if (!returned_trail && before_search && before_search != person[who].ch->hunt_info) {
+        fputs("the old trail was left behind\n", stderr);
+        exit(23);
+    }
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;

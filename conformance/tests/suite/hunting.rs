@@ -200,6 +200,46 @@ const WALKS: [&str; 6] = [
 
 #[test]
 fn a_trail_leads_the_same_way() {
+    use crate::spells::{in_a_field, rig, somebody};
+    use conformance::spells::{Door, Place};
+    use game::class::Class;
+    use game::skills::Skill;
+    use game::world::number::ItemNumber;
+
+    let mut server = rig();
+    let mut ranger = somebody();
+    ranger.is_also(Class::Ranger, 5);
+    ranger.knows.push((Skill::Track, 50));
+    let mut quarry = somebody();
+    quarry.is_also(Class::Thief, 10);
+    quarry.place = Place::Far;
+    let mut scene = in_a_field(vec![ranger, quarry, somebody()]);
+    let door = Door {
+        from: Place::Here,
+        way: Direction::East,
+        to: Place::Near.room(),
+        names: "door",
+        flags: DoorFlags::ISDOOR.with(DoorFlags::CLOSED),
+        key: ItemNumber(-1),
+    };
+    scene.doors = vec![
+        door,
+        Door {
+            from: Place::Near,
+            to: Place::Far.room(),
+            way: Direction::South,
+            ..door
+        },
+    ];
+
+    let lines = ["hunt person1".into(), "hunt person2".into()];
+    let seen = scene.server_reads_all(&mut server, &lines, 0);
+    assert!(seen[0].read_by(0).contains("to the east"));
+    assert!(seen[1].read_by(0).contains("unable to find traces"));
+    assert_eq!(seen[0].people[0].waits, 12);
+    assert_eq!(seen[1].people[0].waits, 12);
+    drop(server);
+
     let mut server = Server::new(program());
     reaches(&WALKS, 1_000, some_walk, |walk| {
         let land = &walk.land;
