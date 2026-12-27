@@ -1580,16 +1580,20 @@ fn empty_world(label: &str) -> World {
     world_with(label, &[])
 }
 
+fn berserk_charm(position: i16) -> Object {
+    const APPLY_SPELL: i16 = 29;
+    let mut charm = item(1, position);
+    charm.affects[0] = (APPLY_SPELL, AffectFlags::BERSERK.0 as i32);
+    charm
+}
+
 /// Two who come for the first time, leave and come back in every way that there is. A third one chooses the
 /// temple where they are.
 fn comings_and_goings(seed: u64) -> History {
     const TEMPLE: i32 = 3001;
-    const APPLY_SPELL: i16 = 29;
-    let mut charm = item(1, HELD);
-    charm.affects[0] = (APPLY_SPELL, AffectFlags::BERSERK.0 as i32);
     let cid = Save {
         home: GUARDS,
-        objects: vec![charm],
+        objects: vec![berserk_charm(HELD)],
         ..in_room(TEMPLE, CID)
     };
     let mut story = History::new("comings", seed, empty_world)
@@ -8655,6 +8659,8 @@ fn programs_of_fights(seed: u64) -> History {
         wear_flags: 1 | 2,
         ..item(0, 1)
     }];
+    // Ann holds it only after the fight and its programs have been seen.
+    ann.objects.push(berserk_charm(-1));
     // A god elsewhere hears of a killing and a saved corpse through the log.
     let reader = Save {
         trust: 9,
@@ -8698,6 +8704,9 @@ fn programs_of_fights(seed: u64) -> History {
             60,
         )
         .step("time passes", &[(ANN, "look")], 320)
+        .step("a charm", &[(ANN, "hold thing"), (GOD, "goto 0")], 4)
+        // Transfer leaves the fight for the next round to end in the peaceful Void.
+        .step("at peace in the Void", &[(GOD, "transfer propann")], 16)
         .stop()
 }
 
@@ -8734,6 +8743,13 @@ fn programs_of_fights_do_the_same() {
             ),
         ],
         &[("dee dies", DEE, menu), ("eve dies", EVE, menu)],
+    );
+    told.are_read_in(
+        &[
+            ("at peace in the Void", GOD, "arrives with a blinding flash"),
+            ("at peace in the Void", ANN, "You come to your senses."),
+        ],
+        &[("at peace in the Void", GOD, "comes to")],
     );
     told.are_read(&[
         "Ouch, ",

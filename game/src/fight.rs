@@ -18,7 +18,7 @@ use crate::spells::{LetsOut, together};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId, World};
-use crate::world::number::Direction;
+use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::Blow as Text;
 use rules::position::Position;
 
@@ -169,7 +169,12 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
 /// sits or sleeps gets up, also when they fight nobody.
 pub fn stop(scene: &mut impl Stage, who: CharacterId) {
     if comes_to_their_senses(scene, who) {
-        scene.act(&Act::new("$n comes to $s senses.\n\r", who), To::Room);
+        // In the Void only the fighter hears it.
+        let world = scene.world();
+        let room = world.room_of(who).and_then(|id| world.room(id));
+        if room.is_some_and(|room| room.number() > RoomNumber::VOID) {
+            scene.act(&Act::new("$n comes to $s senses.\n\r", who), To::Room);
+        }
     }
     let world = scene.world_mut();
     if world.stop_fight(who).is_none() {
