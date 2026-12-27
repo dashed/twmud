@@ -1,0 +1,135 @@
+A ship can dock even when there is nobody to land
+
+Ask for each member of the crew as before. If no such monster can
+be made, leave their place empty.
+
+Keep the pirate separate from the people hurt by the weather.
+All four weather losses now take hit points in one place.
+
+diff --git a/src/weather.c b/src/weather.c
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -1,5 +1,6 @@
+ #include "config.h"
+ #include <stdio.h>
++#include <limits.h>
+ #include <string.h>
+ 
+ #if USE_stdlib
+@@ -42,6 +43,14 @@
+ 		weather_change();
+ }
+ 
++/* The weather takes points directly. Each disaster updates the
++ * position at its own time, after other losses or messages. */
++static void hurt_by_weather(struct char_data *ch, int by)
++{
++    if (by > 0)
++        GET_HIT(ch) = MAX(GET_HIT(ch), INT_MIN + by) - by;
++}
++
+ static struct char_data *last_char_hit=NULL;
+ 
+ void beware_lightning(void)
+@@ -107,7 +116,7 @@
+ 	       if (HasClass(victim, CLASS_DRUID))
+ 	         continue;		// Druids own nature...they won't get hit
+ 
+-               GET_HIT(victim) -= dam;
++               hurt_by_weather(victim, dam);
+ 	       last_char_hit = victim;
+ 
+                act("$CwKAZAK! $CNa lightning bolt hits $n.  You hear a sick sizzle.",
+@@ -145,6 +154,14 @@
+    }	/* while loop */
+ }
+ 
++
++static void another_pirate(void)
++{
++    struct char_data *pirate = make_mobile(529, VIRTUAL);
++
++    if (pirate)
++        char_to_room(pirate, 3144);
++}
+ 
+ void another_hour(int mode)
+ {
+@@ -214,7 +231,7 @@
+                         }
+                         else if(!IS_IMMORTAL(mob))
+                         {
+-                            GET_HIT(mob)-=(number(50,200));
++                            hurt_by_weather(mob, number(50,200));
+                             update_pos(mob);
+                             if(GET_POS(mob)==POSITION_DEAD) {
+                                 sprintf(buf,"$CR### %s was just killed by the volcano!$CN\n\r", GET_NAME(mob));
+@@ -260,24 +277,17 @@
+ 		    real_roomp(3144)->dir_option[1]->exit_info=0;
+ 		    real_roomp(3144)->dir_option[1]->key=-1;
+ 		    real_roomp(3144)->dir_option[1]->to_room=pirateroom;
+-		    mob = make_mobile(529, VIRTUAL);
+-		    char_to_room(mob, 3144);
+-		    mob = make_mobile(529, VIRTUAL);
+-		    char_to_room(mob, 3144);
+-		    mob = make_mobile(529, VIRTUAL);
+-		    char_to_room(mob, 3144);
++		    another_pirate();
++		    another_pirate();
++		    another_pirate();
+ 		    if(PIRATEQST==1 || PIRATEQST==3) {
+-			mob = make_mobile(529,VIRTUAL);
+-			char_to_room(mob, 3144);
++			another_pirate();
+ 		    }
+ 		    if(PIRATEQST==1) {
+-			mob = make_mobile(529,VIRTUAL);
+-			char_to_room(mob, 3144);
++			another_pirate();
+ 		    }
+-		    mob = make_mobile(529, VIRTUAL);
+-		    char_to_room(mob, 3144);
+-		    mob = make_mobile(529, VIRTUAL);
+-		    char_to_room(mob, 3144);
++		    another_pirate();
++		    another_pirate();
+ 		    PIRATE=1;
+ 		    if(number(1,2)==1)
+ 			send_to_all("The Town Crier shouts 'Oh no! The pirates have docked to raid all of Sanctuary!'\n\r");
+@@ -347,7 +357,7 @@
+ 			}
+ 			else if(!IS_IMMORTAL(mob))
+ 			{
+-			    GET_HIT(mob)-=(number(10,45));
++			    hurt_by_weather(mob, number(10,45));
+ 			    update_pos(mob);
+ 			    if(GET_POS(mob)==POSITION_DEAD) {
+ 				sprintf(buf,"$CR### %s was just killed in the earthquake!$CN\n\r", GET_NAME(mob));
+@@ -379,15 +389,12 @@
+ 		else
+ 		    send_to_all("The bank teller shouts 'Argh! "
+ 				"One of these pirates is trying to steal my gold!'\n\r");
+-		mob = make_mobile(529,VIRTUAL);
+-		char_to_room(mob, 3144);
++		another_pirate();
+ 		if(PIRATEQST==1 || PIRATEQST==3) {
+-		    mob=make_mobile(529,VIRTUAL);
+-		    char_to_room(mob, 3144);
++		    another_pirate();
+ 		}
+ 		if(PIRATEQST==1) {
+-		    mob=make_mobile(529,VIRTUAL);
+-		    char_to_room(mob, 3144);
++		    another_pirate();
+ 		}
+ 	    }
+ 	    break;
+@@ -479,7 +486,7 @@
+                         }
+                         else if(!IS_IMMORTAL(mob))
+                         {
+-                            GET_HIT(mob)-=(number(50,150));
++                            hurt_by_weather(mob, number(50,150));
+                             pay_mana(mob, (number(50,150)));
+                             pay_move(mob, (number(50,150)));
+                             update_pos(mob);

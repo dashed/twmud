@@ -1687,13 +1687,6 @@
       "rule": "points-have-owners",
       "bindings": {
         "Field": "hit",
-        "In": "beware_lightning"
-      }
-    },
-    {
-      "rule": "points-have-owners",
-      "bindings": {
-        "Field": "hit",
         "In": "do_canibalize"
       },
       "count": 2
