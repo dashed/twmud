@@ -41,9 +41,28 @@ pub(crate) use reader::{is_space, number, without_space};
 
 use reader::{Findings, Reader};
 
+/// Only the normal startup assigns compiled procedures. Both kinds of startup
+/// load the programs written for rooms, zones, items and monsters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Specials {
+    #[default]
+    Assigned,
+    Suppressed,
+}
+
+impl Specials {
+    /// Shops are read as part of assigning the keepers.
+    pub fn reads(self, name: &str) -> bool {
+        self == Self::Assigned || name != SHOPS
+    }
+}
+
 /// The files of a world, by their name below its directory, with a `/` between the parts.
 #[derive(Clone, Debug, Default)]
-pub struct Files(BTreeMap<String, Vec<u8>>);
+pub struct Files {
+    by_name: BTreeMap<String, Vec<u8>>,
+    specials: Specials,
+}
 
 const ROOMS: &str = "tinyworld.wld";
 const ZONES: &str = "tinyworld.zon";
@@ -55,16 +74,23 @@ const SHOPS: &str = "tinyworld.shp";
 const FOLDERS: [&str; 3] = ["mobprogs", "progs", "greeting"];
 
 impl Files {
+    pub fn for_game(specials: Specials) -> Self {
+        Self {
+            specials,
+            ..Self::default()
+        }
+    }
+
     pub fn insert(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
-        self.0.insert(name.into(), bytes);
+        self.by_name.insert(name.into(), bytes);
     }
 
     pub fn get(&self, name: &str) -> Option<&[u8]> {
-        self.0.get(name).map(Vec::as_slice)
+        self.by_name.get(name).map(Vec::as_slice)
     }
 
     fn entry(&self, name: &str) -> Option<(&str, &[u8])> {
-        let (name, bytes) = self.0.get_key_value(name)?;
+        let (name, bytes) = self.by_name.get_key_value(name)?;
         Some((name, bytes))
     }
 
@@ -98,6 +124,7 @@ pub struct Definitions {
     pub rooms: BTreeMap<RoomNumber, Room>,
     pub monsters: Table<MonsterTemplate>,
     pub items: Table<ItemTemplate>,
+    pub specials: Specials,
     pub shops: Vec<Shop>,
     pub programs: Programs,
 }
@@ -161,7 +188,11 @@ pub fn load(files: &Files) -> Result<Loaded, LoadError> {
         zones,
         monsters: monster::load(files, MONSTERS, &mut findings)?,
         items: item::load(files, ITEMS, &mut findings)?,
-        shops: shop::load(files, SHOPS, &mut findings)?,
+        specials: files.specials,
+        shops: match files.specials {
+            Specials::Assigned => shop::load(files, SHOPS, &mut findings)?,
+            Specials::Suppressed => Vec::new(),
+        },
         programs: Programs::default(),
     };
     definitions.programs = program::load(files, &definitions, &mut findings)?;

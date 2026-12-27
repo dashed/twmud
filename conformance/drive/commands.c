@@ -126,7 +126,8 @@ static void told(void)
 static void set(const char *what, long value)
 {
     struct char_data *real = hero.orig ? hero.orig : &hero;
-    if (!strcmp(what, "frozen")) hero.freeze = value;
+    if (!strcmp(what, "no_specials")) no_specials = value;
+    else if (!strcmp(what, "frozen")) hero.freeze = value;
     else if (!strcmp(what, "connected")) hero.desc = value ? &connection : 0;
     else if (!strcmp(what, "monster")) {
         /* 0 a player, 1 a monster, 2 a player in the shape of one */
@@ -227,6 +228,7 @@ static void begin_again(void)
         mob_index[i].func = obj_index[i].func = 0;
         mob_index[i].mobprogs2 = obj_index[i].objprogs2 = 0;
     }
+    no_specials = 0;
     count = aliases = 0;
 }
 

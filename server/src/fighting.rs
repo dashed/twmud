@@ -3,11 +3,10 @@
 
 use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
-use game::monsters::Scene;
+use game::monsters::{Scene, procedures};
 use game::program::Handled;
 use game::scraps::{self, Harm};
 use game::spells::{self, LetsOut, Unleashed};
-use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Gone, Here, ItemId, Settled};
 use game::world::number::Direction;
 use game::world::template;
@@ -62,7 +61,7 @@ impl<P> fight::Scene for Play<'_, P> {
         let begins = &mut moment::Moment::begins();
         match besides {
             Besides::Special => {
-                if self.has_flag(who, MonsterFlags::SPEC) {
+                if procedures::asked(&self.game.world, who) {
                     let _ = self.procedure(who);
                 }
             }

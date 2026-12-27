@@ -115,6 +115,7 @@ impl Line {
             aliases: Vec::new(),
             owners: owners.collect(),
             is_handed_on: false,
+            no_specials: false,
         }
     }
 

@@ -135,7 +135,7 @@ fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<(), Gone> {
         }
         return Ok(());
     }
-    if is(scene, who, MonsterFlags::SPEC) && scene.world().opponent(who).is_none() {
+    if procedures::asked(scene.world(), who) && scene.world().opponent(who).is_none() {
         match scene.procedure(who)? {
             Procedure::Everything(_) => return Ok(()),
             Procedure::GoesOn(_) => {}

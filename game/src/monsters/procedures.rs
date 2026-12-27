@@ -6,6 +6,7 @@ use crate::class::Class;
 use crate::commands::Whose;
 use crate::random::Random;
 use crate::spells::working::Magic;
+use crate::world::flags::MonsterFlags;
 use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
 use crate::{shapes, shops};
@@ -41,6 +42,15 @@ macro_rules! procedures {
     };
 }
 
+/// Whether the game should try this monster's procedure. A monster can
+/// still have the flag when assignment was suppressed. Keep the flag then.
+pub fn asked(world: &World, who: CharacterId) -> bool {
+    world.has_specials()
+        && world
+            .character(who)
+            .is_some_and(|one| one.traits().flags.has(MonsterFlags::SPEC))
+}
+
 /// What this monster has, or a player in the shape of one. The server asks for it only while its flags say
 /// that it has one.
 pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
@@ -51,6 +61,9 @@ pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
 }
 
 fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> Option<Compiled> {
+    if !world.has_specials() {
+        return None;
+    }
     match shops::kept_by(world, who) {
         Some(_) => Some(ShopKeeper),
         None => listed(kind),

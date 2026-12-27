@@ -12,7 +12,6 @@ use crate::random::Random;
 use crate::shops;
 use crate::sounds::{self, Source};
 use crate::telling::Stage;
-use crate::world::flags::MonsterFlags;
 use crate::world::live::life::{LaidOut, Lost};
 use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
@@ -71,8 +70,7 @@ pub fn monster(
     let source = Source::Monster(who);
     let first = sounds::first(source.pulses(parts.world), parts);
     sounds::wait(source, first, parts.world);
-    let is = parts.world.character(who);
-    if is.is_some_and(|is| is.traits().flags.has(MonsterFlags::SPEC)) {
+    if procedures::asked(parts.world, who) {
         opens(who, parts);
         procedures::start(parts.world, who);
     }

@@ -75,16 +75,19 @@ impl Files {
     }
 
     /// Those of the world and of the texts. No player's file is opened.
-    pub fn of_the_world(&self) -> io::Result<template::Files> {
-        let mut files = template::Files::default();
+    pub fn of_the_world(&self, specials: template::Specials) -> io::Result<template::Files> {
+        let mut files = template::Files::for_game(specials);
         for name in self.names()? {
+            if !specials.reads(&name) {
+                continue;
+            }
             let bytes = fs::read(self.lib.join(&name))?;
             files.insert(name, bytes);
         }
         Ok(files)
     }
 
-    /// The names of the files that [`of_the_world`](Files::of_the_world) reads.
+    /// The names that a normal startup reads.
     pub fn names(&self) -> io::Result<Vec<String>> {
         let mut names = Vec::new();
         add_names(&mut names, &self.lib, "")?;

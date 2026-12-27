@@ -179,6 +179,10 @@ impl Scene for Acting<'_> {
         player.map(|player| &player.settings.aliases)
     }
 
+    fn has_specials(&self) -> bool {
+        self.play.game.world.has_specials()
+    }
+
     fn special(&mut self, owner: Owner, command: CommandNumber, argument: &[u8]) -> bool {
         let who = self.play.player();
         specials::takes(&mut self.play, owner, who, command, argument)

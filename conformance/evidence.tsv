@@ -1206,6 +1206,7 @@ commands	model	spec/commands.spock	bug_monsters_before_what_is_worn	invariant(Li
 commands	model	spec/commands.spock	limit_specials_change_who_may	invariant(Line::only_who_may_runs)	any
 commands	proof	kani	game::commands::actor::proofs::who_may_use_a_command	proved	linux
 commands	proof	kani	game::commands::actor::proofs::one_wrong_level_is_noticed	refuted	linux
+commands	proof	kani	game::commands::dispatch::proofs::who_hears_a_step_or_a_line	proved	linux
 commands	refused	doc-tests of game	commands::typing::TypedLine - compile fail #1	ok	any
 commands	refused	doc-tests of game	commands::typing::TypedLine - compile fail #2	ok	any
 commands	live	suite	commands::the_table_is_the_servers	ok	any

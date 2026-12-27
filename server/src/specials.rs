@@ -24,7 +24,6 @@ use game::pawnshop::PAWNSHOP;
 use game::pets::PET_SHOPS;
 use game::player::saving::Kept;
 use game::shapes::Still;
-use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Item, RoomId, World};
 use game::world::number::RoomNumber;
 use game::{
@@ -175,7 +174,7 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
     match owner {
         Owner::Room(room) => play.game.rooms.get(world, room).map(Found::Of),
         // Without this flag a monster has no procedure, whatever its kind has.
-        Owner::Character(who) if !play.has_flag(who, MonsterFlags::SPEC) => None,
+        Owner::Character(who) if !procedures::asked(world, who) => None,
         Owner::Character(who) => in_monster(world, who),
         Owner::Item(item) => in_item(world.item(item)?),
     }
@@ -183,6 +182,7 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
 
 /// Only the rooms there at boot receive a procedure. A later one with the same
 /// number has its own handle. Nothing comes or goes from this table during play.
+#[derive(Default)]
 pub(crate) struct Rooms {
     assigned: BTreeMap<RoomId, Procedure>,
     store: game::storeroom::Storeroom,
@@ -190,6 +190,9 @@ pub(crate) struct Rooms {
 
 impl Rooms {
     pub(crate) fn assign(world: &World) -> Self {
+        if !world.has_specials() {
+            return Self::default();
+        }
         let placed =
             assignments().filter_map(|(number, what)| Some((world.find_room(number)?, what)));
         Self {
@@ -365,7 +368,9 @@ impl<P> stat::Scene for Play<'_, P> {
         let world = &self.game.world;
         match of {
             Owner::Character(who) => procedures::of(world, who).is_some(),
-            Owner::Item(item) => world.item(item).and_then(of_item).is_some(),
+            Owner::Item(item) => {
+                world.has_specials() && world.item(item).and_then(of_item).is_some()
+            }
             Owner::Room(room) => self.game.rooms.get(world, room).is_some(),
         }
     }

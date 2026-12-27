@@ -95,7 +95,9 @@ impl<H: Host> Server<H> {
         let files = Files::of(&options.lib);
         let calendar = Calendar::start(now, &mut random);
         let calendar = calendar.map_err(|_| failed(&"the clock is before the calendar begins"))?;
-        let read = files.of_the_world().map_err(|why| failed(&why))?;
+        let read = files
+            .of_the_world(options.specials)
+            .map_err(|why| failed(&why))?;
         let texts = Texts::load(&read).map_err(|why| failed(&why))?;
         let loaded = template::load(&read).map_err(|why| failed(&why))?;
         let written = &loaded.definitions.programs;
@@ -149,6 +151,9 @@ impl<H: Host> Server<H> {
             end: None,
             files,
         };
+        if !game.world.has_specials() {
+            game.log(b"Suppressing assignment of special routines.");
+        }
         if let Err(why) = game.files.is_ready_for_a_crash() {
             game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
         }

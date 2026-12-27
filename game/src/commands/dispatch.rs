@@ -113,6 +113,9 @@ pub trait Scene: Hearers {
     /// Those of the player whose character it is.
     fn aliases(&self) -> Option<&Aliases>;
 
+    /// Whether any compiled procedure was assigned when this world started.
+    fn has_specials(&self) -> bool;
+
     /// Call the special procedure of `owner`, if there is one. Whether it takes the line.
     fn special(&mut self, owner: Self::Owner, number: CommandNumber, argument: &[u8]) -> bool;
 
@@ -340,6 +343,23 @@ pub fn answer<S: Hearers>(
     None
 }
 
+enum Hearing {
+    Skip,
+    Place,
+    Ask,
+}
+
+/// Walking calls special itself. Only that call can still put a lost
+/// character in room 3001 when the game started without procedures.
+fn hearing(assigned: bool, somewhere: bool, number: CommandNumber) -> Hearing {
+    match (assigned, somewhere) {
+        (true, true) => Hearing::Ask,
+        (true, false) => Hearing::Place,
+        (false, false) if number.walks() => Hearing::Place,
+        (false, _) => Hearing::Skip,
+    }
+}
+
 /// Have the special procedures around a character hear a command, and say whose took it: what
 /// `special` in `interpreter.c` does. Each step of a walk does it too, with the number of its
 /// direction and no argument.
@@ -348,9 +368,13 @@ pub fn ask_specials<S: Scene>(
     number: CommandNumber,
     argument: &[u8],
 ) -> Option<Holder> {
-    if !scene.speaker()?.somewhere {
-        scene.place();
-        return None;
+    match hearing(scene.has_specials(), scene.speaker()?.somewhere, number) {
+        Hearing::Skip => return None,
+        Hearing::Place => {
+            scene.place();
+            return None;
+        }
+        Hearing::Ask => {}
     }
     for holder in SPECIALS {
         for list in scene.lists(holder) {
@@ -375,4 +399,29 @@ fn after<S: Hearers>(scene: &S, owner: S::Owner) -> Option<S::Owner> {
     let members = scene.members(scene.list_of(owner)?);
     let mut behind = members.into_iter().skip_while(|one| *one != owner);
     behind.nth(1)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn who_hears_a_step_or_a_line() {
+        let assigned = kani::any();
+        let somewhere = kani::any();
+        let number = CommandNumber(kani::any());
+        let next = hearing(assigned, somewhere, number);
+        let called = assigned || number.0 <= 6;
+        assert_eq!(matches!(next, Hearing::Ask), assigned && somewhere);
+        assert_eq!(matches!(next, Hearing::Place), called && !somewhere);
+        kani::cover!(matches!(next, Hearing::Ask) && number.0 == 15, "look");
+        kani::cover!(
+            matches!(next, Hearing::Skip) && !somewhere,
+            "nobody hears it"
+        );
+        kani::cover!(
+            !assigned && matches!(next, Hearing::Place) && number.0 == 6,
+            "down"
+        );
+    }
 }

@@ -5,13 +5,14 @@
 
 use crate::calendar::UnixTime;
 use crate::leaving::{self, Leaver};
+use crate::monsters::procedures::{self, Compiled};
 use crate::movement::come_into;
 use crate::player::saving::{Kept, Saving, save};
 use crate::pulse::ROUND;
 use crate::recovery;
 use crate::sight::View;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::{Back, Built, CannotChange, CharacterId, Energy, Kind, Store, Taking};
+use crate::world::live::{Back, Built, CannotChange, CharacterId, Energy, Store, Taking, World};
 use crate::world::number::{MonsterNumber, RoomNumber};
 use crate::zones::{self, Sweeps};
 use crate::{fight, following};
@@ -35,13 +36,14 @@ struct Words {
     others: &'static str,
 }
 
-const fn words(shape: Kind) -> Words {
-    match shape {
-        Kind::Monster(POOL) => Words {
+fn words(world: &World, body: CharacterId) -> Option<Words> {
+    world.character(body)?;
+    Some(match procedures::of(world, body) {
+        Some(Compiled::LiquidProc) => Words {
             own: "You solidify and return to your original form.\n\r",
             others: "$n begins to stir and solidify, reforming as $N.",
         },
-        Kind::Monster(COCOON) => Words {
+        Some(Compiled::CocoonProc) => Words {
             own: "You come out of your regenerative cocoon.\n\r",
             others: "$n liquifies and shifts, reforming as $N.",
         },
@@ -49,7 +51,7 @@ const fn words(shape: Kind) -> Words {
             own: "You return to your original form.\n\r",
             others: "$n turns liquid, and reforms as $N",
         },
-    }
+    })
 }
 
 /// Somebody who is connected and in their own body takes the shape of a monster that was just made and
@@ -188,10 +190,9 @@ fn better_of_both(
 /// A god who is in this monster is themselves again, and reads it: `do_return` in purge_char. The monster is
 /// about to go, and may be dying.
 pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
-    let Some(is) = game.world().character(monster) else {
+    let Some(words) = words(game.world(), monster) else {
         return;
     };
-    let words = words(is.kind());
     if let Some(god) = game.world_mut().give_back(monster) {
         game.tell(god, words.own);
     }
@@ -202,7 +203,7 @@ pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
 /// is in.
 pub fn come_back(game: &mut impl Saving, body: CharacterId) {
     let now = game.now();
-    let words = game.world().character(body).map(|is| words(is.kind()));
+    let words = words(game.world(), body);
     if goes_home(game, body, now, words) == Err(CannotChange::AtHome) {
         game.tell(body, "Arglebargle, glop-glyf!?!\n\r");
     }
@@ -233,7 +234,7 @@ pub(crate) fn returns_after_save(
     if world.name_of(world.who_is(body)) != Some(kept.account.name.as_bytes()) {
         return Err(CannotChange::NotTheirOwn);
     }
-    let words = world.character(body).map(|is| words(is.kind()));
+    let words = words(world, body);
     let now = game.now();
     returns(game, body, now, words).map(drop)
 }

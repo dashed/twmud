@@ -153,6 +153,10 @@ impl<S: Commands> commands::Scene for Body<'_, S> {
         None
     }
 
+    fn has_specials(&self) -> bool {
+        self.ours.world().has_specials()
+    }
+
     fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false
     }

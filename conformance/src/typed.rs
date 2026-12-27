@@ -109,6 +109,10 @@ impl<S: Telling> Scene for Typed<'_, S> {
         None
     }
 
+    fn has_specials(&self) -> bool {
+        false
+    }
+
     fn special(&mut self, (): (), _: CommandNumber, _: &[u8]) -> bool {
         false
     }

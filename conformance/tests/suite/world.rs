@@ -426,6 +426,47 @@ fn a_world_is_only_what_its_files_say() {
     let second = template::load(&files).unwrap();
     assert!(first.definitions == second.definitions);
     assert_eq!(first.notes, second.notes);
+
+    // With -s the shop file is skipped. Programs still load, and
+    // the flagged shifter begins with the numbers of its ordinary kind.
+    let mut little = live::lib();
+    for (file, bytes) in &mut little.0 {
+        if file == "tinyworld.mob" {
+            *bytes = String::from_utf8_lossy(bytes)
+                .replace("#4\n", "#5432\n")
+                .replace("0 0 0 S", "1 0 0 S")
+                .into_bytes();
+        }
+    }
+    let lib = write(&little);
+    let original = run(Build::Normal, &lib, &["plain".into(), "7".into()], 20);
+    let (_, after) = original.out.split_once("begins\n").unwrap();
+    let (theirs, _) = after.split_once("done\n").unwrap();
+    let opt = server::options::Options::read(["-s", "1025"].map(Into::into)).unwrap();
+    let usual = server::options::Options::read(["1025".into()]).unwrap();
+    let disk = server::files::Files::of(&lib);
+    let read = disk.of_the_world(usual.specials).unwrap();
+    assert!(read.get(SHOPS).is_some());
+    let read = disk.of_the_world(opt.specials).unwrap();
+    let loaded = template::load(&read).unwrap();
+    assert!(read.get(SHOPS).is_none());
+    delete(lib);
+    let all = loaded.definitions;
+    assert!(!all.programs.monsters.is_empty());
+    assert!(all.shops.is_empty());
+    assert_eq!(
+        world::beginners(all.clone(), 7),
+        theirs.lines().collect::<Vec<_>>()
+    );
+    let mut plain = game::world::live::World::new(all);
+    let kind = game::world::number::MonsterNumber(5432);
+    let who = plain
+        .new_monster(kind, world::NOW, &mut live::Lowest)
+        .unwrap();
+    let one = plain.character(who).unwrap();
+    assert!(one.traits().flags.has(MonsterFlags::SPEC));
+    assert!(!game::monsters::procedures::asked(&plain, who));
+    assert!(game::monsters::procedures::of(&plain, who).is_none());
 }
 
 // ---- Small worlds ----

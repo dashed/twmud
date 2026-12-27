@@ -45,7 +45,6 @@ use game::spells::working::Magic;
 use game::spells::{due, together, traps};
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
 use game::who::Crowd;
-use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Feeling, Gone, Here, ItemId, Kind, RoomId, Timer, World};
 use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
@@ -136,11 +135,6 @@ impl<P> Play<'_, P> {
     fn arrives(&self, who: CharacterId) -> bool {
         let arrives = self.game.arrives.as_ref();
         arrives.is_some_and(|(one, _)| one.who() == who)
-    }
-
-    pub fn has_flag(&self, who: CharacterId, flag: MonsterFlags) -> bool {
-        let is = self.game.world.character(who);
-        is.is_some_and(|is| is.traits().flags.has(flag))
     }
 
     fn reader(&self, who: CharacterId) -> Reader {

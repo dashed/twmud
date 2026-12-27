@@ -6,7 +6,7 @@ use super::code::ItemKind;
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
-use super::template::{Numbered, Shop, Table, Target, Zone, empty};
+use super::template::{Numbered, Shop, Specials, Table, Target, Zone, empty};
 use crate::calendar::UnixTime;
 use crate::random::Random;
 use crate::save::{FileName, Installed};
@@ -107,6 +107,7 @@ pub type ItemId = Id<Item>;
 #[derive(Debug)]
 pub struct World {
     zones: Vec<Zone>,
+    specials: Specials,
     shops: Vec<Shop>,
     programs: Programs,
     monsters: Kinds<MonsterTemplate>,
@@ -267,6 +268,7 @@ impl World {
         let mut world = World {
             asleep: Asleep::at_the_start(&definitions.zones),
             zones: definitions.zones,
+            specials: definitions.specials,
             shops: definitions.shops,
             programs: definitions.programs,
             monsters,
@@ -307,6 +309,12 @@ impl World {
 
     pub fn zones(&self) -> &[Zone] {
         &self.zones
+    }
+
+    /// Whether the game assigned procedures when it started. The scripts do
+    /// their ordinary work in either case.
+    pub fn has_specials(&self) -> bool {
+        self.specials == Specials::Assigned
     }
 
     pub fn shops(&self) -> &[Shop] {

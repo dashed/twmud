@@ -371,7 +371,7 @@ fn simpler(case: &Case) -> Vec<Case> {
         character,
         aliases,
         owners,
-        is_handed_on: _,
+        ..
     } = &case.world;
     with(&|c| c.world.is_handed_on = false);
     for n in 0..owners.len() {
@@ -457,6 +457,7 @@ fn cases() -> BoxGen<Case> {
                 aliases,
                 owners,
                 is_handed_on: g.bool_with(0.2),
+                no_specials: false,
             },
             line: some_line(g),
         }
@@ -715,6 +716,19 @@ fn any_two_have_their_turns_in_the_same_order() {
             let asked = |event: &&Event| matches!(event, Event::Asked(..));
             both_asked += usize::from(ours.events.iter().filter(asked).count() == 2);
             cases += 1;
+
+            // With -s these two programs still hear the line, but neither
+            // compiled procedure takes it. Try every pair of answers.
+            if *first == (Room, 0) && *second == (Monsters, 0) {
+                let mut plain = world;
+                plain.no_specials = true;
+                for handed in [false, true] {
+                    plain.is_handed_on = handed;
+                    let (_, ours) = interpreted(&plain, b"kill");
+                    assert_eq!(ours, server.interpret(&plain, b"kill").unwrap());
+                    assert_eq!(ours.events.iter().filter(asked).count(), 0);
+                }
+            }
         }
     }
     assert_eq!(cases, (9 * 9 - 4) * 36);

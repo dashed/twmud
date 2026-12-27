@@ -120,6 +120,8 @@ pub struct World {
     pub owners: Vec<Owner>,
     /// Somebody else has the character do the line, and nobody has typed it.
     pub is_handed_on: bool,
+    /// As if the server had started with -s.
+    pub no_specials: bool,
 }
 
 /// What happened to a line, in this order.
@@ -274,6 +276,9 @@ impl Server {
     /// Err is how the server ended, if it did.
     pub fn interpret(&mut self, world: &World, line: &[u8]) -> std::result::Result<Result, String> {
         let mut text = "new\n".to_owned();
+        if world.no_specials {
+            text.push_str("set no_specials 1\n");
+        }
         for change in &world.character {
             let (what, value) = change.words();
             text += &format!("set {what} {value}\n");
@@ -582,6 +587,10 @@ impl Scene for Port<'_> {
 
     fn aliases(&self) -> Option<&Aliases> {
         Some(&self.aliases)
+    }
+
+    fn has_specials(&self) -> bool {
+        !self.world.no_specials
     }
 
     fn special(&mut self, owner: usize, number: CommandNumber, argument: &[u8]) -> bool {

@@ -5,6 +5,7 @@
  *   world history FILE
  *   world heal TIMES LEVEL...
  *   world begins SEED
+ *   world plain SEED    as begins, without special assignments
  *
  * In the folder that the server would run in, it calls what boot_db (db.c) calls for the world,
  * in the same order, and prints all that the server then holds. Players, saved corpses, resets,
@@ -965,7 +966,9 @@ int main(int argc, char **argv)
     boot_rprog2(0);
     print_zones();
     renum_zone_table();
-    boot_the_shops();
+    /* db.c leaves all the procedures unassigned with -s. */
+    no_specials = argc == 3 && !strcmp(argv[1], "plain");
+    if (!no_specials) boot_the_shops();
 
     if (argc > 2 && !strcmp(argv[1], "heal")) {
         printf("heal\n");
@@ -978,9 +981,9 @@ int main(int argc, char **argv)
         fflush(stdout);
         return 0;
     }
-    if (argc == 3 && !strcmp(argv[1], "begins")) {
+    if (argc == 3 && (no_specials || !strcmp(argv[1], "begins"))) {
         assign_spell_pointers();
-        assign_mobiles();
+        if (!no_specials) assign_mobiles();
         pulse = 0; /* as the server starts, a first sound comes at any time */
         printf("begins\n");
         for (i = 0; i <= top_of_mobt; i++) {

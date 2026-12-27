@@ -4,12 +4,15 @@ use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
+use game::world::template::Specials;
+
 pub const USAGE: &str = "\
-Usage: server [-a] [-n] [-w] [-b ADDRESS] [-d FOLDER] PORT
+Usage: server [-a] [-n] [-s] [-w] [-b ADDRESS] [-d FOLDER] PORT
        server --missing
 
   -a  new characters need nobody to let them in
   -n  no passwords, on an address of this machine only
+  -s  leave compiled procedures unassigned
   -w  only gods may come in
   --missing  lists what the C++ server does and this one does not yet";
 
@@ -24,6 +27,8 @@ pub struct Options {
     /// Whether a god has to let in whoever makes a character.
     pub asks_gods: bool,
     pub passwords: bool,
+    /// Whether rooms, monsters and items get their compiled procedures.
+    pub specials: Specials,
     /// Only gods come in: `wizlock`.
     pub locked: bool,
 }
@@ -38,6 +43,7 @@ impl Options {
             lib: PathBuf::from("lib"),
             asks_gods: true,
             passwords: true,
+            specials: Specials::Assigned,
             locked: false,
         };
         let mut words = words.into_iter();
@@ -50,6 +56,7 @@ impl Options {
             match word.to_str() {
                 Some("-a") => options.asks_gods = false,
                 Some("-n") => options.passwords = false,
+                Some("-s") => options.specials = Specials::Suppressed,
                 Some("-w") => options.locked = true,
                 Some("-d") => options.lib = next()?.into(),
                 Some("-b") => {
